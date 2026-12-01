@@ -749,6 +749,10 @@ looks healthy. That is why a number is never used twice.
   label `cnpg.io/reload: "true"` a changed key reaches the databases.
 - **`s3AddressingStyle`** is `path` by default: the bucket is part of the path, so the store's
   certificate need not cover a host name for each bucket.
+- **Checksums are added only where S3 requires them.** Newer S3 clients add one to each upload,
+  and some S3-compatible stores refuse such an upload (`MissingContentLength`). So the
+  `ObjectStore` always sets `AWS_REQUEST_CHECKSUM_CALCULATION` and
+  `AWS_RESPONSE_CHECKSUM_VALIDATION` to `when_required`, for the backups and for a restore.
 - **A database may run without backups first and get them later, under the same number**: its
   folder in the store has never been used. Without backups nothing piles up on its volume: the
   operator takes each WAL file from PostgreSQL and drops it. Turning them on for a database

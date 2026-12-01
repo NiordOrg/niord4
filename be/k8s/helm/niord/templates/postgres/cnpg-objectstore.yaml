@@ -33,4 +33,13 @@ spec:
       compression: gzip
     data:
       compression: gzip
+  # Newer S3 clients add a checksum to each upload, and some S3-compatible stores refuse such an
+  # upload (MissingContentLength). With these two a checksum is added only where S3 requires it.
+  # The plugin uses them for the backups and for a restore.
+  instanceSidecarConfiguration:
+    env:
+      - name: AWS_REQUEST_CHECKSUM_CALCULATION
+        value: when_required
+      - name: AWS_RESPONSE_CHECKSUM_VALIDATION
+        value: when_required
 {{- end }}
