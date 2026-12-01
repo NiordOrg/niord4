@@ -152,7 +152,8 @@ This guide does not cover integration. A system that reads messages from Niord u
 REST API under `/rest/public/v1`, which needs no sign-in. It is described in three documents on
 this site:
 
-* link:../public-api/api.html[Niord Public API]: the endpoints and their parameters.
+* link:../public-api/api.html[Niord Public API]: the endpoints and their parameters, and where a
+  system serves its OpenAPI document and Swagger UI page.
 * link:../model/model.html[Niord Model]: the message model the API returns.
 * link:../presentation/presentation.html[Niord Message Presentation]: how a client presents
   the messages to mariners.

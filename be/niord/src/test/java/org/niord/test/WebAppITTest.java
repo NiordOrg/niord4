@@ -281,6 +281,44 @@ class WebAppITTest extends ITTest {
         assertTrue(response.contentType().startsWith("image/png"), "was " + response.contentType());
     }
 
+    /**
+     * The addresses the earlier Niord served its API description at redirect to the public API's OpenAPI document
+     * and Swagger UI page, also for a browser, whose navigation to an address without a file extension the web app's
+     * fallback would otherwise answer with the index page.
+     */
+    @Test
+    void theOldSwaggerAddressesRedirectToThePublicApisDescription() {
+        Response document = navigate("/swagger");
+        assertEquals(302, document.statusCode());
+        assertEquals("/rest/public/v1/openapi.json", document.header("Location"));
+
+        Response page = navigate("/swagger/swagger-ui.html");
+        assertEquals(302, page.statusCode());
+        assertEquals("/rest/public/v1/swagger-ui", page.header("Location"));
+
+        // Followed, each ends at the real thing, and neither is a document of the web app
+        Response followedDocument = given().accept(BROWSER_ACCEPT).when().get("/swagger");
+        assertEquals(200, followedDocument.statusCode());
+        assertTrue(followedDocument.contentType().startsWith("application/json"), "was " + followedDocument.contentType());
+        assertEquals("3.0.3", followedDocument.jsonPath().getString("openapi"));
+
+        Response followedPage = given().accept(BROWSER_ACCEPT).when().get("/swagger/swagger-ui.html");
+        assertEquals(200, followedPage.statusCode());
+        assertTrue(followedPage.contentType().startsWith("text/html"), "was " + followedPage.contentType());
+        assertTrue(followedPage.asString().contains("swagger-ui/swagger-ui-bundle.js"));
+        assertFalse(followedPage.asString().contains(INDEX_MARKER), "the Swagger UI page is not the web app's index page");
+        assertEquals(List.of(), followedPage.headers().getValues("Content-Security-Policy"),
+                "the web app's policy is for the web app's documents");
+
+        Response script = given().when().get("/rest/public/v1/swagger-ui/swagger-ui-bundle.js");
+        assertEquals(200, script.statusCode());
+        assertTrue(script.contentType().startsWith("text/javascript"), "was " + script.contentType());
+        assertEquals("nosniff", script.header("X-Content-Type-Options"));
+
+        // The distribution is not on the class path, so nothing of it is served outside /rest/public/v1
+        assertEquals(404, given().when().get("/webjars/swagger-ui/index.html").statusCode());
+    }
+
     private static Response navigate(String path) {
         return given().accept(BROWSER_ACCEPT).redirects().follow(false).when().get(path);
     }

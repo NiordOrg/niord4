@@ -45,12 +45,64 @@ All endpoints are below the path `/rest/public/v1` of a system, for example
   from its own server, as the public site does.
 * A parameter that can be repeated is given once for each value, for example
   `mainType=NW&mainType=NM`.
-* There is no interactive API page (such as Swagger UI) on the systems. This document, the
-  link:../model/model.html[message model] and the <<xsd,XML Schema>> are the reference.
+* Every system serves a machine-readable description of the API, an OpenAPI document, and an
+  interactive page that shows it (Swagger UI): see <<openapi,OpenAPI document and Swagger UI>>.
+  This document, the link:../model/model.html[message model] and the <<xsd,XML Schema>> remain
+  the full description.
+
+[#openapi]
+=== OpenAPI document and Swagger UI
+Every system describes its API in an https://spec.openapis.org/oas/v3.0.3[OpenAPI^] document
+(version 3.0.3, JSON), and has a page that shows the document and can try out each endpoint:
+
+[cols="40,60",options="header"]
+|===
+|Address |Description
+
+|/rest/public/v1/openapi.json
+|The OpenAPI document: the seven endpoints with their parameters and answers, and the model of
+the messages, publications and areas they return. A client, or the code of one, can be generated
+from it.
+
+|/rest/public/v1/swagger-ui
+|The Swagger UI page, which shows the document in a browser. Its _Try it out_ button sends a
+request to the system the page was opened on and shows the answer.
+|===
+
+Both are below `/rest/public/v1`, so like the API they can be reached on a system and on its
+public site. On the staging system the document is at
+https://niord.staging.brs2.dk/rest/public/v1/openapi.json[niord.staging.brs2.dk/rest/public/v1/openapi.json^]
+and the page at
+https://niord.staging.brs2.dk/rest/public/v1/swagger-ui[niord.staging.brs2.dk/rest/public/v1/swagger-ui^].
+They need no login, and the document is the same on every system that runs the same version of
+Niord: it describes the API, not the data of a system. The address of the page has no `/` at the
+end.
+
+A system has the document and the page from the version of Niord that introduced them. A system
+that still runs the earlier Niord has neither at these addresses; its own description is at the
+addresses named at the end of this section.
+
+Two things to know when a client is generated from the document:
+
+* The document describes every date as a text (a `date-time` string), which is what the API
+  sends when a request says `dateFormat=ISO_8601`. By default the API sends dates as numbers (see
+  the <<common-parameters,`dateFormat` parameter>>), which most generated clients cannot read as
+  dates. A generated client should therefore send `dateFormat=ISO_8601` with every request that
+  takes the parameter.
+* The document names no host: its server address is the path `/rest/public/v1`, and the paths
+  of the endpoints are written below it (`/messages`, not `/rest/public/v1/messages`). The base
+  URL a generated client is given is therefore the address of the system it is to call, from the
+  table of <<niord-systems,systems>>, followed by `/rest/public/v1`: for example
+  `https://niord.staging.brs2.dk/rest/public/v1`.
+
+The earlier Niord had its API description at `/swagger` and its Swagger UI page at
+`/swagger/swagger-ui.html`. On a system that has the document and the page above (not on its
+public site), those two addresses redirect to them.
 
 [#endpoints]
 === Endpoints
-The API has seven endpoints:
+The API has seven endpoints. (The two addresses that describe the API itself are under
+<<openapi,OpenAPI document and Swagger UI>>.)
 
 [cols="40,60",options="header"]
 |===
@@ -114,7 +166,8 @@ For a publication, this covers the `link` of each description that is not alread
 |`UNIX_EPOCH`
 |How dates are written: `UNIX_EPOCH`, a number of milliseconds since 1 January 1970 UTC, or
 `ISO_8601`, a text such as `"2026-08-18T08:13:26.000+00:00"`. +
-The ISO form is there for clients generated from a schema, which often cannot read the numbers.
+The ISO form is there for clients generated from a schema, which often cannot read the numbers:
+a client generated from the <<openapi,OpenAPI document>> should send `dateFormat=ISO_8601`.
 |===
 
 [#messages]

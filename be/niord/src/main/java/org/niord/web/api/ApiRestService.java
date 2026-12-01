@@ -69,11 +69,13 @@ import jakarta.xml.bind.SchemaOutputResolver;
 /**
  * A public REST API for accessing message and publications Niord data.
  * <p>
- * Also, defines the Swagger API using annotations.
+ * The OpenAPI document of this API is a checked-in file, {@code public-api/openapi.json}, served with a Swagger UI
+ * page by {@link ApiDocumentationRestService}; {@code OpenApiDocumentTest} fails when a handler, a parameter or a
+ * field of the model changes here without it. The OpenAPI annotations below are read by nothing.
  * <p>
  * NB: Swagger codegen-generated model classes cannot handle UNIX Epoch timestamps, which is the date format
  * used in JSON throughout Niord. Instead, these classes expects dates to be encoded as ISO-8601 strings
- * (e.g. "2016-10-12T13:21:22.000+0000").<br>
+ * (e.g. "2016-10-12T13:21:22.000+00:00").<br>
  * To facilitate both formats, use the "dateFormat" parameter.
  */
 @RestController
