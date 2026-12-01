@@ -546,6 +546,42 @@
             </resource>
         </resources>
         <plugins>
+            <!-- The Swagger UI page of the public API (/rest/public/v1/swagger-ui, ApiDocumentationRestService)
+                 loads its style sheets, its script and its icons from the Swagger UI distribution. The files it
+                 loads, and no others, are unpacked from the webjar (its version is managed by the parent) into
+                 public-api/swagger-ui/ on the class path, beside the page's own initializer, and travel in the
+                 niord-base jar to every deployable. The webjar is deliberately not a dependency: a webjar keeps
+                 its files under META-INF/resources/, which Spring Boot serves, so on the class path the whole
+                 distribution, with its own sample page, would also answer at /webjars/. The distribution's
+                 swagger-initializer.js is left out: ours, in src/main/resources, takes its place. A file added
+                 here is also added to ApiDocumentationRestService.SWAGGER_UI_FILES, and
+                 ApiDocumentationRestServiceTest fails when one of that list is missing. -->
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-dependency-plugin</artifactId>
+                <executions>
+                    <execution>
+                        <id>unpack-swagger-ui</id>
+                        <phase>generate-resources</phase>
+                        <goals>
+                            <goal>unpack</goal>
+                        </goals>
+                        <configuration>
+                            <artifactItems>
+                                <artifactItem>
+                                    <groupId>org.webjars</groupId>
+                                    <artifactId>swagger-ui</artifactId>
+                                    <includes>META-INF/resources/webjars/swagger-ui/*/swagger-ui.css,META-INF/resources/webjars/swagger-ui/*/index.css,META-INF/resources/webjars/swagger-ui/*/swagger-ui-bundle.js,META-INF/resources/webjars/swagger-ui/*/favicon-32x32.png,META-INF/resources/webjars/swagger-ui/*/favicon-16x16.png</includes>
+                                    <fileMappers>
+                                        <org.codehaus.plexus.components.io.filemappers.FlattenFileMapper/>
+                                    </fileMappers>
+                                    <outputDirectory>${project.build.outputDirectory}/public-api/swagger-ui</outputDirectory>
+                                </artifactItem>
+                            </artifactItems>
+                        </configuration>
+                    </execution>
+                </executions>
+            </plugin>
             <!-- Publish the shared IT harness (org.niord.test: ITTest, NiordTestContainers, the
                  Keycloak token helpers, stubs and factories) as a test-jar so a country deployable's
                  ITs can extend it without duplicating the harness. The jar also carries the country

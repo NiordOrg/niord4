@@ -59,9 +59,10 @@ import java.util.regex.Pattern;
  * doubly encoded {@code %252F} are refused there as everywhere else.
  *
  * <p>The filters ordered ahead of Spring Security's ({@code RequestIdFilter}, {@code AdminAppRedirectFilter},
- * {@code TicketServletFilter} and Spring Boot's own) now see a refused request's {@code %2F} before the firewall
- * answers 400. None of them acts on the path: the redirect answers only an exact {@code /}, and the ticket filter
- * resolves a {@code ?ticket=} (which a refused request then uses up) without looking at the path.
+ * {@code LegacySwaggerRedirectFilter}, {@code TicketServletFilter} and Spring Boot's own) now see a refused
+ * request's {@code %2F} before the firewall answers 400. None of them acts on the path: the redirects answer only
+ * an exact {@code /}, {@code /swagger} or {@code /swagger/swagger-ui.html}, and the ticket filter resolves a
+ * {@code ?ticket=} (which a refused request then uses up) without looking at the path.
  *
  * <p>A repository file name may hold a {@code %} or a {@code ;}: an upload keeps the name it was given, and the files
  * of the old system keep theirs. Both frontends write them encoded, as {@code %25} and {@code %3B}, and

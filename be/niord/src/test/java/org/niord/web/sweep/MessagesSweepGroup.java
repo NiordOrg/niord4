@@ -1890,6 +1890,19 @@ class MessagesSweepGroup implements SweepGroup {
                         .var("schemaFile", "schema9.xsd").note("an unknown schema"),
                         Cell.status(400, "Only 'schema1.xsd' and 'schema2.xsd' allowed"))));
 
+        // The public API's own description (ApiDocumentationRestService): files of the library, no data
+        cases.add("openApiDocument", SweepCase
+                .of((ctx, row) -> SweepRequest.get("/rest/public/v1/openapi.json")));
+
+        cases.add("swaggerUiPage", SweepCase
+                .of((ctx, row) -> SweepRequest.get("/rest/public/v1/swagger-ui")));
+
+        cases.add("swaggerUiFile", SweepCase
+                .of((ctx, row) -> SweepRequest.get("/rest/public/v1/swagger-ui/{file}").var("file", "swagger-ui-bundle.js"))
+                .probes((ctx, as) -> ctx.call(as.name(), SweepRequest.get("/rest/public/v1/swagger-ui/{file}")
+                        .var("file", "index.html").note("a file of the distribution that the page does not load"),
+                        Cell.status(404, "No such Swagger UI file"))));
+
         cases.add("searchPublications", SweepCase
                 .of((ctx, row) -> SweepRequest.get("/rest/public/v1/publications").query("lang", "en")));
 

@@ -123,6 +123,11 @@ public class NonControllerHttpSurfaceInventoryTest {
             // 302 to the adminAppUrl setting; serves no content and grants nothing.
             "org.niord.web.AdminAppRedirectFilter",
 
+            // Registered in EVERY profile (LegacySwaggerRedirectWebConfig). Answers a GET/HEAD for exactly
+            // "/swagger" or "/swagger/swagger-ui.html" with a 302 to the public API's OpenAPI document or
+            // Swagger UI page under /rest/public/v1; serves no content and grants nothing.
+            "org.niord.web.LegacySwaggerRedirectFilter",
+
             // Registered only when niord.web-app.dir names a directory that holds the web app's
             // index.html (WebAppConfig). Forwards a browser's GET/HEAD
             // navigation to a web-app address (no file extension, outside /rest, /api, /wms, /auth, /img,
