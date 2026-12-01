@@ -522,7 +522,7 @@ public class IssueRenderRealITTest extends ITTest {
             assertTrue(firstPage.contains(expected),
                     "the " + lang + " document of an issue of weeks " + (47 - weeks) + " to 46 is not headed '"
                             + expected + "':\n" + firstPage);
-            assertTrue(firstPage.contains(expected.replace(",", "")),
+            assertTrue(ntmLineNames(firstPage, expected.replace(", 2023", ""), "2023"),
                     "the " + lang + " document's NtM line does not name all the weeks:\n" + firstPage);
         }
     }
@@ -560,7 +560,7 @@ public class IssueRenderRealITTest extends ITTest {
             assertTrue(firstPage.contains(expected.getValue() + ", 2023"),
                     "the " + lang + " document is not headed by the weeks of its name, '" + expected.getValue()
                             + ", 2023':\n" + firstPage);
-            assertTrue(firstPage.contains(expected.getValue() + " 2023"),
+            assertTrue(ntmLineNames(firstPage, expected.getValue(), "2023"),
                     "the " + lang + " document's NtM line does not name the weeks of its name:\n" + firstPage);
             assertFalse(firstPage.contains("45+46"),
                     "the " + lang + " document is headed by the pair form its name does not use:\n" + firstPage);
@@ -615,6 +615,22 @@ public class IssueRenderRealITTest extends ITTest {
         } finally {
             reader.close();
         }
+    }
+
+    /**
+     * Whether the first page's NtM line names the weeks and then the year, as "NtM 45+46 2023".
+     * <p>
+     * The line shares a row with the day the document was made. This test renders without the stylesheet that
+     * gives the row the page's width, so the row is narrow, and on a day whose date is short the line wraps; the
+     * reader then returns the date, or its year, between the weeks and the year. That text may stand there and
+     * nothing else: it ends with the present year. The heading above, "45+46, 2023", has a comma and never
+     * matches.
+     */
+    private static boolean ntmLineNames(String firstPage, String weeks, String year) {
+        String madeOn = "(?:[^\\n]*?" + java.time.Year.now().getValue() + "\\s+)?";
+        return java.util.regex.Pattern
+                .compile(java.util.regex.Pattern.quote(weeks) + "\\s+" + madeOn + java.util.regex.Pattern.quote(year))
+                .matcher(firstPage).find();
     }
 
     private static String filePathOf(PublicationIssue issue, String lang) {
