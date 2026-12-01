@@ -73,17 +73,14 @@ Both are below `/rest/public/v1`, so like the API they can be reached on a syste
 public site. On the staging system the document is at
 https://niord.staging.brs2.dk/rest/public/v1/openapi.json[niord.staging.brs2.dk/rest/public/v1/openapi.json^]
 and the page at
-https://niord.staging.brs2.dk/rest/public/v1/swagger-ui[niord.staging.brs2.dk/rest/public/v1/swagger-ui^];
-on the production system they are at
-https://niord.brs2.dk/rest/public/v1/openapi.json[niord.brs2.dk/rest/public/v1/openapi.json^] and
-https://niord.brs2.dk/rest/public/v1/swagger-ui[niord.brs2.dk/rest/public/v1/swagger-ui^].
+https://niord.staging.brs2.dk/rest/public/v1/swagger-ui[niord.staging.brs2.dk/rest/public/v1/swagger-ui^].
 They need no login, and the document is the same on every system that runs the same version of
 Niord: it describes the API, not the data of a system. The address of the page has no `/` at the
 end.
 
 A system has the document and the page from the version of Niord that introduced them. A system
-that still runs the earlier Niord has neither at these addresses; its API is the same, and its own
-description is at the addresses named at the end of this section.
+that still runs the earlier Niord has neither at these addresses; its own description is at the
+addresses named at the end of this section.
 
 Two things to know when a client is generated from the document:
 
