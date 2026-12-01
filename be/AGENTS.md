@@ -191,6 +191,10 @@ must be online to fetch the JUnit provider.
 - The map-image renderer draws the `osmUrl` base map only, never the WMS or OpenSeaMap, and never pre-fetches
   tiles or pre-builds images (OSM tile policy): _Server-made map images_ in
   [map-portrayal.md](../fe/docs/map-portrayal.md).
+- The public API (`/rest/public/v1`, `ApiRestService`) describes itself in a checked-in OpenAPI document,
+  `niord/src/main/resources/public-api/openapi.json`, that nothing generates. `OpenApiDocumentTest` holds its
+  paths, parameters and model to the code; what it says in words (what a parameter does, the error answers) is
+  changed by hand, together with the code and the public API guide.
 - A suspected bug outside the task is documented in [docs/potential-errors.md](docs/potential-errors.md)
   (open items only, `## CODE. title`, location / description / why it looks wrong / what exposed it), not
   fixed in passing. Code that cannot be tested without a production change goes to

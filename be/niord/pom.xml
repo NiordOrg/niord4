@@ -555,7 +555,10 @@
                  distribution, with its own sample page, would also answer at /webjars/. The distribution's
                  swagger-initializer.js is left out: ours, in src/main/resources, takes its place. A file added
                  here is also added to ApiDocumentationRestService.SWAGGER_UI_FILES, and
-                 ApiDocumentationRestServiceTest fails when one of that list is missing. -->
+                 ApiDocumentationRestServiceTest fails when one of that list is missing. The files exist
+                 only once Maven has run generate-resources: an IDE that builds without Maven serves the
+                 page without them (they answer 404, and that test fails) until
+                 ./mvnw -pl niord generate-resources has run once after a clean. -->
             <plugin>
                 <groupId>org.apache.maven.plugins</groupId>
                 <artifactId>maven-dependency-plugin</artifactId>

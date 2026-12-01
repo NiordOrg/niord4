@@ -91,7 +91,7 @@
             "name": "areaId",
             "in": "query",
             "required": false,
-            "description": "The IDs of the areas to select messages from: only messages in these areas or their sub-areas. An area is named by its ID (a number) or its MRN, for example urn:mrn:iho:country:dk; the MRN is matched without regard to case. An area that does not exist matches no message. When every domain searched is itself limited to areas, the areas of the domains are added to the ones named here.",
+            "description": "The IDs of the areas to select messages from: only messages in these areas or their sub-areas. An area is named by its ID (a number) or its MRN, for example urn:mrn:iho:country:xx; the MRN is matched without regard to case. An area that does not exist matches no message. When every domain searched is itself limited to areas, the areas of the domains are added to the ones named here.",
             "style": "form",
             "explode": true,
             "schema": {
@@ -508,11 +508,10 @@
         "name": "areaId",
         "in": "path",
         "required": true,
-        "description": "The area ID (a number) or its MRN, matched without regard to case",
+        "description": "The area ID (a number) or its MRN, for example urn:mrn:iho:country:xx, matched without regard to case",
         "schema": {
           "type": "string"
-        },
-        "example": "urn:mrn:iho:country:dk"
+        }
       }
     },
     "responses": {
@@ -677,12 +676,12 @@
           "title": {
             "type": "string",
             "description": "The full title line of the message, usually made by joining the area lineage, the vicinity and the subject of each message part.",
-            "example": "The Baltic Sea. Rønne. Vesthavnen. Construction works."
+            "example": "Example Sound. North Harbour. Construction works."
           },
           "vicinity": {
             "type": "string",
             "description": "A place that the area tree does not hold.",
-            "example": "Rønne. Vesthavnen."
+            "example": "North Harbour."
           },
           "publication": {
             "type": "string",
@@ -782,7 +781,7 @@
       },
       "MessageSeries": {
         "type": "object",
-        "description": "A message series: a group of messages with its own numbering",
+        "description": "A message series: a group of messages with its own numbering. The public API sends the seriesId only: it does not send mainType, and the mainType of the message itself gives it.",
         "required": [
           "seriesId"
         ],
@@ -812,7 +811,7 @@
           "mrn": {
             "type": "string",
             "description": "A globally unique Maritime Resource Name (MRN) of the area.",
-            "example": "urn:mrn:iho:country:dk"
+            "example": "urn:mrn:iho:country:xx"
           },
           "active": {
             "type": "boolean",
@@ -845,7 +844,7 @@
           "name": {
             "type": "string",
             "description": "The name of the area in this language.",
-            "example": "The Baltic Sea"
+            "example": "Example Sound"
           }
         }
       },
@@ -1509,7 +1508,7 @@
       },
       "Publication": {
         "type": "object",
-        "description": "Publication model: a document a reader can download, such as a weekly Notices to Mariners issue, an annual summary or a list of lights. Each published issue of a publication series appears as a publication of its own. A property without a value is left out.",
+        "description": "Publication model: a document a reader can download, such as a weekly Notices to Mariners issue, an annual summary or a list of lights. Each published issue of a publication series appears as a publication of its own. A property without a value is left out; descs can be an empty list.",
         "required": [
           "publicationId"
         ],

@@ -108,16 +108,21 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  *   <li>the paths and methods of the document with the handlers of {@link ApiRestService};</li>
  *   <li>each operation's parameters (name, place, whether required, default, type, allowed values) with the
  *       handler's {@code @RequestParam} and {@code @PathVariable} declarations;</li>
- *   <li>each model schema's property names with what Jackson writes for its class, through the mapper the public
- *       API itself uses ({@link ApiRestService#objectMapperForDateFormat}), and each enum schema's values with the
- *       Java enum's constants;</li>
+ *   <li>each model schema's properties with what Jackson writes for its class, through the mapper the public
+ *       API itself uses ({@link ApiRestService#objectMapperForDateFormat}): their names, and for each its shape,
+ *       which is the type and format of a plain value, the schema of a model class or an enum, and how deeply
+ *       lists and arrays are nested around it; and each enum schema's values with the Java enum's constants;</li>
  *   <li>the document with the structure of OpenAPI 3.0.3, as far as that can go wrong here: the top-level keys,
  *       every {@code $ref}, the path parameters, the tags and the operation ids.</li>
  * </ul>
  *
  * <p>What it cannot see: the descriptions, the statuses and bodies of the error answers, and the allowed file
- * names of {@code /xsd/{schemaFile}}, which are an {@code if} in the handler. {@code ApiRestServiceITTest} pins
- * those answers; a change to them is carried into the document by hand.
+ * names of {@code /xsd/{schemaFile}}, which are an {@code if} in the handler. It cannot see the body of a 200
+ * answer either, which class it is and whether it is a list, since every handler returns text or
+ * {@code ResponseEntity<?>}; nor which of a class's properties the public API fills (the notes saying that a
+ * property is never sent are written by hand); nor whether a property listed as required always has a value; nor
+ * what the values of a map are. {@code ApiRestServiceITTest} pins those answers; a change to them is carried
+ * into the document by hand.
  */
 public class OpenApiDocumentTest {
 
@@ -335,6 +340,7 @@ public class OpenApiDocumentTest {
 
     @Test
     public void everyModelSchemaHasThePropertiesJacksonWrites() {
+        int compared = 0;
         for (Map.Entry<String, Class<?>> model : MODEL_CLASSES.entrySet()) {
             String name = model.getKey();
             Class<?> type = model.getValue();
@@ -363,24 +369,62 @@ public class OpenApiDocumentTest {
                         "The schema " + name + " requires '" + required.asString() + "', which is not a property of it");
             }
 
-            written.forEach((property, javaType) -> {
-                JsonNode documented = schema.path("properties").path(property);
-                if (Date.class.isAssignableFrom(javaType.getRawClass())) {
-                    assertEquals("string/date-time", documented.path("type").asString() + "/" + documented.path("format").asString(),
-                            name + "." + property + " is a date: the document describes it as a date-time string, the"
-                                    + " form of dateFormat=ISO_8601, and says in its description that the default is"
-                                    + " a number of milliseconds." + FIX);
-                }
-                Class<?> referred = modelType(javaType);
-                if (referred != null) {
-                    String target = referred == GeometryVo.class ? GEOMETRY : schemaNameOf(referred, name + "." + property);
-                    JsonNode holder = documented.has("items") ? documented.path("items") : documented;
-                    assertEquals("#/components/schemas/" + target, holder.path("$ref").asString(),
-                            name + "." + property + " is a " + referred.getSimpleName() + " (or a list of them) and"
-                                    + " must refer to its schema." + FIX);
-                }
-            });
+            written.forEach((property, javaType) -> assertEquals(
+                    expectedShape(javaType, name + "." + property),
+                    documentedShape(schema.path("properties").path(property)),
+                    "The shape of " + name + "." + property + " in the document must be that of the Java property ("
+                            + javaType.toCanonical() + "): [..] is a list or an array of what is inside, ->Name a"
+                            + " reference to the schema Name, anything else the type and format. A date is a"
+                            + " date-time string, the form of dateFormat=ISO_8601, with a description saying that"
+                            + " the default is a number of milliseconds." + FIX));
+            compared += written.size();
         }
+        assertTrue(compared >= 120, "sanity: the properties of the model classes must be found, found " + compared);
+    }
+
+    /**
+     * The shape the document must give a property of this Java type: {@code [..]} around the element of a list
+     * or an array, {@code ->Name} for a class or enum of the model, otherwise the OpenAPI type and format.
+     */
+    private static String expectedShape(JavaType type, String where) {
+        Class<?> raw = type.getRawClass();
+        if (type.isMapLikeType()) {
+            return "object";
+        } else if (type.isArrayType() || type.isCollectionLikeType()) {
+            return "[" + expectedShape(type.getContentType(), where) + "]";
+        } else if (Date.class.isAssignableFrom(raw)) {
+            return "string/date-time";
+        } else if (raw == GeometryVo.class) {
+            return "->" + GEOMETRY;
+        } else if (raw.getName().startsWith("org.niord.")) {
+            return "->" + schemaNameOf(raw, where);
+        } else if (raw == String.class || raw == Object.class) {
+            // The only Object of the model is the id of a GeoJSON feature or feature collection, which Niord fills with text
+            return "string";
+        } else if (raw == boolean.class || raw == Boolean.class) {
+            return "boolean";
+        } else if (raw == int.class || raw == Integer.class) {
+            return "integer/int32";
+        } else if (raw == long.class || raw == Long.class) {
+            return "integer/int64";
+        } else if (raw == double.class || raw == Double.class) {
+            return "number/double";
+        } else if (raw == float.class || raw == Float.class) {
+            return "number/float";
+        }
+        throw new AssertionError(where + " has the type " + type.toCanonical()
+                + "; teach this test how the document describes it");
+    }
+
+    /** The shape the document gives a property, written as {@link #expectedShape} writes it */
+    private static String documentedShape(JsonNode documented) {
+        if (documented.has("$ref")) {
+            return "->" + documented.path("$ref").asString().substring("#/components/schemas/".length());
+        } else if ("array".equals(documented.path("type").asString())) {
+            return "[" + documentedShape(documented.path("items")) + "]";
+        }
+        return documented.path("type").asString("(no type)")
+                + (documented.has("format") ? "/" + documented.path("format").asString() : "");
     }
 
     @Test
@@ -435,16 +479,6 @@ public class OpenApiDocumentTest {
         });
         assertFalse(found.isEmpty(), "sanity: Jackson must find the properties of " + type.getName());
         return found;
-    }
-
-    /** The class of the model the property holds, itself or as the element of a list or an array, or null */
-    private static Class<?> modelType(JavaType type) {
-        JavaType element = type;
-        while (element.isContainerType() && element.getContentType() != null && !element.isMapLikeType()) {
-            element = element.getContentType();
-        }
-        Class<?> raw = element.getRawClass();
-        return raw.getName().startsWith("org.niord.") ? raw : null;
     }
 
     private static String schemaNameOf(Class<?> type, String where) {

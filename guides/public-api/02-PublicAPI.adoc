@@ -70,13 +70,20 @@ request to the system the page was opened on and shows the answer.
 |===
 
 Both are below `/rest/public/v1`, so like the API they can be reached on a system and on its
-public site: the page of the production system is at
-https://niord.brs2.dk/rest/public/v1/swagger-ui[niord.brs2.dk/rest/public/v1/swagger-ui^], and
-that of the staging system at
-https://niord.staging.brs2.dk/rest/public/v1/swagger-ui[niord.staging.brs2.dk/rest/public/v1/swagger-ui^].
+public site. On the staging system the document is at
+https://niord.staging.brs2.dk/rest/public/v1/openapi.json[niord.staging.brs2.dk/rest/public/v1/openapi.json^]
+and the page at
+https://niord.staging.brs2.dk/rest/public/v1/swagger-ui[niord.staging.brs2.dk/rest/public/v1/swagger-ui^];
+on the production system they are at
+https://niord.brs2.dk/rest/public/v1/openapi.json[niord.brs2.dk/rest/public/v1/openapi.json^] and
+https://niord.brs2.dk/rest/public/v1/swagger-ui[niord.brs2.dk/rest/public/v1/swagger-ui^].
 They need no login, and the document is the same on every system that runs the same version of
 Niord: it describes the API, not the data of a system. The address of the page has no `/` at the
 end.
+
+A system has the document and the page from the version of Niord that introduced them. A system
+that still runs the earlier Niord has neither at these addresses; its API is the same, and its own
+description is at the addresses named at the end of this section.
 
 Two things to know when a client is generated from the document:
 
@@ -85,13 +92,15 @@ Two things to know when a client is generated from the document:
   the <<common-parameters,`dateFormat` parameter>>), which most generated clients cannot read as
   dates. A generated client should therefore send `dateFormat=ISO_8601` with every request that
   takes the parameter.
-* The document names no host: its server address is the path `/rest/public/v1`. A generated
-  client is given the base URL of the system it is to call, from the table of
-  <<niord-systems,systems>>.
+* The document names no host: its server address is the path `/rest/public/v1`, and the paths
+  of the endpoints are written below it (`/messages`, not `/rest/public/v1/messages`). The base
+  URL a generated client is given is therefore the address of the system it is to call, from the
+  table of <<niord-systems,systems>>, followed by `/rest/public/v1`: for example
+  `https://niord.staging.brs2.dk/rest/public/v1`.
 
 The earlier Niord had its API description at `/swagger` and its Swagger UI page at
-`/swagger/swagger-ui.html`. On a system (not on its public site), those two addresses now
-redirect to the document and the page above.
+`/swagger/swagger-ui.html`. On a system that has the document and the page above (not on its
+public site), those two addresses redirect to them.
 
 [#endpoints]
 === Endpoints
