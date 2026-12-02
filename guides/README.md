@@ -79,8 +79,10 @@ downloadable artifact; it deploys nothing.
 **Publishing in a folder, before the root.** Until the new system is live, docs.niord.org's root
 keeps the manuals of the system in production, and these guides are published beside them in the
 folder `new/` of the `NiordOrg/docs.niord.org` repository (GitHub Pages serves its `master` branch):
-`./build.sh --preview` marks every page `noindex, nofollow` and leaves the `CNAME` out, and the
-contents of `_site/` become the contents of `new/`. Every link between the pages is relative, so
+`./build.sh --pdf --preview` marks every page `noindex, nofollow` and leaves the `CNAME` out, and the
+contents of `_site/` become the contents of `new/`. The build is made with `--pdf`: the index page
+links each guide's PDF, and a build without it would take the PDFs out of `new/` and leave those
+links dead. Every link between the pages is relative, so
 the site works in any folder. A deployment's help buttons open it when its setting
 `documentationUrl` (Sysadmin > Settings) is `https://docs.niord.org/new`; the code's default stays
 the root address, which is where the guides go at go-live (a build without `--preview`, into the
