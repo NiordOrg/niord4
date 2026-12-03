@@ -1122,6 +1122,21 @@
   }
 }
 
+/* Attention extends the status-badge system: a badge about something that needs
+   looking at, such as a follow-up date that has passed. It takes the hue of the
+   list's attention rail, so the badge in the editor and the rail on the list row
+   say the same thing in the same colour, over the error tint of the notice
+   palette that the rail's hue comes from. The border is the rail's colour
+   itself, for a widget that draws one; a plain badge draws none. Colour is
+   never the only cue: the badge that wears it says in words what is wrong. */
+@layer components {
+  .is-attention {
+    --status-bg: var(--niord-notice-error-bg);
+    --status-fg: var(--niord-attention-rail);
+    --status-bd: var(--niord-attention-rail);
+  }
+}
+
 /* Batch-execution statuses extend the status-badge system. The status-colour
    mapping: running/starting=primary (blue), stopping/stopped=warn (amber),
    failed=danger (red), completed=success (green), abandoned/unknown=neutral

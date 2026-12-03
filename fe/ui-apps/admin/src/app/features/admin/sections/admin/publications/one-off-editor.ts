@@ -133,7 +133,7 @@ function transitionThatChangesNothing(
  * about the NEXT issue, and there is no next issue.
  *
  * An earlier version of this form offered only "uploaded PDF" and "external
- * link", which was narrower than the data it was editing — three of the five
+ * link", which was narrower than the data it was editing — two of the five
  * one-offs in the estate carry contentMode NONE, and nothing stops a one-off
  * being generated from a query. All four modes are offered, and the fields each
  * one needs appear with it.

@@ -21,12 +21,17 @@ export class OlMessageLabelsLayer {
   private readonly shell = inject(MapShellService);
   private readonly destroyRef = inject(DestroyRef);
   private readonly geometry = inject(MessageGeometryService);
-  private readonly language = inject(LanguageService);
+  private readonly languageService = inject(LanguageService);
 
   readonly message = input<Message | undefined>(undefined);
   readonly featureCollection = input<
     { readonly features: readonly MessageGeoJsonFeature[] } | undefined
   >(undefined);
+  /**
+   * The language the position names are shown in. Not given, they follow the application's
+   * language; a surface that shows the message in a language of its own passes that one.
+   */
+  readonly language = input<string | undefined>(undefined);
   readonly visible = input<boolean>(true);
   readonly name = input<string>('MessageLabels');
   readonly showInLayerSwitcher = input<boolean>(false);
@@ -74,7 +79,7 @@ export class OlMessageLabelsLayer {
     // 1, 2, 3 ... regardless of how many sub-features the geometry has —
     // the index is shared across the whole feature loop, not reset per feature.
     let displayIndex = 1;
-    const lang = this.language.selectedLanguage();
+    const lang = this.language() ?? this.languageService.selectedLanguage();
     for (const gjFeature of features) {
       const coords = this.geometry.serializeReadableCoordinates(gjFeature, lang);
       for (const coord of coords) {

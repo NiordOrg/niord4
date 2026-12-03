@@ -64,7 +64,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  *
  * The first version of this endpoint got the first half wrong -- it accepted only
  * UPLOADED_FILE and EXTERNAL_LINK, which is narrower than the data it edits:
- * three of the five one-offs in the estate carry contentMode NONE.
+ * two of the five one-offs in the estate carry contentMode NONE.
  *
  * The last section is the other end of the same endpoint: which ids the read of
  * one publication admits, and with which refusal.
@@ -195,7 +195,7 @@ public class OneOffShapeTest {
         assertNull(s.getCriteria(), "S-1: only a query-backed series carries criteria");
     }
 
-    /** Including NONE, which three of the five one-offs in the estate use. */
+    /** Including NONE, which two of the five one-offs in the estate use. */
     @Test
     public void contentModeNoneIsAcceptedAndKept() {
         PublicationSeries s = seriesWithEverything();
@@ -204,8 +204,8 @@ public class OneOffShapeTest {
         OneOffRestService.forceOneOffShape(s);
 
         assertEquals(ContentMode.NONE, s.getContentMode(),
-                "NONE is a live legacy content type: journal-number, list-of-wrecks and "
-                        + "aids-to-navigation all carry it, and coercing it would rewrite them");
+                "NONE is a live legacy content type: list-of-wrecks and aids-to-navigation "
+                        + "both carry it, and coercing it would rewrite them");
         assertNull(s.getCriteria());
     }
 

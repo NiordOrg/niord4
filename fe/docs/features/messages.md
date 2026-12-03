@@ -337,8 +337,30 @@ route on every open); it navigates with empty commands, no `relativeTo`, and
   as not found: the warning, and no toast, since a retry cannot succeed. The last resolved message is
   retained only across the loading window of prev/next and drill, so the map does not unmount while the
   next message loads.
+- **The content language is the drawer's own.** The footer's `<app-language-toggle>` (rendered only
+  when the deployment has more than one message language; one button per language with its flag and
+  code, as the editor's live preview has, and no icon in front) writes `contentLang`, a `linkedSignal` over
+  the application's language — the deployment's default message language when the application runs
+  in one no message is written in — so an untouched drawer reads as the rest of the application. It is
+  the lookup's `lang` and the renderer's `[language]`, so a toggle refetches the one message; it is
+  never written to the URL. It holds across prev/next, a drill and the tag manager's hand-off, and the
+  close effect sets it back. The rendered message carries `lang` = the language **served** (the one
+  desc's `lang`), not the button's: asked for a language the message has no version in, the backend
+  serves another, and the renderer then draws that language's dimmed flag after the title
+  (`foreignLanguage`), the mark the lists use. Field labels, part-type labels, the reference suffix,
+  "Published" and dates stay in the application's language, and Print keeps its own language select.
+- **A toggle does not touch the map's geometry.** The map layers are bound to `mapMessage`, a
+  `computed` over `message()` with id equality: the same message in another language is a new object
+  with the same features (a feature carries its position names in every language), and binding it
+  would redraw the layer and fit the view again, undoing the reader's pan and zoom. The labels layer
+  takes the language as its own input (`[language]`, default the application's) and renames the
+  positions from the features it already has.
 - The selection star acts on the message currently **displayed** (a drilled reference included) and
-  matches on the loaded message's UUID, because a reference drill navigates by short id.
+  matches on the loaded message's UUID, because a reference drill navigates by short id. The snapshot
+  it stores is the displayed object, which holds the one description of the language the drawer shows:
+  a message starred while the drawer shows another language than the application's is listed in that
+  language in the Selected view and the bulk status dialog, until a search that finds it replaces the
+  snapshot (`refreshSnapshotsFromSearchResults`).
 - The tag manager is also a right drawer and drawers never stack. Opening it captures the full
   navigation snapshot (root id, prev/next context, drill stack), closes the details drawer and restores
   exactly that state — drilled reference included — when the manager closes.
@@ -603,7 +625,8 @@ One renderer (`MessageDetailsRenderer`) has a wide blast radius: inside this are
 row (used by both the Details and Selected views), the details dialog and the comparison dialog; outside
 it, the editor's live preview, edit form, status page, template-selection drawer and template-search
 popover, plus the sysadmin category template result dialog. A rendering change lands in all of them.
-`showPromulgation` is the opt-in those callers use. Its order is: above-attachments →
+`showPromulgation` is the opt-in those callers use; `foreignLanguage`, which the details dialog alone
+sets, draws a language's dimmed flag after the title. Its order is: above-attachments →
 ID badge → title → References → Parts → Attachments → Charts → Publication → Promulgation (opt-in) →
 below-attachments → Source.
 
@@ -653,6 +676,8 @@ mode is ever wanted.
 - Selection is never persisted — a reload empties it.
 - "Select all" means loaded, not the whole result set. UI wording must not imply otherwise.
 - The drill stack is never in the URL; a shared link addresses one message.
+- The details drawer's content language is never in the URL and never persisted; a shared link opens in
+  the reader's own application language.
 - The map view's displayed order is the API's order, not the sort field.
 - The date-column type is a per-browser preference, not part of a shared link.
 - `aton` round-trips but has no UI.

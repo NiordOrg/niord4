@@ -179,6 +179,41 @@ export function shiftDaysInZone(instant: Date, days: number, timeZone: string): 
 }
 
 /**
+ * The number of calendar days from the day `from` falls on to the day `to` falls on, both days
+ * read in `timeZone`: 0 for the same day, 1 when `to` is on the next day, -1 on the day before.
+ *
+ * Calendar days, not elapsed time: 23:59 to 00:01 the next morning is one day, and a day that a
+ * clock change made 23 or 25 hours long is one day too. Each value is an instant in any form it
+ * travels in: epoch milliseconds, an ISO string or a `Date`. An absent value, or one that is not
+ * a date, yields `undefined` rather than a count.
+ */
+export function calendarDaysBetweenInZone(
+  from: Date | string | number | null | undefined,
+  to: Date | string | number | null | undefined,
+  timeZone: string,
+): number | undefined {
+  const fromDay = dayNumberInZone(from, timeZone);
+  const toDay = dayNumberInZone(to, timeZone);
+  return fromDay === undefined || toDay === undefined ? undefined : toDay - fromDay;
+}
+
+/** The calendar day `value` falls on in `timeZone`, as a count of whole days since 1970-01-01. */
+function dayNumberInZone(
+  value: Date | string | number | null | undefined,
+  timeZone: string,
+): number | undefined {
+  if (value === null || value === undefined) {
+    return undefined;
+  }
+  const instant = value instanceof Date ? value : new Date(value);
+  if (Number.isNaN(instant.getTime())) {
+    return undefined;
+  }
+  const { year, month, day } = getZonedDateParts(instant, timeZone);
+  return Date.UTC(year, month, day) / DAY_MS;
+}
+
+/**
  * A wall clock (`hour`/`minute`/`second`) on the calendar day a picker handed us,
  * resolved as an instant in `timeZone`.
  *

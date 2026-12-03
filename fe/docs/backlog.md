@@ -428,6 +428,35 @@ Background: [`features/messages.md`](features/messages.md).
   answer in place of the application. A print is fetched instead and reports its failure in the toast "The
   document could not be generated." (`message-print.service.ts`, since 2026-11-27); fetching the archive the same
   way, saved under the name the server gives it, closes it. Read in the code; Low.
+- **The guides quote a hover text for a passed follow-up date that the app does not show.** The list row's hover
+  title, and the title of the follow-up badge in the editor's closed Dates row, is the key
+  `messages.list.attention.title`, in English "Follow-up date has passed"
+  (`features/messages/components/row-attention.directive.ts` 31). The editor manual
+  (`guides/editor-manual/03-Messages.adoc`, _Table View Mode_), the list of changes for editors
+  (`guides/whats-new/03-Editors.adoc`, _A red bar marks an overdue follow-up date_) and the note of
+  `FollowUpOverdue.png` in `guides/manifest/editor-manual.json` quote "Requires attention (e.g. expired/overdue
+  warning)" instead. Quoting the key's text in the three places closes it. Read in the code and the guides; Low.
+- **The details drawer tags its field labels with the message's language** (WCAG 3.1.2). The drawer sets `lang`,
+  the language the message is served in, on the whole `<app-message-details-renderer>`
+  (`features/messages/message-details-dialog/message-details-dialog.html`), so that the message's own text is
+  read in its language. The renderer and its children also draw text in the application's language inside that
+  element: the field labels (`messages.field.*`), the part-type labels, the words after a reference
+  (`messages.reference.suffix.*`) and "Published" with its date (`msg.field.published`). Whenever the two
+  languages differ (the reader chose another in the footer, or the message has no version in the application's
+  language), a screen reader reads those in the message's language. Needed: the attribute on the elements that
+  carry the message's text (the title, a part's subject and description, the publication line, the source)
+  inside the renderer and its children, instead of on its host. The compare dialog and the editor's live preview
+  render the same component in a chosen language and set no `lang` at all, so they gain from the same change.
+  Read in the code; Low.
+- **A message starred in the details drawer is kept in the language the drawer showed.** The star stores the
+  displayed object as the selection's snapshot (`message-details-dialog.ts`, `toggleSelectMessage`), and since
+  the drawer got its language buttons that object holds the one description of the language chosen there. The
+  Selected view and the bulk status dialog render from the snapshots, so a message starred while the drawer
+  shows another language than the application's is listed in that language, until a search that finds it
+  replaces the snapshot (`MessageSelectionService.refreshSnapshotsFromSearchResults`). Closing it needs a
+  snapshot in the application's language, which the drawer does not hold once another is chosen: a second
+  lookup when the star is clicked, or a selection that keeps ids and reads its messages itself. Read in the
+  code; Low.
 
 ### Map
 
@@ -778,6 +807,18 @@ Background: [`styling-reference.md`](styling-reference.md).
   which need not hold 3:1 on the page (a country's orange accent measured 2.3:1), where the tabs now use the
   primary. The rich-text editor's frame is
   `--color-surface-300`, under 2:1 on white, beside form fields whose border now holds 3:1.
+- **Four local language switches should move to the shared `<app-language-toggle>`.** The editor's live
+  preview (`live-preview.html`), the compare dialog (`message-comparison-dialog.html`), the editor's Status
+  page (`editor-status-page.ts`) and the category-template result dialog
+  (`category-template-result-dialog.html`) each carry their own copy of a row of language pills. The pressed
+  pill is marked by its colour alone, set on the template (inline `[style.background-color]` / `[style.color]`
+  bindings in the first two, conditional colour utilities in the other two), so none of them is in the
+  forced-colours block of `components-core.css`: in a high-contrast theme a pressed pill looks like an unpressed
+  one. The pills take no touch floor below `lg` either. The message details drawer uses the shared toggle, on
+  `.seg` / `.seg-btn`, which has both. The move changes the look of the four (a segmented row for separate pills;
+  the toggle shows each language's flag beside its code, as the live preview's pills do, and the code alone
+  where the build ships no flag), so their pictures in the guides are taken again with it. Found when the
+  details drawer got its language buttons (2026-12-03).
 - **The default `--niord-fg-subtle` is below AA off `--niord-surface`.** `#667589` measures 4.70:1 on
   `--niord-surface`, the floor the designers' brief sets, but 4.34:1 on `--niord-bg` and 4.45:1 on
   `--niord-surface-sunken`, and subtle text can sit on both: `text-fg-subtle` is a utility 189 template lines use,

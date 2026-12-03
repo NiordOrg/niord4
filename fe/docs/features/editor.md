@@ -266,6 +266,34 @@ zone (DST-safe). With no session domain there is no zone, and the editor refuses
 resolving a day in the browser's zone. See "Dates and time zones" in
 [coding standards](../coding-standards.md).
 
+Closed, the Dates row shows the publish range and, when the message has a follow-up date, a badge
+after it: a flag, the label, the date and the calendar days to it ("in 43 days", "tomorrow",
+"today", "3 days ago").
+
+- The days are counted from today to the follow-up day, both days read in the **domain's** zone
+  (`calendarDaysBetweenInZone`), and worded by `Intl.RelativeTimeFormat` in the active locale, so
+  the count needs no text in any language pack. With no session zone the count is left out; the
+  date stays. The count is taken when the row renders and is not kept running.
+- The count's words therefore come from the browser's own language data, not from a language
+  pack, and a pack cannot change them. For a UI language that data covers thinly the browser falls
+  back by itself and may mix languages in one badge: Node's data words "today" and "tomorrow" in
+  English beside numbered forms in another language for one such language. The base product ships
+  English only; a country whose build has such a UI language checks the count in the browsers its
+  editors use.
+- The row is empty only when the message has neither publish dates nor a follow-up date. With a
+  follow-up date alone the viewer itself says "No publish dates", in the look of the row's empty
+  text, ahead of the badge: the row's own empty text would replace the viewer and hide the badge.
+- A follow-up date that has passed, by the rule the message list marks a row with
+  (`MessageDateFormatterService.isOverdue`, so from 00:00 of the day itself), gives the badge
+  `.is-attention`, the hue of the list's attention rail. The day count says the same in words, so
+  colour is not the only cue. With no session zone there is no day count, and the badge is still
+  marked, because whether the date has passed needs no zone: its hover title ("Follow-up date has
+  passed") is then the one cue besides the colour, as it is on a row of the list.
+- The row's edited dot covers the follow-up date as well as the publish dates, and the badge is
+  what makes a changed follow-up date visible while the row is closed.
+- `followUpDate` is epoch milliseconds as loaded and an ISO string once the form has written it
+  back, whatever the model's type says; the badge reads both.
+
 ### The adjust round-trip
 
 `POST /messages/adjust-editable-message` re-derives server-owned values. It is the only thing that

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import {
+  calendarDaysBetweenInZone,
   dayInZoneToLocalDate,
   endOfDayInZone,
   getZonedDateParts,
@@ -312,6 +313,91 @@ describe('zoned-date', () => {
       expect(shiftDaysInZone(instant, 0, 'Europe/Copenhagen').toISOString()).toBe(
         '2026-07-15T10:30:45.000Z',
       );
+    });
+  });
+
+  describe('calendarDaysBetweenInZone', () => {
+    // A date-only value is stored as 00:00 of its day in the zone. 15 January 2027 starts at
+    // 23:00Z on the 14th in Copenhagen (UTC+1) and at 04:00Z on the 15th in Halifax (UTC-4).
+    const copenhagen15th = '2027-01-14T23:00:00.000Z';
+    const halifax15th = '2027-01-15T04:00:00.000Z';
+
+    it('counts the same day as 0, the next day as 1 and the day before as -1', () => {
+      const zone = 'Europe/Copenhagen';
+      expect(calendarDaysBetweenInZone('2027-01-15T11:00:00Z', copenhagen15th, zone)).toBe(0);
+      expect(calendarDaysBetweenInZone('2027-01-14T11:00:00Z', copenhagen15th, zone)).toBe(1);
+      expect(calendarDaysBetweenInZone('2027-01-16T11:00:00Z', copenhagen15th, zone)).toBe(-1);
+    });
+
+    it('turns at midnight in a zone east of UTC, an hour before UTC’s own', () => {
+      const zone = 'Europe/Copenhagen';
+      // 23:59:59 on the 14th in Copenhagen, then 00:00:00 on the 15th.
+      expect(calendarDaysBetweenInZone('2027-01-14T22:59:59Z', copenhagen15th, zone)).toBe(1);
+      expect(calendarDaysBetweenInZone('2027-01-14T23:00:00Z', copenhagen15th, zone)).toBe(0);
+      // The last second of the 15th, then the first of the 16th.
+      expect(calendarDaysBetweenInZone('2027-01-15T22:59:59Z', copenhagen15th, zone)).toBe(0);
+      expect(calendarDaysBetweenInZone('2027-01-15T23:00:00Z', copenhagen15th, zone)).toBe(-1);
+    });
+
+    it('turns at midnight in a zone west of UTC, four hours after UTC’s own', () => {
+      const zone = 'America/Halifax';
+      // 23:59:59 on the 14th in Halifax, then 00:00:00 on the 15th.
+      expect(calendarDaysBetweenInZone('2027-01-15T03:59:59Z', halifax15th, zone)).toBe(1);
+      expect(calendarDaysBetweenInZone('2027-01-15T04:00:00Z', halifax15th, zone)).toBe(0);
+    });
+
+    it('reads one instant as different days in different zones', () => {
+      // 02:00Z on the 15th is the 15th in Copenhagen and still the 14th in Halifax.
+      const now = '2027-01-15T02:00:00Z';
+      expect(calendarDaysBetweenInZone(now, copenhagen15th, 'Europe/Copenhagen')).toBe(0);
+      expect(calendarDaysBetweenInZone(now, halifax15th, 'America/Halifax')).toBe(1);
+    });
+
+    it('counts a day that a clock change made 23 or 25 hours long as one day', () => {
+      const zone = 'Europe/Copenhagen';
+      // Spring, 29 March 2026: the 29th starts at 23:00Z (UTC+1), the 30th at 22:00Z (UTC+2).
+      const march29 = '2026-03-28T23:00:00Z';
+      const march30 = '2026-03-29T22:00:00Z';
+      expect(calendarDaysBetweenInZone(march29, march30, zone)).toBe(1);
+      // 23:30 on the 28th to the start of the 30th: 23.5 hours, and two calendar days.
+      expect(calendarDaysBetweenInZone('2026-03-28T22:30:00Z', march30, zone)).toBe(2);
+      // Autumn, 25 October 2026: the 25th starts at 22:00Z (UTC+2), the 26th at 23:00Z (UTC+1).
+      const october25 = '2026-10-24T22:00:00Z';
+      const october26 = '2026-10-25T23:00:00Z';
+      expect(calendarDaysBetweenInZone(october25, october26, zone)).toBe(1);
+      // 00:30 on the 25th to the start of the 26th: 24.5 hours, and one calendar day.
+      expect(calendarDaysBetweenInZone('2026-10-24T22:30:00Z', october26, zone)).toBe(1);
+    });
+
+    it('counts across a clock change, a month end and a year end', () => {
+      const zone = 'Europe/Copenhagen';
+      // 1 March 12:00 (UTC+1) to 1 April 00:00 (UTC+2): 31 calendar days, 30 days 11 hours apart.
+      expect(calendarDaysBetweenInZone('2026-03-01T11:00:00Z', '2026-03-31T22:00:00Z', zone)).toBe(
+        31,
+      );
+      // 3 December 2026 to 15 January 2027.
+      expect(calendarDaysBetweenInZone('2026-12-03T09:00:00Z', copenhagen15th, zone)).toBe(43);
+      expect(calendarDaysBetweenInZone(copenhagen15th, '2026-12-03T09:00:00Z', zone)).toBe(-43);
+    });
+
+    it('takes epoch milliseconds, an ISO string and a Date alike', () => {
+      const zone = 'Europe/Copenhagen';
+      const now = new Date('2027-01-12T11:00:00Z');
+      const epoch = Date.parse(copenhagen15th);
+      expect(calendarDaysBetweenInZone(now, copenhagen15th, zone)).toBe(3);
+      expect(calendarDaysBetweenInZone(now, epoch, zone)).toBe(3);
+      expect(calendarDaysBetweenInZone(now, new Date(epoch), zone)).toBe(3);
+      expect(calendarDaysBetweenInZone(now.getTime(), epoch, zone)).toBe(3);
+    });
+
+    it('yields no count for an absent value or one that is not a date', () => {
+      const zone = 'Europe/Copenhagen';
+      const now = new Date('2027-01-12T11:00:00Z');
+      // Epoch milliseconds typed as a string are not a date: `new Date` reads no number from it.
+      for (const bad of [undefined, null, '', 'nonsense', '1800000000000']) {
+        expect(calendarDaysBetweenInZone(now, bad, zone)).toBeUndefined();
+        expect(calendarDaysBetweenInZone(bad, now, zone)).toBeUndefined();
+      }
     });
   });
 

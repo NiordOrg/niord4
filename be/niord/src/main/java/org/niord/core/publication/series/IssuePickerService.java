@@ -53,7 +53,7 @@ import java.util.Set;
  * Neither is domain-scoped by default. Where a caller DOES name a domain, the
  * narrowing is VISIBLE-FROM rather than ownership: a publication shared with that
  * domain, or shared with every domain, is citable from it even though it is
- * administered elsewhere. That is what keeps the citation-only publications -- the
+ * administered elsewhere. That is what keeps the publications every desk cites -- the
  * journal number, the list of lights -- in the dialog from every desk, which is
  * what a null domain used to buy and no longer does.
  *

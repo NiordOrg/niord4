@@ -730,6 +730,18 @@ At the bottom of the panel:
    message to the tag you used last, in one click. _Remove from…_ lists the tags the message is in,
    to take it out of one. These items are offered when you are logged in with a role in the current
    domain.
+* The language buttons show the message in another of the languages messages are written in: one
+  button for each, with the language's flag and code, as in the editor's live preview, and the one
+  in use filled. A language your Niord has no flag for shows its code alone. The panel
+  opens in the language you use Niord in or, where no messages are written in that language, in
+  the deployment's default language. The buttons switch what was written for the message (its
+  title, its text, its publication line and its source) and the names of the positions on the map,
+  which keeps its place and zoom. The labels beside the fields, such as _References_ and _Charts_,
+  the words after a reference and the date the message was published stay in the language you use
+  Niord in. Your choice holds while you step through the list with the arrows or follow a
+  reference, and ends when you close the panel. When a message has no version in the language you
+  chose, it is shown in a language it has, and a dimmed flag after its title says which. The
+  buttons are left out where messages are written in one language only.
 * The question mark opens this section of the manual, and _Close_ closes the panel.
 
 The cog's menu, here for a message that is in a tag, with no tag used yet:

@@ -1,8 +1,12 @@
+import { signal } from '@angular/core';
 import { DeferBlockBehavior, DeferBlockState, TestBed } from '@angular/core/testing';
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { Router, convertToParamMap, type ParamMap } from '@angular/router';
-import { describe, expect, it, vi, beforeEach } from 'vitest';
+import type { Feature } from 'ol';
+import type VectorLayer from 'ol/layer/Vector';
+import type { Style } from 'ol/style';
+import { afterEach, describe, expect, it, vi, beforeEach } from 'vitest';
 import { BehaviorSubject, EMPTY, of } from 'rxjs';
 
 // jsdom lacks ResizeObserver; ol.Map references it during mount.
@@ -35,6 +39,7 @@ if (typeof window.matchMedia !== 'function') {
 import { MessageDetailsDialog } from './message-details-dialog';
 import { MessageDetailsDialogService } from '../services/message-details-dialog.service';
 import { MessageSelectionService } from '../services/message-selection.service';
+import { MessageTagsDialogService } from '../dialogs/message-tags-dialog/message-tags-dialog.service';
 import { LanguageService } from '../../../core/main-shell/services/language.service';
 import { NotificationService } from '../../../core/notifications/notification.service';
 import { MessagePrintService } from '../services/message-print.service';
@@ -43,6 +48,8 @@ import { provideCorePromulgationRenderers } from '../promulgation/core-renderers
 import { provideCountry } from '../../../country-specific/default/country.providers';
 import type { Message } from '../models/message.model';
 import { APP_CONFIG } from '../../../core/config/app-config.token';
+import { MapShellService } from '@niord/map/map-shell.service';
+import type { LanguageOption } from '../../../shared/models/main.models';
 import { provideTestTransloco } from '../../../shared/testing/transloco-testing';
 import { provideFakeAuthFacade, provideFakeDomainFacade } from '../../../shared/testing/fake-auth';
 
@@ -59,7 +66,24 @@ interface SetupOptions {
   readonly messageError?: boolean;
   /** The HTTP status the failing lookup answers with; 500 when not set. */
   readonly messageErrorStatus?: number;
+  /** The language the application runs in; English when not set. */
+  readonly appLanguage?: string;
+  /** The deployment's message languages, the default one first; English and Danish when not set. */
+  readonly messageLanguages?: readonly LanguageOption[];
 }
+
+const ENGLISH: LanguageOption = {
+  label: 'English',
+  value: 'en',
+  locale: 'en-GB',
+  flagPath: 'assets/img/flags/en.png',
+};
+const DANISH: LanguageOption = {
+  label: 'Dansk',
+  value: 'da',
+  locale: 'da',
+  flagPath: 'assets/img/flags/da.png',
+};
 
 /**
  * Flush the message-details httpResource GET (issued whenever the dialog has a current
@@ -125,8 +149,12 @@ function setup(opts: SetupOptions = {}) {
   const notifyMock = vi.fn();
   const notifications = { notify: notifyMock } as unknown as NotificationService;
 
+  const appLanguage = signal(opts.appLanguage ?? 'en');
+  const messageLanguages = opts.messageLanguages ?? [ENGLISH, DANISH];
   const language = {
-    selectedLanguage: () => 'en',
+    selectedLanguage: appLanguage,
+    modelLanguages: messageLanguages,
+    defaultLanguage: messageLanguages[0].value,
   } as unknown as LanguageService;
 
   TestBed.configureTestingModule({
@@ -172,8 +200,32 @@ function setup(opts: SetupOptions = {}) {
     notifyMock,
     navigate,
     httpMock,
+    appLanguage,
     flush: () => flushMessage(httpMock, opts),
+    /** Answers every live message lookup with `body` and returns what each one asked for. */
+    answer: (body: Message | null) => answerLookups(httpMock, body),
   };
+}
+
+interface Lookup {
+  readonly id: string;
+  readonly lang: string | null;
+}
+
+function answerLookups(httpMock: HttpTestingController, body: Message | null): Lookup[] {
+  const asked: Lookup[] = [];
+  for (const req of httpMock.match(
+    (r) => r.method === 'GET' && r.url.includes('/rest/messages/message/'),
+  )) {
+    // A superseded lookup stays in the controller's match set, cancelled; see flushMessage.
+    if (req.cancelled) continue;
+    asked.push({
+      id: decodeURIComponent(req.request.url.split('/').at(-1) ?? ''),
+      lang: req.request.params.get('lang'),
+    });
+    req.flush(body);
+  }
+  return asked;
 }
 
 const baseMessage: Message = {
@@ -526,5 +578,368 @@ describe('MessageDetailsDialog — selection toggle', () => {
     expect(c.isSelected()).toBe(true);
     c.toggleSelectMessage();
     expect(c.isSelected()).toBe(false);
+  });
+});
+
+/** A message as the lookup serves it: the one description of the language it is written in. */
+function served(id: string, lang: string, extra: Partial<Message> = {}): Message {
+  return { ...baseMessage, id, descs: [{ lang, title: `Title ${id} ${lang}` }], ...extra };
+}
+
+function languageToggle(): HTMLElement | null {
+  return document.querySelector<HTMLElement>('app-language-toggle');
+}
+
+function languageButton(lang: string): HTMLButtonElement {
+  const button = document.querySelector<HTMLButtonElement>(
+    `app-language-toggle button[data-lang="${lang}"]`,
+  );
+  if (!button) throw new Error(`No language button for ${lang}`);
+  return button;
+}
+
+function renderedMessage(): HTMLElement | null {
+  return document.querySelector<HTMLElement>('app-message-details-renderer');
+}
+
+function foreignFlag(): HTMLElement | null {
+  return document.querySelector<HTMLElement>('app-message-details-renderer app-language-flag');
+}
+
+describe('MessageDetailsDialog — message language', () => {
+  afterEach(() => {
+    document.querySelectorAll('.cdk-overlay-container').forEach((el) => el.replaceChildren());
+  });
+
+  it("asks for the message in the application's language while nobody chose another", async () => {
+    const { dialogService, answer } = setup();
+    dialogService.open('NM-1', ['NM-1', 'NM-2']);
+    await settle();
+    expect(answer(served('NM-1', 'en'))).toEqual([{ id: 'NM-1', lang: 'en' }]);
+    await settle();
+
+    const group = languageToggle()?.querySelector('[role="group"]');
+    expect(group?.getAttribute('aria-label')).toBe('messages.dialog.language');
+    expect(languageButton('en').getAttribute('aria-pressed')).toBe('true');
+    expect(languageButton('da').getAttribute('aria-pressed')).toBe('false');
+    // Each button carries its language's flag beside its code, as decoration, and no globe
+    // stands in front of them.
+    const flag = languageButton('da').querySelector('app-language-flag img');
+    expect(flag?.getAttribute('src')).toBe('assets/img/flags/da.png');
+    expect(flag?.getAttribute('alt')).toBe('');
+    expect(languageButton('da').textContent?.replace(/\s+/g, ' ').trim()).toBe('DA Dansk');
+    const footer = languageToggle()?.closest('[drawerFooter]');
+    expect(footer?.querySelector('app-icon[name="lucideGlobe"]')).toBeNull();
+  });
+
+  it('follows the application when its language changes and nobody chose another', async () => {
+    const { dialogService, answer, appLanguage } = setup();
+    dialogService.open('NM-1', ['NM-1']);
+    await settle();
+    answer(served('NM-1', 'en'));
+    await settle();
+
+    appLanguage.set('da');
+    await settle();
+    expect(answer(served('NM-1', 'da'))).toEqual([{ id: 'NM-1', lang: 'da' }]);
+    await settle();
+    expect(languageButton('da').getAttribute('aria-pressed')).toBe('true');
+  });
+
+  it("starts in the default message language when the application's is not a message language", async () => {
+    const greenlandic: LanguageOption = { label: 'KL', value: 'kl', locale: 'kl' };
+    const { dialogService, answer } = setup({
+      appLanguage: 'en',
+      messageLanguages: [DANISH, greenlandic],
+    });
+    dialogService.open('NM-1', ['NM-1']);
+    await settle();
+    expect(answer(served('NM-1', 'da'))).toEqual([{ id: 'NM-1', lang: 'da' }]);
+    await settle();
+    expect(languageButton('da').getAttribute('aria-pressed')).toBe('true');
+    // Served in the language asked for, so nothing marks it as another.
+    expect(foreignFlag()).toBeNull();
+    // A language the build ships no flag for shows its code alone, named once.
+    expect(languageButton('da').querySelector('app-language-flag img')).not.toBeNull();
+    expect(languageButton('kl').querySelector('app-language-flag img')).toBeNull();
+    expect(languageButton('kl').textContent?.trim()).toBe('KL');
+  });
+
+  it('fetches the one message again in the language a button asks for', async () => {
+    const { dialogService, answer, navigate } = setup();
+    dialogService.open('NM-1', ['NM-1', 'NM-2']);
+    await settle();
+    answer(served('NM-1', 'en'));
+    await settle();
+    const navigations = navigate.mock.calls.length;
+
+    languageButton('da').click();
+    await settle();
+    expect(answer(served('NM-1', 'da'))).toEqual([{ id: 'NM-1', lang: 'da' }]);
+    await settle();
+
+    expect(languageButton('da').getAttribute('aria-pressed')).toBe('true');
+    expect(languageButton('da').classList).toContain('is-active');
+    expect(languageButton('en').getAttribute('aria-pressed')).toBe('false');
+    expect(renderedMessage()?.textContent).toContain('Title NM-1 da');
+    // The choice is the drawer's own: it is not written to the address.
+    expect(navigate.mock.calls.length).toBe(navigations);
+  });
+
+  it('asks nothing again for the language already shown', async () => {
+    const { dialogService, answer } = setup();
+    dialogService.open('NM-1', ['NM-1']);
+    await settle();
+    answer(served('NM-1', 'en'));
+    await settle();
+
+    languageButton('en').click();
+    await settle();
+    expect(answer(served('NM-1', 'en'))).toEqual([]);
+  });
+
+  it('keeps the choice across next, previous and a reference drill-down', async () => {
+    const { dialogService, answer } = setup();
+    dialogService.open('NM-1', ['NM-1', 'NM-2']);
+    await settle();
+    answer(served('NM-1', 'en'));
+    await settle();
+    languageButton('da').click();
+    await settle();
+    answer(served('NM-1', 'da'));
+    await settle();
+
+    dialogService.selectNext();
+    await settle();
+    expect(answer(served('NM-2', 'da'))).toEqual([{ id: 'NM-2', lang: 'da' }]);
+    await settle();
+    expect(languageButton('da').getAttribute('aria-pressed')).toBe('true');
+
+    dialogService.selectReference('REF-A');
+    await settle();
+    expect(answer(served('REF-A', 'da'))).toEqual([{ id: 'REF-A', lang: 'da' }]);
+    await settle();
+
+    dialogService.back();
+    await settle();
+    expect(answer(served('NM-2', 'da'))).toEqual([{ id: 'NM-2', lang: 'da' }]);
+    await settle();
+
+    dialogService.selectPrev();
+    await settle();
+    expect(answer(served('NM-1', 'da'))).toEqual([{ id: 'NM-1', lang: 'da' }]);
+  });
+
+  it("goes back to the application's language when the panel closes", async () => {
+    const { dialogService, answer } = setup();
+    dialogService.open('NM-1', ['NM-1', 'NM-2']);
+    await settle();
+    answer(served('NM-1', 'en'));
+    await settle();
+    languageButton('da').click();
+    await settle();
+    answer(served('NM-1', 'da'));
+    await settle();
+
+    dialogService.close();
+    await settle();
+    // Closing asks for nothing: the reset must not fetch a message nobody is looking at.
+    expect(answer(null)).toEqual([]);
+
+    dialogService.open('NM-2', ['NM-1', 'NM-2']);
+    await settle();
+    expect(answer(served('NM-2', 'en'))).toEqual([{ id: 'NM-2', lang: 'en' }]);
+    await settle();
+    expect(languageButton('en').getAttribute('aria-pressed')).toBe('true');
+  });
+
+  // The tag manager borrows the screen: the panel steps aside and comes back where it was. To the
+  // reader it never closed, so the language chosen in it comes back with the message.
+  it('keeps the choice when the tag manager steps in and out', async () => {
+    const { dialogService, answer } = setup();
+    const tagsManager = TestBed.inject(MessageTagsDialogService);
+    dialogService.open('NM-1', ['NM-1', 'NM-2']);
+    await settle();
+    answer(served('NM-1', 'en'));
+    await settle();
+    languageButton('da').click();
+    await settle();
+    answer(served('NM-1', 'da'));
+    await settle();
+
+    tagsManager.visible.set(true);
+    await settle();
+    expect(dialogService.isOpen()).toBe(false);
+
+    tagsManager.visible.set(false);
+    await settle();
+    expect(dialogService.isOpen()).toBe(true);
+    expect(answer(served('NM-1', 'da'))).toEqual([{ id: 'NM-1', lang: 'da' }]);
+    await settle();
+    expect(languageButton('da').getAttribute('aria-pressed')).toBe('true');
+  });
+
+  it('offers no choice where the deployment has one message language', async () => {
+    const { dialogService, answer } = setup({ messageLanguages: [ENGLISH] });
+    dialogService.open('NM-1', ['NM-1']);
+    await settle();
+    expect(answer(served('NM-1', 'en'))).toEqual([{ id: 'NM-1', lang: 'en' }]);
+    await settle();
+
+    expect(renderedMessage()).not.toBeNull();
+    expect(languageToggle()).toBeNull();
+  });
+
+  it('names the language the message is written in on the rendered message', async () => {
+    const { dialogService, answer } = setup();
+    dialogService.open('NM-1', ['NM-1']);
+    await settle();
+    answer(served('NM-1', 'en'));
+    await settle();
+    expect(renderedMessage()?.getAttribute('lang')).toBe('en');
+
+    languageButton('da').click();
+    await settle();
+    answer(served('NM-1', 'da'));
+    await settle();
+    expect(renderedMessage()?.getAttribute('lang')).toBe('da');
+  });
+
+  it('marks a message that has no version in the chosen language, and names the one served', async () => {
+    const { dialogService, answer } = setup();
+    dialogService.open('NM-1', ['NM-1']);
+    await settle();
+    answer(served('NM-1', 'en'));
+    await settle();
+    expect(foreignFlag()).toBeNull();
+
+    languageButton('da').click();
+    await settle();
+    // Still the English answer on screen while the Danish one is fetched: nothing to mark yet.
+    expect(foreignFlag()).toBeNull();
+    // The message has no Danish version, so the lookup serves the English one again.
+    answer(served('NM-1', 'en'));
+    await settle();
+
+    const flag = foreignFlag();
+    expect(flag).not.toBeNull();
+    expect(flag?.classList).toContain('opacity-60');
+    expect(flag?.querySelector('img')?.getAttribute('src')).toBe('assets/img/flags/en.png');
+    expect(flag?.querySelector('img')?.getAttribute('alt')).toBe('English');
+    // The attribute is the language served, not the button pressed.
+    expect(renderedMessage()?.getAttribute('lang')).toBe('en');
+    expect(languageButton('da').getAttribute('aria-pressed')).toBe('true');
+
+    languageButton('en').click();
+    await settle();
+    answer(served('NM-1', 'en'));
+    await settle();
+    expect(foreignFlag()).toBeNull();
+  });
+
+  it('leaves the language attribute off a message that carries no description', async () => {
+    const { dialogService, answer } = setup();
+    dialogService.open('NM-1', ['NM-1']);
+    await settle();
+    answer({ ...baseMessage, id: 'NM-1' });
+    await settle();
+    expect(renderedMessage()).not.toBeNull();
+    expect(renderedMessage()?.hasAttribute('lang')).toBe(false);
+    expect(foreignFlag()).toBeNull();
+  });
+});
+
+describe('MessageDetailsDialog — the map across a change of language', () => {
+  afterEach(() => {
+    document.querySelectorAll('.cdk-overlay-container').forEach((el) => el.replaceChildren());
+  });
+
+  /** A message with one named position, as the lookup serves it whatever language is asked. */
+  function positioned(id: string, lang: string, lonLat: [number, number]): Message {
+    return served(id, lang, {
+      mainType: 'NW',
+      parts: [
+        {
+          geometry: {
+            type: 'FeatureCollection',
+            features: [
+              {
+                type: 'Feature',
+                geometry: { type: 'Point', coordinates: lonLat },
+                properties: { 'name:0:da': `kyst ${id}`, 'name:0:en': `coast ${id}` },
+              },
+            ],
+          },
+        },
+      ] as Message['parts'],
+    });
+  }
+
+  /** Opens NM-1 in English with its map drawn, and hands back what the map holds. */
+  async function openWithMap() {
+    const s = setup();
+    s.dialogService.open('NM-1', ['NM-1', 'NM-2']);
+    await settle();
+    s.answer(positioned('NM-1', 'en', [10, 56]));
+    await settle();
+    const [mapBlock] = await s.fixture.getDeferBlocks();
+    await mapBlock.render(DeferBlockState.Complete);
+    await settle();
+
+    const shell = s.fixture.debugElement.injector.get(MapShellService);
+    const map = shell.map();
+    if (!map) throw new Error('The map was not created');
+    const vectorLayer = (name: string) =>
+      shell.layers().find((layer) => layer.get('name') === name) as VectorLayer;
+    const drawn = (): Feature[] => vectorLayer('MessageDetails').getSource()?.getFeatures() ?? [];
+    const positionNames = (): (string | undefined)[] =>
+      (vectorLayer('messages.map.layers.labels').getSource()?.getFeatures() ?? []).map(
+        (feature: Feature) => {
+          const styles = feature.get('labelStyle') as Style[];
+          return styles[1]?.getText()?.getText() as string | undefined;
+        },
+      );
+    return { ...s, fit: vi.spyOn(map.getView(), 'fit'), drawn, positionNames };
+  }
+
+  it('neither redraws the geometry nor fits the view again, and renames the positions', async () => {
+    const { answer, fit, drawn, positionNames } = await openWithMap();
+    const before = drawn();
+    expect(before).toHaveLength(1);
+    expect(positionNames()).toEqual(['coast NM-1']);
+
+    languageButton('da').click();
+    await settle();
+    // The names are in the geometry already, so they follow the button without waiting.
+    expect(positionNames()).toEqual(['kyst NM-1']);
+    // A new object for the same message, as every lookup returns.
+    expect(answer(positioned('NM-1', 'da', [10, 56]))).toEqual([{ id: 'NM-1', lang: 'da' }]);
+    await settle();
+
+    expect(renderedMessage()?.textContent).toContain('Title NM-1 da');
+    expect(fit).not.toHaveBeenCalled();
+    expect(drawn()).toHaveLength(1);
+    expect(drawn()[0]).toBe(before[0]);
+    expect(positionNames()).toEqual(['kyst NM-1']);
+  });
+
+  it('still redraws and fits the view for another message', async () => {
+    const { dialogService, answer, fit, drawn, positionNames } = await openWithMap();
+    const before = drawn();
+    languageButton('da').click();
+    await settle();
+    answer(positioned('NM-1', 'da', [10, 56]));
+    await settle();
+    expect(fit).not.toHaveBeenCalled();
+
+    dialogService.selectNext();
+    await settle();
+    expect(answer(positioned('NM-2', 'da', [12, 57]))).toEqual([{ id: 'NM-2', lang: 'da' }]);
+    await settle();
+
+    expect(fit).toHaveBeenCalled();
+    expect(drawn()).toHaveLength(1);
+    expect(drawn()[0]).not.toBe(before[0]);
+    expect(positionNames()).toEqual(['kyst NM-2']);
   });
 });

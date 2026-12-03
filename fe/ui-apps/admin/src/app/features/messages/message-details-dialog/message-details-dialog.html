@@ -25,7 +25,10 @@
          rejected chunk fetch would otherwise leave every drawer in the session silently
          mapless. -->
     @defer (on idle) {
-      @if (showMap() && message(); as m) {
+      <!-- `mapMessage()`, not `message()`: the same message in another language is a new object
+           with the same geometry, and binding it would redraw the layers and fit the view again,
+           undoing the reader's pan and zoom. The labels take the language on its own. -->
+      @if (showMap() && mapMessage(); as m) {
         <!-- Map grows to fill leftover height (app-ol-map resizes its canvas via
              ResizeObserver) but never shrinks below today's 16rem. The inner
              absolute layer gives app-ol-map (height:100%) a definite-height
@@ -38,6 +41,7 @@
               <app-ol-message-details-layer [message]="m" [fitExtent]="true" />
               <app-ol-message-labels-layer
                 [message]="m"
+                [language]="contentLang()"
                 [name]="labelsName()"
                 [showInLayerSwitcher]="true"
               />
@@ -75,7 +79,16 @@
     }
 
     @if (message(); as m) {
-      <app-message-details-renderer [message]="m" (referenceClicked)="onReferenceClicked($event)" />
+      <!-- `lang` names the language the message is written in, which is the one served: a message
+           with no version in the chosen language arrives in another, and the renderer then marks
+           it with that language's flag. -->
+      <app-message-details-renderer
+        [message]="m"
+        [language]="contentLang()"
+        [foreignLanguage]="foreignLanguage()"
+        [attr.lang]="servedLang()"
+        (referenceClicked)="onReferenceClicked($event)"
+      />
 
       @if (hasVisiblePromulgations()) {
         <section class="mt-2">
@@ -88,7 +101,7 @@
     }
   </div>
 
-  <div drawerFooter class="flex items-center justify-between gap-2 w-full">
+  <div drawerFooter class="flex w-full flex-wrap items-center justify-between gap-2">
     <div class="flex items-center gap-2">
       @if (showNavigation()) {
         <button
@@ -138,7 +151,14 @@
       }
     </div>
 
-    <div class="flex items-center gap-2">
+    <div class="ml-auto flex items-center gap-2">
+      @if (showLanguageToggle()) {
+        <app-language-toggle
+          [languages]="contentLanguages()"
+          [(value)]="contentLang"
+          [label]="languageToggleLabel()"
+        />
+      }
       <app-help-anchor section="message-details" />
       <button type="button" class="btn-tertiary text-sm" (click)="dialog.close()">
         <span>{{ 'messages.dialog.close' | transloco }}</span>

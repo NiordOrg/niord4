@@ -190,3 +190,64 @@ describe('OlMessageLabelsLayer (language)', () => {
     fixture.destroy();
   });
 });
+
+@Component({
+  template: `<app-ol-message-labels-layer [message]="message()" [language]="language()" />`,
+  imports: [OlMessageLabelsLayer],
+  providers: [MapShellService],
+})
+class LanguageHostComponent {
+  readonly message = signal<Message | undefined>(bilingualLine());
+  readonly language = signal<string | undefined>(undefined);
+}
+
+/**
+ * A surface that shows the message in a language of its own (the details panel's language
+ * buttons) passes it in; the application's language is only the default.
+ */
+describe('OlMessageLabelsLayer (language input)', () => {
+  function setup(language: string | undefined) {
+    TestBed.configureTestingModule({
+      providers: [
+        provideTestTransloco(),
+        { provide: LanguageService, useValue: { selectedLanguage: () => 'en' } },
+      ],
+    });
+    const fixture = TestBed.createComponent(LanguageHostComponent);
+    const shell = fixture.debugElement.injector.get(MapShellService);
+    shell.setMap(new OlMapImpl({}));
+    fixture.componentInstance.language.set(language);
+    fixture.detectChanges();
+    const names = () => {
+      const layer = shell.layers().find((l) => l instanceof VectorLayer) as VectorLayer;
+      return (layer.getSource()?.getFeatures() ?? []).map(nameOf);
+    };
+    return { fixture, names };
+  }
+
+  it("names the positions in the application's language when no language is given", () => {
+    const { fixture, names } = setup(undefined);
+    expect(names()).toEqual(['coast', 'yellow buoy']);
+    fixture.destroy();
+  });
+
+  it('names the positions in the language it is given, whatever the application runs in', () => {
+    const { fixture, names } = setup('da');
+    expect(names()).toEqual(['kyst', 'gul stage']);
+    fixture.destroy();
+  });
+
+  it('renames the positions when the language changes, on the same message', () => {
+    const { fixture, names } = setup('da');
+    fixture.componentInstance.language.set('en');
+    fixture.detectChanges();
+    expect(names()).toEqual(['coast', 'yellow buoy']);
+    fixture.componentInstance.language.set(undefined);
+    fixture.detectChanges();
+    expect(names()).toEqual(['coast', 'yellow buoy']);
+    fixture.componentInstance.language.set('da');
+    fixture.detectChanges();
+    expect(names()).toEqual(['kyst', 'gul stage']);
+    fixture.destroy();
+  });
+});

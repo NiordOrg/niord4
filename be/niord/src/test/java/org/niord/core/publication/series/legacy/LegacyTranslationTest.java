@@ -726,8 +726,8 @@ public class LegacyTranslationTest {
      *
      * The type is not imported: it is derived from the series' content mode every
      * time the payload is built, and this is the measurement that says the
-     * derivation is complete. 1,060 of the 1,077 rows agree exactly, and the
-     * seventeen that do not are all rows the import deliberately files onto a
+     * derivation is complete. 1,061 of the 1,077 rows agree exactly, and the
+     * sixteen that do not are all rows the import deliberately files onto a
      * series that declares something else:
      *
      *   nm-annex-ncags and nm-annex-ice-service. Nine NCAGS and five ice-service
@@ -745,10 +745,8 @@ public class LegacyTranslationTest {
      *   firing-practice-areas. The 2016 edition, a hand-made PDF from before the
      *   report template existed, stored LINK. Its series generates the later ones.
      *
-     *   journal-number. Stored LINK and holding no link in any language -- a
-     *   citation prefix and nothing else. Importing it as a link series would
-     *   produce one that fails validation for a gap nobody can fill, so the
-     *   content mode normalises to NONE and the type follows.
+     * A LINK row with no link in any language is not among them: it keeps the link
+     * type, and its address is given in each message that cites it.
      *
      * The set is asserted rather than the count, so a change to the mapping or to
      * the grouping shows up as a named row instead of a number that moved.
@@ -775,7 +773,6 @@ public class LegacyTranslationTest {
 
         Map<String, Integer> expected = new java.util.TreeMap<>();
         expected.put("firing-practice-areas: LINK -> MESSAGE_REPORT", 1);
-        expected.put("journal-number: LINK -> NONE", 1);
         expected.put("nm-annex-ice-service: MESSAGE_REPORT -> REPOSITORY", 5);
         expected.put("nm-annex-ncags: MESSAGE_REPORT -> REPOSITORY", 9);
         expected.put("weekly-ntm: REPOSITORY -> MESSAGE_REPORT", 1);
@@ -783,6 +780,52 @@ public class LegacyTranslationTest {
         assertEquals(expected, differences,
                 "the type a row reports changed for a row the grouping does not explain, which "
                         + "means the derivation and the estate disagree about what a publication is");
+    }
+
+    /**
+     * A link publication without a link of its own stays a link publication.
+     *
+     * The row is invented: an active LINK publication on the internal channel,
+     * not language-specific, whose descriptions carry a citation format and no
+     * link. Its address is given in each message that cites it, and the citation
+     * dialog offers that address box only for a non-language-specific LINK row
+     * with no link in any language, so the series has to keep the link type and
+     * the issue must not gain a link.
+     */
+    @Test
+    public void aLinkPublicationWithoutALinkKeepsTheLinkType() {
+        Publication row = new Publication();
+        row.setPublicationId("invented-case-reference");
+        row.setMainType(org.niord.core.publication.vo.PublicationMainType.PUBLICATION);
+        row.setType(org.niord.model.publication.PublicationType.LINK);
+        row.setStatus(PublicationStatus.ACTIVE);
+        row.setMessagePublication(org.niord.core.publication.vo.MessagePublication.INTERNAL);
+        row.setLanguageSpecific(false);
+        row.setPublishDateFrom(FROZEN);
+        for (String lang : List.of("da", "en")) {
+            org.niord.core.publication.PublicationDesc desc = row.createDesc(lang);
+            desc.setTitle("Case reference " + lang);
+            desc.setMessagePublicationFormat("Case ${parameters}");
+        }
+
+        PublicationSeries series = LegacySeriesTranslation.translate(row, "case-reference", SOURCE);
+        assertEquals(ContentMode.EXTERNAL_LINK, series.getContentMode(),
+                "the type is a fact of the source row; a LINK row is a link series with or without a link");
+        assertFalse(series.isLanguageSpecific());
+
+        PublicationIssue issue = LegacyIssueTranslation.translate(row, series, FROZEN, (java.util.Date) null);
+        assertSame(IssueStatus.PUBLISHED, issue.getStatus());
+        for (PublicationIssueDesc d : issue.getDescs()) {
+            assertNull(d.getLink(), d.getLang() + ": the import must not invent a link");
+        }
+
+        org.niord.core.publication.series.vo.PublicationIssuePickerVo picked =
+                org.niord.core.publication.series.IssuePickerService.rowOf(issue, null);
+        assertEquals(org.niord.model.publication.PublicationType.LINK, picked.getType(),
+                "the citation dialog offers the address box only for a LINK row");
+        assertFalse(picked.isLanguageSpecific());
+        assertEquals(2, picked.getDescs().size());
+        picked.getDescs().forEach(d -> assertNull(d.getLink(), d.getLang() + ": a link the row never had"));
     }
 
     /** The bulk of the estate: every weekly notice reports as a message report. */

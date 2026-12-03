@@ -7,9 +7,19 @@
     <app-message-id-badge [message]="message()" />
   </div>
 
-  @if (title()) {
+  @if (title() || foreignLanguage()) {
     <div>
-      <strong>{{ title() }}</strong>
+      @if (title()) {
+        <strong>{{ title() }}</strong>
+      }
+      @if (foreignLanguage(); as foreign) {
+        <app-language-flag
+          class="ml-1 h-3 w-[1.125rem] align-middle opacity-60"
+          [lang]="foreign.lang"
+          [flagPath]="foreign.flagPath"
+          [alt]="foreign.name"
+        />
+      }
     </div>
   }
 

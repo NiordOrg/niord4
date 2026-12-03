@@ -1,6 +1,7 @@
 import { Component, computed, inject, input, output, signal } from '@angular/core';
 import { TranslocoPipe, TranslocoService, translateSignal } from '@jsverse/transloco';
 
+import { LanguageFlag } from '../../../../shared/components/language-flag/language-flag';
 import { Icon } from '../../../../shared/icons/icon';
 import { partTypeLabelKey } from '../../../../shared/utils/part-type-label-key';
 import { Message, MessagePart } from '../../models/message.model';
@@ -15,11 +16,22 @@ import { MessagePublication } from '../message-publication/message-publication';
 import { MessageSource } from '../message-source/message-source';
 import { PromulgationList } from '../../promulgation/promulgation-list/promulgation-list';
 
+/** A language a message is shown in instead of the one asked for, as its flag is drawn. */
+export interface ForeignLanguage {
+  /** The language code, e.g. `da`. */
+  readonly lang: string;
+  /** The flag the build ships for the language; absent when it ships none. */
+  readonly flagPath?: string;
+  /** The language's own name, the flag's accessible name. */
+  readonly name: string;
+}
+
 @Component({
   selector: 'app-message-details-renderer',
   templateUrl: './message-details-renderer.html',
   imports: [
     Icon,
+    LanguageFlag,
     TranslocoPipe,
     MessageIdBadge,
     MessagePartComponent,
@@ -47,6 +59,13 @@ export class MessageDetailsRenderer {
    * independent of the app language — threaded to every desc-rendering child.
    */
   readonly language = input<string>();
+
+  /**
+   * Set when the message is shown in another language than the reader chose, because it has no
+   * version in that one: the language it is shown in, drawn as a dimmed flag after the title, the
+   * mark the message lists use. Unset (every other caller), nothing is drawn.
+   */
+  readonly foreignLanguage = input<ForeignLanguage | null>(null);
 
   /**
    * When true, renders a promulgation block showing only promulgated channels.

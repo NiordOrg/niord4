@@ -54,7 +54,10 @@ expired/overdue warning)_. The rest of the row keeps its usual colours.
 The message details used to open in a dialog. They now open in a panel on the right of the list,
 and the page's address names the message, so you can copy it and send it to someone. As before,
 the panel has the previous and next arrows, a _Back_ arrow after you have followed a
-reference, the selection star and a menu with _Edit_, _Copy_, _Print_ and the tag actions. See
+reference, the selection star and a menu with _Edit_, _Copy_, _Print_ and the tag actions. New at
+the bottom of the panel are language buttons, each with the language's flag and code, which show
+the message in another of the languages it is written in without changing the language of Niord
+itself. See
 link:../editor-manual/manual.html#message-details[Message Details] in the editor manual.
 
 [#editors-tags]
@@ -144,6 +147,14 @@ Which fields the editor shows is still decided by the deployment, by the message
 and categories. To show a field that is hidden, use _Manage optional fields…_ on the _Edit_ page,
 which replaces the old _More Fields_ actions at the bottom of the _Action_ menu. _Expand all
 fields_ and _Collapse all fields_ are in the editor's _Actions_ menu.
+
+[#editors-dates-follow-up]
+==== The closed Dates field shows the follow-up date
+
+The closed row of the dates field used to show only the publish dates. The closed _Dates_ field now
+shows the follow-up date as well, with the number of days until it, and shows it in red once the
+date has passed. See link:../editor-manual/manual.html#publish-date-editor-field[Dates Field] in
+the editor manual.
 
 [#editors-part-types]
 ==== Two new part types

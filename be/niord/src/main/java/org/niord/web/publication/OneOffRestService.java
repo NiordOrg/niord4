@@ -88,7 +88,7 @@ import java.util.List;
  * that have no answer. But it has EVERYTHING ELSE a series has, including a
  * query-backed content mode with its criteria and its report. An earlier version
  * of this endpoint offered only UPLOADED_FILE and EXTERNAL_LINK, which is
- * narrower than the data: three of the five one-offs in the estate are
+ * narrower than the data: two of the five one-offs in the estate are
  * contentMode NONE, and nothing prevents a one-off being generated from a query.
  *
  * So the wire shape carries the WHOLE series VO and this endpoint ENFORCES the
