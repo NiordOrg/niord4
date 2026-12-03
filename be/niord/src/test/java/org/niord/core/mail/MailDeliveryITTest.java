@@ -26,7 +26,11 @@ import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.niord.core.NiordApp;
+import org.niord.core.TestDataLabel;
 import org.niord.core.mail.ScheduledMail.Status;
+import org.niord.core.settings.Setting;
+import org.niord.core.settings.SettingsService;
 import org.niord.core.mail.ScheduledMailRecipient.RecipientType;
 import org.niord.test.ITTest;
 import org.niord.test.MailHog;
@@ -79,6 +83,10 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * the mail it produced; every test also uses a unique subject so the assertions are robust even if a
  * sibling test left mail behind.
  *
+ * <p>The test-data label ({@link TestDataMailLabel}) is pinned here on the wire too. The suite runs in mode
+ * {@code production}; a test that saves another mode puts the stored row back in a finally block, so no other test
+ * or class sees it.
+ *
  * <p>This is a framework-coupled test — see docs/framework-coupled-tests.md.
  */
 @DirtiesContext(classMode = DirtiesContext.ClassMode.AFTER_CLASS)
@@ -105,6 +113,14 @@ class MailDeliveryITTest extends ITTest {
 
     @Autowired
     MailService mailService;
+
+    @Autowired
+    SettingsService settingsService;
+
+    @Autowired
+    NiordApp app;
+
+    private static final String MODE = "mode";
 
     @PersistenceContext
     EntityManager em;
@@ -447,6 +463,162 @@ class MailDeliveryITTest extends ITTest {
         assertThrows(MessagingException.class, () -> jakarta.mail.Transport.send(message(session, subject)));
 
         assertTrue(MailHog.messagesWithSubject(subject).isEmpty(), "nothing reaches the server in clear text");
+    }
+
+    // ------------------------------------------------------------------------------------------- //
+    // The test-data label: a non-production deployment labels every mail as it leaves
+    // ------------------------------------------------------------------------------------------- //
+
+    /** Commits a pending queued mail with the given subject and HTML contents, and returns its id */
+    private Integer queue(String subject, String html, String recipient) {
+        Integer id = Tx.requiringNew().call(() -> {
+            ScheduledMail mail = new ScheduledMail();
+            mail.setSubject(subject);
+            try {
+                mail.setHtmlContents(html);
+            } catch (Exception e) {
+                throw new RuntimeException(e);
+            }
+            mail.setStatus(Status.PENDING);
+            mail.addRecipient(new ScheduledMailRecipient(RecipientType.TO, recipient));
+            em.persist(mail);
+            em.flush();
+            return mail.getId();
+        });
+        assertNotNull(id, "precondition: committed mail must have a generated id");
+        committedMailIds.add(id);
+        return id;
+    }
+
+    /** Saves the mode, as the Settings page does; the deployment follows it at once */
+    private void saveMode(Object mode) {
+        settingsService.set(new Setting(MODE, mode));
+    }
+
+    private Object storedMode() {
+        return Tx.requiringNew().call(() -> em.find(Setting.class, MODE).getValue());
+    }
+
+    /** The raw message with quoted-printable soft line breaks joined, so a text split over two lines is found */
+    private static String body(MailHog.Message m) {
+        return m.rawData().replace("=\r\n", "");
+    }
+
+    private static int count(String text, String part) {
+        int n = 0;
+        for (int i = text.indexOf(part); i >= 0; i = text.indexOf(part, i + part.length())) {
+            n++;
+        }
+        return n;
+    }
+
+    /**
+     * A mail production queued is labelled when a non-production deployment sends it, the copy of production's
+     * database being the case: the label is decided as the mail leaves, not as it is queued. The queued row keeps
+     * the subject and contents it was queued with, so Send again labels it afresh, once.
+     */
+    @Test
+    void aMailQueuedInProductionIsLabelledWhenANonProductionDeploymentSendsItAndTheRowIsUnchanged() throws Exception {
+        assertFalse(app.isNonProduction(), "precondition: the suite runs in production");
+        String subject = unique("lq");
+        String html = "<html><body><p>queued label body</p></body></html>";
+        Integer id = queue(subject, html, "label-queued@example.com");
+        String labelled = TestDataLabel.TITLE_PREFIX + subject;
+
+        Object original = storedMode();
+        try {
+            saveMode("test");
+            assertTrue(app.isNonProduction(), "precondition: the saved mode is not production");
+
+            ScheduledMail returned = mailService.sendScheduledMail(id);
+            assertEquals(Status.SENT, returned.getStatus(), "last error: " + returned.getLastError());
+
+            MailHog.Message m = MailHog.waitForOne(labelled);
+            assertNotNull(m, "the mail reaches the wire with the labelled subject; captured subjects were "
+                    + MailHog.messages().stream().map(MailHog.Message::subject).toList());
+            assertTrue(body(m).contains(TestDataLabel.LONG), "the body carries the label: " + m.rawData());
+            assertEquals(1, count(body(m), TestDataMailLabel.MARKER_ATTRIBUTE), "one label block: " + m.rawData());
+            assertTrue(body(m).indexOf(TestDataMailLabel.MARKER_ATTRIBUTE) < body(m).indexOf("queued label body"),
+                    "the label block comes before the mail's own text: " + m.rawData());
+            assertTrue(MailHog.messagesWithSubject(subject).isEmpty(), "no unlabelled copy is sent");
+
+            ScheduledMail stored = Tx.requiringNew().call(() -> em.find(ScheduledMail.class, id));
+            assertEquals(subject, stored.getSubject(), "the stored subject is as it was queued");
+            assertEquals(html, stored.getHtmlContents(), "the stored contents are as they were queued");
+
+            // Send again: the mail is made again from the unchanged row and labelled once
+            Tx.requiringNew().run(() -> em.find(ScheduledMail.class, id).sendAgain(new java.util.Date(), "it"));
+            assertEquals(Status.SENT, mailService.sendScheduledMail(id).getStatus());
+
+            List<MailHog.Message> both = MailHog.waitForSubject(labelled, 2);
+            assertEquals(2, both.size(), "the mail sent again carries the subject labelled once");
+            assertEquals(1, count(body(both.get(1)), TestDataMailLabel.MARKER_ATTRIBUTE),
+                    "the mail sent again carries one label block: " + both.get(1).rawData());
+            assertEquals(subject, Tx.requiringNew().call(() -> em.find(ScheduledMail.class, id)).getSubject());
+        } finally {
+            saveMode(original);
+        }
+        assertFalse(app.isNonProduction());
+    }
+
+    /**
+     * A mail sent at once, with both an HTML and a plain-text part, is labelled in its subject and in both parts; the
+     * same mail object delivered twice carries one label.
+     */
+    @Test
+    void aMailSentAtOnceIsLabelledInBothPartsAndOnlyOnce() throws Exception {
+        String subject = unique("ln");
+        Object original = storedMode();
+        try {
+            saveMode("staging");
+            assertTrue(app.isNonProduction(), "precondition: the saved mode is not production");
+
+            mailService.sendMail("<html><body><p>now label body</p></body></html>", subject, "label-now@example.com");
+
+            MailHog.Message m = MailHog.waitForOne(TestDataLabel.TITLE_PREFIX + subject);
+            assertNotNull(m, "the mail reaches the wire with the labelled subject");
+            assertTrue(m.header("Content-Type").startsWith("multipart/alternative"), m.header("Content-Type"));
+            String raw = body(m);
+            int plainPart = raw.indexOf("Content-Type: text/plain");
+            assertTrue(plainPart >= 0, "a plain-text part: " + raw);
+            assertTrue(raw.startsWith(TestDataLabel.LONG + "\r\n", raw.indexOf("\r\n\r\n", plainPart) + 4),
+                    "the plain-text part starts with the label on a line of its own: " + raw);
+            assertEquals(1, count(body(m), TestDataMailLabel.MARKER_ATTRIBUTE),
+                    "the HTML part carries one label block: " + m.rawData());
+
+            Mail mail = new Mail()
+                    .subject(unique("lt"))
+                    .recipient(Message.RecipientType.TO, new InternetAddress("label-twice@example.com"))
+                    .htmlText("<html><body><p>twice</p></body></html>");
+            String labelled = TestDataLabel.TITLE_PREFIX + mail.getSubject();
+            mailService.sendMail(mail);
+            mailService.sendMail(mail);
+
+            List<MailHog.Message> both = MailHog.waitForSubject(labelled, 2);
+            assertEquals(2, both.size(), "both deliveries carry the subject labelled once");
+            assertEquals(1, count(body(both.get(1)), TestDataMailLabel.MARKER_ATTRIBUTE),
+                    "the second delivery carries one label block: " + both.get(1).rawData());
+        } finally {
+            saveMode(original);
+        }
+        assertFalse(app.isNonProduction());
+    }
+
+    /** In production a mail leaves as it was made: no prefix, no block, no line */
+    @Test
+    void aMailInProductionIsNotLabelled() throws Exception {
+        assertFalse(app.isNonProduction(), "precondition: the suite runs in production");
+        String subject = unique("lp");
+        Integer id = queue(subject, "<html><body><p>production body</p></body></html>", "label-prod@example.com");
+        mailService.sendMail("<html><body><p>production now</p></body></html>", subject, "label-prod@example.com");
+        assertEquals(Status.SENT, mailService.sendScheduledMail(id).getStatus());
+
+        List<MailHog.Message> both = MailHog.waitForSubject(subject, 2);
+        assertEquals(2, both.size(), "both mails reach the wire with their own subject");
+        for (MailHog.Message m : both) {
+            assertFalse(body(m).contains(TestDataLabel.LONG), "no label in production: " + m.rawData());
+            assertFalse(body(m).contains(TestDataMailLabel.MARKER_ATTRIBUTE), "no block in production");
+        }
     }
 
     // ------------------------------------------------------------------------------------------- //

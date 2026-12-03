@@ -15,12 +15,24 @@
  */
 package org.niord.core.promulgation;
 
+import jakarta.persistence.EntityManager;
+import jakarta.persistence.TypedQuery;
 import org.junit.jupiter.api.Test;
 import org.niord.core.NiordApp;
 import org.niord.core.message.Message;
+import org.niord.core.message.MessageQueryService;
+import org.niord.model.message.Status;
+import org.springframework.test.util.ReflectionTestUtils;
+import twitter4j.StatusUpdate;
+import twitter4j.Twitter;
+import twitter4j.TwitterFactory;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 /**
@@ -33,6 +45,10 @@ import static org.mockito.Mockito.when;
  *
  * <p>No container: the service is built with a mocked {@link NiordApp}, and the tweet is composed from a
  * plain {@link Message}. Sending it is covered by {@code TwitterPromulgationHttpITTest}.
+ *
+ * <p>A non-production deployment ({@link NiordApp#isNonProduction()}) holds a copy of production's messages and posts
+ * none of them: the promulgation returns before the Twitter client is made, and before the settings are read. The
+ * production case beside it shows that the same message, settings and client do post.
  */
 public class TwitterPromulgationServiceTest {
 
@@ -79,5 +95,76 @@ public class TwitterPromulgationServiceTest {
         assertEquals("Buoy missing http://localhost:8888/rest/message-map-image/5a8c2f9e-1d2b.png",
                 service(ADMIN_APP).computeTweet(message(), "${tweet} ${base-uri}/rest/message-map-image/${uid}.png",
                         "Buoy missing"));
+    }
+
+    // ------------------------------------------------------------------------------------------- //
+    // A non-production deployment posts nothing
+    // ------------------------------------------------------------------------------------------- //
+
+    /** The parts a published message with an active Twitter promulgation and valid settings is posted through */
+    private static final class Posting {
+        final NiordApp app = mock(NiordApp.class);
+        final MessageQueryService messages = mock(MessageQueryService.class);
+        final EntityManager em = mock(EntityManager.class);
+        final TwitterFactory factory = mock(TwitterFactory.class);
+        final Twitter twitter = mock(Twitter.class);
+        final TwitterPromulgationService service;
+
+        @SuppressWarnings("unchecked")
+        Posting(boolean nonProduction) {
+            when(app.isNonProduction()).thenReturn(nonProduction);
+            when(app.getLanguages()).thenReturn(new String[]{"en"});
+            when(app.getDefaultLanguage()).thenReturn("en");
+            when(app.getBaseUri()).thenReturn(BASE_URI);
+            when(app.getMessageLinkBaseUri()).thenReturn(ADMIN_APP);
+
+            PromulgationType type = new PromulgationType();
+            type.setTypeId("twitter");
+            type.setActive(true);
+            TwitterMessagePromulgation promulgation = mock(TwitterMessagePromulgation.class);
+            when(promulgation.isPromulgate()).thenReturn(true);
+            when(promulgation.promulgationDataDefined()).thenReturn(true);
+            when(promulgation.getType()).thenReturn(type);
+            when(promulgation.getTweet()).thenReturn("Buoy missing");
+            Message message = message();
+            message.setStatus(Status.PUBLISHED);
+            message.getPromulgations().add(promulgation);
+            when(messages.findByUid(message.getUid())).thenReturn(message);
+
+            TwitterSettings settings = new TwitterSettings();
+            settings.setPromulgationType(type);
+            settings.setApiKey("key");
+            settings.setApiSecret("secret");
+            settings.setAccessToken("token");
+            settings.setAccessTokenSecret("token-secret");
+            settings.setFormat("${tweet}");
+            TypedQuery<TwitterSettings> query = mock(TypedQuery.class);
+            when(query.setParameter(anyString(), any())).thenReturn(query);
+            when(query.getSingleResult()).thenReturn(settings);
+            when(em.createNamedQuery("TwitterSettings.findByType", TwitterSettings.class)).thenReturn(query);
+            when(factory.getInstance()).thenReturn(twitter);
+
+            service = new TwitterPromulgationService(null, messages, app);
+            service.twitterFactory = factory;
+            ReflectionTestUtils.setField(service, "em", em);
+        }
+    }
+
+    @Test
+    public void productionPostsThePublishedMessage() throws Exception {
+        Posting posting = new Posting(false);
+
+        posting.service.checkPromulgateMessage(message().getUid());
+
+        verify(posting.twitter).updateStatus(any(StatusUpdate.class));
+    }
+
+    @Test
+    public void aNonProductionDeploymentNeverReachesTheTwitterClient() {
+        Posting posting = new Posting(true);
+
+        posting.service.checkPromulgateMessage(message().getUid());
+
+        verifyNoInteractions(posting.factory, posting.twitter, posting.em);
     }
 }

@@ -212,6 +212,13 @@ public class TwitterPromulgationService extends BasePromulgationService {
      */
     private void promulgateMessage(Message message, TwitterMessagePromulgation messagePromulgation) {
 
+        // A non-production deployment holds a copy of production's messages: it never posts them
+        if (app.isNonProduction()) {
+            log.info("Not posted to Twitter for message " + message.getUid()
+                    + ": a non-production deployment does not post");
+            return;
+        }
+
         long t0 = System.currentTimeMillis();
 
         PromulgationType type = messagePromulgation.getType();
