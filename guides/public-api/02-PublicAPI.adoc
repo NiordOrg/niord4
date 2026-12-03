@@ -359,7 +359,7 @@ curl 'https://niord.staging.brs2.dk/rest/public/v1/messages?lang=en&mainType=NM'
         "lang": "en",
         "title": "[TEST DATA - NOT FOR NAVIGATION] Denmark. The Baltic Sea. Rønne. Vesthavnen. Construction works.",
         "vicinity": "Rønne. Vesthavnen.",
-        "publication":"<a publication=\"f3a2a685-fe2e-48f7-98de-f6459c6667bb\" href=\"https://www.example.org/pilot\" target=\"_blank\">Harbour pilot, section 4.</a>",
+        "publication": "<a publication=\"f3a2a685-fe2e-48f7-98de-f6459c6667bb\" href=\"https://www.example.org/pilot\" target=\"_blank\">Harbour pilot, section 4.</a>",
         "source": "Port authority 18 August 2026"
       }
     ]

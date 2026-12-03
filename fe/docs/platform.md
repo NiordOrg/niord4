@@ -168,10 +168,13 @@ Guardrails in `core/config/web-settings.ts`:
   could collide with unrelated setting keys — help is tuned through `documentationUrl` instead).
 - **Optional leaves:** the merge walks the config object's own leaves, so a leaf a thin environment
   file omits entirely is invisible to it. Those are listed in `OPTIONAL_LEAVES` so the database can
-  still supply them. One of them comes from the backend rather than the database: `s124Enabled`,
-  which `/settings/web` computes from the running `niord.s124.enabled` and no environment file sets
-  (absent means unknown and is read as on). The map's other computed value, `secomEnabled`, matches
-  no leaf; the admin section gate reads it instead.
+  still supply them. Two of them come from the backend rather than the database, and no
+  environment file sets them: `s124Enabled`, which `/settings/web` computes from the running
+  `niord.s124.enabled` (absent means unknown and is read as on), and `nonProduction`, which it
+  computes from the mode the backend runs on (absent, the header badge follows `mode`). `mode`
+  itself is the backend's resolved mode, an environment override ahead of the stored row. The
+  map's other computed value, `secomEnabled`, matches no leaf; the admin section gate reads it
+  instead.
 - **Scalars only, coerced to the leaf's type.** The backend emits some booleans as the strings
   `"true"` / `"false"` and consumers test `=== true`. A value that cannot represent the leaf's type
   is ignored and the environment value stands.

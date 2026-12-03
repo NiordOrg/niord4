@@ -33,7 +33,8 @@ export type { SlotLoader, SlotName, SlotRegistration } from './app/shared/slots/
 
 /**
  * The site's configuration as it runs: the build's values, overwritten once by the deployment's
- * settings. A country footer reads the time zone and the accessibility statement from it.
+ * settings. A country footer reads the time zone and the accessibility statement from it; a
+ * country page that draws a map reads `nonProduction` to mark test data.
  */
 export { AppConfigService } from './app/core/services/app-config.service';
 

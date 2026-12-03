@@ -24,7 +24,8 @@ export const environment: AppConfig = {
   map: {
     openSeaMapLayerEnabled: true,
   },
-  // Fallback for the backend `mode` web setting (DB wins at runtime).
+  // Fallback for the backend `mode` web setting: the mode the backend resolved wins at runtime
+  // (an environment override ahead of the stored row).
   mode: 'test',
   production: false,
 };

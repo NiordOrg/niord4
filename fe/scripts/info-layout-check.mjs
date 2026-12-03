@@ -33,9 +33,10 @@
  *   5. On a deployment that names itself in the corner ribbon, the skip link is the first tab stop
  *      and, focused, is the topmost element along its whole line of text. There, at 320 × 568 and
  *      1280 × 900, the map view and the teaser each carry the test-data watermark exactly over the
- *      map's box; it takes no click anywhere on the map, is drawn under every control — the zoom
- *      buttons, the layer switcher, the credit links and the panel of messages without a position
- *      on the map view, the banner and the credit on the teaser — and still shows in a
+ *      map's box, as do the map in a message's dialog at 320 × 568 and 1920 × 1080 and the teaser
+ *      in a 300 × 250 frame; it takes no click anywhere on the map, is drawn under every control —
+ *      the zoom buttons, the layer switcher and the credit links, the panel of messages without a
+ *      position on the map view, the banner and the credit on the teaser — and still shows in a
  *      forced-colours theme and on paper. On a production deployment neither carries it (with 14).
  *   6. At 320, 640 and 1280 px, in every language the build offers, every field name of a message
  *      card shows whole — none cut to an ellipsis, none wider than its box — and the longest
@@ -357,6 +358,32 @@ export const UNLISTED_MESSAGE = {
 };
 
 /**
+ * A message with a position, answered by its id only: its dialog draws a map, a box far smaller
+ * than the viewport, which carries the test-data watermark too.
+ */
+export const MAPPED_MESSAGE = {
+  ...MESSAGES[0],
+  id: 'layout-check-mapped',
+  shortId: 'NW-901-26',
+  parts: [
+    {
+      type: 'DETAILS',
+      descs: MESSAGES[0].parts[0].descs,
+      geometry: {
+        type: 'FeatureCollection',
+        features: [
+          {
+            type: 'Feature',
+            properties: {},
+            geometry: { type: 'Point', coordinates: [10.2, 56.1] },
+          },
+        ],
+      },
+    },
+  ],
+};
+
+/**
  * Two publications in a row: one whose file lies in the site's own repository, addressed by a
  * root-relative path, and one on another host. Each row carries a Download link and the first a
  * Browse link as well: beside the title from the sm width, under it below. The first title holds
@@ -436,7 +463,9 @@ export function answerRest(url) {
   const message = /^\/rest\/public\/v1\/message\/(.+)$/.exec(url.pathname);
   if (message) {
     const id = decodeURIComponent(message[1]);
-    const found = [...MESSAGES, UNLISTED_MESSAGE].find((m) => m.id === id || m.shortId === id);
+    const found = [...MESSAGES, UNLISTED_MESSAGE, MAPPED_MESSAGE].find(
+      (m) => m.id === id || m.shortId === id,
+    );
     if (found) return json(found);
   }
   if (url.pathname === '/rest/public/v1/publications') return json(PUBLICATIONS);
@@ -808,6 +837,18 @@ const MAP_VIEW_CONTROLS =
 
 /** What the teaser shows over its map: the banner that names its link, and the credit line. */
 const TEASER_CONTROLS = '#teaser-banner, .ol-attribution a';
+
+/** The map in a message's dialog, and its controls: it has no panel of messages. */
+const DIALOG_MAP = 'app-message-details-dialog app-message-map';
+const DIALOG_MAP_CONTROLS =
+  '.ol-zoom-in, .ol-zoom-out, .ol-layer-switcher input, .ol-attribution a';
+
+/** Opens the teaser on its own, as a frame on another page shows it. */
+async function openTeaser(page) {
+  await page.goto(`${ORIGIN}/teaser`);
+  await page.waitForSelector('#teaser-banner');
+  await settle(page);
+}
 
 /** The watermark of a production deployment: none, on the map view and on the teaser. */
 function productionWatermarks(page) {
@@ -1606,14 +1647,33 @@ if (invokedDirectly) {
         `the test-data watermark of the map view at ${width} × ${height}`,
         await watermarkProblems(page, 'app-message-map', MAP_VIEW_CONTROLS),
       );
-      await page.goto(`${ORIGIN}/teaser`);
-      await page.waitForSelector('#teaser-banner');
-      await settle(page);
+      await openTeaser(page);
       record(
         `the test-data watermark of the teaser at ${width} × ${height}`,
         await watermarkProblems(page, 'app-teaser', TEASER_CONTROLS),
       );
     }
+    //    The map in a message's dialog, a box far smaller than the viewport, on a phone and on a
+    //    large screen; and the teaser in a small frame.
+    for (const [width, height] of [
+      [320, 568],
+      [1920, 1080],
+    ]) {
+      await page.setViewportSize({ width, height });
+      await page.goto(`${ORIGIN}/messages/details/message/${MAPPED_MESSAGE.id}`);
+      await page.waitForSelector('app-message-details-dialog app-message-map app-ol-map');
+      await settle(page);
+      record(
+        `the test-data watermark of a message's dialog map at ${width} × ${height}`,
+        await watermarkProblems(page, DIALOG_MAP, DIALOG_MAP_CONTROLS),
+      );
+    }
+    await page.setViewportSize({ width: 300, height: 250 });
+    await openTeaser(page);
+    record(
+      'the test-data watermark of the teaser at 300 × 250',
+      await watermarkProblems(page, 'app-teaser', TEASER_CONTROLS),
+    );
     executionMode = 'production';
 
     // 6. Every field name shows whole, in every language — the longest one the bundle has among

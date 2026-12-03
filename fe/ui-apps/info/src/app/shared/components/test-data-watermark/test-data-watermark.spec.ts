@@ -1,22 +1,14 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { TranslocoService } from '@jsverse/transloco';
 import { AppConfigService } from '../../../core/services/app-config.service';
-import {
-  getEmptyTranslocoTestingModule,
-  getTranslocoTestingModule,
-  provideTestNiordConfig,
-  TEST_TRANSLATIONS,
-} from '../../../testing/test-config';
-import { TestDataWatermark } from './test-data-watermark';
+import { getTranslocoTestingModule, provideTestNiordConfig } from '../../../testing/test-config';
+import { TEST_DATA_WORDS, TestDataWatermark } from './test-data-watermark';
 
 const WORDS = 'TEST DATA - NOT FOR NAVIGATION';
 
-function create(
-  mode: string,
-  translations = getTranslocoTestingModule(),
-): ComponentFixture<TestDataWatermark> {
+function create(mode: string): ComponentFixture<TestDataWatermark> {
   TestBed.configureTestingModule({
-    imports: [TestDataWatermark, translations],
+    imports: [TestDataWatermark, getTranslocoTestingModule()],
     providers: [provideTestNiordConfig({ executionMode: mode })],
   });
   const fixture = TestBed.createComponent(TestDataWatermark);
@@ -88,31 +80,15 @@ describe('TestDataWatermark', () => {
     expect(watermarkOf(fixture)!.querySelector('a, button, input, [tabindex]')).toBeNull();
   });
 
-  it('speaks the language of the page', () => {
+  // The backend's test-data label is fixed English, and the map says what the titles, the mails
+  // and the PDFs say, whatever the page's language.
+  it('keeps the English words on a page in another language', () => {
     const fixture = create('test');
     TestBed.inject(TranslocoService).setActiveLang('zz');
     TestBed.tick();
     fixture.detectChanges();
 
-    expect(new Set(wordsOf(fixture))).toEqual(
-      new Set([TEST_TRANSLATIONS['zz']['TEST_DATA_WATERMARK']]),
-    );
-  });
-
-  it('shows the English words, never the key, while the bundle has not arrived', () => {
-    const fixture = create('test', getEmptyTranslocoTestingModule());
+    expect(TEST_DATA_WORDS).toBe(WORDS);
     expect(new Set(wordsOf(fixture))).toEqual(new Set([WORDS]));
-
-    const transloco = TestBed.inject(TranslocoService);
-    transloco.setTranslation(TEST_TRANSLATIONS['zz'], 'en');
-    TestBed.tick();
-    fixture.detectChanges();
-    expect(new Set(wordsOf(fixture))).toEqual(
-      new Set([TEST_TRANSLATIONS['zz']['TEST_DATA_WATERMARK']]),
-    );
-  });
-
-  it('is the bundle words the en pack ships', () => {
-    expect(TEST_TRANSLATIONS['en']['TEST_DATA_WATERMARK']).toBe(WORDS);
   });
 });

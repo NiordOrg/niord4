@@ -704,7 +704,9 @@ export const COUNTRY_INFO: InfoConfig = {
 the maps: the site shows both on the backend's `nonProduction` from `GET /rest/settings/web`, with
 its `mode` as the ribbon's words, also when that answer arrives after the site has started, and
 falls back to `executionMode` only when the backend does not answer. A page of your own that draws a
-map can show the same mark on `AppConfigService.nonProduction` (from `@niord/info/api`).
+map can read the same signal, `AppConfigService.nonProduction` (from `@niord/info/api`), and show its
+own mark over the map while it is true; the base product's watermark component is not part of the
+country API.
 
 Before go-live, add `backendHosts` and `accessibilityStatement`
 ([Before go-live](country-guide.md#before-go-live)). The other fields, `footerComponent` among

@@ -84,6 +84,38 @@ describe('TeaserComponent', () => {
     expect(fixture.nativeElement.querySelector('app-test-data-watermark .watermark')).toBeNull();
   });
 
+  // The watermark is hidden from a screen reader, and the teaser has neither the ribbon nor a
+  // message title in the reading order, so its link carries the words as its description.
+  it('describes its link as test data on a deployment that is not production', async () => {
+    setup({}, { rootAreas: [ROOT_XA], executionMode: 'test' });
+    fixture.detectChanges();
+    await answerList();
+    fixture.detectChanges();
+    const host = fixture.nativeElement as HTMLElement;
+    const link = host.querySelector('a[aria-labelledby="teaser-banner"]')!;
+
+    const id = link.getAttribute('aria-describedby');
+    expect(id).toBe('teaser-test-data');
+    const description = host.querySelector(`#${id}`)!;
+    expect(description.textContent!.trim()).toBe('TEST DATA - NOT FOR NAVIGATION');
+    expect(description.classList).toContain('sr-only');
+    expect(description.getAttribute('lang')).toBe('en');
+    expect(link.contains(description)).toBe(false);
+  });
+
+  it('gives its link no test-data description in production', async () => {
+    setup({}, { rootAreas: [ROOT_XA], executionMode: 'production' });
+    fixture.detectChanges();
+    await answerList();
+    fixture.detectChanges();
+    const host = fixture.nativeElement as HTMLElement;
+
+    expect(
+      host.querySelector('a[aria-labelledby="teaser-banner"]')!.hasAttribute('aria-describedby'),
+    ).toBe(false);
+    expect(host.querySelector('#teaser-test-data')).toBeNull();
+  });
+
   it('should use lang from query params', async () => {
     setup({ lang: 'zz' });
     await settle();

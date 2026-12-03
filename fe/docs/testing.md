@@ -506,9 +506,10 @@ Five repo-level checks sit outside both suites:
   WCAG text spacing, focus given to the message's row, or the main content, when a dialog
   opened by its address closes, and, on a mocked test deployment (`mode` and `nonProduction` in
   the settings fixture), the test-data watermark of the map view and the teaser lying over the
-  map's box at 320 × 568 and 1280 × 900, taking no click, drawn under every control of the chart
-  and still shown in a forced-colours theme and in print, while a production deployment shows
-  none. Every page carries the Content-Security-Policy of the image's nginx
+  map's box at 320 × 568 and 1280 × 900, of the map in a message's dialog at 320 × 568 and
+  1920 × 1080 and of the teaser in a 300 × 250 frame, taking no click, drawn under every control
+  of the chart and still shown in a forced-colours theme and in print, while a production
+  deployment shows none. Every page carries the Content-Security-Policy of the image's nginx
   configuration and is served over plain HTTP, as the container serves it: the teaser and the map
   view must ask for their base-map tiles within that policy, and no page may break it. Frontend
   CI's Example country job runs it on the example's build on pull requests; on the base build it

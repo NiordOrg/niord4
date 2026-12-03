@@ -53,8 +53,9 @@ applies it.
   (`s124-cancellation-plan.md` decision 2, unchanged by the opt-out): cancelling a published
   NW in an auto-numbered series still mints the warning.
 - **The frontends are told** through `/rest/settings/web`, which always carries the booleans
-  `s124Enabled` and `secomEnabled`, computed from the running properties and never stored. A
-  stored `secomEnabled` row is overridden by the computed value. The administration app's
+  `s124Enabled` and `secomEnabled`, computed from the running properties and never stored (beside
+  the map's other computed values, `mode` and `nonProduction`, the mode the backend runs on and
+  whether it is production). A stored `secomEnabled` row is overridden by the computed value. The administration app's
   SECOM entry reads `secomEnabled`; its dictionaries page leaves the S-124 agency reader out
   of the delete confirm when `s124Enabled` is false.
 - **Switching off deletes nothing.** `S124Dataset` rows, subscriptions and the outbox stay in

@@ -248,7 +248,11 @@ share are in the [workspace AGENTS.md](../../AGENTS.md).
   that arrives after boot stopped waiting for it still applies the mode and the decision, never
   the languages or the tile address. The watermark (`shared/components/test-data-watermark/`)
   lies over the map's box, under the chart's controls and never inside OpenLayers, and takes no
-  clicks. The base map's tile address is the same payload's
+  clicks. Its words are the backend's test-data label, fixed English on a page in every language,
+  not a Transloco key: the one stated exception to the keyed-string rule (the teaser, which has
+  no ribbon, gives the same words to assistive technology as its link's description). The
+  ribbon's words are the backend's mode, or TEST where the mode names nothing. The base map's
+  tile address is the same payload's
   `osmUrl`, taken only as an `https:` template carrying `{z}`, `{x}` and `{y}` (the policy below
   takes images over https alone) and handed to the map kit through its `MAP_TILE_SOURCES` token
   in `app.config.ts`; anything else, or no answer, leaves OpenLayers' own
