@@ -283,5 +283,15 @@ describe('DatesField', () => {
       expect(text(el, 'follow-up-date')).toBeTruthy();
       expect(el.querySelector('[data-testid="follow-up-relative"]')).toBeNull();
     });
+
+    it('still marks a passed follow-up date when there is no session zone: the title says it', async () => {
+      const { el } = await closed('range', { followUpDate: NOVEMBER_30, zone: null });
+
+      // Whether the date has passed is a comparison of instants and needs no zone; the day count
+      // does, so the hover title is the one cue besides the colour, as on a row of the list.
+      expect(badge(el)?.classList.contains('is-attention')).toBe(true);
+      expect(badge(el)?.getAttribute('title')).toBe('messages.list.attention.title');
+      expect(el.querySelector('[data-testid="follow-up-relative"]')).toBeNull();
+    });
   });
 });

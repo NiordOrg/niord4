@@ -40,6 +40,8 @@ interface FollowUpSummary {
  * follow-up date without publish dates shows the "no publish dates" text in the viewer itself,
  * ahead of the badge. A follow-up date that has passed turns the badge to the colour of the
  * message list's attention rail; the day count ("today", "3 days ago") says the same in words.
+ * Without a session zone there is no day count, and the badge's hover title is then the one cue
+ * besides the colour, as it is on a row of the list.
  */
 @Component({
   selector: 'app-dates-field',

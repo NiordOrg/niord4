@@ -428,6 +428,14 @@ Background: [`features/messages.md`](features/messages.md).
   answer in place of the application. A print is fetched instead and reports its failure in the toast "The
   document could not be generated." (`message-print.service.ts`, since 2026-11-27); fetching the archive the same
   way, saved under the name the server gives it, closes it. Read in the code; Low.
+- **The guides quote a hover text for a passed follow-up date that the app does not show.** The list row's hover
+  title, and the title of the follow-up badge in the editor's closed Dates row, is the key
+  `messages.list.attention.title`, in English "Follow-up date has passed"
+  (`features/messages/components/row-attention.directive.ts` 31). The editor manual
+  (`guides/editor-manual/03-Messages.adoc`, _Table View Mode_), the list of changes for editors
+  (`guides/whats-new/03-Editors.adoc`, _A red bar marks an overdue follow-up date_) and the note of
+  `FollowUpOverdue.png` in `guides/manifest/editor-manual.json` quote "Requires attention (e.g. expired/overdue
+  warning)" instead. Quoting the key's text in the three places closes it. Read in the code and the guides; Low.
 
 ### Map
 
