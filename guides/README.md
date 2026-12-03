@@ -2,7 +2,7 @@
 
 The sources of the Niord user guides, published at <https://docs.niord.org>. This folder is their one
 source: the site is built from here, and the NiordOrg/docs.niord.org repository receives the built
-result and keeps only the archive of the earlier manuals beside it ([Publishing](#publishing)).
+result and keeps the archive of the earlier manuals beside it ([Publishing](#publishing)).
 
 | Folder | What | Built to |
 |---|---|---|
@@ -10,7 +10,7 @@ result and keeps only the archive of the earlier manuals beside it ([Publishing]
 | `admin-manual/` | User manual for administrators | `admin-manual/manual.html` |
 | `sysadmin-manual/` | User manual for system administrators | `sysadmin-manual/manual.html` |
 | `whats-new/` | What changed since the old Niord | `whats-new/whats-new.html` |
-| `public-site/` | The public site, a guide for mariners (once it exists) | `public-site/<master>.html` |
+| `public-site/` | The public site, a guide for mariners | `public-site/<master>.html` |
 | `model/` | The Niord message model (integration) | `model/model.html` |
 | `public-api/` | The public REST API (integration) | `public-api/api.html` |
 | `presentation/` | How a client presents Niord messages (integration) | `presentation/presentation.html` |
@@ -122,7 +122,10 @@ them. Every archived page asks search engines not to list it (`noindex`) and has
 that points to the current guide. The folder lives in that repository only: nothing here builds
 or edits it, and the build's checks do not read it. The landing page links it with one relative
 link, `archive/index.html`, from its Archive section: the link that step 6 of the build counts and
-does not resolve.
+does not resolve. Its pages in turn link what the build produces: the stylesheet
+(`stylesheets/stylesheet.css`), the logo (`images/niord.png`), the landing page and the current
+guide of each archived document. Moving or renaming one of those is a change in that repository
+too, which no check here sees.
 
 **`404.html`** is the page GitHub Pages serves for every address that names no file, at any depth,
 so every address in it starts at the site's root (`/index.html`, `/stylesheets/...`). It says that
