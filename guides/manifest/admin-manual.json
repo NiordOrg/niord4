@@ -449,7 +449,7 @@
     "route": "/admin/publications", "role": "admin",
     "steps": "In the NM Annex domain (niord-annex), open the row menu 'Actions for Navigation through Danish Waters' (an Uploaded PDF one-off); move the pointer off the rows",
     "crop": "the One-offs table with the open row menu, window 1280 x 1080",
-    "needsData": "one-offs of each type: Uploaded PDF, External link, Reference only (the copy has 1, 1 and 3 in NM Annex)",
+    "needsData": "one-offs of each type: Uploaded PDF, Link, Reference only (the copy has 1, 1 and 3 in NM Annex)",
     "note": "The external-link one-off is named www.danskehavnelods.dk; the guard reads it as key-shaped, so the spec allows that text. At 800 px the menu has no room below the table and opens upwards over the rows above, so the reader cannot tell which row it belongs to; in the taller window it drops below its own cog (the spec checks that)."
   },
   {
@@ -593,7 +593,7 @@
     "steps": "Open issue of 'Weekly NtM P&T': the 'Document' card, nothing clicked",
     "crop": "the 'Document' card",
     "needsData": "an open issue of a generated series",
-    "note": "'Generate preview' is not pressed: it writes a preview file and a 'Preview generated' line into the issue's history, a change to the copy. The card of an uploaded series offers 'Upload file…' and 'Clear file', that of a link series 'External link'."
+    "note": "'Generate preview' is not pressed: it writes a preview file and a 'Preview generated' line into the issue's history, a change to the copy. The card of an uploaded series offers 'Upload file…' and 'Clear file', that of a link series 'Link'."
   },
   {
     "manual": "admin-manual", "chapterFile": "05-Publications.adoc", "line": 583, "file": "PublicationAddMessageDialog.png",

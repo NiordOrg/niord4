@@ -43,7 +43,7 @@ Four words describe every publication in Niord:
 
 | One-off publication
 | A publication that comes out once: an uploaded document, a link to a document elsewhere, or a
-  publication that only exists so that messages can cite it (a list of wrecks, a journal number).
+  publication that only exists so that messages can cite it (a list of wrecks).
   A one-off publication is a series with exactly one issue.
 
 | Category
@@ -150,7 +150,7 @@ A card tells you at a glance whether a series is keeping up:
 
 A series with no fixed frequency has no periods to draw. Its card says how many issues it has and
 which came out last, and what kind of content its next issue would be (_Issues are uploaded as
-PDF_, _Issues are external links_). A series that has released nothing for several periods is
+PDF_, _Issues are links_). A series that has released nothing for several periods is
 marked _dormant_.
 
 [#publications-page-one-offs]
@@ -159,7 +159,7 @@ marked _dormant_.
 image::PublicationOneOffTable.png[One-off Publications, 640]
 
 The table lists the one-off publications of the domain with their _Type_ (_Uploaded PDF_,
-_External link_ or _Reference only_), their _Status_ (_Draft_, _Published_ or _Withdrawn_), when
+_Link_ or _Reference only_), their _Status_ (_Draft_, _Published_ or _Withdrawn_), when
 they are _Public_ on the public site, from which domains they _Can be cited from_ and the _File /
 link_ behind them, with a button that copies its address. Click the _Public_ heading to sort the
 rows by the start of their public period, again to reverse the order, and a third time for the
@@ -218,8 +218,10 @@ image::PublicationSeriesBasics.png[Series Settings: Basics, 512]
 | [[none-file-type]][[link-file-type]][[uploaded-file-file-type]]Content type
 | What an issue holds: _Generated from criteria_ (Niord selects the messages by the criteria on the
   _Criteria_ tab and renders a document at every release), _Uploaded PDF_ (a file you upload for
-  each issue), _External link_ (an address of a document elsewhere) or _Reference only_ (no
-  document; the publication exists to be cited).
+  each issue), _Link_ (an address of a document elsewhere) or _Reference only_ (no
+  document; the publication exists to be cited). A link publication without an address of its own
+  gets its address on each message instead, in the editor, when _A separate file per language_ is
+  off.
 
 | Can be cited from messages in
 | From which domains a message may cite the series' issues: _This domain only_, _Selected domains_
@@ -278,7 +280,7 @@ links has only the file and link patterns.
   Two languages cannot share one file name.
 
 | Link pattern
-| For a series of external links: how the address of each issue is built.
+| For a series of links: how the address of each issue is built.
 |===
 
 The patterns can use these tokens, which the _Insert_ button beside each field also offers:
@@ -588,7 +590,7 @@ The _Document_ card shows the issue's file in each language and where it came fr
   does not generate over it.
 * For a series of uploaded files, _Upload file…_ adds the file, and _Clear file_ removes it
   again.
-* For a series of external links, type the address in _External link_ and click _Save link_.
+* For a series of links, type the address in _Link_ and click _Save link_.
 
 [#publication-curation]
 === Adding and Excluding Messages by Hand
@@ -773,7 +775,7 @@ image::PublicationNewOneOffDialog.png[New One-off Publication, 512]
 Fill in:
 
 * _Name_, in each language.
-* _Type_: _Reference only_, _Uploaded PDF_ or _External link_ (type the address in each language).
+* _Type_: _Reference only_, _Uploaded PDF_ or _Link_ (type the address in each language).
 * _Category_ and _Can be cited from messages in_, as for a series. The _Owner domain_ is the
   current domain.
 * Under _Advanced_, if needed: the _Identifier_ (derived from the name when left empty; it cannot

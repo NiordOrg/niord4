@@ -2291,7 +2291,7 @@
         "uploadFile": "Upload file…",
         "clearFile": "Clear file",
         "fileUploaded": "Uploaded",
-        "externalLink": "External link",
+        "externalLink": "Link",
         "externalLinkHint": "https://…",
         "saveLink": "Save link",
         "languageNotConfigured": "The series is not configured for this language.",
@@ -2514,7 +2514,7 @@
         "contentMode": {
           "GENERATED_FROM_QUERY": "Generated from criteria",
           "UPLOADED_FILE": "Uploaded PDF",
-          "EXTERNAL_LINK": "External link",
+          "EXTERNAL_LINK": "Link",
           "NONE": "Reference only"
         },
         "pageOrientation": {
@@ -2807,7 +2807,7 @@
         "categoryUnset": "Choose a category…",
         "type": "Type",
         "typeUploaded": "Uploaded PDF",
-        "typeLink": "External link",
+        "typeLink": "Link",
         "typeNone": "Reference only",
         "link": "Link",
         "uploadHint": "Save first, then upload the file from the publication itself.",
@@ -3253,7 +3253,7 @@
         "contentMode": {
           "GENERATED_FROM_QUERY": "Issues are generated from the criteria",
           "UPLOADED_FILE": "Issues are uploaded as PDF",
-          "EXTERNAL_LINK": "Issues are external links",
+          "EXTERNAL_LINK": "Issues are links",
           "NONE": "Reference only"
         }
       },

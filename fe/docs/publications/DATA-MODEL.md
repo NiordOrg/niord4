@@ -340,7 +340,7 @@ The amended set is **bijective with legacy `PublicationType`** (verified: `NONE 
 | `EXTERNAL_LINK` | `LINK` | 7 (FIL-002) |
 | `NONE` | `NONE` | 2 (FIL-001) |
 
-Importer note: a `LINK` row carrying no link in any language normalises to `NONE`, not to a corrupt row (**FIL-005**).
+Importer note: a `LINK` row keeps the link type whether or not any language carries a link, and imports as `EXTERNAL_LINK` (**FIL-005**). The type is a fact of the source row: a link publication without a link of its own takes its address in each message that cites it, where it is not language-specific (**REF-007**).
 
 **Legality matrix** — `contentMode` decides which of the fields below may be non-null. The formal invariant list belongs to the validation section; the nullability it forces is stated per field.
 
@@ -438,7 +438,7 @@ The problem being replaced (**ADD-005**): the release path and the admin JS buil
 
 | Field | Java type | Column | Null | Default | Validation | Semantics · **forced by** |
 |---|---|---|---|---|---|---|
-| `languageSpecific` | `boolean` | `languageSpecific BIT(1) NOT NULL` | no | `true` | must be `true` when `contentMode = GENERATED_FROM_QUERY` and `languages.size() > 1` | **Pure legacy parity.** It no longer syncs anything — that was an admin-UI convenience (`admin-publication-ctrl.js:78-92`). Its one surviving reader is the editor's per-message link override, which requires LINK-type **and** non-language-specific **and** no link of its own (**REF-007**, AT RISK; already partly lost in shipped niord-app because the flag lives only on `SystemPublicationVo` and never reaches the public VO). It also feeds the legacy export adapter. The validation guard exists because **ADD-027**: a non-language-specific report publication generates N PDFs to one path and the last language rendered wins. |
+| `languageSpecific` | `boolean` | `languageSpecific BIT(1) NOT NULL` | no | `true` | must be `true` when `contentMode = GENERATED_FROM_QUERY` and `languages.size() > 1` | **Pure legacy parity.** It no longer syncs anything — that was an admin-UI convenience (`admin-publication-ctrl.js:78-92`). Its one surviving reader is the editor's per-message link override, which requires LINK-type **and** non-language-specific **and** no link of its own (**REF-007**; the picker payload, `PublicationIssuePickerVo`, carries the flag for it). It also feeds the legacy export adapter. The validation guard exists because **ADD-027**: a non-language-specific report publication generates N PDFs to one path and the last language rendered wins. |
 
 ---
 
@@ -1095,7 +1095,7 @@ Bijective with legacy `PublicationType` (`niord-model/…/publication/Publicatio
 
 **Conflict resolved, and shipped.** MODEL-VERIFICATION §5.1 proposed `{GENERATED_FROM_QUERY, UPLOADED_FILE, EXTERNAL_LINK, ONE_OFF}`. That set conflates two independent axes and loses a preserved capability: `ONE_OFF` answers *"what kind of thing is this?"*, while `NONE` answers *"what is the content?"* and is live in production. `ONE_OFF` is therefore **not** a `ContentMode` value — which is what shipped. What it *is* is a value of `PublicationSeries.kind`, a separate stored column (§3.1.4, `V8__series_kind.sql`); the earlier reading of a one-off as "a `cadence = NONE` series holding one issue" is **superseded**, because a real series with no calendar has `cadence = NONE` too. A one-off is still an ordinary series with an issue under it, which keeps `PublicationIssue.series` NOT NULL, keeps C7's "delete a series with no issues" coherent, and gives it somewhere to keep its category, domain and reference format. **DM-Q5 is closed on both halves.**
 
-Importer note: a `LINK` row with no link in any language is normalised to `NONE`, not treated as corrupt (FIL-005).
+Importer note: a `LINK` row with no link in any language imports as `EXTERNAL_LINK` like every other `LINK` row; its address is given in each message that cites it (FIL-005).
 
 ### 7.3 `SeriesCadence`
 

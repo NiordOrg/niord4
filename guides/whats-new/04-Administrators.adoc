@@ -165,7 +165,7 @@ Category  "Notices to Mariners"     (shown on the public site, or not)
 [#administrators-publications-content]
 ==== How a series gets its content
 
-A series' content is _Generated from criteria_, an _Uploaded PDF_, an _External link_ or
+A series' content is _Generated from criteria_, an _Uploaded PDF_, a _Link_ or
 _Reference only_. A generated series chooses its messages by criteria, such as message series,
 areas and categories, instead of the old message tag filter. It also says how a message belongs to
 an issue: _Published in the issue's interval_, _In force at the cut-off_, or _Compiled from another
@@ -220,7 +220,7 @@ administrator manual.
 | A series: it holds the settings every issue follows. See <<administrators-publications-model>>.
 
 | The file types _None_, _Link_, _Uploaded File_ and _Message_ of a publication
-| A series' content: _Reference only_, _External link_, _Uploaded PDF_ or _Generated from
+| A series' content: _Reference only_, _Link_, _Uploaded PDF_ or _Generated from
   criteria_. See <<administrators-publications-content>>.
 
 | The _Message Tag Filter_ of a publication

@@ -476,11 +476,11 @@ public final class LegacySeriesTranslation {
     }
 
     /**
-     * A LINK row carrying no link in any language normalises to NONE.
-     *
-     * The alternative is a series declaring it publishes a link and holding
-     * none, which fails validation on activation for a reason the admin cannot
-     * act on -- the legacy row simply never had one.
+     * The content mode follows the legacy row's type, which is a fact of the
+     * source row: a LINK row becomes a link series whether or not any language
+     * carries a link. A link publication without a link of its own takes its
+     * address in each message that cites it, where it is not language-specific
+     * (the insert-publications dialog offers the Link box exactly then).
      */
     private static ContentMode contentMode(Publication template) {
         PublicationType type = template.getType();
@@ -490,14 +490,9 @@ public final class LegacySeriesTranslation {
         return switch (type) {
             case MESSAGE_REPORT -> ContentMode.GENERATED_FROM_QUERY;
             case REPOSITORY -> ContentMode.UPLOADED_FILE;
-            case LINK -> hasAnyLink(template) ? ContentMode.EXTERNAL_LINK : ContentMode.NONE;
+            case LINK -> ContentMode.EXTERNAL_LINK;
             case NONE -> ContentMode.NONE;
         };
-    }
-
-    private static boolean hasAnyLink(Publication template) {
-        return template.getDescs() != null && template.getDescs().stream()
-                .anyMatch(d -> d.getLink() != null && !d.getLink().isBlank());
     }
 
     private static List<String> languages(Publication template) {

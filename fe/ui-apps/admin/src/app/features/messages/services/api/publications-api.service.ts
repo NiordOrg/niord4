@@ -148,7 +148,7 @@ export class PublicationsApiService {
    * Both halves are sent the caller's `domain` where it has one, and it is a
    * VISIBLE-FROM filter rather than an owner one: a publication reaches the
    * picker where it is owned and wherever its owner has shared it. That is what
-   * keeps the citation-only publications — the journal number every desk quotes —
+   * keeps the shared publications — the journal number every desk quotes —
    * in every picker while keeping one desk's weekly notices out of the others'.
    */
   search(query: string, options?: PublicationSearchOptions): Observable<PublicationSearchPage> {

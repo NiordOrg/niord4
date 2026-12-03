@@ -337,8 +337,8 @@ describe('OneOffEditor', () => {
   /**
    * THE THREE ANSWERS A ONE-OFF IS WRITTEN DOWN AS.
    *
-   * Reference-only, an uploaded PDF, an external link. All three are real data —
-   * three of the five one-offs in the estate carry NONE — and the earlier
+   * Reference-only, an uploaded PDF, a link. All three are real data —
+   * two of the five one-offs in the estate carry NONE — and the earlier
    * version of this form offered only the last two, which is narrower than what
    * it edits.
    */
