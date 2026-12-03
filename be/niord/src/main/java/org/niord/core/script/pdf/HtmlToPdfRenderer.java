@@ -24,6 +24,7 @@ import org.jsoup.nodes.Element;
 import org.jsoup.nodes.Node;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.xhtmlrenderer.pdf.DefaultPDFCreationListener;
 import org.xhtmlrenderer.pdf.ITextOutputDevice;
 import org.xhtmlrenderer.pdf.ITextRenderer;
 import org.xhtmlrenderer.pdf.PDFEncryption;
@@ -67,6 +68,7 @@ public class HtmlToPdfRenderer {
     private OutputStream pdf = null;
     private String mapImageAddress = null;
     private String mapCredit = null;
+    private boolean testDataMark = false;
 
     /** No-access constructor **/
     private HtmlToPdfRenderer() {
@@ -113,6 +115,16 @@ public class HtmlToPdfRenderer {
         // Check if we need to encrypt the PDF
         if (StringUtils.isNotBlank(pdfEncryptionPassword)) {
             renderer.setPDFEncryption(new PDFEncryption(null, pdfEncryptionPassword.getBytes()));
+        }
+
+        // Mark every page as test data, and the document as marked
+        if (testDataMark) {
+            renderer.setListener(new DefaultPDFCreationListener() {
+                @Override
+                public void preOpen(ITextRenderer iTextRenderer) {
+                    iTextRenderer.getWriter().setPageEvent(new TestDataPdfMark().pageEvent());
+                }
+            });
         }
 
         renderer.setDocument(xhtmlContent, baseUri);
@@ -267,6 +279,17 @@ public class HtmlToPdfRenderer {
         public HtmlToPdfRendererBuilder mapCredit(String imageAddress, String credit) {
             renderer.mapImageAddress = imageAddress;
             renderer.mapCredit = credit;
+            return this;
+        }
+
+        /**
+         * Marks the PDF as test data ({@link TestDataPdfMark}): every page carries the watermark, the last one
+         * included, and the document information carries the marker. False, the default, renders the PDF as it is.
+         *
+         * @param testDataMark whether to mark the PDF
+         **/
+        public HtmlToPdfRendererBuilder testDataMark(boolean testDataMark) {
+            renderer.testDataMark = testDataMark;
             return this;
         }
 
