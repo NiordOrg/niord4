@@ -20,6 +20,8 @@ import jakarta.annotation.security.RolesAllowed;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import org.apache.commons.lang3.StringUtils;
+import org.niord.core.NiordApp;
+import org.niord.core.TestDataLabel;
 import org.niord.core.settings.annotation.Setting;
 import org.niord.core.user.Roles;
 import org.niord.core.util.WebUtils;
@@ -70,7 +72,9 @@ import static org.niord.core.settings.Setting.Type;
  * <p>
  * The files are rows of the store ({@link RepoStore}); a repository path is the path a file had under the
  * repository root on disk, which is also the path in its URL and in the rows that name it, so the move into
- * the database changed no URL. Thumbnails are a cache on the volume ({@link RepoCache}), made on a miss.
+ * the database changed no URL. Thumbnails are a cache on the volume ({@link RepoCache}), made on a miss, and so are
+ * the copies with the test-data mark that a deployment that is not production serves of a PDF
+ * ({@link TestDataPdfStamp}).
  * <p>
  * The repository is public in as much as everybody can download every file under the served roots
  * ({@code messages/}, {@code publications/}, {@code temp/}; the archive of superseded publication editions,
@@ -103,11 +107,18 @@ public class RepositoryService {
 
     private final ThumbnailService thumbnailService;
 
-    RepositoryService(RepoStore store, RepoCache cache, FileTypes fileTypes, ThumbnailService thumbnailService) {
+    private final NiordApp app;
+
+    private final TestDataPdfStamp testDataStamp;
+
+    RepositoryService(RepoStore store, RepoCache cache, FileTypes fileTypes, ThumbnailService thumbnailService,
+                      NiordApp app, TestDataPdfStamp testDataStamp) {
         this.store = store;
         this.cache = cache;
         this.fileTypes = fileTypes;
         this.thumbnailService = thumbnailService;
+        this.app = app;
+        this.testDataStamp = testDataStamp;
     }
 
     /**
@@ -146,6 +157,11 @@ public class RepositoryService {
         // application/octet-stream, so reproduce that (MediaType.parseMediaType(null) would otherwise throw).
         MediaType mediaType = mediaTypeOf(info.name());
 
+        // A deployment that is not production serves a stored PDF only with the test-data mark, from its stamped copy
+        if (app.isNonProduction() && isPdf(mediaType)) {
+            return streamTestDataCopy(info, mediaType, expirationDate, request, response);
+        }
+
         // Check for an ETag match — a WEAK validator of the form W/"<updatedMillis>_<size>", matching
         // the wire format the JAX-RS EntityTag(value, true) produced (pinned by RepositoryRestServiceITTest).
         // The 304 carries the same security headers as the 200, since a cache replaces the stored ones with them.
@@ -175,6 +191,57 @@ public class RepositoryService {
                 .eTag(etag)
                 .contentType(mediaType)
                 .body(new RepoFileResource(store, info));
+    }
+
+    /**
+     * Streams the copy of a stored PDF that carries the test-data mark ({@link TestDataPdfStamp}), as a file of the
+     * cache tree: its length, a {@code HEAD} and a {@code Range} request come from the copy. The download keeps the
+     * row's name; the ETag is the copy's own ({@link TestDataPdfStamp#etag}), which is never the row's. A PDF that
+     * cannot carry the mark is refused ({@link #testDataRefusal()}).
+     */
+    private ResponseEntity<?> streamTestDataCopy(RepoFileInfo info, MediaType mediaType, Date expirationDate,
+                                                 HttpServletRequest request, HttpServletResponse response)
+            throws IOException {
+        Optional<Path> stamped = testDataStamp.stamped(info);
+        if (stamped.isEmpty()) {
+            return testDataRefusal();
+        }
+        Path copy = stamped.get();
+        String etag = TestDataPdfStamp.etag(copy);
+        HttpHeaders headers = fileSecurityHeaders(mediaType, info.name());
+        headers.setExpires(expirationDate.getTime());
+        if (new ServletWebRequest(request, response).checkNotModified(etag)) {
+            return ResponseEntity.status(HttpStatus.NOT_MODIFIED).headers(headers).build();
+        }
+        if ("HEAD".equals(request.getMethod())) {
+            return ResponseEntity.ok()
+                    .headers(headers)
+                    .eTag(etag)
+                    .contentType(mediaType)
+                    .contentLength(Files.size(copy))
+                    .build();
+        }
+        return ResponseEntity.ok()
+                .headers(headers)
+                .eTag(etag)
+                .contentType(mediaType)
+                .body(new FileSystemResource(copy));
+    }
+
+    /**
+     * The answer to a request for a stored PDF that a deployment that is not production cannot mark as test data
+     * (encrypted, damaged), and so does not hand out: 403, plain text, the label and the reason. The document exists,
+     * so it is not a 404; the refusal is the deployment's and lasts, so it is not a 5xx.
+     */
+    public static ResponseEntity<String> testDataRefusal() {
+        HttpHeaders headers = new HttpHeaders();
+        headers.set(ServedContentHeaders.X_CONTENT_TYPE_OPTIONS, ServedContentHeaders.NOSNIFF);
+        headers.set(ServedContentHeaders.CONTENT_SECURITY_POLICY, ServedContentHeaders.SANDBOX);
+        return ResponseEntity.status(HttpStatus.FORBIDDEN)
+                .headers(headers)
+                .contentType(MediaType.TEXT_PLAIN)
+                .body(TestDataLabel.LONG + ". This document cannot be shown on a test system: it cannot be marked as"
+                        + " test data.");
     }
 
     /**
@@ -279,7 +346,7 @@ public class RepositoryService {
             log.warn("Failed deleting non-existing file: " + p);
             return ResponseEntity.status(HttpStatus.NOT_FOUND).body("File not found: " + p);
         }
-        // The thumbnails of the file go with it; a miss is made again, a stale one would be served
+        // The thumbnails and test-data copies of the file go with it; a miss is made again, a stale one would be served
         thumbnailService.deleteThumbnails(p);
         log.info("Deleted file " + p);
 

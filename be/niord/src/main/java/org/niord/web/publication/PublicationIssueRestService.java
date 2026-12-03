@@ -38,8 +38,14 @@ import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.multipart.MultipartHttpServletRequest;
 
+import org.springframework.core.io.FileSystemResource;
 import org.springframework.core.io.Resource;
 import java.io.InputStream;
+import java.nio.file.Path;
+import java.util.Optional;
+import org.niord.core.NiordApp;
+import org.niord.core.repo.RepositoryService;
+import org.niord.core.repo.TestDataPdfStamp;
 import org.niord.core.publication.series.IssueArchiveService;
 import org.niord.core.publication.series.IssueAuditEntry;
 import org.niord.core.publication.series.IssueAuditService;
@@ -166,6 +172,10 @@ public class PublicationIssueRestService {
 
     private final IssueDraftService drafts;
 
+    private final NiordApp app;
+
+    private final TestDataPdfStamp testDataStamp;
+
     PublicationIssueRestService(PublicationIssueService issueService, PublicationSeriesService seriesService,
             UserService userService, IssuePublishService publishService, IssueWorkMarker marker,
             IssueLifecycleService lifecycle, MessageIssueLookup messageIssues, IssueFileService fileService,
@@ -174,7 +184,7 @@ public class PublicationIssueRestService {
             IssueDeleteService deletion, PublishChecklistService checklist, IssueWorkbenchService workbenches,
             EntityManager em, PublicationDomainGuard domainGuard,
             org.niord.core.publication.series.IssuePreviewService previews, IssueArchiveService archives,
-            IssueDraftService drafts) {
+            IssueDraftService drafts, NiordApp app, TestDataPdfStamp testDataStamp) {
         this.issueService = issueService;
         this.seriesService = seriesService;
         this.userService = userService;
@@ -197,6 +207,8 @@ public class PublicationIssueRestService {
         this.previews = previews;
         this.archives = archives;
         this.drafts = drafts;
+        this.app = app;
+        this.testDataStamp = testDataStamp;
     }
 
     // ----------------------------------------------------------------- writes
@@ -1048,7 +1060,7 @@ public class PublicationIssueRestService {
     @GetMapping(value = "/issue/{publicId}/archive/{auditEntryId}/{lang}", produces = "application/pdf")
     @PermitAll
     @ProgrammaticAdmin
-    public ResponseEntity<Resource> archivedFile(
+    public ResponseEntity<?> archivedFile(
             @PathVariable("publicId") String publicId,
             @PathVariable("auditEntryId") Integer auditEntryId,
             @PathVariable("lang") String lang) throws Exception {
@@ -1060,8 +1072,19 @@ public class PublicationIssueRestService {
 
         // Read from the store with the row's time pinned: the resolver has already
         // decided this row exists and is inside the archive root, and a row replaced
-        // since is not served under the resolved length and time.
-        Resource bytes = archives.resource(file);
+        // since is not served under the resolved length and time. A deployment that
+        // is not production hands out a PDF only as its copy with the test-data mark,
+        // and refuses one that cannot carry it.
+        Resource bytes;
+        if (app.isNonProduction() && TestDataPdfStamp.isPdf(file.file().name())) {
+            Optional<Path> stamped = testDataStamp.stamped(file.file());
+            if (stamped.isEmpty()) {
+                return RepositoryService.testDataRefusal();
+            }
+            bytes = new FileSystemResource(stamped.get());
+        } else {
+            bytes = archives.resource(file);
+        }
         // The resource states its length, and Spring answers a Range request with the regions' own
         HttpHeaders headers = new HttpHeaders();
         // The name it had when it was public, not the stamped name it is

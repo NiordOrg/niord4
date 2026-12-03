@@ -158,8 +158,10 @@ repository; Spring-specific code and Spring-specific tests are correct, not a co
   through `RepoStore` (no entity; JDBC, one row per file, read whole, a weak ETag of `updated` and `size`); a path
   is a repository-relative string, normalised by `RepoPaths`, and `RepositoryService` serves `messages/`,
   `publications/` and `temp/` only. The volume (`niord.home`) is a cache: thumbnails and map images under
-  `cache/<repository path>` (`RepoCache`), tiles, the Lucene index and the batch files, made again on a miss and
-  backed up by nothing. Nothing writes a durable file to disk; a new file of the application is a row.
+  `cache/<repository path>` (`RepoCache`), with, on a deployment that is not production, the copies of stored PDFs
+  that carry the test-data mark and the markers of the PDFs refused for it (`TestDataPdfStamp`), tiles, the Lucene
+  index and the batch files, made again on a miss and backed up by nothing. Nothing writes a durable file to disk; a
+  new file of the application is a row.
 - Time: the domain's time zone formats; nothing may depend on the JVM default zone.
 
 ## Build, run, test
