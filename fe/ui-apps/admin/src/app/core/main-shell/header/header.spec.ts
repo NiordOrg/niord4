@@ -26,6 +26,7 @@ function setup(opts: {
   account?: MenuItem;
   language?: MenuItem;
   mode?: string;
+  nonProduction?: boolean;
   production?: boolean;
 }): { component: Header; fixture: ComponentFixture<Header> } {
   const menuService: StubMenuService<MenuItem> = {
@@ -51,7 +52,12 @@ function setup(opts: {
       provideNiordIcons(),
       {
         provide: APP_CONFIG,
-        useValue: { apiBaseUrl: '/rest', production: opts.production ?? false, mode: opts.mode },
+        useValue: {
+          apiBaseUrl: '/rest',
+          production: opts.production ?? false,
+          mode: opts.mode,
+          nonProduction: opts.nonProduction,
+        },
       },
       { provide: MenuService, useValue: menuService },
       { provide: HelpMenuService, useValue: helpMenuService },
@@ -174,7 +180,48 @@ describe('Header — mobileItems flattening', () => {
   });
 });
 
-describe('Header — deployment badge (mode / production)', () => {
+describe('Header — deployment badge (nonProduction / mode / production)', () => {
+  // [mode, the label the badge shows] for each mode the backend may report.
+  const labels: readonly [string, string | undefined][] = [
+    ['production', undefined],
+    ['PRODUCTION', undefined],
+    ['test', 'TEST'],
+    ['test-p', 'TEST-P'],
+    ['staging', 'STAGING'],
+    [' Test ', 'TEST'],
+    ['', undefined],
+  ];
+
+  for (const [mode, label] of labels) {
+    it(`follows the backend's nonProduction=true whatever the mode ('${mode}')`, () => {
+      const { component } = setup({ mode, nonProduction: true, production: true });
+      expect(component.showTestBadge).toBe(true);
+      expect(component.testBadgeLabel).toBe(label);
+    });
+
+    it(`follows the backend's nonProduction=false whatever the mode ('${mode}')`, () => {
+      const { component } = setup({ mode, nonProduction: false, production: false });
+      expect(component.showTestBadge).toBe(false);
+    });
+  }
+
+  // Without the boolean (an older backend, or the settings call failed) the mode decides.
+  const withoutBoolean: readonly [string, boolean][] = [
+    ['production', false],
+    ['PRODUCTION', false],
+    ['test', true],
+    ['test-p', true],
+    ['staging', true],
+    [' Test ', true],
+  ];
+
+  for (const [mode, shown] of withoutBoolean) {
+    it(`without nonProduction, the mode '${mode}' ${shown ? 'shows' : 'hides'} the badge`, () => {
+      const { component } = setup({ mode, production: false });
+      expect(component.showTestBadge).toBe(shown);
+    });
+  }
+
   it('shows the badge labelled with the uppercased mode for a non-production mode', () => {
     const { component } = setup({ mode: 'staging' });
     expect(component.showTestBadge).toBe(true);
@@ -210,6 +257,13 @@ describe('Header — deployment badge (mode / production)', () => {
     await fixture.whenStable();
     const badge = fixture.nativeElement.querySelector('header span[aria-label]');
     expect(badge?.textContent?.trim()).toBe('STAGING');
+  });
+
+  it("renders no badge element when the backend reports nonProduction=false, even for mode 'test'", async () => {
+    const { fixture } = setup({ mode: 'test', nonProduction: false });
+    fixture.autoDetectChanges();
+    await fixture.whenStable();
+    expect(fixture.nativeElement.querySelector('header span[aria-label]')).toBeNull();
   });
 });
 

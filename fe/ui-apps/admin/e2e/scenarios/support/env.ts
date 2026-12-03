@@ -1,6 +1,7 @@
 import type { APIRequestContext } from '@playwright/test';
 
 import { expect, test } from '../../auth/fixtures';
+import { withoutTestDataLabel } from './test-data-label';
 
 /*
  * The scenarios' switch, their variables and the guards that run before any of them writes.
@@ -73,7 +74,10 @@ export function annotate(
 /** The domains of the sample deployment the scenarios work in. */
 export const SAMPLE_DOMAINS = ['niord-nw', 'niord-nm', 'niord-fa'] as const;
 
-/** The title prefix every message of the sample carries. */
+/**
+ * The title prefix every message of the sample carries, behind the test-data label the public API
+ * puts in front of it on a deployment that is not production.
+ */
 const SAMPLE_TITLE = /^SAMPLE —/;
 
 /** Ten minutes per test: a test waits for mails sent ten a minute, and one restarts the backend. */
@@ -126,15 +130,18 @@ export async function expectSampleDeployment(
   expect(settings.ok(), `${notSample} (no web settings: is the dev server's backend up?)`).toBe(
     true,
   );
-  const mode = String(((await settings.json()) as Record<string, unknown>)['mode'] ?? '');
-  expect(mode.toLowerCase(), `the backend at ${baseURL} runs in production mode`).not.toBe(
-    'production',
-  );
+  const web = (await settings.json()) as Record<string, unknown>;
+  const mode = String(web['mode'] ?? '');
+  const production =
+    typeof web['nonProduction'] === 'boolean'
+      ? !web['nonProduction']
+      : mode.trim().toLowerCase() === 'production';
+  expect(production, `the backend at ${baseURL} runs in production mode`).toBe(false);
 
   const messages = await request.get('/rest/public/v1/messages', { params: { lang: 'en' } });
   expect(messages.ok(), notSample).toBe(true);
   const titles = ((await messages.json()) as { descs?: { title?: string }[] }[]).flatMap(
-    (message) => (message.descs ?? []).map((desc) => desc.title ?? ''),
+    (message) => (message.descs ?? []).map((desc) => withoutTestDataLabel(desc.title)),
   );
   expect(
     titles.some((title) => SAMPLE_TITLE.test(title)),

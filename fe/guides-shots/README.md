@@ -41,8 +41,13 @@ up, it never runs in CI (its configuration refuses), and the source zip does not
    `make-guides-home.sh`, step 2, the repository import, `seed-examples.mjs`, step 3.
 2. **Start the stack.** From the repository root: `bash fe/guides-shots/start-rig.sh`. It starts
    the backend as `./start-local.sh --slot 6` would, on `niord_guides` with the Niord home
-   `~/.niord-local/niord_guides`, builds both frontends once (the `local` configuration, into
-   `.local-run/guides-dist/`) and serves those files with `serve-built.mjs`: the administration
+   `~/.niord-local/niord_guides`, but in the mode `production`: in any other mode the backend
+   labels what it sends to the public as test data (the public API's message titles, every PDF,
+   every mail) and the public site draws a watermark over its maps, while the guides show the
+   product as a production deployment shows it. The one picture that needs another mode, of the
+   administration app's test badge (`editor-manual/DeploymentBadge.png`), gets the web settings a
+   test deployment answers, in that test only. It builds both frontends once (the `local`
+   configuration, into `.local-run/guides-dist/`) and serves those files with `serve-built.mjs`: the administration
    app on 4106, the public site on 4406, the backend on 8894, beside Keycloak on 8080 and MailHog
    on 8025. Ctrl+C stops it. No dev server runs, so the pages are fixed files for the whole run:
    after a change under `fe/`, start the rig again. A part that fails does not stop the others
@@ -191,7 +196,7 @@ the report, or takes it out when it shows no address any more.
   window (a phone, a drawer taller than 800 px) sets it with `test.use` in a `describe` of its own.
 - `support/`: the helpers. `loginAs` (the end-to-end suite's password grant and token seeding, plus
   the session domain); `shot` (the picture, below); the stabiliser (hides the deployment badge and
-  ribbon, toasts, the caret and scrollbars; stops animations; waits for the network, the fonts and
+  ribbon, the public site's test-data watermark, toasts, the caret and scrollbars; stops animations; waits for the network, the fonts and
   every map's last tile; a picture keeps its toast with the class `guides-show-toasts` on the root
   element, and the badge with `guides-show-badge`); `fixClock` (a page that shows "now");
   `showMapAt` (moves every map to a fixed centre and zoom, so a map shows the same waters on every

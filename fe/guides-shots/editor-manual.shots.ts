@@ -143,6 +143,13 @@ test.describe('editor-manual', () => {
 
   test('editor-manual/DeploymentBadge.png', async ({ page }) => {
     await fixClock(page);
+    // The rig's backend runs in production mode, which shows no badge: this picture alone gets
+    // the web settings a test deployment's backend answers.
+    await page.route('**/rest/settings/web', async (route) => {
+      const response = await route.fetch();
+      const settings = (await response.json()) as Record<string, unknown>;
+      await route.fulfill({ response, json: { ...settings, mode: 'test', nonProduction: true } });
+    });
     await page.goto(`/messages/table?domain=${DOMAIN}`);
     await waitForMessages(page);
     // The stabiliser hides the badge in every other picture; this one is about it.

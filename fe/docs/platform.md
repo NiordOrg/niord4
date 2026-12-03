@@ -85,7 +85,8 @@ not to re-pin `'emptyOnly'`, and what is written against that default, is in
 | `keycloak`         | `{ url, realm, clientId }`; a deployment may replace them at boot from `GET /rest/settings/keycloak` (Authentication). |
 | `languages`        | Optional override of the country language file. Normally omitted.                                                      |
 | `map`              | Base/overlay layer toggles and URLs, WMS protection, default lat/lon/zoom, highlight toggle.                           |
-| `mode`             | Deployment label. Anything other than `'production'` shows the header badge, uppercased.                               |
+| `mode`             | Deployment label, shown uppercased on the header badge. Decides the badge only without `nonProduction`.                |
+| `nonProduction`    | Computed by the backend, never in an environment file: shows or hides the header badge.                                |
 | `production`       | **Build-time** flag. Gates the dev-only routes at module scope and the e2e Keycloak stub in the `KEYCLOAK` factory.    |
 
 Field names deliberately mirror the backend's web-setting key names so the overlay below can match
@@ -95,7 +96,9 @@ map's tile layers through the map kit's `MAP_TILE_SOURCES` token, which `app.con
 getters over `APP_CONFIG.map`, so a map reads the overlaid value
 ([architecture.md](./architecture.md) → _The map layer_).
 `mode` and `production` answer different questions: `mode` is a runtime label, `production` is what
-the bundle was built as, and the badge prefers `mode`.
+the bundle was built as. The badge follows the backend's `nonProduction`, the same fact that labels
+what the backend sends to the public as test data; without it, `mode` (any value but `production`,
+in any case), and without that, `production`.
 
 ### The environment files
 

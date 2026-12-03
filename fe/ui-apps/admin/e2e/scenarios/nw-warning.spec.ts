@@ -24,6 +24,7 @@ import { keepOffline } from './support/offline';
 import { pdfText } from './support/pdf-text';
 import { restartBackend } from './support/restart';
 import { newRunMarker, RUN_MARKER } from './support/run-id';
+import { TEST_DATA_TITLE_PREFIX, withoutTestDataLabel } from './support/test-data-label';
 
 /*
  * Scenario 1: a navigational warning from a template to its cancellation, as a duty officer takes
@@ -195,9 +196,16 @@ async function expectPublicMatchesAdmin(
     expect(published.status, `the public API by ${id}`).toBe(status);
     expect(published.shortId).toBe(shortId);
     expect(published.number).toBe(admin.number);
+    // The sample runs in a mode other than production: the public API labels every title as test
+    // data, in its answer only. The admin API's title is the one stored, without the label.
+    const publicTitle = english(published.descs, 'title');
+    expect(
+      publicTitle.startsWith(TEST_DATA_TITLE_PREFIX),
+      `the public title by ${id} starts with the test-data label: "${publicTitle}"`,
+    ).toBe(true);
     expectSame(
       `public title by ${id}`,
-      english(published.descs, 'title'),
+      withoutTestDataLabel(publicTitle),
       english(admin.descs, 'title'),
     );
     expectSame(
@@ -260,8 +268,10 @@ async function expectPdfs(publicApi: PublicApi, title: string): Promise<void> {
   }
 }
 
-const isPublishMail = (mail: Mail): boolean => mail.subject === `${PUBLISH_SUBJECT} ${shortId}`;
-const isCancelMail = (mail: Mail): boolean => mail.subject === `${CANCEL_SUBJECT} ${shortId}`;
+// A mail's subject carries the test-data label as it leaves a deployment that is not production.
+const subjectOf = (mail: Mail): string => withoutTestDataLabel(mail.subject);
+const isPublishMail = (mail: Mail): boolean => subjectOf(mail) === `${PUBLISH_SUBJECT} ${shortId}`;
+const isCancelMail = (mail: Mail): boolean => subjectOf(mail) === `${CANCEL_SUBJECT} ${shortId}`;
 
 async function publishMails(request: APIRequestContext): Promise<Mail[]> {
   return waitForMails(request, CONTACT, isPublishMail, 1);
@@ -745,7 +755,7 @@ describeScenario('a navigational warning from a template to its cancellation', (
       expect(published.status).toBe('PUBLISHED');
       expectSame(
         'public cancellation title',
-        english(published.descs, 'title'),
+        withoutTestDataLabel(english(published.descs, 'title')),
         english(cancellation.descs, 'title'),
       );
       await knownFault(
@@ -801,7 +811,7 @@ describeScenario('a navigational warning from a template to its cancellation', (
       const warningMails = await waitForMails(
         request,
         CONTACT,
-        (mail) => mail.subject === `${PUBLISH_SUBJECT} ${id}`,
+        (mail) => subjectOf(mail) === `${PUBLISH_SUBJECT} ${id}`,
         1,
       );
       expect(warningMails, 'one mail of the cancellation warning, not two').toHaveLength(1);

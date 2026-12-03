@@ -163,6 +163,28 @@ describe('mergeWebSettings', () => {
     expect(applied).not.toContain('secomEnabled');
   });
 
+  it('supplies the computed nonProduction beside mode, which no environment file sets', () => {
+    const config = baseConfig();
+    expect(config.nonProduction).toBeUndefined();
+    // Absent, as from an older backend: the header badge then follows the mode.
+    expect(mergeWebSettings(config, { mode: 'test' })).not.toContain('nonProduction');
+    expect(config.nonProduction).toBeUndefined();
+
+    const applied = mergeWebSettings(config, { mode: 'production', nonProduction: false });
+    expect(applied).toEqual(expect.arrayContaining(['mode', 'nonProduction']));
+    expect(config.mode).toBe('production');
+    expect(config.nonProduction).toBe(false);
+
+    const staging = baseConfig();
+    mergeWebSettings(staging, { mode: 'staging', nonProduction: true });
+    expect(staging.nonProduction).toBe(true);
+
+    // Not a boolean: no value, so the mode decides.
+    const garbled = baseConfig();
+    expect(mergeWebSettings(garbled, { nonProduction: 'maybe' })).toEqual([]);
+    expect(garbled.nonProduction).toBeUndefined();
+  });
+
   it('supplies the tile addresses a thin env file omits', () => {
     const config = createRuntimeConfig({
       apiBaseUrl: '/rest',
@@ -311,6 +333,7 @@ describe('webSettingsInitializer', () => {
     await expect(done).resolves.toBeUndefined();
     expect(config.map?.wmsLayerEnabled).toBe(true);
     expect(config.mode).toBe('test');
+    expect(config.nonProduction).toBeUndefined();
     httpMock.verify();
   });
 });

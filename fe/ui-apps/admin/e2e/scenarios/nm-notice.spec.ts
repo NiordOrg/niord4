@@ -16,6 +16,7 @@ import { pdfText } from './support/pdf-text';
 import { pickDay, pickTime } from './support/pickers';
 import { restartBackend } from './support/restart';
 import { newRunMarker } from './support/run-id';
+import { withoutTestDataLabel } from './support/test-data-label';
 import {
   addDays,
   instantAt,
@@ -592,7 +593,11 @@ async function expectPublicMatchesAdmin(api: AdminApi, publicApi: PublicApi): Pr
     expect(published.id, where).toBe(messageId);
     expect(published.status, where).toBe('PUBLISHED');
     expect(published.shortId, where).toBe(shortId);
-    expectSame(`${where}: title`, english(published.descs, 'title'), english(admin.descs, 'title'));
+    expectSame(
+      `${where}: title`,
+      withoutTestDataLabel(english(published.descs, 'title')),
+      english(admin.descs, 'title'),
+    );
     expectSame(
       `${where}: publication`,
       english(published.descs, 'publication'),
@@ -742,18 +747,18 @@ describeScenario('a notice to mariners with parts, positions and attachments', (
       lang: 'en',
       mainType: 'NM',
     });
+    // The titles as stored, as the admin app's reference picker shows them: without the
+    // test-data label the public API puts in front of them.
     references = published
-      .filter(
-        (message) =>
-          message.status === 'PUBLISHED' && /^SAMPLE —/.test(english(message.descs, 'title')),
-      )
-      .filter((message) => !!message.shortId)
-      .sort((a, b) => String(a.shortId).localeCompare(String(b.shortId)))
-      .slice(0, 2)
       .map((message) => ({
-        shortId: String(message.shortId),
-        title: english(message.descs, 'title'),
-      }));
+        message,
+        title: withoutTestDataLabel(english(message.descs, 'title')),
+      }))
+      .filter(({ message, title }) => message.status === 'PUBLISHED' && /^SAMPLE —/.test(title))
+      .filter(({ message }) => !!message.shortId)
+      .sort((a, b) => String(a.message.shortId).localeCompare(String(b.message.shortId)))
+      .slice(0, 2)
+      .map(({ message, title }) => ({ shortId: String(message.shortId), title }));
     expect(references, 'two published sample notices to refer to').toHaveLength(2);
 
     // Two sea areas of the sample's country, not firing areas.

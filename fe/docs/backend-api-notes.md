@@ -625,6 +625,13 @@ The map always carries two booleans that are **computed, not stored**: `s124Enab
 `s124Enabled` into `APP_CONFIG`; the admin section gates read `secomEnabled` and
 `adminIntegrationPageEnabled` from the same map, fetched once per area mount.
 
+It also always carries `mode`, the mode the backend runs on as it resolved it (an environment
+variable or system property named `mode`, else the stored row, else the settings file), whatever the
+`mode` row's flags, and `nonProduction`, a JSON boolean: whether that mode is not production (trimmed,
+not empty and not `production` in any case), the same fact that labels what the backend sends to the
+public as test data. Both frontends show their test banner from `nonProduction` and its text from
+`mode`; the overlay writes both into `APP_CONFIG`.
+
 The sysadmin surface is different: `GET /settings/editable-settings` (also the export URL, opened with
 a ticket), `GET /settings/setting/{key}` — read only by the mail queue's purge note
 (`mailDeleteAfterDays`); it answers 404 for a key with no row — and `PUT /settings/setting/{key}`,

@@ -16,6 +16,7 @@ import { keepOffline } from './support/offline';
 import { pdfText } from './support/pdf-text';
 import { pickTime } from './support/pickers';
 import { restartBackend } from './support/restart';
+import { withoutTestDataLabel } from './support/test-data-label';
 import {
   addDays,
   instantAt,
@@ -448,7 +449,7 @@ async function expectExercise(
   expect(published.status, 'the public API').toBe('PUBLISHED');
   expectSame(
     'the public title',
-    english(published.descs, 'title'),
+    withoutTestDataLabel(english(published.descs, 'title')),
     english(exercise.descs, 'title'),
   );
   expectSame('the public time part', english(timePartOf(published)?.descs, 'details'), time);

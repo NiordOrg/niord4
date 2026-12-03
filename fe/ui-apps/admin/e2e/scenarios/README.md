@@ -25,7 +25,15 @@ somebody's development data stays harmless. With it, before anything is written:
 - the run must have one worker (`--workers=1`): each scenario restarts the backend the others use;
 - the backend must hold the sample: a public message titled "SAMPLE —" and the domains `niord-nw`,
   `niord-nm` and `niord-fa`;
-- the backend must not run in production mode.
+- the backend must not run in production mode: `/rest/settings/web` reports `nonProduction` true
+  (from a backend without that value, a mode other than `production`).
+
+On a deployment that is not production the backend labels what it sends to the public as test
+data: the public API puts `[TEST DATA - NOT FOR NAVIGATION] ` in front of every message title,
+every mail subject starts with it, and every PDF carries the label. The admin API never does. So a
+public title or a subject is compared with the admin API's after the label is taken off
+(`support/test-data-label.ts`), `nw-warning.spec.ts` asserts that the public title starts with it,
+and a stored document is compared by its text, since the copy served is stamped.
 
 ## Variables
 
@@ -165,17 +173,18 @@ beside it, `../a11y-routes.spec.ts`, runs with `E2E_A11Y=1` on the same stack
 
 ## Support
 
-| File                     | What                                                                                       |
-| ------------------------ | ------------------------------------------------------------------------------------------ |
-| `support/env.ts`         | The switch, the variables, `describeScenario` (serial, ten minutes a test) and the guards. |
-| `support/api.ts`         | The admin API with the page's own login and domain header; the public API, anonymous.      |
-|                          | `asTestUser` for a hook with no page. A failure's message never carries the token.         |
-| `support/compare.ts`     | Screen against API: normalised text, lists in order, positions within the shown precision. |
-| `support/run-id.ts`      | The run's marker.                                                                          |
-| `support/restart.ts`     | Runs `E2E_SCENARIOS_RESTART` and waits for the backend.                                    |
-| `support/mailhog.ts`     | The mails to an address, and waiting for exactly so many.                                  |
-| `support/pdf-text.ts`    | The text of a PDF the backend renders, without a dependency.                               |
-| `support/offline.ts`     | Keeps the browser on this machine.                                                         |
-| `support/known-fault.ts` | The known-fault mark.                                                                      |
-| `support/zoned-time.ts`  | Wall clocks in a domain's zone, and the dates and times the date controls show.            |
-| `support/pickers.ts`     | Picking a day and a time in the app's date and time controls.                              |
+| File                         | What                                                                                       |
+| ---------------------------- | ------------------------------------------------------------------------------------------ |
+| `support/env.ts`             | The switch, the variables, `describeScenario` (serial, ten minutes a test) and the guards. |
+| `support/api.ts`             | The admin API with the page's own login and domain header; the public API, anonymous.      |
+|                              | `asTestUser` for a hook with no page. A failure's message never carries the token.         |
+| `support/compare.ts`         | Screen against API: normalised text, lists in order, positions within the shown precision. |
+| `support/run-id.ts`          | The run's marker.                                                                          |
+| `support/restart.ts`         | Runs `E2E_SCENARIOS_RESTART` and waits for the backend.                                    |
+| `support/mailhog.ts`         | The mails to an address, and waiting for exactly so many.                                  |
+| `support/pdf-text.ts`        | The text of a PDF the backend renders, without a dependency.                               |
+| `support/offline.ts`         | Keeps the browser on this machine.                                                         |
+| `support/known-fault.ts`     | The known-fault mark.                                                                      |
+| `support/zoned-time.ts`      | Wall clocks in a domain's zone, and the dates and times the date controls show.            |
+| `support/pickers.ts`         | Picking a day and a time in the app's date and time controls.                              |
+| `support/test-data-label.ts` | The test-data label, taken off a public title or a mail subject before a compare.          |
