@@ -129,6 +129,46 @@ describe('MessageDetailsRenderer', () => {
     });
   });
 
+  describe('the mark of a message shown in another language than the one chosen', () => {
+    const flagOf = (root: HTMLElement) => root.querySelector<HTMLElement>('app-language-flag');
+
+    it('draws no flag unless the caller names a foreign language', () => {
+      const { fixture } = createComponent(baseMessage);
+      expect(flagOf(fixture.nativeElement)).toBeNull();
+    });
+
+    it('draws the dimmed flag after the title, named by the language', () => {
+      const fixture = TestBed.createComponent(MessageDetailsRenderer);
+      fixture.componentRef.setInput('message', baseMessage);
+      fixture.componentRef.setInput('foreignLanguage', {
+        lang: 'da',
+        flagPath: 'assets/img/flags/da.png',
+        name: 'Dansk',
+      });
+      fixture.detectChanges();
+      const flag = flagOf(fixture.nativeElement)!;
+      expect(flag.classList).toContain('opacity-60');
+      expect(flag.previousElementSibling?.tagName).toBe('STRONG');
+      expect(flag.querySelector('img')?.getAttribute('src')).toBe('assets/img/flags/da.png');
+      expect(flag.querySelector('img')?.getAttribute('alt')).toBe('Dansk');
+    });
+
+    it('draws the code for a language the build ships no flag for, and takes it away again', () => {
+      const fixture = TestBed.createComponent(MessageDetailsRenderer);
+      fixture.componentRef.setInput('message', { ...baseMessage, descs: undefined });
+      fixture.componentRef.setInput('foreignLanguage', { lang: 'kl', name: 'KL' });
+      fixture.detectChanges();
+      // No title to stand beside: the mark is still drawn.
+      const flag = flagOf(fixture.nativeElement)!;
+      expect(flag.querySelector('img')).toBeNull();
+      expect(flag.querySelector('[aria-hidden="true"]')?.textContent?.trim()).toBe('KL');
+
+      fixture.componentRef.setInput('foreignLanguage', null);
+      fixture.detectChanges();
+      expect(flagOf(fixture.nativeElement)).toBeNull();
+    });
+  });
+
   describe('field-table presence', () => {
     it('hides every field row when the message has no data beyond title/badge', () => {
       const { fixture } = createComponent(baseMessage);

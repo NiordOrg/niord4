@@ -54,7 +54,9 @@ expired/overdue warning)_. The rest of the row keeps its usual colours.
 The message details used to open in a dialog. They now open in a panel on the right of the list,
 and the page's address names the message, so you can copy it and send it to someone. As before,
 the panel has the previous and next arrows, a _Back_ arrow after you have followed a
-reference, the selection star and a menu with _Edit_, _Copy_, _Print_ and the tag actions. See
+reference, the selection star and a menu with _Edit_, _Copy_, _Print_ and the tag actions. New at
+the bottom of the panel are language buttons, which show the message in another of the languages
+it is written in without changing the language of Niord itself. See
 link:../editor-manual/manual.html#message-details[Message Details] in the editor manual.
 
 [#editors-tags]

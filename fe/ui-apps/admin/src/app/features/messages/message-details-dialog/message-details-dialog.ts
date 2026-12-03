@@ -1,4 +1,12 @@
-import { Component, computed, effect, inject, signal, untracked } from '@angular/core';
+import {
+  Component,
+  computed,
+  effect,
+  inject,
+  linkedSignal,
+  signal,
+  untracked,
+} from '@angular/core';
 import { HttpErrorResponse, httpResource } from '@angular/common/http';
 import { TranslocoPipe, TranslocoService, translateSignal } from '@jsverse/transloco';
 
@@ -7,13 +15,17 @@ import { HelpAnchor } from '../../../core/main-shell/help/help-anchor';
 import { LanguageService } from '../../../core/main-shell/services/language.service';
 import { NotificationService } from '../../../core/notifications/notification.service';
 import { Drawer } from '../../../shared/components/drawer/drawer';
+import { LanguageToggle } from '../../../shared/components/language-toggle/language-toggle';
 import { Icon } from '../../../shared/icons/icon';
 import { BaseMapLayers } from '../../../shared/components/ol-map/base-map-layers';
 import { OlLayerSwitcher } from '@niord/map/ol-layer-switcher';
 import { OlMap } from '@niord/map/ol-map';
 import { MapShellService } from '@niord/map/map-shell.service';
 import { MessageDetailsMenu } from '../message-details-menu/message-details-menu';
-import { MessageDetailsRenderer } from '../components/message-details-renderer/message-details-renderer';
+import {
+  MessageDetailsRenderer,
+  type ForeignLanguage,
+} from '../components/message-details-renderer/message-details-renderer';
 import { OlMessageDetailsLayer } from '../components/map-layers/ol-message-details-layer';
 import { OlMessageLabelsLayer } from '../components/map-layers/ol-message-labels-layer';
 import { MessageTagsDialogService } from '../dialogs/message-tags-dialog/message-tags-dialog.service';
@@ -32,6 +44,7 @@ import { PromulgationList } from '../promulgation/promulgation-list/promulgation
     Drawer,
     HelpAnchor,
     Icon,
+    LanguageToggle,
     MessageDetailsMenu,
     MessageDetailsRenderer,
     OlLayerSwitcher,
@@ -60,6 +73,21 @@ export class MessageDetailsDialog {
   // in the template (the function-call form is required because translateSignal
   // returns a Signal, not the value directly).
   protected readonly labelsName = translateSignal('messages.map.layers.labels');
+  protected readonly languageToggleLabel = translateSignal('messages.dialog.language');
+
+  /** The languages the deployment writes messages in. */
+  protected readonly contentLanguages = computed(() => this.language.modelLanguages);
+
+  /** The footer offers a choice of language only where there is one to make. */
+  protected readonly showLanguageToggle = computed(() => this.contentLanguages().length > 1);
+
+  /**
+   * The language the message is shown in. It follows the application's language until the reader
+   * picks another in the footer, so a drawer nobody touched reads as the rest of the application
+   * does. The pick is local to the drawer: it holds across previous/next and a reference
+   * drill-down, and ends when the drawer closes.
+   */
+  protected readonly contentLang = linkedSignal(() => this.applicationContentLanguage());
 
   protected readonly messageResource = httpResource<Message | null>(
     () => {
@@ -67,7 +95,7 @@ export class MessageDetailsDialog {
       if (id === null) return undefined;
       return {
         url: `${this.config.apiBaseUrl}/messages/message/${encodeURIComponent(id)}`,
-        params: { lang: this.language.selectedLanguage() },
+        params: { lang: this.contentLang() },
       };
     },
     { defaultValue: null },
@@ -139,6 +167,39 @@ export class MessageDetailsDialog {
     return this.transloco.translate('messages.dialog.notFound', { messageId: id });
   });
 
+  /**
+   * What the map draws: the shown message, replaced only when its id changes. The lookup answers
+   * a change of language with a new object for the same message, whose geometry is the same (a
+   * feature carries its position names in every language), so the map layers keep the object
+   * they have and neither redraw nor fit the view again, which would throw away the reader's pan
+   * and zoom.
+   */
+  protected readonly mapMessage = computed(() => this.message(), {
+    equal: (a, b) => a?.id === b?.id,
+  });
+
+  /**
+   * The language the shown message is written in: the lookup returns the one description of the
+   * language asked for, or of another when the message has none in it.
+   */
+  protected readonly servedLang = computed(() => this.message()?.descs?.[0]?.lang ?? null);
+
+  /**
+   * The language the message is shown in when it is not the one chosen, for the dimmed flag
+   * beside the title; null when the two agree. Null also while a lookup is in flight: the message
+   * still on screen then is the previous answer, in the language chosen before.
+   */
+  protected readonly foreignLanguage = computed<ForeignLanguage | null>(() => {
+    const served = this.servedLang();
+    if (served === null || served === this.contentLang() || this.loading()) return null;
+    const option = this.contentLanguages().find((l) => l.value === served);
+    return {
+      lang: served,
+      flagPath: option?.flagPath,
+      name: option?.label ?? served.toUpperCase(),
+    };
+  });
+
   protected readonly hasVisiblePromulgations = computed(() => {
     const m = this.message();
     if (!m) return false;
@@ -197,6 +258,7 @@ export class MessageDetailsDialog {
   // Replace-&-restore state for the "Manage tags…" hand-off (see the effect below).
   private managerWasVisible = false;
   private pendingRestore: DetailsNavSnapshot | null = null;
+  private pendingRestoreLang: string | null = null;
 
   constructor() {
     effect(() => {
@@ -226,11 +288,16 @@ export class MessageDetailsDialog {
           const snap = this.dialog.snapshot();
           if (snap) {
             this.pendingRestore = snap;
+            // To the reader the drawer never closed, so the language chosen in it comes back too.
+            this.pendingRestoreLang = this.contentLang();
             this.dialog.close();
           }
         } else if (!managerVisible && wasVisible && this.pendingRestore) {
           const snap = this.pendingRestore;
+          const lang = this.pendingRestoreLang;
           this.pendingRestore = null;
+          this.pendingRestoreLang = null;
+          if (lang !== null) this.contentLang.set(lang);
           this.dialog.restore(snap);
         }
       });
@@ -253,11 +320,27 @@ export class MessageDetailsDialog {
     // exists only to keep the map mounted across prev/next while the drawer
     // stays OPEN; without this reset, reopening the drawer on a DIFFERENT
     // message flashes the previously-shown content during its load window.
+    // The language chosen in the footer ends with the drawer too: the next
+    // message opens in the application's language.
     effect(() => {
       if (!this.dialog.isOpen()) {
-        untracked(() => this.lastResolvedMessage.set(null));
+        untracked(() => {
+          this.lastResolvedMessage.set(null);
+          this.contentLang.set(this.applicationContentLanguage());
+        });
       }
     });
+  }
+
+  /**
+   * The application's language, when messages are written in it; else the deployment's default
+   * message language, since the application may run in a language no message has.
+   */
+  private applicationContentLanguage(): string {
+    const selected = this.language.selectedLanguage();
+    return this.language.modelLanguages.some((l) => l.value === selected)
+      ? selected
+      : this.language.defaultLanguage;
   }
 
   protected onReferenceClicked(messageId: string): void {

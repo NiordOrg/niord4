@@ -785,6 +785,17 @@ Background: [`styling-reference.md`](styling-reference.md).
   which need not hold 3:1 on the page (a country's orange accent measured 2.3:1), where the tabs now use the
   primary. The rich-text editor's frame is
   `--color-surface-300`, under 2:1 on white, beside form fields whose border now holds 3:1.
+- **Four local language switches should move to the shared `<app-language-toggle>`.** The editor's live
+  preview (`live-preview.html`), the compare dialog (`message-comparison-dialog.html`), the editor's Status
+  page (`editor-status-page.ts`) and the category-template result dialog
+  (`category-template-result-dialog.html`) each carry their own copy of a row of language pills. The pressed
+  pill is marked by its colour alone, set on the template (inline `[style.background-color]` / `[style.color]`
+  bindings in the first two, conditional colour utilities in the other two), so none of them is in the
+  forced-colours block of `components-core.css`: in a high-contrast theme a pressed pill looks like an unpressed
+  one. The pills take no touch floor below `lg` either. The message details drawer uses the shared toggle, on
+  `.seg` / `.seg-btn`, which has both. The move changes the look of the four (a segmented row for separate pills,
+  and the toggle shows the code without a flag: decide there whether it gains one), so their pictures in the
+  guides are taken again with it. Found when the details drawer got its language buttons (2026-12-03).
 - **The default `--niord-fg-subtle` is below AA off `--niord-surface`.** `#667589` measures 4.70:1 on
   `--niord-surface`, the floor the designers' brief sets, but 4.34:1 on `--niord-bg` and 4.45:1 on
   `--niord-surface-sunken`, and subtle text can sit on both: `text-fg-subtle` is a utility 189 template lines use,

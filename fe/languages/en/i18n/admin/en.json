@@ -3522,6 +3522,7 @@
       "next": "Next message",
       "back": "Back",
       "toggleSelection": "Toggle selection",
+      "language": "Message language",
       "notFound": "Message {{messageId}} not found",
       "errorToast": {
         "summary": "Message Lookup Failed",
