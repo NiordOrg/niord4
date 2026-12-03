@@ -22,9 +22,9 @@
  *
  * Last, what a published page may never hold, read in every page's HTML, its links and
  * attributes included. FORBIDDEN (an internal host name, a person's home folder, a staff account's
- * user id) fails the build on any page, the archive's too, so it cannot be published by accident.
+ * user id) fails the build on any page, an ARCHIVE page too, so it cannot be published by accident.
  * RULED_OUT (SECOM or S-124, a GitHub address other than https://github.com/NiordOrg, a country's
- * repositories) fails it on every page outside the ARCHIVE and is a warning in the archive, whose
+ * repositories) fails it on every page outside the ARCHIVE pages and is a warning in those, whose
  * text is kept as it was written.
  */
 import fs from 'node:fs';
@@ -57,10 +57,11 @@ const FORBIDDEN = [
   [/(?:^|[^a-z0-9])\/c\/users\/[a-z0-9._-]+/gi, "a person's home folder"],
   [/\bx\d{6}\b/g, "a staff account's user id"],
 ];
-// Never on a page outside the archive (in the archive, a warning): SECOM and S-124, which the
-// guides leave out; a GitHub address other than the organisation itself, https://github.com/NiordOrg
-// (no deep link into a repository, no other organisation's); and a country's repositories or
-// packages, which the guides describe only as "a country" built on the base product.
+// Never on a page outside the archived development guides, the ARCHIVE pages (in those, a
+// warning): SECOM and S-124, which the guides leave out; a GitHub address other than the
+// organisation itself, https://github.com/NiordOrg (no deep link into a repository, no other
+// organisation's); and a country's repositories or packages, which the guides describe only as
+// "a country" built on the base product.
 const RULED_OUT = [
   [/secom|\bs-?124(?!\d)/gi, 'SECOM or S-124, which the guides leave out'],
   [
@@ -131,7 +132,7 @@ const pages = files.filter((f) => /\.html?$/i.test(f));
 const ids = new Map(); // page -> Map(id -> count)
 const links = []; // { from, attr, value }
 const leaks = []; // what a page may never hold: always a failure
-const ruledOut = []; // RULED_OUT: a failure, a warning in the archive
+const ruledOut = []; // RULED_OUT: a failure, a warning in the ARCHIVE pages
 for (const page of pages) {
   const counts = new Map();
   const html = fs.readFileSync(page, 'utf8');

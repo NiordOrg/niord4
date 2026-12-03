@@ -17,7 +17,7 @@
 # (fe/ui-apps/admin/src/app/core/main-shell/help/help-urls.json: key -> /<manual>/manual.html#<id>),
 # no page may name an internal host, a person's home folder or a staff account's user id, and no
 # page outside the archived development guides may name SECOM or S-124 or link a GitHub address
-# other than the NiordOrg organisation (in the archive these only warn). README.md has the rules.
+# other than the NiordOrg organisation (in those guides these only warn). README.md has the rules.
 #
 # Asciidoctor, kramdoc (Markdown to AsciiDoc) and Graphviz run from one pinned image (tag and
 # digest), so every machine and CI build the same output: Docker is the only prerequisite, plus
