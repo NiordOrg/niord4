@@ -436,6 +436,27 @@ Background: [`features/messages.md`](features/messages.md).
   (`guides/whats-new/03-Editors.adoc`, _A red bar marks an overdue follow-up date_) and the note of
   `FollowUpOverdue.png` in `guides/manifest/editor-manual.json` quote "Requires attention (e.g. expired/overdue
   warning)" instead. Quoting the key's text in the three places closes it. Read in the code and the guides; Low.
+- **The details drawer tags its field labels with the message's language** (WCAG 3.1.2). The drawer sets `lang`,
+  the language the message is served in, on the whole `<app-message-details-renderer>`
+  (`features/messages/message-details-dialog/message-details-dialog.html`), so that the message's own text is
+  read in its language. The renderer and its children also draw text in the application's language inside that
+  element: the field labels (`messages.field.*`), the part-type labels, the words after a reference
+  (`messages.reference.suffix.*`) and "Published" with its date (`msg.field.published`). Whenever the two
+  languages differ (the reader chose another in the footer, or the message has no version in the application's
+  language), a screen reader reads those in the message's language. Needed: the attribute on the elements that
+  carry the message's text (the title, a part's subject and description, the publication line, the source)
+  inside the renderer and its children, instead of on its host. The compare dialog and the editor's live preview
+  render the same component in a chosen language and set no `lang` at all, so they gain from the same change.
+  Read in the code; Low.
+- **A message starred in the details drawer is kept in the language the drawer showed.** The star stores the
+  displayed object as the selection's snapshot (`message-details-dialog.ts`, `toggleSelectMessage`), and since
+  the drawer got its language buttons that object holds the one description of the language chosen there. The
+  Selected view and the bulk status dialog render from the snapshots, so a message starred while the drawer
+  shows another language than the application's is listed in that language, until a search that finds it
+  replaces the snapshot (`MessageSelectionService.refreshSnapshotsFromSearchResults`). Closing it needs a
+  snapshot in the application's language, which the drawer does not hold once another is chosen: a second
+  lookup when the star is clicked, or a selection that keeps ids and reads its messages itself. Read in the
+  code; Low.
 
 ### Map
 

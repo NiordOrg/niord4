@@ -732,7 +732,8 @@ At the bottom of the panel:
    domain.
 * The language buttons, behind the globe, show the message in another of the languages messages are
   written in: one button for each, with the language's code, and the one in use filled. The panel
-  opens in the language you use Niord in. The buttons switch what was written for the message (its
+  opens in the language you use Niord in or, where no messages are written in that language, in
+  the deployment's default language. The buttons switch what was written for the message (its
   title, its text, its publication line and its source) and the names of the positions on the map,
   which keeps its place and zoom. The labels beside the fields, such as _References_ and _Charts_,
   the words after a reference and the date the message was published stay in the language you use

@@ -355,7 +355,11 @@ route on every open); it navigates with empty commands, no `relativeTo`, and
   takes the language as its own input (`[language]`, default the application's) and renames the
   positions from the features it already has.
 - The selection star acts on the message currently **displayed** (a drilled reference included) and
-  matches on the loaded message's UUID, because a reference drill navigates by short id.
+  matches on the loaded message's UUID, because a reference drill navigates by short id. The snapshot
+  it stores is the displayed object, which holds the one description of the language the drawer shows:
+  a message starred while the drawer shows another language than the application's is listed in that
+  language in the Selected view and the bulk status dialog, until a search that finds it replaces the
+  snapshot (`refreshSnapshotsFromSearchResults`).
 - The tag manager is also a right drawer and drawers never stack. Opening it captures the full
   navigation snapshot (root id, prev/next context, drill stack), closes the details drawer and restores
   exactly that state — drilled reference included — when the manager closes.
