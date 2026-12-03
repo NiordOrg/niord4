@@ -49,8 +49,9 @@ no new data after the backup, and stands.
 - **The deferred security findings.** The security review of September 2026 deferred its nine findings about
   the deployment — the Helm chart, the Keycloak it runs and the realm it imports — because the deployment was
   still being built. Each is rechecked against the finished deployment before production go-live, together
-  with ingress rate limiting and the realm pattern (Niord roles as client roles; logins through `niord-web` or
-  a client listed in `niord.oidc.allowed-clients`). What to check for each is in section 5 of
+  with the realm pattern (Niord roles as client roles; logins through `niord-web` or a client listed in
+  `niord.oidc.allowed-clients`). Ingress rate limiting, once on that list too, was built on 2026-12-03.
+  What to check for each is in section 5 of
   [`security-review-2026-09.md`](../../docs/security-review-2026-09.md).
 - **The databases' character locale.** Each environment's database has its character locale read before
   go-live (a read of `pg_database`): one made with `C`/`POSIX` under the libc provider does not fold Æ, Ø and Å,
