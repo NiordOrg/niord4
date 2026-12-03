@@ -824,7 +824,8 @@ Background: [`styling-reference.md`](styling-reference.md).
   one. The pills take no touch floor below `lg` either. The message details drawer uses the shared toggle, on
   `.seg` / `.seg-btn`, which has both. The move changes the look of the four (a segmented row for separate pills;
   the toggle shows each language's flag beside its code, as the live preview's pills do, and the code alone
-  where the build ships no flag), so their pictures in the guides are taken again with it. Found when the details drawer got its language buttons (2026-12-03).
+  where the build ships no flag), so their pictures in the guides are taken again with it. Found when the
+  details drawer got its language buttons (2026-12-03).
 - **The default `--niord-fg-subtle` is below AA off `--niord-surface`.** `#667589` measures 4.70:1 on
   `--niord-surface`, the floor the designers' brief sets, but 4.34:1 on `--niord-bg` and 4.45:1 on
   `--niord-surface-sunken`, and subtle text can sit on both: `text-fg-subtle` is a utility 189 template lines use,
