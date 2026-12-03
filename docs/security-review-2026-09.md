@@ -261,7 +261,7 @@ Three more items belong to the same recheck:
 - **The realm pattern** of section 2: Niord roles as client roles, logins through `niord-web` or a client
   in `niord.oidc.allowed-clients`.
 - **Rate limiting of anonymous requests at the ingress**, which F-X24, F-X44 and F-X86 name as the part
-  of their fix the application does not do.
+  of their fix the application does not do. Built on 2026-12-03 (the first recheck's item, below).
 - **The go-live checks of three accepted findings**: F-X19, F-X157 and N-20 (section 6).
 
 ### The recheck of 2026-11-12
@@ -307,11 +307,18 @@ The three items that belong to the same recheck:
   and maps no realm role (`SecurityConfig`). Neither staging sets `app.oidc.allowedClients`, so the
   default stands. The domain clients are bearer-only, the chart's and the ones the fresh-database
   runbook makes. The running realms were not read.
-- **Rate limiting at the ingress is not built.** Neither Traefik, the chart's proxy nor the public
+- **Rate limiting at the ingress was not built.** Neither Traefik, the chart's proxy nor the public
   site's nginx limits requests, and the test cluster's Ingress rule admits no Traefik annotation that
   could add a limit. The limits the sweep put into the application (section 7) are the only ones. The
   decision waits for the host's answer on whether Traefik sees the client's own address (`devops-shared`
   open issue 8): without it a limit cannot tell one client from another.
+  **Built on 2026-12-03, on both clusters** (`devops-shared`, open issue 13, item 5). Traefik has seen the
+  client's address since 2026-11-19, and the limit sits on its public entry point, so no Ingress needs
+  an annotation. Each visitor may send 200 requests at once, then 100 a second, on each public name.
+  Above that, Traefik answers 429. The visitor is the last `X-Forwarded-For` entry, the address the
+  host's load balancer adds, which a visitor cannot fake. A check from the jump server passed on both
+  clusters the same day, and an alert fires when the public entry point answers 429. The application's
+  own limits (section 7) still do the finer work.
 - **The go-live checks of the three accepted findings.**
   - **F-X19** needs its check no longer. The backend ignores the client-certificate header unless
     `niord.secom.trust-cert-header` is set, which the chart never does, and the proxy blanks the header.
@@ -371,7 +378,6 @@ For the owner to decide, with what the recheck recommends:
   makes on its own Postgres, or the user a hosted database comes with. Both stagings moved to their
   second Secret on the same day (item 5), so F-X100 is met on the stagings. It stays deferred until
   production exists.
-- **Rate limiting:** where it goes, once the host has answered.
 
 When production is taken up, the last recheck holds it to the table at the top of this section: its
 entry point and https, its realm and its admins, its Secrets, and its values.
@@ -406,9 +412,9 @@ that day, not read.
 | F-X116 | **met on the stagings** | The proxy's image is nginx 1.30.6 on Alpine 3.24, built on 2026-11-05: the stable line and its current release on the day. Both stagings' renders use it. The public site's base is still Alpine 3.22 (until 2027-05-01), and MailHog still runs on the stagings only. |
 
 The three items that belong to the same recheck are as the first one left them. The realm pattern holds
-in the chart and the backend. Rate limiting at the ingress is not built. F-X19 needs its check no
-longer, the SECOM cutover runbook still lacks F-X157's check, and the default settings of DK and GL
-still name the WMS over plain http (N-20).
+in the chart and the backend. Rate limiting at the ingress was not built yet (it was on 2026-12-03, as
+the first recheck's item says). F-X19 needs its check no longer, the SECOM cutover runbook still lacks
+F-X157's check, and the default settings of DK and GL still name the WMS over plain http (N-20).
 
 **What is left now**, the first list's open items and one new one, each on the owner's go:
 
@@ -464,8 +470,7 @@ still name the WMS over plain http (N-20).
 6. Someone who watches Keycloak's and nginx's releases: both pins move by hand (F-X114, F-X116).
 
 Still for the owner to decide: the test users in a production realm and who administers the `master`
-realm of production's Keycloak (F-X92), `<origin>/*` as the redirect pattern (F-X70), and where rate
-limiting goes once the host has answered.
+realm of production's Keycloak (F-X92), and `<origin>/*` as the redirect pattern (F-X70).
 
 ---
 
