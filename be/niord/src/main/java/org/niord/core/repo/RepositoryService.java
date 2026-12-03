@@ -54,6 +54,7 @@ import java.io.IOException;
 import java.net.URISyntaxException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
+import java.nio.file.NoSuchFileException;
 import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.time.Duration;
@@ -157,8 +158,10 @@ public class RepositoryService {
         // application/octet-stream, so reproduce that (MediaType.parseMediaType(null) would otherwise throw).
         MediaType mediaType = mediaTypeOf(info.name());
 
-        // A deployment that is not production serves a stored PDF only with the test-data mark, from its stamped copy
-        if (app.isNonProduction() && isPdf(mediaType)) {
+        // A deployment that is not production serves a stored PDF only with the test-data mark, from its stamped copy:
+        // a PDF by its name, or by its first bytes where the name does not say what the file is. Such a file keeps the
+        // headers and the download name its own name gives it; only its bytes are the copy's.
+        if (app.isNonProduction() && (isPdf(mediaType) || testDataStamp.looksLikePdf(info))) {
             return streamTestDataCopy(info, mediaType, expirationDate, request, response);
         }
 
@@ -214,11 +217,22 @@ public class RepositoryService {
             return ResponseEntity.status(HttpStatus.NOT_MODIFIED).headers(headers).build();
         }
         if ("HEAD".equals(request.getMethod())) {
+            long size;
+            try {
+                size = Files.size(copy);
+            } catch (NoSuchFileException e) {
+                // The copy went since it was asked for (its row's other copies were cleared, or the cache evicted it)
+                copy = testDataStamp.stamped(info).orElse(null);
+                if (copy == null) {
+                    return testDataRefusal();
+                }
+                size = Files.size(copy);
+            }
             return ResponseEntity.ok()
                     .headers(headers)
                     .eTag(etag)
                     .contentType(mediaType)
-                    .contentLength(Files.size(copy))
+                    .contentLength(size)
                     .build();
         }
         return ResponseEntity.ok()

@@ -248,7 +248,8 @@
       "codeCheckEvidence": [
         "status 401/403 in PublicationIssueRestService.archivedFile",
         "isCallerInRole(ADMIN) in PublicationIssueRestService.archivedFile",
-        "not followed: IssueArchiveService, IssueAuditEntry, PublicationIssue, RepoPaths, RepoStore"
+        "status 401/403 in RepositoryService.testDataRefusal",
+        "not followed: IssueArchiveService, IssueAuditEntry, PublicationIssue, RepoCache, RepoFileInfo, RepoPaths, RepoStore, TestDataPdfMark, TestDataPdfStamp"
       ],
       "params": ["publicId", "auditEntryId", "lang"],
       "rules": ["ticket"],
@@ -269,7 +270,7 @@
       "expectedLog": [],
       "knownFault": [],
       "exempt": null,
-      "note": "code check confirmed: @PermitAll with isCallerInRole(ADMIN) in the body (NiordWebException(403), so anonymous is 403, not 401); a ticket counts only with the admin role it was minted for",
+      "note": "code check confirmed: @PermitAll with isCallerInRole(ADMIN) in the body (NiordWebException(403), so anonymous is 403, not 401); a ticket counts only with the admin role it was minted for; the 403 in RepositoryService.testDataRefusal is a non-production deployment's refusal of a file it cannot mark as test data, not an identity check",
       "reviewed": true
     },
     {

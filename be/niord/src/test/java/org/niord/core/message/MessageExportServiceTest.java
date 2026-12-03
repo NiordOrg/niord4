@@ -283,6 +283,23 @@ class MessageExportServiceTest {
     }
 
     @Test
+    void outsideProductionAPdfKnownByItsBytesIsExportedAsItsMarkedCopy() throws Exception {
+        rows.put(repoPath + "/1/notice", PDF);
+        byte[] marked = "THE STAMPED COPY".getBytes(StandardCharsets.UTF_8);
+        Path copy = Files.write(tmp.resolve("copy.pdf"), marked);
+        when(app.isNonProduction()).thenReturn(true);
+        when(testDataStamp.looksLikePdf(any(RepoFileInfo.class)))
+                .thenAnswer(invocation -> invocation.<RepoFileInfo>getArgument(0).name().equals("notice"));
+        when(testDataStamp.stamped(any(RepoFileInfo.class))).thenReturn(Optional.of(copy));
+
+        Map<String, byte[]> entries = export(message(attachment(repoPath + "/1/notice", "notice"),
+                attachment(repoPath + "/1/photo.jpg", "photo.jpg")));
+
+        assertArrayEquals(marked, entries.get(repoPath + "/1/notice"), "the marked copy, not the row");
+        assertArrayEquals(OWN, entries.get(repoPath + "/1/photo.jpg"), "a file that is no PDF is exported as stored");
+    }
+
+    @Test
     void outsideProductionAPdfThatCannotCarryTheMarkIsLeftOutAndTheExportGoesOn() throws Exception {
         rows.put(repoPath + "/1/locked.pdf", PDF);
         when(app.isNonProduction()).thenReturn(true);

@@ -1295,7 +1295,7 @@
       "kind": "read",
       "guard": "PermitAll",
       "codeCheck": "none-found",
-      "codeCheckEvidence": ["not followed: Setting"],
+      "codeCheckEvidence": ["not followed: DefaultSettings, Setting"],
       "params": [],
       "rules": [],
       "realmRole": null,

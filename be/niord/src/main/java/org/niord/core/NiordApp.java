@@ -46,7 +46,8 @@ public class NiordApp implements SmartInitializingSingleton {
     enum ModeSource {
         ENVIRONMENT("an environment variable or system property"),
         STORED_ROW("the stored setting"),
-        SETTINGS_FILE("the settings file's default");
+        SETTINGS_FILE("the settings file's default"),
+        UNKNOWN("an unknown source, the lookup of the stored setting failed");
 
         private final String text;
 
@@ -189,7 +190,8 @@ public class NiordApp implements SmartInitializingSingleton {
      * Resolves the mode as every reader of the setting does ({@link SettingsService#getString}): an environment
      * variable or system property named {@code mode}, else the stored row, else the settings file's value; and sets
      * {@link #isNonProduction()} from it. An override is used without reading the database, so a node whose mode an
-     * override sets is never anything else. A mode that cannot be read keeps the last one resolved.
+     * override sets is never anything else. A mode that cannot be read keeps the last one resolved; a mode that was
+     * read is taken even when the lookup of what decided it fails, which then is {@link ModeSource#UNKNOWN}.
      *
      * @param report whether to log the mode, what decided it and whether the test-data label is on
      */
@@ -200,11 +202,16 @@ public class NiordApp implements SmartInitializingSingleton {
         if (resolved == null) {
             try {
                 resolved = settingsService.getString(EXECUTION_MODE);
-                source = settingsService.getSetting(key) != null ? ModeSource.STORED_ROW : ModeSource.SETTINGS_FILE;
             } catch (RuntimeException e) {
                 log.warn("The mode could not be read; test-data labelling stays {}: {}", onOff(nonProduction),
                         e.toString());
                 return;
+            }
+            // What decided it is only named in the log line: a failed lookup does not lose the mode read
+            try {
+                source = settingsService.getSetting(key) != null ? ModeSource.STORED_ROW : ModeSource.SETTINGS_FILE;
+            } catch (RuntimeException e) {
+                source = ModeSource.UNKNOWN;
             }
         }
         mode = resolved;

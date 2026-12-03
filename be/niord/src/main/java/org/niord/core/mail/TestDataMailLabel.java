@@ -67,20 +67,19 @@ final class TestDataMailLabel {
 
     /**
      * Returns the HTML with {@link #HTML_BLOCK} right after the opening body tag, or in front of the text when it has
-     * none. A text that already holds the block is returned as it is.
+     * none. A text that already starts with the block (after its body tag) is returned as it is; the block or its
+     * attribute anywhere else in the text, as in a quoted mail, labels nothing.
      *
      * @param html the HTML body
      * @return the labelled HTML body
      */
     static String labelHtml(String html) {
-        if (html.contains(MARKER_ATTRIBUTE)) {
+        Matcher body = BODY_TAG.matcher(html);
+        int at = body.find() ? body.end() : 0;
+        if (html.startsWith(HTML_BLOCK, at)) {
             return html;
         }
-        Matcher body = BODY_TAG.matcher(html);
-        if (!body.find()) {
-            return HTML_BLOCK + html;
-        }
-        return html.substring(0, body.end()) + HTML_BLOCK + html.substring(body.end());
+        return html.substring(0, at) + HTML_BLOCK + html.substring(at);
     }
 
     /**

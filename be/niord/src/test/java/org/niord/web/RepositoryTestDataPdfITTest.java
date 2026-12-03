@@ -188,6 +188,48 @@ class RepositoryTestDataPdfITTest extends ITTest {
     }
 
     @Test
+    void outsideProductionAPdfStoredUnderANameWithoutAnExtensionIsServedMarked() throws Exception {
+        String folder = folder("messages/it-testdata-noext-");
+        String path = folder + "/notice";
+        byte[] stored = PdfFixtures.pdf("Notice", 2);
+        RepoFileInfo row = store.write(path, stored, Instant.now());
+        String other = folder + "/readme";
+        byte[] notes = "plain notes".getBytes(StandardCharsets.UTF_8);
+        RepoFileInfo otherRow = store.write(other, notes, Instant.now());
+
+        assertFalse(app.isNonProduction(), "precondition: the suite runs in production");
+        Response before = get(path);
+        assertArrayEquals(stored, before.asByteArray(), "production serves it as it is");
+        assertEquals(row.etag(), before.header("ETag"));
+
+        Object originalMode = mode();
+        try {
+            putMode("test");
+
+            Response marked = get(path);
+            // The headers its name gives it, as before: an attachment of no known type, under its own name
+            marked.then()
+                    .contentType(containsString("application/octet-stream"))
+                    .header("Content-Disposition", startsWith("attachment"))
+                    .header("Content-Disposition", containsString("notice"))
+                    .header("X-Content-Type-Options", "nosniff");
+            byte[] body = marked.asByteArray();
+            assertTrue(PdfFixtures.isMarked(body), "the served bytes are the marked copy");
+            assertTrue(PdfFixtures.textOf(body, 1).contains(TestDataLabel.LONG), "the banner on page 1");
+            assertNotEquals(row.etag(), marked.header("ETag"), "the copy's tag");
+
+            // A file without an extension that is no PDF is served as it is stored
+            Response plain = get(other);
+            assertArrayEquals(notes, plain.asByteArray());
+            assertEquals(otherRow.etag(), plain.header("ETag"));
+        } finally {
+            putMode(originalMode);
+        }
+
+        assertArrayEquals(stored, get(path).asByteArray(), "production again serves it as it is");
+    }
+
+    @Test
     void aDeletedFileTakesItsMarkedCopyWithIt() {
         String folder = folder("temp/it-testdata-");
         String path = folder + "/notice.pdf";

@@ -30,6 +30,7 @@ import org.niord.test.PdfFixtures;
 import org.niord.test.Tx;
 import org.springframework.beans.factory.annotation.Autowired;
 
+import java.nio.charset.StandardCharsets;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -44,8 +45,9 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 /**
  * The administration download of a superseded publication document
  * ({@code GET /rest/publication-issues/issue/{publicId}/archive/{auditEntryId}/{lang}}) on a deployment that is not
- * production: an archived PDF is handed out as its copy with the test-data mark, one that cannot carry the mark is
- * refused, and the archived row is never changed; in production the archived bytes come back as they are.
+ * production: an archived PDF is handed out as its copy with the test-data mark, whatever its name, one that cannot
+ * carry the mark (a file that is no PDF among them) is refused, and the archived row is never changed; in production
+ * the archived bytes come back as they are.
  *
  * <p>The documents are uploaded to an issue of an uploaded-file series, published and replaced, so each replacement
  * archives the released document. The suite runs in production, so the mode row is put back in a finally block.
@@ -114,6 +116,62 @@ class PublicationArchiveTestDataITTest extends PublicationHttpFixture {
             }
 
             assertArrayEquals(released, archived(da), "the archived row is unchanged");
+        } finally {
+            store.deleteFolder(IssueArchiveService.archiveFolderFor(publicId));
+            cache.evict(IssueArchiveService.archiveFolderFor(publicId));
+        }
+    }
+
+    // This door answers every archived file as a PDF, so outside production every file is stamped, whatever its name
+
+    @Test
+    void anArchivedFileWithoutAPdfNameIsHandedOutMarkedOutsideProductionOrRefused() {
+        byte[] released = PdfFixtures.pdf("Released edition", 2);
+        byte[] text = "not a PDF at all".getBytes(StandardCharsets.UTF_8);
+        byte[] corrected = PdfFixtures.pdf("Corrected edition", 1);
+
+        String seriesId = documentSeries(newCategory());
+        String publicId = (String) object(as("admin").body(Map.of("seriesId", seriesId))
+                .post(ISSUES + "/issue")).get("publicId");
+        try {
+            upload(publicId, "da", "notice", released);
+            upload(publicId, "en", "notes", text);
+            publish(publicId);
+
+            upload(publicId, "da", "notice", corrected);
+            Object daEntry = entry(publicId).get("id");
+            upload(publicId, "en", "notes", corrected);
+            Object enEntry = entry(publicId).get("id");
+            String da = ISSUES + "/issue/" + publicId + "/archive/" + daEntry + "/da";
+            String en = ISSUES + "/issue/" + publicId + "/archive/" + enEntry + "/en";
+
+            assertFalse(app.isNonProduction(), "precondition: the suite runs in production");
+            assertArrayEquals(released, archived(da), "production hands out the archived bytes");
+            assertArrayEquals(text, archived(en));
+
+            Object originalMode = Tx.requiringNew().call(() -> em.find(Setting.class, "mode").getValue());
+            try {
+                putMode("test");
+
+                Response marked = as("admin").get(da);
+                marked.then().statusCode(200)
+                        .header("Content-Disposition", containsString("notice"));
+                byte[] body = marked.asByteArray();
+                assertTrue(PdfFixtures.isMarked(body), "the archived PDF without a PDF name carries the marker");
+                assertTrue(PdfFixtures.textOf(body, 1).contains(TestDataLabel.LONG), "the banner on page 1");
+
+                String refusal = as("admin").get(en)
+                        .then().statusCode(403)
+                        .contentType(containsString("text/plain"))
+                        .extract().asString();
+                assertTrue(refusal.contains("cannot be shown on a test system"), refusal);
+                assertFalse(refusal.contains("not a PDF at all"), "nothing of the file: " + refusal);
+            } finally {
+                putMode(originalMode);
+            }
+
+            assertArrayEquals(released, archived(da), "production again hands out the archived bytes");
+            assertArrayEquals(text, archived(en));
         } finally {
             store.deleteFolder(IssueArchiveService.archiveFolderFor(publicId));
             cache.evict(IssueArchiveService.archiveFolderFor(publicId));

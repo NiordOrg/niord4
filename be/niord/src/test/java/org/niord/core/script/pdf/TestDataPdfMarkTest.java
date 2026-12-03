@@ -99,6 +99,17 @@ class TestDataPdfMarkTest {
         }
     }
 
+    /** The marker's value in the PDF's document information, and its number of pages */
+    private static String[] markerAndPages(byte[] pdf) throws Exception {
+        PdfReader reader = new PdfReader(pdf);
+        try {
+            return new String[] { reader.getInfo().get(TestDataPdfMark.MARKER_KEY),
+                    Integer.toString(reader.getNumberOfPages()) };
+        } finally {
+            reader.close();
+        }
+    }
+
     private static byte[] render(String html, Boolean testDataMark) throws Exception {
         ByteArrayOutputStream out = new ByteArrayOutputStream();
         HtmlToPdfRenderer.HtmlToPdfRendererBuilder builder = HtmlToPdfRenderer.newBuilder().html(html).pdf(out);
@@ -151,6 +162,8 @@ class TestDataPdfMarkTest {
                 assertTrue(text.contains("Page" + (page + 1)), "the page's own content is kept: " + runs);
             }
             assertTrue(isMarked(pdf), "the document carries the marker");
+            // The page event counts the pages it marked and writes the count as the document closes
+            assertEquals(Integer.toString(count), markerAndPages(pdf)[0], "the marker names the pages marked");
         }
     }
 
@@ -194,6 +207,25 @@ class TestDataPdfMarkTest {
             assertEquals(1, watermarks(runs).size(), runs.toString());
         }
         assertTrue(isMarked(out.toByteArray()));
+        assertEquals("2", markerAndPages(out.toByteArray())[0], "the marker, encrypted with the document, names its pages");
+    }
+
+    @Test
+    void aMarkerThatNamesAnotherPageCountDoesNotMarkThePdf() throws Exception {
+        byte[] pdf = render(pages(3), true);
+        String[] marked = markerAndPages(pdf);
+        assertEquals(marked[1], marked[0]);
+
+        // Pages added to the marked render, its document information kept, as a merge leaves it
+        PdfReader reader = new PdfReader(pdf);
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+        PdfStamper stamper = new PdfStamper(reader, out);
+        stamper.insertPage(4, PageSize.A4);
+        stamper.close();
+        reader.close();
+
+        assertEquals("3", markerAndPages(out.toByteArray())[0], "the marker is kept");
+        assertFalse(isMarked(out.toByteArray()), "but names three pages of four");
     }
 
     @Test
@@ -247,6 +279,7 @@ class TestDataPdfMarkTest {
         PdfReader reader = new PdfReader(pdf);
         try {
             assertTrue(TestDataPdfMark.isMarked(reader));
+            assertEquals("2", reader.getInfo().get(TestDataPdfMark.MARKER_KEY), "the marker names the pages stamped");
             assertEquals("Stored notice", reader.getInfo().get("Title"), "the PDF's own document information is kept");
             for (int page = 1; page <= 2; page++) {
                 List<TextRun> runs = pages.get(page - 1);

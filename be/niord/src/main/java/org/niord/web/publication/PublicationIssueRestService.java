@@ -1073,10 +1073,11 @@ public class PublicationIssueRestService {
         // Read from the store with the row's time pinned: the resolver has already
         // decided this row exists and is inside the archive root, and a row replaced
         // since is not served under the resolved length and time. A deployment that
-        // is not production hands out a PDF only as its copy with the test-data mark,
-        // and refuses one that cannot carry it.
+        // is not production hands out an archived file only as its copy with the
+        // test-data mark, whatever its name -- this door answers every file as a
+        // PDF -- and refuses one that cannot carry it, a file that is no PDF among them.
         Resource bytes;
-        if (app.isNonProduction() && TestDataPdfStamp.isPdf(file.file().name())) {
+        if (app.isNonProduction()) {
             Optional<Path> stamped = testDataStamp.stamped(file.file());
             if (stamped.isEmpty()) {
                 return RepositoryService.testDataRefusal();

@@ -63,9 +63,9 @@ import static org.mockito.Mockito.when;
 
 /**
  * {@link TestDataPdfStamp}: a stored PDF is handed out by a deployment that is not production as a copy in the cache
- * tree with the test-data mark, made once; one that already carries the marker is copied as it is; one that cannot be
- * opened or stamped is refused, and the refusal is remembered. The PDFs are made here with iText; the store is a mock
- * that counts its reads, and the cache tree lives in the test's folder.
+ * tree with the test-data mark, made once; one whose marker names its own page count is copied as it is; one that
+ * cannot be opened or stamped is refused, and the refusal is remembered. The PDFs are made here with iText; the store
+ * is a mock that counts its reads, and the cache tree lives in the test's folder.
  */
 class TestDataPdfStampTest {
 
@@ -94,6 +94,8 @@ class TestDataPdfStampTest {
         stamp = new TestDataPdfStamp();
         stamp.store = store;
         stamp.cache = cache;
+        stamp.fileTypes = new FileTypes();
+        stamp.fileTypes.init();
     }
 
     // ------------------------------------------------------------------------------------------- //
@@ -139,6 +141,66 @@ class TestDataPdfStampTest {
         Path copy = stamp.stamped(row("messages/a/ab/uid/1/rendered.pdf", marked)).orElseThrow();
 
         assertArrayEquals(marked, Files.readAllBytes(copy), "nothing is stamped twice");
+    }
+
+    @Test
+    void aPdfWhoseMarkerNamesAnotherPageCountIsStamped() throws Exception {
+        // A marked one-page render with two pages added to it, the marker kept, as a merge leaves it
+        byte[] merged = markOnly(pdf(PageSize.A4, PageSize.A4, PageSize.A4), 1);
+        Path copy = stamp.stamped(row("messages/a/ab/uid/1/merged.pdf", merged)).orElseThrow();
+
+        PdfReader reader = new PdfReader(Files.readAllBytes(copy));
+        try {
+            assertTrue(TestDataPdfMark.isMarked(reader), "the copy's marker names its three pages");
+            assertEquals("3", reader.getInfo().get(TestDataPdfMark.MARKER_KEY));
+            for (int page = 2; page <= 3; page++) {
+                assertTrue(PdfTextExtractor.getTextFromPage(reader, page).contains(TestDataLabel.SHORT),
+                        "the page added after the marking carries the watermark: page " + page);
+            }
+        } finally {
+            reader.close();
+        }
+    }
+
+    @Test
+    void noTemporaryFileIsLeftWhetherTheStampingIsServedOrRefused() throws Exception {
+        RepoFileInfo good = row("messages/a/ab/uid/1/notice.pdf", pdf(PageSize.A4));
+        RepoFileInfo broken = row("messages/a/ab/uid/1/broken.pdf", "%PDF-1.4\nbroken\n".getBytes(StandardCharsets.UTF_8));
+
+        stamp.stamped(good).orElseThrow();
+        assertEquals(Optional.empty(), stamp.stamped(broken));
+
+        assertEquals(List.of(), temporaryFiles(cache.pathFor("messages/a/ab/uid/1")));
+    }
+
+    // A file whose name does not say what it is (no extension, or one no file type knows) is a PDF by its first bytes;
+    // a file of a known type is never read
+
+    @Test
+    void aFileWithoutAnExtensionThatHoldsAPdfLooksLikeAPdf() throws Exception {
+        assertTrue(stamp.looksLikePdf(row("messages/a/ab/uid/1/notice", pdf(PageSize.A4))));
+        assertTrue(stamp.looksLikePdf(row("messages/a/ab/uid/1/notice.bak", pdf(PageSize.A4))), "an unknown extension");
+        byte[] late = ("x".repeat(900) + "%PDF-1.4\n").getBytes(StandardCharsets.US_ASCII);
+        assertTrue(stamp.looksLikePdf(row("messages/a/ab/uid/1/late", late)), "the header within the first 1024 bytes");
+    }
+
+    @Test
+    void aFileWithoutAnExtensionThatHoldsNoPdfDoesNotLookLikeOne() throws Exception {
+        assertFalse(stamp.looksLikePdf(row("messages/a/ab/uid/1/readme", "plain text".getBytes(StandardCharsets.UTF_8))));
+        byte[] tooLate = ("x".repeat(TestDataPdfStamp.PDF_HEADER_WINDOW) + "%PDF-1.4\n")
+                .getBytes(StandardCharsets.US_ASCII);
+        assertFalse(stamp.looksLikePdf(row("messages/a/ab/uid/1/later", tooLate)), "beyond the first 1024 bytes");
+        assertFalse(stamp.looksLikePdf(row("messages/a/ab/uid/1/empty", new byte[0])));
+    }
+
+    @Test
+    void aFileOfAKnownTypeIsNotRead() throws Exception {
+        RepoFileInfo image = row("messages/a/ab/uid/1/chart.png", pdf(PageSize.A4));
+        RepoFileInfo named = row("messages/a/ab/uid/1/notice.pdf", pdf(PageSize.A4));
+
+        assertFalse(stamp.looksLikePdf(image), "an image is served as its name says");
+        assertFalse(stamp.looksLikePdf(named), "a PDF by its name is the callers' to take");
+        verify(store, times(0)).readAll(any(RepoFileInfo.class));
     }
 
     @Test
@@ -311,12 +373,27 @@ class TestDataPdfStampTest {
     /** The PDF with the marker and nothing else, as a render of a deployment that is not production carries it */
     private static byte[] markOnly(byte[] pdf) throws Exception {
         PdfReader reader = new PdfReader(pdf);
+        int pages = reader.getNumberOfPages();
+        reader.close();
+        return markOnly(pdf, pages);
+    }
+
+    /** The PDF with nothing but a marker that names the given number of pages */
+    private static byte[] markOnly(byte[] pdf, int pages) throws Exception {
+        PdfReader reader = new PdfReader(pdf);
         ByteArrayOutputStream out = new ByteArrayOutputStream();
         PdfStamper stamper = new PdfStamper(reader, out);
-        TestDataPdfMark.writeMarker(stamper);
+        TestDataPdfMark.writeMarker(stamper, pages);
         stamper.close();
         reader.close();
         return out.toByteArray();
+    }
+
+    /** The temporary files left in the folder */
+    private static List<Path> temporaryFiles(Path folder) throws Exception {
+        try (var files = Files.list(folder)) {
+            return files.filter(f -> f.getFileName().toString().endsWith(".tmp")).toList();
+        }
     }
 
     /** The PDF encrypted with an owner password, and the user password when one is given */

@@ -39,6 +39,8 @@ import java.util.Map;
  * The test-data mark a non-production deployment puts on the PDFs it hands out: a large diagonal
  * {@link TestDataLabel#SHORT} over every page, a banner with {@link TestDataLabel#LONG} at the top of the first page,
  * and a key in the document information dictionary that says the PDF carries the mark, so it is never marked twice.
+ * The key's value is the number of pages that were marked: a PDF whose page count is another (pages added to a marked
+ * document, as a merge does) does not count as marked.
  * <p>
  * The mark is drawn over the content, with a low opacity for the watermark, so it shows over text and over images
  * alike and the content stays readable under it. It is drawn by code, not by a template: the templates and the stored
@@ -49,11 +51,11 @@ import java.util.Map;
  */
 public final class TestDataPdfMark {
 
-    /** The key of the document information dictionary that marks a PDF as carrying the test-data mark */
+    /**
+     * The key of the document information dictionary that marks a PDF as carrying the test-data mark; its value is the
+     * number of pages marked
+     */
     public static final String MARKER_KEY = "NiordTestDataMark";
-
-    /** The value the marker key has in a marked PDF */
-    public static final String MARKER_VALUE = "1";
 
     /** The colour of the mark */
     private static final BaseColor RED = new BaseColor(0xCC, 0x00, 0x00);
@@ -185,7 +187,7 @@ public final class TestDataPdfMark {
                 drawBanner(over, area);
             }
         }
-        writeMarker(stamper);
+        writeMarker(stamper, reader.getNumberOfPages());
     }
 
     /**
@@ -214,21 +216,26 @@ public final class TestDataPdfMark {
 
     /**
      * Returns a page event that marks a document as it is written: the watermark over every page as the page is
-     * finished, the last page included, and the {@linkplain #writeMarker(PdfWriter) marker}. Set it on the writer
-     * before the document is opened.
+     * finished, the last page included, and, as the document closes, the {@linkplain #writeMarker(PdfWriter, int)
+     * marker} with the number of pages it marked. One event serves one document: set a new one on the writer before
+     * the document is opened.
      *
      * @return the page event
      */
     public PdfPageEvent pageEvent() {
         return new PdfPageEventHelper() {
-            @Override
-            public void onOpenDocument(PdfWriter writer, Document document) {
-                writeMarker(writer);
-            }
+            /** The pages marked so far */
+            private int pages;
 
             @Override
             public void onEndPage(PdfWriter writer, Document document) {
                 drawWatermark(writer.getDirectContent(), document.getPageSize());
+                pages++;
+            }
+
+            @Override
+            public void onCloseDocument(PdfWriter writer, Document document) {
+                writeMarker(writer, pages);
             }
         };
     }
@@ -237,9 +244,10 @@ public final class TestDataPdfMark {
      * Writes the marker into the document information of a PDF being written.
      *
      * @param writer the writer
+     * @param pages  the number of pages marked
      */
-    public static void writeMarker(PdfWriter writer) {
-        writer.getInfo().put(new PdfName(MARKER_KEY), new PdfString(MARKER_VALUE));
+    public static void writeMarker(PdfWriter writer, int pages) {
+        writer.getInfo().put(new PdfName(MARKER_KEY), new PdfString(Integer.toString(pages)));
     }
 
     /**
@@ -247,22 +255,24 @@ public final class TestDataPdfMark {
      * is kept.
      *
      * @param stamper the stamper
+     * @param pages   the number of pages marked
      */
-    public static void writeMarker(PdfStamper stamper) {
+    public static void writeMarker(PdfStamper stamper, int pages) {
         Map<String, String> moreInfo = stamper.getMoreInfo() == null
                 ? new HashMap<>()
                 : new HashMap<>(stamper.getMoreInfo());
-        moreInfo.put(MARKER_KEY, MARKER_VALUE);
+        moreInfo.put(MARKER_KEY, Integer.toString(pages));
         stamper.setMoreInfo(moreInfo);
     }
 
     /**
-     * Returns whether the PDF already carries the test-data mark, i.e. its document information holds the marker.
+     * Returns whether the PDF already carries the test-data mark: its document information holds the marker, and the
+     * marker names the PDF's own number of pages, so no page was added since the pages were marked.
      *
      * @param reader the PDF
      * @return whether the PDF is marked
      */
     public static boolean isMarked(PdfReader reader) {
-        return MARKER_VALUE.equals(reader.getInfo().get(MARKER_KEY));
+        return Integer.toString(reader.getNumberOfPages()).equals(reader.getInfo().get(MARKER_KEY));
     }
 }

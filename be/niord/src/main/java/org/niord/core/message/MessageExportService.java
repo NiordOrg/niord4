@@ -256,8 +256,9 @@ public class MessageExportService {
     /** Adds the file to the zip archive, streamed from the store, and says so when the entry came out short **/
     private void addFile(ZipOutputStream out, String path, RepoFileInfo file) throws IOException {
         log.debug("Adding file " + path + " to zip archive");
-        // A deployment that is not production hands out a stored PDF only with the test-data mark
-        if (app.isNonProduction() && TestDataPdfStamp.isPdf(file.name())) {
+        // A deployment that is not production hands out a stored PDF only with the test-data mark: a PDF by its name,
+        // or by its first bytes where the name does not say what the file is
+        if (app.isNonProduction() && (TestDataPdfStamp.isPdf(file.name()) || testDataStamp.looksLikePdf(file))) {
             addTestDataCopy(out, path, file);
             return;
         }

@@ -357,6 +357,43 @@ class MessageExportServiceITTest extends ITTest {
                 "the row is unchanged");
     }
 
+    /**
+     * A PDF attachment stored under a name without an extension is known by its first bytes outside production and
+     * exported as its marked copy; a file without an extension that is no PDF is exported as it is stored, and in
+     * production both are exported verbatim.
+     */
+    @Test
+    void outsideProductionAPdfWithoutAnExtensionIsExportedMarked() throws Exception {
+        String repoPath = uniqueRepoPath();
+        SystemMessageVo m = newMessage(repoPath);
+        byte[] pdf = PdfFixtures.pdf("Chartlet", 2);
+        byte[] notes = "plain notes".getBytes(StandardCharsets.UTF_8);
+        stage(repoPath, repoPath + "/1/chartlet", pdf);
+        stage(repoPath, repoPath + "/1/readme", notes);
+        m.setAttachments(new ArrayList<>(List.of(attachment(repoPath, "chartlet"), attachment(repoPath, "readme"))));
+
+        assertFalse(app.isNonProduction(), "precondition: the suite runs in production");
+        Map<String, byte[]> production = unzip(exportToBytes(resultOf(m)));
+        assertArrayEquals(pdf, production.get(repoPath + "/1/chartlet"), "production exports the PDF as stored");
+        assertArrayEquals(notes, production.get(repoPath + "/1/readme"));
+
+        Object originalMode = Tx.requiringNew()
+                .call(() -> em.find(Setting.class, "mode").getValue());
+        Map<String, byte[]> entries;
+        try {
+            putMode("test");
+            entries = unzip(exportToBytes(resultOf(m)));
+        } finally {
+            putMode(originalMode);
+        }
+        assertFalse(app.isNonProduction());
+
+        byte[] chartlet = entries.get(repoPath + "/1/chartlet");
+        assertTrue(PdfFixtures.isMarked(chartlet), "the exported PDF carries the marker");
+        assertTrue(PdfFixtures.textOf(chartlet, 1).contains(TestDataLabel.LONG), "the banner on page 1");
+        assertArrayEquals(notes, entries.get(repoPath + "/1/readme"), "a file that is no PDF is exported as stored");
+    }
+
     /** An attachment of the message's first revision folder */
     private static AttachmentVo attachment(String repoPath, String fileName) {
         AttachmentVo att = new AttachmentVo();

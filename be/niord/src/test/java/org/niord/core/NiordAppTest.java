@@ -219,6 +219,25 @@ class NiordAppTest {
     }
 
     @Test
+    void aModeReadIsTakenWhenOnlyTheLookupOfItsSourceFails() {
+        var settings = mock(SettingsService.class);
+        when(settings.getString(any(Setting.class))).thenReturn("production");
+        when(settings.getSetting("mode")).thenReturn(new Setting("mode", "production"));
+        var app = new NiordApp(settings);
+        app.afterSingletonsInstantiated();
+        assertFalse(app.isNonProduction());
+
+        when(settings.getString(any(Setting.class))).thenReturn("test");
+        when(settings.getSetting("mode")).thenThrow(new IllegalStateException("no database"));
+        app.settingChanged(new SettingChangedEvent("mode", false));
+
+        assertTrue(app.isNonProduction(), "the mode read is taken");
+        assertEquals("test", app.getMode());
+        assertEquals(NiordApp.ModeSource.UNKNOWN, app.getModeSource());
+        assertTrue(NiordApp.modeReport("test", NiordApp.ModeSource.UNKNOWN, true).contains("unknown source"));
+    }
+
+    @Test
     void theStartUpLineSaysTheModeWhatDecidedItAndWhetherTheLabelIsOn() {
         String pinned = NiordApp.modeReport("production", NiordApp.ModeSource.ENVIRONMENT, false);
         assertTrue(pinned.contains("'production'") && pinned.contains("environment variable or system property")

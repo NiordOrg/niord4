@@ -148,6 +148,15 @@ public class TestDataMailLabelTest {
         assertEquals(1, count(mail.getPlainText(), TestDataLabel.LONG), mail.getPlainText());
     }
 
+    @Test
+    public void theMarkerAttributeInTheContentDoesNotStopTheBlock() {
+        assertEquals("<html><body>" + LABEL_BLOCK + "<p>data-niord-test-data</p></body></html>",
+                TestDataMailLabel.labelHtml("<html><body><p>data-niord-test-data</p></body></html>"));
+        // A labelled mail quoted further down is content too
+        assertEquals("<body>" + LABEL_BLOCK + "<p>Earlier:</p>" + LABEL_BLOCK + "</body>",
+                TestDataMailLabel.labelHtml("<body><p>Earlier:</p>" + LABEL_BLOCK + "</body>"));
+    }
+
     /** The body of a mail as every sender makes it: an {@link HtmlMail} from the queued HTML, styles inlined */
     @Test
     public void anHtmlMailIsLabelledInsideItsNormalisedBody() throws Exception {
