@@ -578,13 +578,6 @@ Background: [`features/editor.md`](features/editor.md).
 
 Background: [`features/admin.md`](features/admin.md), [`features/sysadmin.md`](features/sysadmin.md).
 
-- The Help link for publication categories opens no section on the hosted manuals. The application maps
-  `publication-categories` to `/admin-manual/manual.html#publication-categories`
-  (`ui-apps/admin/src/app/core/main-shell/help/help-urls.json` 25, pinned by `help-url.service.spec.ts` 153-155),
-  and the repository's manual carries that anchor (`guides/admin-manual/05a-PublicationCategories.adoc` 4), but the
-  `?` opens the manual at `documentationUrl` (`https://docs.niord.org` in every environment file), whose published
-  administrators' manual has only `publication-categories-tab` ([`docs-niord-org-map.md`](docs-niord-org-map.md),
-  the section descriptors). It closes when the rewritten guides are published there.
 - The Settings page renders every setting identically. Nothing marks the keys the web client never reads, so a
   sysadmin can edit an inert value and see nothing change.
 - The standard-template-field pool is a pinned array in the Categories editor rather than the deployment's

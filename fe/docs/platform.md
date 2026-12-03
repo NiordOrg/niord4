@@ -477,9 +477,9 @@ fixed. An id added for a new screen goes into `help-urls.json`; `npm run test:gu
 code uses that the map lacks, and a map key no code uses. `AppConfig.helpUrls`, where the map used to
 live, is deprecated and ignored.
 
-How a section id resolves to a URL, which manual each key points at, and which anchors are stale is
-the contract in [docs-niord-org-map.md](./docs-niord-org-map.md); where the help buttons sit in the
-shell is in [features/shell-and-auth.md](./features/shell-and-auth.md).
+How a section id resolves to a URL and which manual each key points at is the contract in
+[docs-niord-org-map.md](./docs-niord-org-map.md); where the help buttons sit in the shell is in
+[features/shell-and-auth.md](./features/shell-and-auth.md).
 
 ---
 

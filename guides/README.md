@@ -1,8 +1,8 @@
 # Niord guides
 
 The sources of the Niord user guides, published at <https://docs.niord.org>. This folder is their one
-source: the site is built from here, and the NiordOrg/docs.niord.org repository only receives the
-built result.
+source: the site is built from here, and the NiordOrg/docs.niord.org repository receives the built
+result and keeps the archive of the earlier manuals beside it ([Publishing](#publishing)).
 
 | Folder | What | Built to |
 |---|---|---|
@@ -10,14 +10,14 @@ built result.
 | `admin-manual/` | User manual for administrators | `admin-manual/manual.html` |
 | `sysadmin-manual/` | User manual for system administrators | `sysadmin-manual/manual.html` |
 | `whats-new/` | What changed since the old Niord | `whats-new/whats-new.html` |
-| `public-site/` | The public site, a guide for mariners (once it exists) | `public-site/<master>.html` |
+| `public-site/` | The public site, a guide for mariners | `public-site/<master>.html` |
 | `model/` | The Niord message model (integration) | `model/model.html` |
 | `public-api/` | The public REST API (integration) | `public-api/api.html` |
 | `presentation/` | How a client presents Niord messages (integration) | `presentation/presentation.html` |
 | `dev-guide-v4/` | The developer guide of the current Niord | `dev-guide-v4/guide.html` |
 | `dev-guide-v2/`, `dev-guide-v3/` | Development guides of earlier Niord versions, kept as an archive: their text is not edited, only a note at the top that points to the current guide | `dev-guide-v2/guide.html`, `dev-guide-v3/guide.html` |
 | (none: `../country-kit/`) | The country kit's guides, rendered from the kit (below) | `country-kit/index.html` and `country-kit/docs/*.html` |
-| `index.html`, `stylesheets/`, `images/`, `CNAME` | The landing page and its files | copied as they are |
+| `index.html`, `404.html`, `stylesheets/`, `images/`, `CNAME` | The landing page, the page for an address that names no file, and their files | copied as they are |
 | `manifest/` | The pictures' checklist (below) | nothing |
 | `_parked/` | Text kept but not built (below) | nothing |
 | `build.sh`, `build-tools.mjs`, `check-links.mjs` | The build, its helpers and the link check | nothing |
@@ -30,7 +30,6 @@ includes one file per chapter, with the chapter's pictures in the folder's `imag
 ```bash
 ./build.sh          # the HTML site, in _site/
 ./build.sh --pdf    # the HTML site and a PDF of each guide
-./build.sh --preview  # the site for a folder of docs.niord.org that nothing links yet (see below)
 ```
 
 From Git Bash on Windows or bash on Linux. It needs Docker and Node, nothing else: Asciidoctor,
@@ -46,7 +45,8 @@ What the build does, in order:
    and `images/`, `stylesheets/` and `manifest/`, are never guides. So a new guide is a new folder
    with its master document: `build.sh` needs no edit. `node build-tools.mjs subsites` lists what
    the build will find.
-2. **Copies** the landing page and its files, and each guide's `images/` folder, into `_site/`.
+2. **Copies** the landing page, the page for an address that names no file (`404.html`) and their
+   files, and each guide's `images/` folder, into `_site/`.
 3. **Renders the country kit's guides** into `_site/country-kit/` (below).
 4. **Builds each master document** to `_site/<folder>/<master>.html` (and `.pdf` with `--pdf`),
    with its text diagrams (below). An Asciidoctor error, such as a missing include, fails the
@@ -58,35 +58,26 @@ What the build does, in order:
 6. **Checks the site** with `check-links.mjs`: every relative link, image and `#fragment` between
    the built pages must resolve, no page may define an id twice, and every target of the
    application's help map must exist (see the anchor rule below). External addresses are not
-   fetched. The archived development guides only warn.
-7. **Checks what may be published.** No page, the archive's included, may name an internal host
-   (anything under `sitcloud.dk`, the old test environment's hosts, the old `niord.dma.dk` and
-   `nautiskinformation.soefartsstyrelsen.dk` addresses), a person's home folder (`C:\Users\...`,
-   `/c/Users/...`) or a staff account's user id (`FORBIDDEN` in `check-links.mjs`); a hit fails
-   the build on any page. Outside the archived development guides, no page may name SECOM or
-   S-124, which the guides leave out, link a GitHub address other than the organisation itself,
-   `https://github.com/NiordOrg` (no deep link into a repository, no other organisation), or name a
-   country's repositories or packages (`SIFA-DK`): `RULED_OUT` in `check-links.mjs`. A hit fails
-   the build there; in the archive, whose text is kept as it was written, it is listed as a warning
-   and the page is published. So a current guide that breaks either list cannot be published by
-   accident.
+   fetched. The archived development guides only warn. One folder of the published site is not
+   the build's, `archive/`, which the documentation site's repository keeps
+   ([Publishing](#publishing)): a link into it is counted and not resolved (`SITE_KEEPS` in
+   `check-links.mjs`), and a build that produced a folder of that name fails.
+7. **Checks what may be published.** No page, the archived development guides' included, may name
+   an internal host (anything under `sitcloud.dk`, the old test environment's hosts, the old
+   `niord.dma.dk` and `nautiskinformation.soefartsstyrelsen.dk` addresses), a person's home folder
+   (`C:\Users\...`, `/c/Users/...`) or a staff account's user id (`FORBIDDEN` in
+   `check-links.mjs`); a hit fails the build on any page. Outside the archived development guides,
+   no page may name SECOM or S-124, which the guides leave out, link a GitHub address other than
+   the organisation itself, `https://github.com/NiordOrg` (no deep link into a repository, no
+   other organisation), or name a country's repositories or packages (`SIFA-DK`): `RULED_OUT` in
+   `check-links.mjs`. A hit fails the build there; in the archived development guides, whose text
+   is kept as it was written, it is listed as a warning and the page is published. So a current
+   guide that breaks either list cannot be published by accident.
 
 The output is never committed: `_site/` and `_kit/` (the kit's guides on their way) are ignored by
 git. The `Guides` workflow (`.github/workflows/guides.yml`) builds the site on every pull request,
 drafts included, that touches `guides/`, the kit's guides or the help map, and keeps it as a
 downloadable artifact; it deploys nothing.
-
-**Publishing in a folder, before the root.** Until the new system is live, docs.niord.org's root
-keeps the manuals of the system in production, and these guides are published beside them in the
-folder `new/` of the `NiordOrg/docs.niord.org` repository (GitHub Pages serves its `master` branch):
-`./build.sh --pdf --preview` marks every page `noindex, nofollow` and leaves the `CNAME` out, and the
-contents of `_site/` become the contents of `new/`. The build is made with `--pdf`: the index page
-links each guide's PDF, and a build without it would take the PDFs out of `new/` and leave those
-links dead. Every link between the pages is relative, so
-the site works in any folder. A deployment's help buttons open it when its setting
-`documentationUrl` (Sysadmin > Settings) is `https://docs.niord.org/new`; the code's default stays
-the root address, which is where the guides go at go-live (a build without `--preview`, into the
-repository's root).
 
 No other CI job checks the pictures out: every other checkout in `.github/workflows/` is a sparse
 checkout that leaves out each folder named `images` under `guides/` (the pattern
@@ -109,6 +100,46 @@ A diagram is text in the guide's source, never a picture drawn by hand. Two kind
 Mermaid cannot be rendered: the image has no Mermaid, and the build downloads nothing. The kit's
 guides get their Mermaid flowcharts converted to Graphviz (below); a guide here uses PlantUML or
 Graphviz instead.
+
+## Publishing
+
+The site is the GitHub Pages site of the `NiordOrg/docs.niord.org` repository, which serves the
+root of its `master` branch at <https://docs.niord.org>. It is published by hand, through a pull
+request in that repository:
+
+1. Build with `./build.sh --pdf`, from the commit to publish. The PDFs belong to the site: the
+   landing page links each guide's PDF, and a build without them would leave those links dead.
+2. The contents of `_site/` become the root of that repository. Everything at that root is
+   replaced, a file the build no longer produces included, except four things that repository
+   keeps by itself: `archive/`, `README.md`, `.gitignore` and `.nojekyll`. The `CNAME` in the
+   build's output is what gives the site its address.
+3. The site changes when the pull request is merged there.
+
+**`archive/`** holds the manuals of the earlier Niord as they were last published at the site's
+root: its editor, admin and sysadmin manuals and its integration documents (`model/`,
+`public-api/`, `presentation/`), each folder whole, and an index page written by hand that lists
+them. Every archived page asks search engines not to list it (`noindex`) and has a note at its top
+that points to the current guide. The folder lives in that repository only: nothing here builds
+or edits it, and the build's checks do not read it. The landing page links it with one relative
+link, `archive/index.html`, from its Archive section: the link that step 6 of the build counts and
+does not resolve. Its pages in turn link what the build produces: the stylesheet
+(`stylesheets/stylesheet.css`), the logo (`images/niord.png`), the landing page and the current
+guide of each archived document. Moving or renaming one of those is a change in that repository
+too, which no check here sees.
+
+**`404.html`** is the page GitHub Pages serves for every address that names no file, at any depth,
+so every address in it starts at the site's root (`/index.html`, `/stylesheets/...`). It says that
+the page was not found and links the landing page. An address under `/new/`, the folder the guides
+were published in before they were at the root, opens the same address without that folder, with
+its query and `#fragment`: a bookmark, or a deployment whose `documentationUrl` still names the
+folder, keeps working.
+
+**The help buttons** of a deployment open the site through its setting `documentationUrl`
+(Sysadmin > Settings), whose default is the site's address, `https://docs.niord.org`; what each
+button opens under it is the help map (the anchor rule, below). Every link between the guides'
+pages is relative (only `404.html` counts from the root), so a copy of the site works at any
+address and from a folder on disk, and a deployment that reads its own copy names that address in
+the setting.
 
 ## The country kit's guides
 
@@ -221,12 +252,12 @@ The kit's operators' guide links the same manual sections; since its links are m
 link check covers them too.
 
 Cross references inside a guide use ids (`<<message-tags,Message Tags>>`); links between guides are
-relative (`link:../admin-manual/manual.html#areas[Areas]`), so a local or preview build links to
-itself and the link check covers them.
+relative (`link:../admin-manual/manual.html#areas[Areas]`), so a build read from a folder on disk
+links to itself and the link check covers them.
 
 ## Parked text
 
 `_parked/secom/` holds the sysadmin appendix on SECOM certificates and MCP identities with its
 pictures. It is not built into any manual: SECOM and S-124 are not in production yet, and the
-standards are still changing. The check in step 7 fails any built page outside the archive that
-names them.
+standards are still changing. The check in step 7 fails any built page outside the archived
+development guides that names them.
