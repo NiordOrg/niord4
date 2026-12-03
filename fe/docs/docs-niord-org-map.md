@@ -1,17 +1,17 @@
 # docs.niord.org map
 
-The application links out to the user manuals hosted at `https://docs.niord.org`. Which section id
-opens which page and anchor is one map in code,
-`ui-apps/admin/src/app/core/main-shell/help/help-urls.json`, the contract between the application
-and the manuals: a guard here holds the code to the map, and the map is the file the guides' anchor
-check reads. This file explains that contract, catalogues its keys, and records which chapter still
-describes what the application does.
+The application links out to the user manuals hosted at `https://docs.niord.org`: the editor,
+admin and sysadmin manuals, built from the repository's `guides/` folder and published from there
+([the guides' README](../../guides/README.md#publishing)). Which section id opens which page and
+anchor is one map in code, `ui-apps/admin/src/app/core/main-shell/help/help-urls.json`, the contract
+between the application and the manuals: a guard here holds the code to the map, and the map is the
+file the guides' link check reads. This file explains that contract and catalogues its keys.
 
-The manual pages are AsciiDoc output; their heading ids are the anchors. Their footers date them
-individually: the editor manual is stamped 2017-05-30 and the admin manual 2017-06-06, and the
-screenshots in those two show an older user interface — so in their sections, read "Matches" as "the
-subject is still the same screen", not "the pictures are right". The sysadmin manual was last
-refreshed 2023-11-22 and is the best-maintained of the three.
+The manual pages are AsciiDoc output, and a section a help link opens carries an explicit id in the
+guides' source, which is the anchor. The guides' link check reads the map after every build and
+fails when a value names a page the build did not produce or an id that page does not have
+([the anchor rule](../../guides/README.md#the-anchor-rule-a-help-target-keeps-its-id)), so a key in
+the map always opens a section of the manuals built from the same commit.
 
 ## How a screen finds its manual page
 
@@ -61,7 +61,7 @@ place it does not know.
 ### Adding a help link
 
 1. Pick the anchor in the guides. A target the map names needs an explicit id in the guides' source
-   (`[[id]]`), so that rewording the heading does not move it.
+   (`[#id]` on the line above the heading), so that rewording the heading does not move it.
 2. Add the id to `help-urls.json`, with the page and anchor relative to the documentation base.
 3. Declare the section: route `data`, a descriptor `helpSection`, or `section=` on the anchor, as a
    literal, which the guard reads. A section computed at runtime is listed in the guard's `COMPUTED`
@@ -75,176 +75,74 @@ No country action is needed: the map reaches every country with the base product
 
 ## Key catalogue
 
-All 41 keys, each declared by a surface. Where the Anchor column names an anchor other than the
-key, the guides carry that id; the ones the rewrite of the guides adds as explicit ids are marked
-**new**.
+All 42 keys, each declared by a surface. The Anchor column is the id the key opens on the manual's
+page; it is the key itself for all but three: `editor-start`, `admin-manual` and `sysadmin-manual`.
 
 ### `editor-manual/manual.html`
 
-| Key                              | Declared by                                                                 | Anchor                                                                            |
-| -------------------------------- | --------------------------------------------------------------------------- | --------------------------------------------------------------------------------- |
-| `home`                           | route `''`                                                                  | `home`                                                                            |
-| `messages`                       | route `messages`                                                            | `messages` — the five view modes share it                                         |
-| `message-details`                | message details dialog                                                      | `message-details`                                                                 |
-| `message-tags`                   | tags dialog                                                                 | `message-tags`                                                                    |
-| `print-messages`                 | print dialog                                                                | `print-messages`                                                                  |
-| `e-mail-selection-action`        | mail dialog                                                                 | `e-mail-selection-action`                                                         |
-| `report-action`                  | mailing-list reports dialog                                                 | `report-action`                                                                   |
-| `sort-area-action`               | sort-area dialog                                                            | `sort-area-action`                                                                |
-| `compare-messages`               | comparison dialog                                                           | `compare-messages` (the key was `compare-action`, an anchor the manual never had) |
-| `import-action`                  | import dialog                                                               | `import-action`                                                                   |
-| `update-selection-status-action` | status-update dialog                                                        | `update-selection-status-action`                                                  |
-| `editor-start`                   | route `editor` (the start screen)                                           | `blank-editor-page`                                                               |
-| `editor`                         | routes `editor/edit/:id`, `editor/edit`, `editor/copy/:id[/:referenceType]` | `editor`                                                                          |
-| `status-editor-page`             | route `editor/status/:id`                                                   | `status-editor-page`                                                              |
-| `comments-editor-page`           | route `editor/comments/:id`                                                 | `comments-editor-page`                                                            |
-| `history-editor-page`            | route `editor/history/:id`                                                  | `history-editor-page`                                                             |
-| `message-template-execution`     | route `editor/execute-template`                                             | `message-template-execution`                                                      |
-| `position-editor`                | geometry editor default                                                     | `position-editor`                                                                 |
+| Key                              | Declared by                                                                 | Anchor                                    |
+| -------------------------------- | --------------------------------------------------------------------------- | ----------------------------------------- |
+| `home`                           | route `''`                                                                  | `home`                                    |
+| `messages`                       | route `messages`                                                            | `messages` — the five view modes share it |
+| `message-details`                | message details dialog                                                      | `message-details`                         |
+| `message-tags`                   | tags dialog                                                                 | `message-tags`                            |
+| `print-messages`                 | print dialog                                                                | `print-messages`                          |
+| `e-mail-selection-action`        | mail dialog                                                                 | `e-mail-selection-action`                 |
+| `my-mails-action`                | my mails dialog                                                             | `my-mails-action`                         |
+| `report-action`                  | mailing-list reports dialog                                                 | `report-action`                           |
+| `sort-area-action`               | sort-area dialog                                                            | `sort-area-action`                        |
+| `compare-messages`               | comparison dialog                                                           | `compare-messages`                        |
+| `import-action`                  | import dialog                                                               | `import-action`                           |
+| `update-selection-status-action` | status-update dialog                                                        | `update-selection-status-action`          |
+| `editor-start`                   | route `editor` (the start screen)                                           | `blank-editor-page`                       |
+| `editor`                         | routes `editor/edit/:id`, `editor/edit`, `editor/copy/:id[/:referenceType]` | `editor`                                  |
+| `status-editor-page`             | route `editor/status/:id`                                                   | `status-editor-page`                      |
+| `comments-editor-page`           | route `editor/comments/:id`                                                 | `comments-editor-page`                    |
+| `history-editor-page`            | route `editor/history/:id`                                                  | `history-editor-page`                     |
+| `message-template-execution`     | route `editor/execute-template`                                             | `message-template-execution`              |
+| `position-editor`                | geometry editor default                                                     | `position-editor`                         |
+| `firing-exercise-schedule`       | route `schedule`                                                            | `firing-exercise-schedule`                |
 
 ### `admin-manual/manual.html`
 
-| Key                      | Declared by                                                                                                | Anchor                                                                                         |
-| ------------------------ | ---------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------- |
-| `admin-manual`           | the area overview route                                                                                    | `admin-page` (was the manual root, with no anchor)                                             |
-| `charts`                 | section descriptor                                                                                         | `charts`                                                                                       |
-| `areas`                  | section descriptor                                                                                         | `areas`                                                                                        |
-| `publications`           | section descriptor (covers the series list, `publications/:seriesId` and `publications/one-off/:seriesId`) | `publications`                                                                                 |
-| `publication-categories` | section descriptor                                                                                         | `publication-categories` — **new**; the published manual has only `publication-categories-tab` |
-| `sources`                | section descriptor                                                                                         | `sources`                                                                                      |
-| `users-contacts`         | section descriptor                                                                                         | `users-contacts`                                                                               |
-| `mailing-lists`          | section descriptor                                                                                         | `mailing-lists`                                                                                |
+| Key                      | Declared by                                                                                                | Anchor                   |
+| ------------------------ | ---------------------------------------------------------------------------------------------------------- | ------------------------ |
+| `admin-manual`           | the area overview route                                                                                    | `admin-page`             |
+| `charts`                 | section descriptor                                                                                         | `charts`                 |
+| `areas`                  | section descriptor                                                                                         | `areas`                  |
+| `publications`           | section descriptor (covers the series list, `publications/:seriesId` and `publications/one-off/:seriesId`) | `publications`           |
+| `publication-categories` | section descriptor                                                                                         | `publication-categories` |
+| `sources`                | section descriptor                                                                                         | `sources`                |
+| `users-contacts`         | section descriptor                                                                                         | `users-contacts`         |
+| `mailing-lists`          | section descriptor                                                                                         | `mailing-lists`          |
 
 ### `sysadmin-manual/manual.html`
 
-| Key                        | Declared by             | Anchor                                                                                  |
-| -------------------------- | ----------------------- | --------------------------------------------------------------------------------------- |
-| `sysadmin-manual`          | the area overview route | `sysadmin-page` (was the manual root, with no anchor)                                   |
-| `message-series`           | section descriptor      | `message-series`                                                                        |
-| `domains`                  | section descriptor      | `domains`                                                                               |
-| `promulgation-types`       | section descriptor      | `promulgation-types`                                                                    |
-| `firing-schedules`         | section descriptor      | `firing-schedules`                                                                      |
-| `firing-exercise-schedule` | route `schedule`        | `firing-exercise-schedule`, the editor manual's own chapter on the Firing Area Schedule |
-| `dictionaries`             | section descriptor      | `dictionaries`                                                                          |
-| `parameter-types`          | section descriptor      | `parameter-types`                                                                       |
-| `script-resources`         | section descriptor      | `script-resources`                                                                      |
-| `categories`               | section descriptor      | `categories`                                                                            |
-| `print-reports`            | section descriptor      | `print-reports`                                                                         |
-| `mail-queue`               | section descriptor      | `mail-queue`                                                                            |
-| `integration`              | section descriptor      | `integration` — but see the reconciliation below                                        |
-| `settings`                 | section descriptor      | `settings`                                                                              |
-| `batch-jobs`               | section descriptor      | `batch-jobs`                                                                            |
+| Key                  | Declared by             | Anchor               |
+| -------------------- | ----------------------- | -------------------- |
+| `sysadmin-manual`    | the area overview route | `sysadmin-page`      |
+| `message-series`     | section descriptor      | `message-series`     |
+| `domains`            | section descriptor      | `domains`            |
+| `promulgation-types` | section descriptor      | `promulgation-types` |
+| `firing-schedules`   | section descriptor      | `firing-schedules`   |
+| `dictionaries`       | section descriptor      | `dictionaries`       |
+| `parameter-types`    | section descriptor      | `parameter-types`    |
+| `script-resources`   | section descriptor      | `script-resources`   |
+| `categories`         | section descriptor      | `categories`         |
+| `print-reports`      | section descriptor      | `print-reports`      |
+| `mail-queue`         | section descriptor      | `mail-queue`         |
+| `integration`        | section descriptor      | `integration`        |
+| `settings`           | section descriptor      | `settings`           |
+| `batch-jobs`         | section descriptor      | `batch-jobs`         |
 
 The SECOM section (`/sysadmin/secom`) has no key and shows no help link: nothing about SECOM or
 S-124 is in the guides yet, since neither is in production and the standards are still changing.
 Its key comes back with its chapter.
 
-## Reconciliation
+## Screens with no chapter of their own
 
-| Marker                      | Meaning                                                                                |
-| --------------------------- | -------------------------------------------------------------------------------------- |
-| **Matches**                 | The chapter's subject is a screen this application has, and its substance still holds. |
-| **Needs rewrite**           | The screen exists, but the chapter describes a different flow, location or mechanism.  |
-| **Not in this application** | The chapter documents a feature this application does not have.                        |
-
-### Editor manual
-
-| Chapter                                                 | Application surface          | Marker                                                                                                                                                                                                                                                      | Source in `docs/`                                                                    |
-| ------------------------------------------------------- | ---------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------ |
-| Introduction                                            | —                            | Matches                                                                                                                                                                                                                                                     | [../README.md](../README.md)                                                         |
-| Editors Manual (domains, the four hierarchical roles)   | domain switcher, role gating | Matches                                                                                                                                                                                                                                                     | [features/shell-and-auth.md](features/shell-and-auth.md)                             |
-| Home                                                    | `/` landing page             | Matches                                                                                                                                                                                                                                                     | [features/shell-and-auth.md](features/shell-and-auth.md)                             |
-| Home › Out-of-Date Warning                              | the stale-build banner       | **Needs rewrite** — the chapter describes an HTML5 application cache and tells the user to clear the browser cache; the application detects a redeployed bundle and the remedy is a reload                                                                  | [features/shell-and-auth.md](features/shell-and-auth.md), [platform.md](platform.md) |
-| Home › Login, Domain Selection, Language Selection      | header menus                 | Matches                                                                                                                                                                                                                                                     | [features/shell-and-auth.md](features/shell-and-auth.md)                             |
-| Messages (view modes, filters, actions, details, tags)  | `/messages`                  | Matches                                                                                                                                                                                                                                                     | [features/messages.md](features/messages.md)                                         |
-| Editor (fields, status/comments/history pages, actions) | `/editor/**`                 | Matches — the optional-field set is driven by the backend editor-fields configuration, which the chapter does not mention                                                                                                                                   | [features/editor.md](features/editor.md)                                             |
-| Editor › Blank Editor Page                              | `/editor` start screen       | Matches; the start screen's `?` opens it (key `editor-start`)                                                                                                                                                                                               | [features/editor.md](features/editor.md)                                             |
-| Position Editor                                         | the shared geometry editor   | Matches, except the documented **subtract geometries** action: set operations (subtract, intersect, union) are deliberately not offered                                                                                                                     | [ui-standards.md](ui-standards.md), [features/editor.md](features/editor.md)         |
-| Message Template Execution                              | `/editor/execute-template`   | **Needs rewrite** — the chapter describes a template-selection dialog plus an execution dialog; the application has a full page reached from the start screen's template card or the in-editor launcher, which hands the composed message to the edit route | [features/editor.md](features/editor.md)                                             |
-
-### Admin manual
-
-| Chapter                                                                            | Application surface             | Marker                                                                                                                                                                                                     | Source in `docs/`                                            |
-| ---------------------------------------------------------------------------------- | ------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------ |
-| Introduction, Administrators Manual                                                | —                               | Matches                                                                                                                                                                                                    | [features/shell-and-auth.md](features/shell-and-auth.md)     |
-| Admin Page                                                                         | `/admin` overview               | Matches — rail plus launcher cards; the chapter's warning about per-domain admin rights over shared base data still applies                                                                                | [features/admin.md](features/admin.md)                       |
-| Charts                                                                             | `/admin/charts`                 | Matches                                                                                                                                                                                                    | [features/admin.md](features/admin.md)                       |
-| Areas                                                                              | `/admin/areas`                  | Matches                                                                                                                                                                                                    | [features/admin.md](features/admin.md)                       |
-| Publications (categories tab, templates tab, publications tab, recording, release) | `/admin/publications`           | **Needs rewrite** — series and issues replace templates, recording and the release chain; the whole chapter is a different model                                                                           | [publications/domain-rules.md](publications/domain-rules.md) |
-| Publications › Publication Categories tab                                          | `/admin/publication-categories` | **Needs rewrite** — categories are a section of their own, and the key `publication-categories` needs a chapter-level anchor to point at                                                                   | [publications/domain-rules.md](publications/domain-rules.md) |
-| Sources                                                                            | `/admin/sources`                | Matches                                                                                                                                                                                                    | [features/admin.md](features/admin.md)                       |
-| Users & Contacts                                                                   | `/admin/users`                  | Matches                                                                                                                                                                                                    | [features/admin.md](features/admin.md)                       |
-| Mailing Lists (recipients only; defers the rest to the sysadmin manual)            | `/admin/mailing-lists`          | **Needs rewrite** — one section holds the whole feature, with mutations restricted to sysadmins and recipient management open to admins; the split across two manuals no longer matches a split of screens | [features/admin.md](features/admin.md)                       |
-
-### Sysadmin manual
-
-| Chapter                                                   | Application surface                                                   | Marker                                                                                                                                                                                                                                                                   | Source in `docs/`                                                                                          |
-| --------------------------------------------------------- | --------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------- |
-| Introduction, System Administrators Manual, Sysadmin Page | `/sysadmin` overview                                                  | Matches                                                                                                                                                                                                                                                                  | [features/sysadmin.md](features/sysadmin.md)                                                               |
-| Message Series                                            | `/sysadmin/series`                                                    | Matches                                                                                                                                                                                                                                                                  | [features/sysadmin.md](features/sysadmin.md)                                                               |
-| Domains                                                   | `/sysadmin/domains`                                                   | Matches — including the create-the-client-in-Keycloak action. Worth adding: a domain's firing-schedule capability is backend-derived, is no domain field on either side, and is what gates the Schedule nav item — see [features/schedule.md](features/schedule.md)      | [features/sysadmin.md](features/sysadmin.md)                                                               |
-| Promulgation Types                                        | `/sysadmin/promulgation`                                              | Matches                                                                                                                                                                                                                                                                  | [features/sysadmin.md](features/sysadmin.md)                                                               |
-| Firing Schedules                                          | `/sysadmin/schedules`                                                 | Matches for the schedule definition itself                                                                                                                                                                                                                               | [features/sysadmin.md](features/sysadmin.md)                                                               |
-| Firing Schedules › Maintain Firing Exercise Schedule      | `/schedule`                                                           | **Needs rewrite** — the editor-facing schedule is a top-level area gated by roles and the domain's firing-schedule capability, not a sub-page inside one domain. The screen's `?` opens the editor manual's `#firing-exercise-schedule` (key `firing-exercise-schedule`) | [features/schedule.md](features/schedule.md)                                                               |
-| Dictionaries                                              | `/sysadmin/dictionaries`                                              | Matches — worth adding that the `web` and `message` dictionaries override interface text at runtime                                                                                                                                                                      | [features/sysadmin.md](features/sysadmin.md), [platform.md](platform.md)                                   |
-| Parameter Types                                           | `/sysadmin/param-types`                                               | Matches                                                                                                                                                                                                                                                                  | [features/sysadmin.md](features/sysadmin.md)                                                               |
-| Script Resources                                          | `/sysadmin/script-resources`                                          | Matches                                                                                                                                                                                                                                                                  | [features/sysadmin.md](features/sysadmin.md)                                                               |
-| Categories (including templates)                          | `/sysadmin/categories`                                                | Matches                                                                                                                                                                                                                                                                  | [features/sysadmin.md](features/sysadmin.md)                                                               |
-| Print Reports                                             | `/sysadmin/reports`                                                   | Matches; the publication document pipeline consumes these reports                                                                                                                                                                                                        | [features/sysadmin.md](features/sysadmin.md), [publications/domain-rules.md](publications/domain-rules.md) |
-| Mail Queue                                                | `/sysadmin/mails`                                                     | Matches                                                                                                                                                                                                                                                                  | [features/sysadmin.md](features/sysadmin.md)                                                               |
-| Integration (three deployment-specific import panels)     | `/sysadmin/niord-integration`                                         | **Not in this application** — the chapter's three import panels were not carried over. The screen behind this key is a different feature: a cross-domain list of server-to-server pull-integration records, shown only when a backend setting enables the section        | [features/sysadmin.md](features/sysadmin.md)                                                               |
-| Settings                                                  | `/sysadmin/settings`                                                  | Matches — and this is where `documentationUrl` is edited, which repoints every help link                                                                                                                                                                                 | [features/sysadmin.md](features/sysadmin.md), [platform.md](platform.md)                                   |
-| Batch Jobs                                                | `/sysadmin/batch`                                                     | Matches                                                                                                                                                                                                                                                                  | [features/sysadmin.md](features/sysadmin.md)                                                               |
-| Mailing Lists (full editor, triggers, recipients)         | `/admin/mailing-lists`                                                | **Needs rewrite** — the screen lives in the admin area; only the mutating half is sysadmin-only                                                                                                                                                                          | [features/admin.md](features/admin.md)                                                                     |
-| Keycloak Integration                                      | no screen — background only, plus the create-client action in Domains | Matches as background                                                                                                                                                                                                                                                    | [features/shell-and-auth.md](features/shell-and-auth.md), [features/sysadmin.md](features/sysadmin.md)     |
-
-### Development guide (`dev-guide-v3/guide.html`)
-
-The guide is written for the backend project and its build. The current guide is v3; `dev-guide-v2`
-is kept on the index as an archive entry.
-
-| Chapter                                                                          | Marker                                                                                                                                                                                                                 | Source in `docs/`                                                                                                                                                                                                                                                                                                            |
-| -------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Introduction                                                                     | Matches (system overview)                                                                                                                                                                                              | [../README.md](../README.md)                                                                                                                                                                                                                                                                                                 |
-| Java Coding Conventions                                                          | Not in this repository — backend                                                                                                                                                                                       | —                                                                                                                                                                                                                                                                                                                            |
-| Webapp Coding Conventions (source organisation, application cache, overlay wars) | **Needs rewrite** — none of the three sub-sections describes this front end: the source layout is different, there is no application cache, and country differences are build configuration rather than a file overlay | [architecture.md](architecture.md), [angular-conventions.md](angular-conventions.md), [typescript-conventions.md](typescript-conventions.md), [coding-standards.md](coding-standards.md), [ui-standards.md](ui-standards.md), [styling-reference.md](styling-reference.md), [country-deployments.md](country-deployments.md) |
-| Niord Development Set-Up                                                         | Matches for the backend; the front end's own set-up has no chapter                                                                                                                                                     | [../README.md](../README.md)                                                                                                                                                                                                                                                                                                 |
-| Niord-Proxy Development Set-Up                                                   | Not in this repository — separate project                                                                                                                                                                              | —                                                                                                                                                                                                                                                                                                                            |
-| Building Niord App as a Docker Container                                         | **Needs rewrite** for the front end, which builds to a static bundle and deploys on its own, not inside the application container                                                                                      | [../README.md](../README.md), [platform.md](platform.md)                                                                                                                                                                                                                                                                     |
-
-### Integration documents
-
-| Document                                                | Marker                                                                                                 | Source in `docs/`                                                                                          |
-| ------------------------------------------------------- | ------------------------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------- |
-| Niord Model (`model/model.html`)                        | Matches for messages and the GeoJSON extensions; the publications entities are newer than the document | [backend-api-notes.md](backend-api-notes.md), [publications/DATA-MODEL.md](publications/DATA-MODEL.md)     |
-| Niord Public API (`public-api/api.html`)                | **Needs rewrite** — the public publication surface changed with the series and issue model             | [publications/API-CONTRACT.md](publications/API-CONTRACT.md), [backend-api-notes.md](backend-api-notes.md) |
-| Message Presentation (`presentation/presentation.html`) | Matches — guidance for any client rendering messages, which this application is                        | [map-portrayal.md](map-portrayal.md)                                                                       |
-
-### Screens with no chapter of their own
-
-- **The Firing Area Schedule area.** Covered only as an `h4` inside a sysadmin chapter, which its
-  `?` opens; the people who use it daily read the editor manual. See
-  [features/schedule.md](features/schedule.md).
 - **The Areas and Charts geometry dialogs.** Both embed the shared geometry editor without
   overriding `helpSection`, so their `?` sends an administrator to the editor manual's Position
-  Editor chapter. Either the hosts pass a `helpSection` or the admin manual gains an anchor.
-- **The Integration section.** The application's screen manages server-to-server pull integrations
-  and is hidden unless a backend setting enables it; the chapter behind its `?` describes unrelated
-  import panels.
-- **Publication categories.** A section of its own, documented only as a tab of another chapter;
-  its key points at `publication-categories`, which the rewrite of the guides adds.
+  Editor chapter. The admin manual's sections on a chart's and an area's extent describe the
+  buttons that open the dialog and refer to that chapter for the rest.
 - **SECOM.** Not in the guides yet, so the section has no key and no `?`.
-
-## What a documentation pass should fix first
-
-1. Every anchor `help-urls.json` names, as an explicit id in the guides' source, so a reworded heading
-   cannot move it: `publication-categories`, `admin-page` and `sysadmin-page` are among them.
-2. The Publications chapter, which describes a model the application no longer has. It is the largest
-   single divergence and the feature currently going live; [publications/domain-rules.md](publications/domain-rules.md)
-   is the source.
-3. The Firing Area Schedule area, whose key `firing-exercise-schedule` pointed at a heading inside a
-   sysadmin chapter: done, the screen has a chapter of its own in the editor manual
-   (`#firing-exercise-schedule`), and the key points at it.
-4. Mailing Lists, which needs to be one chapter describing one screen with two permission levels.
-5. Template Execution, Out-of-Date Warning, and the Integration chapter, each describing a mechanism
-   the application does not use.

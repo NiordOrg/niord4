@@ -290,8 +290,8 @@ series to its domain: Sysadmin > Domains, the domain's **Message Series** field.
 
 How to see it worked: the series list shows the series with its sequence and next number, and the
 domain list shows the series beside its domain. The manual:
-[Message series](https://docs.niord.org/sysadmin-manual/manual.html#message-series). This app
-adds a **Search Index** field, which leaves a series' messages out of the free-text search.
+[Message series](https://docs.niord.org/sysadmin-manual/manual.html#message-series). A series'
+**Search Index** field leaves its messages out of the free-text search.
 
 ### 8. Publication categories and publications
 
@@ -303,9 +303,9 @@ domain the publications belong to: **New** creates a publication series, and its
 released under it. **Can be cited from messages in** names the domains whose messages may cite it.
 
 How to see it worked: the publication appears on the public site's publications page when its
-category is shown there and an issue is published. The manual's
-[Publications](https://docs.niord.org/admin-manual/manual.html#publications) chapter describes the
-earlier page: this app's series and issues work as the page's own texts say.
+category is shown there and an issue is published. The manual:
+[Publication categories](https://docs.niord.org/admin-manual/manual.html#publication-categories)
+and [Publications](https://docs.niord.org/admin-manual/manual.html#publications).
 
 ### 9. Promulgation types and their transmitters
 
@@ -438,8 +438,7 @@ local run its row may read empty while the server uses the launcher's address. A
 which settings a deployment gives at its start.
 
 How to see it worked: the list shows the new value. The manual:
-[Settings](https://docs.niord.org/sysadmin-manual/manual.html#settings) describes the earlier
-model: its file and environment sections no longer hold.
+[Settings](https://docs.niord.org/sysadmin-manual/manual.html#settings).
 
 ### 16. Users, groups and roles
 
