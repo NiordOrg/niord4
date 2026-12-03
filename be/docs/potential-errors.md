@@ -1797,36 +1797,32 @@ own and stays open as the record. The others say what is recommended.
 Java paths are under `be/niord/src/main/java/` unless they say otherwise; `admin/` stands for `fe/ui-apps/admin/src/app/`; every other
 path is from the repository root.
 
-## SETTINGS-8. A stored setting keeps an older declaration's web and editable flags, so a section stays hidden and a key cannot be edited
+## SETTINGS-8. A stored setting keeps an older declaration's web flag, so a section stays hidden
 
-- **Location:** `org/niord/core/settings/Setting.java` 32-35 (the named queries by `s.web` and `s.editable`);
-  `org/niord/core/settings/SettingsService.java` `addMissing` (233 on; 255-262 skip a present row), `getAllForWeb`
-  (460-466) and `getAllEditable` (478-484), which take the rows' flags and leave out only a key no catalogue
-  declares; `org/niord/web/SettingsRestService.java` 148-170 (`/settings/web` from the rows). `admin/features/admin/services/section-gates.service.ts` 51-52 and
-  `admin/features/admin/section-descriptors.ts` 87-94. The catalogue:
+- **Location:** `org/niord/core/settings/Setting.java` 32-35 (the named query `Setting.findAllForWeb`, by `s.web`);
+  `org/niord/core/settings/SettingsService.java` `addMissing` (skips a present row) and `getAllForWeb`, which
+  takes the rows' web flag and leaves out only a key no catalogue declares; `org/niord/web/SettingsRestService.java`
+  `getWebSettings` (`/settings/web` from the rows). `admin/features/admin/services/section-gates.service.ts` 51-52
+  and `admin/features/admin/section-descriptors.ts` 87-94. The catalogue:
   `be/niord/src/main/resources/defaults/base/settings-catalog.json`.
-- **Description:** a setting row keeps the web, editable and type flags it was first written with. A new row takes
-  the catalogue's flags; nothing ever changes an existing row's. Both `/rest/settings/web` and the Settings page
-  read the rows, not the catalogue. In both local data copies `adminIntegrationPageEnabled`, `mode` and
-  `wmsProtected` are stored with web and editable off, against the catalogue's on; the first is a key of this
-  product, so an earlier build of it wrote that row. The Integration section then never shows in the rail (a deep
-  link still opens it), and these keys are not on the Settings page. The settings import can change the value, not
-  the flags.
+- **Description:** a setting row keeps the web flag it was first written with. A new row takes the catalogue's
+  flags; nothing ever changes an existing row's. `/rest/settings/web` picks the rows by their own web flag, not
+  the catalogue's. In both local data copies `adminIntegrationPageEnabled` and `wmsProtected` are stored with web
+  off, against the catalogue's on; the first is a key of this product, so an earlier build of it wrote that row.
+  The Integration section then never shows in the rail (a deep link still opens it). The settings import can
+  change the value, not the flag. No longer part of it: the Settings page lists and saves by the catalogue's
+  `editable` (`getAllEditable`, `set`), and `/settings/web` reports `mode` and `nonProduction` from the backend's
+  own resolution of the mode (`NiordApp.getMode`, `NiordApp.isNonProduction`), whatever the `mode` row's flags.
 - **Why it looks wrong:** the plan names the catalogue as the source of a key's flags
-  (`docs/code-data-config-plan.md` 737), while its §5.3 (835-837) keeps the two endpoints on the database; a
-  deployment cannot reach a key the catalogue declares editable. `fe/docs/backlog.md` ("The backend `mode`
-  setting") names both flags for `mode` alone.
+  (`docs/code-data-config-plan.md` 737), while its §5.3 (835-837) keeps `/settings/web` on the database's flag.
 - **Exposed by:** the error hunt's phase 2, 2026-11-15, read in the code and in two local data copies, read only
   (H1-1, H2-1). Confirmed by their second readers. No test pins it yet.
-- **Severity:** Medium. Fix: let `getAllForWeb` and `getAllEditable` decide by the catalogue entry's `web` and
-  `editable` (and `cached`) for a declared key, and by the row's flags only for an undeclared one. No data changes.
-  Could break: `mode` reaches `/settings/web` for the first time, so the public site shows its TEST ribbon where a
-  deployment's row says `test`; `wmsProtected` reaches `/settings/web` with its stored String type, which both
-  sides read as before: the backend takes a text `false` safely (`WmsProxyServlet.isProtected`), and the admin
-  app's web-settings overlay converts a text `true` or `false` to a boolean (`admin/core/config/web-settings.ts`,
-  `coerce`). SETTINGS-10 belongs in the same change.
-- **Decision first:** may declared settings take their flags from the catalogue, once each staging's stored `mode`
-  value has been read? Recommended: yes, in one change with SETTINGS-10.
+- **Severity:** Medium. Fix: let `getAllForWeb` decide by the catalogue entry's `web` for a declared key, and by
+  the row's flag only for an undeclared one. No data changes. Could break: `wmsProtected` reaches
+  `/settings/web` with its stored String type, which both sides read as before: the backend takes a text `false`
+  safely (`WmsProxyServlet.isProtected`), and the admin app's web-settings overlay converts a text `true` or
+  `false` to a boolean (`admin/core/config/web-settings.ts`, `coerce`).
+- **Decision first:** may declared settings take their web flag from the catalogue? Recommended: yes.
 - **Left by the owner (2026-11-15):** no change to where the flags come from, and no read of the stagings' rows;
   the entry stays open as the record. A deployment whose settings are written by the countries' restore from the
   previous system gets each kept row's flags from the catalogue there, so the fault is left to a row made by hand.

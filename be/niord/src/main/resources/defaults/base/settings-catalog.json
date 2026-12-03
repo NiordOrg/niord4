@@ -590,7 +590,7 @@
       "required": false,
       "cached": true,
       "introducedIn": "4.0.74",
-      "description": "The Niord execution mode, either 'development', 'test' or 'production'.",
+      "description": "The Niord execution mode: 'production' on a production deployment. Any other value, such as 'test' or 'staging', is not production: the web apps show it on a test banner, and public output is labelled as test data.",
       "declaredIn": [
         "org.niord.core.NiordApp"
       ]

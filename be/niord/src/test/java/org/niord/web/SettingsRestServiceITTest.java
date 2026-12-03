@@ -586,11 +586,12 @@ class SettingsRestServiceITTest extends ITTest {
 
     @Test
     void webSettingsCarryTheDeclaredMode() {
-        // The deployment ribbon of both frontends follows it; a database nobody configured is production
+        // The test banner of both frontends follows nonProduction, and shows the mode; the suite runs in production
         given()
                 .when().get("/rest/settings/web")
                 .then().statusCode(200)
-                .body("mode", is("production"));
+                .body("mode", is("production"))
+                .body("nonProduction", is(false));
     }
 
     @Test
