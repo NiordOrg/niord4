@@ -10,6 +10,17 @@ const DANISH: LanguageOption = { label: 'Dansk', value: 'da', locale: 'da' };
 const ENGLISH: LanguageOption = { label: 'English', value: 'en', locale: 'en-GB' };
 /** A content language the build does not name: its label is its code. */
 const UNNAMED: LanguageOption = { label: 'KL', value: 'kl', locale: 'kl' };
+/** A language the build ships a flag for. */
+const FLAGGED: LanguageOption = { ...ENGLISH, flagPath: 'assets/img/flags/en.png' };
+
+/** The text a sighted reader sees on a button: its own text, without the screen-reader name. */
+function visibleText(button: HTMLButtonElement): string {
+  return Array.from(button.childNodes)
+    .filter((node) => node.nodeType === Node.TEXT_NODE)
+    .map((node) => node.textContent ?? '')
+    .join('')
+    .trim();
+}
 
 @Component({
   imports: [LanguageToggle],
@@ -51,7 +62,7 @@ describe('LanguageToggle', () => {
     const group = root.querySelector('.seg')!;
     expect(group.getAttribute('role')).toBe('group');
     expect(group.getAttribute('aria-label')).toBe('Message language');
-    expect(buttons().map((b) => b.firstChild?.textContent?.trim())).toEqual(['DA', 'EN']);
+    expect(buttons().map(visibleText)).toEqual(['DA', 'EN']);
     expect(buttons().every((b) => b.type === 'button')).toBe(true);
   });
 
@@ -111,6 +122,30 @@ describe('LanguageToggle', () => {
     const { button } = setup((host) => host.languages.set([DANISH, UNNAMED]));
     expect(button('kl').querySelector('.sr-only')).toBeNull();
     expect(button('kl').textContent?.trim()).toBe('KL');
+  });
+
+  it('shows the flag the build ships before the code, as decoration that adds nothing to the name', () => {
+    const { button } = setup((host) => host.languages.set([DANISH, FLAGGED]));
+    const flag = button('en').querySelector<HTMLElement>('app-language-flag')!;
+    const img = flag.querySelector('img')!;
+    expect(img.getAttribute('src')).toBe('assets/img/flags/en.png');
+    // An empty alt makes the image presentational: the name is the code and the language's name.
+    expect(img.getAttribute('alt')).toBe('');
+    expect(flag.style.display).toBe('');
+    expect(flag.nextSibling?.textContent?.trim()).toBe('EN');
+    expect(button('en').textContent?.replace(/\s+/g, ' ').trim()).toBe('EN English');
+    expect(button('en').getAttribute('aria-label')).toBeNull();
+  });
+
+  it('shows the code alone for a language the build ships no flag for', () => {
+    const { button } = setup((host) => host.languages.set([DANISH, FLAGGED]));
+    const flag = button('da').querySelector<HTMLElement>('app-language-flag')!;
+    // No image, no code of its own beside the button's, and no room taken.
+    expect(flag.querySelector('img')).toBeNull();
+    expect(flag.textContent?.trim()).toBe('');
+    expect(flag.style.display).toBe('none');
+    expect(visibleText(button('da'))).toBe('DA');
+    expect(button('da').textContent?.replace(/\s+/g, ' ').trim()).toBe('DA Dansk');
   });
 
   it('binds two-way to a signal', async () => {

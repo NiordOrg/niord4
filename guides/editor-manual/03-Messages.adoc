@@ -730,8 +730,9 @@ At the bottom of the panel:
    message to the tag you used last, in one click. _Remove from…_ lists the tags the message is in,
    to take it out of one. These items are offered when you are logged in with a role in the current
    domain.
-* The language buttons, behind the globe, show the message in another of the languages messages are
-  written in: one button for each, with the language's code, and the one in use filled. The panel
+* The language buttons show the message in another of the languages messages are written in: one
+  button for each, with the language's flag and code, as in the editor's live preview, and the one
+  in use filled. A language your Niord has no flag for shows its code alone. The panel
   opens in the language you use Niord in or, where no messages are written in that language, in
   the deployment's default language. The buttons switch what was written for the message (its
   title, its text, its publication line and its source) and the names of the positions on the map,

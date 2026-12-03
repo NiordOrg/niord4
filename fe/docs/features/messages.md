@@ -338,7 +338,8 @@ route on every open); it navigates with empty commands, no `relativeTo`, and
   retained only across the loading window of prev/next and drill, so the map does not unmount while the
   next message loads.
 - **The content language is the drawer's own.** The footer's `<app-language-toggle>` (rendered only
-  when the deployment has more than one message language) writes `contentLang`, a `linkedSignal` over
+  when the deployment has more than one message language; one button per language with its flag and
+  code, as the editor's live preview has, and no icon in front) writes `contentLang`, a `linkedSignal` over
   the application's language — the deployment's default message language when the application runs
   in one no message is written in — so an untouched drawer reads as the rest of the application. It is
   the lookup's `lang` and the renderer's `[language]`, so a toggle refetches the one message; it is

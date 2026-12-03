@@ -622,9 +622,14 @@ describe('MessageDetailsDialog — message language', () => {
     expect(group?.getAttribute('aria-label')).toBe('messages.dialog.language');
     expect(languageButton('en').getAttribute('aria-pressed')).toBe('true');
     expect(languageButton('da').getAttribute('aria-pressed')).toBe('false');
-    // The globe stands in front of the buttons, in the footer's right group.
+    // Each button carries its language's flag beside its code, as decoration, and no globe
+    // stands in front of them.
+    const flag = languageButton('da').querySelector('app-language-flag img');
+    expect(flag?.getAttribute('src')).toBe('assets/img/flags/da.png');
+    expect(flag?.getAttribute('alt')).toBe('');
+    expect(languageButton('da').textContent?.replace(/\s+/g, ' ').trim()).toBe('DA Dansk');
     const footer = languageToggle()?.closest('[drawerFooter]');
-    expect(footer?.querySelector('app-icon[name="lucideGlobe"]')).not.toBeNull();
+    expect(footer?.querySelector('app-icon[name="lucideGlobe"]')).toBeNull();
   });
 
   it('follows the application when its language changes and nobody chose another', async () => {
@@ -654,6 +659,10 @@ describe('MessageDetailsDialog — message language', () => {
     expect(languageButton('da').getAttribute('aria-pressed')).toBe('true');
     // Served in the language asked for, so nothing marks it as another.
     expect(foreignFlag()).toBeNull();
+    // A language the build ships no flag for shows its code alone, named once.
+    expect(languageButton('da').querySelector('app-language-flag img')).not.toBeNull();
+    expect(languageButton('kl').querySelector('app-language-flag img')).toBeNull();
+    expect(languageButton('kl').textContent?.trim()).toBe('KL');
   });
 
   it('fetches the one message again in the language a button asks for', async () => {
@@ -779,7 +788,6 @@ describe('MessageDetailsDialog — message language', () => {
 
     expect(renderedMessage()).not.toBeNull();
     expect(languageToggle()).toBeNull();
-    expect(document.querySelector('[drawerFooter] app-icon[name="lucideGlobe"]')).toBeNull();
   });
 
   it('names the language the message is written in on the rendered message', async () => {

@@ -153,14 +153,11 @@
 
     <div class="ml-auto flex items-center gap-2">
       @if (showLanguageToggle()) {
-        <div class="flex items-center gap-1.5">
-          <app-icon name="lucideGlobe" class="text-fg-muted" />
-          <app-language-toggle
-            [languages]="contentLanguages()"
-            [(value)]="contentLang"
-            [label]="languageToggleLabel()"
-          />
-        </div>
+        <app-language-toggle
+          [languages]="contentLanguages()"
+          [(value)]="contentLang"
+          [label]="languageToggleLabel()"
+        />
       }
       <app-help-anchor section="message-details" />
       <button type="button" class="btn-tertiary text-sm" (click)="dialog.close()">
