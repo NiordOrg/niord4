@@ -22,6 +22,7 @@ import { Area, Message } from '../../../../core/models/message.model';
 import { featuresForMessage } from '../../../../core/models/message.util';
 import { openInfoDialog } from '../../../../shared/components/dialog/open-dialog';
 import { MessageFeaturesLayer } from '../../../../shared/components/message-features-layer/message-features-layer';
+import { TestDataWatermark } from '../../../../shared/components/test-data-watermark/test-data-watermark';
 import { ContentLang } from '../../../../shared/directives/content-lang';
 import { initialMapView, rootAreaView } from '../../../../shared/utils/root-area-view';
 import { MessageIdBadgeComponent } from '../message-id-badge/message-id-badge.component';
@@ -59,6 +60,7 @@ const MAP_COPYRIGHT = 'MAP_COPYRIGHT';
     MessageMapTooltip,
     MessageIdBadgeComponent,
     ContentLang,
+    TestDataWatermark,
   ],
   host: { class: 'block' },
   providers: [MapShellService],
@@ -87,6 +89,10 @@ const MAP_COPYRIGHT = 'MAP_COPYRIGHT';
         <app-message-map-tooltip />
       }
     </app-ol-map>
+
+    <!-- Over the chart and under its controls: a deployment that is not production says on the
+         map itself that its messages are test data. -->
+    <app-test-data-watermark />
 
     <app-ol-layer-switcher title="" class="absolute bottom-2 left-2 z-10" />
 
@@ -134,6 +140,14 @@ const MAP_COPYRIGHT = 'MAP_COPYRIGHT';
           }
         </div>
       </div>
+    }
+  `,
+  // OpenLayers draws the zoom buttons and the credit line in a layer of its own, which it stacks
+  // at the level of the map's drawing (an inline z-index of 0). Lifted one step, that layer stays
+  // above the test-data watermark, which lies between the two; the layer itself takes no clicks.
+  styles: `
+    :host ::ng-deep .ol-overlaycontainer-stopevent {
+      z-index: 2 !important;
     }
   `,
 })

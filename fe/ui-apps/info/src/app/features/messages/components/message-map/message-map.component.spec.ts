@@ -74,6 +74,28 @@ function featuresLayer(fixture: ComponentFixture<MessageMapComponent>): MessageF
 }
 
 describe('MessageMapComponent', () => {
+  // The watermark lies over the map's box beside the map, never inside it, so OpenLayers neither
+  // draws it nor knows it is there.
+  it('carries the test-data watermark over the chart of a deployment that is not production', () => {
+    const fixture = createMap({ messages: MESSAGES }, { config: { executionMode: 'test' } });
+    const host = fixture.nativeElement as HTMLElement;
+
+    expect(host.querySelector('app-test-data-watermark .watermark')).not.toBeNull();
+    expect(host.querySelector('app-ol-map app-test-data-watermark')).toBeNull();
+  });
+
+  it('carries it on the map of one message too', () => {
+    const fixture = createMap({ message: PLACED }, { config: { executionMode: 'staging' } });
+    expect(
+      fixture.nativeElement.querySelector('app-test-data-watermark .watermark'),
+    ).not.toBeNull();
+  });
+
+  it('carries no watermark in production', () => {
+    const fixture = createMap({ messages: MESSAGES }, { config: { executionMode: 'production' } });
+    expect(fixture.nativeElement.querySelector('app-test-data-watermark .watermark')).toBeNull();
+  });
+
   it('mounts the shared map kit and registers the site layers on it', () => {
     const fixture = createMap({ messages: MESSAGES });
 

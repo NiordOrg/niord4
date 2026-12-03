@@ -31,7 +31,12 @@
  *      table fits its panel with every link whole, and a message part wider than its cell is a
  *      focusable region with a name, while a part that fits takes no tab stop at all.
  *   5. On a deployment that names itself in the corner ribbon, the skip link is the first tab stop
- *      and, focused, is the topmost element along its whole line of text.
+ *      and, focused, is the topmost element along its whole line of text. There, at 320 × 568 and
+ *      1280 × 900, the map view and the teaser each carry the test-data watermark exactly over the
+ *      map's box; it takes no click anywhere on the map, is drawn under every control — the zoom
+ *      buttons, the layer switcher, the credit links and the panel of messages without a position
+ *      on the map view, the banner and the credit on the teaser — and still shows in a
+ *      forced-colours theme and on paper. On a production deployment neither carries it (with 14).
  *   6. At 320, 640 and 1280 px, in every language the build offers, every field name of a message
  *      card shows whole — none cut to an ellipsis, none wider than its box — and the longest
  *      field name the language's bundle has is among them.
@@ -68,10 +73,11 @@
  *  18. A message's dialog opened by its own address and closed with Escape gives focus to the
  *      message's row in the list, or to the main content when no list holds the message.
  *
- * The languages are the build's own: /rest/settings/web answers without a language setting, so
- * the country file decides, and each flag is pressed in turn. So are the root areas: the fixture
- * answers whichever root areas a build names, in the order the build asks for them, with the same
- * messages. Every page carries the Content-Security-Policy of the image's nginx configuration.
+ * The deployment is production, but for 5: /rest/settings/web answers its mode with the backend's
+ * `nonProduction` beside it. The languages are the build's own: /rest/settings/web answers
+ * without a language setting, so the country file decides, and each flag is pressed in turn. So
+ * are the root areas: the fixture answers whichever root areas a build names, in the order the
+ * build asks for them, with the same messages. Every page carries the Content-Security-Policy of the image's nginx configuration.
  * Nothing leaves the process — an image off the site's own origin, a map tile above all, is
  * answered with a blank one here, and every other request off the origin is refused.
  *
@@ -390,8 +396,13 @@ function json(body, status = 200) {
   return { status, contentType: 'application/json', body: JSON.stringify(body) };
 }
 
-/** The deployment the settings name: production, but for the check that needs the ribbon. */
+/**
+ * The deployment the settings name: production, but for the checks that need the ribbon and the
+ * test-data watermark. The settings answer with the backend's decision beside the mode, by the
+ * backend's rule.
+ */
 let executionMode = 'production';
+const nonProduction = () => !['', 'production'].includes(executionMode.trim().toLowerCase());
 
 /** The fixture root each MRN a build asked for was answered with, in the order asked. */
 const rootsByMrn = new Map();
@@ -413,7 +424,9 @@ export function rootAreaFor(mrn) {
 /** The answer to a /rest call of the site, from the fixture. */
 export function answerRest(url) {
   // No language setting: the build's own country file decides what the switcher offers.
-  if (url.pathname === '/rest/settings/web') return json({ mode: executionMode });
+  if (url.pathname === '/rest/settings/web') {
+    return json({ mode: executionMode, nonProduction: nonProduction() });
+  }
   const area = /^\/rest\/public\/v1\/area\/(.+)$/.exec(url.pathname);
   if (area) return json(rootAreaFor(decodeURIComponent(area[1])));
   if (url.pathname === '/rest/public/v1/messages') {
@@ -671,6 +684,138 @@ async function mapControlsCovered(page) {
     }
     return problems;
   });
+}
+
+/** What the test-data watermark draws, inside the host of the map it lies over. */
+const WATERMARK = 'app-test-data-watermark .watermark';
+
+/**
+ * The test-data watermark over the map of `host`, on a deployment that is not production: there,
+ * exactly over the map's box, taking no click anywhere on it, drawn under every one of
+ * `controls`, and still there in a forced-colours theme and on paper.
+ *
+ * A point the watermark lets clicks through is no proof that it is drawn under the control
+ * there: hit testing passes over an element that takes no clicks wherever it is drawn. So the
+ * paint order is read by making the watermark take clicks for a moment, which hit testing then
+ * reports at every point where it lies on top.
+ */
+async function watermarkProblems(page, host, controls) {
+  await page.evaluate((selector) => document.querySelector(selector)?.scrollIntoView(), host);
+  await settle(page);
+  const problems = await page.evaluate(
+    ({ host, controls, watermark }) => {
+      const root = document.querySelector(host);
+      const map = root?.querySelector('app-ol-map');
+      const mark = root?.querySelector(watermark);
+      if (!map) return [`${host} shows no map`];
+      if (!mark) return [`${host} shows no watermark on a deployment that is not production`];
+      const problems = [];
+      const box = map.getBoundingClientRect();
+      const markBox = mark.getBoundingClientRect();
+      for (const side of ['left', 'top', 'right', 'bottom']) {
+        if (Math.abs(box[side] - markBox[side]) > 1) {
+          problems.push(
+            `the watermark's ${side} edge is at ${markBox[side]}, the map's at ${box[side]}`,
+          );
+        }
+      }
+      if (mark.querySelectorAll('span').length === 0) problems.push('the watermark has no words');
+      for (const element of [mark, ...mark.querySelectorAll('*')]) {
+        if (getComputedStyle(element).pointerEvents !== 'none') {
+          problems.push(`<${element.tagName.toLowerCase()}> of the watermark takes clicks`);
+          break;
+        }
+      }
+      for (let i = 1; i < 6; i++) {
+        for (let j = 1; j < 6; j++) {
+          const x = box.left + (box.width * i) / 6;
+          const y = box.top + (box.height * j) / 6;
+          if (x < 0 || y < 0 || x > innerWidth || y > innerHeight) continue;
+          if (mark.contains(document.elementFromPoint(x, y))) {
+            problems.push(`the watermark takes a click at ${Math.round(x)}, ${Math.round(y)}`);
+          }
+        }
+      }
+
+      // The centre of each line of each control that is on top there while the watermark takes
+      // no clicks. A row the panel of messages has scrolled out of its box is in the viewport
+      // but not on top, and so is not asked about.
+      const points = [];
+      for (const control of root.querySelectorAll(controls)) {
+        const name =
+          control.getAttribute('title') ||
+          control.textContent.trim().slice(0, 40) ||
+          control.closest('label')?.textContent.trim() ||
+          control.className;
+        for (const rect of control.getClientRects()) {
+          const x = rect.left + rect.width / 2;
+          const y = rect.top + rect.height / 2;
+          if (x < 0 || y < 0 || x > innerWidth || y > innerHeight) continue;
+          if (control.contains(document.elementFromPoint(x, y))) points.push({ name, x, y });
+        }
+      }
+      if (points.length === 0) problems.push(`${host} shows none of ${controls}`);
+      const style = document.createElement('style');
+      style.textContent = `${watermark}, ${watermark} * { pointer-events: auto !important; }`;
+      document.head.append(style);
+      try {
+        const over = new Set();
+        for (const { name, x, y } of points) {
+          if (mark.contains(document.elementFromPoint(x, y))) over.add(name);
+        }
+        for (const name of over) problems.push(`the watermark is drawn over "${name}"`);
+      } finally {
+        style.remove();
+      }
+      return problems;
+    },
+    { host, controls, watermark: WATERMARK },
+  );
+
+  /** Whether the watermark is drawn, and in a colour that shows, under the emulated media. */
+  const shown = () =>
+    page.evaluate(
+      ({ host, watermark }) => {
+        const mark = document.querySelector(`${host} ${watermark}`);
+        if (!mark) return 'it is gone';
+        const style = getComputedStyle(mark);
+        if (style.display === 'none' || style.visibility !== 'visible') return 'it is hidden';
+        if (Number(style.opacity) < 0.2) return `its opacity is ${style.opacity}`;
+        const colour = getComputedStyle(mark.querySelector('span') ?? mark).color;
+        if (/rgba\(.*,\s*0\)$/.test(colour) || colour === 'transparent')
+          return 'its text is transparent';
+        return '';
+      },
+      { host, watermark: WATERMARK },
+    );
+  try {
+    await page.emulateMedia({ forcedColors: 'active' });
+    const forced = await shown();
+    if (forced) problems.push(`in a forced-colours theme ${forced}`);
+    await page.emulateMedia({ forcedColors: 'none', media: 'print' });
+    const printed = await shown();
+    if (printed) problems.push(`on paper ${printed}`);
+  } finally {
+    await page.emulateMedia({ forcedColors: 'none', media: 'screen' });
+  }
+  return problems;
+}
+
+/** The map view's controls, its panel of messages without a position among them. */
+const MAP_VIEW_CONTROLS =
+  '.ol-zoom-in, .ol-zoom-out, .ol-layer-switcher input, .ol-attribution a, #no-pos-messages button, ' +
+  '[aria-controls="no-pos-messages"]';
+
+/** What the teaser shows over its map: the banner that names its link, and the credit line. */
+const TEASER_CONTROLS = '#teaser-banner, .ol-attribution a';
+
+/** The watermark of a production deployment: none, on the map view and on the teaser. */
+function productionWatermarks(page) {
+  return page.evaluate(
+    (watermark) =>
+      document.querySelector(watermark) ? ['a production deployment shows the watermark'] : [],
+    WATERMARK,
+  );
 }
 
 /**
@@ -1448,6 +1593,27 @@ if (invokedDirectly) {
       await settle(page);
       record(`skip link over the deployment ribbon at ${width} px`, await skipLinkProblems(page));
     }
+
+    //    Its maps carry the test-data watermark, which takes no click and covers no control:
+    //    the map view on a phone and on a wider screen, and the teaser, which has no ribbon.
+    for (const [width, height] of [
+      [320, 568],
+      [1280, 900],
+    ]) {
+      await page.setViewportSize({ width, height });
+      await open(page, '/messages/map');
+      record(
+        `the test-data watermark of the map view at ${width} × ${height}`,
+        await watermarkProblems(page, 'app-message-map', MAP_VIEW_CONTROLS),
+      );
+      await page.goto(`${ORIGIN}/teaser`);
+      await page.waitForSelector('#teaser-banner');
+      await settle(page);
+      record(
+        `the test-data watermark of the teaser at ${width} × ${height}`,
+        await watermarkProblems(page, 'app-teaser', TEASER_CONTROLS),
+      );
+    }
     executionMode = 'production';
 
     // 6. Every field name shows whole, in every language — the longest one the bundle has among
@@ -1515,10 +1681,12 @@ if (invokedDirectly) {
     await open(page, '/messages/map');
     await page.waitForSelector('.ol-attribution a[href]');
     record('the credit links of the map view', await creditLinkProblems(page));
+    record('no test-data watermark on a production map view', await productionWatermarks(page));
     await page.goto(`${ORIGIN}/teaser`);
     await page.waitForSelector('#teaser-banner');
     await settle(page);
     record('the credit link of the teaser', await creditLinkProblems(page));
+    record('no test-data watermark on a production teaser', await productionWatermarks(page));
 
     // 15. The teaser's banner text holds 4.5:1 over a white tile, land and water.
     record("the teaser's banner over the chart", await teaserBannerProblems(page));

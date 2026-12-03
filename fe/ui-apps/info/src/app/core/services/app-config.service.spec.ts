@@ -1,5 +1,5 @@
 import { TestBed } from '@angular/core/testing';
-import { AppConfigService } from './app-config.service';
+import { AppConfigService, isNonProductionMode } from './app-config.service';
 import { provideTestNiordConfig, TEST_CONFIG } from '../../testing/test-config';
 
 describe('AppConfigService', () => {
@@ -35,6 +35,61 @@ describe('AppConfigService', () => {
   it('should take the execution mode the settings initializer resolved', () => {
     service.applyExecutionMode('test');
     expect(service.executionMode()).toBe('test');
+  });
+
+  describe('nonProduction', () => {
+    it.each([
+      ['production', false],
+      ['PRODUCTION', false],
+      [' Production ', false],
+      ['', false],
+      ['   ', false],
+      ['test', true],
+      ['test-p', true],
+      ['staging', true],
+      ['development', true],
+      [' Test ', true],
+    ])('follows a mode of %j when the backend reports no decision', (mode, expected) => {
+      service.applyExecutionMode(mode);
+      expect(service.nonProduction()).toBe(expected);
+    });
+
+    it("follows the build's mode before the settings have answered", () => {
+      // The test build names DEVELOPMENT.
+      expect(service.nonProduction()).toBe(true);
+    });
+
+    it("follows the backend's decision over the mode, either way", () => {
+      service.applyExecutionMode('production');
+      service.applyNonProduction(true);
+      expect(service.nonProduction()).toBe(true);
+
+      service.applyExecutionMode('test');
+      service.applyNonProduction(false);
+      expect(service.nonProduction()).toBe(false);
+    });
+
+    it('goes back to the mode when the decision is withdrawn', () => {
+      service.applyExecutionMode('staging');
+      service.applyNonProduction(false);
+      service.applyNonProduction(undefined);
+      expect(service.nonProduction()).toBe(true);
+    });
+  });
+
+  describe('isNonProductionMode()', () => {
+    it.each([
+      ['production', false],
+      ['PRODUCTION', false],
+      ['', false],
+      ['  ', false],
+      ['test', true],
+      ['test-p', true],
+      ['staging', true],
+      [' Test ', true],
+    ])('reads %j as %s', (mode, expected) => {
+      expect(isNonProductionMode(mode)).toBe(expected);
+    });
   });
 
   it('should have no tile address until the settings initializer resolves one', () => {

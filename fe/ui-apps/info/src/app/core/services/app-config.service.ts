@@ -1,15 +1,38 @@
-import { Injectable, inject, signal } from '@angular/core';
+import { Injectable, computed, inject, signal } from '@angular/core';
 import { RootAreaSpec, NIORD_INFO_CONFIG } from '../../niord-info.config';
+
+/**
+ * Whether a deployment mode names a deployment that is not production: anything but
+ * 'production', ignoring case and the space around it. A blank mode counts as production.
+ */
+export function isNonProductionMode(mode: string): boolean {
+  const trimmed = mode.trim();
+  return trimmed !== '' && trimmed.toLowerCase() !== 'production';
+}
 
 @Injectable({ providedIn: 'root' })
 export class AppConfigService {
   private readonly config = inject(NIORD_INFO_CONFIG);
 
   // Seeded from the country build and overwritten once, by the settings initializer, before
-  // the first component is created. Nothing else writes them.
+  // the first component is created. Nothing else writes them. The deployment's mode and its
+  // `nonProduction` are the exception: a settings answer that arrives after the initializer gave
+  // up on it still writes those two, later.
   readonly languages = signal<string[]>(this.config.languages);
   readonly defaultLanguage = signal(this.config.defaultLanguage);
   readonly executionMode = signal(this.config.executionMode);
+  /** What the backend said of its own deployment, or `undefined` when it said nothing. */
+  private readonly reportedNonProduction = signal<boolean | undefined>(undefined);
+  /**
+   * Whether this is a deployment that is not production, whose data is test data: the ribbon
+   * and the map's watermark both show while it is true, so the two cannot disagree. The
+   * backend's own answer decides; a backend that gives none is read by its mode, and with no
+   * answer at all the build's mode stands. A country page that draws a map of its own marks it
+   * on the same decision.
+   */
+  readonly nonProduction = computed(
+    () => this.reportedNonProduction() ?? isNonProductionMode(this.executionMode()),
+  );
   /**
    * The deployment's OpenStreetMap tile address; unset leaves the map kit's default. The site
    * draws no OpenSeaMap, so it takes no seamark address.
@@ -35,6 +58,11 @@ export class AppConfigService {
 
   applyExecutionMode(mode: string): void {
     this.executionMode.set(mode);
+  }
+
+  /** The backend's `nonProduction`; `undefined` leaves the decision to the mode. */
+  applyNonProduction(nonProduction: boolean | undefined): void {
+    this.reportedNonProduction.set(nonProduction);
   }
 
   applyOsmUrl(url: string | undefined): void {

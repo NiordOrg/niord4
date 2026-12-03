@@ -2,7 +2,7 @@ import { Component, ElementRef, inject, computed, viewChild } from '@angular/cor
 import { Router, RouterLink, RouterLinkActive } from '@angular/router';
 import { TranslocoPipe } from '@jsverse/transloco';
 import { LanguageService } from '../../../core/services/language.service';
-import { AppConfigService } from '../../../core/services/app-config.service';
+import { AppConfigService, isNonProductionMode } from '../../../core/services/app-config.service';
 import { Icon } from '../../icons/icon';
 import { publishHeight } from '../../utils/publish-height';
 
@@ -135,10 +135,13 @@ export class MainMenuComponent {
   readonly currentLang = this.languageService.language;
 
   // Any deployment that is not production is named in the bar, so nobody mistakes a test
-  // site for the real one. The value is the backend's `mode` web setting.
+  // site for the real one. Whether it shows is the site's one decision, which the map's
+  // watermark follows too; its text is the backend's `mode`, or TEST where the mode names
+  // nothing else.
   readonly modeText = computed(() => {
+    if (!this.appConfig.nonProduction()) return null;
     const mode = this.appConfig.executionMode().trim();
-    return mode && mode.toLowerCase() !== 'production' ? mode.toUpperCase() : null;
+    return isNonProductionMode(mode) ? mode.toUpperCase() : 'TEST';
   });
 
   constructor() {
