@@ -64,7 +64,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  *
  * The first version of this endpoint got the first half wrong -- it accepted only
  * UPLOADED_FILE and EXTERNAL_LINK, which is narrower than the data it edits:
- * three of the five one-offs in the estate carry contentMode NONE.
+ * two of the five one-offs in the estate carry contentMode NONE.
  *
  * The last section is the other end of the same endpoint: which ids the read of
  * one publication admits, and with which refusal.

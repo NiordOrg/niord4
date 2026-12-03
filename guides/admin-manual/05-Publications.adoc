@@ -219,9 +219,10 @@ image::PublicationSeriesBasics.png[Series Settings: Basics, 512]
 | What an issue holds: _Generated from criteria_ (Niord selects the messages by the criteria on the
   _Criteria_ tab and renders a document at every release), _Uploaded PDF_ (a file you upload for
   each issue), _Link_ (an address of a document elsewhere) or _Reference only_ (no
-  document; the publication exists to be cited). A link publication without an address of its own
-  gets its address on each message instead, in the editor, when _A separate file per language_ is
-  off.
+  document; the publication exists to be cited). A link publication carried over from the previous
+  system without an address of its own gets its address on each message instead, in the editor,
+  when _A separate file per language_ is off; an issue of a link publication made here needs its
+  address before it can be published.
 
 | Can be cited from messages in
 | From which domains a message may cite the series' issues: _This domain only_, _Selected domains_

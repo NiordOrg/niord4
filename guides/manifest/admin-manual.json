@@ -149,7 +149,7 @@
     "shows": "The old template editor with the Link file type",
     "kind": "panel", "disposition": "drop", "app": "none",
     "route": null, "role": null, "steps": null, "crop": null, "needsData": null,
-    "note": "File types became the Content type (Generated from criteria, Uploaded PDF, External link, Reference only): PublicationSeriesContent.png and PublicationNewOneOffDialog.png."
+    "note": "File types became the Content type (Generated from criteria, Uploaded PDF, Link, Reference only): PublicationSeriesContent.png and PublicationNewOneOffDialog.png."
   },
   {
     "manual": "admin-manual", "chapterFile": "05-Publications.adoc", "line": 203, "file": "PublicationFileTypeUploadedFile.png",

@@ -340,7 +340,7 @@ The amended set is **bijective with legacy `PublicationType`** (verified: `NONE 
 | `EXTERNAL_LINK` | `LINK` | 7 (FIL-002) |
 | `NONE` | `NONE` | 2 (FIL-001) |
 
-Importer note: a `LINK` row keeps the link type whether or not any language carries a link, and imports as `EXTERNAL_LINK` (**FIL-005**). The type is a fact of the source row: a link publication without a link of its own takes its address in each message that cites it, where it is not language-specific (**REF-007**).
+Importer note: a `LINK` row that is the source of a series (a template or a standalone publication) keeps the link type whether or not any language carries a link, and its series imports as `EXTERNAL_LINK` (**FIL-005**). The type is a fact of the source row: a link publication without a link of its own takes its address in each message that cites it, where it is not language-specific (**REF-007**).
 
 **Legality matrix** — `contentMode` decides which of the fields below may be non-null. The formal invariant list belongs to the validation section; the nullability it forces is stated per field.
 
@@ -1095,7 +1095,7 @@ Bijective with legacy `PublicationType` (`niord-model/…/publication/Publicatio
 
 **Conflict resolved, and shipped.** MODEL-VERIFICATION §5.1 proposed `{GENERATED_FROM_QUERY, UPLOADED_FILE, EXTERNAL_LINK, ONE_OFF}`. That set conflates two independent axes and loses a preserved capability: `ONE_OFF` answers *"what kind of thing is this?"*, while `NONE` answers *"what is the content?"* and is live in production. `ONE_OFF` is therefore **not** a `ContentMode` value — which is what shipped. What it *is* is a value of `PublicationSeries.kind`, a separate stored column (§3.1.4, `V8__series_kind.sql`); the earlier reading of a one-off as "a `cadence = NONE` series holding one issue" is **superseded**, because a real series with no calendar has `cadence = NONE` too. A one-off is still an ordinary series with an issue under it, which keeps `PublicationIssue.series` NOT NULL, keeps C7's "delete a series with no issues" coherent, and gives it somewhere to keep its category, domain and reference format. **DM-Q5 is closed on both halves.**
 
-Importer note: a `LINK` row with no link in any language imports as `EXTERNAL_LINK` like every other `LINK` row; its address is given in each message that cites it (FIL-005).
+Importer note: a `LINK` row that is the source of a series (a template or a standalone publication) and has no link in any language gives its series `EXTERNAL_LINK` like every other such `LINK` row; its address is given in each message that cites it, where it is not language-specific (FIL-005).
 
 ### 7.3 `SeriesCadence`
 

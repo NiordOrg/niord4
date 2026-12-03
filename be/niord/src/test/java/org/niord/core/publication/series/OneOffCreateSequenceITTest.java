@@ -148,7 +148,7 @@ public class OneOffCreateSequenceITTest extends ITTest {
     /**
      * A publication with NO document publishes immediately.
      *
-     * Three of the five one-offs in the estate are contentMode NONE -- they are
+     * Two of the five one-offs in the estate are contentMode NONE -- they are
      * citation vocabulary, cited from the message editor, with no file and no
      * link. There is nothing to attach, so nothing to wait for.
      */
