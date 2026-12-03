@@ -28,6 +28,7 @@ import org.apache.http.client.methods.CloseableHttpResponse;
 import org.apache.http.client.methods.HttpGet;
 import org.apache.http.impl.client.CloseableHttpClient;
 import org.apache.http.impl.client.HttpClients;
+import org.niord.core.TestDataLabel;
 import org.niord.core.area.AreaService;
 import org.niord.core.category.CategoryService;
 import org.niord.core.chart.ChartService;
@@ -38,6 +39,7 @@ import org.niord.core.message.*;
 import org.niord.core.service.BaseService;
 import org.niord.core.settings.annotation.Setting;
 import org.niord.core.util.WebUtils;
+import org.niord.model.message.MessageDescVo;
 import org.niord.model.message.MessageVo;
 import org.niord.model.message.Status;
 import org.slf4j.Logger;
@@ -465,9 +467,40 @@ public class NiordIntegrationExecutionService extends BaseService {
                 List<MessageVo> result = JsonMapper.builderWithJackson2Defaults().build().readValue(is, new TypeReference<List<MessageVo>>(){});
                 log.debug("Fetching " + result.size() + " messages from URL " + url + " in " +
                         (System.currentTimeMillis() - t0) + " ms");
+                if (stripTestDataLabels(result)) {
+                    log.info("Integration " + integration.getId() + ": the server at " + integration.getUrl()
+                            + " is not a production server, its titles carry the test-data label; the label is"
+                            + " removed from what is imported");
+                }
                 return result;
             }
         }
+    }
+
+    /**
+     * Removes the test-data label that a Niord that is not production puts in front of every title of its public
+     * API ({@link TestDataLabel}), in place, so that the label is not stored here as part of the title. A title
+     * that was nothing but the label becomes null.
+     *
+     * @param messages the messages read from the other server
+     * @return whether a label was met
+     */
+    static boolean stripTestDataLabels(List<MessageVo> messages) {
+        boolean met = false;
+        for (MessageVo message : messages) {
+            if (message == null || message.getDescs() == null) {
+                continue;
+            }
+            for (MessageDescVo desc : message.getDescs()) {
+                String title = desc.getTitle();
+                String stripped = TestDataLabel.strip(title);
+                if (!Objects.equals(title, stripped)) {
+                    desc.setTitle(stripped.isEmpty() ? null : stripped);
+                    met = true;
+                }
+            }
+        }
+        return met;
     }
 
 }

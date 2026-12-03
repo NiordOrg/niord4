@@ -48,8 +48,10 @@ public class ApiWebService extends AbstractApiService {
 
         DataFilter filter = Message.MESSAGE_DETAILS_FILTER.lang(language);
 
+        // The titles carry the test-data label on a deployment that is not production, as in ApiRestService
+        boolean labelTestData = app.isNonProduction();
         return searchMessages(language, domainIds, messageSeries, publicationIds, areaIds, mainTypes, wkt)
-                .map(m -> m.toVo(MessageVo.class, filter))
+                .map(m -> toVo(m, filter, labelTestData))
                 .getData();
     }
 
@@ -64,8 +66,14 @@ public class ApiWebService extends AbstractApiService {
             throw new NiordWebException("No message found with id: " + messageId, 404);
         } else {
             DataFilter filter = Message.MESSAGE_DETAILS_FILTER.lang(language);
-            return  message.toVo(MessageVo.class, filter);
+            return toVo(message, filter, app.isNonProduction());
         }
+    }
+
+    /** The value object of the message, labelled as test data when asked, by the public API's own function */
+    private static MessageVo toVo(Message message, DataFilter filter, boolean labelTestData) {
+        MessageVo vo = message.toVo(MessageVo.class, filter);
+        return labelTestData ? ApiRestService.labelAsTestData(vo) : vo;
     }
 
 }

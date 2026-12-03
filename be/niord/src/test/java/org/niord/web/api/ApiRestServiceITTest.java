@@ -23,12 +23,15 @@ import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
+import org.niord.core.NiordApp;
+import org.niord.core.TestDataLabel;
 import org.niord.core.message.Message;
 import org.niord.core.message.MessageDesc;
 import org.niord.core.message.MessagePart;
 import org.niord.core.message.MessagePartDesc;
 import org.niord.core.message.MessageSeries;
 import org.niord.core.message.MessageService;
+import org.niord.core.settings.Setting;
 import org.niord.model.message.MessagePartType;
 import org.niord.model.message.Status;
 import org.niord.model.message.Type;
@@ -36,7 +39,9 @@ import org.niord.test.ITTest;
 
 import java.util.ArrayList;
 import java.util.Date;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 
 import static io.restassured.RestAssured.given;
 import static org.hamcrest.Matchers.containsString;
@@ -46,7 +51,10 @@ import static org.hamcrest.Matchers.hasItem;
 import static org.hamcrest.Matchers.instanceOf;
 import static org.hamcrest.Matchers.is;
 import static org.hamcrest.Matchers.not;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * Integration tests for {@link ApiRestService}: the anonymous, {@code @PermitAll} public REST API
@@ -88,6 +96,9 @@ class ApiRestServiceITTest extends ITTest {
 
     @Autowired
     MessageService messageService;
+
+    @Autowired
+    NiordApp app;
 
     @PersistenceContext
     EntityManager em;
@@ -566,6 +577,104 @@ class ApiRestServiceITTest extends ITTest {
                 .when().get("/rest/public/v1/publication/" + unknown)
                 .then().statusCode(404)
                 .body(containsString("No publication found with ID: " + unknown));
+    }
+
+    // ------------------------------------------------------------------------------------------- //
+    // The test-data label: a deployment that is not production labels every title it answers
+    // ------------------------------------------------------------------------------------------- //
+
+    /**
+     * With the mode switched to a value that is not production, both message handlers answer every language's title
+     * with the test-data label in front; the stored titles are not touched; and once the mode is production again the
+     * answer is byte for byte the one given before. The suite runs in production, so the mode row is put back in a
+     * finally block.
+     */
+    @Test
+    void aDeploymentThatIsNotProductionLabelsEveryTitleAndStoresNothing() throws Exception {
+        String token = uniqueToken();
+        Message draft = newDraft("dma-nw", Type.COASTAL_WARNING, "Pub " + token);
+        draft.createDesc("da").setTitle("Udgivet " + token);
+        Message created = messageService.createMessage(draft);
+        createdMessageIds.add(created.getId());
+        Message published = Tx.requiringNew().call(() -> {
+            messageService.updateStatus(created.getUid(), Status.VERIFIED);
+            return messageService.updateStatus(created.getUid(), Status.PUBLISHED);
+        });
+        String uid = published.getUid();
+        String label = TestDataLabel.TITLE_PREFIX;
+        String listEntry = "find { it.id == '" + uid + "' }.descs.title";
+
+        assertFalse(app.isNonProduction(), "precondition: the suite runs in production");
+        String before = detailBody(uid);
+        assertEquals(List.of("Pub " + token, "Udgivet " + token), titlesOf(before));
+        List<String> storedBefore = storedTitles(created.getId());
+
+        Object originalMode = Tx.requiringNew().call(() -> em.find(Setting.class, "mode").getValue());
+        try {
+            putMode("test");
+            assertTrue(app.isNonProduction(), "the saved mode is followed at once");
+
+            assertEquals(List.of(label + "Pub " + token, label + "Udgivet " + token), titlesOf(detailBody(uid)),
+                    "the detail answer labels the title of every language");
+            assertEquals(List.of(label + "Pub " + token),
+                    titlesOf(given().queryParam("lang", "en").when().get("/rest/public/v1/message/" + uid)
+                            .then().statusCode(200).extract().asString()),
+                    "and the title of the one language asked for");
+            assertEquals(List.of(label + "Pub " + token, label + "Udgivet " + token),
+                    sorted(given().queryParam("messageSeries", "dma-nw")
+                            .when().get("/rest/public/v1/messages")
+                            .then().statusCode(200)
+                            .extract().jsonPath().getList(listEntry)),
+                    "the list answer labels the title of every language");
+        } finally {
+            putMode(originalMode);
+        }
+
+        assertFalse(app.isNonProduction());
+        assertEquals(storedBefore, storedTitles(created.getId()), "the stored titles are never changed");
+        assertEquals(before, detailBody(uid), "in production the answer is byte for byte the one before");
+        assertEquals(List.of("Pub " + token, "Udgivet " + token),
+                sorted(given().queryParam("messageSeries", "dma-nw")
+                        .when().get("/rest/public/v1/messages")
+                        .then().statusCode(200)
+                        .extract().jsonPath().getList(listEntry)));
+    }
+
+    /** The detail answer for the message in every language, as text */
+    private static String detailBody(String uid) {
+        return given().when().get("/rest/public/v1/message/" + uid)
+                .then().statusCode(200)
+                .extract().asString();
+    }
+
+    /** The titles of a detail answer, sorted */
+    private static List<String> titlesOf(String body) {
+        return sorted(io.restassured.path.json.JsonPath.from(body).getList("descs.title"));
+    }
+
+    private static List<String> sorted(List<String> titles) {
+        return titles.stream().sorted().toList();
+    }
+
+    /** The titles stored for the message, read in a fresh transaction, by language */
+    private List<String> storedTitles(Integer id) {
+        return Tx.requiringNew().call(() -> em.createQuery(
+                        "select d.lang || ':' || d.title from MessageDesc d where d.entity.id = :id order by d.lang",
+                        String.class)
+                .setParameter("id", id)
+                .getResultList());
+    }
+
+    /** Saves the mode through the Settings page's endpoint, as a sysadmin */
+    private void putMode(Object value) {
+        Map<String, Object> body = new LinkedHashMap<>();
+        body.put("key", "mode");
+        body.put("value", value);
+        given().auth().oauth2(accessToken())
+                .contentType(ContentType.JSON)
+                .body(body)
+                .when().put("/rest/settings/setting/mode")
+                .then().statusCode(200);
     }
 
     // ------------------------------------------------------------------------------------------- //

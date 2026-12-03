@@ -36,6 +36,7 @@ import org.eclipse.microprofile.openapi.annotations.parameters.Parameter;
 import org.eclipse.microprofile.openapi.annotations.responses.APIResponse;
 import org.eclipse.microprofile.openapi.annotations.tags.Tag;
 import org.niord.core.NiordApp;
+import org.niord.core.TestDataLabel;
 import org.niord.core.area.Area;
 import org.niord.core.message.Message;
 import org.niord.core.web.NiordWebException;
@@ -169,8 +170,9 @@ public class ApiRestService extends AbstractApiService {
                 super.searchMessages(language, domainIds, messageSeries, publicationIds, areaIds, mainTypes, wkt);
 
         // Convert messages to value objects and externalize message links, if requested
+        boolean labelTestData = app.isNonProduction();
         List<MessageVo> messages = searchResult
-                .map(m -> toMessageVo(m, language, externalize))
+                .map(m -> toMessageVo(m, language, externalize, labelTestData))
                 .getData();
 
         // Depending on the dateFormat param, either use UNIX epoch or ISO-8601
@@ -219,7 +221,7 @@ public class ApiRestService extends AbstractApiService {
         } else {
 
             // Convert message to value objects and externalize message links, if requested
-            MessageVo result = toMessageVo(message, language, externalize);
+            MessageVo result = toMessageVo(message, language, externalize, app.isNonProduction());
 
             // Depending on the dateFormat param, either use UNIX epoch or ISO-8601
             ObjectMapper om = objectMapperForDateFormat(dateFormat);
@@ -290,9 +292,10 @@ public class ApiRestService extends AbstractApiService {
      * If requested, rewrite all links to make them external URLs.
      * @param msg the message to convert to a value object
      * @param externalize whether to rewrite all links to make them external URLs
+     * @param labelTestData whether this deployment is not production, so the titles get the test-data label
      * @return the message value object representation
      **/
-    private MessageVo toMessageVo(Message msg, String language, boolean externalize) {
+    private MessageVo toMessageVo(Message msg, String language, boolean externalize, boolean labelTestData) {
 
         // Sanity check
         if (msg == null) {
@@ -318,6 +321,27 @@ public class ApiRestService extends AbstractApiService {
             }
         }
 
+        if (labelTestData) {
+            labelAsTestData(message);
+        }
+
+        return message;
+    }
+
+    /**
+     * Puts the test-data label ({@link TestDataLabel#prefix}) in front of the title of every description of the
+     * message, in place, as a deployment that is not production answers.
+     *
+     * Deliberately pure and on the value object only: the handlers run in a read-write transaction, where a title
+     * changed on the entity would be saved. Every reader of the public message model goes through this one function.
+     *
+     * @param message the message value object to label, may be null
+     * @return the same instance, for chaining
+     **/
+    static MessageVo labelAsTestData(MessageVo message) {
+        if (message != null && message.getDescs() != null) {
+            message.getDescs().forEach(d -> d.setTitle(TestDataLabel.prefix(d.getTitle())));
+        }
         return message;
     }
 

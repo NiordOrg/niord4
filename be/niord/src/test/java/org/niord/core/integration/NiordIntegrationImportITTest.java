@@ -25,6 +25,7 @@ import jakarta.persistence.PersistenceContext;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.niord.core.TestDataLabel;
 import org.niord.core.integration.vo.MessageSeriesMappingVo;
 import org.niord.core.integration.vo.NiordIntegrationVo;
 import org.niord.core.message.Message;
@@ -340,6 +341,29 @@ class NiordIntegrationImportITTest extends ITTest {
                     title[0] = em.find(Message.class, m.getId()).getDesc("en").getTitle());
             assertEquals("remote title", title[0],
                     "the imported message must carry the remote title");
+        }
+    }
+
+    @Test
+    void importStoresTheTitleOfANonProductionSourceWithoutItsTestDataLabel() throws Exception {
+        // A Niord that is not production answers every title with the test-data label in front; what is stored
+        // here is the title without it
+        try (HttpStub stub = HttpStub.start()) {
+            String legacyId = uniqueLegacyId();
+            String src = uniqueSourceSeries();
+            stub.respondJson("[" + remoteMessageJson(legacyId, src, MainType.NW, Type.COASTAL_WARNING,
+                    System.currentTimeMillis(), System.currentTimeMillis())
+                    .replace("\"title\":\"remote title\"", "\"title\":\"" + TestDataLabel.TITLE_PREFIX + "remote title\"")
+                    + "]");
+
+            executionService.processNiordIntegration(integration(stub.baseUrl(), src));
+
+            List<Message> imported = reloadByLegacyId(legacyId);
+            assertEquals(1, imported.size(), "the message is imported");
+            String[] title = new String[1];
+            Tx.requiringNew().run(() ->
+                    title[0] = em.find(Message.class, imported.get(0).getId()).getDesc("en").getTitle());
+            assertEquals("remote title", title[0], "the label is not stored");
         }
     }
 

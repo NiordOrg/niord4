@@ -675,7 +675,7 @@
           },
           "title": {
             "type": "string",
-            "description": "The full title line of the message, usually made by joining the area lineage, the vicinity and the subject of each message part.",
+            "description": "The full title line of the message, usually made by joining the area lineage, the vicinity and the subject of each message part. A deployment that is not the production one (a test or staging server, which may hold a copy of the real messages) puts \"[TEST DATA - NOT FOR NAVIGATION] \" in front of every title, in every language; a missing or empty title is then \"[TEST DATA - NOT FOR NAVIGATION]\". A client must show the title with that label and must not strip it.",
             "example": "Example Sound. North Harbour. Construction works."
           },
           "vicinity": {

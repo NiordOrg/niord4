@@ -15,8 +15,13 @@
  */
 package org.niord.core.integration;
 
+import ch.qos.logback.classic.Level;
+import ch.qos.logback.classic.Logger;
+import ch.qos.logback.classic.spi.ILoggingEvent;
+import ch.qos.logback.core.read.ListAppender;
 import tools.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.Test;
+import org.niord.core.TestDataLabel;
 import org.niord.core.integration.vo.MessageSeriesMappingVo;
 import org.niord.core.integration.vo.NiordIntegrationVo;
 import org.niord.model.message.MessageVo;
@@ -27,7 +32,9 @@ import java.lang.reflect.Field;
 import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -243,6 +250,73 @@ public class NiordIntegrationExecutionServiceHttpTest {
             assertEquals(0, stub.requestCount(),
                     "a URL that cannot be composed correctly must not be fetched at all");
         }
+    }
+
+    /**
+     * 10) A server that is not production labels every title of its public API; the label is removed from what is
+     * read, in every language, a title that was the label alone becomes null, and one INFO line says so.
+     */
+    @Test
+    public void fetchMessages_removesTheTestDataLabelAndSaysSoOnce() throws Exception {
+        String label = TestDataLabel.TITLE_PREFIX;
+        String json = "["
+                + "{\"id\":\"a\",\"descs\":[{\"lang\":\"en\",\"title\":\"" + label + "Sound. Buoy missing.\"},"
+                + "{\"lang\":\"da\",\"title\":\"" + label + "Sundet. Bøje mangler.\"}]},"
+                + "{\"id\":\"b\",\"descs\":[{\"lang\":\"en\",\"title\":\"" + label.trim() + "\"}]},"
+                + "{\"id\":\"c\"}"
+                + "]";
+        try (HttpStub stub = HttpStub.start()) {
+            stub.respondJson(json);
+            NiordIntegrationExecutionService svc = newService();
+            ListAppender<ILoggingEvent> log = capture("it");
+            List<MessageVo> result;
+            try {
+                result = svc.fetchMessages(integrationFor(stub.baseUrl(), "dma-nw"));
+            } finally {
+                ((Logger) LoggerFactory.getLogger("it")).detachAppender(log);
+            }
+
+            assertEquals("Sound. Buoy missing.", result.get(0).getDescs().get(0).getTitle());
+            assertEquals("Sundet. Bøje mangler.", result.get(0).getDescs().get(1).getTitle());
+            assertNull(result.get(1).getDescs().get(0).getTitle());
+            List<String> infos = log.list.stream()
+                    .filter(e -> e.getLevel() == Level.INFO)
+                    .map(ILoggingEvent::getFormattedMessage)
+                    .toList();
+            assertEquals(1, infos.size(), "one line per run: " + infos);
+            assertTrue(infos.getFirst().contains("is not a production server"), infos.getFirst());
+        }
+    }
+
+    /** 11) A production server's titles are read as they are, and nothing is said about them. */
+    @Test
+    public void fetchMessages_leavesUnlabelledTitlesAlone() throws Exception {
+        try (HttpStub stub = HttpStub.start()) {
+            stub.respondJson("[{\"id\":\"a\",\"descs\":[{\"lang\":\"en\",\"title\":\"Sound. [TEST] buoy.\"},"
+                    + "{\"lang\":\"da\"}]}]");
+            NiordIntegrationExecutionService svc = newService();
+            ListAppender<ILoggingEvent> log = capture("it");
+            List<MessageVo> result;
+            try {
+                result = svc.fetchMessages(integrationFor(stub.baseUrl(), "dma-nw"));
+            } finally {
+                ((Logger) LoggerFactory.getLogger("it")).detachAppender(log);
+            }
+
+            assertEquals("Sound. [TEST] buoy.", result.getFirst().getDescs().get(0).getTitle());
+            assertNull(result.getFirst().getDescs().get(1).getTitle());
+            assertFalse(NiordIntegrationExecutionService.stripTestDataLabels(result), "nothing left to strip");
+            assertTrue(log.list.stream().noneMatch(e -> e.getLevel() == Level.INFO), "nothing is said");
+        }
+    }
+
+    private static ListAppender<ILoggingEvent> capture(String logger) {
+        ListAppender<ILoggingEvent> appender = new ListAppender<>();
+        appender.start();
+        Logger target = (Logger) LoggerFactory.getLogger(logger);
+        target.setLevel(Level.INFO);
+        target.addAppender(appender);
+        return appender;
     }
 
     /** 7) A URL carrying credentials is rejected before the request is built, so they never hit the wire. */
