@@ -353,3 +353,18 @@ environment keeps in its repository.
 {{- fail (printf "app.settings.%s is also set in secom.settings: set it in one place" $key) }}
 {{- end }}
 {{- end }}
+{{- /*
+app.settings.mode (values.yaml): every release that renders the app states the deployment's mode.
+The backend labels everything it sends to the public (the public API's titles, the PDFs, the mails,
+the public site's maps) as test data unless the mode is production, and the web apps show their
+test banner by the same rule. Left out, the stored row would decide, and a database copied from
+production carries production's: a test environment on such a copy would serve its data unlabelled.
+The pinned value outranks the row, so the environment's own word is the one that counts. The chart
+has no default on purpose; a release without the app runs no backend and is not concerned.
+*/ -}}
+{{- if .Values.app.enabled }}
+{{- $mode := (.Values.app.settings | default dict).mode }}
+{{- if not (and (kindIs "string" $mode) (ne (trim (toString $mode)) "")) }}
+{{- fail "app.settings.mode is not set: every environment states its mode, \"production\" for the production environment and e.g. \"test\" or \"staging\" otherwise. The backend labels everything it sends to the public as test data unless the mode is production, and a database copied from production carries production's stored mode, which this setting overrides" }}
+{{- end }}
+{{- end }}

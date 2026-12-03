@@ -407,7 +407,8 @@ What follows from `externalKeycloakUrl` being on another origin (`niord.keycloak
   with Keycloak on, in production mode, and the deployment's realm and site:
 
   ```bash
-  helm template realm helm/niord --set keycloak.mode=production --set keycloak.existingSecret=unused \
+  helm template realm helm/niord --set app.settings.mode=unused \
+    --set keycloak.mode=production --set keycloak.existingSecret=unused \
     --set postgres.existingSecret=unused --set postgres.admin.existingSecret=unused-admin \
     --set keycloak.db.existingSecret=unused-kc --set keycloak.realm=niord-dk \
     --set externalBaseUri=https://niord-dk-staging.example \
@@ -578,7 +579,7 @@ What differs from the plain pod:
 
 ```bash
 # The render: one Cluster and one Database for each entry, and the app on the last one.
-helm template niord helm/niord --set postgres.enabled=false \
+helm template niord helm/niord --set app.settings.mode=development --set postgres.enabled=false \
   --set 'postgres.cnpg.databases[0].number=1' | grep -E '^kind: (Cluster|Database)|jdbc:|name: wait-for'
 
 # A local run needs the operator in the cluster, once. It adds 11 CRDs, two webhook
@@ -950,7 +951,7 @@ kubectl delete crd objectstores.barmancloud.cnpg.io
   list or object setting (type `json`: `modelLanguages`, `siteLanguages`, `infoSiteLanguages`,
   `editorFieldsBase`, `editorFieldsNw`, `editorFieldsNm`, `stdTemplateFields`) cannot be pinned:
   the app takes the variable as a text and does not parse it. Typical keys besides `baseUri`:
-  `mode`, `mailValidRecipients`, `mailSender`. A value is a text, a number or `true`/`false`, and
+  `mode` (required, below), `mailValidRecipients`, `mailSender`. A value is a text, a number or `true`/`false`, and
   a whole number renders as an integer (`1000000`, not `1e+06`); anything else fails the render.
   An empty value is not rendered. The render refuses a key
   that names a password, secret or token, a key that does not start with a lower-case letter, a
@@ -966,6 +967,18 @@ kubectl delete crd objectstores.barmancloud.cnpg.io
   way: the values are no place for a secret, and the chart has no value that passes a Secret's
   key to the app as a setting (K8S2 in [`be/docs/potential-errors.md`](../docs/potential-errors.md)),
   so such a setting is the stored row, and a restored database brings the other system's.
+- **The mode (`app.settings.mode`) is required** — every release that renders the app pins it,
+  and the render fails without it (a text that is not empty). The chart has no default, so that
+  no environment inherits a mode it did not choose; `scripts/deploy.sh` pins `development` for
+  the local bundle, as `./start-local.sh` does. The mode decides whether the deployment is
+  production: `production`, in any case, is; anything else (`test`, `staging`, `development`) is
+  not, and then the backend labels everything it sends to the public as test data (the public
+  API's message titles, the PDFs it renders or serves, every mail, the public site's maps; it
+  posts nothing to Twitter) and both web apps show their test banner. The production environment
+  sets `production`; every other environment sets its own word. A database copied from
+  production carries production's stored mode, and the pinned value overrides it: that is why an
+  environment states it rather than relying on the row. The backend logs at its start which mode
+  it runs in, what decided it and whether the labelling is on.
 - **Map images and their tiles** — the backend draws a message's map image itself, on
   OpenStreetMap tiles it fetches from the host in the `osmUrl` setting (by default
   `https://tile.openstreetmap.org`), so the app pod needs egress to that host over https. Where
@@ -1049,6 +1062,7 @@ kubectl delete crd objectstores.barmancloud.cnpg.io
 | `app.javaOpts` | `-XX:MaxRAMPercentage=70.0 -XX:+UseG1GC` | Handed to the JVM as `JAVA_TOOL_OPTIONS`. One string that replaces the default whole, so a value that adds a flag repeats the two above. A `-D<settingKey>=<value>` here pins a setting ahead of `app.settings` and the stored row; pin settings with `app.settings` instead (see "Pinned settings"). Add the `-Dhttps.proxyHost`/`-Dhttps.proxyPort`/`-Dhttp.nonProxyHosts` flags when the tile host is reached through a proxy. The pod's JVM runs in UTC (`TZ=UTC`, set by the image and the chart, not by this value, so a value that replaces it keeps UTC); do not add `-Duser.timezone`. |
 | `app.resources.limits.memory` | `2Gi` | Heap is `MaxRAMPercentage=70`. |
 | `app.settings` | `{}` | Settings of the Settings page this environment pins, as environment variables named like the key (`baseUri`, `mode`, `mailValidRecipients`, `mailSender`); a pinned value wins over the stored row. An empty value is not rendered. Never a secret: the render refuses a key that names a password, secret or token. See "Pinned settings" above. |
+| `app.settings.mode` | none (required) | The deployment's mode, in every release that renders the app; the render fails without it. `production` for the production environment, e.g. `test` or `staging` otherwise: anything but `production` labels what the backend sends to the public as test data. Overrides the stored row, which a database copied from production carries. See "The mode" above. |
 | `app.oidc.allowedClients` | `""` | The Keycloak clients whose tokens the API accepts (the token's `azp` claim); any other client's token is answered 401. `""` = the application default, `niord-web` and the base client `niord-client-master`. A value replaces the default, so it names `niord-web` too, e.g. `niord-web,niord-client-master,<script-client>` for a script with a client of its own. Rendered as `niord.oidc.allowed-clients`. |
 | `s124.enabled` | unset | Whether the deployment does S-124, rendered as `niord.s124.enabled` only when set. Unset = the image decides: a country image and the library default `true`, the generic `niord-app-en` `false`. `true` or `false` overrides the image; anything else fails the render, and so does `secom.enabled` with `s124.enabled` `false`. See [S-124 on or off](#s-124-on-or-off). |
 | `s124.producerCode` | `""` | The deployment's IHO S-62 producer code, rendered as `niord.s124.producer-code` only when set. `""` = the image's own code (the Danish and Greenland images carry theirs). With S-124 on, a deployment without one cannot generate S-124, and SECOM refuses to start. |
