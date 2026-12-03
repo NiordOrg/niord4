@@ -5,6 +5,9 @@
  * and every `#fragment` on a link to a page (or within one) must name an id of that page, exactly
  * once. External URLs (any scheme, or `//host`) are not fetched. Plain Node, no dependencies.
  *
+ * One folder of the published site is not built here, SITE_KEEPS below: a link into it is counted
+ * and not resolved, and a build that produced a folder of that name fails.
+ *
  * It also checks the administration application's help links, the contract between the app and
  * the manuals: help-urls.json maps each help key to "/<manual>/manual.html#<id>", and every value
  * must name a page of the built site and, when it has one, an id of that page. A key whose target
@@ -29,6 +32,12 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const ARCHIVE = ['dev-guide-v2/', 'dev-guide-v3/'];
+// The one folder of the published site that the build does not produce: the manuals of the earlier
+// Niord as they were last published, with an index page that lists them. The documentation site's
+// repository holds it at the site's root, beside what this build produces, and the landing page
+// links its index. So a link into it cannot be resolved here and is only counted, and no guide may
+// take the folder's name: the build's output replaces everything else at that root.
+const SITE_KEEPS = 'archive';
 const HELP_URLS = path.resolve(
   path.dirname(fileURLToPath(import.meta.url)),
   '../fe/ui-apps/admin/src/app/core/main-shell/help/help-urls.json',
@@ -150,6 +159,12 @@ for (const page of pages) {
 
 const rel = (p) => path.relative(site, p).split(path.sep).join('/');
 const problems = [];
+const kept = path.join(site, SITE_KEEPS);
+if (fs.statSync(kept, { throwIfNoEntry: false })) {
+  problems.push(
+    `${SITE_KEEPS}/: the build produced it, and the documentation site's repository keeps a folder of that name`,
+  );
+}
 for (const [page, counts] of ids) {
   for (const [id, n] of counts) {
     if (n > 1) problems.push(`${rel(page)}: the id "${id}" is defined ${n} times`);
@@ -157,6 +172,7 @@ for (const [page, counts] of ids) {
 }
 
 let checked = 0;
+let intoKept = 0;
 let external = 0;
 let pdfSkipped = 0;
 for (const { from, attr, value } of links) {
@@ -181,6 +197,10 @@ for (const { from, attr, value } of links) {
     target = decoded.startsWith('/') ? path.join(site, decoded) : path.resolve(path.dirname(from), decoded);
     if (target !== site && !target.startsWith(site + path.sep)) {
       problems.push(`${where}: leaves the site`);
+      continue;
+    }
+    if (target === kept || target.startsWith(kept + path.sep)) {
+      intoKept++;
       continue;
     }
     if (noPdf && /\.pdf$/i.test(target)) {
@@ -241,7 +261,9 @@ for (const [key, value] of Object.entries(helpMap ?? {})) {
 
 console.log(
   `check-links: ${helpKeys} help keys of ${path.basename(helpUrlsFile)} checked; ` +
-    `${pages.length} pages, ${checked} relative links checked, ${external} external not fetched` +
+    `${pages.length} pages, ${checked} relative links checked, ` +
+    `${intoKept} into ${SITE_KEEPS}/ not resolved (the documentation site keeps it), ` +
+    `${external} external not fetched` +
     (noPdf ? `, ${pdfSkipped} PDF links skipped (no --pdf)` : ''),
 );
 console.log(
@@ -253,7 +275,7 @@ problems.push(...new Set(ruledOut));
 const archived = problems.filter((p) => ARCHIVE.some((a) => p.startsWith(a)));
 const failures = [...problems.filter((p) => !archived.includes(p)), ...new Set(leaks)];
 if (archived.length) {
-  console.log(`check-links: ${archived.length} warning(s) in the archive, not failed:`);
+  console.log(`check-links: ${archived.length} warning(s) in the archived development guides, not failed:`);
   for (const p of archived) console.log(`  ${p}`);
 }
 if (failures.length) {

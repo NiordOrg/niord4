@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # Builds the Niord guides into guides/_site/ (gitignored), at the paths docs.niord.org serves:
 #
-#   index.html, CNAME, stylesheets/, images/          copied as they are; the landing page then
-#                                                     loses each entry whose guide was not built
+#   index.html, 404.html, CNAME, stylesheets/,        copied as they are; the landing page then
+#   images/                                           loses each entry whose guide was not built
 #   <folder>/<master>.html                            every sub-site: each folder of guides/ with a
 #                                                     master document (an .adoc at its top level
 #                                                     with a "= Title" line), with its images/
@@ -26,8 +26,6 @@
 #
 #   ./build.sh          the HTML site
 #   ./build.sh --pdf    the HTML site and the PDFs
-#   ./build.sh --preview  the site for a folder of docs.niord.org that nothing links yet (/new):
-#                       every page marked noindex, and no CNAME
 set -euo pipefail
 
 # asciidoctor/docker-asciidoctor 1.108.1: Asciidoctor 2.0.26, Asciidoctor PDF 2.3.27, CodeRay 1.1.3,
@@ -35,11 +33,9 @@ set -euo pipefail
 IMAGE='asciidoctor/docker-asciidoctor:1.108.1@sha256:0b75447cc4b616e18746a77cd2739ec4eedc0d2fb3d7e6db121a9dd2dd9dc078'
 
 pdf=false
-preview=false
 for arg in "$@"; do
   case "$arg" in
     --pdf) pdf=true ;;
-    --preview) preview=true ;;
     -h|--help) sed -n '2,/^[^#]/{/^#/p;}' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
     *) echo "build.sh: unknown argument '$arg' (try --help)" >&2; exit 2 ;;
   esac
@@ -85,7 +81,7 @@ fi
 
 rm -rf "$site" _kit
 mkdir -p "$site"
-cp index.html CNAME "$site/"
+cp index.html 404.html CNAME "$site/"
 cp -R stylesheets images "$site/"
 
 sources=()
@@ -161,8 +157,5 @@ echo "Asciidoctor messages: $messages"
 check_args=()
 [ "$pdf" = true ] || check_args=(--no-pdf)
 node check-links.mjs "$site" "${check_args[@]}"
-
-# After the link check, which reads the pages as they were built.
-[ "$preview" = false ] || node build-tools.mjs preview "$site"
 
 echo "Built $site in $(( $(date +%s) - start )) s"

@@ -1,0 +1,72 @@
+<!DOCTYPE html>
+<html lang="en">
+
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+
+    <!--
+      The page docs.niord.org serves for every address that names no file, at any depth: so each
+      address in it starts at the site's root (/index.html, /stylesheets/...), never at the folder
+      of the missing page. build.sh copies it into the site as it is (guides/README.md).
+
+      An address under /new opens the same address without that folder, with its query and
+      #fragment, and replaces the missing one in the browser's history: /new is the folder the
+      guides were published in before they were at the site's root, and a bookmark or a
+      deployment's documentation address may still name it. Any other missing address shows the
+      text below.
+    -->
+    <script>
+      /**
+       * Where a missing address leads: the address without its first folder "new", or null when
+       * it is not under that folder ("/newsletter" and "/news/x" are not). The result always
+       * starts with one "/", so it names a page of this site and never another host.
+       */
+      function addressWithoutNew(pathname, search, hash) {
+        var match = /^\/new(?:[\/\\]+(.*))?$/.exec(pathname);
+        return match ? '/' + (match[1] || '') + search + hash : null;
+      }
+
+      var moved = addressWithoutNew(location.pathname, location.search, location.hash);
+      if (moved !== null) {
+        document.documentElement.hidden = true;
+        location.replace(moved);
+      }
+    </script>
+
+    <link rel="stylesheet" type="text/css" media="screen" href="/stylesheets/stylesheet.css">
+
+    <title>Page not found - Niord Documentation</title>
+  </head>
+
+  <body>
+
+    <!-- HEADER -->
+    <div id="header_wrap" class="outer">
+        <header class="inner">
+          <h1 id="project_title">Niord Documentation</h1>
+          <h2 id="project_tagline">Guides for Niord, the system for Navigational Warnings and Notices to Mariners</h2>
+        </header>
+    </div>
+
+    <!-- MAIN CONTENT -->
+    <div id="main_content_wrap" class="outer">
+      <section id="main_content" class="inner">
+
+<h3 id="not-found">Page not found</h3>
+
+<p>There is no page at this address. The guides are listed on the front page:
+<a href="/index.html">Niord Documentation</a>.</p>
+
+          <p><img src="/images/niord.png" width="115" alt="Niord"></p>
+      </section>
+    </div>
+
+    <!-- FOOTER  -->
+    <div id="footer_wrap" class="outer">
+      <footer class="inner">
+      </footer>
+    </div>
+
+  </body>
+</html>

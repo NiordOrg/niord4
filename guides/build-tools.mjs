@@ -720,37 +720,6 @@ function landing(site) {
 }
 
 // ---------------------------------------------------------------------------------------------
-// preview
-// ---------------------------------------------------------------------------------------------
-
-// A site built with --preview is published in a folder of the documentation site (docs.niord.org/new)
-// before it replaces the pages at the root: every page asks search engines not to list it or follow
-// its links, and the folder carries no CNAME (the domain belongs to the site's root). Every link
-// between the pages is relative, so the site works in any folder.
-function preview(site) {
-  const robots = '<meta name="robots" content="noindex, nofollow">';
-  let pages = 0;
-  const walk = (dir) => {
-    for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
-      const file = path.join(dir, entry.name);
-      if (entry.isDirectory()) walk(file);
-      else if (entry.name.endsWith('.html')) {
-        const html = fs.readFileSync(file, 'utf8');
-        if (html.includes('name="robots"')) continue;
-        const head = /<head[^>]*>/i.exec(html);
-        if (!head) throw new Error(`preview: ${path.relative(site, file)} has no <head>`);
-        const at = head.index + head[0].length;
-        fs.writeFileSync(file, `${html.slice(0, at)}\n${robots}${html.slice(at)}`);
-        pages += 1;
-      }
-    }
-  };
-  walk(site);
-  fs.rmSync(path.join(site, 'CNAME'), { force: true });
-  console.log(`preview: ${pages} pages marked noindex, CNAME left out`);
-}
-
-// ---------------------------------------------------------------------------------------------
 
 const invokedDirectly =
   process.argv[1] !== undefined &&
@@ -763,11 +732,8 @@ if (invokedDirectly) {
     else if (command === 'kit-prepare') kitPrepare();
     else if (command === 'kit-finish' && arg) kitFinish(path.resolve(arg));
     else if (command === 'landing' && arg) landing(path.resolve(arg));
-    else if (command === 'preview' && arg) preview(path.resolve(arg));
     else {
-      console.error(
-        'usage: node build-tools.mjs subsites | kit-prepare | kit-finish <site> | landing <site> | preview <site>',
-      );
+      console.error('usage: node build-tools.mjs subsites | kit-prepare | kit-finish <site> | landing <site>');
       process.exit(2);
     }
   } catch (error) {
