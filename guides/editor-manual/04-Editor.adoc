@@ -359,6 +359,11 @@ The _Dates_ field holds the dates that rule when the message is in force:
   follow-up dates in the Messages list, which marks a message whose follow-up date has passed (see
   <<messages,Messages>>).
 
+The closed row shows the publish dates and, when the message has a follow-up date, that date with
+the number of days until it, such as _in 43 days_. From the follow-up day itself the follow-up date
+is shown in red, and the row counts the days since instead: _today_, _yesterday_, _3 days ago_. A
+message with a follow-up date and no publish dates shows _No publish dates_ before it.
+
 The publish-from date can be changed only while the message is a draft or verified. The
 publish-to and follow-up dates can still be changed on a published message, by a user who may edit
 published messages.

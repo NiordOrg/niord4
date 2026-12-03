@@ -145,6 +145,14 @@ and categories. To show a field that is hidden, use _Manage optional fields…_ 
 which replaces the old _More Fields_ actions at the bottom of the _Action_ menu. _Expand all
 fields_ and _Collapse all fields_ are in the editor's _Actions_ menu.
 
+[#editors-dates-follow-up]
+==== The closed Dates field shows the follow-up date
+
+The closed row of the dates field used to show only the publish dates. The closed _Dates_ field now
+shows the follow-up date as well, with the number of days until it, and shows it in red once the
+date has passed. See link:../editor-manual/manual.html#publish-date-editor-field[Dates Field] in
+the editor manual.
+
 [#editors-part-types]
 ==== Two new part types
 

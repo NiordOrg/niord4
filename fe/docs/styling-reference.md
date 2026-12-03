@@ -242,6 +242,7 @@ Message statuses are applied through
 | `.is-secom-dataset-active` `.is-secom-dataset-cancelled`                               | `datasetStatusClass()` in the same file                                                                                                                                                                                                   |
 | `.is-issue-published` `.is-issue-open`, `.is-gap-MISSING` `.is-gap-UPCOMING`           | by hand, and by the badge helpers in `features/admin/sections/admin/publications/publication-status.ts` (`issueBadgeClass()`, `seriesBadgeClass()`, `computedIssueStatusClass()`) and `publication-visibility.ts` (`oneOffStatusClass()`) |
 | `.is-tailored`                                                                         | by hand, on a field one edition states differently from its series                                                                                                                                                                        |
+| `.is-attention`                                                                        | by hand, on a badge about something that needs a look: the follow-up badge of the editor's closed Dates row once the date has passed. The hue of `--niord-attention-rail` over the notice palette's error tint                            |
 
 The mail, batch, script, SECOM and issue families reuse the message-status palette or mix
 off `--color-warning` / `--color-danger` / `--niord-accent`, so they are never a second
