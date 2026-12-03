@@ -43,7 +43,12 @@ The first run builds the backend, which takes a few minutes. The script then:
   backend sends (`niord-smtp`). The containers are shared by every checkout on the machine; the
   script starts one that is missing or stopped, and never stops or recreates one that runs;
 . launches the backend, the generic English application in `be/niord-app/`, with the JVM in UTC
-  and in the `development` mode, which both applications show as a ribbon;
+  and in the `development` mode. That mode is not production, so the administration application
+  shows its test badge under the logo and the public site its ribbon, and the backend labels what
+  it sends to the public as test data: the public API's message titles start with
+  `[TEST DATA - NOT FOR NAVIGATION] `, every PDF carries a test-data banner and watermark, every
+  mail MailHog catches has the label in its subject and text, and the public site's maps carry a
+  watermark;
 . starts the development server of the administration application, the public site, or both, so
   that the frontend builds while the backend starts;
 . once the backend is up, applies the base product's bootstrap to a new, empty database, once

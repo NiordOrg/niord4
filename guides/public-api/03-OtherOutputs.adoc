@@ -3,7 +3,8 @@
 Besides the REST API, a Niord system serves a few other things without a login. They are made for
 Niord's own applications rather than as an interface for other systems, so their form may change
 more easily than that of the API; they are described here so that a client knows what the links it
-receives lead to.
+receives lead to. On a test system the PDFs among them carry the test-data marks, and the other
+files and the map are served as they are (see <<test-systems,Test systems>>).
 
 [#repository-files]
 === Files of messages and publications

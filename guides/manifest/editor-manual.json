@@ -459,10 +459,10 @@
   {"manual":"editor-manual","chapterFile":"02-Home.adoc","line":50,"file":"HeaderHelpLink.png","caption":"Help","inline":true,
    "shows":"The header help (?) link","kind":"icon","disposition":"new","app":"admin","route":"/messages/table","role":"editor",
    "steps":["open Messages"],"crop":"the help link in the header","needsData":"help URLs configured (environment.ts)","note":"Hidden when the page has no help key."},
-  {"manual":"editor-manual","chapterFile":"02-Home.adoc","line":45,"file":"DeploymentBadge.png","caption":"Badge of a Test System","inline":false,
+  {"manual":"editor-manual","chapterFile":"02-Home.adoc","line":46,"file":"DeploymentBadge.png","caption":"Badge of a Test System","inline":false,
    "shows":"The red TEST badge under the logo on a non-production deployment","kind":"icon","disposition":"new","app":"admin","route":"/messages/table?domain=niord-nw","role":"anonymous",
-   "steps":["open /messages/table on the rig (its mode shows TEST)","override the stabiliser's rule that hides the badge"],"crop":"logo with the badge","needsData":"state mode-test (the rig's backend shows TEST)",
-   "note":"Every other shot hides the badge; this one shows it."},
+   "steps":["answer /rest/settings/web with the rig's payload plus mode 'test' and nonProduction true","open /messages/table","override the stabiliser's rule that hides the badge"],"crop":"logo with the badge","needsData":"none in the database: the rig's backend runs in mode production and shows no badge, so the test alone answers the web settings as a test deployment does (mode test, nonProduction true)",
+   "note":"Every other shot hides the badge; this one shows it. The picture itself is unchanged by the test-data labelling: the badge shows on the same fact that labels a test system's public output."},
 
   {"manual":"editor-manual","chapterFile":"03-Messages.adoc","line":50,"file":"DatesColumnMenu.png","caption":"Select Date Column","inline":false,
    "shows":"Dates column header dropdown: Event dates, Publish date, Follow-up date","kind":"menu","disposition":"new","app":"admin","route":"/messages/table","role":"editor",

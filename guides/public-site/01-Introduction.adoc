@@ -31,8 +31,7 @@ The public site is at https://nautiskinformation.brs2.dk[nautiskinformation.brs2
 There is also a test site, at
 https://nautiskinformation.staging.brs2.dk[nautiskinformation.staging.brs2.dk^], where new versions
 of the site are tried out before they are put into use. Its messages are test data: never use them
-for navigation. A site that is not set up as a production site says so with a ribbon across its
-top left corner, carrying a word such as _TEST_.
+for navigation (see <<test-site>>).
 
 Every view of the site has an address of its own, which you can bookmark or send to someone:
 
@@ -48,6 +47,25 @@ Every view of the site has an address of its own, which you can bookmark or send
 
 Addresses written for the earlier public site had a `#` in them, such as `/#/messages/map`. They
 still work: the site turns them into the new form when it opens.
+
+[#test-site]
+=== A test site
+
+A site that is not set up as a production site, such as the test site, holds test data, often a
+copy of the real messages, and says so wherever you look:
+
+* A ribbon across the top left corner of every page carries a word such as _TEST_.
+* The title of every message starts with _[TEST DATA - NOT FOR NAVIGATION]_, in the lists and in a
+  message's window.
+* Every map carries the words _TEST DATA - NOT FOR NAVIGATION_ in large letters across it, at every
+  zoom level: the _Map_ view, the map in a message's window, and the teaser on another web site (see
+  <<embedding>>), which shows no ribbon.
+* Every document you print or download as a PDF has _TEST DATA - NOT FOR NAVIGATION_ at the top of
+  its first page and a large _TEST DATA_ watermark on every page. A publication's document that
+  cannot be marked so is not shown: your browser shows a short text starting
+  _TEST DATA - NOT FOR NAVIGATION_ instead.
+
+The production site shows none of these.
 
 [#page-layout]
 === The parts of the page

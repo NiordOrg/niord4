@@ -239,15 +239,20 @@ everything but `/auth` to the backend — leaves `adminAppUrl` empty, and `baseU
 it starts; like every setting, a system property or environment variable of the same name wins over
 the stored value.
 
-The `mode` setting — `development`, `test` or `production` — is the deployment label both frontends
-show as a ribbon when it is anything but `production`. Every settings file (`defaults/base/settings.json`,
-a country's) sets `production`, which is also the backend's fallback. A local run overrides it: `niord-app/pom.xml`
-sets `mode=development` as an environment variable of `spring-boot:run` (so `./run.sh` gets it),
-and `../start-local.sh` passes `-Dmode=development`.
-`GET /rest/settings/web` reports a String-typed web setting with such an override in place of the
-stored value, so the ribbon follows the mode the backend runs in; a stored row nobody overrides
-stays what it is, whatever the settings file says: start-up adds a setting only to a database that
-lacks it.
+The `mode` setting says whether the deployment is production: `production`, in any case, is; any other
+value (`development`, `test`, `staging`) is not, and a blank one counts as production. One predicate,
+`NiordApp.isNonProduction()`, a plain boolean, decides it for the whole backend: on a deployment that is not
+production the backend labels what it sends to the public as test data (`org.niord.core.TestDataLabel`: the public
+API's message titles, every PDF it renders or serves, every mail, and no Twitter posts), and both frontends show
+their test banner from the same fact, which `GET /rest/settings/web` reports as `nonProduction` beside the resolved
+`mode`. The mode is resolved as every setting is: a system property or environment variable named `mode`, else the
+stored row, else the settings file (`defaults/base/settings.json` gives a new database `test`; the code's default
+is `production`). A stored row stays what it is, whatever the settings file says, since start-up adds a setting only
+to a database that lacks it, and a database copied from production carries `production`: so a deployment sets its
+mode itself, and the Helm chart refuses to render the app without `app.settings.mode`. The backend logs at its
+start, and at every change, the mode, what decided it and whether the labelling is on. A local run overrides it:
+`niord-app/pom.xml` sets `mode=development` as an environment variable of `spring-boot:run` (so `./run.sh` gets it),
+and `../start-local.sh` passes `-Dmode=development`, so a local run labels its public output too.
 
 ## Build & test
 

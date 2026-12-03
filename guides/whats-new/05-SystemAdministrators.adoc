@@ -134,6 +134,14 @@ administrator can send a held, sent or failed mail again, one at a time or every
 search. See link:../sysadmin-manual/manual.html#send-again[Sending a Mail Again] in the system
 administrator manual.
 
+The setting `mode` now does more than name the deployment: any value but `production` makes it a
+test system, which labels everything it sends or hands out to the public as test data (its public
+API's titles, its PDFs, its mails, the public site's maps) and posts nothing to Twitter. A copy of
+the production database carries `production`, so each deployment sets its mode itself, with an
+environment variable or a system property, and the server log says at its start which mode it runs
+in. See link:../sysadmin-manual/manual.html#test-system[A Test System] in the system administrator
+manual.
+
 [#sysadmin-message-series]
 ==== Message series
 

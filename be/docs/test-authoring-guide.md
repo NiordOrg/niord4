@@ -203,6 +203,14 @@ the rest of the run (the publication-series ITs commit `ms-<uuid>` message serie
 Failsafe orders the classes as the file system lists them, so never assert a shared table's total: name
 the rows you expect, or compare with the count before the test's own writes.
 
+The suite runs as a production deployment: the test `niord.json` gives the `mode` row `production`, so
+`NiordApp.isNonProduction()` is false and nothing is labelled as test data. A test of the labelling switches the
+mode by saving the row (`PUT /rest/settings/setting/mode` as a sysadmin, or `SettingsService.set`), which
+`isNonProduction()` follows at once, and puts the original value back in a `finally` block, since every other class
+in the run shares the context. A test that sets the system property `mode` instead calls the package-private
+`NiordApp.resolveMode(false)` after setting it and after clearing it, because the constructor has already read it
+(`NiordAppModeITTest`, in `org.niord.core`).
+
 ### Landmine: the background schedulers vs committed message fixtures
 
 `NiordTestApplication` is `@EnableScheduling`, so every `@Scheduled` job in the application is live

@@ -108,6 +108,13 @@ it is sent again after the setting is opened, those recipients get it a second t
 recipient of the mails before they are sent. A mail that an earlier version of Niord, before _Held_ existed, marked
 _Sent_ under a list cannot be told apart from a delivered one.
 
+On a test system (see <<test-system,A Test System>>), every mail leaves with `[TEST DATA - NOT FOR NAVIGATION] ` in
+front of its subject, and with _TEST DATA - NOT FOR NAVIGATION_ at the top of its text: a red block that opens the
+HTML text, and the first line of the plain text. Niord adds the label as it sends the mail and never stores it, so
+the list and the mail's details on this page show the subject and the content as the mail was made, and a mail sent
+again is labelled once as it leaves again. The label decides nothing about who gets the mail: that is
+`mailValidRecipients` alone, and a recipient it lets through gets the labelled mail.
+
 Niord reads `mailValidRecipients` for every mail it sends, so a change to it applies within a minute.
 `mailDeleteAfterDays` is read at the clean-up, which runs once a day early in the morning, so a change to it deletes
 mails from the next clean-up on, though the note above the list shows the new value as soon as the page is opened

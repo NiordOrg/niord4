@@ -48,6 +48,12 @@ A deployment that is not the production system shows a red badge under the logo,
 _TEST_. It is there so that nobody mistakes test data for the real warnings and notices. A
 production deployment shows no badge.
 
+Such a deployment also labels what it sends out as test data: every PDF it makes or hands out says
+_TEST DATA - NOT FOR NAVIGATION_ at the top of its first page and carries a _TEST DATA_ watermark on
+every page, every mail has the label in front of its subject and at the top of its text, the public
+site's titles and maps carry it, and nothing is posted to Twitter. The administration application's
+own lists, editor and maps show the messages as they are.
+
 [#everyone-signing-in]
 === Signing In and Out
 

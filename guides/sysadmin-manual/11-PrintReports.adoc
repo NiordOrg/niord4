@@ -75,6 +75,12 @@ _CSS Paged Media_. If you write or change report templates, read about it first,
 * https://www.w3.org/TR/css-page-3/ - the CSS Paged Media specification.
 * https://www.smashingmagazine.com/2015/01/designing-for-print-with-css/ - an introduction to paged media.
 
+On a test system (see <<test-system,A Test System>>), Niord adds two marks to every PDF it makes, whatever the
+template says: _TEST DATA - NOT FOR NAVIGATION_ in large red letters at the top of the first page, and a large
+diagonal _TEST DATA_ watermark on every page. A template cannot remove them, and the production system's PDFs carry
+neither. The first mark takes about two centimetres at the top of the first page, so a first page that the template
+fills to its last line can push its last lines onto the next page.
+
 [#adding-or-editing-a-print-report]
 === Adding or Editing a Print Report
 

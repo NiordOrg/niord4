@@ -39,10 +39,28 @@ On a narrow window, such as a tablet held upright, the menu items fold into one 
 opens a single list with the pages, the help, your account and the languages. The domain menu
 stays visible beside the button, because it tells you which data you are working on.
 
+[#test-system]
 A deployment that is not the production system, for example a test system, shows a red badge
 under the logo, such as _TEST_, so that nobody mistakes test data for real warnings and notices:
 
 image::DeploymentBadge.png[Badge of a Test System, 49]
+
+A test system also labels everything it sends or hands out as test data, since it often holds a
+copy of the real messages:
+
+* Every PDF it makes, your own prints included, and every stored PDF it hands out, such as a
+  message's attachment or a publication's document, has _TEST DATA - NOT FOR NAVIGATION_ at the top
+  of its first page and a large _TEST DATA_ watermark on every page. A stored PDF that cannot be
+  marked, because it is password-protected or damaged, is not shown: the browser shows the short
+  text "TEST DATA - NOT FOR NAVIGATION. This document cannot be shown on a test system: it cannot be
+  marked as test data." Pictures and other files open as they are.
+* Every mail it sends, yours included, has `[TEST DATA - NOT FOR NAVIGATION]` in front of its
+  subject and _TEST DATA - NOT FOR NAVIGATION_ at the top of its text.
+* The public site starts every message title with the same label and writes it across its maps.
+* It posts nothing to Twitter.
+
+The lists, the editor and the maps of this application show the messages as they are, without the
+label, and the label is never saved with a message.
 
 [#help]
 === Help

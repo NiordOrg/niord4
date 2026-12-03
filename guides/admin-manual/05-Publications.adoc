@@ -721,7 +721,10 @@ _Publication actions_ the other actions:
   criteria or report. The messages are put in order again by the series' sort as it stands now,
   so a change to the sort since the release shows in the amended document. Amending asks for a
   reason; the replaced document is archived and can still
-  be opened from the issue's history (_Replaced document_). An issue carried over from the
+  be opened from the issue's history (_Replaced document_). On a test system, a PDF opened from
+  there carries the test-data marks, and one that cannot be marked, because it is
+  password-protected or damaged, is not shown (see
+  link:../sysadmin-manual/manual.html#test-system[A Test System]). An issue carried over from the
   previous system cannot be amended: its messages and document are a historical record.
 +
 image::PublicationAmendDialog.png[Amend Issue, 340]

@@ -468,7 +468,8 @@ Click _Print_ to make the PDF; the browser downloads it when it is ready, which 
 take a while. When the PDF cannot be made, for example because a message was deleted in the
 meantime, Niord says so instead: _The document could not be generated._ The browser remembers the
 layout, the paper size and the thumbnails for the next time; the report and its settings start
-afresh each time.
+afresh each time. On a test system the PDF is marked as test data (see
+<<test-system,Test System>>).
 
 [#print-selection-action]
 ==== Print Selection Action
@@ -507,7 +508,8 @@ Click _Send Mail_ to mail the details of the selected messages. This can be usef
 example, you follow up on the work a Notice to Mariners describes. Niord queues the mail and sends
 it shortly after, as the message on the screen says. _My mails..._ in the same menu shows whether it
 was sent (see <<my-mails-action>>), and Niord warns you when a mail of yours could not be sent after
-its retries.
+its retries. On a test system the mail leaves with the test-data label in its subject and at the
+top of its text (see <<test-system,Test System>>).
 
 [#my-mails-action]
 ==== My Mails Action
@@ -595,6 +597,10 @@ messages, a page that shows them, and the files attached to them, such as the pi
 to Mariners. It can be read back into Niord with the <<import-action,Import Action>>. An archive holds at
 most 1,000 messages: when the filter has found more, Niord says so as the download starts, and the archive
 holds the first 1,000 in the order of the list.
+
+On a test system (see <<test-system,Test System>>), the PDF files in the archive carry the test-data marks, and a
+PDF that cannot be marked, because it is password-protected or damaged, is left out of the archive. The other files
+are exported as they are stored.
 
 [#export-selection-action]
 ==== Export Selection Action

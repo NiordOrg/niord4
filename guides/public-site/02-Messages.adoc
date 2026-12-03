@@ -200,7 +200,8 @@ browser, where you can print it or save it.
 image::PublicSitePrintPdf.png[The printed list, 498]
 
 The printed list is grouped by sea area, as the _Details_ view is, and says at its top when it was
-made.
+made. On a test site, every printed document says that it is test data, at the top of its first page
+and in a watermark on every page (see <<test-site>>).
 
 The server makes only a few documents at a time for the public. When many readers print at the
 same moment, the new tab says instead: _Documents are being prepared for other readers just now.

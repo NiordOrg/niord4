@@ -211,6 +211,11 @@ Among the many settings, these are the ones a system administrator usually sets 
 | `country` and `organisation`
 | The country and the organisation that run the deployment. Both are required.
 
+| `mode`
+| Whether the deployment is the production system: `production` on the production system, and any other value,
+  such as `test` or `staging`, on a test system (see <<test-system,A Test System>>). The deployment sets it, with an
+  environment variable or a system property.
+
 | `documentationUrl`
 | The address of the user guides. Every help button of the administration application opens a page under this
   address; the default is `https://docs.niord.org`.
@@ -230,6 +235,50 @@ Among the many settings, these are the ones a system administrator usually sets 
 | How many days the files of batch jobs are kept (see <<batch-jobs,Batch Jobs>>).
 
 |===
+
+[#test-system]
+=== A Test System
+
+The setting `mode` decides whether a deployment is the production system. `production`, written in any case, is the
+production system, and so is an empty value. Any other value, such as `test`, `staging` or `development`, makes the
+deployment a test system. A test system is often loaded with a copy of the production data, so everything it sends or
+hands out to the public says that it is test data:
+
+* Both applications show a test banner with the mode's words: the administration application a red badge under its
+  logo, the public site a ribbon across its corner.
+* Every message title the public API returns starts with `[TEST DATA - NOT FOR NAVIGATION] `
+  (link:../public-api/api.html#test-systems[Niord Public API]). The public site shows the titles as the API gives
+  them, and draws the words _TEST DATA - NOT FOR NAVIGATION_ over each of its maps.
+* Every PDF Niord makes, the public site's prints and the editors' prints alike, has _TEST DATA - NOT FOR NAVIGATION_
+  at the top of its first page and a large _TEST DATA_ watermark on every page (see <<generating-pdfs,Generating
+  PDFs>>). A stored PDF, such as a publication's document or a message's attachment, is handed out with the same
+  marks; one that cannot be marked, because it is password-protected or damaged, is not handed out at all. Pictures
+  and other files are handed out as they are.
+* Every mail has the label in front of its subject and at the top of its text (see <<mail-queue,Mail Queue>>).
+* Nothing is posted to Twitter (see <<promulgation-types,Promulgation Types>>).
+
+Niord adds these marks as the data leaves the server, and never stores them: the administration application's lists,
+editor and maps, and the _Mail Queue_ page, show the data as it is. Which mails really leave the server is still
+decided by `mailValidRecipients` alone.
+
+A new database gets `test` from the settings file, and a database copied from the production system carries
+`production`, which would make a test system pass for the production system. So the deployment sets `mode` itself,
+with an environment variable or a system property named `mode` (see
+<<settings-from-environment-variables,Settings from Environment Variables>>), which wins over the row; the Kubernetes
+chart of the base product does not deploy without it. A value saved on this page takes effect at once, on every
+server within about half a minute, but only where the deployment sets no mode.
+
+The server log says, when the server starts and whenever the mode changes, which mode it runs in, what decided it,
+and whether the test-data labelling is on, for example:
+
+[source]
+----
+Execution mode is 'production', decided by an environment variable or system property: test-data labelling is OFF
+----
+
+When the line names `the stored setting` or `the settings file's default` instead, it is a warning, and it ends with
+"A deployment is expected to set its mode itself, by an environment variable or system property named mode
+(mode=production on a production deployment)".
 
 [#editing-a-system-setting]
 === Editing a System Setting

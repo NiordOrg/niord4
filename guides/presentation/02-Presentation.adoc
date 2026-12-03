@@ -92,6 +92,11 @@ procedure emit-title-line(msg)
 end-procedure
 ----
 
+On a system that is not the production system, every title starts with
+`[TEST DATA - NOT FOR NAVIGATION] ` (see link:../public-api/api.html#test-systems[Test systems]).
+Show the title as it comes, label included: the label is there so that no reader takes the
+message for real nautical information.
+
 A search in the public API returns messages that are in force, so a client that lists only those
 never sees the status marks. A list of the messages of a publication, such as an old weekly
 Notices to Mariners, may hold messages that have since been cancelled or have expired; the public

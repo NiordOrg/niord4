@@ -142,7 +142,10 @@ it does not contain "niord" already: `niord-proxy` in a release named `niord`, `
 in one named `staging`. The chart's version is the application's version, and the image tag defaults to it, so pinning the
 chart pins the images. `be/k8s/README.md` describes the values, the two modes of Keycloak
 (development, with the test realm, and production), and how to run the whole chart on a local
-Kubernetes cluster.
+Kubernetes cluster. The chart renders the app only with `app.settings.mode`, the deployment's
+execution mode: `production` on the production environment, and any other word, such as `test` or
+`staging`, makes the backend label what it sends to the public as test data
+(link:../sysadmin-manual/manual.html#test-system[A Test System]).
 
 [#deployment]
 === Deployment

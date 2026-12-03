@@ -54,6 +54,14 @@ A promulgation service of its own with a `MANDATORY` type adds the type's row in
 product's services do (the base class adds none): the status endpoints refuse (409, `MessagePublishGate`) a step to
 VERIFIED or PUBLISHED of a message that holds no ticked row of a `MANDATORY` type of the current domain.
 
+On a deployment that is not production (its `mode` is not `production`, in any case), the base product labels what
+it sends to the public as test data: the public API's message titles, every mail through `MailService`, every PDF
+rendered through `FmTemplateService` or served from the repository; and its Twitter service posts nothing. A
+country's own code that sends to the public by another way, such as a promulgation service of its own, does the same
+itself: `NiordApp.isNonProduction()` (`org.niord.core`, a plain boolean, the same fact both frontends show their test
+banner from) says whether to label, and `org.niord.core.TestDataLabel` holds the fixed English words (`TITLE_PREFIX`,
+`LONG`, `SHORT`) with `prefix(String)` and `strip(String)`.
+
 A base product Java class is never replaced by a class of the same name: the guard refuses it for the protected
 classes, the override check for every class (every shadow but a static image), and a country that needs different
 behaviour gets a bean or an extension point.

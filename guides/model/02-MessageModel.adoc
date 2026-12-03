@@ -2,7 +2,8 @@
 == Niord Message Model
 The Niord message model is one model for both Navigational Warnings (NW) and Notices to Mariners
 (NM). Other systems receive messages in this model from the public API, which a test system serves
-at https://niord.staging.brs2.dk/rest/public/v1/messages[niord.staging.brs2.dk^]. The API is
+at https://niord.staging.brs2.dk/rest/public/v1/messages[niord.staging.brs2.dk^], with every title
+labelled as test data. The API is
 documented in the link:../public-api/api.html[Niord Public API] document, and the
 link:../presentation/presentation.html[Niord Message Presentation] document gives guidelines for how
 a client should show a message to a reader.
@@ -626,7 +627,11 @@ The localized fields of a message.
 
 |title|String|Optional|The full title line of the message, usually made by joining the area
 lineage, the vicinity and the subject of each message part. +
-Example: `Denmark. The Baltic Sea. Rønne. Vesthavnen. Construction works.`
+Example: `Denmark. The Baltic Sea. Rønne. Vesthavnen. Construction works.` +
+A system that is not the production system puts `[TEST DATA - NOT FOR NAVIGATION] ` in front of
+every title, in every language, and a missing or empty title becomes
+`[TEST DATA - NOT FOR NAVIGATION]` there. A client shows the label and does not remove it (see
+link:../public-api/api.html#test-systems[Test systems]).
 
 |vicinity|String|Optional|A place that the area tree does not hold, for example
 `Rønne. Vesthavnen.` See <<area,Area>>.

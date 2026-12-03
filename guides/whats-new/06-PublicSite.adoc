@@ -41,6 +41,13 @@ The addresses of the old public site had a `#` in them, for example `/#/messages
 site's addresses have none: the map is simply `/messages/map`. Bookmarks and links written for the
 old site still work, because the new site turns them into the new form when it opens.
 
+[#mariners-test-site]
+==== A test site says so everywhere
+
+The old test site said _DEV_ in a corner ribbon. The new one shows a ribbon with a word such as
+_TEST_, starts every message title with _[TEST DATA - NOT FOR NAVIGATION]_, writes the same words
+across every map, the teaser's included, and marks every PDF it prints or hands out as test data.
+
 [#mariners-publications]
 === Publications
 

@@ -180,7 +180,7 @@
     "steps": "Open /messages/details",
     "crop": "the bar's four links and its language button (nav > a, nav > span) with a 12 px margin in the bar's colour",
     "needsData": "none beyond a running site",
-    "note": "The base build shows one language (the English flag); a country build shows one button per site language. The test-site ribbon in the corner must not show (see the mode state)."
+    "note": "The base build shows one language (the English flag); a country build shows one button per site language. The test-site ribbon in the corner must not show: the rig's backend runs in mode production, so neither the ribbon, the maps' test-data watermark nor the labelled titles show, and the stabiliser hides the ribbon and the watermark besides."
   },
   {
     "manual": "public-site",
