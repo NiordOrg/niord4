@@ -37,13 +37,18 @@ import org.niord.core.repo.RepoFileInfo;
 import org.niord.core.repo.RepoPaths;
 
 import org.niord.core.repo.RepoStore;
+import org.niord.core.NiordApp;
+import org.niord.core.repo.TestDataPdfStamp;
 import org.apache.commons.io.output.CountingOutputStream;
 import java.io.BufferedOutputStream;
 import java.io.IOException;
 import java.io.OutputStream;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipOutputStream;
@@ -70,9 +75,16 @@ public class MessageExportService {
 
     private final DictionaryService dictionaryService;
 
-    MessageExportService(RepoStore store, DictionaryService dictionaryService) {
+    private final NiordApp app;
+
+    private final TestDataPdfStamp testDataStamp;
+
+    MessageExportService(RepoStore store, DictionaryService dictionaryService, NiordApp app,
+                         TestDataPdfStamp testDataStamp) {
         this.store = store;
         this.dictionaryService = dictionaryService;
+        this.app = app;
+        this.testDataStamp = testDataStamp;
     }
 
     // The SQL for finding expired, published message is just too cumbersome for JPQL :-(
@@ -244,6 +256,12 @@ public class MessageExportService {
     /** Adds the file to the zip archive, streamed from the store, and says so when the entry came out short **/
     private void addFile(ZipOutputStream out, String path, RepoFileInfo file) throws IOException {
         log.debug("Adding file " + path + " to zip archive");
+        // A deployment that is not production hands out a stored PDF only with the test-data mark: a PDF by its name,
+        // or by its first bytes where the name does not say what the file is
+        if (app.isNonProduction() && (TestDataPdfStamp.isPdf(file.name()) || testDataStamp.looksLikePdf(file))) {
+            addTestDataCopy(out, path, file);
+            return;
+        }
         out.putNextEntry(new ZipEntry(path));
         CountingOutputStream counting = new CountingOutputStream(out);
         try {
@@ -252,6 +270,32 @@ public class MessageExportService {
             if (counting.getByteCount() != file.size()) {
                 log.warn("The archive entry " + path + " is truncated: " + counting.getByteCount() + " of "
                         + file.size() + " bytes");
+            }
+            out.closeEntry();
+        }
+    }
+
+    /**
+     * Adds the copy of a stored PDF that carries the test-data mark ({@link TestDataPdfStamp}) to the zip archive, under
+     * the file's own path, and says so when the entry came out shorter than the copy. A PDF that cannot carry the mark
+     * is left out, with a line in the log, and the export goes on.
+     */
+    private void addTestDataCopy(ZipOutputStream out, String path, RepoFileInfo file) throws IOException {
+        Optional<Path> stamped = testDataStamp.stamped(file);
+        if (stamped.isEmpty()) {
+            log.warn("Leaving the file " + path + " out of the zip archive: it cannot be marked as test data");
+            return;
+        }
+        Path copy = stamped.get();
+        long size = Files.size(copy);
+        out.putNextEntry(new ZipEntry(path));
+        CountingOutputStream counting = new CountingOutputStream(out);
+        try {
+            Files.copy(copy, counting);
+        } finally {
+            if (counting.getByteCount() != size) {
+                log.warn("The archive entry " + path + " is truncated: " + counting.getByteCount() + " of "
+                        + size + " bytes");
             }
             out.closeEntry();
         }

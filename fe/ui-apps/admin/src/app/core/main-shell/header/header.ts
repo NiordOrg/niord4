@@ -37,16 +37,25 @@ export class Header {
   private readonly appConfig = inject(APP_CONFIG);
 
   // Badge visible on staging/dev/test deployments so users aren't fooled into thinking
-  // they're acting on production data. Driven by the runtime `mode` web setting (the
-  // backend DB wins over env): any mode but 'production' shows the badge, labelled
-  // with the mode itself (TEST, STAGING, …). A blank mode counts as absent — then the
-  // build-time `production` flag decides and the label falls back to the translated
-  // default (also the path when the settings endpoint is down and env omits `mode`).
+  // they're acting on production data. Shown exactly when the backend reports
+  // `nonProduction`, the same decision that labels its public output as test data, and
+  // labelled with the runtime `mode` (the mode the backend runs on, an environment
+  // override ahead of the stored row) uppercased: TEST, STAGING, … Without the boolean
+  // (an older backend, or the settings endpoint is down) the mode decides: any mode but
+  // 'production', in any case, shows the badge. A blank mode counts as absent — then the
+  // build-time `production` flag decides. A blank or 'production' mode text falls back to
+  // the translated default label.
   private readonly deploymentMode = this.appConfig.mode?.trim() || undefined;
-  readonly showTestBadge = this.deploymentMode
-    ? this.deploymentMode !== 'production'
-    : this.appConfig.production !== true;
-  readonly testBadgeLabel = this.deploymentMode?.toUpperCase();
+  private readonly productionModeText = this.deploymentMode?.toLowerCase() === 'production';
+  readonly showTestBadge =
+    typeof this.appConfig.nonProduction === 'boolean'
+      ? this.appConfig.nonProduction
+      : this.deploymentMode
+        ? !this.productionModeText
+        : this.appConfig.production !== true;
+  readonly testBadgeLabel = this.productionModeText
+    ? undefined
+    : this.deploymentMode?.toUpperCase();
 
   readonly navItems = this.menuService.menuItems;
   readonly helpItem = this.helpMenuService.menuItem;

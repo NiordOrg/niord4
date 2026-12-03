@@ -78,6 +78,52 @@ describe('MainMenuComponent', () => {
     }
   });
 
+  it('should name the mode trimmed and in upper case', () => {
+    const appConfig = TestBed.inject(AppConfigService);
+    appConfig.applyExecutionMode(' Test ');
+    expect(component.modeText()).toBe('TEST');
+    appConfig.applyExecutionMode('test-p');
+    expect(component.modeText()).toBe('TEST-P');
+  });
+
+  // The ribbon and the map's watermark show on one decision, the backend's where it reports
+  // one; the mode is only the ribbon's words.
+  it("should show the badge exactly when the backend's decision says so", () => {
+    const appConfig = TestBed.inject(AppConfigService);
+    appConfig.applyExecutionMode('staging');
+    appConfig.applyNonProduction(false);
+    expect(component.modeText()).toBeNull();
+
+    appConfig.applyNonProduction(true);
+    expect(component.modeText()).toBe('STAGING');
+  });
+
+  it('should say TEST when the backend says test data but names no other mode', () => {
+    const appConfig = TestBed.inject(AppConfigService);
+    appConfig.applyNonProduction(true);
+    for (const mode of ['', 'production']) {
+      appConfig.applyExecutionMode(mode);
+      expect(component.modeText()).toBe('TEST');
+    }
+  });
+
+  it('should draw the ribbon when the decision arrives late, and take it away again', () => {
+    const appConfig = TestBed.inject(AppConfigService);
+    const host = fixture.nativeElement as HTMLElement;
+    appConfig.applyExecutionMode('production');
+    fixture.detectChanges();
+    expect(host.querySelector('.execution-mode')).toBeNull();
+
+    appConfig.applyExecutionMode('test');
+    appConfig.applyNonProduction(true);
+    fixture.detectChanges();
+    expect(host.querySelector('.execution-mode')?.textContent?.trim()).toBe('TEST');
+
+    appConfig.applyNonProduction(false);
+    fixture.detectChanges();
+    expect(host.querySelector('.execution-mode')).toBeNull();
+  });
+
   it('names every navigation link by its own menu text', () => {
     const transloco = TestBed.inject(TranslocoService);
     const links = Array.from(

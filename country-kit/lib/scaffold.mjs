@@ -133,7 +133,7 @@ export const className = (cc) => `Niord${cc[0].toUpperCase()}${cc.slice(1)}Appli
  * base product's default, as its settings file's `useBaseDefault` gives it.
  */
 export const USE_BASE_DEFAULT_REASONS = Object.freeze({
-  mode: "production, the base product's mode; a test or staging deployment sets its own on the Settings page",
+  mode: "test, the base product's value, so the output is labelled as test data; every deployment sets its own mode by an environment variable (the base chart's app.settings.mode, production on the production environment), which outranks the Settings page",
   baseUri:
     "the local stack's address; a deployment sets its own on the Settings page or in its niord.json",
   adminAppUrl:

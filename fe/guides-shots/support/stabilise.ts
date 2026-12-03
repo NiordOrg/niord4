@@ -4,7 +4,8 @@ const STYLE_ID = 'guides-shots-stabiliser';
 
 /**
  * What every picture leaves out or holds still. The administration app's deployment-mode badge
- * (under the logo) and the public site's corner ribbon name the local run, not the product; toasts,
+ * (under the logo), the public site's corner ribbon and the test-data watermark over its maps
+ * name the local run, not the product; toasts,
  * the caret and scrollbars come and go with timing; an animation or a transition would be caught
  * half-way. Durations are cut to a hundredth of a millisecond rather than to zero, because a
  * transition of zero length fires no transitionend, and a component waiting for one would hang.
@@ -28,7 +29,8 @@ const STABILISER_CSS = `
 html:not(.guides-show-badge) app-main-header div.relative.shrink-0 > span {
   display: none !important;
 }
-.execution-mode {
+.execution-mode,
+app-test-data-watermark {
   display: none !important;
 }
 html:not(.guides-show-toasts) .toast-pane {

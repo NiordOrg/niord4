@@ -89,6 +89,11 @@ Niord keeps the other server's id of each message it imports as the message's _l
 copies by it: a published message of the target series that has a legacy id the other server no longer
 publishes is cancelled. So give each integration point target series of its own, which no other import fills.
 
+When the other server is a test system, every title it sends starts with `[TEST DATA - NOT FOR NAVIGATION] ` (see
+<<test-system,A Test System>>). Niord removes the label before it stores the messages, so they are imported with
+their titles as the other server keeps them, and the run writes one INFO line in the server log, which names the
+integration point and says that the other server is not a production server.
+
 [#niord-integration-security]
 === Private Addresses
 

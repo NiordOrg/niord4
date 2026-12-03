@@ -165,7 +165,15 @@ app:
   # variable as a text and does not parse it. Never a password or token (those reach the app
   # from a Secret): the render refuses a key that names a password, secret or token. A pinned
   # value changes only with a new pod, started with the new value; a key left out is saved on
-  # the Settings page and takes effect at once. {} = nothing pinned.
+  # the Settings page and takes effect at once.
+  #   mode is required: every release that renders the app pins it, and the render fails
+  #   without it. "production" for the production environment; anything else ("test",
+  #   "staging", "development") is not production, and the backend then labels everything it
+  #   sends to the public (the public API's titles, the PDFs, the mails, the public site's
+  #   maps) as test data, and the web apps show their test banner. A database copied from
+  #   production carries production's stored mode, which this value overrides. The default
+  #   here pins nothing, so that no environment inherits a mode it did not choose;
+  #   scripts/deploy.sh pins development for the local bundle.
   settings: {}
   # NIORD_HOME — the app's volume, a cache: the repository files (attachments, publication files,
   # the archive) are rows of the database, and the volume holds what is made again on a miss

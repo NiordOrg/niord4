@@ -18,7 +18,8 @@ channel. The base product has four services:
 * *NAVTEX mailing list*: a NAVTEX text, with the NAVTEX transmitters it is to be sent from.
 * *SafetyNET mailing list*: a SafetyNET text, with the SafetyNET area it covers.
 * *Audio mailing list*: a fuller text of the message, worded to be read out on the radio.
-* *Twitter*: a post on X (formerly Twitter), sent when the message is published.
+* *Twitter*: a post on X (formerly Twitter), sent when the message is published; never from a test system (see
+  <<twitter-settings,Twitter>> below).
 
 The first three are delivered by mailing lists (see the
 link:../admin-manual/manual.html#mailing-lists[Mailing Lists] chapter of the Administrators Manual).
@@ -175,6 +176,11 @@ image::TwitterSettingsDialog.png[The OAuth Settings dialog of a Twitter type, 36
   registered for your account in the developer portal of X. All four are required.
 
 *Save Settings* stores them and closes the dialog; *Close* closes it without saving.
+
+A test system (see <<test-system,A Test System>>) posts nothing to X, whatever its Twitter types and their settings
+say, so a copy of the production data with its credentials cannot post from it. When a message with a Twitter
+promulgation is published there, the server log has the INFO line "Not posted to Twitter for message <id>: a
+non-production deployment does not post", and nothing else happens.
 
 [#deleting-a-promulgation-type]
 === Deleting a Promulgation Type

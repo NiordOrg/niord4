@@ -116,7 +116,9 @@ public class MailService extends BaseService {
     }
 
     /**
-     * Sends the given mail synchronously, under the mail filter ({@code mailValidRecipients}) as it is now
+     * Sends the given mail synchronously, under the mail filter ({@code mailValidRecipients}) as it is now. Every mail
+     * leaves through here, so a non-production deployment labels it here ({@link TestDataMailLabel}); the filter is
+     * the same either way.
      * @param mail the mail to send
      * @return true when the mail reached all of its own recipients: it was handed to the mail server and the filter
      *         redirected none of them. False when the filter kept it from its recipients: the filter is LOG, so
@@ -134,6 +136,11 @@ public class MailService extends BaseService {
             }
             if (mail.getFrom() == null || mail.getFrom().isEmpty()) {
                 mail.from(new InternetAddress(mailSender));
+            }
+
+            // A non-production deployment labels every mail as it leaves, whatever was queued and by whom
+            if (app.isNonProduction()) {
+                TestDataMailLabel.label(mail);
             }
 
             // Validate the mail recipients against the setting as it is now. An emptied setting names no valid

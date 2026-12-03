@@ -212,9 +212,13 @@ the moment the other declared the same one. The public site has no environment f
 
 What a deployment may still tune without a rebuild is the language list, the default language, the
 deployment ribbon and the base map's tile address: the site reads `infoSiteLanguages`,
-`infoDefaultLanguage`, `mode` and `osmUrl` (an `https:` template, or it is ignored) from the
-anonymous `GET /rest/settings/web` at boot and falls back to the build's language configuration, or
-to OpenLayers' own tile address, when that call fails.
+`infoDefaultLanguage`, `mode`, `nonProduction` and `osmUrl` (an `https:` template, or it is ignored)
+from the anonymous `GET /rest/settings/web` at boot and falls back to the build's language
+configuration, or to OpenLayers' own tile address, when that call fails. The ribbon and the
+test-data watermark over every map show on the backend's `nonProduction` (without it, on `mode` by
+the backend's rule), with `mode` as the ribbon's words; an answer that arrives after boot stopped
+waiting for it still applies those two, never the languages or the tile address. The
+administration app's header badge follows the same `nonProduction`.
 A language is offered only when a translation bundle ships for it — a build ships the bundles its
 `language.config.ts` names (the base build, `en`), each staged into the build from the language
 packs. A country's other packs, its branding overlay (authority name, footer links, dialog titles)

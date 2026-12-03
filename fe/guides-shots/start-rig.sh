@@ -14,7 +14,7 @@
 #   bash start-rig.sh          from Git Bash on Windows, or any bash; takes no arguments
 #
 # It starts the backend as ./start-local.sh --slot 6 would, on niord_guides with the Niord home
-# ~/.niord-local/niord_guides, builds both frontends once in the `local` configuration (the one ng serve
+# ~/.niord-local/niord_guides, but in production mode (below), builds both frontends once in the `local` configuration (the one ng serve
 # uses) into .local-run/guides-dist/, and serves those files with serve-built.mjs on 4106 and
 # 4406, passing /rest to 8894. No dev server runs: on 2026-11-11 one died four times while pages
 # were loaded from it, and the launcher then stopped the whole stack. Here a part that fails never
@@ -158,13 +158,17 @@ for port in "$BE_PORT" "$FE_PORT" "$INFO_PORT"; do
 done
 
 # The backend as ./start-local.sh --slot 6 starts it (its MAVEN_ARGS and JVM_ARGS lines; keep the
-# two in step): its own Maven install target, its own message index, UTC, the development mode,
-# links to the administration app.
+# two in step): its own Maven install target, its own message index, UTC, links to the
+# administration app. One difference: the mode is production, not development. In any other mode
+# the backend labels what it sends to the public as test data (the public API's titles, the PDFs,
+# the mails) and the public site draws a watermark over its maps, and the guides show the product
+# as a production deployment shows it. The one picture of the test badge answers the web settings
+# as a test deployment does (editor-manual.shots.ts).
 export NIORD_M2_REPO
 NIORD_M2_REPO="$(native_path "$LOG_DIR")/m2"
 export MAVEN_ARGS="${MAVEN_ARGS:-} -Dmaven.repo.local=$NIORD_M2_REPO -Dmaven.repo.local.tail=$(native_path "${USERPROFILE:-$HOME}")/.m2/repository"
 JVM_ARGS="-Duser.timezone=UTC -Dserver.port=$BE_PORT -Dniord.home=$HOME_NATIVE"
-JVM_ARGS+=" -Dspring.datasource.url=jdbc:postgresql://localhost:5432/$GUIDES_DB -Dmode=development"
+JVM_ARGS+=" -Dspring.datasource.url=jdbc:postgresql://localhost:5432/$GUIDES_DB -Dmode=production"
 JVM_ARGS+=" -DmessageIndexPath=$HOME_NATIVE/message-index-slot$SLOT -DadminAppUrl=http://localhost:$FE_PORT"
 
 BE_PID=""

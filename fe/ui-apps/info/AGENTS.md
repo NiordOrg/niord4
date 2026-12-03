@@ -238,9 +238,21 @@ share are in the [workspace AGENTS.md](../../AGENTS.md).
   default — each only if the site offers it — and only a choice made on the switcher is remembered,
   so a deployment that moves its default reaches every reader who never chose. A translation bundle
   that does not arrive is asked for again, and meanwhile the site shows another of its languages
-  rather than key names (`i18n/niord-transloco-loader.ts`). The deployment ribbon comes from the
-  same payload's `mode`, and a backend that did not answer shows none — a public site must not
-  display a DEV badge because a request failed. The base map's tile address is the same payload's
+  rather than key names (`i18n/niord-transloco-loader.ts`). The deployment ribbon and the
+  test-data watermark over every map — the map view, a message's dialog map, the teaser, which
+  has no ribbon — show on one decision, `AppConfigService.nonProduction`: the same payload's
+  `nonProduction` where the backend reports it, otherwise its `mode` read by the backend's rule
+  (trimmed, not empty, not `production` in any case). The mode is only the ribbon's words. A
+  backend that did not answer leaves the build's mode, `production` in the base product, and so
+  shows neither — a public site must not display a DEV badge because a request failed; an answer
+  that arrives after boot stopped waiting for it still applies the mode and the decision, never
+  the languages or the tile address. The watermark (`shared/components/test-data-watermark/`)
+  lies over the map's box, under the chart's controls and never inside OpenLayers, and takes no
+  clicks. Its words are the backend's test-data label, fixed English on a page in every language,
+  not a Transloco key: the one stated exception to the keyed-string rule (the teaser, which has
+  no ribbon, gives the same words to assistive technology as its link's description). The
+  ribbon's words are the backend's mode, or TEST where the mode names nothing. The base map's
+  tile address is the same payload's
   `osmUrl`, taken only as an `https:` template carrying `{z}`, `{x}` and `{y}` (the policy below
   takes images over https alone) and handed to the map kit through its `MAP_TILE_SOURCES` token
   in `app.config.ts`; anything else, or no answer, leaves OpenLayers' own
@@ -265,7 +277,8 @@ npm run layout:info      # the layout in Chromium, against the last build: every
                          # pinned bars at 400 % zoom, focus never under a bar, whole field names, 40 px
                          # filter chips (a browsed issue's too), forced colours, link styles, printed
                          # link addresses, scroll regions that follow their content, the chart's
-                         # controls clear of the panel of messages without a position; every page
+                         # controls clear of the panel of messages without a position, the
+                         # test-data watermark under every control and taking no click; every page
                          # under the image's CSP over plain HTTP, map tiles included — run after
                          # build:info (a manual check on the base build; the Example country job
                          # runs it in CI)

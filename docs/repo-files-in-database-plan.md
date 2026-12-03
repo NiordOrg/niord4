@@ -436,7 +436,8 @@ check in `init`, which has nothing left to compare.
 ### 4.7 The home that remains
 
 `NIORD_HOME` keeps existing, on the volume the chart has today, for what is a cache or work in flight:
-`cache/` (thumbnails and map images, §4.3), `publication-preview/`, `message-index/` (D3),
+`cache/` (thumbnails and map images, §4.3; on a deployment that is not production also the copies of stored PDFs
+served with the test-data mark, and the markers of the PDFs refused for it), `publication-preview/`, `message-index/` (D3),
 `tile-cache/`, `aton-tiles/` (D6; today `repo/aton_tiles`), `batch-jobs/` (D4), `niord.json` if a
 deployment provides one; and, since D10's amendment, `wms-tiles/`, the sea-chart tiles' cache, under a cap
 of its own. Nothing durable is on it any more, so nothing backs it up, and a deployment

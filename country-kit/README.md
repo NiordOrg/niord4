@@ -1963,7 +1963,8 @@ prerequisite exits 1, both before any docker call but `docker info`.
 9. **The backend**: `be/mvnw spring-boot:run` with the `local` profile and the JVM arguments
    `-Duser.timezone=UTC`, `-Dserver.port=<BE_PORT>`, `-Dniord.home=<the Niord home>`, the datasource
    `jdbc:postgresql://localhost:5432/<database>` (the launcher's own, whatever the country's
-   `application-local.yml` names), `-Dmode=development` (both frontends show it with a ribbon) and
+   `application-local.yml` names), `-Dmode=development` (not production: both frontends show their test banner, and the backend
+   labels what it sends to the public as test data) and
    `-DadminAppUrl=http://localhost:<FE_PORT>`, so its message links point at the administration app
    of this run; under `--sample` also `-Dniord.secom.enabled=false`, so the sample sends nothing out.
    `NIORD_HOME` is exported with the same folder, since a country's settings set `niord.home` from

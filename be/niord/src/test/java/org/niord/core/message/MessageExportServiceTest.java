@@ -15,20 +15,29 @@
  */
 package org.niord.core.message;
 
+import ch.qos.logback.classic.Logger;
+import ch.qos.logback.classic.spi.ILoggingEvent;
+import ch.qos.logback.core.read.ListAppender;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+import org.niord.core.NiordApp;
 import org.niord.core.dictionary.DictionaryService;
 import org.niord.core.message.vo.SystemMessageVo;
 import org.niord.core.repo.RepoFileInfo;
 import org.niord.core.repo.RepoStore;
+import org.niord.core.repo.TestDataPdfStamp;
 import org.niord.model.message.AttachmentVo;
 import org.niord.model.search.PagedSearchResultVo;
+import org.slf4j.LoggerFactory;
 
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.OutputStream;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -48,6 +57,7 @@ import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 /**
@@ -65,9 +75,15 @@ class MessageExportServiceTest {
     private static final byte[] OWN = "OWN-MESSAGE-PIXELS".getBytes(StandardCharsets.UTF_8);
     private static final byte[] OTHER = "OTHER-MESSAGE-SECRET".getBytes(StandardCharsets.UTF_8);
     private static final byte[] THUMB = "THUMB".getBytes(StandardCharsets.UTF_8);
+    private static final byte[] PDF = "%PDF-AS-STORED".getBytes(StandardCharsets.UTF_8);
 
     private MessageExportService service;
     private DictionaryService dictionaryService;
+    private NiordApp app;
+    private TestDataPdfStamp testDataStamp;
+
+    @TempDir
+    Path tmp;
     private final String repoPath = "messages/a/ab/own-uid";
     private final String otherRepoPath = "messages/c/cd/other-uid";
 
@@ -99,7 +115,9 @@ class MessageExportServiceTest {
         }).when(store).copyTo(any(RepoFileInfo.class), any(OutputStream.class));
 
         dictionaryService = mock(DictionaryService.class);
-        service = new MessageExportService(store, dictionaryService);
+        app = mock(NiordApp.class);
+        testDataStamp = mock(TestDataPdfStamp.class);
+        service = new MessageExportService(store, dictionaryService, app, testDataStamp);
         service.messagesPreviewHtmlFile = "<html><<MESSAGES-JSON>>|<<PART-TYPE-TEXTS>></html>";
     }
 
@@ -226,6 +244,89 @@ class MessageExportServiceTest {
         assertEquals("{\\\"DETAILS\\\":\\\"Detaljer\\\",\\\"TIME\\\":\\\"Tid\\\",\\\"POSITIONS\\\":\\\"Positioner\\\","
                 + "\\\"NOTE\\\":\\\"Note\\\",\\\"PROHIBITION\\\":\\\"Forbud\\\",\\\"SIGNALS\\\":\\\"Skydesignaler\\\"}",
                 texts, "the texts, as a JSON object escaped as a JavaScript string");
+    }
+
+    // A deployment that is not production exports a stored PDF as its copy with the test-data mark, and leaves out a
+    // PDF that cannot carry it; another file is exported as it is stored. In production the stamp is never asked.
+
+    @Test
+    void inProductionAPdfIsExportedAsItIsStored() throws Exception {
+        rows.put(repoPath + "/1/notice.pdf", PDF);
+
+        Map<String, byte[]> entries = export(message(attachment(repoPath + "/1/notice.pdf", "notice.pdf")));
+
+        assertArrayEquals(PDF, entries.get(repoPath + "/1/notice.pdf"));
+        verifyNoInteractions(testDataStamp);
+    }
+
+    @Test
+    void outsideProductionAPdfIsExportedAsItsMarkedCopyAndNoEntryIsCalledTruncated() throws Exception {
+        rows.put(repoPath + "/1/notice.pdf", PDF);
+        byte[] marked = "THE STAMPED COPY, LONGER THAN THE ROW".getBytes(StandardCharsets.UTF_8);
+        Path copy = Files.write(tmp.resolve("copy.pdf"), marked);
+        when(app.isNonProduction()).thenReturn(true);
+        when(testDataStamp.stamped(any(RepoFileInfo.class))).thenReturn(Optional.of(copy));
+
+        ListAppender<ILoggingEvent> logged = listen();
+        Map<String, byte[]> entries;
+        try {
+            entries = export(message(attachment(repoPath + "/1/notice.pdf", "notice.pdf"),
+                    attachment(repoPath + "/1/photo.jpg", "photo.jpg")));
+        } finally {
+            ((Logger) LoggerFactory.getLogger(MessageExportService.class)).detachAppender(logged);
+        }
+
+        assertArrayEquals(marked, entries.get(repoPath + "/1/notice.pdf"), "the marked copy, not the row");
+        assertArrayEquals(OWN, entries.get(repoPath + "/1/photo.jpg"), "an image is exported as it is stored");
+        assertTrue(logged.list.stream().noneMatch(e -> e.getFormattedMessage().contains("truncated")),
+                "the entry is measured against the copy, not the row: " + logged.list);
+    }
+
+    @Test
+    void outsideProductionAPdfKnownByItsBytesIsExportedAsItsMarkedCopy() throws Exception {
+        rows.put(repoPath + "/1/notice", PDF);
+        byte[] marked = "THE STAMPED COPY".getBytes(StandardCharsets.UTF_8);
+        Path copy = Files.write(tmp.resolve("copy.pdf"), marked);
+        when(app.isNonProduction()).thenReturn(true);
+        when(testDataStamp.looksLikePdf(any(RepoFileInfo.class)))
+                .thenAnswer(invocation -> invocation.<RepoFileInfo>getArgument(0).name().equals("notice"));
+        when(testDataStamp.stamped(any(RepoFileInfo.class))).thenReturn(Optional.of(copy));
+
+        Map<String, byte[]> entries = export(message(attachment(repoPath + "/1/notice", "notice"),
+                attachment(repoPath + "/1/photo.jpg", "photo.jpg")));
+
+        assertArrayEquals(marked, entries.get(repoPath + "/1/notice"), "the marked copy, not the row");
+        assertArrayEquals(OWN, entries.get(repoPath + "/1/photo.jpg"), "a file that is no PDF is exported as stored");
+    }
+
+    @Test
+    void outsideProductionAPdfThatCannotCarryTheMarkIsLeftOutAndTheExportGoesOn() throws Exception {
+        rows.put(repoPath + "/1/locked.pdf", PDF);
+        when(app.isNonProduction()).thenReturn(true);
+        when(testDataStamp.stamped(any(RepoFileInfo.class))).thenReturn(Optional.empty());
+
+        ListAppender<ILoggingEvent> logged = listen();
+        Map<String, byte[]> entries;
+        try {
+            entries = export(message(attachment(repoPath + "/1/locked.pdf", "locked.pdf"),
+                    attachment(repoPath + "/1/photo.jpg", "photo.jpg")));
+        } finally {
+            ((Logger) LoggerFactory.getLogger(MessageExportService.class)).detachAppender(logged);
+        }
+
+        assertFalse(entries.containsKey(repoPath + "/1/locked.pdf"), "no entry for the refused PDF");
+        assertFalse(anyEntryHolds(entries, PDF), "its bytes are nowhere in the archive");
+        assertArrayEquals(OWN, entries.get(repoPath + "/1/photo.jpg"), "the rest of the export is unaffected");
+        assertTrue(logged.list.stream().anyMatch(e -> e.getFormattedMessage().contains(repoPath + "/1/locked.pdf")
+                && e.getFormattedMessage().contains("cannot be marked as test data")), "a line names it: " + logged.list);
+    }
+
+    /** Collects what the export logs */
+    private static ListAppender<ILoggingEvent> listen() {
+        ListAppender<ILoggingEvent> appender = new ListAppender<>();
+        appender.start();
+        ((Logger) LoggerFactory.getLogger(MessageExportService.class)).addAppender(appender);
+        return appender;
     }
 
     @Test

@@ -233,10 +233,13 @@ Left to right: brand logo (a link to `/`), nav links, then the action triggers.
   its order are country configuration, not a hard-coded pair — see
   [country-deployments.md](../country-deployments.md).
 - **Deployment-mode badge** — a red badge under the logo on any non-production deployment, so nobody
-  mistakes test data for production. The runtime `mode` setting decides (any trimmed value other
-  than `production` shows the badge, labelled with the mode uppercased); a blank or absent mode falls
-  back to the build-time `production` flag and a translated default label. Read once at
-  construction — like the rest of the settings overlay, a change needs a reload.
+  mistakes test data for production. The backend's `nonProduction` web setting decides: the same
+  fact that labels what the backend sends to the public as test data. The badge is labelled with the
+  runtime `mode` uppercased, or a translated default label when the mode is blank or reads
+  `production`. From a backend that reports no `nonProduction`, or when the settings call fails, the
+  mode decides (any trimmed value other than `production`, in any case, shows the badge); a blank or
+  absent mode falls back to the build-time `production` flag. Read once at construction — like the
+  rest of the settings overlay, a change needs a reload.
 
 Below `lg` the nav collapses into a burger that opens **one flat list** — nav, help, account and
 language entries, separated, each keeping its own icon so the section is identifiable without

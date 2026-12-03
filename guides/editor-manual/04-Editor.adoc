@@ -675,7 +675,8 @@ SafetyNET::
   _Safety_ or _Urgency_. *Format* rearranges the text. Once the message is published, a *SafetyNET
   ID* field holds the ID the SafetyNET authority gave the message, such as "130/17".
 Twitter::
-  The box holds the tweet, at most 140 characters.
+  The box holds the tweet, at most 140 characters. A test system posts nothing (see
+  <<test-system,Test System>>).
 Audio::
   The box holds the text to be broadcast: the message written out in full words, to be read aloud
   on the radio by someone who is not a mariner, with positions as "57 degrees 44.1 min. North"

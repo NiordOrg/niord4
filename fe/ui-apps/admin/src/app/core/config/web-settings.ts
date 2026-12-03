@@ -40,9 +40,11 @@ import { LanguageSettingsService } from '../i18n/language-settings.service';
  * - Backend-internal payload keys (`wmsProvider`, `editorFields*`, …) match no
  *   config leaf and are ignored by construction.
  * - The payload also carries values the backend computes from its running
- *   properties rather than reads from a setting: `s124Enabled` is an optional
- *   leaf the overlay writes, `secomEnabled` matches no leaf and is read by the
- *   admin section gate (`SectionGatesService`) instead.
+ *   properties rather than reads from a setting: `s124Enabled` and
+ *   `nonProduction` are optional leaves the overlay writes, `secomEnabled`
+ *   matches no leaf and is read by the admin section gate
+ *   (`SectionGatesService`) instead. `mode` is the mode the backend runs on as it
+ *   resolved it (an environment override wins over the stored row).
  * - A blank tile address (`osmUrl`, `openSeaMapUrl`) is no address: it is not
  *   applied, so the env value stands and, without one, the map kit's default.
  *   A layer given an empty template would load no tiles at all.
@@ -85,6 +87,8 @@ const OPTIONAL_LEAVES: readonly { path: readonly string[]; type: LeafType }[] = 
   { path: ['map', 'openSeaMapUrl'], type: 'string' },
   // Computed by the backend from niord.s124.enabled, never in an environment file.
   { path: ['s124Enabled'], type: 'boolean' },
+  // Computed by the backend from the mode it runs on, never in an environment file.
+  { path: ['nonProduction'], type: 'boolean' },
 ];
 
 /** Leaves whose blank value means "not set" rather than an empty string. */

@@ -1,6 +1,10 @@
 import { TestBed } from '@angular/core/testing';
 import { provideHttpClient } from '@angular/common/http';
-import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
+import {
+  HttpTestingController,
+  provideHttpClientTesting,
+  type TestRequest,
+} from '@angular/common/http/testing';
 import { TranslocoService, TranslocoTestingModule } from '@jsverse/transloco';
 import { firstValueFrom } from 'rxjs';
 import type { LanguageConfig, LanguageOption } from '../config/language-config';
@@ -8,6 +12,7 @@ import { AppConfigService } from './app-config.service';
 import {
   resolveExecutionMode,
   resolveInfoLanguages,
+  resolveNonProduction,
   resolveTileUrl,
   WebSettingsService,
 } from './web-settings.service';
@@ -287,9 +292,10 @@ describe('WebSettingsService', () => {
 
   it('boots after the timeout when the backend never answers', async () => {
     vi.useFakeTimers();
+    let request!: TestRequest;
     try {
       const loaded = service.load(DA_FIRST);
-      httpTesting.expectOne('/rest/settings/web');
+      request = httpTesting.expectOne('/rest/settings/web');
       await vi.advanceTimersByTimeAsync(5000);
       await loaded;
     } finally {
@@ -297,6 +303,96 @@ describe('WebSettingsService', () => {
     }
 
     expect(appConfig.languages()).toEqual(['da', 'en']);
+    expect(appConfig.executionMode()).toBe('production');
+    expect(appConfig.nonProduction()).toBe(false);
+
+    // The request is followed to its end; one that fails late changes nothing.
+    request.error(new ProgressEvent('error'));
+    await Promise.resolve();
+    expect(appConfig.executionMode()).toBe('production');
+    expect(appConfig.nonProduction()).toBe(false);
+  });
+
+  it('marks a test site whose settings arrive after boot went on without them', async () => {
+    vi.useFakeTimers();
+    let request!: TestRequest;
+    try {
+      const loaded = service.load(WITH_KL);
+      request = httpTesting.expectOne('/rest/settings/web');
+      await vi.advanceTimersByTimeAsync(5000);
+      await loaded;
+    } finally {
+      vi.useRealTimers();
+    }
+    expect(appConfig.nonProduction()).toBe(false);
+
+    request.flush({
+      mode: 'test',
+      nonProduction: true,
+      infoSiteLanguages: ['kl', 'da', 'en'],
+      infoDefaultLanguage: 'kl',
+      osmUrl: 'https://tiles.example/osm/{z}/{x}/{y}.png',
+    });
+    await Promise.resolve();
+
+    expect(appConfig.executionMode()).toBe('test');
+    expect(appConfig.nonProduction()).toBe(true);
+    // The reader's language was chosen from the list boot had, and a map keeps its tiles.
+    expect(appConfig.languages()).toEqual(['da', 'en']);
+    expect(appConfig.defaultLanguage()).toBe('da');
+    expect(appConfig.osmUrl()).toBeUndefined();
+    expect(transloco.setAvailableLangs).toHaveBeenCalledTimes(1);
+    expect(transloco.setDefaultLang).toHaveBeenCalledTimes(1);
+  });
+
+  it('asks only once when the settings answer in time', async () => {
+    const loaded = service.load(DA_FIRST);
+    httpTesting.expectOne('/rest/settings/web').flush({ mode: 'staging', nonProduction: true });
+    await loaded;
+
+    expect(appConfig.nonProduction()).toBe(true);
+    httpTesting.expectNone('/rest/settings/web');
+  });
+
+  // The mode truth table, through the whole path: the backend's boolean where it reports one,
+  // the mode by the same rule where it reports none.
+  it.each([
+    [{ mode: 'production' }, false],
+    [{ mode: 'PRODUCTION' }, false],
+    [{ mode: 'test' }, true],
+    [{ mode: 'test-p' }, true],
+    [{ mode: 'staging' }, true],
+    [{ mode: ' Test ' }, true],
+    [{ mode: '' }, false],
+    [{}, false],
+    [{ mode: 'production', nonProduction: true }, true],
+    [{ mode: 'test', nonProduction: false }, false],
+    [{ mode: '', nonProduction: true }, true],
+    [{ mode: 'test', nonProduction: 'false' }, true],
+  ])('reads %j as nonProduction %s', async (payload, expected) => {
+    const loaded = service.load(DA_FIRST);
+    httpTesting.expectOne('/rest/settings/web').flush(payload);
+    await loaded;
+
+    expect(appConfig.nonProduction()).toBe(expected);
+  });
+});
+
+describe('resolveNonProduction()', () => {
+  it('takes a boolean the backend reports', () => {
+    expect(resolveNonProduction({ nonProduction: true })).toBe(true);
+    expect(resolveNonProduction({ nonProduction: false })).toBe(false);
+  });
+
+  it.each([[undefined], [null], ['true'], [1]])(
+    'leaves the decision to the mode for %j',
+    (value) => {
+      expect(resolveNonProduction({ nonProduction: value })).toBeUndefined();
+    },
+  );
+
+  it('leaves the decision to the mode when the key is absent', () => {
+    expect(resolveNonProduction({ mode: 'test' })).toBeUndefined();
   });
 });
 

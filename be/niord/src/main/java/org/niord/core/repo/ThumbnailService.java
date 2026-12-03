@@ -277,8 +277,9 @@ public class ThumbnailService {
     }
 
     /**
-     * Deletes the cached thumbnails of a repository file, in every size: the file was deleted, and a thumbnail
-     * of a file that is gone would be served until its row came back with an older time.
+     * Deletes the cached thumbnails of a repository file, in every size, and its test-data copies
+     * ({@link RepoCache#thumbnailsOf}): the file was deleted, and a thumbnail of a file that is gone would be served
+     * until its row came back with an older time.
      *
      * @param repoPath the repository path of the file
      */

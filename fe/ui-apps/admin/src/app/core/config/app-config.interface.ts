@@ -130,19 +130,29 @@ export interface AppConfig {
   readonly keycloak: KeycloakConfig;
   readonly map?: MapConfig;
   /**
-   * Deployment mode label, mirroring the backend `mode` web setting (the DB
-   * value overrides this at runtime). Any value other than `'production'`
-   * shows the header deployment badge with the mode uppercased (TEST, …).
-   * When absent, the badge falls back to the `production` flag below.
+   * Deployment mode, mirroring the mode the backend runs on as `/rest/settings/web`
+   * reports it (which replaces this at runtime). The header deployment badge shows
+   * it uppercased (TEST, STAGING, …). Whether the badge shows at all is
+   * `nonProduction` below; only without that does this value decide: any value
+   * but `'production'` (in any case) shows the badge, and when absent the badge
+   * falls back to the `production` flag below.
    */
   readonly mode?: string;
   /**
+   * Whether the deployment is not production: the backend's own decision, which
+   * also labels everything it sends to the public as test data. Computed by the
+   * backend and supplied by `/rest/settings/web`; an environment file never sets
+   * it. When present it alone shows or hides the header deployment badge; absent
+   * (an older backend, or no backend answered) the badge follows `mode`.
+   */
+  readonly nonProduction?: boolean;
+  /**
    * Marks this build as a production deployment — a BUILD-TIME flag (gates the
    * dev routes and the e2e Keycloak stub at module scope, which no runtime
-   * setting can reach). The header badge prefers the runtime `mode` above and
-   * only falls back to this flag. Only an explicit `true` (environment.
-   * production.ts, and environment.test.ts, whose `mode: 'test'` keeps the
-   * badge) suppresses the badge in the absence of `mode`.
+   * setting can reach). The header badge prefers the runtime `nonProduction` and
+   * `mode` above and only falls back to this flag. Only an explicit `true`
+   * (environment.production.ts, and environment.test.ts, whose `mode: 'test'`
+   * keeps the badge) suppresses the badge in the absence of both.
    */
   readonly production?: boolean;
   /**

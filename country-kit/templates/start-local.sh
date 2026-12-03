@@ -59,9 +59,10 @@
 #                          fetch, the set-up and the backend all read), and the credential is not checked
 # The checkout and the home folder need a path without whitespace: the JVM and Maven arguments split at a space.
 #
-# The backend runs in UTC (-Duser.timezone=UTC), in the development execution mode (-Dmode=development; both
-# frontends show it with a ribbon), with the Niord home ~/.niord-local/<database> as niord.home and NIORD_HOME,
-# and its message links pointing at the administration app this run starts (-DadminAppUrl).
+# The backend runs in UTC (-Duser.timezone=UTC), in the development execution mode (-Dmode=development: not
+# production, so both frontends show their test banner and the backend labels what it sends to the public as
+# test data), with the Niord home ~/.niord-local/<database> as niord.home and NIORD_HOME, and its message links
+# pointing at the administration app this run starts (-DadminAppUrl).
 #
 # A local trial on this machine only: everything listens on loopback, and Keycloak runs in development mode with
 # known passwords (sysadmin / sysadmin; the sample users admin, editor and user with their names). Never expose

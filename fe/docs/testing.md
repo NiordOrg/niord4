@@ -323,7 +323,11 @@ change to a journey they take.
 - **What a step asserts.** After every step that saves, the scenario compares what the screen shows
   with what the admin API holds and, where the step is public, the public API, the public site, the
   PDF and the mail; it states what must be true, never only that nothing failed. A list is compared
-  in order.
+  in order. Since the sample runs in a mode other than production, the backend labels its public
+  output as test data: a public title, and a mail's subject, start with the label, which a
+  comparison with what the admin API holds removes first (`withoutTestDataLabel`, in
+  `support/test-data-label.ts`), and one step asserts that the public title carries it. A stored
+  PDF is compared by its text, since the copy a test system serves carries the test-data marks.
 - **The restart.** Once per scenario the backend is restarted by the runner's command
   (`E2E_SCENARIOS_RESTART`) and everything compared before is read again: faults that show only
   after a restart are real. The command stops the backend and starts it again in the background;
@@ -499,8 +503,13 @@ Five repo-level checks sit outside both suites:
   buttons, layer switcher and credit links left uncovered by the panel of messages without a
   position at four sizes, the credit links underlined, the teaser's banner at 4.5:1 over the chart,
   a focus ring on every stop of the print sheet, a dialog's long words wrapped at 320 px under the
-  WCAG text spacing, and focus given to the message's row, or the main content, when a dialog
-  opened by its address closes. Every page carries the Content-Security-Policy of the image's nginx
+  WCAG text spacing, focus given to the message's row, or the main content, when a dialog
+  opened by its address closes, and, on a mocked test deployment (`mode` and `nonProduction` in
+  the settings fixture), the test-data watermark of the map view and the teaser lying over the
+  map's box at 320 × 568 and 1280 × 900, of the map in a message's dialog at 320 × 568 and
+  1920 × 1080 and of the teaser in a 300 × 250 frame, taking no click, drawn under every control
+  of the chart and still shown in a forced-colours theme and in print, while a production
+  deployment shows none. Every page carries the Content-Security-Policy of the image's nginx
   configuration and is served over plain HTTP, as the container serves it: the teaser and the map
   view must ask for their base-map tiles within that policy, and no page may break it. Frontend
   CI's Example country job runs it on the example's build on pull requests; on the base build it

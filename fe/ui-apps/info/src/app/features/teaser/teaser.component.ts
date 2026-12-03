@@ -13,12 +13,24 @@ import { MessageService } from '../../core/services/message.service';
 import { sortDescs } from '../../core/models/message.util';
 import { Message } from '../../core/models/message.model';
 import { MessageFeaturesLayer } from '../../shared/components/message-features-layer/message-features-layer';
+import {
+  TEST_DATA_WORDS,
+  TestDataWatermark,
+} from '../../shared/components/test-data-watermark/test-data-watermark';
 import { Icon } from '../../shared/icons/icon';
 import { initialMapView } from '../../shared/utils/root-area-view';
 
 @Component({
   selector: 'app-teaser',
-  imports: [TranslocoPipe, RouterLink, OlMap, OlTileLayer, MessageFeaturesLayer, Icon],
+  imports: [
+    TranslocoPipe,
+    RouterLink,
+    OlMap,
+    OlTileLayer,
+    MessageFeaturesLayer,
+    TestDataWatermark,
+    Icon,
+  ],
   host: { class: 'fixed inset-0 block bg-surface-200' },
   // The layers are declared here, so the shell they register with has to be here too: a
   // component projected into <app-ol-map> is injected from the template that declares it.
@@ -34,6 +46,7 @@ import { initialMapView } from '../../shared/utils/root-area-view';
       target="_blank"
       rel="noopener"
       aria-labelledby="teaser-banner"
+      [attr.aria-describedby]="nonProduction() ? 'teaser-test-data' : null"
     >
       <!-- One big link, so the map must not move under the pointer: a drag that panned it
            instead of following the link would be a broken link. -->
@@ -63,6 +76,16 @@ import { initialMapView } from '../../shared/utils/root-area-view';
         [innerHTML]="'TEASER_TEXT' | transloco"
       ></div>
     </a>
+    <!-- The teaser has no menu and so no ribbon, and no title of a message reaches the reading
+         order: on a deployment that is not production the link's description says its messages
+         are test data. The banner alone names the link, so the words are a description beside it,
+         not text inside it. They are the backend's fixed English label, so they say so. -->
+    @if (nonProduction()) {
+      <span id="teaser-test-data" class="sr-only" lang="en">{{ testDataWords }}</span>
+    }
+    <!-- What a sighted reader sees say the same. Over the map and under the banner and the
+         credit; it takes no clicks, so the whole frame stays the link. -->
+    <app-test-data-watermark />
     <!-- OpenStreetMap's credit, with its link to the licence. It sits beside the teaser's link
          rather than in it, as the notice below does: a link inside a link is neither valid markup
          nor something a screen reader can announce, so the map's own credit line is left empty and
@@ -128,6 +151,10 @@ export class TeaserComponent {
    * link instead.
    */
   protected readonly mapCredits: readonly string[] = [];
+
+  /** Whether the deployment is not production, whose messages the link then says are test data. */
+  protected readonly nonProduction = this.appConfig.nonProduction;
+  protected readonly testDataWords = TEST_DATA_WORDS;
 
   constructor() {
     // The teaser is embedded on other sites, which choose its language through ?lang=. Writing

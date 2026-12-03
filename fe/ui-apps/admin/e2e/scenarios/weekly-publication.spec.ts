@@ -177,6 +177,16 @@ function fingerprint(bytes: Uint8Array): string {
   return `${bytes.length}:${hash.toString(16)}`;
 }
 
+/**
+ * A short fingerprint of a PDF's text. A deployment that is not production, as the scenarios'
+ * sample is, stamps a stored PDF as test data when it serves it, so the same stored document can
+ * reach two doors (the public link, the admin archive) as different bytes: what it says is what
+ * is compared.
+ */
+async function documentFingerprint(bytes: Uint8Array): Promise<string> {
+  return fingerprint(new TextEncoder().encode(normalise(await pdfText(bytes))));
+}
+
 /** The weekday a wall clock falls on, in the series editor's vocabulary ("FRIDAY"). */
 function weekdayOf(clock: WallClock): string {
   return new Intl.DateTimeFormat('en-US', { weekday: 'long', timeZone: 'UTC' })
@@ -719,17 +729,17 @@ describeScenario('a weekly publication from its series to an amended issue', () 
       );
       expect(archive.ok(), `the archived document answers ${archive.status()}`).toBe(true);
       expect(
-        fingerprint(new Uint8Array(await archive.body())),
+        await documentFingerprint(new Uint8Array(await archive.body())),
         'the archive holds the document that went out first',
-      ).toBe(fingerprint(releasedBytes as Uint8Array));
+      ).toBe(await documentFingerprint(releasedBytes as Uint8Array));
     });
 
     await test.step('the same public link serves a new document holding both notices', async () => {
       const publication = await publicPublication(publicApi);
       expect(publication.descs?.find((d) => d.lang === 'en')?.link).toBe(publicLink);
       const bytes = await publicFile(publicApi, publicLink);
-      expect(fingerprint(bytes), 'the document was replaced').not.toBe(
-        fingerprint(releasedBytes as Uint8Array),
+      expect(await documentFingerprint(bytes), 'the document was replaced').not.toBe(
+        await documentFingerprint(releasedBytes as Uint8Array),
       );
       const text = normalise(await pdfText(bytes));
       for (const id of shortIds) expectShows('amended PDF', text, id);
@@ -760,7 +770,7 @@ describeScenario('a weekly publication from its series to an amended issue', () 
         publicFrom: bench.issue.publicFrom,
         publicTitle: desc?.title ?? '',
         link: desc?.link ?? '',
-        fileHash: fingerprint(await publicFile(publicApi, desc?.link ?? publicLink)),
+        fileHash: await documentFingerprint(await publicFile(publicApi, desc?.link ?? publicLink)),
         seriesStatus: series.status,
       };
     };

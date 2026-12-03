@@ -152,7 +152,7 @@
         "currentUser() in MessageSearchRestService.search",
         "isCallerInRole(USER) in MessageSearchRestService.search",
         "currentDomain() in MessageSearchRestService.searchDomain",
-        "not followed: DataFilter, Domain, DomainLookupService, DomainService, ILocalizable, JtsConverter, MainType, MemberSetDesignation, Message, MessageKind, MessageSearchParams, MessageSearchService, MessageSeries, MessageTag, MessageTagService, PublicationMemberSetSource, RepoFileInfo, RepoPaths, RepoStore, Status, Type, UserService, WebUtils"
+        "not followed: DataFilter, DictionaryService, Domain, DomainLookupService, DomainService, ILocalizable, JtsConverter, MainType, MemberSetDesignation, Message, MessageKind, MessagePartType, MessageSearchParams, MessageSearchService, MessageSeries, MessageTag, MessageTagService, NiordApp, PublicationMemberSetSource, RepoFileInfo, RepoPaths, RepoStore, Status, TestDataPdfStamp, Type, UserService, WebUtils"
       ],
       "params": "*",
       "rules": ["ticket", "domain"],
@@ -1624,7 +1624,10 @@
       "kind": "read",
       "guard": "PermitAll",
       "codeCheck": "none-found",
-      "codeCheckEvidence": ["not followed: FileTypes, RepoPaths"],
+      "codeCheckEvidence": [
+        "status 401/403 in RepositoryService.testDataRefusal",
+        "not followed: FileTypes, RepoCache, RepoFileInfo, RepoPaths, RepoStore, TestDataPdfMark, TestDataPdfStamp"
+      ],
       "params": ["filePath"],
       "rules": [],
       "realmRole": null,
@@ -1635,6 +1638,7 @@
       "expectedLog": [],
       "knownFault": [],
       "exempt": null,
+      "note": "the 403 in RepositoryService.testDataRefusal is a non-production deployment's refusal of a PDF it cannot mark as test data, not an identity check; the annotation decides the cells",
       "reviewed": true
     },
     {

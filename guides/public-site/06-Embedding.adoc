@@ -43,5 +43,9 @@ Settings are joined with `&`, for example `/teaser?lang=en&area=urn:mrn:iho:coun
 The site's operator decides which web sites may show the teaser in a frame. If the frame on your
 page stays empty, ask the authority to allow your site.
 
+A teaser from a test site, for example while you try out your page, carries the words
+_TEST DATA - NOT FOR NAVIGATION_ across its map (see <<test-site>>). Use the production site's
+address on the page your readers see.
+
 An address of the teaser written for the earlier public site, such as `/#/teaser?lang=en` or
 `/teaser#?lang=en`, still works.

@@ -21,7 +21,8 @@ image::PublicSiteDownloadsActive.png[Downloads: current publications, 800]
 Each publication has one or two links:
 
 * _Download_ opens the publication in a new tab: its document, usually a PDF, which you can read,
-  save or print there, or, for a publication another body publishes, that body's web page.
+  save or print there, or, for a publication another body publishes, that body's web page. On a
+  test site, a PDF says on every page that it is test data (see <<test-site>>).
 * _Browse_ is there for a publication made of messages, such as a weekly edition of the Notices to
   Mariners. It shows the messages of that edition on the site itself (see <<browse-publication>>).
 

@@ -23,7 +23,10 @@ WAIT_ARGS=(--wait --timeout 10m)
 # previous release's user-supplied values, so a plain deploy after an enabling run would
 # otherwise silently keep the feature on. EXTRA_HELM_ARGS (last) can override these pins.
 SECOM_ARGS=(--set secom.enabled=false)
-PIN_ARGS=(--set secom.renewal.enabled=false)
+# The chart requires the deployment's mode (app.settings.mode). The local bundle runs in the
+# development mode, as ./start-local.sh does: not production, so the web apps show their banner
+# and the backend labels what it sends to the public as test data.
+PIN_ARGS=(--set secom.renewal.enabled=false --set app.settings.mode=development)
 SECOM_CLIENT=0
 for arg in "$@"; do
   case "$arg" in

@@ -30,6 +30,7 @@ import org.apache.commons.io.IOUtils;
 import org.apache.commons.lang3.StringEscapeUtils;
 import org.apache.commons.lang3.StringUtils;
 import org.niord.core.NiordApp;
+import org.niord.core.TestDataLabel;
 import org.niord.core.dictionary.DictionaryService;
 import org.niord.core.domain.Domain;
 import org.niord.core.domain.DomainService;
@@ -239,11 +240,34 @@ public class FmTemplateService extends BaseService {
      * @return the document with the line
      */
     public static String withTopNotice(String html, String notice) {
-        if (StringUtils.isBlank(notice) || html == null) {
+        return withTopNotice(html, notice, false);
+    }
+
+    /**
+     * The block a non-production deployment's documents start with: {@link TestDataLabel#LONG}, large, bold, red and
+     * framed. Inline styles only, so the template's own style sheets leave it as it is.
+     */
+    static final String TEST_DATA_BANNER = "<div class=\"test-data-banner\" style=\"border: 3px solid #c00;"
+            + " color: #c00; font-size: 28pt; font-weight: bold; line-height: 1.2; text-align: center;"
+            + " padding: 6pt 4pt; margin: 0 0 12pt 0\">" + StringEscapeUtils.escapeHtml4(TestDataLabel.LONG) + "</div>";
+
+    /**
+     * Returns the HTML with, at the top of the document as {@link #withTopNotice(String, String)} places it, the
+     * {@linkplain #TEST_DATA_BANNER test-data banner} when asked for, followed by the line of text. Both are put in
+     * place by one pass over the document; with neither, the document is returned as it is, unread.
+     *
+     * @param html     the document
+     * @param notice   the text of the line; blank adds no line
+     * @param testData whether the document starts with the test-data banner
+     * @return the document with the banner and the line
+     */
+    public static String withTopNotice(String html, String notice, boolean testData) {
+        if (html == null || (!testData && StringUtils.isBlank(notice))) {
             return html;
         }
-        String line = "<p class=\"top-notice\" style=\"border: 1px solid #a00; color: #a00; padding: 4px 8px;"
-                + " margin: 0 0 8px 0\">" + StringEscapeUtils.escapeHtml4(notice) + "</p>";
+        String line = (testData ? TEST_DATA_BANNER : "") + (StringUtils.isBlank(notice) ? ""
+                : "<p class=\"top-notice\" style=\"border: 1px solid #a00; color: #a00; padding: 4px 8px;"
+                + " margin: 0 0 8px 0\">" + StringEscapeUtils.escapeHtml4(notice) + "</p>");
         int at = 0;
         Matcher start = DOCUMENT_START.matcher(html);
         while (start.find()) {
@@ -342,12 +366,17 @@ public class FmTemplateService extends BaseService {
 
             long t0 = System.currentTimeMillis();
             try {
-                // Process the template, and add the line the caller asks for at the top of the document
-                String result = withTopNotice(process(), topNotice);
+                // Process the template, and add at the top of the document the line the caller asks for and, on a
+                // deployment that is not production, the test-data banner. Every document passes here, whichever
+                // template it was made from, so every one is marked; the text that process() makes for a mail or a
+                // message field is not.
+                boolean testData = templateService.app.isNonProduction();
+                String result = withTopNotice(process(), topNotice, testData);
 
                 if (format == ProcessFormat.TEXT) {
                     // The template's output as it is, which is also the debug HTML of a report: what the PDF
-                    // renderer adds on its own, such as the map credit in the page footer, is not in it
+                    // renderer adds on its own, such as the map credit in the page footer and the test-data
+                    // watermark, is not in it
                     IOUtils.write(result, out, "UTF-8");
 
                     log.debug("Completed Freemarker text generation for " + getTemplatePath()
@@ -363,6 +392,7 @@ public class FmTemplateService extends BaseService {
                             .html(result)
                             .encrypt(templateService.getPDFEncryptionPassword())
                             .mapCredit(mapImageCredit.imageAddress(), mapImageCredit.text())
+                            .testDataMark(testData)
                             .pdf(out)
                             .build()
                             .render();

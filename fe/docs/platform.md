@@ -85,7 +85,8 @@ not to re-pin `'emptyOnly'`, and what is written against that default, is in
 | `keycloak`         | `{ url, realm, clientId }`; a deployment may replace them at boot from `GET /rest/settings/keycloak` (Authentication). |
 | `languages`        | Optional override of the country language file. Normally omitted.                                                      |
 | `map`              | Base/overlay layer toggles and URLs, WMS protection, default lat/lon/zoom, highlight toggle.                           |
-| `mode`             | Deployment label. Anything other than `'production'` shows the header badge, uppercased.                               |
+| `mode`             | Deployment label, shown uppercased on the header badge. Decides the badge only without `nonProduction`.                |
+| `nonProduction`    | Computed by the backend, never in an environment file: shows or hides the header badge.                                |
 | `production`       | **Build-time** flag. Gates the dev-only routes at module scope and the e2e Keycloak stub in the `KEYCLOAK` factory.    |
 
 Field names deliberately mirror the backend's web-setting key names so the overlay below can match
@@ -95,7 +96,9 @@ map's tile layers through the map kit's `MAP_TILE_SOURCES` token, which `app.con
 getters over `APP_CONFIG.map`, so a map reads the overlaid value
 ([architecture.md](./architecture.md) → _The map layer_).
 `mode` and `production` answer different questions: `mode` is a runtime label, `production` is what
-the bundle was built as, and the badge prefers `mode`.
+the bundle was built as. The badge follows the backend's `nonProduction`, the same fact that labels
+what the backend sends to the public as test data; without it, `mode` (any value but `production`,
+in any case), and without that, `production`.
 
 ### The environment files
 
@@ -165,10 +168,13 @@ Guardrails in `core/config/web-settings.ts`:
   could collide with unrelated setting keys — help is tuned through `documentationUrl` instead).
 - **Optional leaves:** the merge walks the config object's own leaves, so a leaf a thin environment
   file omits entirely is invisible to it. Those are listed in `OPTIONAL_LEAVES` so the database can
-  still supply them. One of them comes from the backend rather than the database: `s124Enabled`,
-  which `/settings/web` computes from the running `niord.s124.enabled` and no environment file sets
-  (absent means unknown and is read as on). The map's other computed value, `secomEnabled`, matches
-  no leaf; the admin section gate reads it instead.
+  still supply them. Two of them come from the backend rather than the database, and no
+  environment file sets them: `s124Enabled`, which `/settings/web` computes from the running
+  `niord.s124.enabled` (absent means unknown and is read as on), and `nonProduction`, which it
+  computes from the mode the backend runs on (absent, the header badge follows `mode`). `mode`
+  itself is the backend's resolved mode, an environment override ahead of the stored row. The
+  map's other computed value, `secomEnabled`, matches no leaf; the admin section gate reads it
+  instead.
 - **Scalars only, coerced to the leaf's type.** The backend emits some booleans as the strings
   `"true"` / `"false"` and consumers test `=== true`. A value that cannot represent the leaf's type
   is ignored and the environment value stands.

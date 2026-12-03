@@ -23,12 +23,34 @@ The API can be used on the following systems.
 |Staging
 |https://niord.staging.brs2.dk[niord.staging.brs2.dk^]
 |A test system, used to try out new versions before they reach production. It may hold test
-messages besides copies of real ones, so it is not a source of nautical information.
+messages besides copies of real ones, so it is not a source of nautical information, and it labels
+its messages as test data (see <<test-systems,Test systems>>).
 |===
 
 The public site of each system, https://nautiskinformation.brs2.dk[nautiskinformation.brs2.dk^]
 and https://nautiskinformation.staging.brs2.dk[nautiskinformation.staging.brs2.dk^], passes
 requests for `/rest/public/v1/` on to its system, so the API can be reached under either host.
+
+[#test-systems]
+==== Test systems
+A system that is not the production system, such as the staging system above, is often loaded with
+a copy of the production data, and says so in what it sends:
+
+* Every message title it returns, in every language, starts with
+  `[TEST DATA - NOT FOR NAVIGATION] `, on <<messages,/messages>> and on
+  <<message,/message/{messageId}>>. A message without a title, or with an empty one, gets the title
+  `[TEST DATA - NOT FOR NAVIGATION]`. A client shows the title as it is: it must not remove the
+  label. Every other field, and the titles of publications, are the same as on the production
+  system, and no parameter or field of the API changes.
+* Every PDF the system makes or serves has _TEST DATA - NOT FOR NAVIGATION_ at the top of its first
+  page and a large _TEST DATA_ watermark on every page: the <<message-pdf,messages as PDF>> it makes,
+  and the publications' documents and the PDF attachments of messages it serves under
+  `/rest/repo/file/` (<<repository-files,Files of messages and publications>>). A stored PDF that
+  cannot be marked, because it is password-protected or damaged, is refused with `403` and a line of
+  plain text starting `TEST DATA - NOT FOR NAVIGATION`.
+
+Pictures and other attachments are served as they are, and the <<map-image,map of a message>>
+carries no label. The production system sends none of these labels.
 
 [#using-the-api]
 === Using the API
@@ -257,7 +279,8 @@ in the minutes after a restart of the server too, when that index is being built
 The answer is a list of messages, each one as described in the
 link:../model/model.html#message[message model]. An example, taken from a test system and
 shortened (one message, one chart, and the position table cut), with the publication and the
-source replaced by invented ones:
+source replaced by invented ones; its title carries the label of a test system (see
+<<test-systems,Test systems>>):
 
 [source,bash]
 ----
@@ -334,7 +357,7 @@ curl 'https://niord.staging.brs2.dk/rest/public/v1/messages?lang=en&mainType=NM'
     "descs": [
       {
         "lang": "en",
-        "title": "Denmark. The Baltic Sea. Rønne. Vesthavnen. Construction works.",
+        "title": "[TEST DATA - NOT FOR NAVIGATION] Denmark. The Baltic Sea. Rønne. Vesthavnen. Construction works.",
         "vicinity": "Rønne. Vesthavnen.",
         "publication": "<a publication=\"f3a2a685-fe2e-48f7-98de-f6459c6667bb\" href=\"https://www.example.org/pilot\" target=\"_blank\">Harbour pilot, section 4.</a>",
         "source": "Port authority 18 August 2026"

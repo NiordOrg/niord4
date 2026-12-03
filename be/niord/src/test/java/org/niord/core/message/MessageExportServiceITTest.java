@@ -32,18 +32,27 @@ import org.niord.model.search.PagedSearchResultVo;
 import org.niord.test.ITTest;
 
 import org.niord.core.repo.RepoStore;
+import org.niord.core.NiordApp;
+import org.niord.core.TestDataLabel;
+import org.niord.core.repo.RepoCache;
+import org.niord.core.settings.Setting;
+import org.niord.test.PdfFixtures;
+import org.niord.test.Tx;
+import io.restassured.http.ContentType;
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipInputStream;
 
+import static io.restassured.RestAssured.given;
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -73,8 +82,14 @@ class MessageExportServiceITTest extends ITTest {
     @Autowired
     RepoStore store;
 
+    @Autowired
+    RepoCache cache;
+
+    @Autowired
+    NiordApp app;
+
     @PersistenceContext
-    EntityManager em; // unused: these tests stage files, they do not touch the database
+    EntityManager em; // reads the mode row only: these tests stage files, they do not write the database
 
     /** Folders staged in the store whose rows must be deleted after each test. */
     private final List<String> stagedDirs = new ArrayList<>();
@@ -82,6 +97,7 @@ class MessageExportServiceITTest extends ITTest {
     @AfterEach
     void cleanup() {
         stagedDirs.forEach(f -> store.deleteFolder(f));
+        stagedDirs.forEach(f -> cache.evict(f));
         stagedDirs.clear();
     }
 
@@ -290,5 +306,113 @@ class MessageExportServiceITTest extends ITTest {
                 "the custom thumbnail file must be embedded in the archive at " + thumbEntry);
         assertArrayEquals(thumbBytes, entries.get(thumbEntry),
                 "the embedded thumbnail bytes must match the staged file verbatim");
+    }
+
+    // ------------------------------------------------------------------------------------------- //
+    // A deployment that is not production
+    // ------------------------------------------------------------------------------------------- //
+
+    /**
+     * With the mode switched to a value that is not production, a PDF attachment is exported as its copy with the
+     * test-data mark, one that cannot carry the mark is left out, and an image is exported as it is stored; in
+     * production the PDF is exported verbatim. The suite runs in production, so the mode row is put back in a finally
+     * block.
+     */
+    @Test
+    void outsideProductionAPdfIsExportedMarkedAndOneThatCannotBeMarkedIsLeftOut() throws Exception {
+        String repoPath = uniqueRepoPath();
+        SystemMessageVo m = newMessage(repoPath);
+        byte[] pdf = PdfFixtures.pdf("Chartlet", 2);
+        byte[] pixels = "PIXELS".getBytes(StandardCharsets.UTF_8);
+        stage(repoPath, repoPath + "/1/chartlet.pdf", pdf);
+        stage(repoPath, repoPath + "/1/damaged.pdf", PdfFixtures.DAMAGED);
+        stage(repoPath, repoPath + "/1/photo.jpg", pixels);
+        m.setAttachments(new ArrayList<>(List.of(attachment(repoPath, "chartlet.pdf"),
+                attachment(repoPath, "damaged.pdf"), attachment(repoPath, "photo.jpg"))));
+
+        assertFalse(app.isNonProduction(), "precondition: the suite runs in production");
+        Map<String, byte[]> production = unzip(exportToBytes(resultOf(m)));
+        assertArrayEquals(pdf, production.get(repoPath + "/1/chartlet.pdf"), "production exports the PDF as stored");
+        assertArrayEquals(PdfFixtures.DAMAGED, production.get(repoPath + "/1/damaged.pdf"));
+
+        Object originalMode = Tx.requiringNew()
+                .call(() -> em.find(Setting.class, "mode").getValue());
+        Map<String, byte[]> entries;
+        try {
+            putMode("test");
+            entries = unzip(exportToBytes(resultOf(m)));
+        } finally {
+            putMode(originalMode);
+        }
+        assertFalse(app.isNonProduction());
+
+        byte[] chartlet = entries.get(repoPath + "/1/chartlet.pdf");
+        assertTrue(PdfFixtures.isMarked(chartlet), "the exported PDF carries the marker");
+        assertTrue(PdfFixtures.textOf(chartlet, 1).contains(TestDataLabel.LONG),
+                "the banner on page 1");
+        assertFalse(entries.containsKey(repoPath + "/1/damaged.pdf"), "a PDF that cannot carry the mark is left out");
+        assertArrayEquals(pixels, entries.get(repoPath + "/1/photo.jpg"), "an image is exported as it is stored");
+        assertTrue(entries.containsKey("messages.json"), "the rest of the export is unaffected");
+        assertArrayEquals(pdf, store.readAll(store.stat(repoPath + "/1/chartlet.pdf").orElseThrow()),
+                "the row is unchanged");
+    }
+
+    /**
+     * A PDF attachment stored under a name without an extension is known by its first bytes outside production and
+     * exported as its marked copy; a file without an extension that is no PDF is exported as it is stored, and in
+     * production both are exported verbatim.
+     */
+    @Test
+    void outsideProductionAPdfWithoutAnExtensionIsExportedMarked() throws Exception {
+        String repoPath = uniqueRepoPath();
+        SystemMessageVo m = newMessage(repoPath);
+        byte[] pdf = PdfFixtures.pdf("Chartlet", 2);
+        byte[] notes = "plain notes".getBytes(StandardCharsets.UTF_8);
+        stage(repoPath, repoPath + "/1/chartlet", pdf);
+        stage(repoPath, repoPath + "/1/readme", notes);
+        m.setAttachments(new ArrayList<>(List.of(attachment(repoPath, "chartlet"), attachment(repoPath, "readme"))));
+
+        assertFalse(app.isNonProduction(), "precondition: the suite runs in production");
+        Map<String, byte[]> production = unzip(exportToBytes(resultOf(m)));
+        assertArrayEquals(pdf, production.get(repoPath + "/1/chartlet"), "production exports the PDF as stored");
+        assertArrayEquals(notes, production.get(repoPath + "/1/readme"));
+
+        Object originalMode = Tx.requiringNew()
+                .call(() -> em.find(Setting.class, "mode").getValue());
+        Map<String, byte[]> entries;
+        try {
+            putMode("test");
+            entries = unzip(exportToBytes(resultOf(m)));
+        } finally {
+            putMode(originalMode);
+        }
+        assertFalse(app.isNonProduction());
+
+        byte[] chartlet = entries.get(repoPath + "/1/chartlet");
+        assertTrue(PdfFixtures.isMarked(chartlet), "the exported PDF carries the marker");
+        assertTrue(PdfFixtures.textOf(chartlet, 1).contains(TestDataLabel.LONG), "the banner on page 1");
+        assertArrayEquals(notes, entries.get(repoPath + "/1/readme"), "a file that is no PDF is exported as stored");
+    }
+
+    /** An attachment of the message's first revision folder */
+    private static AttachmentVo attachment(String repoPath, String fileName) {
+        AttachmentVo att = new AttachmentVo();
+        att.setPath(repoPath + "/1/" + fileName);
+        att.setFileName(fileName);
+        return att;
+    }
+
+    /** Saves the mode through the Settings page's endpoint, as a sysadmin */
+    private void putMode(Object value) {
+        Map<String, Object> body = new LinkedHashMap<>();
+        body.put("key", "mode");
+        body.put("value", value);
+        given().auth().oauth2(accessToken())
+                .contentType(ContentType.JSON)
+                .body(body)
+                .when().put("/rest/settings/setting/mode")
+                .then().statusCode(200);
+        assertEquals(NiordApp.isNonProductionMode(value == null ? null : value.toString()),
+                app.isNonProduction(), "the saved mode is followed at once");
     }
 }

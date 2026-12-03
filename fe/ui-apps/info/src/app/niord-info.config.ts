@@ -11,7 +11,10 @@ export interface RootAreaSpec {
 /** The part of the configuration a country build owns (`country-specific/<cc>/info.config.ts`). */
 export interface InfoConfig {
   timeZone: string;
-  /** Build-time fallback for the deployment ribbon; the backend `mode` setting wins. */
+  /**
+   * Build-time fallback for the deployment ribbon and the maps' test-data watermark, for a
+   * backend that does not answer; the backend's `mode` and `nonProduction` win.
+   */
   executionMode: string;
   wmsLayer: boolean;
   /** Empty means "no area filter": the whole data set. */

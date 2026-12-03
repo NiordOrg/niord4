@@ -182,9 +182,11 @@
                     </execution>
                 </executions>
                 <configuration>
-                    <!-- A local run labels itself: the `mode` setting is `production` in
-                         defaults/base/settings.json and in the backend's fallback, and both frontends
-                         show a ribbon for any other mode. Start-up adds a setting only to a database
+                    <!-- A local run labels itself: a stored `mode` row may say anything (a new
+                         database gets `test` from defaults/base/settings.json, a database copied from
+                         production carries `production`), and any mode but production shows both
+                         frontends' test banner and labels what the backend sends to the public as test
+                         data. Start-up adds a setting only to a database
                          that lacks it and a read never writes one, so the override is applied where a
                          read sees it first: SettingsService get()/peek() consult System.getenv(key)
                          right after System.getProperty(key) and before the database. A deliberate

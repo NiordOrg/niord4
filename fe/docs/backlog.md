@@ -90,21 +90,6 @@ no new data after the backup, and stands.
   case needs, and the file says so beside it. The repository is public since 2026-11-17 and no alert stands on
   the key (read on 2026-11-20): a private key is one of secret scanning's non-provider patterns, which are not
   switched on. If they are switched on, dismiss the alert on that key as used in tests.
-- **The backend `mode` setting.** The public site names every deployment whose `mode` web setting is anything but
-  `production` in a ribbon across its menu bar (DEVELOPMENT, TEST), in front of every mariner. The backend's base
-  settings file (`defaults/base/settings.json`) sets `test`; only the backend's own fallback, the catalogue's code
-  default, is `production`. The settings file fills in only the keys a database lacks: a database that already
-  carries a `mode` row keeps it. So a deployment that must show no ribbon sets `production` with a system
-  property or environment variable named `mode`, which the web-settings endpoint reports in place of the row.
-  Check the stored row before the public site is released against the database. A row can be corrected on
-  `/sysadmin/settings` in the administration app only while it is stored with `editable` on: a row stored with
-  `editable` off, as the imported test data carries one, is not on that page (SETTINGS-8 in
-  `be/docs/potential-errors.md`, left by the owner). A settings import or a direct `PUT` to
-  `/rest/settings/setting/mode` still writes such a row, since neither checks `editable` (SETTINGS-10, left by the
-  owner). The override never changes the row: it only takes the row's place in what the web-settings endpoint
-  reports, so the stored value stays hidden behind it. A row stored with
-  `web` off, as that data also carries, never reaches the web-settings endpoint at all, so neither frontend shows
-  a ribbon for it.
 - **A person's first name in the publications API contract.** `docs/publications/API-CONTRACT.md` names a
   person by first name sixteen times, in text from before 2026-11-17, where the repository's rule for public
   text (AGENTS.md, "This repository is public") now asks for the decision or the role instead. A clean-up of

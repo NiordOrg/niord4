@@ -422,8 +422,10 @@ Check at least the addresses (`baseUri`, `adminAppUrl`), the mail sender
 mail and marks it Held in the Mail Queue, from where a sysadmin can send it again once the setting is
 open; `ALL` sends it to its recipients, and a list of addresses sends it only to those, any other
 recipient replaced by the first and the mail marked Held, so under a list most mails show as Held),
-the deployment ribbon (`mode`: anything but `production` shows a ribbon in both applications; the
-shipped settings file says `test`), and `documentationUrl`, which
+whether the deployment is production (`mode`: any value but `production` makes it a test system,
+which shows a test banner in both applications and labels what the backend sends to the public as
+test data; the shipped settings file says `test`; see [The execution mode](#the-execution-mode)),
+and `documentationUrl`, which
 the Help links open. A copy of production's data carries production's values of these two, so give
 each environment its own at the server's start (below). The language keys are in
 [A new language in a running deployment](#a-new-language-in-a-running-deployment).
@@ -526,15 +528,45 @@ property, else the environment variable, ahead of the database row; only without
 it fall back to `${user.home}/.niord`. Check the start log's `Publication preview root:` (by
 default a folder in the home) on such a deployment before anyone enters data.
 
-**The execution mode.** A fresh database starts in mode `test`: both frontends then
-show a TEST ribbon, the public site included. A production deployment adds `-Dmode=production` to
-its chart value `app.javaOpts`, which the chart passes to the backend as `JAVA_TOOL_OPTIONS`; keep
-the options the value already holds, such as `-XX:MaxRAMPercentage=70.0 -XX:+UseG1GC`, the chart's
-default. The chart's `app.settings` does the same without touching `app.javaOpts`:
-`app.settings.mode: production` reaches the backend as an environment variable named `mode`. The
-backend reads a system property or environment variable named like a setting ahead of the stored
-row, so no database edit is needed, and a deployment whose values forgot it shows the ribbon
-instead of passing as production.
+## The execution mode
+
+The setting `mode` says whether a deployment is the production system. `production`, in any case,
+is; any other value, such as `test`, `staging` or `development`, makes the deployment a test
+system. A blank value counts as production. On a test system:
+
+- both applications show a test banner with the mode's words: the public site a ribbon across its
+  corner, the administration app a badge under its logo;
+- the backend labels everything it sends to the public as test data: every message title of the
+  public API starts with `[TEST DATA - NOT FOR NAVIGATION] `; every PDF it makes or hands out has
+  `TEST DATA - NOT FOR NAVIGATION` at the top of its first page and a large `TEST DATA` watermark on
+  every page, and a stored PDF that cannot be marked (password-protected or damaged) is refused
+  rather than handed out unmarked; every mail has the label in front of its subject and at the top
+  of its text; and the public site's maps carry a watermark;
+- nothing is posted to Twitter.
+
+The label is added as things leave the server: nothing stored changes, and the administration app's
+own lists, editor and maps show the data as it is. Who receives a mail is still decided by
+`mailValidRecipients` alone (step 15): a recipient it lets through gets the labelled mail.
+
+A fresh database starts in mode `test`, the shipped settings file's value, and a database copied
+from production carries production's `production`, so do not rely on the stored row: every
+environment states its mode at the server's start. The base chart requires it: a release that runs
+the app does not render without `app.settings.mode`, which reaches the backend as an environment
+variable named `mode`, and the backend reads such a variable ahead of the stored row. The production
+environment sets `app.settings.mode: production`; every other environment its own word, such as
+`test` or `staging`. A `-Dmode=...` in `app.javaOpts` wins over it, but no render checks it, and
+`app.javaOpts` replaces the chart's default options whole: use `app.settings`. While the environment
+gives a mode, a value saved on the Settings page changes nothing.
+
+How to see it worked: the backend's start log has, at INFO,
+`Execution mode is 'production', decided by an environment variable or system property: test-data labelling is OFF`
+(on a test system, its own mode and `labelling is ON`). The same line at WARN, decided by
+`the stored setting` or `the settings file's default` and ending
+`A deployment is expected to set its mode itself, by an environment variable or system property named mode (mode=production on a production deployment)`,
+means the environment gave no mode. The line is logged again whenever the mode changes. The
+anonymous `GET /rest/settings/web` says the same in its `mode` and its `nonProduction`, which is
+`false` on the production system. The manual:
+[A test system](https://docs.niord.org/sysadmin-manual/manual.html#test-system).
 
 ## The server's clock
 

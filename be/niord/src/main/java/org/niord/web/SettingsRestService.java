@@ -16,6 +16,7 @@
 package org.niord.web;
 
 import org.apache.commons.lang3.StringUtils;
+import org.niord.core.NiordApp;
 import org.niord.core.batch.AbstractBatchableRestService;
 import org.niord.core.settings.Setting;
 import org.niord.core.settings.SettingsCatalog;
@@ -66,13 +67,18 @@ public class SettingsRestService extends AbstractBatchableRestService {
     /** The running properties, which the computed web values are read from */
     private final Environment environment;
 
+    /** The mode the backend runs on, and whether it is a non-production deployment */
+    private final NiordApp app;
+
     @Inject
     CurrentUserContext currentUserContext;
 
-    SettingsRestService(SettingsService settingsService, UserService userService, Environment environment) {
+    SettingsRestService(SettingsService settingsService, UserService userService, Environment environment,
+                        NiordApp app) {
         this.settingsService = settingsService;
         this.userService = userService;
         this.environment = environment;
+        this.app = app;
     }
 
     /**
@@ -132,18 +138,26 @@ public class SettingsRestService extends AbstractBatchableRestService {
      *
      * A String-typed setting is reported with the value the backend runs on: a system property or an
      * environment variable of its name wins over the stored row here, as it does for every reader of the
-     * setting inside the backend. That is how a deployment - or a local run - names its {@code mode}
-     * for the deployment ribbons of both frontends without editing the database. Other types keep the
-     * stored value, because an override is text and each value's JSON type is part of this map.
+     * setting inside the backend. Other types keep the stored value, because an override is text and each
+     * value's JSON type is part of this map.
      *
-     * The map also carries two computed values, always present and always JSON booleans:
-     * {@code s124Enabled} and {@code secomEnabled}, whether S-124 and SECOM run on this node, read
-     * from the running {@code niord.s124.enabled} and {@code niord.secom.enabled} by the rules of the
-     * beans they stand for ({@link S124SwitchCheck}). Nothing stores or writes these values, and
-     * no row decides them. {@code s124Enabled} is no setting at all. {@code secomEnabled} also has a
-     * legacy declaration ({@code SecomAdminRestService}, editable=false, kept because settings are
-     * add-only) with a catalogue entry, and a node that runs SECOM has its row; the computed values
-     * are put after the stored rows, so such a row is overridden by what the node runs now.
+     * The map also carries computed values, always present:
+     * <ul>
+     *     <li>{@code s124Enabled} and {@code secomEnabled}, JSON booleans, whether S-124 and SECOM run on this node,
+     *     read from the running {@code niord.s124.enabled} and {@code niord.secom.enabled} by the rules of the
+     *     beans they stand for ({@link S124SwitchCheck}). Nothing stores or writes these values, and no row
+     *     decides them. {@code s124Enabled} is no setting at all. {@code secomEnabled} also has a legacy
+     *     declaration ({@code SecomAdminRestService}, editable=false, kept because settings are add-only) with a
+     *     catalogue entry, and a node that runs SECOM has its row.</li>
+     *     <li>{@code mode}, the mode the backend runs on as it resolved it ({@link NiordApp#getMode()}: an
+     *     environment variable or system property, else the stored row, else the settings file's value), and
+     *     {@code nonProduction}, a JSON boolean, whether that mode is not production
+     *     ({@link NiordApp#isNonProduction()}), the same fact that labels the backend's public output as test data.
+     *     Both frontends show their test banner from {@code nonProduction} and its text from {@code mode}, so the
+     *     banner and the label cannot disagree.</li>
+     * </ul>
+     * The computed values are put after the stored rows, so a row of the same key, whatever its type or web flag,
+     * is overridden by what the node runs now.
      *
      * @return a flat { key: value } map of all web settings and the computed values
      */
@@ -167,6 +181,8 @@ public class SettingsRestService extends AbstractBatchableRestService {
         }
         webSettings.put("s124Enabled", S124SwitchCheck.s124Enabled(environment));
         webSettings.put("secomEnabled", S124SwitchCheck.secomEnabled(environment));
+        webSettings.put("mode", app.getMode());
+        webSettings.put("nonProduction", app.isNonProduction());
         return webSettings;
     }
 

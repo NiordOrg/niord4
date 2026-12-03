@@ -16,6 +16,7 @@
 package org.niord.web;
 
 import org.junit.jupiter.api.Test;
+import org.niord.core.NiordApp;
 import org.niord.core.settings.Setting;
 import org.niord.core.settings.SettingsService;
 import org.niord.core.user.UserService;
@@ -35,9 +36,9 @@ import static org.mockito.Mockito.when;
 
 /**
  * What {@code GET /rest/settings/web} answers for a setting a system property or an environment variable
- * overrides: the value the backend itself runs on, for a String-typed setting. The deployment ribbons of
- * both frontends read {@code mode} from this map, so a mode named at start-up must reach it. And the
- * two values the map computes from the running properties, {@code s124Enabled} and {@code secomEnabled}.
+ * overrides: the value the backend itself runs on, for a String-typed setting. The two values the map computes
+ * from the running properties, {@code s124Enabled} and {@code secomEnabled}. And the mode the backend resolved,
+ * with {@code nonProduction}, which the test banners of both frontends follow.
  */
 class SettingsRestServiceWebTest {
 
@@ -50,21 +51,66 @@ class SettingsRestServiceWebTest {
     }
 
     private static Map<String, Object> webSettings(SettingsService settings, MockEnvironment environment) {
-        return new SettingsRestService(settings, mock(UserService.class), environment).getWebSettings();
+        return webSettings(settings, environment, app("production", false));
+    }
+
+    private static Map<String, Object> webSettings(SettingsService settings, MockEnvironment environment,
+                                                   NiordApp app) {
+        return new SettingsRestService(settings, mock(UserService.class), environment, app).getWebSettings();
+    }
+
+    /** A NiordApp that has resolved the mode as given */
+    private static NiordApp app(String mode, boolean nonProduction) {
+        NiordApp app = mock(NiordApp.class);
+        when(app.getMode()).thenReturn(mode);
+        when(app.isNonProduction()).thenReturn(nonProduction);
+        return app;
     }
 
     @Test
     void anOverriddenStringSettingIsReportedWithTheValueTheBackendRunsOn() {
         SettingsService settings = mock(SettingsService.class);
         when(settings.getAllForWeb()).thenReturn(List.of(
-                web("mode", "production", Setting.Type.String),
+                web("osmUrl", "https://tiles.example.org", Setting.Type.String),
                 web("infoDefaultLanguage", "da", Setting.Type.String)));
-        when(settings.override("mode")).thenReturn("development");
+        when(settings.override("osmUrl")).thenReturn("https://other.example.org");
 
         Map<String, Object> answer = webSettings(settings);
 
-        assertEquals("development", answer.get("mode"));
+        assertEquals("https://other.example.org", answer.get("osmUrl"));
         assertEquals("da", answer.get("infoDefaultLanguage"), "a setting nothing overrides keeps its row");
+    }
+
+    @Test
+    void theModeAndNonProductionAreTheBackendsOwnResolution() {
+        // The banner of both frontends and the backend's test-data label are one fact: what NiordApp resolved
+        SettingsService settings = mock(SettingsService.class);
+        when(settings.getAllForWeb()).thenReturn(List.of());
+
+        Map<String, Object> staging = webSettings(settings, new MockEnvironment(), app("staging", true));
+        assertEquals("staging", staging.get("mode"));
+        assertEquals(true, staging.get("nonProduction"));
+
+        Map<String, Object> production = webSettings(settings, new MockEnvironment(), app("production", false));
+        assertEquals("production", production.get("mode"));
+        assertEquals(false, production.get("nonProduction"));
+        assertInstanceOf(Boolean.class, production.get("nonProduction"), "a JSON boolean, never text");
+    }
+
+    @Test
+    void theResolvedModeWinsOverAStoredRowWhateverItsTypeOrWebFlag() {
+        // A row copied from another deployment may say anything, be typed json or be no web setting at all; and an
+        // override of the key reaches the answer only through NiordApp, which resolved it
+        SettingsService settings = mock(SettingsService.class);
+        when(settings.getAllForWeb()).thenReturn(List.of(
+                web("mode", List.of("production"), Setting.Type.json),
+                web("nonProduction", "false", Setting.Type.String)));
+        when(settings.override(anyString())).thenReturn("production");
+
+        Map<String, Object> answer = webSettings(settings, new MockEnvironment(), app("test", true));
+
+        assertEquals("test", answer.get("mode"));
+        assertEquals(true, answer.get("nonProduction"));
     }
 
     @Test
