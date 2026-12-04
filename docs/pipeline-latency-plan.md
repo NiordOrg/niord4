@@ -47,6 +47,7 @@ backend path.
 | 3. A country image follows a green pin bump on its `main` | niord-dk #1, niord-gl #1, `ci.yml` + `image.yml` | 2026-10-08 |
 | 4a. Both Argo CD controllers poll GitLab every minute | devops-shared, `argocd/test/` | 2026-10-08, on the test cluster |
 | 5. The integration job runs Failsafe only and pulls its container images while Maven compiles | niord, `be-ci.yml`, `be/test-it`, `be/scripts/it-images.sh` | 4.0.64 |
+| 6. The run on `main` skips the Frontend CI and Info CI jobs a pull request run already ran green on the same tree | niord, `fe-ci.yml`, `info-ci.yml`, `.github/scripts/tested-by-pull-request.sh` | built 2026-12-04, from its merge |
 | 17. A staging deploy in one command (one button since 2026-11-19) | devops-niord: a script run from a workstation; since 2026-11-19 the promote job, `TARGET=staging` | 2026-10-08 |
 
 **Step 1.** `be-ci.yml`'s `push` filter excludes `be/docs/**` and Markdown under `be/`
@@ -89,6 +90,27 @@ from `NiordTestContainers.java` by `be/scripts/it-images.sh`, are pulled in a ba
 subshell of the same step before `./test-it`; the first IT class then starts its
 containers from local images. One-class run: `./test-it --its-only -pl niord -Dit.test=<Class>`.
 
+**Step 6.** Step 2 for the frontend, with two differences. What is compared is the whole
+tree id (`git rev-parse <commit>^{tree}`), not a fingerprint of some paths: the guard tests
+read every workflow, the Example job the parent pom and the Maven wrapper, so a list of
+relevant paths would need a proof for each. And the answer is per job. The pull request
+run's `changes` job posts `Frontend CI / fingerprint` (`tree=… rel=… run=…`) or `Info CI /
+fingerprint` (`tree=… run=…`) on the head. On the push, the shared script
+`.github/scripts/tested-by-pull-request.sh` finds the merged pull request, requires the
+status to be `success` and posted by `github-actions[bot]`, its tree to be the pushed
+commit's, the run to be the workflow's green `pull_request` run of the head, and then, per
+job, that job's conclusion in the run's latest attempt to be `success`; a job the pull
+request run skipped has nothing to reuse. The Example job's upgrade test also reads the
+latest release, so Detect reads the release once, `rel` hashes its tag and both sha256
+lines of its notes, the Example job downloads exactly that tag and refuses notes that no
+longer give that `rel`, and on `main` the Example job is reused only when `rel` is the one
+recorded: a release in between runs it again. A reused job is skipped; the gate accepts a
+skip only when Detect reused that job on a push, and requires `success` from every other.
+Every other answer runs the job and writes its reason to the job summary (`Reused`). The
+same change made Backend CI's lookup require the status's creator to be
+`github-actions[bot]` too, and `fe/scripts/ci-reuse.test.mjs` runs all three lookups
+against a git history of its own, with a fake `gh`.
+
 **Item 17.** A staging bump script in devops-niord, run from a workstation with the
 person's own `gh` and `glab` logins: takes a base (default the base product's newest `v4.0.N`
 tag), commits the pin in each country repository under the person's identity, waits for
@@ -114,6 +136,11 @@ fingerprints differ; "Update branch" re-tests and restores the skip); the pull r
 merged before its run finished; the run was re-run and went red; a `workflow_dispatch`;
 a re-run on `main`; a status that could not be posted (a warning, not a failure).
 Break-glass is unchanged.
+
+Step 6 runs a job again in the same cases, with any change of the tree in place of a
+backend-relevant one (a documentation merge on `main` in between counts), and two more: the
+job did not run green on the pull request (the Example job of a pull request its rule did
+not match), and, for the Example job alone, a release published between the two runs.
 
 ---
 
@@ -163,10 +190,22 @@ for a private repository), Renovate and per-publish country pipelines (decided
   (about 380 a month for two countries), about 14 (about 1,060 a month) once it is public;
   the cadence, every publish, is revisited when this repository goes public. The image
   still follows the bump PR's merge.
+- 2026-12-04 — step 6 built. Measured before it: Frontend CI on `main` took 5.8 to 8.0
+  minutes (the Example job 321 to 466 s) and Info CI 1.5 to 2, repeating what the pull
+  request run had just run; for the merge of 4.0.265 the Example job upgraded from the same
+  release with the same zip on both runs, and of the last 25 merges 24 had a last pull
+  request run level with `main`, so their trees were identical. Expected: Frontend CI on
+  `main` about 20 to 30 s and Info CI about 20 s when the pull request was level with `main`
+  and no release came in between, which leaves Backend CI the critical path of a merge
+  (about 8 minutes from merge to release instead of 13.7 for 4.0.265). Not built with it:
+  skipping the Example job on `main` when the pull request run did not run it, since the
+  release it starts from is not the same.
 
 ## 6. References
 
-- `.github/workflows/be-ci.yml` (its header explains steps 1, 2 and 5), `publish.yml`.
+- `.github/workflows/be-ci.yml` (its header explains steps 1, 2 and 5), `fe-ci.yml` and
+  `info-ci.yml` (their headers explain step 6, under "What a run on main reuses"),
+  `.github/scripts/tested-by-pull-request.sh`, `publish.yml`.
 - `SIFA-DK/niord-dk`, `SIFA-DK/niord-gl`: `.github/workflows/ci.yml`, `image.yml`.
 - `devops-shared/argocd/test/` (`argocd-cm.yaml`, the two ApplicationSets), `runbooks/bootstrap.md`; the closed draft for the webhooks that were not built.
 - `devops-niord`: the promote job in `.gitlab-ci.yml` and `scripts/staging_bump.py` (a script run from a workstation until 2026-11-19), `tests/test_staging_bump.py`, README "Moving staging to a new base: one button".
