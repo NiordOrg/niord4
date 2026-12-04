@@ -134,7 +134,9 @@ name: Backend CI
 # line is the place to look when a push run tests again: its reason says why. The Generated
 # country job (below) is not skipped that way, so since November 2026 a backend merge waits for it.
 # fe/scripts/ci-reuse.test.mjs runs this lookup against a git history of its own with a fake gh:
-# the reuse, and one refusal for each answer that differs.
+# the reuse, and one refusal for each answer that differs. It runs in test:guards, and this file
+# is in Frontend CI's Detect rule and push paths for it, so a pull request that changes only this
+# lookup runs those tests before the merge that applies it.
 #
 # Frontend CI and Info CI reuse their pull request run's jobs on main the same way, with two
 # differences (fe-ci.yml's header, What a run on main reuses): they compare the whole tree id, not
@@ -205,9 +207,9 @@ name: Backend CI
 # git show over the tree. fe/scripts/ci-checkouts.test.mjs fails a checkout outside guides.yml
 # that has neither form or sets a filter of its own, and a picture under guides/ outside a folder
 # named images. It runs in test:guards, so on the pull
-# requests that run Frontend CI or Info CI (fe-ci.yml, info-ci.yml, publish.yml and
+# requests that run Frontend CI or Info CI (this file, fe-ci.yml, info-ci.yml, publish.yml and
 # retract-version.yml count) and in ./verify-local's frontend parts; a pull request that changes
-# only this file, guides.yml or a new workflow is not checked by it, and a checkout added there
+# only guides.yml or a new workflow is not checked by it, and a checkout added there
 # without the sparse-checkout shows as a red guard on the next pull request that runs it. Running
 # Frontend CI for such a pull request only to check this was judged not worth its minutes.
 on:

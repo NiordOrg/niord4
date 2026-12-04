@@ -105,8 +105,10 @@ name: Frontend CI
 # The backend's endpoint table (be/niord/src/test/resources/endpoints/) is in both for the same
 # reason: the guard tests and the administration app's specs hold every HTTP call and every
 # role-gated item to it (fe/scripts/endpoint-roles.test.mjs), so a change to the table alone can
-# break them. Backend CI runs for it as well. .github/scripts/ is in both because the guard tests
-# run its reuse lookup (fe/scripts/ci-reuse.test.mjs; below).
+# break them. Backend CI runs for it as well. .github/scripts/ and be-ci.yml are in both because
+# the guard tests run their reuse lookups (fe/scripts/ci-reuse.test.mjs; below): a pull request
+# that changes Backend CI's lookup alone runs this workflow's checks too, before the lookup decides
+# on main what Backend CI skips.
 #
 # ---------------------------------------------------------------------------------------------
 # What a run on main reuses
@@ -152,6 +154,7 @@ on:
       - 'country-kit/**'
       - 'be/niord/src/test/resources/endpoints/**'
       - '.github/scripts/**'
+      - '.github/workflows/be-ci.yml'
       - '.github/workflows/fe-ci.yml'
       - '.github/workflows/publish.yml'
       - '.github/workflows/retract-version.yml'
@@ -243,11 +246,11 @@ jobs:
             # The two release workflows count as well: the guard tests run their bash
             # (fe/scripts/release-workflows.test.mjs). So does the backend's endpoint table, which
             # the guard tests and the specs hold the frontend's calls and role gates to
-            # (fe/scripts/endpoint-roles.test.mjs), and .github/scripts/, whose reuse lookup the
-            # guard tests run (fe/scripts/ci-reuse.test.mjs).
+            # (fe/scripts/endpoint-roles.test.mjs), and .github/scripts/ and be-ci.yml, whose reuse
+            # lookups the guard tests run (fe/scripts/ci-reuse.test.mjs).
             # A here-string, not `echo | grep -q`: under pipefail that pipe reads FALSE for a large
             # PR (grep exits on its first match, echo takes SIGPIPE past the 64 KiB pipe buffer).
-            if grep -qE '^(fe/|country-kit/|be/niord/src/test/resources/endpoints/|\.github/scripts/|\.github/workflows/(fe-ci|publish|retract-version)\.yml$)' <<< "$relevant"; then
+            if grep -qE '^(fe/|country-kit/|be/niord/src/test/resources/endpoints/|\.github/scripts/|\.github/workflows/(be-ci|fe-ci|publish|retract-version)\.yml$)' <<< "$relevant"; then
               frontend=true
             else
               frontend=false

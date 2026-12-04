@@ -199,7 +199,11 @@ for a private repository), Renovate and per-publish country pipelines (decided
   and no release came in between, which leaves Backend CI the critical path of a merge
   (about 8 minutes from merge to release instead of 13.7 for 4.0.265). Not built with it:
   skipping the Example job on `main` when the pull request run did not run it, since the
-  release it starts from is not the same.
+  release it starts from is not the same. Built with it, because a frontend-only merge's CI
+  now finishes before the Backend CI of a backend merge just before it: `publish.yml`'s gate
+  waits for that Backend CI run (up to 28 minutes) instead of skipping, and a publish run
+  stands back while one for a later commit that contains it is not finished, so the later
+  merge's version is not followed by a higher one, the backend merge's, that carries less.
 
 ## 6. References
 
