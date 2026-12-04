@@ -127,7 +127,9 @@ name: Frontend CI
 # release identity is a hash of the release the Example job's upgrade test starts from: its tag and
 # the two sha256 lines of its notes, read once by Detect (`none` with no release, `unknown` when
 # it could not be read); the Example job downloads exactly that tag and refuses notes that no longer
-# give it. A failure to post is a warning: the run on main then runs everything.
+# give it. On `unknown` the Example job reads the latest release itself, so that re-running the
+# failed job heals a passing API failure; a run that records `unknown` is never reused, on either
+# side. A failure to post is a warning: the run on main then runs everything.
 #
 # The run on main, in `changes`, push and first attempt only:
 # .github/scripts/tested-by-pull-request.sh finds the merged pull request, reads the newest status
@@ -307,18 +309,19 @@ jobs:
           # notes that give its source zip's and its kit package's sha256. `rel` hashes the tag and
           # those lines: `none` with no release yet, `unknown` when they could not be read. The
           # Example job downloads exactly this tag and refuses notes that no longer give this
-          # `rel`, so the release a run records is the release it tested. Its checks of the tag
+          # `rel`, so the release a run records is the release it tested; on `unknown` it reads the
+          # latest release itself, and nothing reuses a run that records `unknown`. Its checks of the tag
           # and of the lines are the Example job's; here they are only read.
           release_tag=""
           rel=unknown
           if [ "$example" = "true" ]; then
             if ! latest=$(gh api "repos/$REPO/releases?per_page=20" \
                             --jq '[.[] | select(.draft == false and .prerelease == false)][0].tag_name // ""'); then
-              echo "::warning::Could not list the releases; the Example job will stop on it."
+              echo "::warning::Could not list the releases; the Example job reads the latest release itself, and its result is not reused."
             elif [ -z "$latest" ]; then
               rel=none
             elif ! notes=$(gh api "repos/$REPO/releases/tags/$latest" --jq .body); then
-              echo "::warning::Could not read the notes of $latest; the Example job will stop on it."
+              echo "::warning::Could not read the notes of $latest; the Example job reads the latest release itself, and its result is not reused."
             else
               notes=$(tr -d '\r' <<< "$notes")
               version="${latest#v}"
@@ -559,7 +562,8 @@ jobs:
   # (--upgrade-from, --upgrade-kit-from): the example of the latest release, bumped to
   # the zip and kit package under test. publish.yml attaches that zip and the kit
   # package to the release on v4.0.<run> and writes their sha256 lines into the
-  # release's notes. Detect reads which release is the latest, once, and the step
+  # release's notes. Detect reads which release is the latest, once (when it
+  # could not, the step reads it itself), and the step
   # before the harness downloads exactly that one's assets with the workflow
   # token (`contents: read` reads a release of this repository, where the
   # registry's main-only publish token is out of a pull request's reach — decided
@@ -617,8 +621,11 @@ jobs:
       # The previous published zip: the release Detect read (the latest, the first that is neither
       # a draft nor a prerelease, newest first; `release_tag` and its `rel`), its niord-fe-src
       # asset, and the one notes line in sha256sum's form that names it. No release: `zip` and
-      # `kit` are empty and the harness skips the upgrade test. A release Detect could not read,
-      # notes that no longer give the `rel` Detect recorded, a release without the asset or the
+      # `kit` are empty and the harness skips the upgrade test. When Detect could not read the
+      # release (`rel` is `unknown`), the step reads the latest release itself, as a re-run of
+      # this job alone then does after a passing API failure; the run records `unknown`, which
+      # nothing reuses. Detect's outputs that do not fit together, notes that no longer give the
+      # `rel` Detect recorded, a release without the asset or the
       # line, or with a zip that does not match it, fail. Then its kit package, niord-country-kit,
       # the same way: notes without its line, a kit line without the asset, two kit lines or a kit
       # package that does not match its line fail.
@@ -632,14 +639,24 @@ jobs:
         run: |
           set -euo pipefail
           tag=$RELEASE_TAG
-          if [ -z "$tag" ] && [ "$REL" = "none" ]; then
+          rel=$REL
+          if [ "$rel" = "unknown" ]; then
+            echo "Detect could not read the latest release; reading it here. This run's Example job is not reused on main."
+            if ! tag=$(gh api "repos/$REPO/releases?per_page=20" \
+                         --jq '[.[] | select(.draft == false and .prerelease == false)][0].tag_name // ""'); then
+              echo "::error::Could not list the releases of $REPO. Re-run the failed jobs."
+              exit 1
+            fi
+            [ -n "$tag" ] || rel=none
+          fi
+          if [ -z "$tag" ] && [ "$rel" = "none" ]; then
             echo "Upgrade test: skipped — no release of this repository carries a niord-fe-src yet (the first is PR A's publish, docs/fe-country-split-plan.md)" >> "$GITHUB_STEP_SUMMARY"
             echo "zip=" >> "$GITHUB_OUTPUT"
             echo "kit=" >> "$GITHUB_OUTPUT"
             exit 0
           fi
-          if [ -z "$tag" ] || ! [[ "$REL" =~ ^[0-9a-f]{40}$ ]]; then
-            echo "::error::Detect could not read the latest release (tag '$tag', rel '$REL'); see its warning. Re-run the workflow."
+          if [ -z "$tag" ] || ! [[ "$rel" = "unknown" || "$rel" =~ ^[0-9a-f]{40}$ ]]; then
+            echo "::error::Detect's release outputs do not fit together (tag '$tag', rel '$rel'). Re-run the workflow."
             exit 1
           fi
           if ! [[ "$tag" =~ ^v4\.0\.[0-9]+$ ]]; then
@@ -663,8 +680,8 @@ jobs:
           lines=$(grep -E "^[0-9a-f]{64}  niord-fe-src-${version//./[.]}[.]zip\$" <<< "$notes" || true)
           kit_lines=$(grep -E "^[0-9a-f]{64}  niord-country-kit-${version//./[.]}[.]zip\$" <<< "$notes" || true)
           seen=$(printf '%s\n%s\n%s\n' "$tag" "$lines" "$kit_lines" | git hash-object --stdin)
-          if [ "$seen" != "$REL" ]; then
-            echo "::error::The notes of $tag no longer give the sha256 lines Detect read (rel $REL, now $seen): refusing a release other than the one this run records. Re-run the workflow."
+          if [ "$rel" != "unknown" ] && [ "$seen" != "$rel" ]; then
+            echo "::error::The notes of $tag no longer give the sha256 lines Detect read (rel $rel, now $seen): refusing a release other than the one this run records. Re-run the workflow."
             exit 1
           fi
           if [ -z "$lines" ] || [ "$(wc -l <<< "$lines")" -ne 1 ]; then

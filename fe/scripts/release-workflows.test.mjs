@@ -498,7 +498,19 @@ function previous({
   zip = ZIP,
   kit,
   keep = false,
+  latest,
 } = {}) {
+  // `latest`: the list of releases the step reads itself when Detect could not (`rel` unknown),
+  // as the tag it answers, or null for a list that cannot be read; undefined, no list is answered.
+  const named = latest ?? tag;
+  const list =
+    latest === undefined
+      ? []
+      : [
+          latest === null
+            ? { match: `api repos/${REPO}/releases?per_page=20 *`, err: 'HTTP 502\n', exit: 1 }
+            : { match: `api repos/${REPO}/releases?per_page=20 *`, out: `${latest}\n` },
+        ];
   const source = fs.mkdtempSync(path.join(os.tmpdir(), 'niord-asset-'));
   try {
     fs.writeFileSync(path.join(source, 'notes'), notes ?? '');
@@ -524,9 +536,10 @@ function previous({
       },
       fakes: {
         gh: [
-          { match: `release download ${tag} *`, script: download },
+          ...list,
+          { match: `release download ${named} *`, script: download },
           {
-            match: `api repos/${REPO}/releases/tags/${tag} *`,
+            match: `api repos/${REPO}/releases/tags/${named} *`,
             script: '    cat "$ASSETS/notes"',
           },
         ],
@@ -782,20 +795,65 @@ describe("fe-ci.yml's previous published zip", () => {
     );
   });
 
-  it('fails when Detect could not read the release, whatever the tag', () => {
+  it("fails on Detect's release outputs that do not fit together, asking GitHub nothing", () => {
     for (const [tag, rel] of [
-      ['', 'unknown'],
       ['', ''],
-      [`v${VERSION}`, 'unknown'],
+      ['', releaseIdentity(`v${VERSION}`)],
       [`v${VERSION}`, 'none'],
+      [`v${VERSION}`, ''],
+      [`v${VERSION}`, 'garbage'],
     ]) {
       const { notes } = release();
       const result = previous({ tag, rel, notes, kit: KIT });
       assert.equal(result.status, 1, `${tag} ${rel}\n${show(result)}`);
-      assert.match(result.stdout, /::error::Detect could not read the latest release/);
+      assert.match(result.stdout, /::error::Detect's release outputs do not fit together/);
       assert.equal(result.outputs.zip, undefined);
       assert.deepEqual(result.calls, [], show(result));
     }
+  });
+
+  it('reads the latest release itself when Detect could not, so a re-run of the job heals', () => {
+    const { notes } = release();
+    for (const tag of ['', `v${VERSION}`]) {
+      const result = previous({ tag, rel: 'unknown', latest: `v${VERSION}`, notes, kit: KIT });
+      assert.equal(result.status, 0, `${tag}\n${show(result)}`);
+      assert.ok(
+        result.calls.some((call) => call.startsWith(`gh api repos/${REPO}/releases?per_page=20 `)),
+        show(result),
+      );
+      assert.ok(
+        result.calls.some((call) => call.startsWith(`gh release download v${VERSION} `)),
+        show(result),
+      );
+      assert.match(result.stdout, /Detect could not read the latest release; reading it here/);
+      assert.match(result.stdout, /Upgrade test: from v4\.0\.12 /);
+      assert.match(result.outputs.zip, new RegExp(`/previous/${ZIP_NAME.replaceAll('.', '[.]')}$`));
+    }
+  });
+
+  it('still verifies what it read itself, and skips when it finds no release', () => {
+    const wrong = previous({
+      tag: '',
+      rel: 'unknown',
+      latest: `v${VERSION}`,
+      notes: `${'0'.repeat(64)}  ${ZIP_NAME}\n${KIT_SHA}  ${KIT_NAME}\n`,
+      kit: KIT,
+    });
+    assert.equal(wrong.status, 1, show(wrong));
+    assert.match(wrong.stdout, /but its release notes record 0{64}/);
+    assert.equal(wrong.outputs.zip, undefined);
+    const none = previous({ tag: '', rel: 'unknown', latest: '' });
+    assert.equal(none.status, 0, show(none));
+    assert.equal(none.outputs.zip, '');
+    assert.match(none.summary, /Upgrade test: skipped/);
+  });
+
+  it('fails when it cannot read the list of releases itself either', () => {
+    const result = previous({ tag: '', rel: 'unknown', latest: null });
+    assert.equal(result.status, 1, show(result));
+    assert.match(result.stdout, /::error::Could not list the releases of /);
+    assert.equal(result.outputs.zip, undefined);
+    assert.ok(!result.calls.some((call) => call.startsWith('gh release download')), show(result));
   });
 
   it('refuses notes that no longer give the sha256 lines Detect read', () => {

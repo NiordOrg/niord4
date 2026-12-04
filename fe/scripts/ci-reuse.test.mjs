@@ -477,6 +477,13 @@ describe('reuse on main, against a git history of its own', () => {
       assert.deepEqual(reused(unread), { checks: 'true', unit: 'true', example: 'false' });
       assert.equal(unread.outputs.rel, 'unknown');
       assert.match(unread.summary, /example no \(the release it reads could not be read here/);
+      // A pull request run whose Detect could not read the release records `unknown`, and its
+      // Example job read the release itself: nothing on main reuses it.
+      const unrecorded = push({
+        status: `success ${BOT} tree=${recorded.tree} rel=unknown run=${RUN}`,
+      });
+      assert.deepEqual(reused(unrecorded), { checks: 'true', unit: 'true', example: 'false' });
+      assert.match(unrecorded.summary, /example no \(the release differs/, show(unrecorded));
     });
 
     it('reuses nothing on a re-run, a dispatch, or with no API at all', () => {
