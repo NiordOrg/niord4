@@ -8,7 +8,7 @@ name: Base bump
 # and launcher, commits as github-actions[bot] and posts the upgrade report with the human
 # actions as one comment on the pull request. The commit status STATUS_CONTEXT names stays
 # red while a box of that comment is unticked: CI and that status green mean nothing is left but
-# the review, the merge and the deploy. Three jobs:
+# the review, the merge and the deploy. Four jobs:
 #
 #   compute  read-only (contents, packages, the pull request and its comments), its checkout
 #            keeping no token: the versions, the release notes compared with the downloads before
@@ -32,14 +32,39 @@ name: Base bump
 #   recount  when a box of the comment is ticked or unticked, on a push to a branch whose lock pins
 #            the version already, and after a failed compute: counts the unticked boxes and sets
 #            the status on the pull request's head, pending while there is no comment
+#   merge    only in a repository whose variable NIORD_BUMP_AUTO_MERGE is exactly `true`, and only
+#            on the dispatch CI's bump-merge job makes after a green CI run of the bump's head
+#            (inputs merge, that head, and ci_run, that run): gh and the shell only, no checkout.
+#            It reads every condition again from GitHub and merges only when all hold: the pull
+#            request open, no draft, from this repository, into main, on a base-bump/ branch, its
+#            head still the tested commit, no `hold` label; only the bump's files changed, the
+#            pom's one <version> line moved to the lock's version; main an ancestor of the head;
+#            every commit the Niord base bump app's signed commit or this workflow's, the head
+#            this workflow's pin; the CI run that dispatch named, of ci.yml, dispatched by this
+#            workflow on that head, completed and green, with both test jobs green; the status
+#            green and this workflow's; and the comment of this pin without a box, ticked or not,
+#            with the marker compute writes only when nothing waits for a person (no box,
+#            set-up passed, no first pin of a pack). Every condition that fails is a reason in
+#            the pull request's merge comment, and nothing is merged. All true: a squash merge
+#            through the API with the tested head as its guard, then the merge commit's tree
+#            compared with the tested head's: equal, Image is dispatched on main for the merge
+#            commit; different (main moved meanwhile), CI is dispatched on main and no image
+#            is. Last, the pull request's runs on the head that wait for an approval are
+#            cancelled where GitHub allows it. Nothing is deployed.
+#
+# The Niord base bump app never merges. A country that leaves the variable unset (the default)
+# merges every bump by hand, as before; the variable is never read from the pull request, which
+# could otherwise switch itself on.
 #
 # The notes are read with this workflow's own token: the base product's repository is public.
 # Unreadable notes (a release not made yet, a rate limit, a server error) fail compute, which pins
 # nothing: run this workflow again (Run workflow, pr <n>). BASE_REPO is the one place that names
 # the base product's repository, and the one value that changes when that repository moves.
 #
-# A push with this workflow's token starts no workflow, so apply dispatches ci.yml, which must take
-# workflow_dispatch. A comment's edit and a dispatch run the default branch's copy of this file:
+# A push with this workflow's token starts no workflow run that runs by itself (the pull request's
+# runs it causes wait for an approval), so apply dispatches ci.yml, which must take
+# workflow_dispatch. A merge with this token starts no run on main either, so the merge job
+# dispatches Image or CI there. A comment's edit and a dispatch run the default branch's copy of this file:
 # ticking a box and Run workflow do nothing until it is on main. A workflow file is never pushed
 # with this token: a changed pack.yml or base-bump.yml in the kit is an item to copy by hand. A
 # newer release moves the pull request (a new commit on be/pom.xml) and this workflow runs on it
@@ -64,6 +89,16 @@ on:
         description: 'The pull request to run on, its number'
         required: true
         type: string
+      merge:
+        description: "Left empty by a person. CI's bump-merge job gives the tested head to merge"
+        required: false
+        default: ''
+        type: string
+      ci_run:
+        description: "Left empty by a person. CI's bump-merge job gives its green run's id"
+        required: false
+        default: ''
+        type: string
 
 permissions:
   contents: read
@@ -82,7 +117,7 @@ env:
 jobs:
   compute:
     name: Check the notes and work out the pins
-    if: (github.event_name == 'pull_request' && startsWith(github.head_ref, 'base-bump/') && github.event.pull_request.head.repo.full_name == github.repository) || github.event_name == 'workflow_dispatch'
+    if: (github.event_name == 'pull_request' && startsWith(github.head_ref, 'base-bump/') && github.event.pull_request.head.repo.full_name == github.repository) || (github.event_name == 'workflow_dispatch' && inputs.merge == '')
     runs-on: ubuntu-latest
     timeout-minutes: 30
     permissions:
@@ -634,14 +669,15 @@ jobs:
             for (const section of data.sections ?? [])
               for (const action of section.actions ?? [])
                 items.push(`${code('country-kit/API-CHANGES.md')}, ${code(fold(section.heading))}: ${fold(action)}`);
-            const merge = (name, part) =>
-              `Merge ${code(`${TEMPLATES}/${name}`)} into ${part}${code('.github/workflows/image.yml')} and push it: the template changed since ${OLD}, and ${NO_PUSH}.`;
+            const merge = (name, part, file = 'image.yml') =>
+              `Merge ${code(`${TEMPLATES}/${name}`)} into ${part}${code(`.github/workflows/${file}`)} and push it: the template changed since ${OLD}, and ${NO_PUSH}.`;
             // The launcher is copied here, and the two workflows are compared with the copies below.
             const templateItems = {
               'AGENTS.md': `Merge ${code(`${TEMPLATES}/AGENTS.md`)} into ${code('AGENTS.md')}: the agent template changed since ${OLD}.`,
               'image.yml': merge('image.yml', ''),
               'image-backend-job.yml': merge('image-backend-job.yml', 'the backend job of '),
               'image-frontend-job.yml': merge('image-frontend-job.yml', 'the frontend job of '),
+              'ci-bump-merge-job.yml': merge('ci-bump-merge-job.yml', 'the bump-merge job of ', 'ci.yml'),
               'start-local.sh': null,
               'pack.yml': null,
               'base-bump.yml': null,
@@ -743,6 +779,21 @@ jobs:
               ? `Tick each box when it is done: the check ${code(STATUS_CONTEXT)} turns green when none is left.`
               : `The check ${code(STATUS_CONTEXT)} is green.`,
           );
+          // Whether the merge job may merge this pin, in a repository that switched it on: only
+          // when nothing waits for a person. A box, ticked or not, a failed set-up and a first pin
+          // of a pack (its digest is compared by a person) each keep it from merging; a moved pin
+          // of a pack pinned before and the security label do not. The merge job reads the marker
+          // above the report only, and checks the rest again itself.
+          const waits = [];
+          if (items.length) waits.push(`${items.length} human action(s)`);
+          if (env.SETUP_STATUS !== '0') waits.push(`set-up failed (exit ${env.SETUP_STATUS || 'unknown'})`);
+          for (const lang of (env.UPDATE_PINS ?? '').split(' ').filter(Boolean))
+            if (!from[lang]) waits.push(`a first pin of the pack ${lang}`);
+          lines.push(
+            waits.length
+              ? `<!-- niord-base-bump-auto-merge: no: ${waits.join('; ').replace(/[^A-Za-z0-9 ().;:_-]/g, '').replace(/-{2,}/g, '-')} -->`
+              : '<!-- niord-base-bump-auto-merge: allowed -->',
+          );
           let comment = `${lines.join('\n')}\n`;
           const setUp =
             env.SETUP_STATUS === '0'
@@ -803,7 +854,7 @@ jobs:
   apply:
     name: Commit the pins and post the checklist
     needs: compute
-    if: needs.compute.outputs.already_pinned == 'false'
+    if: needs.compute.outputs.already_pinned == 'false' && inputs.merge == ''
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -990,7 +1041,7 @@ jobs:
   recount:
     name: Recount the human actions
     needs: compute
-    if: always() && ((github.event_name == 'issue_comment' && github.event.issue.pull_request && github.event.comment.user.login == 'github-actions[bot]' && contains(github.event.comment.body, '<!-- niord-base-bump -->')) || needs.compute.outputs.already_pinned == 'true' || needs.compute.result == 'failure')
+    if: always() && inputs.merge == '' && ((github.event_name == 'issue_comment' && github.event.issue.pull_request && github.event.comment.user.login == 'github-actions[bot]' && contains(github.event.comment.body, '<!-- niord-base-bump -->')) || needs.compute.outputs.already_pinned == 'true' || needs.compute.result == 'failure')
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
@@ -1033,4 +1084,390 @@ jobs:
             status success 'Base bump: no human action left' "$url"
           else
             status failure "Base bump: $unticked human action(s) unticked" "$url"
+          fi
+
+  # The merge of a green bump, in a repository whose variable NIORD_BUMP_AUTO_MERGE is exactly
+  # `true`, on the dispatch CI's bump-merge job makes (see the header). gh and the shell only: no
+  # checkout, no Node, no Java, no code of the branch. Every condition is read again here, none is
+  # taken from the dispatch's word, and each one that fails is a reason in the merge comment.
+  merge:
+    name: Merge a green bump
+    if: github.event_name == 'workflow_dispatch' && inputs.merge != '' && vars.NIORD_BUMP_AUTO_MERGE == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+      pull-requests: write
+      issues: write
+      actions: write
+      statuses: read
+    steps:
+      # allowed=true only when no reason was found. The CI run is waited for, POLLS times
+      # POLL_SECONDS, until it is completed: its bump-merge job dispatched this run as its last act.
+      - name: Check every condition
+        id: check
+        env:
+          AUTO_MERGE: ${{ vars.NIORD_BUMP_AUTO_MERGE }}
+          PR: ${{ inputs.pr }}
+          MERGE: ${{ inputs.merge }}
+          CI_RUN: ${{ inputs.ci_run }}
+          POLLS: '30'
+          POLL_SECONDS: '10'
+          REPO: ${{ github.repository }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          dir="$RUNNER_TEMP/merge"
+          mkdir -p "$dir"
+          reasons="$dir/reasons.txt"
+          : > "$reasons"
+          no() { printf '%s\n' "$1" >> "$reasons"; }
+          new=''
+          head_ref=''
+          lock_sha=''
+          # GitHub compares strings without regard to case: the job ran on any `true`.
+          [ "$AUTO_MERGE" = true ] || no 'The repository variable NIORD_BUMP_AUTO_MERGE is not exactly `true`.'
+          if ! [[ "$PR" =~ ^[1-9][0-9]*$ && "$MERGE" =~ ^[0-9a-f]{40}$ && "$CI_RUN" =~ ^[1-9][0-9]*$ ]]; then
+            no 'The dispatch did not name a pull request, a 40-hex commit and a CI run.'
+            echo "allowed=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          # The pull request: open, no draft, of this repository, into main, from a base-bump/
+          # branch whose head is still the tested commit, and not held.
+          if info="$(gh pr view "$PR" --repo "$REPO" --json state,isDraft,isCrossRepository,baseRefName,headRefName,headRefOid,labels --jq '[.state, .isDraft, .isCrossRepository, .baseRefName, .headRefName, .headRefOid, any(.labels[]; .name == "hold")] | @tsv')"; then
+            IFS=$'\t' read -r state draft cross base ref head hold <<< "$info"
+            [ "$state" = OPEN ] || no "The pull request is not open (${state:-no state})."
+            [ "$draft" = false ] || no 'The pull request is a draft.'
+            [ "$cross" = false ] || no 'The pull request comes from another repository.'
+            [ "$base" = main ] || no 'The pull request is not into main.'
+            if [[ "$ref" =~ ^base-bump/[A-Za-z0-9._/-]+$ ]]; then
+              head_ref="$ref"
+            else
+              no 'The pull request is not from a base-bump/ branch.'
+            fi
+            [ "$head" = "$MERGE" ] || no "The pull request's head is no longer the tested commit $MERGE: it moved after CI ran."
+            [ "$hold" = false ] || no 'The pull request has the label `hold`.'
+          else
+            no 'The pull request could not be read.'
+          fi
+
+          # The lock at the tested commit: the version and the source zip's sha256 it pins.
+          if lock="$(gh api "repos/$REPO/contents/fe/niord-pins.lock.json?ref=$MERGE" --jq '.content | @base64d | fromjson | [.base.version, .base.sha256] | @tsv')"; then
+            IFS=$'\t' read -r version sha <<< "$lock"
+            if [[ "$version" =~ ^4\.0\.[0-9]+$ ]]; then new="$version"; fi
+            if [[ "$sha" =~ ^[0-9a-f]{64}$ ]]; then lock_sha="$sha"; fi
+          fi
+          [ -n "$new" ] || no '`fe/niord-pins.lock.json` at the tested commit pins no 4.0.<n> version.'
+          [ -n "$lock_sha" ] || no "\`fe/niord-pins.lock.json\` at the tested commit names no sha256 of the source zip."
+
+          # Only the bump's files, and be/pom.xml's one changed line its <version>, moved to NEW.
+          if files="$(gh api --paginate "repos/$REPO/pulls/$PR/files" --jq '.[] | [.filename, (.previous_filename // "")] | @tsv')"; then
+            [ -n "$files" ] || no 'The pull request changes no file.'
+            while IFS=$'\t' read -r file previous; do
+              for name in "$file" "$previous"; do
+                case "$name" in
+                  '' | be/pom.xml | fe/niord-pins.lock.json | fe/setup.mjs | start-local.sh) ;;
+                  *) no "The pull request changes \`$name\`, not one of the bump's files (\`be/pom.xml\`, \`fe/niord-pins.lock.json\`, \`fe/setup.mjs\`, \`start-local.sh\`): a person merges it." ;;
+                esac
+              done
+            done <<< "$files"
+          else
+            no "The pull request's files could not be read."
+          fi
+          if patch="$(gh api --paginate "repos/$REPO/pulls/$PR/files" --jq '.[] | select(.filename == "be/pom.xml") | .patch // ""')"; then
+            patch="$(printf '%s\n' "$patch" | tr -d '\r')"
+            removed="$(printf '%s\n' "$patch" | grep -E '^-' || true)"
+            added="$(printf '%s\n' "$patch" | grep -E '^[+]' || true)"
+            was='^-[[:space:]]*<version>[^<]*</version>[[:space:]]*$'
+            now="^[+][[:space:]]*<version>${new//./[.]}</version>[[:space:]]*\$"
+            if [ -z "$new" ] || ! [[ "$removed" =~ $was ]] || ! [[ "$added" =~ $now ]]; then
+              no "\`be/pom.xml\`'s change is not its one \`<version>\` line moved to ${new:-the version the lock pins}."
+            fi
+          else
+            no "\`be/pom.xml\`'s change could not be read."
+          fi
+
+          # main an ancestor of the head: what CI tested is what lands.
+          if behind="$(gh api "repos/$REPO/compare/main...$MERGE" --jq .behind_by)"; then
+            [ "$behind" = 0 ] || no "main has ${behind:-some} commit(s) the tested commit does not hold: what CI tested is not what would land."
+          else
+            no 'main could not be compared with the tested commit.'
+          fi
+
+          # Every commit the Niord base bump app's signed commit or this workflow's, and the head
+          # this workflow's pin of NEW.
+          if commits="$(gh api --paginate "repos/$REPO/pulls/$PR/commits" --jq '.[] | [.sha, (.author.login // ""), (.committer.login // ""), .commit.verification.verified, (.commit.message | split("\n") | .[0])] | @tsv')"; then
+            head_kind=''
+            head_message=''
+            while IFS=$'\t' read -r sha author committer verified message; do
+              [ -n "$sha" ] || continue
+              if [ "$author" = 'niord-base-bump[bot]' ] && [ "$committer" = web-flow ] && [ "$verified" = true ]; then
+                kind=app
+              elif [ "$author" = 'github-actions[bot]' ] && [ "$committer" = 'github-actions[bot]' ]; then
+                kind=pin
+              else
+                kind=''
+                no "Commit $sha is neither the Niord base bump app's signed commit nor this workflow's: a person merges a person's change."
+              fi
+              if [ "$sha" = "$MERGE" ]; then
+                head_kind="$kind"
+                head_message="$message"
+              fi
+            done <<< "$commits"
+            if [ "$head_kind" != pin ] || [ -z "$new" ] || [[ "$head_message" != "Pin $new:"* ]]; then
+              no "The tested head is not this workflow's pin of ${new:-the version the lock pins} (\`Pin <version>: …\`)."
+            fi
+          else
+            no "The pull request's commits could not be read."
+          fi
+
+          # The CI run: of ci.yml, dispatched by this workflow on the head of this branch in this
+          # repository, completed and green, its two test jobs green and no other job but its
+          # detect job (which never runs on a dispatch) and the bump-merge job anything else.
+          [[ "$POLLS" =~ ^[1-9][0-9]*$ ]] || POLLS=1
+          [[ "$POLL_SECONDS" =~ ^[0-9]+$ ]] || POLL_SECONDS=10
+          run=''
+          for attempt in $(seq 1 "$POLLS"); do
+            if ! run="$(gh api "repos/$REPO/actions/runs/$CI_RUN" --jq '[.path, .event, .actor.login, .head_sha, .head_branch, (.head_repository.full_name // ""), .status, (.conclusion // "")] | @tsv')"; then
+              run=''
+              break
+            fi
+            case "$run" in *$'\t'completed$'\t'*) break ;; esac
+            [ "$attempt" -ge "$POLLS" ] || sleep "$POLL_SECONDS"
+          done
+          if [ -z "$run" ]; then
+            no "CI run $CI_RUN could not be read."
+          else
+            IFS=$'\t' read -r path event actor sha branch repo status conclusion <<< "$run"
+            [ "$path" = .github/workflows/ci.yml ] || no "CI run $CI_RUN is not a run of \`.github/workflows/ci.yml\`."
+            [ "$event" = workflow_dispatch ] && [ "$actor" = 'github-actions[bot]' ] || no "CI run $CI_RUN is not this workflow's dispatch."
+            [ "$sha" = "$MERGE" ] || no "CI run $CI_RUN did not test the head $MERGE."
+            [ -n "$head_ref" ] && [ "$branch" = "$head_ref" ] || no "CI run $CI_RUN did not run on the pull request's branch."
+            [ "$repo" = "$REPO" ] || no "CI run $CI_RUN did not run on this repository's code."
+            [ "$status" = completed ] && [ "$conclusion" = success ] || no "CI run $CI_RUN is ${status:-unknown}/${conclusion:-none}, not completed and green."
+            if jobs="$(gh api "repos/$REPO/actions/runs/$CI_RUN/jobs?per_page=100" --jq '.jobs[] | [.name, .status, (.conclusion // "")] | @tsv')"; then
+              tests=false
+              frontend=false
+              while IFS=$'\t' read -r name status conclusion; do
+                [ -n "$name" ] || continue
+                case "$name" in
+                  'Hand a green base bump to the merge') continue ;;
+                  'Tested already')
+                    [ "$conclusion" = skipped ] || no "CI run $CI_RUN's job $name ran, which it never does on a dispatch."
+                    continue
+                    ;;
+                esac
+                if [ "$status" = completed ] && [ "$conclusion" = success ]; then
+                  [ "$name" != 'Unit + integration tests' ] || tests=true
+                  [ "$name" != 'Frontend (set-up, test, lint, build)' ] || frontend=true
+                else
+                  no "CI run $CI_RUN's job $name is ${status:-unknown}/${conclusion:-none}, not green."
+                fi
+              done <<< "$jobs"
+              [ "$tests" = true ] && [ "$frontend" = true ] || no "CI run $CI_RUN has no green Unit + integration tests and Frontend jobs."
+            else
+              no "CI run $CI_RUN's jobs could not be read."
+            fi
+          fi
+
+          # The newest status STATUS_CONTEXT on the head: success, and this workflow's.
+          if statuses="$(gh api "repos/$REPO/commits/$MERGE/statuses?per_page=100" --jq '.[] | [.context, .state, (.creator.login // "")] | @tsv')"; then
+            newest=''
+            while IFS=$'\t' read -r context state creator; do
+              if [ "$context" = "$STATUS_CONTEXT" ]; then
+                newest="$state $creator"
+                break
+              fi
+            done <<< "$statuses"
+            [ "$newest" = 'success github-actions[bot]' ] || no "The newest status \`$STATUS_CONTEXT\` on the head is not this workflow's success (${newest:-none})."
+          else
+            no "The head's statuses could not be read."
+          fi
+
+          # The Base bump comment of this pin: above the upgrade report, no box in its first
+          # Human actions section, ticked or not, the line that says so, the marker compute writes
+          # when nothing waits for a person, its heading's NEW, and the source zip's sha256 the lock
+          # at the head pins.
+          comment="$dir/comment.md"
+          if ids="$(gh api --paginate "repos/$REPO/issues/$PR/comments" --jq '.[] | select(.user.login == "github-actions[bot]" and (.body | contains("<!-- niord-base-bump -->"))) | .id')" \
+            && id="${ids%%$'\n'*}" && [[ "$id" =~ ^[0-9]+$ ]] \
+            && gh api "repos/$REPO/issues/comments/$id" --jq .body > "$comment"; then
+            boxes=0
+            first=''
+            seen=false
+            on=false
+            marker=false
+            heading=''
+            zip=''
+            box='^- \[[ xX]\] '
+            pinned='`niord-fe-src-'"${new//./[.]}"'[.]zip` sha256 `([0-9a-f]{64})`'
+            while IFS= read -r line || [ -n "$line" ]; do
+              line="${line%$'\r'}"
+              [ "$line" != '## Checked by CI' ] || break
+              if [ "$seen" = false ] && [ "$line" = '## Human actions' ]; then
+                seen=true
+                on=true
+                continue
+              fi
+              [[ "$line" != '## '* ]] || on=false
+              if [ "$on" = true ]; then
+                if [[ "$line" =~ $box ]]; then boxes=$((boxes + 1)); fi
+                [ -n "$first" ] || first="$line"
+              fi
+              [ "$line" != '<!-- niord-base-bump-auto-merge: allowed -->' ] || marker=true
+              if [[ "$line" == '## Base bump: '*' to '* ]]; then heading="${line##* to }"; fi
+              if [ -n "$new" ] && [[ "$line" =~ $pinned ]]; then zip="${BASH_REMATCH[1]}"; fi
+            done < "$comment"
+            [ "$boxes" -eq 0 ] && [ "$first" = 'No human action: review, merge, deploy.' ] || no 'The Base bump comment lists human actions: a person merges a bump with boxes, ticked or not.'
+            [ "$marker" = true ] || no "The Base bump comment does not allow the workflow's merge: its hidden marker names what waits for a person (a box, a failed set-up or a first pin of a pack)."
+            [ -n "$new" ] && [ "$heading" = "$new" ] || no "The Base bump comment is not about ${new:-the version the lock pins}."
+            [ -n "$lock_sha" ] && [ "$zip" = "$lock_sha" ] || no "The Base bump comment names another sha256 of the source zip than the lock at the head: it is not this pin's."
+          else
+            no 'The Base bump comment could not be read.'
+          fi
+
+          allowed=false
+          [ -s "$reasons" ] || allowed=true
+          { echo "allowed=$allowed"; echo "new=$new"; } >> "$GITHUB_OUTPUT"
+          echo "Merge allowed: $allowed"
+          [ "$allowed" = true ] || cat "$reasons"
+      # The tested head is the merge's guard (sha): GitHub refuses it when the branch moved. A
+      # refusal is a reason, and the job stays green. Equal trees, Image on main for the merge
+      # commit; different or unread trees, CI on main and no image. Then the pull request's runs
+      # on the head that wait for an approval are cancelled where GitHub allows it.
+      - name: Merge and hand on
+        id: merge
+        if: steps.check.outputs.allowed == 'true'
+        env:
+          PR: ${{ inputs.pr }}
+          MERGE: ${{ inputs.merge }}
+          NEW: ${{ steps.check.outputs.new }}
+          REPO: ${{ github.repository }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          dir="$RUNNER_TEMP/merge"
+          mkdir -p "$dir"
+          [[ "$PR" =~ ^[1-9][0-9]*$ ]] || { echo "::error::No pull request number: nothing is merged."; exit 1; }
+          [[ "$MERGE" =~ ^[0-9a-f]{40}$ ]] || { echo "::error::No tested commit: nothing is merged."; exit 1; }
+          [[ "$NEW" =~ ^4\.0\.[0-9]+$ ]] || { echo "::error::No version: nothing is merged."; exit 1; }
+          if ! commit="$(gh api -X PUT "repos/$REPO/pulls/$PR/merge" -f merge_method=squash -f sha="$MERGE" -f commit_title="Base bump to $NEW (#$PR)" --jq .sha 2> "$dir/merge.err")"; then
+            reason="$(tr '\r\n' '  ' < "$dir/merge.err" | sed -E 's/ +/ /g; s/^ //; s/ $//' | cut -c1-200)"
+            printf '%s\n' "GitHub refused the merge (${reason:-no reason given})." >> "$dir/reasons.txt"
+            echo "merged=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          [[ "$commit" =~ ^[0-9a-f]{40}$ ]] || commit=''
+          { echo "merged=true"; echo "commit=$commit"; } >> "$GITHUB_OUTPUT"
+          # A tree id is a hash over every path, mode and byte: equal, main holds what CI tested.
+          trees=unknown
+          if [ -n "$commit" ] \
+            && merged="$(gh api "repos/$REPO/git/commits/$commit" --jq .tree.sha)" \
+            && tested="$(gh api "repos/$REPO/git/commits/$MERGE" --jq .tree.sha)" \
+            && [[ "$merged" =~ ^[0-9a-f]{40}$ ]]; then
+            if [ "$merged" = "$tested" ]; then trees=equal; else trees=different; fi
+          fi
+          echo "trees=$trees" >> "$GITHUB_OUTPUT"
+          failed=false
+          if [ "$trees" = equal ]; then
+            if gh workflow run image.yml --repo "$REPO" --ref main -f commit="$commit" -f reason="Base bump to $NEW (#$PR), merged by the Base bump workflow"; then
+              echo "next=image" >> "$GITHUB_OUTPUT"
+            else
+              echo "next=image-failed" >> "$GITHUB_OUTPUT"
+              failed=true
+            fi
+          elif gh workflow run ci.yml --repo "$REPO" --ref main; then
+            echo "next=ci" >> "$GITHUB_OUTPUT"
+          else
+            echo "next=ci-failed" >> "$GITHUB_OUTPUT"
+            failed=true
+          fi
+          cancelled=0
+          left=0
+          if waiting="$(gh api "repos/$REPO/actions/runs?head_sha=$MERGE&status=action_required&per_page=100" --jq '.workflow_runs[] | select(.event == "pull_request") | .id')"; then
+            for id in $waiting; do
+              [[ "$id" =~ ^[0-9]+$ ]] || continue
+              if gh api -X POST "repos/$REPO/actions/runs/$id/cancel" > /dev/null; then
+                cancelled=$((cancelled + 1))
+              else
+                left=$((left + 1))
+              fi
+            done
+          else
+            left=unknown
+          fi
+          { echo "cancelled=$cancelled"; echo "left=$left"; } >> "$GITHUB_OUTPUT"
+          if [ "$failed" = true ]; then
+            echo "::error::The bump is merged, but the run that follows it could not be dispatched: see the merge comment."
+            exit 1
+          fi
+      # One merge comment per pull request, found by its marker and edited in place, and the same
+      # text in the job summary.
+      - name: Write the merge comment
+        if: always()
+        env:
+          PR: ${{ inputs.pr }}
+          MERGE: ${{ inputs.merge }}
+          CI_RUN: ${{ inputs.ci_run }}
+          MERGED: ${{ steps.merge.outputs.merged }}
+          COMMIT: ${{ steps.merge.outputs.commit }}
+          TREES: ${{ steps.merge.outputs.trees }}
+          NEXT: ${{ steps.merge.outputs.next }}
+          CANCELLED: ${{ steps.merge.outputs.cancelled }}
+          LEFT: ${{ steps.merge.outputs.left }}
+          SERVER_URL: ${{ github.server_url }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          REPO: ${{ github.repository }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          [[ "$PR" =~ ^[1-9][0-9]*$ ]] || { echo "::error::No pull request number: no merge comment is written."; exit 1; }
+          dir="$RUNNER_TEMP/merge"
+          mkdir -p "$dir"
+          body="$dir/merge-comment.md"
+          [[ "$CI_RUN" =~ ^[1-9][0-9]*$ ]] || CI_RUN=''
+          [[ "$MERGE" =~ ^[0-9a-f]{40}$ ]] || MERGE=''
+          [[ "$COMMIT" =~ ^[0-9a-f]{40}$ ]] || COMMIT=''
+          {
+            echo '<!-- niord-base-bump-merge -->'
+            if [ "$MERGED" = true ]; then
+              echo '## Merged by the Base bump workflow'
+              echo ''
+              echo "CI run $SERVER_URL/$REPO/actions/runs/$CI_RUN on \`$MERGE\` was green (Unit + integration tests, Frontend), the Base bump comment asked for no human action, and the pull request changes only the bump's files. main is now \`${COMMIT:-not known}\`."
+              echo ''
+              case "$NEXT" in
+                image) echo "- Image is dispatched on main for \`$COMMIT\`: it builds that commit after checking that its tree is the tested one." ;;
+                image-failed) echo "- Image could not be dispatched: run it by hand (Actions, Image, Run workflow, commit \`$COMMIT\`)." ;;
+                ci) echo "- The merge commit's tree is not known to be the tested one (${TREES:-not compared}: main moved during the merge, or the trees could not be read). CI is dispatched on main and no image is: once that CI run is green, run Image by hand (Actions, Image, Run workflow, commit \`${COMMIT:-<the merge commit>}\`)." ;;
+                ci-failed) echo "- The merge commit's tree is not known to be the tested one (${TREES:-not compared}), and CI could not be dispatched on main: run CI on main by hand, then Image." ;;
+                *) echo "- What follows the merge is not known: see the run." ;;
+              esac
+              if [ "${LEFT:-0}" != 0 ]; then
+                echo "- The pull request's runs on \`$MERGE\` that wait for an approval could not all be cancelled (${LEFT} left): GitHub closes them as failed now that the pull request is merged. Do not approve them: that would run CI again on the tested commit."
+              elif [ "${CANCELLED:-0}" != 0 ]; then
+                echo "- $CANCELLED pull request run(s) on \`$MERGE\` that waited for an approval were cancelled: CI tested that commit already."
+              fi
+              echo '- Nothing is deployed.'
+            else
+              echo '## Not merged by the Base bump workflow'
+              echo ''
+              if [ -s "$dir/reasons.txt" ]; then
+                while IFS= read -r reason; do echo "- $reason"; done < "$dir/reasons.txt"
+              else
+                echo '- No reason was recorded: the job stopped early, see the run.'
+              fi
+              echo ''
+              echo 'Merge it by hand when it is ready. When a newer release moves the pull request, its next green CI run asks for the merge again.'
+            fi
+            echo ''
+            echo "The run: $RUN_URL"
+          } > "$body"
+          cat "$body" >> "$GITHUB_STEP_SUMMARY"
+          ids="$(gh api --paginate "repos/$REPO/issues/$PR/comments" --jq '.[] | select(.user.login == "github-actions[bot]" and (.body | contains("<!-- niord-base-bump-merge -->"))) | .id')"
+          id="${ids%%$'\n'*}"
+          if [ -n "$id" ]; then
+            gh api -X PATCH "repos/$REPO/issues/comments/$id" -F "body=@$body" > /dev/null
+          else
+            gh api -X POST "repos/$REPO/issues/$PR/comments" -F "body=@$body" > /dev/null
           fi

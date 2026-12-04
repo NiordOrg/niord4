@@ -9,6 +9,7 @@ import { fileURLToPath } from 'node:url';
 import { compileList, readIncludeList } from './lib/include.mjs';
 import { lockText } from './lib/pins.mjs';
 import { requireFromBase } from './test-fixtures/base-modules.mjs';
+import { evaluate, STATUS_FUNCTION } from './test-fixtures/workflow-condition.mjs';
 import { runBash, stepEnv } from '../fe/scripts/workflow-step.mjs';
 
 const yaml = requireFromBase('js-yaml');
@@ -19,6 +20,10 @@ const WORKFLOW = yaml.load(TEXT);
 // github-actions[bot]'s noreply address, as GitHub writes it.
 const BOT = '41898282+github-actions[bot]@users.noreply.github.com';
 const MARKER = '<!-- niord-base-bump -->';
+/** The marker Build the comment writes when nothing waits for a person. */
+const ALLOWED = '<!-- niord-base-bump-auto-merge: allowed -->';
+/** The merge job's comment's marker. */
+const MERGE_MARKER = '<!-- niord-base-bump-merge -->';
 const OLD = '4.0.97';
 const NEW = '4.0.110';
 const HEAD = '1'.repeat(40);
@@ -59,45 +64,6 @@ const stepOf = (job, name) => {
  * break the `node <<'JS'` heredocs' terminators.
  */
 const runOf = (job, name) => stepOf(job, name).run;
-
-/** The status functions; a condition without one is GitHub's implicit `success() && (…)`. */
-const STATUS_FUNCTION = /\b(?:always|success|failure|cancelled)\(\)/;
-
-/**
- * An `if:` evaluated against a run's context, the subset the template's conditions use:
- * single-quoted strings, contexts (`github`, `inputs`, `needs`, `steps` dotted names, looked up in
- * `context`, a missing one empty, an object truthy), `startsWith` and `contains` (case-insensitive,
- * as GitHub's), `always()`, `==`, `!=`, `&&`, `||`, `!` and parentheses. `failed` says a step
- * before (or a needed job) did not succeed, which a condition without a status function obeys.
- */
-function evaluate(condition, context, { failed = false, label = condition } = {}) {
-  const strings = [];
-  let expression = String(condition).replace(/'((?:[^']|'')*)'/g, (_, text) => {
-    strings.push(text.replaceAll("''", "'"));
-    return ` __s[${strings.length - 1}] `;
-  });
-  expression = expression
-    .replace(
-      /\b(?:github|inputs|needs|steps)(?:\.[A-Za-z_][\w-]*)+/g,
-      (name) => `__c(${JSON.stringify(name)})`,
-    )
-    .replace(/\bstartsWith\(/g, '__startsWith(')
-    .replace(/\bcontains\(/g, '__contains(')
-    .replace(/\balways\(\)/g, 'true');
-  assert.match(expression, /^[\s\w[\]"().,=!&|-]*$/, `${label}: ${expression}`);
-  const lookup = (name) => (Object.hasOwn(context, name) ? context[name] : '');
-  const lower = (value) => (typeof value === 'string' ? value.toLowerCase() : String(value ?? ''));
-  const startsWith = (a, b) => lower(a).startsWith(lower(b));
-  const contains = (a, b) => lower(a).includes(lower(b));
-  const value = Function(
-    '__c',
-    '__s',
-    '__startsWith',
-    '__contains',
-    `return (${expression});`,
-  )(lookup, strings, startsWith, contains);
-  return STATUS_FUNCTION.test(condition) ? Boolean(value) : !failed && Boolean(value);
-}
 
 /** A job's `if:` against a run's context; a job that needs compute obeys its result. */
 function runs(job, context) {
@@ -178,6 +144,7 @@ const KIT_FILES = Object.fromEntries(
     'image-backend-job.yml',
     'image-frontend-job.yml',
     'ci.yml',
+    'ci-bump-merge-job.yml',
     'pack.yml',
     'base-bump.yml',
     'start-local.sh',
@@ -220,11 +187,12 @@ const recountWith = (comment, { env = {}, ids = '555\n' } = {}) =>
 const statusCall = (result) => result.calls.find((c) => c.includes('/statuses/'));
 
 describe("base-bump.yml: the template's shape", () => {
-  it('is valid YAML with the three jobs, apply and recount after compute', () => {
-    assert.deepEqual(Object.keys(WORKFLOW.jobs), ['compute', 'apply', 'recount']);
+  it('is valid YAML with the four jobs, apply and recount after compute, merge on its own', () => {
+    assert.deepEqual(Object.keys(WORKFLOW.jobs), ['compute', 'apply', 'recount', 'merge']);
     assert.equal(WORKFLOW.jobs.compute.needs, undefined);
     assert.equal(WORKFLOW.jobs.apply.needs, 'compute');
     assert.equal(WORKFLOW.jobs.recount.needs, 'compute');
+    assert.equal(WORKFLOW.jobs.merge.needs, undefined);
   });
 
   it('runs on a base bump pull request, on an edited comment and on a dispatch naming the pull request', () => {
@@ -236,6 +204,19 @@ describe("base-bump.yml: the template's shape", () => {
           pr: {
             description: 'The pull request to run on, its number',
             required: true,
+            type: 'string',
+          },
+          merge: {
+            description:
+              "Left empty by a person. CI's bump-merge job gives the tested head to merge",
+            required: false,
+            default: '',
+            type: 'string',
+          },
+          ci_run: {
+            description: "Left empty by a person. CI's bump-merge job gives its green run's id",
+            required: false,
+            default: '',
             type: 'string',
           },
         },
@@ -285,6 +266,14 @@ describe("base-bump.yml: the template's shape", () => {
       statuses: 'write',
       'pull-requests': 'read',
       issues: 'read',
+    });
+    // The merge, its comment and the dispatch of Image or CI; the status is only read.
+    assert.deepEqual(WORKFLOW.jobs.merge.permissions, {
+      contents: 'write',
+      'pull-requests': 'write',
+      issues: 'write',
+      actions: 'write',
+      statuses: 'read',
     });
   });
 
@@ -360,6 +349,18 @@ describe("base-bump.yml: the template's shape", () => {
     assert.doesNotMatch(runOf('recount', 'Count and set the status'), /\bnode\b|\.niord\//);
   });
 
+  it('runs no code at all in the merge job: no action, no checkout, no Node, no Java, no git', () => {
+    const merge = steps.filter(({ job }) => job === 'merge');
+    assert.deepEqual(
+      merge.map(({ name }) => name),
+      ['Check every condition', 'Merge and hand on', 'Write the merge comment'],
+    );
+    for (const { name, step } of merge) {
+      assert.equal(step.uses, undefined, name);
+      assert.doesNotMatch(step.run, /\bnode\b|\bnpm\b|\bmvnw\b|\.niord\/|^\s*git /m, name);
+    }
+  });
+
   it("reads the notes with the workflow's own token on the gh-only notes step, and binds GITHUB_TOKEN on the Maven steps only", () => {
     assert.doesNotMatch(TEXT, /secrets\./);
     assert.equal(
@@ -403,18 +404,30 @@ describe("base-bump.yml: the template's shape", () => {
     assert.ok(push > 0 && pending > push, 'the pending status follows the push');
   });
 
-  it("writes the comment's marker one way only, and the template marker once", () => {
+  it("writes each comment's marker one way only, and the template marker once", () => {
     // The template marker as the heredoc writes it, a JavaScript template literal.
     const templateMark = '<!-- niord-base-bump-template: ${name} ${hash} -->';
     const marks = TEXT.match(/<!--[^\n]*?-->/g) ?? [];
-    assert.equal(marks.filter((m) => m === templateMark).length, 1, marks.join(', '));
-    const identity = marks.filter((m) => m !== templateMark);
-    assert.ok(identity.length >= 4, identity.join(', '));
+    const count = (mark) => marks.filter((m) => m === mark).length;
+    assert.equal(count(templateMark), 1, marks.join(', '));
+    // Build the comment writes the allowed marker and the merge job looks for it; the other
+    // form, with its reasons, is written once.
+    assert.equal(count(ALLOWED), 2, marks.join(', '));
+    const no = marks.filter((m) => m.startsWith('<!-- niord-base-bump-auto-merge: no: '));
+    assert.equal(no.length, 1, marks.join(', '));
+    // The merge comment's marker: written once and looked for once.
+    assert.equal(count(MERGE_MARKER), 2, marks.join(', '));
+    const others = [templateMark, ALLOWED, MERGE_MARKER, ...no];
+    const identity = marks.filter((m) => !others.includes(m));
+    assert.ok(identity.length >= 5, identity.join(', '));
     for (const m of identity) assert.equal(m, MARKER);
-    // The comments name the markers in words only.
-    assert.equal(TEXT.split('niord-base-bump').length - 1, marks.length);
-    // The query that finds the comment, and recount's condition, never take a box's marker for it.
-    assert.ok(!templateMark.includes(MARKER));
+    // The comments name the markers in words only; the one other use is the app's login.
+    assert.equal(
+      TEXT.split('niord-base-bump').length - 1,
+      marks.length + TEXT.split("'niord-base-bump[bot]'").length - 1,
+    );
+    // The query that finds the comment, and recount's condition, never take another marker for it.
+    for (const mark of others) assert.ok(!mark.includes(MARKER), mark);
   });
 
   it('reads the earlier comment with the query that posts it and recounts it', () => {
@@ -426,6 +439,9 @@ describe("base-bump.yml: the template's shape", () => {
     assert.ok(posted?.includes(MARKER), posted);
     assert.equal(query('compute', 'Build the comment'), posted);
     assert.equal(query('recount', 'Count and set the status'), posted);
+    assert.equal(query('merge', 'Check every condition'), posted);
+    // The merge comment is found the same way, by its own marker.
+    assert.equal(query('merge', 'Write the merge comment'), posted.replace(MARKER, MERGE_MARKER));
   });
 
   it('names no Renovate: the base bump pull request is the Niord base bump app’s or a person’s', () => {
@@ -467,6 +483,10 @@ describe("base-bump.yml: the template's shape", () => {
       ci: 'Run CI on the new head',
       comment: 'Post the comment',
     });
+    assert.deepEqual(ids('merge'), { check: 'Check every condition', merge: 'Merge and hand on' });
+    const lastOfMerge = WORKFLOW.jobs.merge.steps.at(-1);
+    assert.equal(lastOfMerge.name, 'Write the merge comment');
+    assert.equal(lastOfMerge.if, 'always()');
     const upload = stepOf('compute', 'actions/upload-artifact@v4');
     assert.equal(upload.with.name, 'base-bump');
     assert.equal(upload.with['retention-days'], 1);
@@ -536,6 +556,48 @@ describe("base-bump.yml: the jobs' conditions", () => {
     assert.equal(runs('recount', comment({ 'github.event.comment.body': 'a comment' })), false);
     assert.equal(runs('recount', comment({ 'github.event.comment.user.login': 'someone' })), false);
     assert.equal(runs('recount', comment({ 'github.event.issue.pull_request': null })), false);
+  });
+
+  it("runs neither compute, apply nor recount on the bump-merge job's dispatch, which names a commit to merge", () => {
+    const dispatch = {
+      'github.event_name': 'workflow_dispatch',
+      'inputs.pr': '12',
+      'inputs.merge': HEAD,
+      'inputs.ci_run': '700',
+    };
+    assert.equal(runs('compute', dispatch), false);
+    assert.equal(
+      runs('apply', {
+        ...dispatch,
+        'needs.compute.result': 'success',
+        'needs.compute.outputs.already_pinned': 'false',
+      }),
+      false,
+    );
+    for (const result of ['skipped', 'failure'])
+      assert.equal(runs('recount', { ...dispatch, 'needs.compute.result': result }), false, result);
+  });
+
+  it('runs the merge job only on a dispatch naming a commit, in a repository that switched it on', () => {
+    const dispatch = {
+      'github.event_name': 'workflow_dispatch',
+      'inputs.pr': '12',
+      'inputs.merge': HEAD,
+      'inputs.ci_run': '700',
+      'vars.NIORD_BUMP_AUTO_MERGE': 'true',
+    };
+    assert.equal(runs('merge', dispatch), true);
+    // GitHub compares without regard to case; the check holds the value to `true` itself.
+    assert.equal(runs('merge', { ...dispatch, 'vars.NIORD_BUMP_AUTO_MERGE': 'TRUE' }), true);
+    for (const [what, over] of [
+      ['the variable unset', { 'vars.NIORD_BUMP_AUTO_MERGE': '' }],
+      ['the variable false', { 'vars.NIORD_BUMP_AUTO_MERGE': 'false' }],
+      ['the variable 1', { 'vars.NIORD_BUMP_AUTO_MERGE': '1' }],
+      ["a person's dispatch, naming no commit", { 'inputs.merge': '' }],
+      ['a pull request', { 'github.event_name': 'pull_request' }],
+      ['an edited comment', { 'github.event_name': 'issue_comment' }],
+    ])
+      assert.equal(runs('merge', { ...dispatch, ...over }), false, what);
   });
 
   it('recounts when the branch pins the version already and after a failed compute, never after a re-pin', () => {
@@ -1669,6 +1731,7 @@ describe('base-bump.yml: Build the comment', () => {
           'image.yml',
           'image-backend-job.yml',
           'image-frontend-job.yml',
+          'ci-bump-merge-job.yml',
           'pack.yml',
           'new-thing.md',
         ],
@@ -1676,7 +1739,7 @@ describe('base-bump.yml: Build the comment', () => {
     });
     assert.equal(result.status, 0, result.stdout + result.stderr);
     const boxes = boxesOf(result.comment);
-    assert.equal(boxes.length, 4);
+    assert.equal(boxes.length, 5);
     assert.match(
       boxes[0],
       /^- \[ \] Merge `\.niord\/kit\/templates\/image\.yml` into `\.github\/workflows\/image\.yml` and push it: /,
@@ -1689,11 +1752,18 @@ describe('base-bump.yml: Build the comment', () => {
       boxes[2],
       /^- \[ \] Merge `\.niord\/kit\/templates\/image-frontend-job\.yml` into the frontend job of `\.github\/workflows\/image\.yml` and push it: /,
     );
-    ['image.yml', 'image-backend-job.yml', 'image-frontend-job.yml'].forEach((name, i) =>
-      assert.ok(boxes[i].endsWith(mark(name)), boxes[i]),
-    );
-    assert.equal(
+    assert.match(
       boxes[3],
+      /^- \[ \] Merge `\.niord\/kit\/templates\/ci-bump-merge-job\.yml` into the bump-merge job of `\.github\/workflows\/ci\.yml` and push it: /,
+    );
+    [
+      'image.yml',
+      'image-backend-job.yml',
+      'image-frontend-job.yml',
+      'ci-bump-merge-job.yml',
+    ].forEach((name, i) => assert.ok(boxes[i].endsWith(mark(name)), boxes[i]));
+    assert.equal(
+      boxes[4],
       `- [ ] Look at \`.niord/kit/templates/new-thing.md\`: it changed since 4.0.97.${mark('new-thing.md')}`,
     );
   });
@@ -1870,6 +1940,110 @@ describe('base-bump.yml: Build the comment', () => {
     );
     assert.ok(note > result.comment.indexOf('`releases/2026-10-30-harbours/`'));
     assert.ok(note < result.comment.indexOf('\nTick each box'));
+  });
+
+  /** The hidden marker that says whether the merge job may merge, the comment's one such line. */
+  const autoMergeOf = (comment) => {
+    const lines = comment
+      .split('\n')
+      .filter((line) => line.startsWith('<!-- niord-base-bump-auto-merge: '));
+    assert.equal(lines.length, 1, comment);
+    return lines[0];
+  };
+
+  it('allows the merge job’s merge when nothing waits for a person, in a hidden line above the report', () => {
+    const result = build({ report: data() });
+    assert.equal(result.status, 0, result.stdout + result.stderr);
+    assert.equal(autoMergeOf(result.comment), ALLOWED);
+    assert.ok(
+      result.comment.includes(
+        `\nThe check \`niord/upgrade-actions\` is green.\n${ALLOWED}\n\n## Checked by CI\n`,
+      ),
+      result.comment,
+    );
+  });
+
+  it('allows it for a bump labelled security and for a moved pin of a pack pinned before', () => {
+    const result = build({
+      report: data({ fixes: [{ version: '4.0.104', summary: 'escapes the bar' }] }),
+      env: { UPDATE_PINS: 'da' },
+      baseLock: lockText({ version: OLD, sha256: FE_SHA, packs: { da: DA_PIN } }),
+      lock: lockText({
+        version: NEW,
+        sha256: FE_SHA,
+        kit: { sha256: KIT_SHA },
+        packs: { da: DA_PIN3 },
+      }),
+    });
+    assert.equal(result.status, 0, result.stdout + result.stderr);
+    assert.equal(result.labels, 'base bump\nsecurity\n');
+    assert.equal(autoMergeOf(result.comment), ALLOWED);
+  });
+
+  for (const [what, options, reason] of [
+    [
+      'a box',
+      { report: data({ templatesChanged: ['AGENTS.md'] }) },
+      '<!-- niord-base-bump-auto-merge: no: 1 human action(s) -->',
+    ],
+    [
+      'a failed set-up',
+      { report: data(), env: { SETUP_STATUS: '1' } },
+      '<!-- niord-base-bump-auto-merge: no: set-up failed (exit 1) -->',
+    ],
+    [
+      'a set-up without an exit code',
+      { report: data(), env: { SETUP_STATUS: '' } },
+      '<!-- niord-base-bump-auto-merge: no: set-up failed (exit unknown) -->',
+    ],
+    [
+      'a first pin of a pack',
+      {
+        report: data(),
+        env: { UPDATE_PINS: 'da kl' },
+        baseLock: lockText({ version: OLD, sha256: FE_SHA, packs: { da: DA_PIN } }),
+        lock: lockText({
+          version: NEW,
+          sha256: FE_SHA,
+          kit: { sha256: KIT_SHA },
+          packs: { da: DA_PIN3, kl: KL_PIN6 },
+        }),
+      },
+      '<!-- niord-base-bump-auto-merge: no: a first pin of the pack kl -->',
+    ],
+    ['no upgrade report', {}, '<!-- niord-base-bump-auto-merge: no: 1 human action(s) -->'],
+    [
+      'everything at once',
+      {
+        report: data({ templatesChanged: ['AGENTS.md'] }),
+        drift: ['pack.yml'],
+        env: { SETUP_STATUS: '2', UPDATE_PINS: 'kl' },
+        baseLock: lockText({ version: OLD, sha256: FE_SHA }),
+        lock: lockText({
+          version: NEW,
+          sha256: FE_SHA,
+          kit: { sha256: KIT_SHA },
+          packs: { kl: KL_PIN6 },
+        }),
+      },
+      '<!-- niord-base-bump-auto-merge: no: 2 human action(s); set-up failed (exit 2); a first pin of the pack kl -->',
+    ],
+  ])
+    it(`never allows it with ${what}, saying why in the marker`, () => {
+      const result = build(options);
+      assert.equal(result.status, 0, result.stdout + result.stderr);
+      assert.equal(autoMergeOf(result.comment), reason);
+      assert.ok(!result.comment.includes(ALLOWED));
+    });
+
+  it('writes the comment the merge job accepts when nothing waits, and one it refuses with a ticked box', () => {
+    const lock = lockText({ version: NEW, sha256: FE_SHA, kit: { sha256: KIT_SHA } });
+    const allowed = build({ report: data(), lock }).comment;
+    assert.equal(mergeJob({ over: { body: { out: allowed } } }).allowed, 'true');
+    const boxed = build({ report: data({ templatesChanged: ['AGENTS.md'] }), lock }).comment;
+    const ticked = boxed.replace('\n- [ ] ', '\n- [x] ');
+    assert.notEqual(ticked, boxed);
+    assertRefused(mergeJob({ over: { body: { out: ticked } } }), /lists human actions/);
   });
 
   it("asks a first pin's digest to be compared with the home's Pack run, in a line and not a box", () => {
@@ -2899,6 +3073,704 @@ describe('base-bump.yml: recount', () => {
     const result = recount({ env: { PR: '' } });
     assert.equal(result.status, 1);
     assert.deepEqual(result.calls, []);
+  });
+});
+
+/** The merge commit the merge API answers with, and the tree both commits share. */
+const MERGED = '4'.repeat(40);
+const TREE = 'c'.repeat(40);
+const APP_COMMIT = 'e'.repeat(40);
+const CI_RUN = '700';
+const TESTS_JOB = 'Unit + integration tests';
+const FRONTEND_JOB = 'Frontend (set-up, test, lint, build)';
+const TAIL_JOB = 'Hand a green base bump to the merge';
+
+/** The Base bump comment of the pin at HEAD with no human action, as Build the comment writes it. */
+const BUMP_COMMENT = [
+  MARKER,
+  `## Base bump: ${OLD} to ${NEW}`,
+  '',
+  `Pinned in \`fe/niord-pins.lock.json\` by this workflow's commit: \`niord-fe-src-${NEW}.zip\` sha256 \`${FE_SHA}\` and \`niord-country-kit-${NEW}.zip\` sha256 \`${KIT_SHA}\`, downloaded from the registry and equal to the two lines of release v${NEW}'s notes in NiordOrg/niord4.`,
+  '',
+  `- \`start-local.sh\` is the kit's launcher of ${NEW}.`,
+  '',
+  '## Human actions',
+  '',
+  'No human action: review, merge, deploy.',
+  '',
+  'The check `niord/upgrade-actions` is green.',
+  ALLOWED,
+  '',
+  '## Checked by CI',
+  '',
+  `- Set-up, in the frontend job: … Set-up of ${NEW} here: passed.`,
+  '',
+  '<details><summary>The upgrade report (<code>fe/.niord/niord-upgrade-report.md</code>)</summary>',
+  '',
+  '# Upgrade report',
+  '',
+  '</details>',
+  '',
+].join('\n');
+
+/** The pull request's be/pom.xml patch as GitHub serves it: the <parent>'s version moved. */
+const POM_PATCH = [
+  '@@ -21,7 +21,7 @@',
+  '     <parent>',
+  '         <groupId>org.niord</groupId>',
+  '         <artifactId>niord-parent</artifactId>',
+  `-        <version>${OLD}</version>`,
+  `+        <version>${NEW}</version>`,
+  '         <relativePath/>',
+  '     </parent>',
+  '',
+].join('\n');
+
+/** A commit's line as the merge job's query prints it. */
+const commitLine = (sha, author, committer, verified, message) =>
+  `${sha}\t${author}\t${committer}\t${verified}\t${message}\n`;
+const APP_LINE = commitLine(
+  APP_COMMIT,
+  'niord-base-bump[bot]',
+  'web-flow',
+  'true',
+  `Base bump to ${NEW}: the <parent> of be/pom.xml`,
+);
+const PIN_LINE = commitLine(
+  HEAD,
+  'github-actions[bot]',
+  'github-actions[bot]',
+  'false',
+  `Pin ${NEW}: niord-fe-src and niord-country-kit by their sha256`,
+);
+/** The CI run's line: path, event, actor, head, branch, repository, status, conclusion. */
+const ciRunLine = (over = {}) => {
+  const run = {
+    path: '.github/workflows/ci.yml',
+    event: 'workflow_dispatch',
+    actor: 'github-actions[bot]',
+    sha: HEAD,
+    branch: 'base-bump/4.0.110',
+    repo: REPO,
+    status: 'completed',
+    conclusion: 'success',
+    ...over,
+  };
+  return `${Object.values(run).join('\t')}\n`;
+};
+const ciJobLines = (jobs) => jobs.map((job) => `${job.join('\t')}\n`).join('');
+const GREEN_CI_JOBS = [
+  ['Tested already', 'completed', 'skipped'],
+  [TESTS_JOB, 'completed', 'success'],
+  [FRONTEND_JOB, 'completed', 'success'],
+  [TAIL_JOB, 'completed', 'success'],
+];
+
+/**
+ * gh's answers to the merge job when every condition holds, by name; `over` merges into an answer
+ * by its name (`{ view: { out } }`), or adds one.
+ */
+function mergeAnswers(over = {}) {
+  const answers = {
+    view: {
+      match:
+        'pr view 12 --repo o/r --json state,isDraft,isCrossRepository,baseRefName,headRefName,headRefOid,labels --jq *',
+      out: `OPEN\tfalse\tfalse\tmain\tbase-bump/4.0.110\t${HEAD}\tfalse\n`,
+    },
+    lock: {
+      match: `api repos/o/r/contents/fe/niord-pins.lock.json?ref=${HEAD} --jq *`,
+      out: `${NEW}\t${FE_SHA}\n`,
+    },
+    files: {
+      match: 'api --paginate repos/o/r/pulls/12/files --jq .[] | [*',
+      out: 'be/pom.xml\t\nfe/niord-pins.lock.json\t\n',
+    },
+    patch: { match: 'api --paginate repos/o/r/pulls/12/files --jq .[] | select(*', out: POM_PATCH },
+    compare: { match: `api repos/o/r/compare/main...${HEAD} --jq .behind_by`, out: '0\n' },
+    commits: {
+      match: 'api --paginate repos/o/r/pulls/12/commits --jq *',
+      out: APP_LINE + PIN_LINE,
+    },
+    run: { match: `api repos/o/r/actions/runs/${CI_RUN} --jq *`, out: ciRunLine() },
+    jobs: {
+      match: `api repos/o/r/actions/runs/${CI_RUN}/jobs?per_page=100 --jq *`,
+      out: ciJobLines(GREEN_CI_JOBS),
+    },
+    statuses: {
+      match: `api repos/o/r/commits/${HEAD}/statuses?per_page=100 --jq *`,
+      out: [
+        'ci/other\tfailure\tsomeone',
+        'niord/upgrade-actions\tsuccess\tgithub-actions[bot]',
+        'niord/upgrade-actions\tpending\tgithub-actions[bot]',
+        '',
+      ].join('\n'),
+    },
+    mergeComments: {
+      match: `api --paginate repos/o/r/issues/12/comments --jq *${MERGE_MARKER}*`,
+      out: '',
+    },
+    comments: {
+      match: `api --paginate repos/o/r/issues/12/comments --jq *${MARKER}*`,
+      out: '555\n',
+    },
+    body: { match: 'api repos/o/r/issues/comments/555 --jq .body', out: BUMP_COMMENT },
+    put: {
+      match: `api -X PUT repos/o/r/pulls/12/merge -f merge_method=squash -f sha=${HEAD} -f commit_title=Base bump to ${NEW} (#12) --jq .sha`,
+      out: `${MERGED}\n`,
+    },
+    mergedTree: { match: `api repos/o/r/git/commits/${MERGED} --jq .tree.sha`, out: `${TREE}\n` },
+    testedTree: { match: `api repos/o/r/git/commits/${HEAD} --jq .tree.sha`, out: `${TREE}\n` },
+    image: { match: 'workflow run image.yml --repo o/r --ref main *' },
+    ci: { match: 'workflow run ci.yml --repo o/r --ref main' },
+    waiting: {
+      match: `api repos/o/r/actions/runs?head_sha=${HEAD}&status=action_required&per_page=100 --jq *`,
+      out: '801\n',
+    },
+    cancel: { match: 'api -X POST repos/o/r/actions/runs/801/cancel' },
+    patchComment: { match: 'api -X PATCH repos/o/r/issues/comments/* -F body=@*' },
+    postComment: { match: 'api -X POST repos/o/r/issues/12/comments -F body=@*' },
+  };
+  for (const [name, answer] of Object.entries(over))
+    answers[name] = { ...(answers[name] ?? {}), ...answer };
+  return Object.values(answers);
+}
+
+/**
+ * The merge job run as GitHub runs it: each step whose `if:` holds, in order, its env resolved
+ * from `context` and the earlier steps' outputs, gh answering mergeAnswers(over), RUNNER_TEMP
+ * shared. The CI run is read once and not waited for (POLLS 1) unless `env` says otherwise.
+ * Returns `{ calls, ran, comment, allowed }`: every gh call, the steps that ran, the merge comment
+ * the last step wrote, and the check's verdict.
+ */
+function mergeJob({ over = {}, context = {}, env = {} } = {}) {
+  const answers = mergeAnswers(over);
+  return inDir('merge', {}, (dir) => {
+    const temp = slashes(path.join(dir, 'temp'));
+    const ctx = {
+      'inputs.pr': '12',
+      'inputs.merge': HEAD,
+      'inputs.ci_run': CI_RUN,
+      'vars.NIORD_BUMP_AUTO_MERGE': 'true',
+      'github.repository': REPO,
+      'github.token': 'token',
+      'github.server_url': 'https://github.com',
+      'github.run_id': '7',
+      ...context,
+    };
+    const calls = [];
+    const ran = [];
+    const statuses = [];
+    let failed = false;
+    for (const step of WORKFLOW.jobs.merge.steps) {
+      const runsNow =
+        step.if === undefined ? !failed : evaluate(step.if, ctx, { failed, label: step.name });
+      if (!runsNow) continue;
+      ran.push(step.name);
+      const stepEnvironment = Object.fromEntries(
+        Object.entries(step.env ?? {}).map(([key, value]) => [
+          key,
+          String(value).replace(/\$\{\{\s*([\w.-]+)\s*\}\}/g, (_, name) => String(ctx[name] ?? '')),
+        ]),
+      );
+      const result = runBash(step.run, {
+        env: {
+          ...ENV,
+          ...stepEnvironment,
+          POLLS: '1',
+          POLL_SECONDS: '0',
+          ...env,
+          RUNNER_TEMP: temp,
+        },
+        fakes: { gh: answers },
+      });
+      calls.push(...result.calls);
+      statuses.push(`${step.name}: ${result.status}`);
+      if (result.status !== 0 && result.stdout.includes('fake gh: no answer'))
+        assert.fail(result.stdout + result.stderr);
+      assert.doesNotMatch(result.stderr, /fake gh: no answer/, result.stderr);
+      if (step.id)
+        for (const [key, value] of Object.entries(result.outputs))
+          ctx[`steps.${step.id}.outputs.${key}`] = value;
+      if (result.status !== 0) failed = true;
+    }
+    return {
+      calls,
+      ran,
+      statuses,
+      allowed: ctx['steps.check.outputs.allowed'],
+      comment: readIn(dir, 'temp/merge/merge-comment.md') ?? '',
+    };
+  });
+}
+
+/** Whether the job asked GitHub to merge. */
+const mergeCall = (job) => job.calls.find((call) => call.startsWith('gh api -X PUT '));
+
+/** The job refused: no merge, no dispatch, and the merge comment names `reason`. */
+function assertRefused(job, reason) {
+  assert.equal(job.allowed, 'false', job.statuses.join('\n'));
+  assert.equal(mergeCall(job), undefined);
+  assert.ok(!job.calls.some((call) => call.startsWith('gh workflow run')), job.calls.join('\n'));
+  assert.deepEqual(job.ran, ['Check every condition', 'Write the merge comment']);
+  assert.ok(
+    job.comment.startsWith(`${MERGE_MARKER}\n## Not merged by the Base bump workflow\n`),
+    job.comment,
+  );
+  assert.match(job.comment, reason);
+  assert.ok(
+    job.calls.some((call) => call.startsWith('gh api -X POST repos/o/r/issues/12/comments')),
+  );
+}
+
+describe('base-bump.yml: the merge job, every condition holding', () => {
+  it('merges by squash with the tested head as the guard, then dispatches Image for the merge commit', () => {
+    const job = mergeJob();
+    assert.equal(job.allowed, 'true', job.statuses.join('\n'));
+    assert.deepEqual(job.ran, [
+      'Check every condition',
+      'Merge and hand on',
+      'Write the merge comment',
+    ]);
+    assert.equal(
+      mergeCall(job),
+      `gh api -X PUT repos/o/r/pulls/12/merge -f merge_method=squash -f sha=${HEAD} -f commit_title=Base bump to ${NEW} (#12) --jq .sha`,
+    );
+    const dispatches = job.calls.filter((call) => call.startsWith('gh workflow run'));
+    assert.deepEqual(dispatches, [
+      `gh workflow run image.yml --repo o/r --ref main -f commit=${MERGED} -f reason=Base bump to ${NEW} (#12), merged by the Base bump workflow`,
+    ]);
+    // The trees are compared after the merge and before the dispatch.
+    const at = (prefix) => job.calls.findIndex((call) => call.startsWith(prefix));
+    assert.ok(at('gh api -X PUT') < at(`gh api repos/o/r/git/commits/${MERGED}`));
+    assert.ok(at(`gh api repos/o/r/git/commits/${HEAD}`) < at('gh workflow run'));
+    assert.ok(job.calls.includes('gh api -X POST repos/o/r/actions/runs/801/cancel'));
+    assert.ok(job.comment.startsWith(`${MERGE_MARKER}\n## Merged by the Base bump workflow\n`));
+    assert.ok(job.comment.includes(`https://github.com/o/r/actions/runs/${CI_RUN} on \`${HEAD}\``));
+    assert.ok(job.comment.includes(`main is now \`${MERGED}\`.`));
+    assert.ok(job.comment.includes(`- Image is dispatched on main for \`${MERGED}\``));
+    assert.ok(job.comment.includes('- 1 pull request run(s)'));
+    assert.ok(job.comment.includes('- Nothing is deployed.'));
+    assert.ok(job.comment.includes('The run: https://github.com/o/r/actions/runs/7'));
+  });
+
+  it('sends Image only the inputs image.yml declares', () => {
+    const image = yaml.load(fs.readFileSync(path.join(KIT, 'templates', 'image.yml'), 'utf8'));
+    const run = runOf('merge', 'Merge and hand on');
+    const line = run.split('\n').find((l) => l.includes('gh workflow run image.yml'));
+    const sent = [...line.matchAll(/ -f (\w+)=/g)].map(([, name]) => name);
+    assert.deepEqual(sent, ['commit', 'reason']);
+    for (const name of sent)
+      assert.ok(Object.hasOwn(image.on.workflow_dispatch.inputs, name), name);
+    // ci.yml takes no input at all.
+    assert.ok(run.includes('gh workflow run ci.yml --repo "$REPO" --ref main;'));
+  });
+
+  it('dispatches CI on main and no image when the merge commit has another tree than the tested head', () => {
+    const job = mergeJob({ over: { mergedTree: { out: `${'d'.repeat(40)}\n` } } });
+    assert.ok(mergeCall(job));
+    assert.deepEqual(
+      job.calls.filter((call) => call.startsWith('gh workflow run')),
+      ['gh workflow run ci.yml --repo o/r --ref main'],
+    );
+    assert.match(job.comment, /tree is not known to be the tested one \(different: main moved/);
+    assert.match(job.comment, /CI is dispatched on main and no image is/);
+  });
+
+  it('dispatches CI on main and no image when the trees cannot be read', () => {
+    const job = mergeJob({ over: { mergedTree: { exit: 1 } } });
+    assert.deepEqual(
+      job.calls.filter((call) => call.startsWith('gh workflow run')),
+      ['gh workflow run ci.yml --repo o/r --ref main'],
+    );
+    assert.match(job.comment, /\(unknown: /);
+  });
+
+  it('fails the job, after the comment, when Image cannot be dispatched', () => {
+    const job = mergeJob({ over: { image: { exit: 1 } } });
+    assert.ok(mergeCall(job));
+    assert.deepEqual(job.statuses, [
+      'Check every condition: 0',
+      'Merge and hand on: 1',
+      'Write the merge comment: 0',
+    ]);
+    assert.match(job.comment, /Image could not be dispatched: run it by hand/);
+  });
+
+  it('says so when a run waiting for an approval cannot be cancelled', () => {
+    const job = mergeJob({ over: { cancel: { exit: 1 } } });
+    assert.match(job.comment, /could not all be cancelled \(1 left\)/);
+    assert.match(job.comment, /Do not approve them/);
+  });
+
+  it('says nothing of runs waiting for an approval when there are none', () => {
+    const job = mergeJob({ over: { waiting: { out: '' } } });
+    assert.doesNotMatch(job.comment, /approval/);
+  });
+
+  it('records a merge GitHub refuses as a reason, and stays green', () => {
+    const job = mergeJob({
+      over: {
+        put: {
+          out: '',
+          err: 'Head branch was modified. Review and try the merge again. (HTTP 409)',
+          exit: 1,
+        },
+      },
+    });
+    assert.equal(job.allowed, 'true');
+    assert.ok(mergeCall(job));
+    assert.ok(!job.calls.some((call) => call.startsWith('gh workflow run')));
+    assert.ok(job.comment.includes('## Not merged by the Base bump workflow'));
+    assert.match(job.comment, /GitHub refused the merge \(Head branch was modified/);
+    assert.ok(
+      job.statuses.every((status) => status.endsWith(': 0')),
+      job.statuses.join('\n'),
+    );
+  });
+
+  it('waits for the CI run to complete, its bump-merge job being its last act', () => {
+    const count = '"$FAKE_BIN/run-count"';
+    const job = mergeJob({
+      env: { POLLS: '3' },
+      over: {
+        run: {
+          out: undefined,
+          script: [
+            `    n=$(cat ${count} 2> /dev/null || echo 0); n=$((n + 1)); echo "$n" > ${count}`,
+            `    if [ "$n" -lt 2 ]; then printf '%s' '${ciRunLine({ status: 'in_progress', conclusion: '' })}'; else printf '%s' '${ciRunLine()}'; fi`,
+          ].join('\n'),
+        },
+      },
+    });
+    assert.equal(job.allowed, 'true', job.statuses.join('\n'));
+    assert.equal(
+      job.calls.filter((call) => call.startsWith(`gh api repos/o/r/actions/runs/${CI_RUN} `))
+        .length,
+      2,
+    );
+  });
+
+  it('edits its own merge comment in place', () => {
+    const job = mergeJob({ over: { mergeComments: { out: '556\n' } } });
+    assert.ok(
+      job.calls.some((call) =>
+        call.startsWith('gh api -X PATCH repos/o/r/issues/comments/556 -F body=@'),
+      ),
+    );
+    assert.ok(
+      !job.calls.some((call) => call.startsWith('gh api -X POST repos/o/r/issues/12/comments')),
+    );
+  });
+});
+
+describe('base-bump.yml: the merge job refuses on any failed condition', () => {
+  const view = (fields) => {
+    const values = {
+      state: 'OPEN',
+      draft: 'false',
+      cross: 'false',
+      base: 'main',
+      ref: 'base-bump/4.0.110',
+      head: HEAD,
+      hold: 'false',
+      ...fields,
+    };
+    return { view: { out: `${Object.values(values).join('\t')}\n` } };
+  };
+  const comment = (text) => ({ body: { out: text } });
+  const CASES = [
+    // The switch.
+    [
+      'the variable TRUE, not exactly true',
+      { context: { 'vars.NIORD_BUMP_AUTO_MERGE': 'TRUE' } },
+      /NIORD_BUMP_AUTO_MERGE is not exactly `true`/,
+    ],
+    // The pull request.
+    [
+      'a head that moved',
+      { over: view({ head: PUSHED }) },
+      /no longer the tested commit .*: it moved/,
+    ],
+    ['a closed pull request', { over: view({ state: 'CLOSED' }) }, /not open \(CLOSED\)/],
+    ['a draft', { over: view({ draft: 'true' }) }, /is a draft/],
+    ['the label hold', { over: view({ hold: 'true' }) }, /the label `hold`/],
+    ["a fork's pull request", { over: view({ cross: 'true' }) }, /from another repository/],
+    ['a pull request into another branch', { over: view({ base: 'release' }) }, /not into main/],
+    [
+      'a branch outside base-bump/',
+      { over: view({ ref: 'feature/x' }) },
+      /not from a base-bump\/ branch/,
+    ],
+    [
+      'a pull request gh cannot read',
+      { over: { view: { exit: 1 } } },
+      /pull request could not be read/,
+    ],
+    // The files.
+    [
+      'a pack file',
+      { over: { files: { out: 'be/pom.xml\t\nfe/packs/da/i18n/admin/da.json\t\n' } } },
+      /changes `fe\/packs\/da\/i18n\/admin\/da\.json`, not one of the bump's files/,
+    ],
+    [
+      'a workflow file',
+      { over: { files: { out: 'be/pom.xml\t\n.github/workflows/ci.yml\t\n' } } },
+      /changes `\.github\/workflows\/ci\.yml`/,
+    ],
+    [
+      'a file renamed from outside the bump’s files',
+      { over: { files: { out: 'be/pom.xml\t\nfe/setup.mjs\tfe/other.mjs\n' } } },
+      /changes `fe\/other\.mjs`/,
+    ],
+    ['no file', { over: { files: { out: '' } } }, /changes no file/],
+    [
+      'a pom changed beyond its version',
+      { over: { patch: { out: `${POM_PATCH}-    <x>1</x>\n+    <x>2</x>\n` } } },
+      /`be\/pom\.xml`'s change is not its one `<version>` line moved to 4\.0\.110/,
+    ],
+    [
+      'a pom moved to another version than the lock’s',
+      {
+        over: {
+          patch: {
+            out: POM_PATCH.replace(`+        <version>${NEW}`, '+        <version>4.0.111'),
+          },
+        },
+      },
+      /`<version>` line moved to 4\.0\.110/,
+    ],
+    // main.
+    [
+      'main ahead of the branch',
+      { over: { compare: { out: '2\n' } } },
+      /main has 2 commit\(s\) the tested commit does not hold/,
+    ],
+    ['a comparison gh cannot make', { over: { compare: { exit: 1 } } }, /could not be compared/],
+    // The commits.
+    [
+      "a person's commit",
+      {
+        over: {
+          commits: {
+            out:
+              APP_LINE +
+              commitLine('9'.repeat(40), 'someone', 'someone', 'true', 'Texts') +
+              PIN_LINE,
+          },
+        },
+      },
+      /Commit 9+ is neither the Niord base bump app's signed commit nor this workflow's/,
+    ],
+    [
+      "an unsigned commit in the app's name",
+      { over: { commits: { out: APP_LINE.replace('\ttrue\t', '\tfalse\t') + PIN_LINE } } },
+      /Commit e+ is neither/,
+    ],
+    [
+      'a pin with another message',
+      { over: { commits: { out: APP_LINE + PIN_LINE.replace(`Pin ${NEW}:`, 'Pin 4.0.109:') } } },
+      /The tested head is not this workflow's pin of 4\.0\.110/,
+    ],
+    [
+      "a head that is the app's commit, not the pin",
+      {
+        over: {
+          commits: { out: APP_LINE.replace(APP_COMMIT, HEAD) },
+        },
+      },
+      /The tested head is not this workflow's pin/,
+    ],
+    // The lock.
+    ['a lock gh cannot read', { over: { lock: { exit: 1 } } }, /pins no 4\.0\.<n> version/],
+    // The CI run.
+    [
+      "CI's frontend job failed",
+      {
+        over: {
+          jobs: {
+            out: ciJobLines([
+              [TESTS_JOB, 'completed', 'success'],
+              [FRONTEND_JOB, 'completed', 'failure'],
+            ]),
+          },
+        },
+      },
+      /job Frontend \(set-up, test, lint, build\) is completed\/failure, not green/,
+    ],
+    [
+      "CI's frontend job pending",
+      {
+        over: {
+          jobs: {
+            out: ciJobLines([
+              [TESTS_JOB, 'completed', 'success'],
+              [FRONTEND_JOB, 'in_progress', ''],
+            ]),
+          },
+        },
+      },
+      /is in_progress\/none, not green/,
+    ],
+    [
+      "CI's frontend job missing",
+      { over: { jobs: { out: ciJobLines([[TESTS_JOB, 'completed', 'success']]) } } },
+      /has no green Unit \+ integration tests and Frontend jobs/,
+    ],
+    [
+      'a detect job that ran on the dispatch',
+      {
+        over: {
+          jobs: {
+            out: ciJobLines([
+              ['Tested already', 'completed', 'success'],
+              ...GREEN_CI_JOBS.slice(1),
+            ]),
+          },
+        },
+      },
+      /job Tested already ran/,
+    ],
+    [
+      'another job that failed',
+      { over: { jobs: { out: ciJobLines([...GREEN_CI_JOBS, ['e2e', 'completed', 'failure']]) } } },
+      /job e2e is completed\/failure/,
+    ],
+    [
+      'a CI run on another commit',
+      { over: { run: { out: ciRunLine({ sha: PUSHED }) } } },
+      /did not test the head/,
+    ],
+    [
+      'a pull request run',
+      { over: { run: { out: ciRunLine({ event: 'pull_request' }) } } },
+      /not this workflow's dispatch/,
+    ],
+    [
+      "a person's dispatch",
+      { over: { run: { out: ciRunLine({ actor: 'someone' }) } } },
+      /not this workflow's dispatch/,
+    ],
+    [
+      'a run of another workflow',
+      { over: { run: { out: ciRunLine({ path: '.github/workflows/base-bump.yml' }) } } },
+      /is not a run of `\.github\/workflows\/ci\.yml`/,
+    ],
+    [
+      'a run on another branch',
+      { over: { run: { out: ciRunLine({ branch: 'base-bump/x' }) } } },
+      /did not run on the pull request's branch/,
+    ],
+    [
+      'a run of another repository',
+      { over: { run: { out: ciRunLine({ repo: 'fork/r' }) } } },
+      /this repository's code/,
+    ],
+    [
+      'a red run',
+      { over: { run: { out: ciRunLine({ conclusion: 'failure' }) } } },
+      /is completed\/failure, not completed and green/,
+    ],
+    [
+      'a run still in progress after the wait',
+      { over: { run: { out: ciRunLine({ status: 'in_progress', conclusion: '' }) } } },
+      /is in_progress\/none/,
+    ],
+    ['a run gh cannot read', { over: { run: { exit: 1 } } }, /CI run 700 could not be read/],
+    // The status.
+    [
+      'the status pending',
+      { over: { statuses: { out: 'niord/upgrade-actions\tpending\tgithub-actions[bot]\n' } } },
+      /is not this workflow's success \(pending github-actions\[bot\]\)/,
+    ],
+    [
+      'the status failing',
+      { over: { statuses: { out: 'niord/upgrade-actions\tfailure\tgithub-actions[bot]\n' } } },
+      /\(failure github-actions\[bot\]\)/,
+    ],
+    [
+      'the status set by someone else',
+      { over: { statuses: { out: 'niord/upgrade-actions\tsuccess\tsomeone\n' } } },
+      /\(success someone\)/,
+    ],
+    ['no status', { over: { statuses: { out: '' } } }, /\(none\)/],
+    // The comment.
+    [
+      'a ticked box (none unticked, but an item)',
+      {
+        over: comment(
+          BUMP_COMMENT.replace(
+            'No human action: review, merge, deploy.',
+            '- [x] Decide on `releases/2026-10-30-harbours/`, new in the bootstrap of 4.0.110.',
+          ),
+        ),
+      },
+      /lists human actions: a person merges a bump with boxes, ticked or not/,
+    ],
+    [
+      'an unticked box',
+      {
+        over: comment(
+          BUMP_COMMENT.replace('No human action: review, merge, deploy.', '- [ ] Merge AGENTS.md.'),
+        ),
+      },
+      /lists human actions/,
+    ],
+    [
+      'no allowed marker',
+      {
+        over: comment(
+          BUMP_COMMENT.replace(
+            ALLOWED,
+            '<!-- niord-base-bump-auto-merge: no: a first pin of the pack da -->',
+          ),
+        ),
+      },
+      /does not allow the workflow's merge/,
+    ],
+    [
+      'an allowed marker only inside the upgrade report',
+      {
+        over: comment(
+          BUMP_COMMENT.replace(`${ALLOWED}\n`, '').replace(
+            '# Upgrade report',
+            `# Upgrade report\n${ALLOWED}`,
+          ),
+        ),
+      },
+      /does not allow the workflow's merge/,
+    ],
+    [
+      "a lock whose sha256 is not the comment's",
+      { over: { lock: { out: `${NEW}\t${'f'.repeat(64)}\n` } } },
+      /names another sha256 of the source zip than the lock at the head/,
+    ],
+    [
+      'a comment of another version',
+      { over: comment(BUMP_COMMENT.replace(`to ${NEW}`, 'to 4.0.109')) },
+      /is not about 4\.0\.110/,
+    ],
+    ['no comment', { over: { comments: { out: '' } } }, /The Base bump comment could not be read/],
+  ];
+
+  for (const [what, options, reason] of CASES)
+    it(`refuses ${what}`, () => assertRefused(mergeJob(options), reason));
+
+  it('refuses a dispatch naming no commit, asking gh nothing but for its comment', () => {
+    const job = mergeJob({ context: { 'inputs.merge': 'main' } });
+    assertRefused(job, /did not name a pull request, a 40-hex commit and a CI run/);
+    assert.ok(
+      job.calls.every((call) => /issues\/12\/comments/.test(call)),
+      job.calls.join('\n'),
+    );
+  });
+
+  it('names every failed condition, not only the first', () => {
+    const job = mergeJob({
+      over: { ...view({ draft: 'true', hold: 'true' }), compare: { out: '1\n' } },
+    });
+    assertRefused(job, /is a draft/);
+    assert.match(job.comment, /the label `hold`/);
+    assert.match(job.comment, /main has 1 commit/);
   });
 });
 

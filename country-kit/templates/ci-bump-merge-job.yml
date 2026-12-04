@@ -1,0 +1,52 @@
+# The hand-over of a green base bump to its merge, in a repository that has switched that merge on:
+# its repository variable NIORD_BUMP_AUTO_MERGE is exactly `true`. Unset (the default), this job is
+# skipped and costs nothing, and every bump is merged by hand. It runs only on the run the Base
+# bump workflow dispatches on a base-bump/ branch (actor github-actions[bot]), and only after both
+# test jobs are green. Its one step finds the open pull request of that branch and, while its head
+# is still this run's commit, dispatches base-bump.yml on main with the pull request (pr), this
+# run's commit (merge) and this run (ci_run). The Base bump workflow's merge job reads every
+# condition again from GitHub, merges only when all hold, and says in the pull request why when one
+# does not. No checkout and no code of the branch: the token may dispatch a workflow and read pull
+# requests, nothing else.
+bump-merge:
+  name: Hand a green base bump to the merge
+  needs: [tests, frontend]
+  if: vars.NIORD_BUMP_AUTO_MERGE == 'true' && github.event_name == 'workflow_dispatch' && github.actor == 'github-actions[bot]' && startsWith(github.ref_name, 'base-bump/')
+  runs-on: ubuntu-latest
+  timeout-minutes: 5
+  permissions:
+    actions: write
+    pull-requests: read
+  steps:
+    # GitHub compares strings without regard to case, so the variable is held to exactly `true`
+    # here once more.
+    - name: Dispatch the merge
+      env:
+        AUTO_MERGE: ${{ vars.NIORD_BUMP_AUTO_MERGE }}
+        HEAD_REF: ${{ github.ref_name }}
+        SHA: ${{ github.sha }}
+        RUN_ID: ${{ github.run_id }}
+        REPO: ${{ github.repository }}
+        GH_TOKEN: ${{ github.token }}
+      run: |
+        set -euo pipefail
+        if [ "$AUTO_MERGE" != true ]; then
+          echo "::notice::The repository variable NIORD_BUMP_AUTO_MERGE is not exactly true: the bump is merged by hand."
+          exit 0
+        fi
+        [[ "$HEAD_REF" =~ ^base-bump/[A-Za-z0-9._/-]+$ ]] || { echo "::error::The branch is not a base-bump/ branch: nothing is dispatched."; exit 1; }
+        [[ "$SHA" =~ ^[0-9a-f]{40}$ ]] || { echo "::error::This run's commit is not a commit: nothing is dispatched."; exit 1; }
+        [[ "$RUN_ID" =~ ^[1-9][0-9]*$ ]] || { echo "::error::This run's id is not a number: nothing is dispatched."; exit 1; }
+        prs="$(gh pr list --repo "$REPO" --head "$HEAD_REF" --state open --json number,headRefOid,isCrossRepository --jq '.[] | select(.isCrossRepository == false) | [.number, .headRefOid] | @tsv')"
+        if [ -z "$prs" ] || [[ "$prs" == *$'\n'* ]]; then
+          echo "::notice::No single open pull request from $HEAD_REF: nothing is dispatched."
+          exit 0
+        fi
+        IFS=$'\t' read -r pr head <<< "$prs"
+        [[ "$pr" =~ ^[1-9][0-9]*$ ]] || { echo "::error::The pull request's number is not a number: nothing is dispatched."; exit 1; }
+        if [ "$head" != "$SHA" ]; then
+          echo "::notice::Pull request $pr has moved on from this run's commit: the run on its new head hands it on."
+          exit 0
+        fi
+        gh workflow run base-bump.yml --repo "$REPO" --ref main -f pr="$pr" -f merge="$SHA" -f ci_run="$RUN_ID"
+        echo "Base bump dispatched on main to merge pull request #$pr at $SHA, tested by this run ($RUN_ID)." >> "$GITHUB_STEP_SUMMARY"

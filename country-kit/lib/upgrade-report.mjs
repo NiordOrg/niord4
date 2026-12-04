@@ -69,8 +69,8 @@ const MAX_DIFF_LINES = 40;
  * report names them: the template, whether the country copies it over its file or merges it into
  * it, that file, from the repository root, and, for a template that is one part of the file, which
  * part. init assembles `.github/workflows/image.yml` from the image template and its two job
- * templates, and writes `.github/workflows/ci.yml` from the ci template with the country's code
- * filled in, so a changed ci template is a merge. The stub, templates/setup.mjs, is not here: a
+ * templates, and writes `.github/workflows/ci.yml` from the ci template and its bump-merge job
+ * template with the country's code filled in, so a changed ci template is a merge. The stub, templates/setup.mjs, is not here: a
  * changed stub is a failed check and a To-do item of its own. Every other file of the folder that
  * changed is named only in one line, with no To-do item (`otherTemplatesChanged`).
  */
@@ -78,6 +78,7 @@ const TEMPLATES = [
   ['AGENTS.md', 'merge', 'AGENTS.md'],
   ['base-bump.yml', 'copy', '.github/workflows/base-bump.yml'],
   ['ci.yml', 'merge', '.github/workflows/ci.yml'],
+  ['ci-bump-merge-job.yml', 'merge', '.github/workflows/ci.yml', 'the bump-merge job of'],
   ['image.yml', 'merge', '.github/workflows/image.yml'],
   ['image-backend-job.yml', 'merge', '.github/workflows/image.yml', 'the backend job of'],
   ['image-frontend-job.yml', 'merge', '.github/workflows/image.yml', 'the frontend job of'],
@@ -87,7 +88,7 @@ const TEMPLATES = [
 /** The kit's templates, from the repository root. */
 const TEMPLATES_DIR = '.niord/kit/templates';
 /**
- * What the line of the other templates leaves out: the eight above, and the stub, whose change is
+ * What the line of the other templates leaves out: the nine above, and the stub, whose change is
  * a To-do item of its own.
  */
 const TRACKED = new Set([...TEMPLATES.map(([name]) => name), 'setup.mjs']);

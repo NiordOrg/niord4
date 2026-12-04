@@ -43,11 +43,13 @@
  *   application class, application.yml and its local profile, the country settings file, the
  *   bootstrap with the first domain and its series, overrides.json and the group check), the
  *   manifest fe/niord-country.json, the public site's fe/info/app/info.config.ts,
- *   .github/CODEOWNERS with the owners, .github/workflows/image.yml (the frontend job, the
- *   backend job and a push job that verifies the three artifacts and the version and pushes the
- *   public site's image to the workflow's REGISTRY; MODULE filled, REGISTRY and HARBOR_PROJECT
- *   left to the country; when the repository has an image.yml both build jobs are printed to be
- *   added by hand), .github/workflows/ci.yml and the root README.md
+ *   .github/CODEOWNERS with the owners, .github/workflows/image.yml (the gate job that decides
+ *   the commit to build, the frontend job, the backend job and a push job that verifies the three
+ *   artifacts and the version and pushes the public site's image to the workflow's REGISTRY;
+ *   MODULE filled, REGISTRY and HARBOR_PROJECT left to the country; when the repository has an
+ *   image.yml both build jobs are printed to be added by hand), .github/workflows/ci.yml (with
+ *   the bump-merge job, templates/ci-bump-merge-job.yml, printed to be added by hand when the
+ *   repository's ci.yml lacks it) and the root README.md
  *   start-local.sh                  the country launcher, byte for byte templates/start-local.sh:
  *                                   the local stack in one command
  *   .gitignore                      the root's, with /.local-run/ (the launcher's downloads and
@@ -97,6 +99,7 @@ import path from 'node:path';
 import readline from 'node:readline';
 import { fileURLToPath } from 'node:url';
 import { readAnswers, standardDefaults } from './lib/answers.mjs';
+import { bumpMergeJob } from './lib/ci-workflow.mjs';
 import { backendJob, frontendJob } from './lib/image-workflow.mjs';
 import { readManifest } from './lib/manifest.mjs';
 import { lockText, parentVersion, SHA256 } from './lib/pins.mjs';
@@ -105,6 +108,7 @@ import { KIT_PACKAGE, where } from './lib/where.mjs';
 import { readZip } from './lib/zip.mjs';
 import { flatten } from './stage-languages.mjs';
 
+export { bumpMergeJob, ciWorkflow } from './lib/ci-workflow.mjs';
 export { backendJob, frontendJob, imageWorkflow } from './lib/image-workflow.mjs';
 
 const KIT = path.dirname(fileURLToPath(import.meta.url));
@@ -695,6 +699,9 @@ export function init({
     log(
       "init: the push job of .niord/kit/templates/image.yml needs both jobs, downloads backend-dist and verifies its SHA-256, and runs 'Check the version' before it pushes",
     );
+    log(
+      'init: both build jobs need the gate job of .niord/kit/templates/image.yml and check out its commit; image.yml takes the dispatch inputs commit and reason, which the Base bump workflow sends after a merge',
+    );
   }
   if (kept.includes(BASE_BUMP))
     log(
@@ -711,6 +718,15 @@ export function init({
   )
     log(
       `init: ${CI} exists without a workflow_dispatch: trigger; base-bump.yml dispatches it on a re-pinned bump branch, so add workflow_dispatch: to its on:`,
+    );
+  // The merge of a green bump starts from ci.yml's bump-merge job; a kept ci.yml may lack it.
+  if (
+    kept.includes(CI) &&
+    fs.statSync(path.join(root, CI)).isFile() &&
+    !/^ {2}bump-merge:\s*$/m.test(fs.readFileSync(path.join(root, CI), 'utf8'))
+  )
+    log(
+      `init: ${CI} exists without the bump-merge job; add this job to its jobs: (it does nothing until the repository variable NIORD_BUMP_AUTO_MERGE is true)\n\n${bumpMergeJob(kit)}`,
     );
   for (const line of closingLines(a, platform)) log(line);
   return { written, kept, changed };
