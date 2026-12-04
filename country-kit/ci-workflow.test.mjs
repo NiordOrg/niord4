@@ -181,16 +181,31 @@ describe('ci.yml: when detect runs, and when the test jobs skip', () => {
       const when = (tested, detect) =>
         evaluateJob(CI, job, { 'needs.detect.outputs.tested': tested }, { detect });
       assert.equal(when('', 'skipped'), true, 'skipped');
+      // A failure under continue-on-error: evaluateJob also holds that the answer is the same
+      // whether GitHub reports it as failure or as success.
       assert.equal(when('', 'failure'), true, 'failed');
+      assert.equal(when('', 'success'), true, 'an empty output');
       assert.equal(when('false', 'success'), true, 'false');
       assert.equal(when('true', 'success'), false, 'tested');
     });
+
+  it('lets detect alone fail without failing the run, so the test jobs decide it', () => {
+    // A push run must be green for the Image workflow when both test jobs pass, even when detect
+    // failed or lost its runner; a test job that may fail without failing the run would let a red
+    // suite through.
+    const tolerant = Object.entries(CI.jobs)
+      .filter(([, definition]) => definition['continue-on-error'] !== undefined)
+      .map(([name, definition]) => [name, definition['continue-on-error']]);
+    assert.deepEqual(tolerant, [['detect', true]]);
+  });
 });
 
 describe('the kit’s workflows: a skip upstream does not skip a job meant to run', () => {
   // GitHub's implicit `success()` covers every job in the needs chain: a job that may run after a
   // skipped or failed need (its condition holds a status function) passes that skip on to every
-  // job after it whose condition holds none. So a job that needs such a job holds one too.
+  // job after it whose condition holds none. So a job that needs such a job holds one too. So does
+  // a job after one with `continue-on-error: true`: how GitHub reports that job's failure to the
+  // jobs after it is not something a condition may rest on.
   const WORKFLOWS = {
     'ci.yml': CI,
     'image.yml': IMAGE,
@@ -200,8 +215,10 @@ describe('the kit’s workflows: a skip upstream does not skip a job meant to ru
   for (const [file, workflow] of Object.entries(WORKFLOWS))
     it(`holds a status function in every job of ${file} after one that runs past a skip`, () => {
       for (const [job, { if: condition }] of Object.entries(workflow.jobs)) {
-        const pastSkip = needsChain(workflow, job).filter((need) =>
-          STATUS_FUNCTION.test(String(workflow.jobs[need].if ?? '')),
+        const pastSkip = needsChain(workflow, job).filter(
+          (need) =>
+            STATUS_FUNCTION.test(String(workflow.jobs[need].if ?? '')) ||
+            workflow.jobs[need]['continue-on-error'] === true,
         );
         if (pastSkip.length > 0)
           assert.match(String(condition ?? ''), STATUS_FUNCTION, `${job} after ${pastSkip}`);
@@ -447,6 +464,106 @@ describe('image.yml: the gate', () => {
       assert.deepEqual(result.outputs, {});
     });
 
+  // GitHub's list of the pull requests a commit merged, empty for the first `late` askings and then
+  // listing the pull request of head H; the fake keeps its count in its own folder. The sleep is
+  // faked, and its calls are counted.
+  const late = (emptyFor) => ({
+    match: `api repos/o/r/commits/${M}/pulls --jq *`,
+    script: [
+      '    n=$(cat "$FAKE_BIN/askings" 2> /dev/null || echo 0)',
+      '    echo $((n + 1)) > "$FAKE_BIN/askings"',
+      `    [ "$n" -lt ${emptyFor} ] || printf 'true\\tmain\\t${REPO}\\t${H}\\n'`,
+    ].join('\n'),
+  });
+  const SLEEP = { sleep: [{ match: '12' }] };
+  const lateAnswers = (askings) => {
+    const answers = ruleAnswers(M);
+    answers[1] = late(askings);
+    return [COMPARE('ahead'), ...answers];
+  };
+  const slept = (result) => result.calls.filter((call) => call.startsWith('sleep ')).length;
+
+  it('asks again while GitHub lists no merged pull request for the commit yet, then builds', () => {
+    const result = runBash(GATE_RUN, {
+      env: { COMMIT: M, WORKFLOW_RUN_SHA: '', SHA: '7'.repeat(40), REPO, GH_TOKEN: 't' },
+      fakes: { gh: lateAnswers(2), ...SLEEP },
+    });
+    assert.equal(result.status, 0, result.stdout + result.stderr);
+    assert.deepEqual(result.outputs, { commit: M });
+    assert.equal(slept(result), 2, result.calls.join('\n'));
+    assert.match(
+      result.stdout,
+      /lists no merged pull request for 5+ yet: asking again in 12 seconds \(1 of 5\)/,
+    );
+  });
+
+  it('stops asking after five more askings, about a minute, building nothing', () => {
+    const result = runBash(GATE_RUN, {
+      env: { COMMIT: M, WORKFLOW_RUN_SHA: '', SHA: '7'.repeat(40), REPO, GH_TOKEN: 't' },
+      fakes: { gh: lateAnswers(99), ...SLEEP },
+    });
+    assert.equal(result.status, 1, result.stdout + result.stderr);
+    assert.equal(slept(result), 5, result.calls.join('\n'));
+    assert.match(result.stdout, /::error::5+ is not tested: no run of ci\.yml was dispatched/);
+    assert.deepEqual(result.outputs, {});
+  });
+
+  it('does not wait for a commit that is itself the tested head, nor for a pull request listed', () => {
+    const own = runBash(GATE_RUN, {
+      env: { COMMIT: M, WORKFLOW_RUN_SHA: '', SHA: '7'.repeat(40), REPO, GH_TOKEN: 't' },
+      fakes: {
+        gh: [
+          COMPARE('identical'),
+          ...ruleAnswers(M, {
+            pulls: { match: `api repos/o/r/commits/${M}/pulls --jq *`, out: '' },
+            ownRuns: {
+              match: `api repos/o/r/actions/runs?head_sha=${M}&event=workflow_dispatch&per_page=100 --jq *`,
+              out: runLine({ sha: M }),
+            },
+          }),
+        ],
+        ...SLEEP,
+      },
+    });
+    assert.equal(own.status, 0, own.stdout + own.stderr);
+    assert.deepEqual(own.outputs, { commit: M });
+    assert.equal(slept(own), 0, own.calls.join('\n'));
+    const red = runBash(GATE_RUN, {
+      env: { COMMIT: M, WORKFLOW_RUN_SHA: '', SHA: '7'.repeat(40), REPO, GH_TOKEN: 't' },
+      fakes: {
+        gh: [
+          COMPARE('ahead'),
+          ...ruleAnswers(M, {
+            headRuns: {
+              match: `api repos/o/r/actions/runs?head_sha=${H}&event=workflow_dispatch&per_page=100 --jq *`,
+              out: runLine({ conclusion: 'failure' }),
+            },
+          }),
+        ],
+        ...SLEEP,
+      },
+    });
+    assert.equal(red.status, 1, red.stdout + red.stderr);
+    assert.equal(slept(red), 0, red.calls.join('\n'));
+  });
+
+  it('leaves the asking again to the gate: detect never waits on an ordinary push', () => {
+    assert.doesNotMatch(DETECT_RUN, /\bsleep\b/);
+    assert.doesNotMatch(ruleOf(GATE_RUN), /\bsleep\b/);
+    const result = runBash(DETECT_RUN, {
+      env: { SHA: S, REPO, GH_TOKEN: 't' },
+      fakes: {
+        gh: ruleAnswers(S, {
+          pulls: { match: `api repos/o/r/commits/${S}/pulls --jq *`, out: '' },
+        }),
+        ...SLEEP,
+      },
+    });
+    assert.equal(result.status, 0, result.stdout + result.stderr);
+    assert.equal(result.outputs.tested, 'false');
+    assert.equal(slept(result), 0, result.calls.join('\n'));
+  });
+
   it('refuses a commit that is not 40-hex, asking gh nothing and echoing nothing of it', () => {
     const result = gate({ COMMIT: 'main; echo ::warning::x' }, []);
     assert.equal(result.status, 1);
@@ -519,8 +636,9 @@ describe('ci.yml: the bump-merge job', () => {
       assert.equal(runs(WHEN, results), false);
     });
 
-  it('runs also when detect ran and found nothing tested', () => {
+  it('runs also when detect ran and found nothing tested, or failed', () => {
     assert.equal(runs(WHEN, { ...GREEN, detect: 'success' }), true);
+    assert.equal(runs(WHEN, { ...GREEN, detect: 'failure' }), true);
   });
 
   const LIST =

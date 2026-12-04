@@ -12,7 +12,10 @@
  * evaluateJob evaluates a job's condition from the results of every job in its needs chain, as
  * GitHub does: `success()`, and so a condition without a status function, is false when any job
  * the job needs, directly or through another, did not succeed, a skipped one included, even when
- * the job in between ran.
+ * the job in between ran. A job in the chain that declares `continue-on-error: true` and failed
+ * does not fail the run, and how GitHub then reports its result to the jobs after it is not
+ * something a condition may rest on: evaluateJob evaluates such a failure both as `failure` and as
+ * `success`, and fails the test when the two answers differ.
  */
 import assert from 'node:assert/strict';
 
@@ -88,13 +91,31 @@ export function evaluateJob(workflow, job, context, results) {
   const chain = needsChain(workflow, job);
   for (const need of chain)
     assert.ok(Object.hasOwn(results, need), `${job}: the result of ${need}, in its needs chain`);
-  const ctx = { ...context };
-  for (const need of needsOf(workflow, job))
-    if (!Object.hasOwn(ctx, `needs.${need}.result`)) ctx[`needs.${need}.result`] = results[need];
-  const values = chain.map((need) => results[need]);
-  return evaluate(workflow.jobs[job].if ?? 'success()', ctx, {
-    failed: values.some((result) => result !== 'success'),
-    failure: values.some((result) => result === 'failure'),
-    label: job,
-  });
+  const once = (reported) => {
+    const ctx = { ...context };
+    for (const need of needsOf(workflow, job))
+      if (!Object.hasOwn(ctx, `needs.${need}.result`)) ctx[`needs.${need}.result`] = reported[need];
+    const values = chain.map((need) => reported[need]);
+    return evaluate(workflow.jobs[job].if ?? 'success()', ctx, {
+      failed: values.some((result) => result !== 'success'),
+      failure: values.some((result) => result === 'failure'),
+      label: job,
+    });
+  };
+  const tolerated = chain.filter(
+    (need) => workflow.jobs[need]?.['continue-on-error'] === true && results[need] === 'failure',
+  );
+  const answer = once(results);
+  if (tolerated.length > 0) {
+    const asSuccess = once({
+      ...results,
+      ...Object.fromEntries(tolerated.map((need) => [need, 'success'])),
+    });
+    assert.equal(
+      asSuccess,
+      answer,
+      `${job}: its condition rests on how GitHub reports the failure of ${tolerated.join(', ')} under continue-on-error`,
+    );
+  }
+  return answer;
 }

@@ -992,7 +992,8 @@ Two more jobs:
 - **Tested already**, first, on a push to `main` only: when a dispatched CI run already tested the
   pushed files green (the same commit, or the head of the pull request it merged, with the same
   tree), the two test jobs skip, and its summary line says which run. Any doubt runs them: a pull
-  request run or a push run never counts, and a re-run never skips.
+  request run or a push run never counts, and a re-run never skips. It may fail without failing
+  the run: the test jobs then run and decide it.
 - **bump-merge**, last, from `.niord/kit/templates/ci-bump-merge-job.yml`: on the Base bump
   workflow's dispatched run of a `base-bump/` branch, both test jobs green, it hands the tested
   commit to that workflow's merge. It does nothing until the repository variable

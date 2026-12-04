@@ -36,7 +36,8 @@ name: CI
 # test jobs green. A tree id is a hash over every path, mode and byte, so equal trees are identical
 # files. Then `tests` and `frontend` skip, and the run is green in seconds; that is the case of a
 # base bump merged as it was tested. Any other answer, an error of GitHub's included, runs both
-# jobs, as does a failed or skipped `detect`: it only ever removes a run whose result is known. A
+# jobs, as does a failed or skipped `detect`: it only ever removes a run whose result is known, and
+# a failed `detect` does not turn the run red (continue-on-error), the test jobs decide it. A
 # pull request run, whose merge ref the run does not record, and a push run, which may itself have
 # skipped, are never taken as proof. A re-run (attempt 2 and later) never skips. The job summary's
 # `Tested already:` line says why a push run tested again.
@@ -76,10 +77,13 @@ env:
 
 jobs:
   # Whether a dispatched run already tested this push's files (see the header). No checkout and no
-  # code of the repository: gh and the shell only, reading.
+  # code of the repository: gh and the shell only, reading. continue-on-error: a detect that fails
+  # or loses its runner leaves `tested` empty, both test jobs run, and their results alone decide
+  # the run, which the Image workflow requires green.
   detect:
     name: Tested already
     if: github.event_name == 'push' && github.run_attempt == 1
+    continue-on-error: true
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
@@ -102,11 +106,13 @@ jobs:
           # test jobs green, on a commit whose tree is the tree of <commit>: <commit> itself, or the
           # head of the pull request <commit> merged into main. Sets `run` to that run's id, or `why`
           # to the reason there is none; an answer GitHub does not give is a reason, never a pass.
+          # Sets `merged_heads` to the number of pull request heads it found <commit> merged.
           # ci.yml's detect job and image.yml's gate job hold this same function, word for word.
           tested() {
             local sha="$1" tree pulls merged base repo head candidates candidate other runs id path event rsha rrepo status conclusion jobs name jstatus jconclusion tests frontend
             run=''
             why=''
+            merged_heads=0
             [[ "$REPO" =~ ^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$ ]] || { why='the repository is not named owner/name'; return 1; }
             [[ "$sha" =~ ^[0-9a-f]{40}$ ]] || { why='the commit is not a 40-hex commit'; return 1; }
             tree="$(gh api "repos/$REPO/git/commits/$sha" --jq .tree.sha < /dev/null)" || { why="the tree of $sha could not be read"; return 1; }
@@ -116,6 +122,7 @@ jobs:
             while IFS=$'\t' read -r merged base repo head; do
               if [ "$merged" = true ] && [ "$base" = main ] && [ "$repo" = "$REPO" ] && [[ "$head" =~ ^[0-9a-f]{40}$ ]] && [ "$head" != "$sha" ]; then
                 candidates="$candidates $head"
+                merged_heads=$((merged_heads + 1))
               fi
             done <<< "$pulls"
             why="no run of ci.yml was dispatched on $sha or on the head of a pull request it merged"
@@ -162,7 +169,8 @@ jobs:
           echo "$line"
           echo "$line" >> "$GITHUB_STEP_SUMMARY"
 
-  # `!cancelled()`: a skipped or failed detect leaves `tested` empty, and the job runs.
+  # `!cancelled()`: a skipped or failed detect leaves `tested` empty, and the job runs, whatever
+  # result GitHub reports for a detect that failed under continue-on-error.
   tests:
     name: Unit + integration tests
     needs: detect

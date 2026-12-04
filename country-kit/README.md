@@ -428,16 +428,20 @@ A merge made with the workflow's token starts no push run on `main`, so Image is
 than triggered by CI. `image.yml`'s `gate` job decides the commit its build jobs check out: given a
 `commit`, it builds it only when it is on `main` and a dispatched CI run, completed and green with
 both test jobs green, tested a commit with the same tree (that commit itself, or the head of the
-pull request it merged); otherwise nothing is built. The rule is one shell function, held word for
-word in `ci.yml`'s `detect` job and `image.yml`'s `gate` job (a test compares them). Without a
-`commit`, Image builds the commit its run is on, as before.
+pull request it merged); otherwise nothing is built. GitHub may list the pull request a merge
+commit belongs to only a little after the merge, so while it lists none the gate asks again for
+about a minute before it refuses; a commit that is itself the tested head does not wait. The rule
+is one shell function, held word for word in `ci.yml`'s `detect` job and `image.yml`'s `gate` job
+(a test compares them). Without a `commit`, Image builds the commit its run is on, as before.
 
 `ci.yml`'s `detect` job uses the same rule on a push to `main`: when a dispatched run already tested
 the pushed tree (a bump merged by hand as it was tested), the two test jobs skip and the push run is
 green in seconds; any doubt, an error of GitHub's included, runs them. A pull request run, whose
 merge ref the run does not record, and a push run, which may have skipped itself, are never taken as
 proof, and a re-run never skips. The job summary's `Tested already:` line says why a push run tested
-again. It is on in the template, since it only removes a run whose result is known.
+again. It is on in the template, since it only removes a run whose result is known, and it may fail
+without failing the run (`continue-on-error`): a `detect` that fails or loses its runner leaves the
+run's result to the two test jobs, which then run.
 
 To switch the merge on, a country first takes this kit's `base-bump.yml` (copied as the comment
 asks), the `bump-merge` job in its `ci.yml`, and in its `image.yml` the inputs `commit` and `reason`
