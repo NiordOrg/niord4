@@ -52,7 +52,7 @@ backend path.
 | 4a. Both Argo CD controllers poll GitLab every minute | devops-shared, `argocd/test/` | 2026-10-08, on the test cluster |
 | 5. The integration job runs Failsafe only and pulls its container images while Maven compiles | niord, `be-ci.yml`, `be/test-it`, `be/scripts/it-images.sh` | 4.0.64 |
 | 6. The run on `main` skips the Frontend CI and Info CI jobs a pull request run already ran green on the same tree | niord, `fe-ci.yml`, `info-ci.yml`, `.github/scripts/tested-by-pull-request.sh` | built 2026-12-04, from its merge |
-| 17. A staging deploy in one command (one button since 2026-11-19; a schedule presses it every ten minutes, decided 2026-12-04) | devops-niord: a script run from a workstation; since 2026-11-19 the promote job, `TARGET=staging`; a pipeline schedule to run it, a setting still to be created | 2026-10-08 |
+| 17. A staging deploy in one command (one button since 2026-11-19; a schedule presses it every ten minutes, decided 2026-12-04) | devops-niord: a script run from a workstation; since 2026-11-19 the promote job, `TARGET=staging`; a pipeline schedule runs it every ten minutes since 2026-12-04 | 2026-10-08 |
 | 18. A country's green base bump that asks for nothing merges itself, where the country switched it on | niord, the country kit: `templates/base-bump.yml` (its merge job) and `templates/ci-bump-merge-job.yml`; a country takes both at a bump and sets `NIORD_BUMP_AUTO_MERGE` | kit 2026-12-04; no country yet |
 | 19. A country's image is built from the commit its CI tested, with no second CI run on `main` | niord, the country kit: `templates/ci.yml` (`Tested already`) and `templates/image.yml` (`gate`) | kit 2026-12-04; no country yet |
 
@@ -137,7 +137,7 @@ dispatch or wait for. First run: both countries 4.0.182 → 4.0.214.
 job with `TARGET=staging` every ten minutes, so the merge request opens by itself once both
 countries have an image of a newer base, and the wait for a person to press the button becomes
 at most one interval. Merging it stays a person's act: nothing merges staging automatically, and
-production is unchanged. The change that prepares devops-niord for it: a scheduled pipeline runs
+production is unchanged. The change that made devops-niord ready for it: a scheduled pipeline runs
 none of the four lint jobs (the merge request it opens runs them all before it can merge), and
 the job pushes nothing when `staging/bump` already holds the pins it computes and its merge
 request is open, so a waiting merge request is not pushed again every ten minutes. To hold
@@ -256,8 +256,8 @@ for a private repository), Renovate and per-publish country pipelines (decided
   chain before the timings are recorded here.
 - 2026-12-04 — item 17's schedule form decided: a pipeline schedule in devops-niord opens the
   staging merge request every ten minutes, and a person merges it. The promote job's change for
-  scheduled runs is prepared in devops-niord; the schedule itself, a setting of that repository,
-  is still to be created.
+  scheduled runs was merged in devops-niord and the schedule, a setting of that repository, was
+  created the same day; its first run had the promote job alone and found nothing to move.
 
 ## 6. References
 
