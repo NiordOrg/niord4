@@ -302,7 +302,7 @@ public class IssueLifecycleService extends BaseService {
         // now would leave the download site with no current edition at all until
         // somebody publishes. The cap happens where the successor becomes public
         // -- the publish transaction caps the predecessor at the new stamp minus
-        // one millisecond, for every series and both time relations, so the two
+        // one millisecond, for every series but a compilation, so the two
         // windows meet exactly and neither overlaps nor gaps.
         audit.created(edition, actor, AuditAction.CREATED_NEW_EDITION);
         audit.supersededBy(predecessor, edition, actor);

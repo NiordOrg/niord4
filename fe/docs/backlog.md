@@ -609,10 +609,11 @@ Background: [`features/admin.md`](features/admin.md), [`features/sysadmin.md`](f
   confirmed against the deployed Keycloak version.
 - The users list fetches up to 10 000 Keycloak users in one request and pages in the browser — ruled acceptable,
   but it is the one place that scales with the realm.
-- The retroactive accumulated years are made **by hand after go-live**, oldest first: every year since the
+- The retroactive accumulated years are made **by hand after go-live**, in any order: every year since the
   last one carried in from the previous system shows on the strip as a missing period, and each is one
   session — create from the gap, review the grouped list and the Sources card, publish with the 31 December
-  cut-off. Nothing new inside the go-live window, and each year's public window is capped by the next.
+  cut-off. Nothing new inside the go-live window, and each year's public window is the year it covers
+  (DATA-MODEL I-21).
 - A published compilation whose sources have moved since its release shows **no banner**. The issue records
   the source issues it covered, so comparing that record against today's published set is cheap; what to do
   about a difference (amend to refresh) is the decision, and it is sequenced after the first annual is out.

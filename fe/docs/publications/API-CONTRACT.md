@@ -847,7 +847,7 @@ Note `series.status ∈ {ACTIVE, RETIRED}`, not `= ACTIVE`. Gating publish on AC
 14. Create the successor if the cadence, series status and `nextIssueCreation` allow — T0 with `intervalFrom = cutoffStampedAt`, audited as `CREATED_FROM_PREVIOUS_PUBLISH` **on the successor**. T0 runs §4.2's preconditions against the half-open effective interval, on the same operands §4.2 states.
 15. Write the `PUBLISHED` audit entry, carrying `archivePath` and `archived[]` when step 9 archived.
 
-> **Step 13 runs for every series, both time relations.** *Membership* tiling is gated on `timeRelation`; the *public visibility window* is not. Legacy tiled the visibility window even for the overlapping annuals — Skydeområder 2017 ed1 `01.01 → 28.06 09:59`, then ed2 `28.06 10:00 → 31.12` — while the two editions share almost all their members. The gate is `publicWindowSource = DERIVED`, widened by R8's `publicTo IS NULL` clause above.
+> **Step 13 runs for every series but a compilation (step 12), whatever its time relation.** *Membership* tiling is gated on `timeRelation`; the *public visibility window* is not. Legacy tiled the visibility window even for the overlapping annuals — Skydeområder 2017 ed1 `01.01 → 28.06 09:59`, then ed2 `28.06 10:00 → 31.12` — while the two editions share almost all their members. The gate is `publicWindowSource = DERIVED`, widened by R8's `publicTo IS NULL` clause above.
 >
 > **The −1 ms is required**, not cosmetic: `CriteriaHelper.overlaps()` is closed at both ends, so an exactly-equal boundary would make two issues publicly current for one instant.
 >

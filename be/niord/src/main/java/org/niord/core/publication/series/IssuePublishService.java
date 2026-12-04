@@ -1522,6 +1522,18 @@ public class IssuePublishService extends BaseService {
     }
 
     /**
+     * Whether this series' issues are compilations, whose public window is the
+     * period each one covers rather than a link in the chain of issues.
+     *
+     * Read from the stored time relation alone, not from whether a source series
+     * is named yet: the window is a fact about what kind of publication this is,
+     * and the administration's expected window asks the same question.
+     */
+    static boolean compiles(PublicationSeries series) {
+        return series != null && series.getTimeRelation() != null && series.getTimeRelation().compiled();
+    }
+
+    /**
      * Step 12. Open the public window, WITHOUT overwriting one somebody set.
      *
      * The release instant is the DEFAULT starting instant, not the rule. A
@@ -1544,18 +1556,6 @@ public class IssuePublishService extends BaseService {
      * publication, and a reader looking up a past year finds it under the year it
      * covers and no other. A window set by hand is kept here too.
      */
-    /**
-     * Whether this series' issues are compilations, whose public window is the
-     * period each one covers rather than a link in the chain of issues.
-     *
-     * Read from the stored time relation alone, not from whether a source series
-     * is named yet: the window is a fact about what kind of publication this is,
-     * and the administration's expected window asks the same question.
-     */
-    static boolean compiles(PublicationSeries series) {
-        return series != null && series.getTimeRelation() != null && series.getTimeRelation().compiled();
-    }
-
     private void openWindow(PublicationIssue issue, boolean compilation, Date stamp) {
         if (compilation && issue.getPublicWindowSource() != PublicWindowSource.MANUAL) {
             Date opened = issue.getIntervalFrom();
