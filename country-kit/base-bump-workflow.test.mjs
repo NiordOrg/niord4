@@ -3772,6 +3772,39 @@ describe('base-bump.yml: the merge job refuses on any failed condition', () => {
     assert.match(job.comment, /the label `hold`/);
     assert.match(job.comment, /main has 1 commit/);
   });
+
+  // Nothing creates the label, and GitHub keeps the case a person types: `Hold` holds too. The
+  // fake gh above answers the query's result; jq, where this machine has it, runs the query.
+  it('reads the label hold in any case', (t) => {
+    const filter = /--jq '(\[\.state, [^']*)'/.exec(runOf('merge', 'Check every condition'))?.[1];
+    assert.ok(filter);
+    assert.match(filter, /any\(\.labels\[\]; \(\.name \| ascii_downcase\) == "hold"\)/);
+    assert.doesNotMatch(filter, /\.name == "hold"/);
+    if (spawnSync('jq', ['--version']).error) {
+      t.skip('no jq on this machine');
+      return;
+    }
+    const held = (names) => {
+      const pr = {
+        state: 'OPEN',
+        isDraft: false,
+        isCrossRepository: false,
+        baseRefName: 'main',
+        headRefName: 'base-bump/4.0.110',
+        headRefOid: HEAD,
+        labels: names.map((name) => ({ name })),
+      };
+      const result = spawnSync('jq', ['-r', filter], {
+        input: JSON.stringify(pr),
+        encoding: 'utf8',
+      });
+      assert.equal(result.status, 0, result.stderr);
+      return result.stdout.trimEnd().split('\t').at(-1);
+    };
+    for (const name of ['hold', 'Hold', 'HOLD']) assert.equal(held(['base bump', name]), 'true');
+    for (const names of [[], ['base bump'], ['holder'], ['on hold']])
+      assert.equal(held(names), 'false', names.join());
+  });
 });
 
 describe('base-bump.yml: in the kit package', () => {

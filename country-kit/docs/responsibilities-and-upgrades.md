@@ -229,7 +229,8 @@ commit, which builds it only when its tree is the one CI tested. A merge comment
 says what was merged and dispatched, or every reason it was not; a bump it does not merge is merged
 by hand as above. Nothing is deployed by it.
 
-Put the label `hold` on a bump to keep it for a person. A bump labelled `security` is merged like
+Put the label `hold` on a bump to keep it for a person; its case does not matter, so `Hold` keeps
+it too. A bump labelled `security` is merged like
 any other: it only adds to the reason to have it soon. The setting, the conditions and what to take
 from the kit before setting it are in
 [Merging a green bump](../README.md#merging-a-green-bump).

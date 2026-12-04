@@ -380,7 +380,10 @@ How it runs:
    `bump-merge` job, written by `init` from
    [templates/ci-bump-merge-job.yml](templates/ci-bump-merge-job.yml). It runs only when both test
    jobs are green, the variable is `true`, the run was dispatched by `github-actions[bot]` and its
-   branch is a `base-bump/` branch. Its one step finds the branch's open pull request and, while
+   branch is a `base-bump/` branch. Its condition names the two test jobs' results and holds
+   `!cancelled()`: without a status function GitHub's implicit `success()` covers the whole needs
+   chain, and `Tested already`, which a dispatched run always skips, would skip the job too. Its one
+   step finds the branch's open pull request and, while
    its head is still the tested commit, dispatches `base-bump.yml` on `main` with `pr`, `merge` (the
    tested head) and `ci_run` (the run). It may dispatch a workflow and read pull requests, nothing
    else, and checks nothing out.
@@ -388,7 +391,8 @@ How it runs:
    every condition again from GitHub, takes none from the dispatch's word, and collects each one
    that fails as a reason:
    - the pull request is open, no draft, from this repository, into `main`, on a `base-bump/`
-     branch, its head still the tested commit, and has no label `hold`;
+     branch, its head still the tested commit, and has no label `hold`, in any case (`Hold` too:
+     nothing creates the label, and GitHub keeps the case a person types);
    - it changes only `be/pom.xml`, `fe/niord-pins.lock.json`, `fe/setup.mjs` and `start-local.sh`,
      and the pom's one changed line is its `<version>`, moved to the version the lock pins;
    - `main` is an ancestor of the head, so what CI tested is what lands;
@@ -1475,7 +1479,7 @@ job runs no npm), `Set up the workspace` in `fe/`, `Build the jar`
 `backend-dist.tar` with its `.sha256` as the artifact `backend-dist`. The workflow's token is bound
 on `Set up the workspace`, `Build the jar` and `Fetch the image tools`, the three steps that run
 Maven, and nowhere else in the job. Every run block starts `set -euo pipefail`. The push job needs
-the frontend job and this one, verifies `backend-dist.tar.sha256` beside the frontend's two artifacts,
+the gate job, the frontend job and this one, verifies `backend-dist.tar.sha256` beside the frontend's two artifacts,
 and runs `Check the version` — the backend job's version is `4.0.<base>.<run>` and the public site's
 image carries that tag — before it pushes anything
 ([image:info](#the-public-site-image--imageinfo)).
@@ -1590,7 +1594,9 @@ other than `<REGISTRY>/<HARBOR_PROJECT>/<repository>-info:` with a numeric tag b
 anything, loads the image, logs in to the workflow's `REGISTRY` with the repository's Harbor
 robot and pushes only that reference, and runs no npm, no Maven and no kit code. Its last step is a
 placeholder that fails until the country replaces it with the step that builds and pushes its
-administration bundle's image (niord-dk's `image.yml` is the model); the public site's image is
+administration bundle's image (niord-dk's `image.yml` is the model), labelled with the gate's
+commit (`needs.gate.outputs.commit`, the commit both build jobs checked out; `github.sha` is the
+tip of `main` on a dispatch, which may be a later commit); the public site's image is
 already pushed when it runs. Every run block of the three jobs starts `set -euo pipefail`. The CSP,
 the other security headers, the proxy allow-list and the query maps are the base product's and
 never parameters: a feature that needs another backend path or CSP source is a base product change.
@@ -1858,7 +1864,8 @@ file, which it lists as `init: kept <file>, which exists`:
   ([The backend build](#the-backend-build)) and the push job, whose last step is the placeholder for
   the administration bundle's image above, and `MODULE` filled (when the repository has an
   `image.yml`, it prints both build jobs to add, and what the push job of
-  `.niord/kit/templates/image.yml` adds: both jobs as its needs, the `backend-dist` download and its
+  `.niord/kit/templates/image.yml` adds: the gate job and both build jobs as its needs, the image
+  labelled with the gate's commit, the `backend-dist` download and its
   SHA-256, and `Check the version`; and that both build jobs need its gate job and check out its
   commit, with the dispatch inputs `commit` and `reason`), `.github/workflows/ci.yml` from
   `templates/ci.yml` with the bump-merge job from `templates/ci-bump-merge-job.yml` written in

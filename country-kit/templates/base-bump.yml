@@ -37,19 +37,19 @@ name: Base bump
 #            (inputs merge, that head, and ci_run, that run): gh and the shell only, no checkout.
 #            It reads every condition again from GitHub and merges only when all hold: the pull
 #            request open, no draft, from this repository, into main, on a base-bump/ branch, its
-#            head still the tested commit, no `hold` label; only the bump's files changed, the
-#            pom's one <version> line moved to the lock's version; main an ancestor of the head;
-#            every commit the Niord base bump app's signed commit or this workflow's, the head
-#            this workflow's pin; the CI run that dispatch named, of ci.yml, dispatched by this
-#            workflow on that head, completed and green, with both test jobs green; the status
-#            green and this workflow's; and the comment of this pin without a box, ticked or not,
-#            with the marker compute writes only when nothing waits for a person (no box,
-#            set-up passed, no first pin of a pack). Every condition that fails is a reason in
-#            the pull request's merge comment, and nothing is merged. All true: a squash merge
-#            through the API with the tested head as its guard, then the merge commit's tree
-#            compared with the tested head's: equal, Image is dispatched on main for the merge
-#            commit; different (main moved meanwhile), CI is dispatched on main and no image
-#            is. Last, the pull request's runs on the head that wait for an approval are
+#            head still the tested commit, no `hold` label (in any case); only the bump's files
+#            changed, the pom's one <version> line moved to the lock's version; main an ancestor
+#            of the head; every commit the Niord base bump app's signed commit or this
+#            workflow's, the head this workflow's pin; the CI run that dispatch named, of ci.yml,
+#            dispatched by this workflow on that head, completed and green, with both test jobs
+#            green; the status green and this workflow's; and the comment of this pin without a
+#            box, ticked or not, with the marker compute writes only when nothing waits for a
+#            person (no box, set-up passed, no first pin of a pack). Every condition that fails
+#            is a reason in the pull request's merge comment, and nothing is merged. All true:
+#            a squash merge through the API with the tested head as its guard, then the merge
+#            commit's tree compared with the tested head's: equal, Image is dispatched on main for
+#            the merge commit; different (main moved meanwhile), CI is dispatched on main and no
+#            image is. Last, the pull request's runs on the head that wait for an approval are
 #            cancelled where GitHub allows it. Nothing is deployed.
 #
 # The Niord base bump app never merges. A country that leaves the variable unset (the default)
@@ -1134,8 +1134,9 @@ jobs:
           fi
 
           # The pull request: open, no draft, of this repository, into main, from a base-bump/
-          # branch whose head is still the tested commit, and not held.
-          if info="$(gh pr view "$PR" --repo "$REPO" --json state,isDraft,isCrossRepository,baseRefName,headRefName,headRefOid,labels --jq '[.state, .isDraft, .isCrossRepository, .baseRefName, .headRefName, .headRefOid, any(.labels[]; .name == "hold")] | @tsv')"; then
+          # branch whose head is still the tested commit, and not held: a label `hold` in any case,
+          # since nothing creates the label and GitHub keeps the case a person types.
+          if info="$(gh pr view "$PR" --repo "$REPO" --json state,isDraft,isCrossRepository,baseRefName,headRefName,headRefOid,labels --jq '[.state, .isDraft, .isCrossRepository, .baseRefName, .headRefName, .headRefOid, any(.labels[]; (.name | ascii_downcase) == "hold")] | @tsv')"; then
             IFS=$'\t' read -r state draft cross base ref head hold <<< "$info"
             [ "$state" = OPEN ] || no "The pull request is not open (${state:-no state})."
             [ "$draft" = false ] || no 'The pull request is a draft.'

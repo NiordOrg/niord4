@@ -7,7 +7,12 @@ import { bumpMergeJob, ciWorkflow } from './lib/ci-workflow.mjs';
 import { imageWorkflow } from './lib/image-workflow.mjs';
 import { compileList, readIncludeList } from './lib/include.mjs';
 import { requireFromBase } from './test-fixtures/base-modules.mjs';
-import { evaluate } from './test-fixtures/workflow-condition.mjs';
+import {
+  evaluate,
+  evaluateJob,
+  needsChain,
+  STATUS_FUNCTION,
+} from './test-fixtures/workflow-condition.mjs';
 import { runBash } from '../fe/scripts/workflow-step.mjs';
 
 const yaml = requireFromBase('js-yaml');
@@ -172,14 +177,35 @@ describe('ci.yml: when detect runs, and when the test jobs skip', () => {
 
   for (const job of ['tests', 'frontend'])
     it(`runs ${job} unless detect said tested, also when detect was skipped or failed`, () => {
-      const { needs, if: condition } = CI.jobs[job];
-      assert.equal(needs, 'detect');
-      const when = (tested, failed = false) =>
-        evaluate(condition, { 'needs.detect.outputs.tested': tested }, { failed });
-      assert.equal(when(''), true, 'skipped');
-      assert.equal(when('', true), true, 'failed');
-      assert.equal(when('false'), true, 'false');
-      assert.equal(when('true'), false, 'tested');
+      assert.equal(CI.jobs[job].needs, 'detect');
+      const when = (tested, detect) =>
+        evaluateJob(CI, job, { 'needs.detect.outputs.tested': tested }, { detect });
+      assert.equal(when('', 'skipped'), true, 'skipped');
+      assert.equal(when('', 'failure'), true, 'failed');
+      assert.equal(when('false', 'success'), true, 'false');
+      assert.equal(when('true', 'success'), false, 'tested');
+    });
+});
+
+describe('the kit’s workflows: a skip upstream does not skip a job meant to run', () => {
+  // GitHub's implicit `success()` covers every job in the needs chain: a job that may run after a
+  // skipped or failed need (its condition holds a status function) passes that skip on to every
+  // job after it whose condition holds none. So a job that needs such a job holds one too.
+  const WORKFLOWS = {
+    'ci.yml': CI,
+    'image.yml': IMAGE,
+    'base-bump.yml': BASE_BUMP,
+    'pack.yml': yaml.load(fs.readFileSync(path.join(KIT, 'templates', 'pack.yml'), 'utf8')),
+  };
+  for (const [file, workflow] of Object.entries(WORKFLOWS))
+    it(`holds a status function in every job of ${file} after one that runs past a skip`, () => {
+      for (const [job, { if: condition }] of Object.entries(workflow.jobs)) {
+        const pastSkip = needsChain(workflow, job).filter((need) =>
+          STATUS_FUNCTION.test(String(workflow.jobs[need].if ?? '')),
+        );
+        if (pastSkip.length > 0)
+          assert.match(String(condition ?? ''), STATUS_FUNCTION, `${job} after ${pastSkip}`);
+      }
     });
 });
 
@@ -358,7 +384,17 @@ describe('image.yml: the gate', () => {
         'persist-credentials': false,
       });
     }
-    assert.deepEqual(IMAGE.jobs.push.needs, ['frontend', 'backend']);
+    // The push job needs the gate too, so the image it writes is labelled with the commit built;
+    // past the gate, no job reads the run's own commit.
+    assert.deepEqual(IMAGE.jobs.push.needs, ['gate', 'frontend', 'backend']);
+    for (const [job, { steps }] of Object.entries(IMAGE.jobs).filter(([name]) => name !== 'gate'))
+      for (const step of steps)
+        for (const [key, value] of Object.entries(step.env ?? {}))
+          assert.doesNotMatch(
+            String(value),
+            /github\.sha|workflow_run\.head_sha/,
+            `${job}: ${step.name ?? step.uses}: ${key} is not the gate's commit`,
+          );
   });
 
   it('builds a commit on main whose tree a green dispatched CI run tested', () => {
@@ -449,10 +485,16 @@ describe('ci.yml: the bump-merge job', () => {
     assert.doesNotMatch(TAIL_RUN, /\bnode\b|\bnpm\b|\bgit\b /);
   });
 
+  // A dispatched run as GitHub runs it: detect skipped (it runs on a push only), both test jobs
+  // green.
+  const GREEN = { detect: 'skipped', tests: 'success', frontend: 'success' };
+  const runs = (context, results = GREEN) => evaluateJob(CI, 'bump-merge', context, results);
+
   it('runs on the Base bump workflow’s dispatch on a base-bump/ branch, in a repository that switched it on', () => {
-    assert.equal(evaluate(JOB.if, WHEN), true);
+    assert.deepEqual(needsChain(CI, 'bump-merge').sort(), ['detect', 'frontend', 'tests']);
+    assert.equal(runs(WHEN), true);
     // GitHub compares without regard to case; the step holds the value to `true` itself.
-    assert.equal(evaluate(JOB.if, { ...WHEN, 'vars.NIORD_BUMP_AUTO_MERGE': 'TRUE' }), true);
+    assert.equal(runs({ ...WHEN, 'vars.NIORD_BUMP_AUTO_MERGE': 'TRUE' }), true);
     for (const [what, over] of [
       ['the variable unset', { 'vars.NIORD_BUMP_AUTO_MERGE': '' }],
       ['the variable false', { 'vars.NIORD_BUMP_AUTO_MERGE': 'false' }],
@@ -463,8 +505,22 @@ describe('ci.yml: the bump-merge job', () => {
       ['main', { 'github.ref_name': 'main' }],
       ['another branch', { 'github.ref_name': 'feature/base-bump/x' }],
     ])
-      assert.equal(evaluate(JOB.if, { ...WHEN, ...over }), false, what);
-    assert.equal(evaluate(JOB.if, WHEN, { failed: true }), false, 'a red test job');
+      assert.equal(runs({ ...WHEN, ...over }), false, what);
+  });
+
+  for (const [what, results] of [
+    ['a red tests job', { ...GREEN, tests: 'failure' }],
+    ['a red frontend job', { ...GREEN, frontend: 'failure' }],
+    ['a skipped tests job', { ...GREEN, tests: 'skipped' }],
+    ['a skipped frontend job', { ...GREEN, frontend: 'skipped' }],
+    ['a cancelled tests job', { ...GREEN, tests: 'cancelled' }],
+  ])
+    it(`does not run after ${what}`, () => {
+      assert.equal(runs(WHEN, results), false);
+    });
+
+  it('runs also when detect ran and found nothing tested', () => {
+    assert.equal(runs(WHEN, { ...GREEN, detect: 'success' }), true);
   });
 
   const LIST =

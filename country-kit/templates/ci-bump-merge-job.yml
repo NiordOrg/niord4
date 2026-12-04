@@ -8,10 +8,14 @@
 # condition again from GitHub, merges only when all hold, and says in the pull request why when one
 # does not. No checkout and no code of the branch: the token may dispatch a workflow and read pull
 # requests, nothing else.
+#
+# The condition names both test jobs' results and holds a status function: without one, GitHub's
+# implicit success() covers the whole needs chain, and detect, which a dispatched run always skips,
+# would skip this job too.
 bump-merge:
   name: Hand a green base bump to the merge
   needs: [tests, frontend]
-  if: vars.NIORD_BUMP_AUTO_MERGE == 'true' && github.event_name == 'workflow_dispatch' && github.actor == 'github-actions[bot]' && startsWith(github.ref_name, 'base-bump/')
+  if: ${{ !cancelled() && needs.tests.result == 'success' && needs.frontend.result == 'success' && vars.NIORD_BUMP_AUTO_MERGE == 'true' && github.event_name == 'workflow_dispatch' && github.actor == 'github-actions[bot]' && startsWith(github.ref_name, 'base-bump/') }}
   runs-on: ubuntu-latest
   timeout-minutes: 5
   permissions:

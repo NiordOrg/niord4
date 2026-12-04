@@ -697,7 +697,7 @@ export function init({
       `init: .github/workflows/image.yml exists; add this backend job to its jobs:\n\n${backendJob(kit)}`,
     );
     log(
-      "init: the push job of .niord/kit/templates/image.yml needs both jobs, downloads backend-dist and verifies its SHA-256, and runs 'Check the version' before it pushes",
+      "init: the push job of .niord/kit/templates/image.yml needs the gate job and both build jobs, downloads backend-dist and verifies its SHA-256, runs 'Check the version' before it pushes, and labels the image with the gate's commit (needs.gate.outputs.commit), never github.sha",
     );
     log(
       'init: both build jobs need the gate job of .niord/kit/templates/image.yml and check out its commit; image.yml takes the dispatch inputs commit and reason, which the Base bump workflow sends after a merge',

@@ -1170,14 +1170,14 @@ describe('init', () => {
     assert.ok(read(KIT, 'example/fe/.gitignore').startsWith(gitignoreText()));
   });
 
-  it('writes image.yml with the gate job, the frontend job, the backend job and the push job that needs both', () => {
+  it('writes image.yml with the gate job, the frontend job, the backend job and the push job that needs all three', () => {
     const image = imageText();
     assert.ok(image.includes(`\n${frontendJob()}\n${backendJob()}\n  push:\n`));
     const { jobs } = yaml.load(image);
     assert.deepEqual(Object.keys(jobs), ['gate', 'frontend', 'backend', 'push']);
     assert.equal(jobs.frontend.needs, 'gate');
     assert.equal(jobs.backend.needs, 'gate');
-    assert.deepEqual(jobs.push.needs, ['frontend', 'backend']);
+    assert.deepEqual(jobs.push.needs, ['gate', 'frontend', 'backend']);
     assert.equal(jobs.push['timeout-minutes'], 20);
     assert.deepEqual(
       jobs.push.steps

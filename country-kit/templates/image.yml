@@ -169,7 +169,7 @@ jobs:
 
   push:
     name: Verify + push
-    needs: [frontend, backend]
+    needs: [gate, frontend, backend]
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 20
@@ -237,9 +237,11 @@ jobs:
           docker push "$IMAGE"
       # This repository's image of the administration bundle: the split jar and the image tools from
       # backend-dist.tar, the administration bundle (dist/niord-app/browser) from frontend-dist.tar,
-      # put into the image as the base product's image tools do, and pushed with the same login.
-      # Until the country writes it (niord-dk's image.yml is the model) this step fails every run,
-      # after the public site's image is pushed.
+      # put into the image as the base product's image tools do, and pushed with the same login. Its
+      # revision is the gate's commit, needs.gate.outputs.commit, the one both build jobs checked
+      # out, never github.sha, which on a dispatch is the tip of main. Until the country writes it
+      # (niord-dk's image.yml is the model) this step fails every run, after the public site's image
+      # is pushed.
       - name: Build and push the administration bundle's image
         run: |
           set -euo pipefail
