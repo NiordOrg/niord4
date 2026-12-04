@@ -207,7 +207,7 @@
     "file": "PublicSiteListPage.png",
     "caption": "The List view",
     "inline": false,
-    "shows": "The List view: area headings with one row per message, id badge and title",
+    "shows": "The List view: area headings with one row per message, id badge and title, every title starting at the same place",
     "kind": "page",
     "disposition": "new",
     "app": "info",

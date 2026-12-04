@@ -30,7 +30,8 @@ interface AreaRun {
   ],
   // A list, not a table: the two cells are an id badge and a title, there are no columns to
   // name, and a table with no header would need either invented headings or a role that says
-  // it is not really a table. Each area's heading stands above a list of that area's messages
+  // it is not really a table. The columns are drawn by a grid alone, which says nothing to a
+  // screen reader. Each area's heading stands above a list of that area's messages
   // rather than inside one, so a screen reader counts messages, not messages and headings. The
   // lists name their role: WebKit drops the list role of a list drawn without bullets, and
   // VoiceOver then announces neither the list nor its length.
@@ -61,65 +62,79 @@ interface AreaRun {
         }
       </div>
 
-      @for (run of runs(); track run.messages[0].id) {
-        @if (run.heading; as heading) {
-          <h4 class="message-area-heading">
-            <app-message-area-name [area]="heading" [lineage]="false" />
-          </h4>
-        }
-        <ul role="list" class="m-0 list-none p-0">
-          @for (msg of run.messages; track msg.id) {
-            <li>
-              @if (msg.descs) {
-                <button
-                  type="button"
-                  class="row-interactive flex w-full items-center gap-2 border-b border-surface-100 bg-surface-0 p-2.5 text-left"
-                  (click)="openDetails(msg.id)"
-                >
-                  <span class="shrink-0 whitespace-nowrap">
-                    <app-message-id-badge [msg]="msg" [showStatus]="true" />
-                  </span>
-                  <!-- min-w-0 lets the title shrink below its longest word, and break-words
-                       breaks that word: a Danish compound is wider than a phone's row, and a
-                       flex item that cannot break it takes the whole page sideways. -->
-                  <span
-                    class="message-title min-w-0 grow break-words text-message-title font-bold"
-                    [appContentLang]="msg.descs[0].lang"
-                  >
-                    {{ msg.descs[0].title }}
-                  </span>
-                  @if (msg.descs[0].lang !== language()) {
-                    @if (appConfig.flagSrc(msg.descs[0].lang); as flag) {
-                      <img
-                        class="inline-block h-3 shrink-0 opacity-50"
-                        [src]="flag"
-                        [alt]="
-                          'ARIA_LANGUAGE_FLAG'
-                            | transloco
-                              : {
-                                  language:
-                                    appConfig.languageName(msg.descs[0].lang) ?? msg.descs[0].lang,
-                                }
-                        "
-                        width="18"
-                        height="12"
-                      />
-                    } @else {
-                      <span class="shrink-0 text-xs text-fg-subtle" aria-hidden="true">{{
-                        msg.descs[0].lang | uppercase
-                      }}</span>
-                    }
-                  }
-                </button>
-              } @else {
-                <div class="flex items-center gap-2 border-b border-surface-100 bg-surface-0 p-2.5">
-                  <app-message-id-badge [msg]="msg" [showStatus]="true" />
-                </div>
-              }
-            </li>
+      <!-- One grid for every row of the page: the id badges share the first column, as wide as
+           the widest of them, so every title starts at the same place, under each area heading
+           alike. The lists, their items and the rows pass the columns down as subgrids. On a
+           narrow screen that column would leave a title a few letters a line, so there the
+           badge takes a line of its own and the title starts under it, at the row's edge. -->
+      <div
+        class="message-rows grid grid-cols-[minmax(0,1fr)_auto] gap-x-2 sm:grid-cols-[max-content_minmax(0,1fr)_auto]"
+      >
+        @for (run of runs(); track run.messages[0].id) {
+          @if (run.heading; as heading) {
+            <h4 class="message-area-heading col-span-full">
+              <app-message-area-name [area]="heading" [lineage]="false" />
+            </h4>
           }
-        </ul>
-      }
+          <ul role="list" class="col-span-full m-0 grid list-none grid-cols-subgrid p-0">
+            @for (msg of run.messages; track msg.id) {
+              <li class="col-span-full grid grid-cols-subgrid">
+                @if (msg.descs) {
+                  <button
+                    type="button"
+                    class="row-interactive col-span-full grid grid-cols-subgrid items-center gap-y-1 border-b border-surface-100 bg-surface-0 p-2.5 text-left"
+                    (click)="openDetails(msg.id)"
+                  >
+                    <span class="col-span-full whitespace-nowrap sm:col-span-1">
+                      <app-message-id-badge [msg]="msg" [showStatus]="true" />
+                    </span>
+                    <!-- min-w-0 lets the title shrink below its longest word, and break-words
+                         breaks that word: a Danish compound is wider than a phone's row, and a
+                         cell that cannot break it takes the whole page sideways. -->
+                    <span
+                      class="message-title min-w-0 break-words text-message-title font-bold"
+                      [appContentLang]="msg.descs[0].lang"
+                    >
+                      {{ msg.descs[0].title }}
+                    </span>
+                    @if (msg.descs[0].lang !== language()) {
+                      @if (appConfig.flagSrc(msg.descs[0].lang); as flag) {
+                        <img
+                          class="inline-block h-3 shrink-0 opacity-50"
+                          [src]="flag"
+                          [alt]="
+                            'ARIA_LANGUAGE_FLAG'
+                              | transloco
+                                : {
+                                    language:
+                                      appConfig.languageName(msg.descs[0].lang) ??
+                                      msg.descs[0].lang,
+                                  }
+                          "
+                          width="18"
+                          height="12"
+                        />
+                      } @else {
+                        <span class="shrink-0 text-xs text-fg-subtle" aria-hidden="true">{{
+                          msg.descs[0].lang | uppercase
+                        }}</span>
+                      }
+                    }
+                  </button>
+                } @else {
+                  <div
+                    class="col-span-full grid grid-cols-subgrid items-center border-b border-surface-100 bg-surface-0 p-2.5"
+                  >
+                    <span class="col-span-full whitespace-nowrap sm:col-span-1">
+                      <app-message-id-badge [msg]="msg" [showStatus]="true" />
+                    </span>
+                  </div>
+                }
+              </li>
+            }
+          </ul>
+        }
+      </div>
     </div>
   `,
 })
