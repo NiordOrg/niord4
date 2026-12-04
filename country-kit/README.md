@@ -30,41 +30,41 @@ link into.
 
 ## What is in this folder
 
-| File                                                                                                                           | What                                                                                                                                                                                                                                                     |
-| ------------------------------------------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| [templates/setup.mjs](templates/setup.mjs)                                                                                     | the set-up stub a country commits as `fe/setup.mjs`, byte for byte; it verifies the kit package and the source zip by their hashes and hands over to the kit                                                                                             |
-| [setup-kit.mjs](setup-kit.mjs) and `lib/`                                                                                      | the kit's half of set-up: the checks, staging, the build report, the generated workspace                                                                                                                                                                 |
-| [guard-build.mjs](guard-build.mjs)                                                                                             | run first by the generated `build` script: refuses a workspace staged from a local source                                                                                                                                                                |
-| [lib/where.mjs](lib/where.mjs)                                                                                                 | where the kit is, and so where it finds the base product, the workspace and the backend: the base product's tree, a country's unpacked zip or the kit package with its `kit.json`; any other place is refused                                            |
-| [init.mjs](init.mjs) and `templates/`                                                                                          | starts a country repository from a handful of answers: the whole country, backend included (from `templates/be/`), its launcher, `start-local.sh` (below), and its workflows, `ci.yml` from `templates/ci.yml` among them                                |
-| [init-answers.schema.json](init-answers.schema.json) and [lib/answers.mjs](lib/answers.mjs)                                    | init's answers: the schema and the reader with the rules a schema cannot say                                                                                                                                                                             |
-| [lib/scaffold.mjs](lib/scaffold.mjs) and [lib/image-workflow.mjs](lib/image-workflow.mjs)                                      | the scaffold init writes from the answers (`be/` whole, the manifest, `info.config.ts`, `CODEOWNERS`, `ci.yml`, `image.yml`, the root README) and the image workflow's jobs                                                                              |
-| [niord-country.schema.json](niord-country.schema.json)                                                                         | the manifest's schema                                                                                                                                                                                                                                    |
-| [seams.json](seams.json)                                                                                                       | the seam catalogue, the extension points (hooks and slots) and the protected list                                                                                                                                                                        |
-| [security.json](security.json)                                                                                                 | the base product files each version changed for a security fix, which an override of them must take                                                                                                                                                      |
-| [branding.schema.json](branding.schema.json)                                                                                   | what a country may brand, per application                                                                                                                                                                                                                |
-| [workspace-files.json](workspace-files.json)                                                                                   | every root file of the generated workspace and how it is made; what a country's `fe/.gitignore` names                                                                                                                                                    |
-| [stage-languages.mjs](stage-languages.mjs)                                                                                     | staging of language packs, shared with the base product's own builds                                                                                                                                                                                     |
-| [catalog.mjs](catalog.mjs), [pack.mjs](pack.mjs)                                                                               | the key catalog and the pack tools: `pack check`, `migrate`, `prune`, `accept`, `latest-catalog`, `validate`                                                                                                                                             |
-| [lib/pack-archive.mjs](lib/pack-archive.mjs)                                                                                   | a pack's canonical archive: its layout, its build and its reader, and the staging into `.niord/packs/<lang>/`                                                                                                                                            |
-| [lib/oci.mjs](lib/oci.mjs)                                                                                                     | the kit's OCI client: a pack and its withdrawn marker pushed and pulled; `pack.yml`'s publish and withdraw commands                                                                                                                                      |
-| [lib/pins.mjs](lib/pins.mjs), [lib/published-catalogs.mjs](lib/published-catalogs.mjs)                                         | the pins of `niord-pins.lock.json`; the catalogs of the published base product versions, through Maven                                                                                                                                                   |
-| [zip-include.json](zip-include.json), [kit-include.json](kit-include.json), `source-zip.mjs`                                   | what the source zip and the kit package hold; their builds, their verification and their guard command (the base product's publish tool, which the kit package leaves out)                                                                               |
-| `country-words.json`, [lib/country-words.mjs](lib/country-words.mjs)                                                           | the country-word guard over fe/ and the zip: the words, their allow-list with reasons, and its check; not in the zip                                                                                                                                     |
-| [docs/](docs/)                                                                                                                 | the guides: who does what and how an upgrade works, the country guide and its in-depth guide, the set-up prompt for an AI agent, the designers' brief, the operators' guide; read them at `.niord/kit/docs/` after set-up, the version you build against |
-| [API-CHANGES.md](API-CHANGES.md)                                                                                               | the country API's compatibility policy and every change to it, with what a country must do                                                                                                                                                               |
-| [lib/api.mjs](lib/api.mjs)                                                                                                     | reads the country API's files; finds a country's uses of a deprecated export                                                                                                                                                                             |
-| [lib/country-lint.cjs](lib/country-lint.cjs)                                                                                   | the ESLint plugin `niord-country` and the blocks the generated lint applies to a country's files                                                                                                                                                         |
-| [lib/dependencies.mjs](lib/dependencies.mjs), [lib/semver.mjs](lib/semver.mjs)                                                 | the country's own npm packages: their checks, the merge into the workspace, `--update-country-lock`; version ranges                                                                                                                                      |
-| [audit.mjs](audit.mjs)                                                                                                         | `npm audit` and `npm audit signatures` of a country workspace, with `audit-accepted.json`                                                                                                                                                                |
-| [lib/text-overrides.mjs](lib/text-overrides.mjs)                                                                               | the country's text overrides: their checks, and what staging lays over the packs                                                                                                                                                                         |
-| [check-build.mjs](check-build.mjs), [lib/build-checks.mjs](lib/build-checks.mjs)                                               | the last step of the generated `build`: the checks on every country build                                                                                                                                                                                |
-| [lib/asset-outputs.mjs](lib/asset-outputs.mjs)                                                                                 | the builder's own asset resolution, shared with the base product's `contents:check`: one source per output                                                                                                                                               |
-| [lib/upgrade-report.mjs](lib/upgrade-report.mjs), [lib/previous-base.mjs](lib/previous-base.mjs)                               | the upgrade report of a version change, and the last set-up record and previous version it compares with                                                                                                                                                 |
-| [lib/secrets.mjs](lib/secrets.mjs), [secret-scan.json](secret-scan.json)                                                       | the secret-pattern scan of the country's inputs and of both builds, and the base product's allow-list for it                                                                                                                                             |
-| [lib/utilities.mjs](lib/utilities.mjs)                                                                                         | finds the country-only Tailwind utilities set-up records for the build check                                                                                                                                                                             |
-| [image-info.mjs](image-info.mjs), [lib/info-image.mjs](lib/info-image.mjs), [info-image-allowed.json](info-image-allowed.json) | `image:info`: the public site's image packaged from the built output and checked; the files it may package                                                                                                                                               |
-| [example/](example/)                                                                                                           | the example country `xx`, a complete country repository in miniature, with its harness and the new-country acceptance tests                                                                                                                              |
+| File                                                                                                                                  | What                                                                                                                                                                                                                                                     |
+| ------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| [templates/setup.mjs](templates/setup.mjs)                                                                                            | the set-up stub a country commits as `fe/setup.mjs`, byte for byte; it verifies the kit package and the source zip by their hashes and hands over to the kit                                                                                             |
+| [setup-kit.mjs](setup-kit.mjs) and `lib/`                                                                                             | the kit's half of set-up: the checks, staging, the build report, the generated workspace                                                                                                                                                                 |
+| [guard-build.mjs](guard-build.mjs)                                                                                                    | run first by the generated `build` script: refuses a workspace staged from a local source                                                                                                                                                                |
+| [lib/where.mjs](lib/where.mjs)                                                                                                        | where the kit is, and so where it finds the base product, the workspace and the backend: the base product's tree, a country's unpacked zip or the kit package with its `kit.json`; any other place is refused                                            |
+| [init.mjs](init.mjs) and `templates/`                                                                                                 | starts a country repository from a handful of answers: the whole country, backend included (from `templates/be/`), its launcher, `start-local.sh` (below), and its workflows, `ci.yml` from `templates/ci.yml` among them                                |
+| [init-answers.schema.json](init-answers.schema.json) and [lib/answers.mjs](lib/answers.mjs)                                           | init's answers: the schema and the reader with the rules a schema cannot say                                                                                                                                                                             |
+| [lib/scaffold.mjs](lib/scaffold.mjs), [lib/image-workflow.mjs](lib/image-workflow.mjs) and [lib/ci-workflow.mjs](lib/ci-workflow.mjs) | the scaffold init writes from the answers (`be/` whole, the manifest, `info.config.ts`, `CODEOWNERS`, `ci.yml`, `image.yml`, the root README), the image workflow's jobs and CI's bump-merge job                                                         |
+| [niord-country.schema.json](niord-country.schema.json)                                                                                | the manifest's schema                                                                                                                                                                                                                                    |
+| [seams.json](seams.json)                                                                                                              | the seam catalogue, the extension points (hooks and slots) and the protected list                                                                                                                                                                        |
+| [security.json](security.json)                                                                                                        | the base product files each version changed for a security fix, which an override of them must take                                                                                                                                                      |
+| [branding.schema.json](branding.schema.json)                                                                                          | what a country may brand, per application                                                                                                                                                                                                                |
+| [workspace-files.json](workspace-files.json)                                                                                          | every root file of the generated workspace and how it is made; what a country's `fe/.gitignore` names                                                                                                                                                    |
+| [stage-languages.mjs](stage-languages.mjs)                                                                                            | staging of language packs, shared with the base product's own builds                                                                                                                                                                                     |
+| [catalog.mjs](catalog.mjs), [pack.mjs](pack.mjs)                                                                                      | the key catalog and the pack tools: `pack check`, `migrate`, `prune`, `accept`, `latest-catalog`, `validate`                                                                                                                                             |
+| [lib/pack-archive.mjs](lib/pack-archive.mjs)                                                                                          | a pack's canonical archive: its layout, its build and its reader, and the staging into `.niord/packs/<lang>/`                                                                                                                                            |
+| [lib/oci.mjs](lib/oci.mjs)                                                                                                            | the kit's OCI client: a pack and its withdrawn marker pushed and pulled; `pack.yml`'s publish and withdraw commands                                                                                                                                      |
+| [lib/pins.mjs](lib/pins.mjs), [lib/published-catalogs.mjs](lib/published-catalogs.mjs)                                                | the pins of `niord-pins.lock.json`; the catalogs of the published base product versions, through Maven                                                                                                                                                   |
+| [zip-include.json](zip-include.json), [kit-include.json](kit-include.json), `source-zip.mjs`                                          | what the source zip and the kit package hold; their builds, their verification and their guard command (the base product's publish tool, which the kit package leaves out)                                                                               |
+| `country-words.json`, [lib/country-words.mjs](lib/country-words.mjs)                                                                  | the country-word guard over fe/ and the zip: the words, their allow-list with reasons, and its check; not in the zip                                                                                                                                     |
+| [docs/](docs/)                                                                                                                        | the guides: who does what and how an upgrade works, the country guide and its in-depth guide, the set-up prompt for an AI agent, the designers' brief, the operators' guide; read them at `.niord/kit/docs/` after set-up, the version you build against |
+| [API-CHANGES.md](API-CHANGES.md)                                                                                                      | the country API's compatibility policy and every change to it, with what a country must do                                                                                                                                                               |
+| [lib/api.mjs](lib/api.mjs)                                                                                                            | reads the country API's files; finds a country's uses of a deprecated export                                                                                                                                                                             |
+| [lib/country-lint.cjs](lib/country-lint.cjs)                                                                                          | the ESLint plugin `niord-country` and the blocks the generated lint applies to a country's files                                                                                                                                                         |
+| [lib/dependencies.mjs](lib/dependencies.mjs), [lib/semver.mjs](lib/semver.mjs)                                                        | the country's own npm packages: their checks, the merge into the workspace, `--update-country-lock`; version ranges                                                                                                                                      |
+| [audit.mjs](audit.mjs)                                                                                                                | `npm audit` and `npm audit signatures` of a country workspace, with `audit-accepted.json`                                                                                                                                                                |
+| [lib/text-overrides.mjs](lib/text-overrides.mjs)                                                                                      | the country's text overrides: their checks, and what staging lays over the packs                                                                                                                                                                         |
+| [check-build.mjs](check-build.mjs), [lib/build-checks.mjs](lib/build-checks.mjs)                                                      | the last step of the generated `build`: the checks on every country build                                                                                                                                                                                |
+| [lib/asset-outputs.mjs](lib/asset-outputs.mjs)                                                                                        | the builder's own asset resolution, shared with the base product's `contents:check`: one source per output                                                                                                                                               |
+| [lib/upgrade-report.mjs](lib/upgrade-report.mjs), [lib/previous-base.mjs](lib/previous-base.mjs)                                      | the upgrade report of a version change, and the last set-up record and previous version it compares with                                                                                                                                                 |
+| [lib/secrets.mjs](lib/secrets.mjs), [secret-scan.json](secret-scan.json)                                                              | the secret-pattern scan of the country's inputs and of both builds, and the base product's allow-list for it                                                                                                                                             |
+| [lib/utilities.mjs](lib/utilities.mjs)                                                                                                | finds the country-only Tailwind utilities set-up records for the build check                                                                                                                                                                             |
+| [image-info.mjs](image-info.mjs), [lib/info-image.mjs](lib/info-image.mjs), [info-image-allowed.json](info-image-allowed.json)        | `image:info`: the public site's image packaged from the built output and checked; the files it may package                                                                                                                                               |
+| [example/](example/)                                                                                                                  | the example country `xx`, a complete country repository in miniature, with its harness and the new-country acceptance tests                                                                                                                              |
 
 The `*.test.mjs` files beside them are the kit's own tests, run by the base product's `test:guards`;
 they are not in the zip, and neither is `country-words.json`, which only the base product runs, nor
@@ -276,7 +276,7 @@ as `init` writes it, re-pins a base bump pull request: the Niord base bump app's
 opens, both on a `base-bump/<version>` branch. It runs on a pull request from such a branch of
 the country's own repository that changes `be/pom.xml`, on an edit of its own comment, and on Run
 workflow with the pull request's number as `pr` (Actions, Base bump, Run workflow, `pr <n>`). Its
-three jobs:
+four jobs:
 
 - `compute`, read-only, works out the versions (the `<parent>` of `be/pom.xml`, and the version the
   base branch's lock pins), fetches the two zips and compares them with release `v<version>`'s notes
@@ -294,6 +294,8 @@ three jobs:
 - `recount`, on a ticked or unticked box, on a push to a branch whose lock pins the version
   already, and after a failed `compute`, counts the unticked boxes and sets the status on the pull
   request's head.
+- `merge`, only in a country that has switched it on, merges a green bump that asks for no human
+  action ([Merging a green bump](#merging-a-green-bump)); in every other country it never runs.
 
 `BASE_REPO` in its `env:` is the base product's repository, `NiordOrg/niord4`: the one
 value in it that changes when that repository moves. A
@@ -347,8 +349,9 @@ status `niord/upgrade-actions` says:
 It labels the pull request `base bump`, and `security` when the report lists a new `security.json`
 fix.
 
-A push with the workflow's token starts no workflow, so `apply` dispatches `ci.yml`, which must
-take `workflow_dispatch:` on a line of its own in its `on:` (the flow form
+A push with the workflow's token starts no workflow run that runs by itself (the pull request's runs
+it causes wait for an approval, which nobody needs to give), so `apply` dispatches `ci.yml`, which
+must take `workflow_dispatch:` on a line of its own in its `on:` (the flow form
 `on: [pull_request, workflow_dispatch]` works, but `init`'s notice still shows for it). A tick and
 Run workflow run the default branch's copy of the workflow, so they do nothing until it is merged
 there. The workflow never pushes a workflow file, which its token may not: a difference in
@@ -360,6 +363,83 @@ the pull request, so each release costs a move. Billed minutes round each job up
 estimate: about 14 per move, when every move pins and runs the full CI.
 [How an upgrade works today](docs/responsibilities-and-upgrades.md#how-an-upgrade-works-today)
 says what a person does with the comment.
+
+#### Merging a green bump
+
+A country may let the Base bump workflow merge a bump that is green and asks for nothing, so that
+its image is built minutes after CI without anyone pressing Merge. It is off by default: the
+repository variable `NIORD_BUMP_AUTO_MERGE` (Settings, Secrets and variables, Actions, Variables)
+switches it on only when it is exactly `true`; unset, nothing differs from a merge by hand and no
+minute is billed for it. The switch is a repository variable and never a file, since the pull
+request being judged could change a file. The Niord base bump app never merges; the country's own
+workflow does, with its own token.
+
+How it runs:
+
+1. The dispatched CI run of the bump's head (the one `apply` starts) ends in `ci.yml`'s
+   `bump-merge` job, written by `init` from
+   [templates/ci-bump-merge-job.yml](templates/ci-bump-merge-job.yml). It runs only when both test
+   jobs are green, the variable is `true`, the run was dispatched by `github-actions[bot]` and its
+   branch is a `base-bump/` branch. Its one step finds the branch's open pull request and, while
+   its head is still the tested commit, dispatches `base-bump.yml` on `main` with `pr`, `merge` (the
+   tested head) and `ci_run` (the run). It may dispatch a workflow and read pull requests, nothing
+   else, and checks nothing out.
+2. The `merge` job of `base-bump.yml` (gh and the shell only: no checkout, no Node, no Java) reads
+   every condition again from GitHub, takes none from the dispatch's word, and collects each one
+   that fails as a reason:
+   - the pull request is open, no draft, from this repository, into `main`, on a `base-bump/`
+     branch, its head still the tested commit, and has no label `hold`;
+   - it changes only `be/pom.xml`, `fe/niord-pins.lock.json`, `fe/setup.mjs` and `start-local.sh`,
+     and the pom's one changed line is its `<version>`, moved to the version the lock pins;
+   - `main` is an ancestor of the head, so what CI tested is what lands;
+   - every commit is the Niord base bump app's signed commit or this workflow's, and the head is
+     this workflow's `Pin <version>:` commit;
+   - the CI run is a run of `ci.yml`, dispatched by this workflow on that head and branch in this
+     repository, completed and green (the job waits for it to complete, up to five minutes), both
+     test jobs green, its `Tested already` job skipped and no other job anything but green;
+   - the newest `niord/upgrade-actions` status on the head is this workflow's `success`;
+   - the Base bump comment of this pin (its heading's version and the source zip's sha256 equal to
+     the lock's) has no box in `## Human actions`, ticked or not, says "No human action", and
+     carries, above the upgrade report, the hidden line `<!-- niord-base-bump-auto-merge: allowed -->`.
+     `compute` writes that line only when there is no box, set-up passed and no pack is pinned for
+     the first time (a first pin's digest is compared by a person); otherwise it writes
+     `<!-- niord-base-bump-auto-merge: no: <what waits> -->`. A bump labelled `security` and a moved
+     pin of a pack pinned before do not wait.
+3. All true: the job squash-merges through GitHub's merge API with the tested head as its guard
+   (GitHub refuses the merge when the branch moved), titled `Base bump to <version> (#<n>)`, then
+   compares the merge commit's tree with the tested head's. A git tree id is a hash over every
+   path, mode and byte, so equal trees are identical files: it dispatches `image.yml` on `main` with
+   `commit` (the merge commit) and `reason`. Different or unreadable trees (main moved during the
+   merge) dispatch `ci.yml` on `main` instead and no image; the comment says to run Image by hand,
+   with that commit, once that CI run is green. Last, it cancels the pull request's runs on the
+   head that wait for an approval, where GitHub allows it, and says so when it does not: such a
+   run, approved, would only run CI again on the tested commit.
+4. One merge comment per pull request, marked `<!-- niord-base-bump-merge -->` and edited in place,
+   and the job summary say what happened: "Merged by the Base bump workflow" with the CI run, the
+   head, the merge commit and what was dispatched, or "Not merged by the Base bump workflow" with
+   every reason. A refused bump is merged by hand as before; a newer release moves the pull request,
+   and its next green CI run asks again. Nothing is deployed: the merge yields an image.
+
+A merge made with the workflow's token starts no push run on `main`, so Image is dispatched rather
+than triggered by CI. `image.yml`'s `gate` job decides the commit its build jobs check out: given a
+`commit`, it builds it only when it is on `main` and a dispatched CI run, completed and green with
+both test jobs green, tested a commit with the same tree (that commit itself, or the head of the
+pull request it merged); otherwise nothing is built. The rule is one shell function, held word for
+word in `ci.yml`'s `detect` job and `image.yml`'s `gate` job (a test compares them). Without a
+`commit`, Image builds the commit its run is on, as before.
+
+`ci.yml`'s `detect` job uses the same rule on a push to `main`: when a dispatched run already tested
+the pushed tree (a bump merged by hand as it was tested), the two test jobs skip and the push run is
+green in seconds; any doubt, an error of GitHub's included, runs them. A pull request run, whose
+merge ref the run does not record, and a push run, which may have skipped itself, are never taken as
+proof, and a re-run never skips. The job summary's `Tested already:` line says why a push run tested
+again. It is on in the template, since it only removes a run whose result is known.
+
+To switch the merge on, a country first takes this kit's `base-bump.yml` (copied as the comment
+asks), the `bump-merge` job in its `ci.yml`, and in its `image.yml` the inputs `commit` and `reason`
+and the `gate` job its build jobs need, all merged to `main`; then it sets the variable. In that
+order: a `ci.yml` that dispatches an older `base-bump.yml` with inputs it does not declare turns its
+`bump-merge` job red, and an Image dispatch with undeclared inputs fails.
 
 ## The manifest — `fe/niord-country.json`
 
@@ -1521,7 +1601,9 @@ Until the first production deployment, or the first country that the base produc
 do not maintain, whichever comes first, part of the upgrade contract is paused. The base product and
 the countries built on it are developed together by the same people, so for now:
 
-- a country's base bump is merged when its CI is green;
+- a country's base bump is merged when its CI is green, by a person, or by the Base bump workflow
+  itself when the bump asks for no human action, in a country that has switched that on
+  ([Merging a green bump](#merging-a-green-bump));
 - the boxes of the Base bump comment are information: an unticked box, and the red
   `niord/upgrade-actions` status it sets, hold no merge back;
 - `API-CHANGES.md` gets an entry only when the base product's upgrade test demands one
@@ -1771,12 +1853,16 @@ file, which it lists as `init: kept <file>, which exists`:
   `fe/info/app/info.config.ts` (with the answered time zone), `.github/CODEOWNERS` with the answered
   owners (for the override, escape-hatch, dependency and pin files, the country's URL allow-list and
   branding-unaccepted lists, `fe/packs/`, `pack.yml` and the Base bump
-  workflow), `.github/workflows/image.yml` with the frontend job, the backend job
+  workflow), `.github/workflows/image.yml` with the gate job
+  ([Merging a green bump](#merging-a-green-bump)), the frontend job, the backend job
   ([The backend build](#the-backend-build)) and the push job, whose last step is the placeholder for
   the administration bundle's image above, and `MODULE` filled (when the repository has an
   `image.yml`, it prints both build jobs to add, and what the push job of
   `.niord/kit/templates/image.yml` adds: both jobs as its needs, the `backend-dist` download and its
-  SHA-256, and `Check the version`), `.github/workflows/ci.yml` from `templates/ci.yml`, and the root
+  SHA-256, and `Check the version`; and that both build jobs need its gate job and check out its
+  commit, with the dispatch inputs `commit` and `reason`), `.github/workflows/ci.yml` from
+  `templates/ci.yml` with the bump-merge job from `templates/ci-bump-merge-job.yml` written in
+  (when the repository has a `ci.yml` without that job, it prints the job to add), and the root
   `README.md`;
 - **the skeleton**: `fe/setup.mjs`, the branding the schema requires (each required key in the
   application's `en.json`, each required file as the base product's default copy; optional entries
@@ -1799,7 +1885,7 @@ file, which it lists as `init: kept <file>, which exists`:
   ([Running it locally](#running-it-locally--start-localsh)).
 
 A kept `ci.yml` without a `workflow_dispatch:` trigger gets a notice that `base-bump.yml` dispatches
-it. `start-local.sh`, `be/mvnw` and `be/scripts/check-country-build-group.sh` get the mode 0755.
+it, and one without the `bump-merge` job gets the job to add. `start-local.sh`, `be/mvnw` and `be/scripts/check-country-build-group.sh` get the mode 0755.
 `init` writes no README into `be/bootstrap/releases/` itself: the bootstrap archive accepts under
 `releases/` only a release folder's `*.json`, `*.md` and `*.sql`. The root `.gitignore` is the one
 existing file `init` changes: it appends the line `/.local-run/` (the launcher's downloads and logs)

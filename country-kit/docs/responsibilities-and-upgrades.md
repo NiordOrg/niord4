@@ -120,8 +120,9 @@ Read [the policy](../API-CHANGES.md#the-compatibility-policy) for the whole text
 ## How an upgrade works today
 
 Each base version moves in **one pull request in your own repository**, `niord-<cc>`, never in the
-base product's. It changes only your repository's files, and a person reviews and merges it: nothing
-merges a base bump automatically. The Niord base bump app opens it minutes after each release, on a
+base product's. It changes only your repository's files, and a person reviews and merges it, unless
+your repository has switched on the Base bump workflow's merge of a green bump that asks for nothing
+([A bump that merges itself](#a-bump-that-merges-itself)); the app never merges. The Niord base bump app opens it minutes after each release, on a
 `base-bump/<version>` branch that moves only the `<parent>` version in `be/pom.xml`; a newer release
 moves the same pull request, and a branch that comes to conflict with `main` is replaced by a fresh
 one. The Base bump workflow, `.github/workflows/base-bump.yml`, then pins the lock on that branch,
@@ -144,6 +145,7 @@ flowchart TD
   green -- no --> todo["Do the report's To do and each item; tick each box"]
   todo --> green
   green -- yes --> merge["Review, merge, deploy"]
+  green -- "yes, no box, switched on" --> self["The Base bump workflow merges it and dispatches Image"]
 ```
 
 1. **The Niord base bump app opens the pull request.** Minutes after each release, the base
@@ -152,8 +154,8 @@ flowchart TD
    and asks the code owners of `be/pom.xml` in `.github/CODEOWNERS` for review. A newer release
    moves the same pull request on its branch. The title and the description are the app's and are
    rewritten at each move, so nothing of the bump is kept there: the description points at the Base
-   bump comment and the check `niord/upgrade-actions`. Your commits on the branch stay, nothing
-   merges by itself, and when the comment is posted again a box keeps its tick when the thing it is
+   bump comment and the check `niord/upgrade-actions`. Your commits on the branch stay (a commit of
+   a person's keeps the Base bump workflow from merging it), and when the comment is posted again a box keeps its tick when the thing it is
    about is unchanged: its text, and for a template its content in the kit. If the branch comes to
    conflict with `main`, the next release opens a fresh pull request and closes this one with a
    comment; your commits stay on the old branch.
@@ -214,6 +216,24 @@ flowchart TD
 It worked when CI is green, `niord/upgrade-actions` is green with every box of the comment ticked,
 and the review is done.
 
+### A bump that merges itself
+
+A repository that sets the variable `NIORD_BUMP_AUTO_MERGE` to `true` (Settings, Secrets and
+variables, Actions, Variables) lets the Base bump workflow merge a bump nobody needs to look at:
+its dispatched CI run green, the comment's "No human action: review, merge, deploy." with no box,
+ticked or not, set-up passed, no pack pinned for the first time, only the bump's own files and
+commits on the branch, `main` not ahead of it, and no label `hold`. At the end of that CI run,
+`ci.yml`'s bump-merge job hands the tested commit to the workflow's merge job, which checks all of
+it again from GitHub, squash-merges with that commit as the guard and dispatches Image for the merge
+commit, which builds it only when its tree is the one CI tested. A merge comment on the pull request
+says what was merged and dispatched, or every reason it was not; a bump it does not merge is merged
+by hand as above. Nothing is deployed by it.
+
+Put the label `hold` on a bump to keep it for a person. A bump labelled `security` is merged like
+any other: it only adds to the reason to have it soon. The setting, the conditions and what to take
+from the kit before setting it are in
+[Merging a green bump](../README.md#merging-a-green-bump).
+
 ### Without the app: push `base-bump/<version>`
 
 The same Base bump workflow runs on a pull request you open yourself: it runs on a pull request from
@@ -271,6 +291,7 @@ Each reason set-up, the build or the Base bump workflow stops for has its action
 | the check **`niord/upgrade-actions`** is red, `Base bump: <n> human action(s) unticked`               | do each item of the comment's `## Human actions` and tick its box; never delete one ([How an upgrade works today](#how-an-upgrade-works-today), step 5)                                                                                                                                                                                                                                                                                                                                                            | at every bump that asks something set-up cannot check          |
 | a bump pull request has **no Base bump comment** (the status pending, `Base bump: no comment yet; …`) | run the workflow on it (Actions, Base bump, Run workflow, `pr <n>`)                                                                                                                                                                                                                                                                                                                                                                                                                                                | after a pin pushed before the first run                        |
 | the status says **`Base bump failed: see the run`**, or names another failure of the run              | open the run. Release notes that could not be read (the release not made yet, a rate limit, a server error): run it again. Notes that disagree with the registry's zips: nothing is pinned; tell the base product's maintainers. A repository without the kit package's layout: the kit unpacks at `.niord/kit/` at the repository root. A push refused because the branch moved meanwhile: the run of that push re-pins                                                                                           | rare                                                           |
+| the merge comment says **Not merged by the Base bump workflow**                                       | read its reasons, then merge by hand when the bump is ready; nothing else waits on it ([A bump that merges itself](#a-bump-that-merges-itself))                                                                                                                                                                                                                                                                                                                                                                    |
 | a **workflow file** item: `pack.yml`, `base-bump.yml`, or an image template to merge into `image.yml` | copy or merge it by hand and push: the workflow's token may not push a workflow file                                                                                                                                                                                                                                                                                                                                                                                                                               | when the kit changes one                                       |
 | new English keys are missing in **your own** pack                                                     | translate them in the same pull request; the report lists them ([Language packs](../README.md#language-packs)). Your commit stays when a newer release moves the pull request; `pack.yml` publishes your pack on the merge                                                                                                                                                                                                                                                                                         | most versions with new UI text                                 |
 | new keys are missing in a **foreign** pack                                                            | the Base bump workflow moves the pin to the home's newest pack itself (`node setup.mjs --update-pins`) at every bump. Until the home has published a pack with the keys, the To do names the wait: once it has, run the workflow on the pull request again (Actions, Base bump, Run workflow, `pr <n>`), or let the next release's move bring it. Or accept English in the escape hatch ([Language packs](../README.md#language-packs)), or write your own wording ([Text overrides](../README.md#text-overrides)) | when a home lags                                               |
@@ -353,7 +374,9 @@ What then happens:
 - A pull request a person opened is never touched.
 - It never merges, approves or labels a pull request, never deletes a branch, and touches no other
   branch or pull request. The Base bump workflow labels the pull request `base bump`, and
-  `security` too when the report lists a new `security.json` fix.
+  `security` too when the report lists a new `security.json` fix; in a repository that has switched
+  it on, that workflow, with your repository's own token, merges a green bump that asks for nothing
+  ([A bump that merges itself](#a-bump-that-merges-itself)).
 
 Until it is installed, or without it, push `base-bump/<version>` and open the pull request yourself
 ([Without the app](#without-the-app-push-base-bumpversion)). The Base bump workflow is in your
