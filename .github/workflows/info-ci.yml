@@ -21,8 +21,21 @@ name: Info CI
 # its own image, with npm run image:info in its repository. For the base build the image, the
 # container test and the layout check are manual tools (fe/AGENTS.md). Frontend CI's Example
 # country job packages and tests the example's image on pull requests. On main a merge confined to
-# the public site is re-checked by this job's build checks alone, because fe-ci.yml's push paths
-# exclude fe/ui-apps/info/**.
+# the public site starts this workflow alone, because fe-ci.yml's push paths exclude
+# fe/ui-apps/info/**; its job runs there again unless the pull request run already ran it green on
+# the same tree (What a run on main reuses, below).
+#
+# ---------------------------------------------------------------------------------------------
+# What a run on main reuses
+# ---------------------------------------------------------------------------------------------
+# What fe-ci.yml's header explains under the same title, for the one work job here. A pull request
+# run from this repository that runs the job posts the commit status `Info CI / fingerprint` on the
+# head before the job starts, with the description `tree=<tree id of the checkout> run=<run id>`.
+# On a push to main (first attempt only) the same script, .github/scripts/tested-by-pull-request.sh,
+# skips `Checks + builds` only when that run is this workflow's green pull_request run of the
+# merged head, its tree is the pushed commit's and its `Checks + builds` concluded success. The
+# gate accepts that skip and no other. Every doubt runs the job, and the job summary's `Reused`
+# line says why.
 #
 # What keeps the administration app out of the public site is the separation check (run on every
 # build's statistics: no input from ui-apps/admin/, no banned package) and lint (no import across
@@ -72,7 +85,8 @@ name: Info CI
 # resolver lib/where.mjs that finds the base product, guard-build.mjs and lib/build-report.mjs,
 # the manifest reader lib/manifest.mjs with lib/schema.mjs and
 # niord-country.schema.json, the output allow-list info-image-allowed.json; the Dockerfile, the
-# nginx files and precompress.mjs are in the site's folder). No step builds an image since P7, but
+# nginx files and precompress.mjs are in the site's folder), and .github/scripts/, whose reuse
+# lookup the guard tests run. No step builds an image since P7, but
 # the entries stay, so that the three copies of the list stay the same.
 # fe/docs/ and scripts/docs-check.mjs are left out on purpose: fe-ci.yml runs the same
 # documentation guard over the same files for any change to them. The list is kept three times:
@@ -122,6 +136,7 @@ on:
       - 'country-kit/lib/asset-outputs.mjs'
       - 'country-kit/niord-country.schema.json'
       - 'country-kit/.prettierrc'
+      - '.github/scripts/**'
       - '.github/workflows/info-ci.yml'
   workflow_dispatch:
 
@@ -148,14 +163,27 @@ jobs:
     name: Detect public-site changes
     runs-on: ubuntu-latest
     timeout-minutes: 5
+    # A job-level block replaces the workflow's, so `contents: read` is restated or the checkout
+    # fails. `statuses: write` posts the tree on a pull request run; the other two are for the run
+    # on main (see the header, What a run on main reuses). The work job, which runs the project's
+    # code, keeps the workflow's `contents: read` alone.
+    permissions:
+      contents: read
+      statuses: write
+      pull-requests: read
+      actions: read
     outputs:
       info: ${{ steps.detect.outputs.info }}
+      tree: ${{ steps.detect.outputs.tree }}
+      reused_checks: ${{ steps.detect.outputs.reused_checks }}
+      pr_run: ${{ steps.detect.outputs.pr_run }}
     steps:
       - uses: actions/checkout@v4
         with:
           # Full history, so `git merge-base` with the target branch resolves on pull_request runs,
-          # as a partial clone with .github alone on disk: the step reads commits and trees, no
-          # file (be-ci.yml's header, What a job checks out).
+          # as a partial clone with .github alone on disk: the step reads commits and trees, and of
+          # the files only .github/scripts/'s reuse lookup (be-ci.yml's header, What a job checks
+          # out).
           fetch-depth: 0
           sparse-checkout: .github
 
@@ -165,6 +193,10 @@ jobs:
           EVENT: ${{ github.event_name }}
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          SHA: ${{ github.sha }}
+          RUN_ATTEMPT: ${{ github.run_attempt }}
         run: |
           set -euo pipefail
           if [ "$EVENT" = "pull_request" ]; then
@@ -177,7 +209,7 @@ jobs:
             echo "$changed" | sed 's/^/  /'
             # A here-string, not `echo | grep -q`: under pipefail that pipe reads FALSE for a
             # large PR (grep exits on its first match, echo takes SIGPIPE past the pipe buffer).
-            pattern='^(fe/ui-apps/info/|fe/styles/|fe/shared-map/|fe/shared-html/|fe/scripts/info-|fe/scripts/build-|fe/languages/|country-kit/stage-languages\.mjs$|country-kit/catalog\.mjs$|country-kit/pack\.mjs$|fe/scripts/workspace-paths-check\.mjs$|fe/scripts/glob\.mjs$|fe/scripts/[^/]*\.test\.mjs$|country-kit/[^/]*\.test\.mjs$|country-kit/(image-info|guard-build)\.mjs$|country-kit/(info-image-allowed|niord-country\.schema)\.json$|country-kit/lib/(info-image|build-report|include|manifest|schema|asset-outputs|where)\.mjs$|country-kit/\.prettierrc$|fe/package\.json$|fe/package-lock\.json$|fe/\.npmrc$|fe/\.nvmrc$|fe/\.postcssrc\.json$|fe/\.prettierrc$|fe/\.prettierignore$|fe/\.editorconfig$|fe/angular\.json$|fe/tsconfig[^/]*\.json$|fe/eslint\.config\.js$|fe/eslint-shared\.cjs$|fe/vitest\.config\.ts$|\.github/workflows/info-ci\.yml$)'
+            pattern='^(fe/ui-apps/info/|fe/styles/|fe/shared-map/|fe/shared-html/|fe/scripts/info-|fe/scripts/build-|fe/languages/|country-kit/stage-languages\.mjs$|country-kit/catalog\.mjs$|country-kit/pack\.mjs$|fe/scripts/workspace-paths-check\.mjs$|fe/scripts/glob\.mjs$|fe/scripts/[^/]*\.test\.mjs$|country-kit/[^/]*\.test\.mjs$|country-kit/(image-info|guard-build)\.mjs$|country-kit/(info-image-allowed|niord-country\.schema)\.json$|country-kit/lib/(info-image|build-report|include|manifest|schema|asset-outputs|where)\.mjs$|country-kit/\.prettierrc$|fe/package\.json$|fe/package-lock\.json$|fe/\.npmrc$|fe/\.nvmrc$|fe/\.postcssrc\.json$|fe/\.prettierrc$|fe/\.prettierignore$|fe/\.editorconfig$|fe/angular\.json$|fe/tsconfig[^/]*\.json$|fe/eslint\.config\.js$|fe/eslint-shared\.cjs$|fe/vitest\.config\.ts$|\.github/scripts/|\.github/workflows/info-ci\.yml$)'
             if grep -qE "$pattern" <<< "$changed"; then
               info=true
             else
@@ -188,12 +220,61 @@ jobs:
             info=true
           fi
 
-          echo "info=$info" >> "$GITHUB_OUTPUT"
+          # The tree of the checkout: on a pull request GitHub's merge of the head onto its base,
+          # which the work job is about to test; on a push, the pushed commit. The pull request run
+          # records it on the head (the next step), and the run on main compares its own.
+          tree=$(git rev-parse "HEAD^{tree}")
+
+          # Did the pull request this push merged run the work job green on this very tree? (See
+          # the header, What a run on main reuses.) Asked on a push alone; the script answers
+          # `false` to anything it cannot prove, and a failure of the script itself reuses nothing.
+          no_reuse=$(printf '%s\n' reused_checks=false pr_number= pr_run=)
+          reuse=$no_reuse
+          if [ "$EVENT" = "push" ]; then
+            if ! reuse=$(bash .github/scripts/tested-by-pull-request.sh \
+                           --workflow .github/workflows/info-ci.yml --context "Info CI / fingerprint" \
+                           checks="Checks + builds"); then
+              echo "::warning::The reuse lookup failed; the work job runs."
+              echo "Reused: nothing — the lookup failed" >> "$GITHUB_STEP_SUMMARY"
+              reuse=$no_reuse
+            fi
+          fi
+
+          {
+            echo "info=$info"
+            echo "tree=$tree"
+            echo "$reuse"
+          } >> "$GITHUB_OUTPUT"
           {
             echo "## Info CI"
             echo ""
             echo "Public site changed: **$info**"
+            echo ""
+            echo "Tree of the checkout: \`$tree\`"
           } >> "$GITHUB_STEP_SUMMARY"
+
+      # The record, on the pull request's head, before the work job runs (see the header, What a
+      # run on main reuses). Same repository only: a fork's token could not post it. A failure to
+      # post is a warning, not a job failure: the run on main then runs the work job.
+      - name: Post the tree
+        if: steps.detect.outputs.info == 'true' && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          TREE: ${{ steps.detect.outputs.tree }}
+          RUN_ID: ${{ github.run_id }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          set -euo pipefail
+          description="tree=$TREE run=$RUN_ID"
+          if gh api "repos/$REPO/statuses/$HEAD_SHA" -f state=success -f context="Info CI / fingerprint" \
+               -f description="$description" -f target_url="$RUN_URL" > /dev/null; then
+            echo "Posted 'Info CI / fingerprint' on $HEAD_SHA: $description"
+          else
+            echo "::warning::Could not post the tree status on $HEAD_SHA; the run on main will run the work job."
+          fi
 
   # ---------------------------------------------------------------------------
   # Everything, one step after another after one `npm ci`. Each step runs
@@ -204,7 +285,7 @@ jobs:
   checks:
     name: Checks + builds
     needs: changes
-    if: needs.changes.outputs.info == 'true'
+    if: needs.changes.outputs.info == 'true' && needs.changes.outputs.reused_checks != 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     defaults:
@@ -282,8 +363,9 @@ jobs:
   # ---------------------------------------------------------------------------
   # The status check for branch protection to require. Runs also when a work job
   # failed or change detection did not succeed, and is green only if detection
-  # succeeded and every work job succeeded. Skipped — which counts as passing,
-  # see fe-ci.yml — when detection found the public site untouched.
+  # succeeded and every work job succeeded, or, on a push, was skipped because
+  # Detect reused its pull request run's result. Skipped — which counts as
+  # passing, see fe-ci.yml — when detection found the public site untouched.
   # ---------------------------------------------------------------------------
   gate:
     name: Info gate
@@ -298,22 +380,44 @@ jobs:
         env:
           CHANGES: ${{ needs.changes.result }}
           INFO: ${{ needs.changes.outputs.info }}
+          EVENT: ${{ github.event_name }}
+          PR_RUN: ${{ needs.changes.outputs.pr_run }}
+          RUNS_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs
+          # <job>=<result>/<reused>: what the job concluded, and whether Detect reused it.
           RESULTS: >-
-            checks=${{ needs.checks.result }}
+            checks=${{ needs.checks.result }}/${{ needs.changes.outputs.reused_checks }}
         run: |
           set -euo pipefail
-          echo "changes=$CHANGES info=$INFO"
+          echo "changes=$CHANGES info=$INFO event=$EVENT"
           if [ "$CHANGES" != "success" ]; then
             echo "::error::Change detection did not succeed ($CHANGES)."
             exit 1
           fi
           # The gate runs past this point only when the public site changed (see its `if:`), so
-          # every work job must have run and passed. Anything else (failure, cancelled, a skip) is red.
+          # every work job must have run and passed, or, on a push, been skipped because Detect
+          # reused the pull request run's green result for it (see the header, What a run on main
+          # reuses). Anything else (failure, cancelled, a skip without that reuse, a reused job
+          # that ran) is red.
           failed=0
           for entry in $RESULTS; do
-            echo "  $entry"
-            if [ "${entry#*=}" != "success" ]; then
-              echo "::error::${entry%%=*} is '${entry#*=}', expected 'success'."
+            job=${entry%%=*}
+            value=${entry#*=}
+            result=${value%%/*}
+            reused=${value#*/}
+            if [ "$reused" = "true" ]; then
+              if [ "$EVENT" != "push" ] || ! [[ "$PR_RUN" =~ ^[0-9]+$ ]]; then
+                echo "::error::$job is marked reused on a $EVENT run without a pull request run ('$PR_RUN'): only a push reuses."
+                failed=1
+              elif [ "$result" != "skipped" ]; then
+                echo "::error::$job is '$result', but Detect reused it: expected 'skipped'."
+                failed=1
+              else
+                echo "  $job: reused from $RUNS_URL/$PR_RUN"
+              fi
+            elif [ "$result" = "success" ]; then
+              echo "  $job: success"
+            else
+              echo "::error::$job is '$result', expected 'success'."
               failed=1
             fi
           done

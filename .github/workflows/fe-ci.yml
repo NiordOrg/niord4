@@ -81,8 +81,8 @@ name: Frontend CI
 #
 # A matrix changes its check names with its size, and the work jobs change as they are merged or
 # split, so the `gate` job is the ONLY name branch protection needs: "Frontend gate". It fails
-# unless every work job that detection asked for succeeded. Adding, removing or re-sharding jobs
-# never touches branch protection.
+# unless every work job that detection asked for succeeded, or on main was reused (What a run on
+# main reuses, below). Adding, removing or re-sharding jobs never touches branch protection.
 #
 # What a skipped job means for a required check: GitHub reports a job that its `if:` skipped as
 # "skipped", and branch protection counts "skipped" as passing. The gate uses that in exactly one
@@ -105,7 +105,43 @@ name: Frontend CI
 # The backend's endpoint table (be/niord/src/test/resources/endpoints/) is in both for the same
 # reason: the guard tests and the administration app's specs hold every HTTP call and every
 # role-gated item to it (fe/scripts/endpoint-roles.test.mjs), so a change to the table alone can
-# break them. Backend CI runs for it as well.
+# break them. Backend CI runs for it as well. .github/scripts/ is in both because the guard tests
+# run its reuse lookup (fe/scripts/ci-reuse.test.mjs; below).
+#
+# ---------------------------------------------------------------------------------------------
+# What a run on main reuses
+# ---------------------------------------------------------------------------------------------
+# A squash merge of a pull request whose head is H onto a main at P makes a commit S whose tree is
+# the tree of `git merge-tree P H`. A pull request run checks out GitHub's refs/pull/N/merge,
+# merge(B, H) for the main tip B at the time of the run, so when main did not move between the run
+# and the merge, S's tree is byte for byte the tree that run tested. What is compared is the whole
+# tree id (`git rev-parse <commit>^{tree}`): every file, mode and path, the workflows, the kit,
+# be/ and .github/scripts/ included, because these jobs read far beyond their Detect rules (the
+# guard tests read every workflow, the Example job the parent pom and the Maven wrapper).
+#
+# The record: on a same-repository pull request run that runs a work job, `changes` posts one
+# commit status on the head before the work jobs start: context `Frontend CI / fingerprint`, state
+# success, description `tree=<tree id of the checkout> rel=<release identity> run=<run id>`. The
+# release identity is a hash of the release the Example job's upgrade test starts from: its tag and
+# the two sha256 lines of its notes, read once by Detect (`none` with no release, `unknown` when
+# it could not be read); the Example job downloads exactly that tag and refuses notes that no longer
+# give it. A failure to post is a warning: the run on main then runs everything.
+#
+# The run on main, in `changes`, push and first attempt only:
+# .github/scripts/tested-by-pull-request.sh finds the merged pull request, reads the newest status
+# of the context on its head (success, posted by github-actions[bot], in that form), requires its
+# tree to be S's, asks the run
+# it names (this workflow's pull_request run of H, completed, success) and then that run's latest
+# jobs by name. A job is reused, and skipped here, only when its job of the same name concluded
+# success (a job the pull request skipped has no result to reuse), and the Example job only when
+# Detect's release identity on main equals the recorded one: a release published in between runs
+# it again. Every other answer, an API error or a missing permission included, runs the job, and
+# the job summary's `Reused` line gives the reason. A dispatch and a re-run never reuse.
+#
+# The gate accepts a skipped work job only when Detect reused it, on a push, from a named pull
+# request run; a job Detect did not reuse must succeed, as before. Skipped jobs leave the run's
+# conclusion success, which is what publish.yml's gate reads. Backend CI does the same for its test
+# jobs with a fingerprint of the backend-relevant paths (be-ci.yml's header).
 on:
   pull_request:
   push:
@@ -115,6 +151,7 @@ on:
       - '!fe/ui-apps/info/**'
       - 'country-kit/**'
       - 'be/niord/src/test/resources/endpoints/**'
+      - '.github/scripts/**'
       - '.github/workflows/fe-ci.yml'
       - '.github/workflows/publish.yml'
       - '.github/workflows/retract-version.yml'
@@ -143,16 +180,34 @@ jobs:
     name: Detect frontend changes
     runs-on: ubuntu-latest
     timeout-minutes: 5
+    # A job-level block replaces the workflow's, so `contents: read` is restated or the checkout
+    # fails. `statuses: write` posts the tree on a pull request run; the other two are for the run
+    # on main (see the header, What a run on main reuses): the pull request of a commit, and the
+    # run and the jobs a status names, which are refused without `actions: read`. The work jobs,
+    # which run the project's code, keep the workflow's `contents: read` alone.
+    permissions:
+      contents: read
+      statuses: write
+      pull-requests: read
+      actions: read
     outputs:
       frontend: ${{ steps.detect.outputs.frontend }}
       example: ${{ steps.detect.outputs.example }}
       scaffold: ${{ steps.detect.outputs.scaffold }}
+      tree: ${{ steps.detect.outputs.tree }}
+      release_tag: ${{ steps.detect.outputs.release_tag }}
+      rel: ${{ steps.detect.outputs.rel }}
+      reused_checks: ${{ steps.detect.outputs.reused_checks }}
+      reused_unit: ${{ steps.detect.outputs.reused_unit }}
+      reused_example: ${{ steps.detect.outputs.reused_example }}
+      pr_run: ${{ steps.detect.outputs.pr_run }}
     steps:
       - uses: actions/checkout@v4
         with:
           # Full history, so `git merge-base` with the target branch resolves on pull_request runs
           # (same reasoning as be-ci.yml), as a partial clone with .github alone on disk: the step
-          # reads commits and trees, no file (be-ci.yml's header, What a job checks out).
+          # reads commits and trees, and of the files only .github/scripts/'s reuse lookup
+          # (be-ci.yml's header, What a job checks out).
           fetch-depth: 0
           sparse-checkout: .github
 
@@ -162,6 +217,10 @@ jobs:
           EVENT: ${{ github.event_name }}
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          SHA: ${{ github.sha }}
+          RUN_ATTEMPT: ${{ github.run_attempt }}
         run: |
           set -euo pipefail
           if [ "$EVENT" = "pull_request" ]; then
@@ -184,10 +243,11 @@ jobs:
             # The two release workflows count as well: the guard tests run their bash
             # (fe/scripts/release-workflows.test.mjs). So does the backend's endpoint table, which
             # the guard tests and the specs hold the frontend's calls and role gates to
-            # (fe/scripts/endpoint-roles.test.mjs).
+            # (fe/scripts/endpoint-roles.test.mjs), and .github/scripts/, whose reuse lookup the
+            # guard tests run (fe/scripts/ci-reuse.test.mjs).
             # A here-string, not `echo | grep -q`: under pipefail that pipe reads FALSE for a large
             # PR (grep exits on its first match, echo takes SIGPIPE past the 64 KiB pipe buffer).
-            if grep -qE '^(fe/|country-kit/|be/niord/src/test/resources/endpoints/|\.github/workflows/(fe-ci|publish|retract-version)\.yml$)' <<< "$relevant"; then
+            if grep -qE '^(fe/|country-kit/|be/niord/src/test/resources/endpoints/|\.github/scripts/|\.github/workflows/(fe-ci|publish|retract-version)\.yml$)' <<< "$relevant"; then
               frontend=true
             else
               frontend=false
@@ -234,9 +294,64 @@ jobs:
             scaffold=true
           fi
 
-          echo "frontend=$frontend" >> "$GITHUB_OUTPUT"
-          echo "example=$example" >> "$GITHUB_OUTPUT"
-          echo "scaffold=$scaffold" >> "$GITHUB_OUTPUT"
+          # The tree of the checkout: on a pull request GitHub's merge of the head onto its base,
+          # which the work jobs are about to test; on a push, the pushed commit. The pull request
+          # run records it on the head (the next step), and the run on main compares its own.
+          tree=$(git rev-parse "HEAD^{tree}")
+
+          # The release the upgrade test starts from, read here once: the latest release (the
+          # first that is neither a draft nor a prerelease, newest first) and the lines of its
+          # notes that give its source zip's and its kit package's sha256. `rel` hashes the tag and
+          # those lines: `none` with no release yet, `unknown` when they could not be read. The
+          # Example job downloads exactly this tag and refuses notes that no longer give this
+          # `rel`, so the release a run records is the release it tested. Its checks of the tag
+          # and of the lines are the Example job's; here they are only read.
+          release_tag=""
+          rel=unknown
+          if [ "$example" = "true" ]; then
+            if ! latest=$(gh api "repos/$REPO/releases?per_page=20" \
+                            --jq '[.[] | select(.draft == false and .prerelease == false)][0].tag_name // ""'); then
+              echo "::warning::Could not list the releases; the Example job will stop on it."
+            elif [ -z "$latest" ]; then
+              rel=none
+            elif ! notes=$(gh api "repos/$REPO/releases/tags/$latest" --jq .body); then
+              echo "::warning::Could not read the notes of $latest; the Example job will stop on it."
+            else
+              notes=$(tr -d '\r' <<< "$notes")
+              version="${latest#v}"
+              zip_lines=$(grep -E "^[0-9a-f]{64}  niord-fe-src-${version//./[.]}[.]zip\$" <<< "$notes" || true)
+              kit_lines=$(grep -E "^[0-9a-f]{64}  niord-country-kit-${version//./[.]}[.]zip\$" <<< "$notes" || true)
+              release_tag=$latest
+              rel=$(printf '%s\n%s\n%s\n' "$release_tag" "$zip_lines" "$kit_lines" | git hash-object --stdin)
+            fi
+          fi
+
+          # Did the pull request this push merged run these jobs green on this very tree, and the
+          # Example job on this very release? (See the header, What a run on main reuses.) Asked
+          # on a push alone; the script answers `false` to anything it cannot prove, and a failure
+          # of the script itself reuses nothing.
+          no_reuse=$(printf '%s\n' reused_checks=false reused_unit=false reused_example=false pr_number= pr_run=)
+          reuse=$no_reuse
+          if [ "$EVENT" = "push" ]; then
+            if ! reuse=$(bash .github/scripts/tested-by-pull-request.sh \
+                           --workflow .github/workflows/fe-ci.yml --context "Frontend CI / fingerprint" \
+                           --release "$rel" --release-job example \
+                           checks="Checks + builds" unit="Admin unit tests" example="Example country"); then
+              echo "::warning::The reuse lookup failed; every job runs."
+              echo "Reused: nothing — the lookup failed" >> "$GITHUB_STEP_SUMMARY"
+              reuse=$no_reuse
+            fi
+          fi
+
+          {
+            echo "frontend=$frontend"
+            echo "example=$example"
+            echo "scaffold=$scaffold"
+            echo "tree=$tree"
+            echo "release_tag=$release_tag"
+            echo "rel=$rel"
+            echo "$reuse"
+          } >> "$GITHUB_OUTPUT"
           {
             echo "## Frontend CI"
             echo ""
@@ -245,7 +360,37 @@ jobs:
             echo "Example country runs: **$example**"
             echo ""
             echo "Generated country's backend in the example: **$scaffold**"
+            echo ""
+            echo "Tree of the checkout: \`$tree\`"
+            if [ "$example" = "true" ]; then
+              echo ""
+              echo "Upgrade test from: **${release_tag:-no release}** (rel \`$rel\`)"
+            fi
           } >> "$GITHUB_STEP_SUMMARY"
+
+      # The record, on the pull request's head, before the work jobs run (see the header, What a
+      # run on main reuses). Same repository only: a fork's token could not post it. A failure to
+      # post is a warning, not a job failure: the run on main then runs everything.
+      - name: Post the tree
+        if: (steps.detect.outputs.frontend == 'true' || steps.detect.outputs.example == 'true') && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          TREE: ${{ steps.detect.outputs.tree }}
+          REL: ${{ steps.detect.outputs.rel }}
+          RUN_ID: ${{ github.run_id }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          set -euo pipefail
+          description="tree=$TREE rel=$REL run=$RUN_ID"
+          if gh api "repos/$REPO/statuses/$HEAD_SHA" -f state=success -f context="Frontend CI / fingerprint" \
+               -f description="$description" -f target_url="$RUN_URL" > /dev/null; then
+            echo "Posted 'Frontend CI / fingerprint' on $HEAD_SHA: $description"
+          else
+            echo "::warning::Could not post the tree status on $HEAD_SHA; the run on main will run everything."
+          fi
 
   # ---------------------------------------------------------------------------
   # Everything but the unit tests, one step after another after one `npm ci`:
@@ -262,7 +407,7 @@ jobs:
   checks:
     name: Checks + builds
     needs: changes
-    if: needs.changes.outputs.frontend == 'true'
+    if: needs.changes.outputs.frontend == 'true' && needs.changes.outputs.reused_checks != 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     defaults:
@@ -349,7 +494,7 @@ jobs:
   unit-tests:
     name: Admin unit tests
     needs: changes
-    if: needs.changes.outputs.frontend == 'true'
+    if: needs.changes.outputs.frontend == 'true' && needs.changes.outputs.reused_unit != 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     defaults:
@@ -411,7 +556,8 @@ jobs:
   # (--upgrade-from, --upgrade-kit-from): the example of the latest release, bumped to
   # the zip and kit package under test. publish.yml attaches that zip and the kit
   # package to the release on v4.0.<run> and writes their sha256 lines into the
-  # release's notes; the step before the harness downloads them with the workflow
+  # release's notes. Detect reads which release is the latest, once, and the step
+  # before the harness downloads exactly that one's assets with the workflow
   # token (`contents: read` reads a release of this repository, where the
   # registry's main-only publish token is out of a pull request's reach — decided
   # 2026-10-22, docs/fe-country-split-plan.md §4.8) and refuses each unless exactly
@@ -427,7 +573,7 @@ jobs:
   example:
     name: Example country
     needs: changes
-    if: needs.changes.outputs.example == 'true'
+    if: needs.changes.outputs.example == 'true' && needs.changes.outputs.reused_example != 'true'
     runs-on: ubuntu-latest
     # Room for the generated country's backend (--backend, about ten minutes) beside the rest.
     timeout-minutes: 45
@@ -465,26 +611,33 @@ jobs:
           restore-keys: |
             maven-${{ runner.os }}-
             setup-java-${{ runner.os }}-x64-maven-
-      # The previous published zip: the latest release (the first that is neither a draft nor a
-      # prerelease, newest first), its niord-fe-src asset, and the one notes line in sha256sum's
-      # form that names it. No release: `zip` and `kit` are empty and the harness skips the upgrade
-      # test. A release without the asset or the line, or with a zip that does not match it, fails.
-      # Then its kit package, niord-country-kit, the same way: notes without its line, a kit line
-      # without the asset, two kit lines or a kit package that does not match its line fail.
-      - name: The previous published zip and kit package (the latest release's niord-fe-src and niord-country-kit)
+      # The previous published zip: the release Detect read (the latest, the first that is neither
+      # a draft nor a prerelease, newest first; `release_tag` and its `rel`), its niord-fe-src
+      # asset, and the one notes line in sha256sum's form that names it. No release: `zip` and
+      # `kit` are empty and the harness skips the upgrade test. A release Detect could not read,
+      # notes that no longer give the `rel` Detect recorded, a release without the asset or the
+      # line, or with a zip that does not match it, fail. Then its kit package, niord-country-kit,
+      # the same way: notes without its line, a kit line without the asset, two kit lines or a kit
+      # package that does not match its line fail.
+      - name: The previous published zip and kit package (the niord-fe-src and niord-country-kit of the release Detect read)
         id: previous
         env:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
+          RELEASE_TAG: ${{ needs.changes.outputs.release_tag }}
+          REL: ${{ needs.changes.outputs.rel }}
         run: |
           set -euo pipefail
-          tag=$(gh api "repos/$REPO/releases?per_page=20" \
-                  --jq '[.[] | select(.draft == false and .prerelease == false)][0].tag_name // ""')
-          if [ -z "$tag" ]; then
+          tag=$RELEASE_TAG
+          if [ -z "$tag" ] && [ "$REL" = "none" ]; then
             echo "Upgrade test: skipped — no release of this repository carries a niord-fe-src yet (the first is PR A's publish, docs/fe-country-split-plan.md)" >> "$GITHUB_STEP_SUMMARY"
             echo "zip=" >> "$GITHUB_OUTPUT"
             echo "kit=" >> "$GITHUB_OUTPUT"
             exit 0
+          fi
+          if [ -z "$tag" ] || ! [[ "$REL" =~ ^[0-9a-f]{40}$ ]]; then
+            echo "::error::Detect could not read the latest release (tag '$tag', rel '$REL'); see its warning. Re-run the workflow."
+            exit 1
           fi
           if ! [[ "$tag" =~ ^v4\.0\.[0-9]+$ ]]; then
             echo "::error::The latest release is '$tag', not a v4.0.<run> of publish.yml."
@@ -502,8 +655,15 @@ jobs:
           # The version's dots as `[.]`, which needs no backslash: how a backslash in a pattern
           # substitution's replacement is read changed in bash 5.2 (patsub_replacement), and a
           # bracket reads the same under every bash. fe/scripts/release-workflows.test.mjs runs
-          # this step on the notes publish.yml writes, and on a look-alike name.
+          # this step on the notes publish.yml writes, and on a look-alike name. Detect reads the
+          # same two lines with the same expressions, and `rel` hashes them the same way.
           lines=$(grep -E "^[0-9a-f]{64}  niord-fe-src-${version//./[.]}[.]zip\$" <<< "$notes" || true)
+          kit_lines=$(grep -E "^[0-9a-f]{64}  niord-country-kit-${version//./[.]}[.]zip\$" <<< "$notes" || true)
+          seen=$(printf '%s\n%s\n%s\n' "$tag" "$lines" "$kit_lines" | git hash-object --stdin)
+          if [ "$seen" != "$REL" ]; then
+            echo "::error::The notes of $tag no longer give the sha256 lines Detect read (rel $REL, now $seen): refusing a release other than the one this run records. Re-run the workflow."
+            exit 1
+          fi
           if [ -z "$lines" ] || [ "$(wc -l <<< "$lines")" -ne 1 ]; then
             echo "::error::The notes of $tag do not give $name's sha256 on exactly one line '<sha256>  $name': refusing an unverified previous zip."
             exit 1
@@ -516,7 +676,6 @@ jobs:
           fi
           echo "Upgrade test: from $tag ($name, sha256 $actual, as its release notes record)"
           kit_name="niord-country-kit-$version.zip"
-          kit_lines=$(grep -E "^[0-9a-f]{64}  niord-country-kit-${version//./[.]}[.]zip\$" <<< "$notes" || true)
           if [ -z "$kit_lines" ]; then
             echo "::error::$tag names no niord-country-kit line in its notes ('<sha256>  $kit_name'): every release since 4.0.109 publishes its kit package, which the upgrade test needs."
             exit 1
@@ -551,7 +710,8 @@ jobs:
   # ---------------------------------------------------------------------------
   # The status check for branch protection to require. Runs also when a work job
   # failed or change detection did not succeed, and is green only if detection
-  # succeeded and every work job that should have run succeeded. Skipped — which
+  # succeeded and every work job that should have run succeeded, or, on a push,
+  # was skipped because Detect reused its pull request run's result. Skipped — which
   # counts as passing, see the trigger comment — when detection found neither the administration app nor the example country
   # to run.
   # ---------------------------------------------------------------------------
@@ -570,28 +730,49 @@ jobs:
           CHANGES: ${{ needs.changes.result }}
           FRONTEND: ${{ needs.changes.outputs.frontend }}
           EXAMPLE: ${{ needs.changes.outputs.example }}
+          EVENT: ${{ github.event_name }}
+          PR_RUN: ${{ needs.changes.outputs.pr_run }}
+          RUNS_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs
+          # <job>=<result>/<reused>: what the job concluded, and whether Detect reused it.
           FRONTEND_RESULTS: >-
-            checks=${{ needs.checks.result }}
-            unit-tests=${{ needs.unit-tests.result }}
+            checks=${{ needs.checks.result }}/${{ needs.changes.outputs.reused_checks }}
+            unit-tests=${{ needs.unit-tests.result }}/${{ needs.changes.outputs.reused_unit }}
           EXAMPLE_RESULTS: >-
-            example=${{ needs.example.result }}
+            example=${{ needs.example.result }}/${{ needs.changes.outputs.reused_example }}
         run: |
           set -euo pipefail
-          echo "changes=$CHANGES frontend=$FRONTEND example=$EXAMPLE"
+          echo "changes=$CHANGES frontend=$FRONTEND example=$EXAMPLE event=$EVENT"
           if [ "$CHANGES" != "success" ]; then
             echo "::error::Change detection did not succeed ($CHANGES)."
             exit 1
           fi
-          # Every work job that detection asked for must have run and passed. Anything else
-          # (failure, cancelled, a skip) is red; a job detection did not ask for is not read.
+          # Every work job that detection asked for must have run and passed, or, on a push, been
+          # skipped because Detect reused the pull request run's green result for it (see the
+          # header, What a run on main reuses). Anything else (failure, cancelled, a skip without
+          # that reuse, a reused job that ran) is red; a job detection did not ask for is not read.
           results=""
           [ "$FRONTEND" = "true" ] && results="$results $FRONTEND_RESULTS"
           [ "$EXAMPLE" = "true" ] && results="$results $EXAMPLE_RESULTS"
           failed=0
           for entry in $results; do
-            echo "  $entry"
-            if [ "${entry#*=}" != "success" ]; then
-              echo "::error::${entry%%=*} is '${entry#*=}', expected 'success'."
+            job=${entry%%=*}
+            value=${entry#*=}
+            result=${value%%/*}
+            reused=${value#*/}
+            if [ "$reused" = "true" ]; then
+              if [ "$EVENT" != "push" ] || ! [[ "$PR_RUN" =~ ^[0-9]+$ ]]; then
+                echo "::error::$job is marked reused on a $EVENT run without a pull request run ('$PR_RUN'): only a push reuses."
+                failed=1
+              elif [ "$result" != "skipped" ]; then
+                echo "::error::$job is '$result', but Detect reused it: expected 'skipped'."
+                failed=1
+              else
+                echo "  $job: reused from $RUNS_URL/$PR_RUN"
+              fi
+            elif [ "$result" = "success" ]; then
+              echo "  $job: success"
+            else
+              echo "::error::$job is '$result', expected 'success'."
               failed=1
             fi
           done

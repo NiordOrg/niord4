@@ -277,12 +277,42 @@ function release({ feSrc = ZIP_SHA, kit = KIT_SHA, created = true } = {}) {
 const PREVIOUS = stepRun(FE_CI, { job: 'example', step: 'The previous published zip' });
 
 /**
- * Runs Frontend CI's step that finds the previous zip: the latest release is `tag`, its notes
- * `notes`, and its assets the bytes `zip` and `kit` (each none when undefined): the fake download
- * copies the asset its --pattern names, and fails when the release has none. `keep` keeps the
- * run's folder, where the step leaves the zips, for the caller to read and remove.
+ * The release identity Frontend CI's Detect gives a release: git's blob id of the tag and the
+ * lines of its notes that give the source zip's and the kit package's sha256, one per line, as
+ * `printf '%s\n%s\n%s\n' | git hash-object --stdin` makes it. scripts/ci-reuse.test.mjs holds
+ * Detect's own value to the Example step's.
  */
-function previous({ tag = `v${VERSION}`, notes, zip = ZIP, kit, keep = false } = {}) {
+function releaseIdentity(tag, notes = '') {
+  const version = tag.replace(/^v/, '').replaceAll('.', '[.]');
+  const lines = (name) =>
+    notes
+      .replaceAll('\r', '')
+      .split('\n')
+      .filter((line) => new RegExp(`^[0-9a-f]{64}  ${name}-${version}[.]zip$`).test(line))
+      .join('\n');
+  const text = `${tag}\n${lines('niord-fe-src')}\n${lines('niord-country-kit')}\n`;
+  const bytes = Buffer.from(text);
+  return crypto
+    .createHash('sha1')
+    .update(Buffer.concat([Buffer.from(`blob ${bytes.length}\0`), bytes]))
+    .digest('hex');
+}
+
+/**
+ * Runs Frontend CI's step that finds the previous zip: Detect read the release `tag` (none when
+ * empty) and gave it the identity `rel` (by default the one its notes give), its notes are `notes`,
+ * and its assets the bytes `zip` and `kit` (each none when undefined): the fake download copies
+ * the asset its --pattern names, and fails when the release has none. `keep` keeps the run's
+ * folder, where the step leaves the zips, for the caller to read and remove.
+ */
+function previous({
+  tag = `v${VERSION}`,
+  notes,
+  rel = tag ? releaseIdentity(tag, notes) : 'none',
+  zip = ZIP,
+  kit,
+  keep = false,
+} = {}) {
   const source = fs.mkdtempSync(path.join(os.tmpdir(), 'niord-asset-'));
   try {
     fs.writeFileSync(path.join(source, 'notes'), notes ?? '');
@@ -299,10 +329,15 @@ function previous({ tag = `v${VERSION}`, notes, zip = ZIP, kit, keep = false } =
     ].join('\n');
     return runBash(PREVIOUS, {
       keep,
-      env: { GH_TOKEN: 'fake', REPO, ASSETS: source.replaceAll('\\', '/') },
+      env: {
+        GH_TOKEN: 'fake',
+        REPO,
+        RELEASE_TAG: tag,
+        REL: rel,
+        ASSETS: source.replaceAll('\\', '/'),
+      },
       fakes: {
         gh: [
-          { match: `api repos/${REPO}/releases?per_page=20 *`, out: tag ? `${tag}\n` : '\n' },
           { match: `release download ${tag} *`, script: download },
           {
             match: `api repos/${REPO}/releases/tags/${tag} *`,
@@ -548,6 +583,46 @@ describe("fe-ci.yml's previous published zip", () => {
     assert.equal(result.outputs.zip, '');
     assert.equal(result.outputs.kit, '');
     assert.match(result.summary, /Upgrade test: skipped/);
+  });
+
+  it('downloads the release Detect read, and asks for no list of releases', () => {
+    const { notes } = release();
+    const result = previous({ notes, kit: KIT });
+    assert.equal(result.status, 0, show(result));
+    assert.ok(!result.calls.some((call) => call.includes('releases?')), show(result));
+    assert.ok(
+      result.calls.some((call) => call.startsWith(`gh release download v${VERSION} `)),
+      show(result),
+    );
+  });
+
+  it('fails when Detect could not read the release, whatever the tag', () => {
+    for (const [tag, rel] of [
+      ['', 'unknown'],
+      ['', ''],
+      [`v${VERSION}`, 'unknown'],
+      [`v${VERSION}`, 'none'],
+    ]) {
+      const { notes } = release();
+      const result = previous({ tag, rel, notes, kit: KIT });
+      assert.equal(result.status, 1, `${tag} ${rel}\n${show(result)}`);
+      assert.match(result.stdout, /::error::Detect could not read the latest release/);
+      assert.equal(result.outputs.zip, undefined);
+      assert.deepEqual(result.calls, [], show(result));
+    }
+  });
+
+  it('refuses notes that no longer give the sha256 lines Detect read', () => {
+    const { notes } = release();
+    const earlier = `${'1'.repeat(64)}  ${ZIP_NAME}\n${KIT_SHA}  ${KIT_NAME}\n`;
+    const result = previous({ notes, rel: releaseIdentity(`v${VERSION}`, earlier), kit: KIT });
+    assert.equal(result.status, 1, show(result));
+    assert.match(
+      result.stdout,
+      /::error::The notes of v4\.0\.12 no longer give the sha256 lines Detect read/,
+    );
+    assert.equal(result.outputs.zip, undefined);
+    assert.equal(result.outputs.kit, undefined);
   });
 
   it('gives the harness --upgrade-kit-from only when the step found a kit package', () => {

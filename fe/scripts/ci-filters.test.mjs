@@ -572,12 +572,18 @@ describe('the two Detect steps against a real git history', () => {
   });
 
   it("leaves main's generated backend to Backend CI in Frontend CI, and builds it on a dispatch", () => {
-    const push = detect(FE_DETECT, 'push');
+    // No API and no reuse lookup in this repository: the jobs run, and the Example job stops on
+    // the release Detect could not read (scripts/ci-reuse.test.mjs has the rest).
+    const push = detect(FE_DETECT, 'push', { fakes: noApi });
     assert.equal(push.outputs.scaffold, 'false', push.stdout);
     assert.equal(push.outputs.example, 'true', push.stdout);
+    assert.equal(push.outputs.rel, 'unknown', push.stdout);
+    for (const key of ['checks', 'unit', 'example'])
+      assert.equal(push.outputs[`reused_${key}`], 'false', push.stdout);
     assert.match(push.summary, /Generated country's backend in the example: \*\*false\*\*/);
-    const dispatch = detect(FE_DETECT, 'workflow_dispatch');
+    const dispatch = detect(FE_DETECT, 'workflow_dispatch', { fakes: noApi });
     assert.equal(dispatch.outputs.scaffold, 'true', dispatch.stdout);
+    assert.equal(dispatch.outputs.reused_example, 'false', dispatch.stdout);
     assert.match(dispatch.summary, /Generated country's backend in the example: \*\*true\*\*/);
   });
 });

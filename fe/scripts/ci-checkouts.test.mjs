@@ -17,7 +17,8 @@
  * puts on disk. A checkout with neither downloads every picture of the commit, and with
  * fetch-depth: 0 every picture in the history. The whole-tree patterns are also applied by git
  * itself, in a repository of the test's own shaped like guides/, so the rule is held to what git
- * does with it and not only to its text.
+ * does with it and not only to its text. So is the Detect jobs' cone-mode checkout of .github,
+ * which must put .github/scripts/ on disk for every job that runs a script from it.
  *
  *   npm run test:guards      # from fe/
  */
@@ -183,6 +184,28 @@ describe("the workflows' checkouts", () => {
       assert.equal(picturesProblem(inputs), null, JSON.stringify(inputs));
   });
 
+  it('puts .github/scripts/ on disk in every job with a step that runs a script from it', () => {
+    // The Detect jobs check out `.github` in cone mode, which takes the whole folder; a job that
+    // named fewer folders would run its reuse lookup from a file that is not there.
+    const problems = [];
+    for (const file of fs.readdirSync(WORKFLOWS).filter((name) => /\.ya?ml$/.test(name))) {
+      const workflow = yaml.load(fs.readFileSync(path.join(WORKFLOWS, file), 'utf8'));
+      for (const [job, { steps = [] }] of Object.entries(workflow.jobs ?? {})) {
+        if (!steps.some((step) => String(step.run ?? '').includes('.github/scripts/'))) continue;
+        const checkout = steps.find((step) =>
+          String(step.uses ?? '').startsWith('actions/checkout@'),
+        );
+        const inputs = checkout?.with ?? {};
+        const lines = patternLines(inputs['sparse-checkout']);
+        const covered = nonCone(inputs)
+          ? lines.join('\n') === WHOLE_TREE.join('\n')
+          : lines.some((line) => ['.github', '.github/scripts'].includes(line.replace(/\/+$/, '')));
+        if (!covered) problems.push(`${file}, job ${job}: ${lines.join(' ') || 'no checkout'}`);
+      }
+    }
+    assert.deepEqual(problems, []);
+  });
+
   it('finds every picture of the guides in a folder named images, where the checkouts skip it', () => {
     // The exclusion goes by the folder's name, so a picture stored anywhere else under guides/
     // (a screenshots/ folder, Images/, loose beside the text) is downloaded by every job.
@@ -223,6 +246,8 @@ describe('the whole-tree patterns, as git applies them', () => {
     'guides/_parked/secom/images/portal.png': 'png\n',
     'guides/_parked/secom/images/flow.svg': '<svg/>\n',
     'fe/ui-apps/admin/public/images/logo.png': 'png\n',
+    '.github/workflows/ci.yml': 'name: CI\n',
+    '.github/scripts/tested-by-pull-request.sh': 'echo lookup\n',
   };
   const pictures = Object.keys(files).filter((file) => /^guides\/(.*\/)?images\//.test(file));
   // A repository of the test's own: no user or system configuration, and an identity of its own.
@@ -288,5 +313,20 @@ describe('the whole-tree patterns, as git applies them', () => {
         `the patterns\n${list}\nput on disk:\n${present.join('\n')}`,
       );
     });
+  });
+
+  it("put .github/scripts/ on disk in a Detect job's cone-mode checkout of .github", () => {
+    // As actions/checkout sets up `sparse-checkout: .github` in cone mode, its default: the whole
+    // folder, the files at the root, and nothing else.
+    const clone = path.join(dir, 'clone-cone');
+    git(dir, 'clone', '-q', '--no-checkout', path.join(dir, 'source'), clone);
+    git(clone, 'sparse-checkout', 'set', '--cone', '.github');
+    git(clone, 'checkout', '-q', '--force', 'HEAD');
+    const present = Object.keys(files).filter((file) => fs.existsSync(path.join(clone, file)));
+    assert.deepEqual(present, [
+      'README.md',
+      '.github/workflows/ci.yml',
+      '.github/scripts/tested-by-pull-request.sh',
+    ]);
   });
 });
