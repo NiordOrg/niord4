@@ -911,7 +911,12 @@ describe('the structure the reuse relies on', () => {
     const step = stepOf(FE_CI, 'example', 'The previous published zip');
     assert.equal(step.env.RELEASE_TAG, '${{ needs.changes.outputs.release_tag }}');
     assert.equal(step.env.REL, '${{ needs.changes.outputs.rel }}');
-    assert.doesNotMatch(step.run, /releases\?/, 'the Example step lists no releases of its own');
+    // The Example step lists the releases itself only when Detect could not read them (`rel`
+    // unknown, which nothing reuses); scripts/release-workflows.test.mjs runs both paths.
+    const fallback = /^if \[ "\$rel" = "unknown" \]; then\n[\s\S]*?^fi$/m.exec(step.run)?.[0];
+    assert.ok(fallback, 'the Example step has its fallback for a release Detect could not read');
+    assert.equal(step.run.split('releases?').length - 1, 1, 'one listing of the releases');
+    assert.match(fallback, /releases\?/, 'the Example step lists releases only in its fallback');
     const changes = yaml.load(FE_CI).jobs.changes;
     assert.equal(changes.outputs.release_tag, '${{ steps.detect.outputs.release_tag }}');
     assert.equal(changes.outputs.rel, '${{ steps.detect.outputs.rel }}');
