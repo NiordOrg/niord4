@@ -78,16 +78,24 @@
 
         <!-- Expanded editor: read-only mini-map + the mono coordinate table with Edit / Edit-as-text.
              Content projected into the field row is created with the card (not the row's own @if), so
-             the inner @if keeps the OL map from mounting until the row is actually open. -->
+             the inner @if keeps the OL map from mounting until the row is actually open. The map box
+             can be made taller by dragging the browser's resize grip in its bottom-right corner; the
+             map redraws through its own ResizeObserver, and the chosen height is not remembered. -->
         <div fieldEditor class="flex flex-col gap-2">
           @if (positionsExpanded()) {
             <div
-              class="relative h-40 overflow-hidden rounded border border-surface-200 dark:border-surface-700"
+              class="relative h-72 max-h-[80vh] min-h-40 resize-y overflow-hidden rounded border border-surface-200 dark:border-surface-700"
             >
               <app-ol-map class="block h-full w-full" [readOnly]="true" [view]="initialView()">
-                <app-ol-tile-layer source="OSM" />
+                <!-- Base layers must precede the feature layer: sea chart and WMS paint under the geometry. -->
+                <app-base-map-layers />
                 <app-ol-geometry-preview-layer [featureCollection]="part().geometry" />
               </app-ol-map>
+              <!-- Bottom-left: the top edge is taken by the empty-geometry hint and the edit buttons. -->
+              <app-ol-layer-switcher
+                class="absolute bottom-2 left-2 z-10"
+                [title]="'messages.map.layerSwitcher.title' | transloco"
+              />
               @if (coordinateLineCount() === 0) {
                 <span
                   class="pointer-events-none absolute inset-x-0 top-2 text-center text-xs text-fg-muted"

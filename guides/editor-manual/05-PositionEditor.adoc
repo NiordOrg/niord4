@@ -12,7 +12,8 @@ image::PositionEditor.png[The position editor with an area and three points, 759
 
 To open it, open a message in the editor, click the *Positions* row of a message part and then
 *Edit positions*. The row shows a small map of the part's positions and a numbered list of them,
-and the two buttons *Edit positions* and *Edit as text* (<<text-editor>>). The buttons are there
+and the two buttons *Edit positions* and *Edit as text* (<<text-editor>>). The small map has a
+*Layers* box, and you drag its bottom right corner to make it taller. The buttons are there
 while you can edit the message. The same editor opens from the *Positions* of a template on the
 _Execute templates_ page (<<message-template-execution>>). Administrators use it for the extent of
 areas and charts too, with the tools that fit there (a *Box* tool among them, and no *Measure*)

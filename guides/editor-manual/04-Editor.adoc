@@ -476,6 +476,11 @@ image::EditorFieldPositions.png[The Positions field, 480]
 The _Positions_ field gives a part its positions: points, lines and areas on the map. The open
 field shows them on a small map and lists the positions with their names.
 
+* *Layers*, in the bottom left corner of the map, switches the map's layers on and off, such as
+  the sea chart where your site has one. Whether the sea chart is on when the map opens is a
+  setting of your site.
+* To make the map taller, drag its bottom right corner. The map is back at its first size the
+  next time the field opens.
 * *Edit positions* opens the position editor, where you draw on the map.
 * *Edit as text* opens the positions as text, to type or paste them.
 

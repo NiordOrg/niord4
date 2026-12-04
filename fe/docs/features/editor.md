@@ -546,6 +546,14 @@ Geometry lives on each message **part**. The editor is `<app-geometry-editor>` i
 `ui-apps/admin/src/app/shared/components/geometry-editor/`, opened in a near-full-window modal from the positions
 row (and lazily loaded, so the buffer maths stays out of the initial bundle).
 
+The open positions row shows a read-only mini-map above the coordinate table. It draws on
+`<app-base-map-layers>` with the checkbox layer switcher at its bottom left, as the other
+administration maps do, so whether it starts on the sea chart follows the deployment's
+`wmsLayerEnabledByDefault` and it is OpenStreetMap alone where no WMS is shown. Its box starts at
+`h-72` and resizes vertically by the browser's own grip (`resize-y`, between `min-h-40` and
+`max-h-[80vh]`); the map follows through its ResizeObserver, and the height is not remembered. The
+edit-as-text dialog's preview map draws on the same base layers, without a switcher.
+
 ### The shared editor
 
 It is a **value editor, not a form**: `[geometry]` (a GeoJSON `FeatureCollection` in EPSG:4326) goes
@@ -714,8 +722,9 @@ reorder — from the drawer, the chips or the card controls — must update all 
 template owns one `DETAILS` part, created with an empty geometry collection and an event-date array
 when the message has too few.
 
-Positions inside a template card behave exactly like the editor's: a read-only mini-map plus the full
-geometry editor in `message` mode, committing on OK. A geometry feature counts as a template
+Positions inside a template card behave exactly like the editor's: a read-only mini-map (the same
+base layers and switcher, and the same vertical resize from a starting height of `h-64`) plus the
+full geometry editor in `message` mode, committing on OK. A geometry feature counts as a template
 **position** only when it has no `parentFeatureIds` and its restriction is not `affected`. A
 parameter flagged `positionList` renders once per derived position; everything else renders once per
 template. Editing a part's geometry derives the message's areas from it — but only when no area is

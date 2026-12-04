@@ -69,7 +69,8 @@ top are *Cancel*, the title _Execute templates_ with its help link, and *Execute
   are the same fields as in the editor (see <<edit-editor-page,Edit Page>>).
 * *Template parameters* has a card for each template, with the facts that template asks for:
 ** *Event dates*: *Add date* adds a period, with *All day* and the trash icon to remove it.
-** *Positions*: a small map of the template's positions, a numbered list, *Edit positions*, which
+** *Positions*: a small map of the template's positions, with *Layers* and a bottom right corner
+   you drag to make it taller, as in the editor, a numbered list, *Edit positions*, which
    opens the <<position-editor,position editor>>, and *Edit as text* (<<text-editor>>). When the
    message has no area yet, Niord fills in the areas from the positions; *Compute from locations*
    under *Areas* does it again, replacing the areas chosen.
