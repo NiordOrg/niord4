@@ -157,7 +157,8 @@ person's commit, a draft or the label `hold` leaves the merge to a person
 **Step 19.** A merge with a workflow's token starts no push run, so the merge job compares the
 merge commit's tree with the tested head's and, equal, dispatches `image.yml` with that commit;
 different, it dispatches CI on `main` and no image. `image.yml`'s `gate` job builds a given commit
-only when it is on `main` and a dispatched CI run tested a commit with the same tree green. A bump
+only when it is on `main` and a dispatched CI run tested a commit with the same tree green; while
+GitHub lists no merged pull request for the commit yet, it asks again for about a minute. A bump
 merged by hand starts a push run, whose `Tested already` job finds that dispatched run by the
 same rule and skips both test jobs, so Image follows within seconds of the merge instead of a
 second full CI run. Only dispatched runs count: a pull request run's merge ref is not recorded
@@ -177,11 +178,14 @@ Break-glass is unchanged.
 Step 6 runs a job again in the same cases, with any change of the tree in place of a
 backend-relevant one (a documentation merge on `main` in between counts), and two more: the
 job did not run green on the pull request (the Example job of a pull request its rule did
-not match), and, for the Example job alone, a release published between the two runs.
+not match), and, for the Example job alone, a release published between the two runs or one
+that Detect could not read on either run (the Example job then reads the latest release itself,
+so a re-run of the failed job heals a passing API failure).
 
 Step 19 tests again when `main` moved between the bump's test and its merge (the trees differ),
 when no dispatched run of that tree was green (a bump merged before its run ended, a red run),
-on a re-run of the push run, and whenever GitHub's API cannot be read.
+on a re-run of the push run, and whenever GitHub's API cannot be read, `Tested already` failing
+included: it may fail without failing the run, and the test jobs then decide it.
 
 ---
 
