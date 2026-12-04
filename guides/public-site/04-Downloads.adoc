@@ -43,6 +43,11 @@ image::PublicSiteDownloadsHistorical.png[Downloads: older publications, 800]
 The pressed year button shows which year the list is for. The dates are days in the time zone of
 the authority, so a year runs from 1 January to 31 December there.
 
+A publication that collects a whole period, such as a yearly accumulated edition of the Notices to
+Mariners, is found here only, under the year it covers: the 2025 edition is listed when you press
+2025. It is never among the current publications, because the year it covers is over when it comes
+out.
+
 [#browse-publication]
 === Browsing a publication
 

@@ -757,8 +757,8 @@
     "route": "/publications", "role": "anonymous",
     "steps": "Open the public site's Publications page",
     "crop": "viewport",
-    "needsData": "published issues and one-offs in categories with 'Show on the public site'; niord-info served against niord_guides",
-    "note": "This replaces NiordProxyDownloads.png. The shot may be shared with a public-site guide (publications.md pub-14). The 'Historical NtM and Publications' tab is the other tab."
+    "needsData": "published issues and one-offs in categories with 'Show on the public site'; niord-info served against niord_guides; no compilation among the current publications (a compilation's public period is the period it covers, so it is on the historical tab only)",
+    "note": "To be taken again: the current picture lists Accumulated NtM - 2019 among the current publications, a window stored before a compilation's public period became its own period. This replaces NiordProxyDownloads.png. The shot may be shared with a public-site guide (publications.md pub-14). The 'Historical NtM and Publications' tab is the other tab."
   },
   {
     "manual": "admin-manual", "chapterFile": "05-Publications.adoc", "line": 825, "file": "PublicSitePublicationBrowse.png",

@@ -309,6 +309,10 @@ public class IssueListService {
      * and it is emitted whatever the stored publicTo says because the stored answer
      * on a current edition is "no end recorded".
      *
+     * A COMPILATION is the exception to both: its window is the period it covers,
+     * so an unreleased one expects exactly that, and a released one expects no end
+     * from its successor -- its own release closed its window.
+     *
      * SYNTHESIZED ROWS GET NOTHING. A period with no issue has nothing planned
      * about it; what it offers is a retro-create, not a forecast.
      */
@@ -333,11 +337,26 @@ public class IssueListService {
 
         ZoneId zone = series.cutoffZone();
         String cadence = series.getCadence() == null ? null : series.getCadence().name();
+        boolean compilation = IssuePublishService.compiles(series);
 
         for (int i = 0; i < dated.size(); i++) {
             PublicationIssue issue = dated.get(i);
             SystemPublicationIssueVo vo = rows.get(issue.getPublicId());
             if (vo == null) {
+                continue;
+            }
+
+            // A COMPILATION'S WINDOW IS ITS PERIOD, which is what the publish
+            // action will write: from just after the period opens to the cut-off.
+            // And no successor ends a published one, because its window was
+            // closed when it was released.
+            if (compilation) {
+                if (issue.getStatus() == IssueStatus.OPEN) {
+                    Date planned = issue.effectiveCutoff();
+                    Date opened = issue.getIntervalFrom();
+                    vo.setExpectedPublicFrom(opened != null ? new Date(opened.getTime() + 1) : planned);
+                    vo.setExpectedPublicTo(planned);
+                }
                 continue;
             }
 

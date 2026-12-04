@@ -70,9 +70,12 @@ import java.util.Set;
  * thing it was supposed to preserve, and no later step can recover it. An
  * archive failure rolls the whole transaction back for the same reason.
  *
- * The caps happen for EVERY series, both time relations. Membership tiling is
- * gated on the time relation; the public visibility window is not. Two issues
- * may share thirty-one of thirty-two members and still have disjoint windows.
+ * The caps happen for every series but a compilation, whatever else its time
+ * relation. Membership tiling is gated on the time relation; the public
+ * visibility window is not. Two issues may share thirty-one of thirty-two
+ * members and still have disjoint windows. A compilation is the exception
+ * because its window is the period it covers, closed when it is released, so
+ * there is nothing for the chain to cap and nothing it should cap.
  */
 @Service
 public class IssuePublishService extends BaseService {
@@ -346,11 +349,18 @@ public class IssuePublishService extends BaseService {
         issue.setPublishedBy(series.getReleaseMode() == ReleaseMode.AUTO_RELEASE ? null : request.actor());
 
         // --- 12. OPEN the window, and cap SELF if a successor exists ------
-        openWindow(issue, stamp);
-        capSelfAgainstSuccessor(issue, series, request.actor());
+        // A compilation's window is the period it covers, closed at its own
+        // cut-off, so the chain neither caps it nor is capped by it.
+        boolean compilation = compiles(series);
+        openWindow(issue, compilation, stamp);
+        if (!compilation) {
+            capSelfAgainstSuccessor(issue, series, request.actor());
+        }
 
         // --- 13. CAP the predecessor --------------------------------------
-        capPredecessor(issue, series, stamp, request.actor());
+        if (!compilation) {
+            capPredecessor(issue, series, stamp, request.actor());
+        }
 
         // --- 14. SUCCESSOR -------------------------------------------------
         PublicationIssue successor = createSuccessorIfDue(issue, series, stamp);
@@ -1525,8 +1535,35 @@ public class IssuePublishService extends BaseService {
      * A hand-set END with no start still gets its start from this moment: the
      * decision that was made was about when the publication stops being current,
      * and it says nothing about when it begins.
+     *
+     * A COMPILATION RECORDS A STRETCH OF TIME THAT HAS ENDED. Its window is the
+     * period it covers -- from one millisecond after the period opens, so two
+     * chained compilations are never both listed at their shared boundary, to the
+     * cut-off just stamped. A cut-off cannot lie in the future, so that window has
+     * closed by the time the compilation is released: it is never the current
+     * publication, and a reader looking up a past year finds it under the year it
+     * covers and no other. A window set by hand is kept here too.
      */
-    private void openWindow(PublicationIssue issue, Date stamp) {
+    /**
+     * Whether this series' issues are compilations, whose public window is the
+     * period each one covers rather than a link in the chain of issues.
+     *
+     * Read from the stored time relation alone, not from whether a source series
+     * is named yet: the window is a fact about what kind of publication this is,
+     * and the administration's expected window asks the same question.
+     */
+    static boolean compiles(PublicationSeries series) {
+        return series != null && series.getTimeRelation() != null && series.getTimeRelation().compiled();
+    }
+
+    private void openWindow(PublicationIssue issue, boolean compilation, Date stamp) {
+        if (compilation && issue.getPublicWindowSource() != PublicWindowSource.MANUAL) {
+            Date opened = issue.getIntervalFrom();
+            issue.setPublicFrom(opened != null ? new Date(opened.getTime() + 1) : stamp);
+            issue.setPublicTo(stamp);
+            issue.setPublicWindowSource(PublicWindowSource.DERIVED);
+            return;
+        }
         if (issue.getPublicFrom() == null) {
             issue.setPublicFrom(stamp);
         }
