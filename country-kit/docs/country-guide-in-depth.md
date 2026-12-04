@@ -977,8 +977,8 @@ to the steps that run Maven.
 
 `.github/workflows/ci.yml`, from the kit's `.niord/kit/templates/ci.yml`. It runs on every pull
 request into `main`, on a push to `main` that changed `be/**`, `fe/**` or `.github/workflows/**`
-(Markdown under `be/` and `fe/` is left out), and on `workflow_dispatch`. Two jobs run beside each
-other:
+(Markdown under `be/` and `fe/` is left out), and on `workflow_dispatch`. Two test jobs run beside
+each other:
 
 - **tests**: check out; JDK 25 with GitHub Packages' credentials (server id `github`); the Maven
   cache; Node 24 and set-up, before Maven; `./mvnw verify` in `be/`, the unit tests and the
@@ -987,17 +987,34 @@ other:
 - **frontend**: in `fe/`, set-up, `npm ci`, `npm test`, `npm run lint`, the end-to-end specs listed
   (`npm run e2e -- --list`) and `npm run build`.
 
+Two more jobs:
+
+- **Tested already**, first, on a push to `main` only: when a dispatched CI run already tested the
+  pushed files green (the same commit, or the head of the pull request it merged, with the same
+  tree), the two test jobs skip, and its summary line says which run. Any doubt runs them: a pull
+  request run or a push run never counts, and a re-run never skips.
+- **bump-merge**, last, from `.niord/kit/templates/ci-bump-merge-job.yml`: on the Base bump
+  workflow's dispatched run of a `base-bump/` branch, both test jobs green, it hands the tested
+  commit to that workflow's merge. It does nothing until the repository variable
+  `NIORD_BUMP_AUTO_MERGE` is `true`
+  ([A bump that merges itself](responsibilities-and-upgrades.md#a-bump-that-merges-itself)).
+
 Its `on:` takes `workflow_dispatch:` because the Base bump workflow dispatches CI on the commit it
-pushes: a push with that workflow's token starts no workflow. A `ci.yml` that existed before `init`
-ran is kept, and `init` prints a notice when it lacks that trigger. When a later kit changes the
+pushes: a push with that workflow's token starts no workflow run by itself. A `ci.yml` that existed
+before `init` ran is kept, and `init` prints a notice when it lacks that trigger, and the job to add
+when it lacks the bump-merge job. When a later kit changes the
 template, the upgrade report lists it under To look at, as a merge into
 `.github/workflows/ci.yml`: what to adopt is your call
 ([The upgrade report](../README.md#the-upgrade-report)).
 
 ### The image workflow
 
-`.github/workflows/image.yml`, as `init` wrote it, has three jobs:
+`.github/workflows/image.yml`, as `init` wrote it, has four jobs:
 
+- **gate** decides the commit both build jobs check out. Run with no input, it is the commit the run
+  is on. Given a `commit` (the Base bump workflow's merge gives one, with a `reason`), it builds
+  that commit only when it is on `main` and a dispatched CI run tested a commit with the same files
+  green; otherwise nothing is built.
 - **frontend**, with no secret beyond the workflow's token: set-up, `npm ci`, the specs, the lint,
   the build, and the public site's image built and checked in a browser.
 - **backend**, with no secret beyond the workflow's token: set-up before Maven, the jar, the
@@ -1031,7 +1048,9 @@ and posts one comment with the upgrade report and `## Human actions`. A move pos
 again, and a box keeps its tick when the thing it is about is unchanged: its text, and for a
 template its content in the kit. The status `niord/upgrade-actions` stays
 red while a box of that comment is unticked. You do the report's To do and each item, tick each
-box, then review, merge and deploy. The workflow reads the release notes of the public base
+box, then review, merge and deploy; a repository that has switched it on lets the workflow merge a
+green bump that asks for nothing, and dispatch Image for it
+([A bump that merges itself](responsibilities-and-upgrades.md#a-bump-that-merges-itself)). The workflow reads the release notes of the public base
 product's repository with your repository's own token, and needs no secret.
 [How an upgrade works today](responsibilities-and-upgrades.md#how-an-upgrade-works-today) gives the
 steps, and [The base bump workflow](../README.md#the-base-bump-workflow) the detail.

@@ -26,7 +26,23 @@ name: CI
 # build group ran tests: a suite that finds no Docker skips every test and still reports success.
 #
 # The Base bump workflow (base-bump.yml) dispatches this workflow on the branch it re-pinned, since
-# a push with the workflow's token starts no workflow: so it takes workflow_dispatch.
+# a push with the workflow's token starts no workflow run by itself: so it takes workflow_dispatch,
+# with no inputs, so that a dispatch always runs the whole suite. A dispatched run checks out
+# exactly its commit.
+#
+# Tested already: on a push to main, the job `detect` first asks GitHub whether a dispatched run of
+# this workflow already tested the same files, a commit whose tree is the pushed commit's tree (the
+# pushed commit itself, or the head of the pull request it merged): completed and green, with both
+# test jobs green. A tree id is a hash over every path, mode and byte, so equal trees are identical
+# files. Then `tests` and `frontend` skip, and the run is green in seconds; that is the case of a
+# base bump merged as it was tested. Any other answer, an error of GitHub's included, runs both
+# jobs, as does a failed or skipped `detect`: it only ever removes a run whose result is known. A
+# pull request run, whose merge ref the run does not record, and a push run, which may itself have
+# skipped, are never taken as proof. A re-run (attempt 2 and later) never skips. The job summary's
+# `Tested already:` line says why a push run tested again.
+#
+# The bump-merge job, last, hands a green base bump to its merge in a repository whose variable
+# NIORD_BUMP_AUTO_MERGE is exactly `true` (see the job); unset, it is skipped.
 
 on:
   pull_request:
@@ -59,8 +75,98 @@ env:
   MAVEN_OPTS: '-Xmx2g'
 
 jobs:
+  # Whether a dispatched run already tested this push's files (see the header). No checkout and no
+  # code of the repository: gh and the shell only, reading.
+  detect:
+    name: Tested already
+    if: github.event_name == 'push' && github.run_attempt == 1
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: read
+      pull-requests: read
+    outputs:
+      tested: ${{ steps.detect.outputs.tested }}
+    steps:
+      - name: Look for a green dispatched run of this tree
+        id: detect
+        env:
+          SHA: ${{ github.sha }}
+          REPO: ${{ github.repository }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          # tested <commit>: whether a run of ci.yml in this repository that a workflow_dispatch
+          # started (it checks out exactly its commit and never skips a job) completed green, both
+          # test jobs green, on a commit whose tree is the tree of <commit>: <commit> itself, or the
+          # head of the pull request <commit> merged into main. Sets `run` to that run's id, or `why`
+          # to the reason there is none; an answer GitHub does not give is a reason, never a pass.
+          # ci.yml's detect job and image.yml's gate job hold this same function, word for word.
+          tested() {
+            local sha="$1" tree pulls merged base repo head candidates candidate other runs id path event rsha rrepo status conclusion jobs name jstatus jconclusion tests frontend
+            run=''
+            why=''
+            [[ "$REPO" =~ ^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$ ]] || { why='the repository is not named owner/name'; return 1; }
+            [[ "$sha" =~ ^[0-9a-f]{40}$ ]] || { why='the commit is not a 40-hex commit'; return 1; }
+            tree="$(gh api "repos/$REPO/git/commits/$sha" --jq .tree.sha < /dev/null)" || { why="the tree of $sha could not be read"; return 1; }
+            [[ "$tree" =~ ^[0-9a-f]{40}$ ]] || { why="the tree of $sha could not be read"; return 1; }
+            pulls="$(gh api "repos/$REPO/commits/$sha/pulls" --jq '.[] | [(.merged_at != null), .base.ref, (.head.repo.full_name // ""), .head.sha] | @tsv' < /dev/null)" || { why="the pull requests of $sha could not be listed"; return 1; }
+            candidates="$sha"
+            while IFS=$'\t' read -r merged base repo head; do
+              if [ "$merged" = true ] && [ "$base" = main ] && [ "$repo" = "$REPO" ] && [[ "$head" =~ ^[0-9a-f]{40}$ ]] && [ "$head" != "$sha" ]; then
+                candidates="$candidates $head"
+              fi
+            done <<< "$pulls"
+            why="no run of ci.yml was dispatched on $sha or on the head of a pull request it merged"
+            for candidate in $candidates; do
+              if [ "$candidate" != "$sha" ]; then
+                other="$(gh api "repos/$REPO/git/commits/$candidate" --jq .tree.sha < /dev/null)" || { why="the tree of $candidate could not be read"; return 1; }
+                if [ "$other" != "$tree" ]; then
+                  why="the head of the pull request, $candidate, has another tree than $sha: main moved in between"
+                  continue
+                fi
+              fi
+              runs="$(gh api "repos/$REPO/actions/runs?head_sha=$candidate&event=workflow_dispatch&per_page=100" --jq '.workflow_runs[] | [.id, .path, .event, .head_sha, (.head_repository.full_name // ""), .status, (.conclusion // "")] | @tsv' < /dev/null)" || { why="the runs on $candidate could not be listed"; return 1; }
+              while IFS=$'\t' read -r id path event rsha rrepo status conclusion; do
+                [[ "$id" =~ ^[0-9]+$ ]] || continue
+                [ "$path" = .github/workflows/ci.yml ] && [ "$event" = workflow_dispatch ] && [ "$rsha" = "$candidate" ] && [ "$rrepo" = "$REPO" ] || continue
+                if [ "$status" != completed ] || [ "$conclusion" != success ]; then
+                  why="CI run $id on $candidate is ${status:-unknown}/${conclusion:-none}, not completed and green"
+                  continue
+                fi
+                jobs="$(gh api "repos/$REPO/actions/runs/$id/jobs?per_page=100" --jq '.jobs[] | [.name, .status, (.conclusion // "")] | @tsv' < /dev/null)" || { why="the jobs of CI run $id could not be read"; return 1; }
+                tests=false
+                frontend=false
+                while IFS=$'\t' read -r name jstatus jconclusion; do
+                  [ "$jstatus" = completed ] && [ "$jconclusion" = success ] || continue
+                  [ "$name" != 'Unit + integration tests' ] || tests=true
+                  [ "$name" != 'Frontend (set-up, test, lint, build)' ] || frontend=true
+                done <<< "$jobs"
+                if [ "$tests" = true ] && [ "$frontend" = true ]; then
+                  run="$id"
+                  return 0
+                fi
+                why="CI run $id on $candidate has no green Unit + integration tests and Frontend jobs"
+              done <<< "$runs"
+            done
+            return 1
+          }
+          if tested "$SHA"; then
+            echo "tested=true" >> "$GITHUB_OUTPUT"
+            line="Tested already: true. CI run $run, dispatched on a commit with this commit's tree, was green with both test jobs: they skip here."
+          else
+            echo "tested=false" >> "$GITHUB_OUTPUT"
+            line="Tested already: false. $why: both test jobs run."
+          fi
+          echo "$line"
+          echo "$line" >> "$GITHUB_STEP_SUMMARY"
+
+  # `!cancelled()`: a skipped or failed detect leaves `tested` empty, and the job runs.
   tests:
     name: Unit + integration tests
+    needs: detect
+    if: ${{ !cancelled() && needs.detect.outputs.tested != 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
     defaults:
@@ -165,6 +271,8 @@ jobs:
 
   frontend:
     name: Frontend (set-up, test, lint, build)
+    needs: detect
+    if: ${{ !cancelled() && needs.detect.outputs.tested != 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
     permissions:
@@ -232,3 +340,5 @@ jobs:
         run: |
           set -euo pipefail
           npm run build
+
+  # The bump-merge job: written here by init from ci-bump-merge-job.yml.

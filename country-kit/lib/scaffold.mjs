@@ -10,7 +10,8 @@
  * scripts a build runs (be/mvnw and be/scripts/check-country-build-group.sh) and 0o644 for every
  * other file. The answers are validated again here, so no caller can skip a rule.
  *
- * Text files are `{{slot}}` templates in templates/be/ and templates/ci.yml, filled by fill(),
+ * Text files are `{{slot}}` templates in templates/be/ and templates/ci.yml (with its bump-merge
+ * job, lib/ci-workflow.mjs), filled by fill(),
  * which refuses a slot left unfilled and a slot the template does not have. JSON files, the
  * language block of the pom, info.config.ts and the README are generated in code. The pom
  * template is pom.xml.tmpl: a file named pom.xml would join the Maven cache key of the base
@@ -31,6 +32,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { ciWorkflow } from './ci-workflow.mjs';
 import { imageWorkflow } from './image-workflow.mjs';
 import { DEFAULT_LANGUAGE, readAnswers } from './answers.mjs';
 import { KIT_BACKEND, kitBackendBytes } from './where.mjs';
@@ -524,7 +526,7 @@ export function scaffold({ answers, kit = KIT, version }) {
     ['fe/info/app/info.config.ts', infoConfig(a)],
     ['.github/CODEOWNERS', codeowners(template('CODEOWNERS'), a.owners)],
     ['.github/workflows/image.yml', imageWithModule(lf(imageWorkflow(kit)), cc)],
-    ['.github/workflows/ci.yml', filled('ci.yml', { cc })],
+    ['.github/workflows/ci.yml', fill('templates/ci.yml', lf(ciWorkflow(kit)), { cc })],
     ['README.md', readme(a)],
   ];
   return files.map(([file, data, mode = FILE]) => ({

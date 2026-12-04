@@ -1,6 +1,6 @@
 # Niord CI/CD & deployment
 
-Design and plan for how Niord (generic + DK + GL) is built, tested, and deployed — GitHub → staging through reviewed bump PRs (never automerged), production by button, GitOps on Kubernetes.
+Design and plan for how Niord (generic + DK + GL) is built, tested, and deployed — GitHub → staging through bump PRs (never merged by the app; a country may switch on its own workflow's merge of a green bump that asks for nothing), production by button, GitOps on Kubernetes.
 
 | Document | Read it for |
 |---|---|
