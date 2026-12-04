@@ -98,6 +98,11 @@ export class LinkDialog {
   readonly visible = model(false);
   /** The anchor state at the invoking editor's selection (prefill). */
   readonly state = input<RichTextLinkState>({ href: '', text: '', title: '', target: '' });
+  /**
+   * The Target a new link (no `href` yet) starts with. An existing link always shows its stored
+   * target, also when that is the same window.
+   */
+  readonly defaultTarget = input<'' | '_blank'>('');
   /** The edited link (blank `href` ⇒ remove); the host applies it to the invoking editor. */
   readonly confirmed = output<RichTextLinkState>();
 
@@ -111,7 +116,7 @@ export class LinkDialog {
     this.url.set(state.href);
     this.text.set(state.text);
     this.title.set(state.title);
-    this.target.set(state.target);
+    this.target.set(state.href ? state.target : this.defaultTarget());
   }
 
   protected save(): void {
