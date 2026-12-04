@@ -62,7 +62,7 @@ const COPIES = Array.from({ length: 6 }, (_, index) => index);
       overflow: hidden;
       pointer-events: none;
       user-select: none;
-      opacity: 0.35;
+      opacity: 0.2;
       color: var(--color-danger, #dc2626);
       font-weight: 700;
       line-height: 1;
@@ -124,7 +124,7 @@ const COPIES = Array.from({ length: 6 }, (_, index) => index);
     @media print {
       .watermark {
         display: block !important;
-        opacity: 0.3 !important;
+        opacity: 0.2 !important;
         color: #000 !important;
         -webkit-print-color-adjust: exact;
         print-color-adjust: exact;

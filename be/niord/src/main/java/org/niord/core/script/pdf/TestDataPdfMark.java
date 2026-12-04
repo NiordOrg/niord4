@@ -67,8 +67,8 @@ public final class TestDataPdfMark {
     private static final float WATERMARK_MAX_HEIGHT = 0.3f;
 
     /** The opacity of the watermark's letters, and of their outline, which keeps them visible over dark images */
-    private static final float WATERMARK_FILL_OPACITY = 0.2f;
-    private static final float WATERMARK_STROKE_OPACITY = 0.45f;
+    private static final float WATERMARK_FILL_OPACITY = 0.1f;
+    private static final float WATERMARK_STROKE_OPACITY = 0.25f;
 
     /** The banner's largest font size, and its distance from the edges of the page, in points */
     private static final float BANNER_FONT_SIZE = 28f;

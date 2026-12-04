@@ -65,7 +65,7 @@ import java.util.concurrent.Semaphore;
 public class TestDataPdfStamp {
 
     /** The version of the stamp, part of a copy's name: raised when the mark changes, so every copy is made again */
-    static final int VERSION = 1;
+    static final int VERSION = 2;
 
     /** The stampings that run at once */
     static final int MAX_STAMPINGS = 2;
