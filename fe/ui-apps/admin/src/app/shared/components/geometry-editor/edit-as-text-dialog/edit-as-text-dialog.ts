@@ -90,8 +90,9 @@ const EMPTY_FC = emptyFeatureCollection();
         >
           <app-ol-map class="block h-full w-full" [readOnly]="true" [view]="initialView()">
             <!-- The standard base layers, so the preview starts on the same map as the field it
-                 edits; base layers precede the feature layer so they paint under the geometry. -->
-            <app-base-map-layers />
+                 edits; base layers precede the feature layer so they paint under the geometry.
+                 The preview has no layer switcher, so OpenSeaMap could never be switched on. -->
+            <app-base-map-layers [openSeaMap]="false" />
             <app-ol-geometry-preview-layer [featureCollection]="workingFc()" />
           </app-ol-map>
         </div>
