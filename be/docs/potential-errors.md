@@ -2196,3 +2196,26 @@ they say otherwise; every other path is from the repository root.
   2026-11-27; read in the code, not reproduced.
 - **Severity:** Medium where a domain holds a `DATE` order (the base bootstrap and the sample hold none). Fix:
   `parseSortBy` reads `DATE` as `EVENT_DATE`, as the message search does, with a test of the domain fallback.
+
+## PDF1. A streamed PDF answer now and then carries a security header twice, and a proxy has refused one
+
+- **Location:** `be/niord/src/main/java/org/niord/web/MessageReportRestService.java`, `generatePdfForMessage`
+  (~290) and `generatePdfForSearch` (~370), which both answer a `StreamingResponseBody`; the response headers of
+  the Spring Security filter chain.
+- **Description:** a `StreamingResponseBody` is written on the task executor, in an asynchronous dispatch, while
+  the request thread is still on its way back out through the filters. On the local stack, six equal requests
+  for `/rest/message-reports/report.pdf` gave five answers with `X-Content-Type-Options: nosniff` once and one
+  with the header twice; and of three such requests through the public site's development proxy, one was
+  answered 502 with the proxy's `Parse Error: Invalid header token`, although the backend's log shows that PDF
+  rendered without a fault. Thirty-two further requests through the same proxy all answered 200. The cause is
+  not established: two threads writing the response's headers at the time it is committed would explain both a
+  doubled header and a malformed one.
+- **Why it looks wrong:** one request gets different response headers from run to run, and a strict proxy
+  answers a mariner's print with a failure page for a PDF that was made. The public site's container proxies
+  both addresses.
+- **Exposed by:** a local check of the print addresses through the public site's development server,
+  2026-12-04; observed, not reproduced at will.
+- **Severity:** Medium if it reaches a deployment's proxy (seen through the development proxy only). To do:
+  reproduce under load with the raw response recorded; then either answer the finished bytes as a plain body
+  on the request thread, which the anonymous path already holds (`renderNow`), or make the header writing safe
+  for the asynchronous dispatch.

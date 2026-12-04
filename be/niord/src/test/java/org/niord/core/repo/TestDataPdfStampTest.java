@@ -318,7 +318,7 @@ class TestDataPdfStampTest {
 
         String copyName = RepoCache.testDataCopyName(file, TestDataPdfStamp.VERSION);
         assertTrue(copyName.length() < 60, copyName);
-        assertTrue(copyName.endsWith("_v1_u1234-10.pdf"), "a row without a hash is named by its time and size: "
+        assertTrue(copyName.endsWith("_v" + TestDataPdfStamp.VERSION + "_u1234-10.pdf"),"a row without a hash is named by its time and size: "
                 + copyName);
     }
 

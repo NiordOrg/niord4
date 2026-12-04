@@ -156,6 +156,13 @@ A few settings are worth knowing about before you change them:
   shown for up to a day, so a place a user has already looked at can show the old chart for up to a day, or until
   the browser's cache is emptied. When you change both the provider and its token, the new provider is asked with
   the old token between the two saves, and its tiles may fail for that moment.
+* `wmsLayerEnabled` shows the sea chart as a layer on the maps of the administration application, and
+  `wmsProtected` shows it only to a user who is signed in. `wmsLayerEnabledByDefault` decides whether the sea chart
+  is switched on when a map opens: the message list's map, the message details, the position editor, the small map
+  of a message part's _Positions_ field and of a template's positions, and the other maps with a *Layers* box.
+  Without it the maps open on OpenStreetMap, and a user switches the sea chart on in *Layers*; that choice is not
+  remembered. It acts only where `wmsLayerEnabled` shows the layer, and the application reads it when it starts, so
+  an open window follows a change when the page is loaded again.
 * `mapImageSize` is the size of the map pictures of messages. After a change, each picture is drawn again at the
   new size the first time it is asked for.
 

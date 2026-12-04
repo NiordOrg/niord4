@@ -1,6 +1,6 @@
 {
   "note": "Generated from DATA-MODEL.md sections 3.1-3.10 by gen-field-manifest.js. Do not hand-edit.",
-  "sourceSha256": "e9acd4fc3a4def08b1c60c8f83d3f321966e07d68c3166951e53a4dee6b13bf2",
+  "sourceSha256": "107afd8a1b6f2d93b3669c365a73232204a4c3b6f60554a48fe2e05e55ced893",
   "entities": [
     {
       "entity": "PublicationSeries",

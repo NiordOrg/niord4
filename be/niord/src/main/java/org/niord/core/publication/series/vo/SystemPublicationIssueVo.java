@@ -112,8 +112,10 @@ public class SystemPublicationIssueVo extends PublicationIssueVo {
      * from a window that exists -- and a write that echoed it back would be
      * writing a date nothing decided.
      *
-     * Filled for an unreleased issue of a cadenced series only: its planned
-     * cut-off, and one cadence period on from there. Absent everywhere else,
+     * Filled for an unreleased issue of a cadenced series: its planned cut-off,
+     * and one cadence period on from there. An unreleased compilation instead
+     * expects the period it covers, from one millisecond after the period opens to
+     * its planned cut-off, with or without a cadence. Absent everywhere else,
      * including on every synthesized row.
      */
     private Date expectedPublicFrom;
@@ -131,6 +133,11 @@ public class SystemPublicationIssueVo extends PublicationIssueVo {
      * That second case is why it is emitted regardless of the stored publicTo: the
      * current edition's window says "no end recorded", and the answer the screen
      * needs is "until the next one comes out, which is planned for Wednesday".
+     *
+     * A compilation differs on both rows. An unreleased one expects its window to
+     * close at its planned cut-off, the end of the period it covers. A published
+     * one gets no expected end at all: its window closed when it was released, and
+     * no successor ends it.
      */
     private Date expectedPublicTo;
 

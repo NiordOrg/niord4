@@ -431,7 +431,9 @@ still current at or after this time are returned.
 |The end of a period, in milliseconds since 1 January 1970 UTC. Only publications that were
 current at or before this time are returned. +
 With both `from` and `to`, the answer holds the publications that were current at some time in
-the period. With only one of them, the period has no limit on the other side.
+the period. With only one of them, the period has no limit on the other side. +
+A publication that collects a whole period, such as a yearly accumulated edition, is returned for
+a period that overlaps the period it covers, and never in the answer without `from` and `to`.
 
 |externalize
 |Boolean

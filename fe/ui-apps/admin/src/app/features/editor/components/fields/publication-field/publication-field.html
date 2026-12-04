@@ -102,5 +102,6 @@
 <app-link-dialog
   [(visible)]="linkDialogVisible"
   [state]="linkState()"
+  defaultTarget="_blank"
   (confirmed)="onLinkConfirmed($event)"
 />

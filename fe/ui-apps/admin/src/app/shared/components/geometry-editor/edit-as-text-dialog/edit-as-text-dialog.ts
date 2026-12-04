@@ -17,10 +17,10 @@ import { DomainFacade } from '../../../../core/domain/facades/domain.facade';
 import { LanguageService } from '../../../../core/main-shell/services/language.service';
 import { Icon } from '../../../icons/icon';
 import { Dialog } from '../../dialog/dialog';
+import { BaseMapLayers } from '../../ol-map/base-map-layers';
 import { computeInitialMapView } from '../../ol-map/map-view-defaults';
 import { MapShellService } from '@niord/map/map-shell.service';
 import { type OlMapView, OlMap } from '@niord/map/ol-map';
-import { OlTileLayer } from '@niord/map/layers/ol-tile-layer';
 import {
   emptyFeatureCollection,
   type GeometryFeatureCollection,
@@ -44,7 +44,7 @@ const EMPTY_FC = emptyFeatureCollection();
     Dialog,
     Icon,
     OlMap,
-    OlTileLayer,
+    BaseMapLayers,
     OlGeometryPreviewLayer,
     GeometryTextExamples,
   ],
@@ -89,7 +89,10 @@ const EMPTY_FC = emptyFeatureCollection();
           class="w-2/5 min-w-0 overflow-hidden rounded border border-surface-200 dark:border-surface-700"
         >
           <app-ol-map class="block h-full w-full" [readOnly]="true" [view]="initialView()">
-            <app-ol-tile-layer source="OSM" />
+            <!-- The standard base layers, so the preview starts on the same map as the field it
+                 edits; base layers precede the feature layer so they paint under the geometry.
+                 The preview has no layer switcher, so OpenSeaMap could never be switched on. -->
+            <app-base-map-layers [openSeaMap]="false" />
             <app-ol-geometry-preview-layer [featureCollection]="workingFc()" />
           </app-ol-map>
         </div>

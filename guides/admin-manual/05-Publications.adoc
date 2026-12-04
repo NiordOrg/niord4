@@ -71,7 +71,8 @@ An issue carries four moments, and it helps to keep them apart:
 
 | Public period
 | When the public site lists the issue. It starts when the issue is published and normally ends
-  when the next issue of the series is published.
+  when the next issue of the series is published. A compilation is the exception: its public
+  period is its content period (see <<publication-compilations>>).
 |===
 
 How often a series comes out and how it selects its messages are two separate settings. A weekly
@@ -688,7 +689,8 @@ Publishing an issue:
 . stamps the cut-off and freezes the list of messages: later changes to a message no longer move
   it in or out of the issue;
 . generates the document from the series' report (unless a file was uploaded or linked);
-. opens the issue's public period, and ends the public period of the issue it follows;
+. opens the issue's public period, and ends the public period of the issue it follows (a
+  compilation's public period is set differently, see <<publication-compilations>>);
 . opens the next issue of a series with a frequency.
 
 [#publication-after-publish]
@@ -768,6 +770,12 @@ image::PublicationCompilationPublished.png[A Published Compilation, 800]
 The document of a compilation is rendered by its own report, which a system administrator sets up
 in the print reports.
 
+A compilation covers a stretch of time that is over when it is published, so its public period is
+its content period: for a yearly compilation, the year it covers. Publishing it does not end the
+public period of the compilation before it, and publishing the next one does not end its own. The
+public site therefore never lists a compilation among the current publications; it is found on the
+_Historical NtM and Publications_ tab under the year it covers.
+
 [#publication-one-offs]
 === One-off Publications
 
@@ -844,7 +852,8 @@ An issue or one-off publication is listed on the public site when all three hold
 
 The site's _Downloads_ page lists them on the tab _Active NtM and Publications_, grouped under
 their categories in the categories' order. _Historical NtM and Publications_ lists the publications
-of a date range, with a button for each of the last five years.
+of a date range, with a button for each of the last five years. A compilation is only ever on the
+historical tab, under the period it covers (see <<publication-compilations>>).
 
 image::PublicSitePublications.png[Publications on the Public Site, 800]
 

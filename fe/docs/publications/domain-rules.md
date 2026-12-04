@@ -124,12 +124,12 @@ would refuse, and a stored value that contradicts the cadence heals on the next 
 An issue has **four distinct time facts**. Conflating any two of them is the single most expensive mistake
 available in this domain.
 
-| Fact                   | Field(s)                      | Answers                           | Weekly                           | Annual in-force                              | Accumulated annual         |
-| ---------------------- | ----------------------------- | --------------------------------- | -------------------------------- | -------------------------------------------- | -------------------------- |
-| **Content period**     | `intervalFrom` → `intervalTo` | which messages belong             | `(prev cut-off, this cut-off]`   | a single instant                             | the calendar year          |
-| **Cut-off**            | `cutoffStampedAt`             | the instant content is decided at | ≈ the release, stamped precisely | the validity year's start / the edition seam | 31 Dec of the content year |
-| **Publication moment** | `publishedAt`, `publishedBy`  | when a person pressed publish     | minutes after the cut-off        | days or weeks into the new year              | the following year         |
-| **Public window**      | `publicFrom` → `publicTo`     | when the site lists it as current | release to next release          | the year it names                            | the year it names          |
+| Fact                   | Field(s)                      | Answers                           | Weekly                           | Annual in-force                              | Accumulated annual                    |
+| ---------------------- | ----------------------------- | --------------------------------- | -------------------------------- | -------------------------------------------- | ------------------------------------- |
+| **Content period**     | `intervalFrom` → `intervalTo` | which messages belong             | `(prev cut-off, this cut-off]`   | a single instant                             | the calendar year                     |
+| **Cut-off**            | `cutoffStampedAt`             | the instant content is decided at | ≈ the release, stamped precisely | the validity year's start / the edition seam | 31 Dec of the content year            |
+| **Publication moment** | `publishedAt`, `publishedBy`  | when a person pressed publish     | minutes after the cut-off        | days or weeks into the new year              | the following year                    |
+| **Public window**      | `publicFrom` → `publicTo`     | when the site lists it as current | release to next release          | the year it names                            | the year it covers, closed at release |
 
 The cut-off is a fact about the **content**; the publication moment is a fact about the **process**. They
 coincide for a weekly notice because the weekly release _is_ the act of closing the period; they differ by
@@ -359,6 +359,13 @@ printed nothing — is a heading of the grouped table, and a card repeating thos
 the same list twice. The view switch, the late section, the left-out panel and the criteria panel are all
 absent: a compilation has no candidate set to reject and no predicate to preview.
 
+**The public window is the period.** A compilation records a stretch of time that has ended, so publishing
+it writes its window as that stretch — from just after its period opens to its cut-off — and no other
+issue's release moves it, nor does it move another's. A cut-off is never in the future, so the window has
+closed when the compilation goes out: the public site never lists it as current, and its history finds it
+under the year it covers and no other. A compilation published before this rule keeps the window stored on
+it.
+
 **On the release rail**, a fifteenth row asks whether every source period inside this issue's period has a
 published issue. It is a warning, not a block, and it is acknowledgeable — releasing the year in early
 January before the last week is out is a real decision, not a mistake — and it names the open weeks and the
@@ -428,7 +435,8 @@ live preview, and marks the recovered bound's provenance as such.
 ### Publish
 
 Freezes membership at the chosen cut-off, renders the document, stamps `publishedAt`, opens the successor
-where the cadence says so, and caps the predecessor's public window at the new stamp.
+where the cadence says so, and caps the predecessor's public window at the new stamp. A compilation is the
+exception: its window is its own period, closed at its cut-off, and it caps nothing and is capped by nothing.
 
 The release rail is the **publish checklist**. Each row carries:
 
@@ -760,7 +768,8 @@ branch order _is_ the model:
 **An open issue has no public window, only a projection.** The window is what publish stamps, so an OPEN
 issue stores none; `expectedPublicFrom` / `expectedPublicTo` are display-only, computed per request, never
 stored, and marked as expected. A published issue whose successor is open shows that successor's planned
-cut-off as its expected end — what the site _will_ do, rather than what the record currently says.
+cut-off as its expected end — what the site _will_ do, rather than what the record currently says. An open
+compilation expects its own period, and a published one expects no end from its successor.
 
 The public catalogue is ordered by three keys, in this order: **category priority** ascending, the **start
 of the public window** (`publicFrom`, not the publication moment) descending, then `publicId` ascending. The

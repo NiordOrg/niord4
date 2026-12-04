@@ -99,6 +99,9 @@ public class IssuePublishITTest extends ITTest {
     @Autowired
     org.niord.core.repo.RepoStore store;
 
+    @Autowired
+    PublicationPublicAdapter publicAdapter;
+
     @PersistenceContext
     EntityManager em;
 
@@ -1465,6 +1468,122 @@ public class IssuePublishITTest extends ITTest {
         em.flush();
         assertEquals(IssueStatus.PUBLISHED, annualIssue.getStatus());
         assertEquals(3, frozenRowsOf(annualIssue).size());
+    }
+
+    /** The ids the public list holds when asked for the given range. */
+    private List<String> publiclyListed(Date from, Date to) {
+        return publicAdapter.list(from, to).stream()
+                .map(PublicationPublicAdapter.PublicPublication::publicationId).toList();
+    }
+
+    /**
+     * Step 12 on a compilation: the window is the period it covers.
+     *
+     * A compilation records a stretch of time that has ended, so its window runs
+     * from just after its period opens to the cut-off just stamped. That window has
+     * closed by the time it is released: the public list asked for now does not
+     * hold it, and a range query finds it in its own period and nowhere after.
+     */
+    @BindsRule({"I-21"})
+    @Test
+    @Transactional
+    public void acompiledReleaseGetsItsPeriodAsItsPublicWindow() {
+        Compiled e = compiledEstate();
+        Date opens = new Date(1_698_900_000_000L);
+        Date stamp = new Date(1_699_300_000_000L);
+        PublicationIssue annualIssue = issue(e.annual(), opens);
+        em.flush();
+
+        publishService.publish(annualIssue.getId(),
+                new IssuePublishService.PublishRequest(IssuePublishService.PublishRequest.ALL_WARNINGS,
+                        null, stamp));
+        em.flush();
+
+        assertEquals(opens.getTime() + 1, annualIssue.getPublicFrom().getTime(),
+                "a compilation's window does not open just after the period it covers opens");
+        assertEquals(stamp, annualIssue.getPublicTo(),
+                "a compilation's window does not close at its own cut-off");
+        assertEquals(PublicWindowSource.DERIVED, annualIssue.getPublicWindowSource());
+
+        Date now = new Date();
+        assertFalse(publiclyListed(now, now).contains(annualIssue.getPublicId()),
+                "a released compilation is listed as a current publication");
+        assertTrue(publiclyListed(new Date(opens.getTime() + 1), stamp).contains(annualIssue.getPublicId()),
+                "a released compilation is not found in the period it covers");
+        assertFalse(publiclyListed(new Date(stamp.getTime() + 1), new Date(stamp.getTime() + 1_000_000L))
+                        .contains(annualIssue.getPublicId()),
+                "a released compilation is found in a period after the one it covers");
+        assertFalse(publiclyListed(new Date(opens.getTime() - 1_000_000L), opens)
+                        .contains(annualIssue.getPublicId()),
+                "a released compilation is found in the period before the one it covers, at the shared boundary");
+    }
+
+    /**
+     * Steps 12 and 13 on a compilation: the chain neither caps it nor is capped by it.
+     *
+     * The edition before keeps the window its own release wrote; capping it at
+     * this release's stamp would stretch last year's compilation over this year.
+     */
+    @BindsRule({"I-21"})
+    @Test
+    @Transactional
+    public void acompiledReleaseLeavesThePreviousEditionsWindowAlone() {
+        Compiled e = compiledEstate();
+        Date opens = new Date(1_698_900_000_000L);
+        Date stamp = new Date(1_699_300_000_000L);
+        Date previousFrom = new Date(1_698_000_000_000L + 1);
+        PublicationIssue previous = publishedIssue(e.annual(), opens, opens,
+                PublicWindowSource.DERIVED, IssueStatus.PUBLISHED);
+        previous.setPublicFrom(previousFrom);
+        em.merge(previous);
+        PublicationIssue annualIssue = issue(e.annual(), opens);
+        em.flush();
+
+        publishService.publish(annualIssue.getId(),
+                new IssuePublishService.PublishRequest(IssuePublishService.PublishRequest.ALL_WARNINGS,
+                        null, stamp));
+        em.flush();
+
+        PublicationIssue after = em.find(PublicationIssue.class, previous.getId());
+        em.refresh(after);
+        assertEquals(previousFrom, after.getPublicFrom());
+        assertEquals(opens, after.getPublicTo(),
+                "publishing a compilation moved the end of the previous edition's window");
+        assertEquals(stamp, annualIssue.getPublicTo());
+    }
+
+    /**
+     * Step 12 on a compilation released after a later edition: it is not capped
+     * at that edition's stamp, and that edition is left as it was.
+     */
+    @BindsRule({"I-21"})
+    @Test
+    @Transactional
+    public void acompiledReleaseBehindALaterEditionKeepsItsOwnPeriod() {
+        Compiled e = compiledEstate();
+        Date opens = new Date(1_698_900_000_000L);
+        Date stamp = new Date(1_699_300_000_000L);
+        Date laterStamp = new Date(1_699_900_000_000L);
+        PublicationIssue later = publishedIssue(e.annual(), laterStamp, laterStamp,
+                PublicWindowSource.DERIVED, IssueStatus.PUBLISHED);
+        later.setIntervalFrom(stamp);
+        later.setPublicFrom(new Date(stamp.getTime() + 1));
+        em.merge(later);
+        PublicationIssue annualIssue = issue(e.annual(), opens);
+        em.flush();
+
+        publishService.publish(annualIssue.getId(),
+                new IssuePublishService.PublishRequest(IssuePublishService.PublishRequest.ALL_WARNINGS,
+                        null, stamp));
+        em.flush();
+
+        assertEquals(stamp, annualIssue.getPublicTo(),
+                "a compilation released behind a later edition was capped at that edition's stamp");
+        PublicationIssue after = em.find(PublicationIssue.class, later.getId());
+        em.refresh(after);
+        assertEquals(new Date(stamp.getTime() + 1), after.getPublicFrom());
+        assertEquals(laterStamp, after.getPublicTo(),
+                "releasing an earlier compilation moved the later edition's window");
     }
 
     /**

@@ -476,6 +476,11 @@ image::EditorFieldPositions.png[The Positions field, 480]
 The _Positions_ field gives a part its positions: points, lines and areas on the map. The open
 field shows them on a small map and lists the positions with their names.
 
+* *Layers*, in the bottom left corner of the map, switches the map's layers on and off, such as
+  the sea chart where your site has one. Whether the sea chart is on when the map opens is a
+  setting of your site.
+* To make the map taller, drag its bottom right corner. The map is back at its first size the
+  next time the field opens.
 * *Edit positions* opens the position editor, where you draw on the map.
 * *Edit as text* opens the positions as text, to type or paste them.
 
@@ -543,8 +548,10 @@ the cursor is in.
 image::InsertLinkDialog.png[The Insert / edit link dialog, 320]
 
 Fill in the *URL*, the *Text to display* and, if you like, a *Title* shown when the reader points
-at the link, and choose whether the link opens in the *Same window* or a *New window*. *Save*
-inserts the link; *Remove link* removes a link the cursor is in.
+at the link, and choose whether the link opens in the *Same window* or a *New window*. A new link
+starts on *Same window*, except in the Publication texts (<<publication-editor-field>>), where it
+starts on *New window*; a link that is already in the text shows the choice it was saved with.
+*Save* inserts the link; *Remove link* removes a link the cursor is in.
 
 *Insert image* opens _Select an image_, which lists the message's attachments that are images.
 Click one to insert it at the cursor. A message without attachments says "This message has no
@@ -727,6 +734,10 @@ image::MessagePublications.png[The Update Message Publication dialog, 360]
 
 Click *Update all languages* to update the text of every language, or *Update English only*
 (named after the language you are in) to update only that language.
+
+A cited publication with an address opens in a new window. A link you make yourself with
+image:TextEditorToolLinks.png[Insert or edit link, 16] *Insert or edit link* in these texts starts
+on *New window* too (see <<insert-link-and-image,Insert or Edit Link and Insert Image>>).
 
 [#source-editor-field]
 ==== Source Field

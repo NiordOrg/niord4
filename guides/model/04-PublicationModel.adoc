@@ -100,11 +100,14 @@ document the producing system made from a set of messages, such as a weekly Noti
 issue; or `NONE`, no document at all.
 
 |publishDateFrom|DateTime|Optional|When the publication became current. For an issue of a
-publication series, this is when it became the current issue of the series.
+publication series, this is when it became the current issue of the series. For an issue of a
+compilation series, such as a yearly accumulated edition, it is the start of the period the issue
+covers, and the issue is never the current one.
 
 |publishDateTo|DateTime|Optional|When the publication stopped being current. For an issue of a
-publication series, this is just before the next issue became current. When it is missing, the
-publication is still current.
+publication series, this is just before the next issue became current. For an issue of a
+compilation series, such as a yearly accumulated edition, it is the end of the period the issue
+covers. When it is missing, the publication is still current.
 
 |descs|PublicationDesc[]|Optional|The localized title and document. See
 <<publicationdesc,PublicationDesc>>.

@@ -9,10 +9,11 @@ import { Dialog } from '../../../../shared/components/dialog/dialog';
 import { EditAsTextDialog } from '../../../../shared/components/geometry-editor/edit-as-text-dialog/edit-as-text-dialog';
 import { GeometryEditor } from '../../../../shared/components/geometry-editor/geometry-editor';
 import { OlGeometryPreviewLayer } from '../../../../shared/components/geometry-editor/ol-geometry-preview-layer/ol-geometry-preview-layer';
+import { BaseMapLayers } from '../../../../shared/components/ol-map/base-map-layers';
 import { computeInitialMapView } from '../../../../shared/components/ol-map/map-view-defaults';
 import { MapShellService } from '@niord/map/map-shell.service';
+import { OlLayerSwitcher } from '@niord/map/ol-layer-switcher';
 import { type OlMapView, OlMap } from '@niord/map/ol-map';
-import { OlTileLayer } from '@niord/map/layers/ol-tile-layer';
 import { Icon } from '../../../../shared/icons/icon';
 import type { GeometryFeatureCollection } from '../../../../shared/models/geometry.model';
 import { formatLatLon } from '../../../../shared/utils/coordinate-format';
@@ -55,7 +56,8 @@ interface CoordinateGroup {
  * (`removePart`/`movePart` + the `EditorFieldsService` lock-step splice) so per-part expand/edited
  * state follows its part. The **description** row is delegated to `<app-description-field>`
  * (per-language rich-text body). The **positions** row collapses to the first serialized coordinate
- * line (a `(more…)` suffix when there are more); expanded, it shows a read-only mini-map + the mono
+ * line (a `(more…)` suffix when there are more); expanded, it shows a read-only mini-map (the
+ * standard base layers with their layer switcher, made taller by dragging its bottom-right corner) + the mono
  * coordinate table with an "Edit" (the shared `<app-geometry-editor>` in a near-full-window modal,
  * lazily loaded so `@turf` / the editor chunk stay out of the initial bundle) and an "Edit as text"
  * (the shared `<app-edit-as-text-dialog>`) affordance. Both commit through the facade
@@ -73,7 +75,8 @@ interface CoordinateGroup {
     SubjectField,
     PartTypeSwitcher,
     OlMap,
-    OlTileLayer,
+    BaseMapLayers,
+    OlLayerSwitcher,
     OlGeometryPreviewLayer,
     Dialog,
     GeometryEditor,

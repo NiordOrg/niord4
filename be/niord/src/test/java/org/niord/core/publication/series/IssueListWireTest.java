@@ -497,6 +497,43 @@ public class IssueListWireTest {
     }
 
     /**
+     * A compilation expects the period it covers, and its released edition expects
+     * no end from the next one.
+     *
+     * The publish action writes a compilation's window as its period, closed at
+     * its own cut-off, and the next edition's release does not move it. A forecast
+     * of "current for a year from its cut-off" would describe a window nothing
+     * will ever write.
+     */
+    @Test
+    public void aCompilationForecastsItsOwnPeriodAndNoSupersession() {
+        PublicationSeries annual = series(SeriesStatus.ACTIVE, SeriesCadence.YEARLY,
+                TimeRelation.COMPILED_FROM_SOURCE);
+        Date lastYearClosed = wed(1);
+        Date thisYearCloses = new Date(wed(1).getTime() + 52 * WEEK);
+
+        PublicationIssue last = published(annual, "last", lastYearClosed);
+        last.setPublicFrom(new Date(lastYearClosed.getTime() - 52 * WEEK + 1));
+        last.setPublicTo(lastYearClosed);
+        PublicationIssue next = open(annual, "next", thisYearCloses);
+        next.setIntervalFrom(lastYearClosed);
+
+        IssueListResultVo result = IssueListService.build(annual, newestFirst(last, next),
+                new Date(lastYearClosed.getTime() + WEEK));
+
+        SystemPublicationIssueVo nextRow = row(result, "next");
+        assertEquals(new Date(lastYearClosed.getTime() + 1), nextRow.getExpectedPublicFrom(),
+                "an unreleased compilation expects to be public from just after its period opens");
+        assertEquals(thisYearCloses, nextRow.getExpectedPublicTo(),
+                "and to the cut-off that closes its period, not a period beyond it");
+
+        SystemPublicationIssueVo lastRow = row(result, "last");
+        assertNull(lastRow.getExpectedPublicFrom());
+        assertNull(lastRow.getExpectedPublicTo(),
+                "a released compilation's window closed at its own cut-off; the next edition does not end it");
+    }
+
+    /**
      * Neither field ever appears on a synthesized row, and neither is ever null on
      * the wire.
      *

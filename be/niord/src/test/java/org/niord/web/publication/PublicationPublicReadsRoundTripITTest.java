@@ -40,7 +40,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * ({@code /rest/publication-issues/by-ids}). A released issue is listed; a retired one leaves the list and the single
  * read and still resolves by id, marked RETIRED; a reinstated one is back; a retired SERIES leaves its released issue
  * listed (DATA-MODEL S2); an open issue is resolvable by id with its document address withheld. A one-off is listed
- * while live and leaves the list when withdrawn or when its public period has ended.
+ * while live and leaves the list when withdrawn or when its public period has ended. A released compilation is
+ * listed for the period it covers and never as current.
  */
 class PublicationPublicReadsRoundTripITTest extends PublicationHttpFixture {
 
@@ -145,7 +146,72 @@ class PublicationPublicReadsRoundTripITTest extends PublicationHttpFixture {
         assertEquals("RETIRED", byId(publicId).get("status"), "and resolves by id as RETIRED");
     }
 
+    /**
+     * A compilation's public period is the period it covers: the current list never holds it, a range inside its
+     * period does, and a range after it does not, while the source issue it compiled stays current.
+     */
+    @Test
+    void aReleasedCompilationIsListedForThePeriodItCoversAndNeverAsCurrent() {
+        String weekly = activeWeekly();
+        String week = (String) object(as("admin").body(Map.of("seriesId", weekly, "intervalFrom", SEP_1,
+                "intervalTo", SEP_30)).post(ISSUES + "/issue")).get("publicId");
+        publish(week);
+        assertTrue(listed(week), "the released source issue is current");
+
+        String compilation = activeCompilationOf(weekly);
+        String compiled = (String) object(as("admin").body(Map.of("seriesId", compilation, "intervalFrom", SEP_1,
+                "intervalTo", SEP_30)).post(ISSUES + "/issue")).get("publicId");
+        publish(compiled);
+        assertEquals("PUBLISHED", byId(compiled).get("status"));
+
+        assertFalse(listed(compiled), "a released compilation is on the current public list");
+        assertTrue(listedBetween(compiled, SEP_1 + 86_400_000L, SEP_30),
+                "a released compilation is not listed for the period it covers");
+        assertFalse(listedBetween(compiled, SEP_30 + 1, SEP_30 + 30 * 86_400_000L),
+                "a released compilation is listed for a period after the one it covers");
+        assertTrue(listed(week), "releasing the compilation took its source issue off the current list");
+    }
+
     // ------------------------------------------------------------------------------------------- //
+
+    /** An active, cadence-less compilation of the given series. */
+    private String activeCompilationOf(String source) {
+        String seriesId = track(TestIds.series());
+        Map<String, Object> s = new LinkedHashMap<>();
+        s.put("seriesId", seriesId);
+        s.put("categoryId", categoryId);
+        s.put("domainId", DOMAIN);
+        s.put("kind", "UNSCHEDULED");
+        s.put("contentMode", "GENERATED_FROM_QUERY");
+        s.put("cadence", "NONE");
+        s.put("cutoffDefault", "RELEASE_MOMENT");
+        s.put("numberingScheme", "NONE");
+        s.put("nextIssueCreation", "MANUAL");
+        s.put("timeRelation", "COMPILED_FROM_SOURCE");
+        s.put("sourceSeriesId", source);
+        s.put("firstIssueStartsAt", SEP_1);
+        s.put("availability", "ALL_DOMAINS");
+        s.put("languages", List.of("da", "en"));
+        s.put("reportId", "standard");
+        s.put("pageSize", "A4");
+        s.put("pageOrientation", "PORTRAIT");
+        s.put("mapThumbnails", false);
+        s.put("messagePublication", "NONE");
+        s.put("releaseMode", "MANUAL_GATE");
+        s.put("descs", List.of(
+                Map.of("lang", "da", "name", "IT samling", "fileNamePattern", "samling-da"),
+                Map.of("lang", "en", "name", "IT compilation", "fileNamePattern", "compilation-en")));
+        object(as("admin").body(s).post(SERIES + "/series"));
+        int v = intOf(object(as("admin").get(SERIES + "/editable-series/" + seriesId)), "version");
+        object(as("admin").body("\"ACTIVE\"").put(SERIES + "/series/" + seriesId + "/status?version=" + v));
+        return seriesId;
+    }
+
+    /** Whether the anonymous public list for the given range holds the issue. */
+    private boolean listedBetween(String publicId, long from, long to) {
+        return array(anonymous().get("/rest/public/v1/publications?lang=en&from=" + from + "&to=" + to)).stream()
+                .anyMatch(p -> publicId.equals(p.get("publicationId")));
+    }
 
     private String activeWeekly() {
         String seriesId = track(TestIds.series());

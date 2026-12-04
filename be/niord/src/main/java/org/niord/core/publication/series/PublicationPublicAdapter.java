@@ -52,13 +52,22 @@ import java.util.Map;
  *   publishDateFrom = issue.publicFrom  (this issue's stamped cut-off)
  *   publishDateTo   = issue.publicTo    (the next issue's stamp, minus 1 ms)
  *
- * NOT intervalFrom and intervalTo. The public window is offset from the content
+ * NOT intervalFrom and intervalTo. For every series but a compilation (below),
+ * the public window is offset from the content
  * interval by one whole period: an issue covering week 33 becomes publicly
  * current when week 33 CLOSES, and stays current until week 34 closes. Map the
  * interval onto the window instead -- the only mapping the names invite -- and
  * every issue carries the previous period's window, so under the default
  * from = to = now the newest issue is never current and the site shows last
  * week's EfS from the first publish on.
+ *
+ * A COMPILATION IS THE ONE SERIES WHOSE WINDOW IS ITS PERIOD. An issue of a
+ * series that compiles another (the year's notices gathered into one edition)
+ * records a stretch of time that has ended, so its release writes the window
+ * from just after the period opens to its cut-off, and no other issue's release
+ * moves it. It is never in the current list, and a range query finds it in the
+ * period it covers. This adapter reads the stored window either way and needs no
+ * branch for it.
  *
  * The minus one millisecond is required rather than tidy: the legacy overlap
  * helper is closed at both ends, so an exactly-equal boundary makes two issues

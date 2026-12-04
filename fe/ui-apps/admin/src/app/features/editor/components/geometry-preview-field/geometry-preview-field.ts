@@ -75,8 +75,8 @@ export class GeometryPreviewField {
   readonly featureCollection = input<GeometryFeatureCollection | undefined>(undefined);
   /** Gates the Edit / Edit-as-text affordances (a read-only host shows the preview only). */
   readonly editable = input<boolean>(true);
-  /** Tailwind height class for the preview map box (default matches the part card). */
-  readonly heightClass = input<string>('h-40');
+  /** Tailwind class for the preview map box's starting height (default matches the part card). */
+  readonly heightClass = input<string>('h-72');
 
   /** The edited geometry, emitted on commit (OK) from either surface. */
   readonly geometryChange = output<GeometryFeatureCollection>();

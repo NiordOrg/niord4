@@ -1278,9 +1278,10 @@ public class PublicationIssueRestService {
      * A mid-year re-issue is not an edit of the edition it replaces: the old one
      * stays exactly as it was published, and the new one is LINKED to it here,
      * where the link cannot be forgotten. The old edition stays current until
-     * the new one is published -- that publish closes the old window at its own
-     * stamp, so the two meet exactly and the site never shows two current
-     * editions, nor none.
+     * the new one is published -- on every series but a compilation, that publish
+     * closes the old window at its own stamp, so the two meet exactly and the site
+     * never shows two current editions, nor none. A compilation's window is the
+     * period it covers, which no later publish moves.
      */
     @PostMapping(value = "/issue/{publicId}/new-edition",
             consumes = MediaType.APPLICATION_JSON_VALUE,

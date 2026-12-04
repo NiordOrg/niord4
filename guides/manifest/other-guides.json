@@ -207,7 +207,7 @@
     "file": "PublicSiteListPage.png",
     "caption": "The List view",
     "inline": false,
-    "shows": "The List view: area headings with one row per message, id badge and title",
+    "shows": "The List view: area headings with one row per message, id badge and title, every title starting at the same place",
     "kind": "page",
     "disposition": "new",
     "app": "info",
@@ -341,8 +341,8 @@
     "role": "anonymous",
     "steps": "Open /publications (menu bar: Downloads); the 'Active NtM and Publications' tab is selected",
     "crop": "viewport",
-    "needsData": "publications public now in at least two categories: a published series issue (Download and Browse) and a link or file publication (Download only); niord_guides has 7 public now in 3 categories (NtM Week 38 - 2026 and Accumulated NtM - 2019 among them), all in English",
-    "note": "Desktop 1280x800."
+    "needsData": "publications public now in at least two categories: a published series issue (Download and Browse) and a link or file publication (Download only); niord_guides has 7 public now in 3 categories (NtM Week 38 - 2026 and Accumulated NtM - 2019 among them), all in English. No compilation may be on this tab: a compilation's public period is the period it covers, so it is listed only on the historical tab. The current picture shows Accumulated NtM - 2019, whose window was stored before that rule and keeps it; take the picture again against data in which no compilation is current",
+    "note": "Desktop 1280x800. To be taken again: the current picture lists a compilation among the current publications."
   },
   {
     "manual": "public-site",

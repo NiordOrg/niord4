@@ -237,6 +237,8 @@ describe('PublicationField', () => {
     const dialog = fixture.debugElement.query(By.directive(LinkDialog))
       .componentInstance as LinkDialog;
     expect(dialog.visible()).toBe(true);
+    // A new link in a publication text opens in a new window unless the editor chooses otherwise.
+    expect(dialog.defaultTarget()).toBe('_blank');
 
     const result = { href: 'https://z.test', text: 'Chart', title: '', target: '_blank' };
     dialog.confirmed.emit(result);

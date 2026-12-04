@@ -255,7 +255,7 @@
    "steps":["open the draft NW with an event-date interval (nwDraft)","click the Event dates row title of Part 1"],"crop":"the expanded field row, in a 1440 px wide window","needsData":"a draft with event dates (two NW drafts of the copy have one interval)",
    "note":"At 1280 px the interval’s buttons scroll out of the form, so the test uses a 1440 px window."},
   {"manual":"editor-manual","chapterFile":"04-Editor.adoc","line":466,"file":"EditorFieldPositions.png","caption":"Positions Editor Field","inline":false,
-   "shows":"Positions field expanded: map preview, 'Edit positions', 'Edit as text'","kind":"panel","disposition":"retake","app":"admin","route":"/editor/edit/:id","role":"editor",
+   "shows":"Positions field expanded: the taller map preview with its Layers box in the bottom left corner and the resize grip in the bottom right, 'Edit positions', 'Edit as text'","kind":"panel","disposition":"retake","app":"admin","route":"/editor/edit/:id","role":"editor",
    "steps":["open the draft NM (nmDraft)","click the Positions row title of Part 1"],"crop":"the expanded field row","needsData":"a draft with positions",
    "note":"Wait for tiles."},
   {"manual":"editor-manual","chapterFile":"04-Editor.adoc","line":479,"file":"EditorFieldSubject.png","caption":"Subject Editor Field","inline":false,

@@ -256,6 +256,26 @@ describe('PartCard', () => {
     expect(document.querySelector('app-geometry-editor')).toBeNull();
   });
 
+  it('draws the mini-map on the standard base layers with a layer switcher, in a resizable box', async () => {
+    const { fixture, fields, row } = await setup();
+    fields.expand('positions');
+    await fixture.whenStable();
+    const rowEl = row('positions')!;
+    const map = rowEl.querySelector('app-ol-map')!;
+    // The deployment's base-layer set (OSM, and the sea chart where the settings offer it), not a
+    // hard-coded OpenStreetMap tile layer.
+    expect(map.querySelector('app-base-map-layers')).not.toBeNull();
+    expect(map.querySelector('app-base-map-layers app-ol-tile-layer')).not.toBeNull();
+    // The same checkbox switcher as the other administration maps, beside the map in its box.
+    const box = map.parentElement!;
+    expect(box.querySelector(':scope > app-ol-layer-switcher')).not.toBeNull();
+    // A taller start, and the browser's own vertical resize grip within sensible bounds.
+    expect(box.classList).toContain('h-72');
+    expect(box.classList).toContain('resize-y');
+    expect(box.classList).toContain('min-h-40');
+    expect(box.classList).toContain('overflow-hidden');
+  });
+
   it('shows the empty state (no map, empty label + head button) when the part has no geometry', async () => {
     const { fixture, host, row } = await setup();
     host.part.set(emptyPositionsPart);
