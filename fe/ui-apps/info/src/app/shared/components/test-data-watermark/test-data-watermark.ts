@@ -62,7 +62,7 @@ const COPIES = Array.from({ length: 6 }, (_, index) => index);
       overflow: hidden;
       pointer-events: none;
       user-select: none;
-      opacity: 0.2;
+      opacity: 0.15;
       color: var(--color-danger, #dc2626);
       font-weight: 700;
       line-height: 1;
