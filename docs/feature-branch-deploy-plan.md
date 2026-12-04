@@ -305,8 +305,9 @@ production: it is changed only when the owner asks for it (`AGENTS.md:52-55`).
 ### 3.6 The bump app and the countries
 
 - The countries' bump is the Niord base bump app's PR, opened only by `publish.yml`'s `bump` job: after a
-  release, on `main`, in the main-only `publish` environment, and never automerged (`docs/fe-country-split-plan.md`
-  §4.11, rule 1 and the never-automerged ruling; §4.12 there, step 1). A preview build makes no release and runs
+  release, on `main`, in the main-only `publish` environment, and never automerged by the app (`docs/fe-country-split-plan.md`
+  §4.11, rule 1 and the never-automerged ruling, superseded in part for a country that switches on its own
+  Base bump workflow's merge of a green bump; §4.12 there, step 1). A preview build makes no release and runs
   no `publish.yml`, and the script refuses any version that is not `4.0.<n>` (§3.1), so no preview reaches a
   country.
 - A pin to a preview never reaches a country's `main`: the base is set in the image job's workspace only, and

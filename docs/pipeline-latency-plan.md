@@ -3,11 +3,14 @@
 **Status:** built and measured, 2026-10-08. A backend merge reaches Harbor in about 4.5
 minutes (11.5 before), and a staging deploy is one command and one merge (three hand-offs
 and about 18 minutes before). One step was decided against (the GitLab webhooks, §4) and
-one follow-up is open (§4). The full proposal, its two reviews of 2026-10-07 and the
-simplifying third look are in this file's history; this page is the
-record that remains.
+one follow-up is open (§4). On 2026-12-04 Frontend CI and Info CI learned to reuse a pull
+request run's green jobs on `main` (§2, step 6), and two steps for the countries' bump were
+added to the country kit (§2, steps 18 and 19), not yet taken up by a country and not
+measured. The full proposal, its two reviews of 2026-10-07 and the simplifying third look
+are in this file's history; this page is the record that remains.
 **Scope:** the path a change takes from a pull request into `main` to a running staging:
-`be-ci.yml` and `publish.yml` here, `ci.yml` and `image.yml` in `SIFA-DK/niord-dk` and
+`be-ci.yml`, `fe-ci.yml`, `info-ci.yml`, `publish.yml` and the country kit's workflow
+templates here, `ci.yml` and `image.yml` in `SIFA-DK/niord-dk` and
 `SIFA-DK/niord-gl`, Argo CD's git source in `devops-shared`, the staging pins in
 `devops-niord`. Production is not part of it: the promote stays a hand step on request.
 **Does not change:** what is tested before a version is published (every published version
@@ -15,7 +18,8 @@ has passed the unit and the integration suite on its exact backend content), the
 scheme, the image layout, the two-pin deploy repo, the decision that the country pipelines
 run on demand while the repositories are private (revisited 2026-11-03, §5: each publish now
 starts each installed country's Base bump workflow and CI), and the decision against a
-self-hosted Renovate. No workflow token writes to any `main`; git is the interface.
+self-hosted Renovate. No workflow token writes to any `main` but a country's own, merging a
+green bump where the country switched that on (step 18); git is the interface.
 
 ---
 
@@ -47,7 +51,10 @@ backend path.
 | 3. A country image follows a green pin bump on its `main` | niord-dk #1, niord-gl #1, `ci.yml` + `image.yml` | 2026-10-08 |
 | 4a. Both Argo CD controllers poll GitLab every minute | devops-shared, `argocd/test/` | 2026-10-08, on the test cluster |
 | 5. The integration job runs Failsafe only and pulls its container images while Maven compiles | niord, `be-ci.yml`, `be/test-it`, `be/scripts/it-images.sh` | 4.0.64 |
-| 17. A staging deploy in one command (one button since 2026-11-19) | devops-niord: a script run from a workstation; since 2026-11-19 the promote job, `TARGET=staging` | 2026-10-08 |
+| 6. The run on `main` skips the Frontend CI and Info CI jobs a pull request run already ran green on the same tree | niord, `fe-ci.yml`, `info-ci.yml`, `.github/scripts/tested-by-pull-request.sh` | built 2026-12-04, from its merge |
+| 17. A staging deploy in one command (one button since 2026-11-19; a schedule presses it every ten minutes, decided 2026-12-04) | devops-niord: a script run from a workstation; since 2026-11-19 the promote job, `TARGET=staging`; a pipeline schedule runs it every ten minutes since 2026-12-04 | 2026-10-08 |
+| 18. A country's green base bump that asks for nothing merges itself, where the country switched it on | niord, the country kit: `templates/base-bump.yml` (its merge job) and `templates/ci-bump-merge-job.yml`; a country takes both at a bump and sets `NIORD_BUMP_AUTO_MERGE` | kit 2026-12-04; no country yet |
+| 19. A country's image is built from the commit its CI tested, with no second CI run on `main` | niord, the country kit: `templates/ci.yml` (`Tested already`) and `templates/image.yml` (`gate`) | kit 2026-12-04; no country yet |
 
 **Step 1.** `be-ci.yml`'s `push` filter excludes `be/docs/**` and Markdown under `be/`
 (re-including `src/test/resources`, where one fixture lives) and includes `publish.yml`;
@@ -89,6 +96,27 @@ from `NiordTestContainers.java` by `be/scripts/it-images.sh`, are pulled in a ba
 subshell of the same step before `./test-it`; the first IT class then starts its
 containers from local images. One-class run: `./test-it --its-only -pl niord -Dit.test=<Class>`.
 
+**Step 6.** Step 2 for the frontend, with two differences. What is compared is the whole
+tree id (`git rev-parse <commit>^{tree}`), not a fingerprint of some paths: the guard tests
+read every workflow, the Example job the parent pom and the Maven wrapper, so a list of
+relevant paths would need a proof for each. And the answer is per job. The pull request
+run's `changes` job posts `Frontend CI / fingerprint` (`tree=… rel=… run=…`) or `Info CI /
+fingerprint` (`tree=… run=…`) on the head. On the push, the shared script
+`.github/scripts/tested-by-pull-request.sh` finds the merged pull request, requires the
+status to be `success` and posted by `github-actions[bot]`, its tree to be the pushed
+commit's, the run to be the workflow's green `pull_request` run of the head, and then, per
+job, that job's conclusion in the run's latest attempt to be `success`; a job the pull
+request run skipped has nothing to reuse. The Example job's upgrade test also reads the
+latest release, so Detect reads the release once, `rel` hashes its tag and both sha256
+lines of its notes, the Example job downloads exactly that tag and refuses notes that no
+longer give that `rel`, and on `main` the Example job is reused only when `rel` is the one
+recorded: a release in between runs it again. A reused job is skipped; the gate accepts a
+skip only when Detect reused that job on a push, and requires `success` from every other.
+Every other answer runs the job and writes its reason to the job summary (`Reused`). The
+same change made Backend CI's lookup require the status's creator to be
+`github-actions[bot]` too, and `fe/scripts/ci-reuse.test.mjs` runs all three lookups
+against a git history of its own, with a fake `gh`.
+
 **Item 17.** A staging bump script in devops-niord, run from a workstation with the
 person's own `gh` and `glab` logins: takes a base (default the base product's newest `v4.0.N`
 tag), commits the pin in each country repository under the person's identity, waits for
@@ -105,6 +133,38 @@ image of each on it. It opens the merge request on `staging/bump`, and a person 
 Image runs again after every green CI run on a country's `main`, so there is nothing to
 dispatch or wait for. First run: both countries 4.0.182 → 4.0.214.
 
+*Decided 2026-12-04: a schedule opens it.* A pipeline schedule in devops-niord runs the promote
+job with `TARGET=staging` every ten minutes, so the merge request opens by itself once both
+countries have an image of a newer base, and the wait for a person to press the button becomes
+at most one interval. Merging it stays a person's act: nothing merges staging automatically, and
+production is unchanged. The change that made devops-niord ready for it: a scheduled pipeline runs
+none of the four lint jobs (the merge request it opens runs them all before it can merge), and
+the job pushes nothing when `staging/bump` already holds the pins it computes and its merge
+request is open, so a waiting merge request is not pushed again every ten minutes. To hold
+staging back, the schedule is deactivated; closing the merge request alone is not enough while
+those images are the newest.
+
+**Step 18.** A bump's dispatched CI run, both test jobs green, ends in `ci.yml`'s `bump-merge`
+job, which dispatches `base-bump.yml` on `main` with the pull request, the tested head and the
+run. Its `merge` job reads every condition again from GitHub (the pull request, its files and
+commits, `main` not ahead, the run and its jobs, the status, the comment's hidden marker) and
+squash-merges with the tested head as the guard. The wait it removes is a person's: the time
+between a green bump and the press of Merge. Off unless the country's repository variable
+`NIORD_BUMP_AUTO_MERGE` is exactly `true`; any box, a failed set-up, a first pin of a pack, a
+person's commit, a draft or the label `hold` leaves the merge to a person
+(`country-kit/README.md`, _Merging a green bump_).
+
+**Step 19.** A merge with a workflow's token starts no push run, so the merge job compares the
+merge commit's tree with the tested head's and, equal, dispatches `image.yml` with that commit;
+different, it dispatches CI on `main` and no image. `image.yml`'s `gate` job builds a given commit
+only when it is on `main` and a dispatched CI run tested a commit with the same tree green; while
+GitHub lists no merged pull request for the commit yet, it asks again for about a minute. A bump
+merged by hand starts a push run, whose `Tested already` job finds that dispatched run by the
+same rule and skips both test jobs, so Image follows within seconds of the merge instead of a
+second full CI run. Only dispatched runs count: a pull request run's merge ref is not recorded
+with the run, and a push run may have skipped itself. As step 2, the rule is a tree, not a
+fingerprint: a country's CI tests the whole repository.
+
 ---
 
 ## 3. When step 2 tests again, and that is correct
@@ -114,6 +174,18 @@ fingerprints differ; "Update branch" re-tests and restores the skip); the pull r
 merged before its run finished; the run was re-run and went red; a `workflow_dispatch`;
 a re-run on `main`; a status that could not be posted (a warning, not a failure).
 Break-glass is unchanged.
+
+Step 6 runs a job again in the same cases, with any change of the tree in place of a
+backend-relevant one (a documentation merge on `main` in between counts), and two more: the
+job did not run green on the pull request (the Example job of a pull request its rule did
+not match), and, for the Example job alone, a release published between the two runs or one
+that Detect could not read on either run (the Example job then reads the latest release itself,
+so a re-run of the failed job heals a passing API failure).
+
+Step 19 tests again when `main` moved between the bump's test and its merge (the trees differ),
+when no dispatched run of that tree was green (a bump merged before its run ended, a red run),
+on a re-run of the push run, and whenever GitHub's API cannot be read, `Tested already` failing
+included: it may fail without failing the run, and the test jobs then decide it.
 
 ---
 
@@ -163,11 +235,38 @@ for a private repository), Renovate and per-publish country pipelines (decided
   (about 380 a month for two countries), about 14 (about 1,060 a month) once it is public;
   the cadence, every publish, is revisited when this repository goes public. The image
   still follows the bump PR's merge.
+- 2026-12-04 — step 6 built. Measured before it: Frontend CI on `main` took 5.8 to 8.0
+  minutes (the Example job 321 to 466 s) and Info CI 1.5 to 2, repeating what the pull
+  request run had just run; for the merge of 4.0.265 the Example job upgraded from the same
+  release with the same zip on both runs, and of the last 25 merges 24 had a last pull
+  request run level with `main`, so their trees were identical. Expected: Frontend CI on
+  `main` about 20 to 30 s and Info CI about 20 s when the pull request was level with `main`
+  and no release came in between, which leaves Backend CI the critical path of a merge
+  (about 8 minutes from merge to release instead of 13.7 for 4.0.265). Not built with it:
+  skipping the Example job on `main` when the pull request run did not run it, since the
+  release it starts from is not the same. Built with it, because a frontend-only merge's CI
+  now finishes before the Backend CI of a backend merge just before it: `publish.yml`'s gate
+  waits for that Backend CI run (up to 28 minutes) instead of skipping, and a publish run
+  stands back while one for a later commit that contains it is not finished, so the later
+  merge's version is not followed by a higher one, the backend merge's, that carries less.
+- 2026-12-04 — steps 18 and 19 built in the country kit, on the owner's decision: the merge of
+  a green bump that asks for nothing, switched on per country by a repository variable and off
+  by default, and the image from the tested commit with no second CI run on `main`. A country
+  takes them at a bump (the workflow files are copied by hand); a first real run proves the
+  chain before the timings are recorded here.
+- 2026-12-04 — item 17's schedule form decided: a pipeline schedule in devops-niord opens the
+  staging merge request every ten minutes, and a person merges it. The promote job's change for
+  scheduled runs was merged in devops-niord and the schedule, a setting of that repository, was
+  created the same day; its first run had the promote job alone and found nothing to move.
 
 ## 6. References
 
-- `.github/workflows/be-ci.yml` (its header explains steps 1, 2 and 5), `publish.yml`.
-- `SIFA-DK/niord-dk`, `SIFA-DK/niord-gl`: `.github/workflows/ci.yml`, `image.yml`.
+- `.github/workflows/be-ci.yml` (its header explains steps 1, 2 and 5), `fe-ci.yml` and
+  `info-ci.yml` (their headers explain step 6, under "What a run on main reuses"),
+  `.github/scripts/tested-by-pull-request.sh`, `publish.yml`.
+- `SIFA-DK/niord-dk`, `SIFA-DK/niord-gl`: `.github/workflows/ci.yml`, `image.yml`; the
+  country kit's `templates/ci.yml`, `image.yml`, `base-bump.yml` and `ci-bump-merge-job.yml`
+  (steps 18 and 19).
 - `devops-shared/argocd/test/` (`argocd-cm.yaml`, the two ApplicationSets), `runbooks/bootstrap.md`; the closed draft for the webhooks that were not built.
 - `devops-niord`: the promote job in `.gitlab-ci.yml` and `scripts/staging_bump.py` (a script run from a workstation until 2026-11-19), `tests/test_staging_bump.py`, README "Moving staging to a new base: one button".
 - `be/docs/cicd/design.md` §3–§7, `implementation-plan.md` *The order of work*; `docs/renovate-plan.md`.

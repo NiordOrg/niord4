@@ -7,7 +7,7 @@
 
 ## The idea in one paragraph
 
-Every code change, once merged, is built, fully tested and published automatically. Each country takes the new version through an **update request** that is never merged by itself: a person reviews and merges it. From there the country's **staging** environment follows: one button opens the merge request that moves its pins, and a person merges it (since 2026-11-19; until then the pins moved by hand). Whether staging should follow by itself, with no merge, is still open. Production is updated only when a human presses a button, and that button produces a reviewable summary of exactly what will change before anything happens. The human actions are: **merging the change**; per country, **the merge of the update**; and **approving a production release**. Everything in between is automation that leaves a written trail.
+Every code change, once merged, is built, fully tested and published automatically. Each country takes the new version through an **update request** that a person reviews and merges, unless the country has switched on the merge of an update that is green and asks for nothing, which its own workflow then makes. From there the country's **staging** environment follows: one button opens the merge request that moves its pins, and a person merges it (since 2026-11-19; until then the pins moved by hand). It is decided (2026-12-04) that a schedule presses that button every ten minutes, so the merge request opens by itself once both countries have an image of a newer version; merging it stays a person's act, and nothing moves staging without that merge. Production is updated only when a human presses a button, and that button produces a reviewable summary of exactly what will change before anything happens. The human actions are: **merging the change**; per country, **the merge of the update**; **merging the staging request**; and **approving a production release**. Everything in between is automation that leaves a written trail.
 
 A few words used throughout:
 
@@ -55,11 +55,11 @@ Updates come minutes after each publish: the base product's publish run opens th
 | ~15 min | All green → version `4.0.127` is published. **A version only exists if it passed everything.** |
 | minutes after the publish | the Niord base bump app opens a small "use 4.0.127" update request in each country's repository, or moves the open one |
 | at once | The country's re-pin workflow records the version's pins on the request's branch, and the country's own test suite runs |
-| ~13 min later | Both green → a person merges each request (never automerged), and new application images are built |
-| ~7 min after the merges | The deployment system notices and updates both staging installations |
+| ~13 min later | Both green → a person merges each request, or, in a country that switched it on, a request that asks for nothing merges itself; new application images are built from the tested files |
+| ~7 min after the merges | The staging merge request opens by itself (a schedule looks every ten minutes); once a person merges it, the deployment system notices and updates both staging installations |
 | **~40 min in all** | **The fix is live on DK and GL staging** |
 
-**What people see:** the merge in each country; otherwise a notification when staging updates, and a notification if anything failed. Those two signals are the entire monitoring burden of routine work.
+**What people see:** the merge in each country and the merge of the staging request; otherwise a notification when staging updates, and a notification if anything failed. Those two signals are the entire monitoring burden of routine work.
 
 **If something goes wrong, it stops where it broke — broken versions never travel:**
 

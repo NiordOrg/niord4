@@ -14,7 +14,9 @@
  * beside fe/, so its files are named country-kit/… in every filter, and the run commands that work
  * in fe/ reach it as ../country-kit/…; the two Prettier lists of the public site name the same
  * files. Push paths are matched as GitHub matches them: the last glob that matches decides, and a
- * glob starting with `!` excludes.
+ * glob starting with `!` excludes. Every workflow whose bash a guard test runs, and every script
+ * under .github/scripts/, is taken by Frontend CI's or Info CI's rules and push paths, so a pull
+ * request that changes one alone runs the tests of it.
  *
  * The scaffold rule, what the generated country's backend build reads, has three copies:
  * fe-ci.yml's Detect `scaffold_rule`, which gives the Example job --backend, be-ci.yml's Detect
@@ -315,6 +317,40 @@ describe('the CI filters', () => {
     }
   });
 
+  it('runs the guard tests on a change to every workflow and script whose bash they run', () => {
+    // A guard test that runs a workflow's bash is the only check of that bash before a merge
+    // applies it, so a pull request that changes that file alone must run Frontend CI or Info CI.
+    const fe = {
+      push: pushPaths(FE_CI),
+      rules: [new RegExp(grepRule(FE_DETECT, 'relevant')), new RegExp(shellRule('ADMIN_RULE'))],
+    };
+    const info = {
+      push: pushPaths(INFO_CI),
+      rules: [new RegExp(infoPattern()), new RegExp(shellRule('INFO_RULE'))],
+    };
+    const runs = ({ push, rules }, file) =>
+      pushTakes(push, file) && rules.every((rule) => rule.test(file));
+    const workflows = new Set(fs.readdirSync(path.join(ROOT, WORKFLOWS)));
+    const run = new Set();
+    for (const name of fs.readdirSync(path.join(FE, 'scripts'))) {
+      if (!name.endsWith('.test.mjs')) continue;
+      const text = read(path.join('fe', 'scripts', name));
+      if (!text.includes("from './workflow-step.mjs'")) continue;
+      for (const [file] of text.matchAll(/[a-z][a-z-]*\.yml\b/g))
+        if (workflows.has(file)) run.add(`${WORKFLOWS.replaceAll('\\', '/')}/${file}`);
+    }
+    for (const name of fs.readdirSync(path.join(ROOT, '.github', 'scripts')))
+      run.add(`.github/scripts/${name}`);
+    for (const file of ['be-ci.yml', 'publish.yml', 'retract-version.yml'])
+      assert.ok(run.has(`.github/workflows/${file}`), `a guard test runs the bash of ${file}`);
+    for (const file of run)
+      assert.ok(
+        runs(fe, file) || runs(info, file),
+        `a pull request that changes only ${file} runs neither Frontend CI's nor Info CI's guard tests`,
+      );
+    assert.ok(runs(fe, '.github/workflows/be-ci.yml'), "Frontend CI's rules take be-ci.yml");
+  });
+
   it('runs the kit from fe/ as ../country-kit/', () => {
     const exists = (script) =>
       assert.ok(fs.existsSync(path.resolve(FE, script)), `${script} is a file from fe/`);
@@ -572,12 +608,18 @@ describe('the two Detect steps against a real git history', () => {
   });
 
   it("leaves main's generated backend to Backend CI in Frontend CI, and builds it on a dispatch", () => {
-    const push = detect(FE_DETECT, 'push');
+    // No API and no reuse lookup in this repository: the jobs run, and the Example job stops on
+    // the release Detect could not read (scripts/ci-reuse.test.mjs has the rest).
+    const push = detect(FE_DETECT, 'push', { fakes: noApi });
     assert.equal(push.outputs.scaffold, 'false', push.stdout);
     assert.equal(push.outputs.example, 'true', push.stdout);
+    assert.equal(push.outputs.rel, 'unknown', push.stdout);
+    for (const key of ['checks', 'unit', 'example'])
+      assert.equal(push.outputs[`reused_${key}`], 'false', push.stdout);
     assert.match(push.summary, /Generated country's backend in the example: \*\*false\*\*/);
-    const dispatch = detect(FE_DETECT, 'workflow_dispatch');
+    const dispatch = detect(FE_DETECT, 'workflow_dispatch', { fakes: noApi });
     assert.equal(dispatch.outputs.scaffold, 'true', dispatch.stdout);
+    assert.equal(dispatch.outputs.reused_example, 'false', dispatch.stdout);
     assert.match(dispatch.summary, /Generated country's backend in the example: \*\*true\*\*/);
   });
 });

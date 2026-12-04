@@ -39,7 +39,8 @@ pieces fit; it does not repeat them.
 
 A new version of the base product reaches a country as one pull request in the country's
 repository, which moves the pins; the country runs its set-up and its tests on it, and a person
-reviews and merges it.
+reviews and merges it, or, where the country has switched it on, the country's own workflow merges
+a green one that asks for nothing.
 
 [#country-sources]
 === Where the rules are

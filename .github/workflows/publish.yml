@@ -112,6 +112,12 @@ name: Publish
 #    other CI workflows are finished or never ran) and skips otherwise, so a commit is published
 #    once. The concurrency group serialises publish runs per commit; if two CI workflows finish
 #    at the same instant the second run finds the tag already pushed and skips.
+#    A frontend-only or public-site-only merge can finish its CI before the Backend CI run of the
+#    backend merge before it, whose backend it carries; the gate then waits for that run (up to 28
+#    minutes) instead of skipping, since that run's completion starts a publish run for the
+#    backend merge alone. A gate that would publish a commit while a publish run of a later commit
+#    that contains it is not yet finished skips instead: the later commit's run, which has the
+#    lower number, publishes both, and no higher version follows it that carries less.
 #    `workflow_run` only fires for a workflow file on the default branch.
 #
 # 2. `workflow_dispatch` — the BREAK-GLASS path (design §5): publish after UNIT tests only, for
@@ -185,10 +191,12 @@ name: Publish
 # The checkouts of the build, web, web-publish, harbor and bump jobs keep no git credential
 # (persist-credentials: false); only the tag job, which pushes, keeps one.
 
+# The commit at the end of a workflow_run's name is what the gate of another publish run reads to
+# find a run, not yet finished, that publishes a later commit (the gate, Decide).
 run-name: >-
   ${{ github.event_name == 'workflow_dispatch'
       && format('⚠️ BREAK-GLASS publish, run {0} (unit tests only): {1}', github.run_number, inputs.reason)
-      || format('Publish run {0} after {1}', github.run_number, github.event.workflow_run.name) }}
+      || format('Publish run {0} after {1} for {2}', github.run_number, github.event.workflow_run.name, github.event.workflow_run.head_sha) }}
 
 on:
   workflow_run:
@@ -227,7 +235,8 @@ jobs:
   gate:
     name: Gate
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    # Decide may wait up to WAIT_POLLS x POLL_SECONDS (28 minutes) for a Backend CI run on main.
+    timeout-minutes: 35
     permissions:
       contents: read
       actions: write   # read the CI runs and the environments; the break-glass path also starts Backend CI
@@ -269,6 +278,10 @@ jobs:
           REASON: ${{ inputs.reason }}
           # Who started this attempt: on a re-run the person re-running it, not the first actor.
           ACTOR: ${{ github.triggering_actor }}
+          # The wait for a Backend CI run on main that is not finished yet (below): 28 minutes,
+          # where such a run takes about 8 to 10.
+          WAIT_POLLS: "56"
+          POLL_SECONDS: "30"
         run: |
           set -euo pipefail
           # + 181: the earlier private repository published up to 4.0.181 (header, "Version and tag").
@@ -423,21 +436,60 @@ jobs:
           # A frontend-only merge has no Backend CI run of its own; its backend is the one the
           # nearest backend-changing ancestor carried — the newest Backend CI push run on main
           # whose commit this one contains (compare `ahead`). That run must be green too.
+          # While it is still running, this run waits for it: its completion starts a publish run
+          # for the ancestor alone, so a frontend-only merge whose own CI finished first would
+          # otherwise never be published by a run of its own. The wait is bounded (WAIT_POLLS
+          # polls, POLL_SECONDS apart, inside the job's timeout); a run that has not finished by
+          # then, an answer that cannot be read, or a red one skips, and nothing is published.
           if [ "$backend_run" = no ]; then
-            tested="none - -"
-            while read -r run_sha run_status run_conclusion run_url; do
+            tested="none - - -"
+            while read -r run_sha run_id run_status run_conclusion run_url; do
               if [ "$(gh api "repos/$REPO/compare/$run_sha...$sha" --jq .status)" = ahead ]; then
-                tested="$run_status $run_conclusion $run_url"
+                tested="$run_id $run_status $run_conclusion $run_url"
                 break
               fi
             done < <(gh api "repos/$REPO/actions/workflows/be-ci.yml/runs?branch=main&event=push&per_page=30" \
-                       --jq '.workflow_runs[] | "\(.head_sha) \(.status) \(.conclusion // "-") \(.html_url)"')
-            read -r status conclusion url <<< "$tested"
+                       --jq '.workflow_runs[] | "\(.head_sha) \(.id) \(.status) \(.conclusion // "-") \(.html_url)"')
+            read -r run_id status conclusion url <<< "$tested"
+            polls=0
+            while [ "$run_id" != none ] && [ "$status" != completed ] && [ "$polls" -lt "$WAIT_POLLS" ]; do
+              if [ "$polls" -eq 0 ]; then
+                echo "  backend last tested by Backend CI $url, still '$status': waiting for it"
+              fi
+              sleep "$POLL_SECONDS"
+              polls=$((polls + 1))
+              status=unreadable
+              conclusion=-
+              if now=$(gh api "repos/$REPO/actions/runs/$run_id" --jq '"\(.status) \(.conclusion // "-")"'); then
+                read -r status conclusion <<< "$now"
+              fi
+            done
             echo "  backend last tested by Backend CI $url: $status/$conclusion"
             if [ "$status" != completed ] || [ "$conclusion" != success ]; then
               skip "The backend in $sha was last run through Backend CI by $url ($status/$conclusion), not green. Nothing is published from a red main."
             fi
           fi
+
+          # A publish run not yet finished for a later commit on main publishes this commit's
+          # changes too, under a lower version than this run's (the version is this run's
+          # number), so this one stands back: published, it would be a higher version that carries
+          # less. Such a run is one that waits above for this commit's Backend CI, or one whose CI
+          # simply finished first. The commit a run publishes is at the end of its name (run-name,
+          # above); a dispatch's run is not listed, and an answer that cannot be read publishes
+          # this commit as before, with a warning.
+          if ! others=$(gh api "repos/$REPO/actions/workflows/publish.yml/runs?event=workflow_run&per_page=30" \
+                          --jq '.workflow_runs[] | select(.status != "completed") | "\(.id) \(.display_title)"'); then
+            echo "::warning::Could not list the publish runs not yet finished; $sha is published without looking for a later one."
+            others=""
+          fi
+          while read -r other_id other_title; do
+            [ -n "$other_id" ] && [ "$other_id" != "$GITHUB_RUN_ID" ] || continue
+            [[ "$other_title" =~ \ for\ ([0-9a-f]{40})$ ]] || continue
+            later=${BASH_REMATCH[1]}
+            if [ "$(gh api "repos/$REPO/compare/$sha...$later" --jq .status)" = ahead ]; then
+              skip "Publish run $other_id, not yet finished, publishes $later, which contains $sha. Nothing is published for $sha on its own."
+            fi
+          done <<< "$others"
 
           require_main_only publish
           require_main_only harbor

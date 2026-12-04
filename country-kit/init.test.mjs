@@ -10,6 +10,8 @@ import { fileURLToPath } from 'node:url';
 import {
   askAnswers,
   backendJob,
+  bumpMergeJob,
+  ciWorkflow,
   folderSource,
   frontendJob,
   gitignoreText,
@@ -1168,12 +1170,14 @@ describe('init', () => {
     assert.ok(read(KIT, 'example/fe/.gitignore').startsWith(gitignoreText()));
   });
 
-  it('writes image.yml with the frontend job, the backend job and the push job that needs both', () => {
+  it('writes image.yml with the gate job, the frontend job, the backend job and the push job that needs all three', () => {
     const image = imageText();
-    assert.ok(image.includes(`jobs:\n${frontendJob()}\n${backendJob()}\n  push:\n`));
+    assert.ok(image.includes(`\n${frontendJob()}\n${backendJob()}\n  push:\n`));
     const { jobs } = yaml.load(image);
-    assert.deepEqual(Object.keys(jobs), ['frontend', 'backend', 'push']);
-    assert.deepEqual(jobs.push.needs, ['frontend', 'backend']);
+    assert.deepEqual(Object.keys(jobs), ['gate', 'frontend', 'backend', 'push']);
+    assert.equal(jobs.frontend.needs, 'gate');
+    assert.equal(jobs.backend.needs, 'gate');
+    assert.deepEqual(jobs.push.needs, ['gate', 'frontend', 'backend']);
     assert.equal(jobs.push['timeout-minutes'], 20);
     assert.deepEqual(
       jobs.push.steps
@@ -1278,7 +1282,10 @@ describe('init', () => {
       ],
     );
     const step = (name) => backend.steps.find((entry) => entry.name === name);
-    assert.deepEqual(backend.steps[0].with, { 'persist-credentials': false });
+    assert.deepEqual(backend.steps[0].with, {
+      ref: '${{ needs.gate.outputs.commit }}',
+      'persist-credentials': false,
+    });
     assert.match(
       step('Set up JDK 25 (Temurin) + GitHub Packages credentials').uses,
       /^actions\/setup-java@/,
@@ -1454,7 +1461,7 @@ describe('init', () => {
     const text = read(root, '.github/workflows/base-bump.yml');
     assert.equal(text, read(KIT, 'templates/base-bump.yml'));
     const { jobs } = yaml.load(text);
-    assert.deepEqual(Object.keys(jobs), ['compute', 'apply', 'recount']);
+    assert.deepEqual(Object.keys(jobs), ['compute', 'apply', 'recount', 'merge']);
     // The run as YAML reads it, which is what the runner executes.
     const push = jobs.apply.steps.find((step) => step.name === 'Commit and push the pins');
     assert.ok(push, 'apply has no step Commit and push the pins');
@@ -1495,6 +1502,13 @@ describe('init', () => {
           line.includes('.niord/kit/templates/image.yml') &&
           line.includes('backend-dist') &&
           line.includes('Check the version'),
+      ),
+    );
+    assert.ok(
+      lines.some(
+        (line) =>
+          line.includes('gate job of .niord/kit/templates/image.yml') &&
+          line.includes('commit and reason'),
       ),
     );
     assert.deepEqual(run(root).written, []);
@@ -1562,8 +1576,69 @@ describe('init', () => {
     ])
       it(`is not printed when ${what}`, () => {
         const lines = linesWith(ci);
-        assert.ok(!lines.some((line) => line.includes('workflow_dispatch')), lines.join('\n'));
+        assert.ok(!lines.some((line) => line.includes('add workflow_dispatch:')), lines.join('\n'));
       });
+  });
+
+  describe('the notice that a kept ci.yml lacks the bump-merge job, which hands a green bump to its merge', () => {
+    const START =
+      'init: .github/workflows/ci.yml exists without the bump-merge job; add this job to its jobs: (it does nothing until the repository variable NIORD_BUMP_AUTO_MERGE is true)\n\n';
+    const linesWith = (ci) => {
+      const root = repository();
+      if (ci !== undefined) writeIn(root, '.github/workflows/ci.yml', ci);
+      const lines = [];
+      run(root, { log: (line) => lines.push(line) });
+      return lines;
+    };
+
+    it('writes the job into a new ci.yml, from templates/ci-bump-merge-job.yml', () => {
+      const root = repository();
+      run(root);
+      const text = read(root, '.github/workflows/ci.yml');
+      assert.ok(text.includes(bumpMergeJob(KIT)));
+      const { jobs } = yaml.load(text);
+      assert.deepEqual(Object.keys(jobs), ['detect', 'tests', 'frontend', 'bump-merge']);
+      assert.deepEqual(jobs['bump-merge'].needs, ['tests', 'frontend']);
+    });
+
+    it('prints the job, once, for a kept ci.yml without it', () => {
+      const lines = linesWith(
+        'name: CI\non:\n  workflow_dispatch:\njobs:\n  tests:\n    runs-on: x\n',
+      );
+      const printed = lines.filter((line) => line.startsWith(START));
+      assert.equal(printed.length, 1, lines.join('\n'));
+      assert.equal(printed[0], `${START}${bumpMergeJob(KIT)}`);
+    });
+
+    for (const [what, ci] of [
+      ['init writes ci.yml', undefined],
+      [
+        'a kept ci.yml has the job, in LF',
+        'name: CI\non:\n  workflow_dispatch:\njobs:\n  bump-merge:\n    runs-on: x\n',
+      ],
+      [
+        'a kept ci.yml has the job, in CRLF',
+        'name: CI\r\non:\r\n  workflow_dispatch:\r\njobs:\r\n  bump-merge:\r\n    runs-on: x\r\n',
+      ],
+    ])
+      it(`is not printed when ${what}`, () => {
+        const lines = linesWith(ci);
+        assert.ok(!lines.some((line) => line.startsWith(START)), lines.join('\n'));
+      });
+
+    it('refuses a ci template that has lost its bump-merge-job line', () => {
+      const template = read(KIT, 'templates/ci.yml');
+      const kit = temp('niord-init-kit-');
+      fs.mkdirSync(path.join(kit, 'templates'));
+      fs.writeFileSync(
+        path.join(kit, 'templates', 'ci.yml'),
+        template.replace(
+          '  # The bump-merge job: written here by init from ci-bump-merge-job.yml.\n',
+          '',
+        ),
+      );
+      assert.throws(() => ciWorkflow(kit), /lost its bump-merge-job line/);
+    });
   });
 
   it("keeps a country's own CLAUDE.md, writes AGENTS.md beside it, and prints that CLAUDE.md must import it", () => {

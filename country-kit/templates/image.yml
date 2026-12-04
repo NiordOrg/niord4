@@ -1,14 +1,23 @@
 name: Image
 
-# Builds this country's images and pushes them, in three jobs: `frontend` builds the frontend and
-# the public site's image with no secret, and checks the image (the container test in a browser,
-# the layout check and the separation check against it); `backend` runs set-up, then builds the
-# jar, runs the image tools' override check over it and splits it, with no secret; `push`, in the
-# `harbor` environment and on main only, verifies the three artifacts by their SHA-256, checks that
-# the backend job's version is 4.0.<base>.<run> and that the public site's image carries that tag,
-# loads that image and pushes it, and runs no npm, no Maven and no kit code. Runs on demand
-# (Actions → Image → Run workflow); a country adds the trigger it builds on, such as a green CI
-# run of a push to main.
+# Builds this country's images and pushes them, in four jobs. `gate` decides the commit both build
+# jobs check out. Given a `commit` (the Base bump workflow's merge job gives the merge commit of a
+# base bump it merged, and a person may give one), it builds that commit only when it is on main
+# and a dispatched run of CI completed green, both test jobs green, on a commit whose tree is its
+# tree: the same rule, the same function, as CI's detect job, so the image holds exactly the files
+# CI tested, without a second CI run on main. While GitHub lists no merged pull request for the
+# commit yet, it asks again for about a minute; any other answer builds nothing. Without a `commit`
+# it builds the commit this run is on (or the triggering CI run's, once the country adds a
+# workflow_run trigger), as before. Then `frontend` builds the frontend and the public site's image
+# with no secret, and checks the image (the container test in a browser, the layout check and the
+# separation check against it); `backend` runs set-up, then builds the jar, runs the image tools'
+# override check over it and splits it, with no secret; `push`, in the `harbor` environment and on
+# main only, verifies the three artifacts by their SHA-256, checks that the backend job's version
+# is 4.0.<base>.<run> and that the public site's image carries that tag, loads that image and
+# pushes it, and runs no npm, no Maven and no kit code. Runs on demand (Actions → Image → Run
+# workflow, and the Base bump workflow's dispatch); a country adds the trigger it builds on, such
+# as a green CI run of a push to main. `reason` only names why a run was started. Nothing here
+# deploys.
 #
 # The push job trusts nothing from the build jobs but the bytes it verifies: it logs in to the
 # REGISTRY of this workflow's env and to nothing else, and pushes only a reference of the expected
@@ -25,6 +34,17 @@ name: Image
 
 on:
   workflow_dispatch:
+    inputs:
+      commit:
+        description: 'A commit on main to build, whose tree a green dispatched CI run tested; empty builds the branch run on'
+        required: false
+        default: ''
+        type: string
+      reason:
+        description: 'Why the image is built, for the record of the run'
+        required: false
+        default: ''
+        type: string
 
 permissions:
   contents: read
@@ -42,13 +62,128 @@ env:
   MAVEN_OPTS: '-Xmx2g'
 
 jobs:
+  # The commit both build jobs check out (see the header). No checkout and no code of the
+  # repository: gh and the shell only, reading. A refusal fails this job, and nothing is built.
+  gate:
+    name: Which commit
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: read
+      pull-requests: read
+    outputs:
+      commit: ${{ steps.gate.outputs.commit }}
+    steps:
+      - name: Check the commit
+        id: gate
+        env:
+          COMMIT: ${{ inputs.commit }}
+          WORKFLOW_RUN_SHA: ${{ github.event.workflow_run.head_sha }}
+          SHA: ${{ github.sha }}
+          REPO: ${{ github.repository }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          # tested <commit>: whether a run of ci.yml in this repository that a workflow_dispatch
+          # started (it checks out exactly its commit and never skips a job) completed green, both
+          # test jobs green, on a commit whose tree is the tree of <commit>: <commit> itself, or the
+          # head of the pull request <commit> merged into main. Sets `run` to that run's id, or `why`
+          # to the reason there is none; an answer GitHub does not give is a reason, never a pass.
+          # Sets `merged_heads` to the number of pull request heads it found <commit> merged.
+          # ci.yml's detect job and image.yml's gate job hold this same function, word for word.
+          tested() {
+            local sha="$1" tree pulls merged base repo head candidates candidate other runs id path event rsha rrepo status conclusion jobs name jstatus jconclusion tests frontend
+            run=''
+            why=''
+            merged_heads=0
+            [[ "$REPO" =~ ^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$ ]] || { why='the repository is not named owner/name'; return 1; }
+            [[ "$sha" =~ ^[0-9a-f]{40}$ ]] || { why='the commit is not a 40-hex commit'; return 1; }
+            tree="$(gh api "repos/$REPO/git/commits/$sha" --jq .tree.sha < /dev/null)" || { why="the tree of $sha could not be read"; return 1; }
+            [[ "$tree" =~ ^[0-9a-f]{40}$ ]] || { why="the tree of $sha could not be read"; return 1; }
+            pulls="$(gh api "repos/$REPO/commits/$sha/pulls" --jq '.[] | [(.merged_at != null), .base.ref, (.head.repo.full_name // ""), .head.sha] | @tsv' < /dev/null)" || { why="the pull requests of $sha could not be listed"; return 1; }
+            candidates="$sha"
+            while IFS=$'\t' read -r merged base repo head; do
+              if [ "$merged" = true ] && [ "$base" = main ] && [ "$repo" = "$REPO" ] && [[ "$head" =~ ^[0-9a-f]{40}$ ]] && [ "$head" != "$sha" ]; then
+                candidates="$candidates $head"
+                merged_heads=$((merged_heads + 1))
+              fi
+            done <<< "$pulls"
+            why="no run of ci.yml was dispatched on $sha or on the head of a pull request it merged"
+            for candidate in $candidates; do
+              if [ "$candidate" != "$sha" ]; then
+                other="$(gh api "repos/$REPO/git/commits/$candidate" --jq .tree.sha < /dev/null)" || { why="the tree of $candidate could not be read"; return 1; }
+                if [ "$other" != "$tree" ]; then
+                  why="the head of the pull request, $candidate, has another tree than $sha: main moved in between"
+                  continue
+                fi
+              fi
+              runs="$(gh api "repos/$REPO/actions/runs?head_sha=$candidate&event=workflow_dispatch&per_page=100" --jq '.workflow_runs[] | [.id, .path, .event, .head_sha, (.head_repository.full_name // ""), .status, (.conclusion // "")] | @tsv' < /dev/null)" || { why="the runs on $candidate could not be listed"; return 1; }
+              while IFS=$'\t' read -r id path event rsha rrepo status conclusion; do
+                [[ "$id" =~ ^[0-9]+$ ]] || continue
+                [ "$path" = .github/workflows/ci.yml ] && [ "$event" = workflow_dispatch ] && [ "$rsha" = "$candidate" ] && [ "$rrepo" = "$REPO" ] || continue
+                if [ "$status" != completed ] || [ "$conclusion" != success ]; then
+                  why="CI run $id on $candidate is ${status:-unknown}/${conclusion:-none}, not completed and green"
+                  continue
+                fi
+                jobs="$(gh api "repos/$REPO/actions/runs/$id/jobs?per_page=100" --jq '.jobs[] | [.name, .status, (.conclusion // "")] | @tsv' < /dev/null)" || { why="the jobs of CI run $id could not be read"; return 1; }
+                tests=false
+                frontend=false
+                while IFS=$'\t' read -r name jstatus jconclusion; do
+                  [ "$jstatus" = completed ] && [ "$jconclusion" = success ] || continue
+                  [ "$name" != 'Unit + integration tests' ] || tests=true
+                  [ "$name" != 'Frontend (set-up, test, lint, build)' ] || frontend=true
+                done <<< "$jobs"
+                if [ "$tests" = true ] && [ "$frontend" = true ]; then
+                  run="$id"
+                  return 0
+                fi
+                why="CI run $id on $candidate has no green Unit + integration tests and Frontend jobs"
+              done <<< "$runs"
+            done
+            return 1
+          }
+          if [ -z "$COMMIT" ]; then
+            commit="${WORKFLOW_RUN_SHA:-$SHA}"
+            [[ "$commit" =~ ^[0-9a-f]{40}$ ]] || { echo "::error::This run names no commit to build: nothing is built."; exit 1; }
+            echo "commit=$commit" >> "$GITHUB_OUTPUT"
+            echo "No commit given: the image is built from $commit." >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          [[ "$COMMIT" =~ ^[0-9a-f]{40}$ ]] || { echo "::error::The commit given is not a 40-hex commit: nothing is built."; exit 1; }
+          # base...head: main ahead of the commit, or the same, holds it.
+          if ! on_main="$(gh api "repos/$REPO/compare/$COMMIT...main" --jq .status)"; then
+            echo "::error::main could not be compared with $COMMIT: nothing is built."
+            exit 1
+          fi
+          case "$on_main" in
+            ahead | identical) ;;
+            *) echo "::error::$COMMIT is not on main (the comparison says ${on_main:-nothing}): nothing is built."; exit 1 ;;
+          esac
+          # GitHub may list the pull request a merge commit belongs to only a little after the merge,
+          # and the merge job dispatches this workflow at once. While it lists none, the gate asks
+          # again, five more times 12 seconds apart. A commit that is itself the tested head is
+          # found at the first asking and does not wait.
+          attempt=1
+          until tested "$COMMIT"; do
+            if [ "$merged_heads" -gt 0 ] || [ "$attempt" -gt 5 ]; then
+              echo "::error::$COMMIT is not tested: $why. Nothing is built."
+              exit 1
+            fi
+            echo "GitHub lists no merged pull request for $COMMIT yet: asking again in 12 seconds ($attempt of 5)."
+            sleep 12
+            attempt=$((attempt + 1))
+          done
+          echo "commit=$COMMIT" >> "$GITHUB_OUTPUT"
+          echo "The image is built from $COMMIT, on main, whose tree CI run $run tested green." >> "$GITHUB_STEP_SUMMARY"
+
   # The frontend job: written here by init from image-frontend-job.yml.
 
   # The backend job: written here by init from image-backend-job.yml.
 
   push:
     name: Verify + push
-    needs: [frontend, backend]
+    needs: [gate, frontend, backend]
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 20
@@ -116,9 +251,11 @@ jobs:
           docker push "$IMAGE"
       # This repository's image of the administration bundle: the split jar and the image tools from
       # backend-dist.tar, the administration bundle (dist/niord-app/browser) from frontend-dist.tar,
-      # put into the image as the base product's image tools do, and pushed with the same login.
-      # Until the country writes it (niord-dk's image.yml is the model) this step fails every run,
-      # after the public site's image is pushed.
+      # put into the image as the base product's image tools do, and pushed with the same login. Its
+      # revision is the gate's commit, needs.gate.outputs.commit, the one both build jobs checked
+      # out, never github.sha, which on a dispatch is the tip of main. Until the country writes it
+      # (niord-dk's image.yml is the model) this step fails every run, after the public site's image
+      # is pushed.
       - name: Build and push the administration bundle's image
         run: |
           set -euo pipefail

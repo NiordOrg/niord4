@@ -6,6 +6,7 @@ import { describe, it } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { folderSource, skeleton } from './init.mjs';
 import { checkBranding } from './lib/branding.mjs';
+import { bumpMergeJob, ciWorkflow } from './lib/ci-workflow.mjs';
 import { imageWorkflow } from './lib/image-workflow.mjs';
 import { manifestProblems } from './lib/manifest.mjs';
 import { parentVersion } from './lib/pins.mjs';
@@ -1008,7 +1009,16 @@ describe('the scaffold: ci.yml', () => {
       '!fe/**/*.md',
     ]);
     assert.deepEqual(doc.permissions, { contents: 'read', packages: 'read' });
-    assert.deepEqual(Object.keys(doc.jobs), ['tests', 'frontend']);
+    assert.deepEqual(Object.keys(doc.jobs), ['detect', 'tests', 'frontend', 'bump-merge']);
+  });
+
+  it('holds the bump-merge job of templates/ci-bump-merge-job.yml, in place of its line', () => {
+    assert.ok(text.includes(bumpMergeJob(where().kit)));
+    assert.ok(!text.includes('# The bump-merge job: written here by init'));
+    assert.ok(
+      raw.includes('  # The bump-merge job: written here by init from ci-bump-merge-job.yml.\n'),
+    );
+    assert.equal(text, fill('templates/ci.yml', ciWorkflow(where().kit), { cc: 'qq' }));
   });
 
   it('runs every run block strict, with no expression inside', () => {

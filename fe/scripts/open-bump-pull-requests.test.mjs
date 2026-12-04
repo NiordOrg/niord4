@@ -289,6 +289,11 @@ describe('open-bump-pull-requests', () => {
     assert.match(pull.body.body, /o9\/base/);
     assert.match(pull.body.body, /https:\/\/ci\.example\/run\/1/);
     assert.match(pull.body.body, /https:\/\/github\.com\/apps\/niord-base-bump/);
+    assert.match(pull.body.body, /The app never merges, /);
+    assert.match(
+      pull.body.body,
+      /the Base bump workflow merges this pull request itself once its CI is green and the comment asks for no human action; a commit of your own, a box or the label `hold` keeps it for a person\./,
+    );
     assert.equal(
       entries(stub, 'GET', '/repos/o1/country-a/contents/.github/CODEOWNERS')[0].query.ref,
       'main',
