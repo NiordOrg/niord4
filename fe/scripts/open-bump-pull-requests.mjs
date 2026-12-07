@@ -299,7 +299,7 @@ export function prBody({ version, from, baseRepo, runUrl, replaces, app = 'niord
       : []),
     "The Base bump workflow runs on it: it checks the two zips against the release notes, pins `fe/niord-pins.lock.json`, moves every pinned pack to its home's newest pack, copies the stub and the launcher, commits as github-actions[bot], dispatches CI, and posts one comment with the upgrade report and its `## Human actions`. The check `niord/upgrade-actions` is green when no box is left: green means no task beyond the review, the merge and the deploy.",
     'A newer release moves this pull request on its own branch, and your commits stay. Each move posts the comment again: a box whose text did not change keeps its tick, and a box the new version adds starts unticked. If this branch comes to conflict with the default branch, the next release replaces this pull request with a fresh one and closes this one with a comment.',
-    'The app never merges, approves, labels or deletes a branch, and touches no other branch or pull request.',
+    'The app never merges, approves, labels or deletes a branch, and touches no other branch or pull request. Where this repository has switched it on (the repository variable `NIORD_BUMP_AUTO_MERGE`), the Base bump workflow merges this pull request itself once its CI is green and the comment asks for no human action; a commit of your own, a box or the label `hold` keeps it for a person.',
     `${runUrl ? `Opened by the publish run ${runUrl} with` : 'Opened by'} the Niord base bump app, https://github.com/apps/${app}.`,
   ].join('\n\n');
 }

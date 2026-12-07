@@ -345,12 +345,15 @@ step.
 
 init wrote your workflows ([The pipelines in detail](country-guide-in-depth.md#the-pipelines-in-detail)):
 
-- `.github/workflows/ci.yml`, two jobs: the backend's tests (set-up before Maven, `be/mvnw verify`,
+- `.github/workflows/ci.yml`, two test jobs: the backend's tests (set-up before Maven, `be/mvnw verify`,
   the override check and the group check) and the frontend's (set-up, the specs, the lint, the
   end-to-end specs listed and the build). It takes `workflow_dispatch:` for the Base bump workflow,
-  and it is green on your first pull request.
+  and it is green on your first pull request. On a push to `main` whose files a dispatched run
+  already tested green, its test jobs skip; its bump-merge job does nothing until you switch on
+  the merge of a green bump.
 - `.github/workflows/image.yml` builds your images, on demand: add the trigger you build on. init
-  filled `MODULE`; set `REGISTRY` and `HARBOR_PROJECT` in its `env`.
+  filled `MODULE`; set `REGISTRY` and `HARBOR_PROJECT` in its `env`. Given a `commit`, it builds that
+  commit only when it is on `main` and CI tested its files green.
 - **When it applies: `pack.yml`.** If you are home to a language, it publishes your packs.
 - `base-bump.yml` and `dependabot.yml`, kept as init wrote them ([Upgrades](#upgrades)).
 

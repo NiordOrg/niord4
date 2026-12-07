@@ -34,7 +34,9 @@ else. The checking workflows run on every pull request, into any branch, drafts 
 pull request, each workflow first looks at which files the change touches and skips the work that
 does not concern it. On a push to `main`, a workflow starts only when the push touches the paths it
 watches, and `guides.yml` never runs on a push: it runs on pull requests that touch the
-guides or their sources, and by hand.
+guides or their sources, and by hand. A job that the merged pull request's run already passed on
+the same files is skipped on `main`, so a merge whose pull request was up to date with `main` is
+not tested a second time; a job that has no such green run behind it runs again.
 
 [cols="20,80",options="header"]
 |===
@@ -66,7 +68,7 @@ guides or their sources, and by hand.
 A ruleset on `main` requires three checks before a pull request merges: *Frontend gate* for the
 administration application, *Info gate* for the public site and *Unit tests* for the backend. The
 two gates are jobs that summarise their workflow: each is green only when every other job of its
-workflow succeeded. *Unit tests* is not such a gate. It is the backend's unit-test job itself and
+workflow succeeded, or, on `main`, was skipped because the pull request's run had passed it. *Unit tests* is not such a gate. It is the backend's unit-test job itself and
 says nothing about the integration tests or the generated country, which are jobs of their own
 beside it and are not required for the merge. So read every check, the required ones and the
 others, before merging: a red run of the integration tests on `main` stops the publication of that

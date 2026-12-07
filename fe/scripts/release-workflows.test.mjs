@@ -49,17 +49,67 @@ const sha256 = (bytes) => crypto.createHash('sha256').update(bytes).digest('hex'
 // publish.yml: the gate
 // ---------------------------------------------------------------------------------------------
 
-/** The gate's GitHub as a fake gh: everything green and main-only unless the case says otherwise. */
-function gateGh({ runs = {}, environments = {}, branchPolicies = {} } = {}) {
+const LATER = 'd'.repeat(40);
+const EARLIER = 'e'.repeat(40);
+const RUN_ID = '5000';
+const ANCESTOR_RUN = '4242';
+
+/**
+ * The answers of the Backend CI run `ANCESTOR_RUN` to the gate's polls, one per poll in turn (the
+ * last one repeated): `'<status> <conclusion>'`, or null for an answer that cannot be read.
+ */
+function pollAnswers(polls) {
+  const answer = (value) =>
+    value === null ? 'echo "gh: Bad Gateway (HTTP 502)" >&2; exit 1' : `echo '${value}'`;
+  return [
+    'n=$(( $(cat "$FAKE_BIN/polls" 2>/dev/null || echo 0) + 1 )); echo "$n" > "$FAKE_BIN/polls"',
+    '    case "$n" in',
+    ...polls.map((value, i) => `      ${i + 1}) ${answer(value)} ;;`),
+    `      *) ${answer(polls.at(-1))} ;;`,
+    '    esac',
+  ].join('\n');
+}
+
+/**
+ * The gate's GitHub as a fake gh: everything green and main-only unless the case says otherwise.
+ * `ancestor` is the status and conclusion of the nearest backend ancestor's Backend CI run as the
+ * list of runs gives it, `polls` that run's answers when the gate asks it again, and
+ * `publishRuns` the publish runs not yet finished, `<id> <name>` per line (null: the list fails).
+ */
+function gateGh({
+  runs = {},
+  environments = {},
+  branchPolicies = {},
+  ancestor = 'completed success',
+  polls = [],
+  publishRuns = '',
+} = {}) {
   const answers = [
     { match: `api repos/${REPO}/git/ref/heads/main *`, out: `${MAIN}\n` },
     { match: `api repos/${REPO}/compare/${SHA}...${MAIN} *`, out: 'identical\n' },
     { match: `api repos/${REPO}/compare/${ANCESTOR}...${SHA} *`, out: 'ahead\n' },
+    { match: `api repos/${REPO}/compare/${SHA}...${LATER} *`, out: 'ahead\n' },
+    { match: `api repos/${REPO}/compare/${SHA}...${EARLIER} *`, out: 'behind\n' },
+    { match: `api repos/${REPO}/compare/${SHA}...${SHA} *`, out: 'identical\n' },
     { match: `api repos/${REPO}/git/matching-refs/tags/v4.0. *`, out: '' },
     {
       match: `api repos/${REPO}/actions/workflows/be-ci.yml/runs?branch=main*`,
-      out: `${ANCESTOR} completed success https://ci.example/be-ci/ancestor\n`,
+      out: `${ANCESTOR} ${ANCESTOR_RUN} ${ancestor} https://ci.example/be-ci/ancestor\n`,
     },
+    {
+      match: `api repos/${REPO}/actions/runs/${ANCESTOR_RUN} *`,
+      script: pollAnswers(polls.length ? polls : [ancestor]),
+    },
+    publishRuns === null
+      ? {
+          match: `api repos/${REPO}/actions/workflows/publish.yml/runs?event=workflow_run&*`,
+          err: 'gh: Bad Gateway (HTTP 502)\n',
+          exit: 1,
+        }
+      : {
+          match: `api repos/${REPO}/actions/workflows/publish.yml/runs?event=workflow_run&*`,
+          out: publishRuns,
+        },
   ];
   for (const wf of ['be-ci.yml', 'fe-ci.yml', 'info-ci.yml'])
     answers.push({
@@ -110,11 +160,14 @@ function gate({ env = {}, ...gh } = {}) {
       REASON: '',
       ACTOR: MAINTAINER,
       GITHUB_RUN_NUMBER: '77',
+      GITHUB_RUN_ID: RUN_ID,
       GITHUB_REF: 'refs/heads/main',
       GITHUB_SHA: SHA,
+      WAIT_POLLS: '4',
+      POLL_SECONDS: '30',
       ...env,
     },
-    fakes: { gh: gateGh(gh) },
+    fakes: { gh: gateGh(gh), sleep: [{ match: '*', out: '' }] },
     // The gate makes a dozen fake gh calls; on a loaded Windows workstation they can pass 60 s
     timeout: 180_000,
   });
@@ -175,6 +228,139 @@ describe('publish.yml: the gate', () => {
     const result = gate({ runs: { 'be-ci.yml': 'none - -' } });
     assert.equal(result.outputs.publish, 'true', show(result));
     assert.ok(result.calls.some((call) => call.includes(`compare/${ANCESTOR}...${SHA}`)));
+    assert.ok(!result.calls.some((call) => call.startsWith('sleep')), show(result));
+  });
+
+  const polled = (result) =>
+    result.calls.filter((call) => call.includes(`actions/runs/${ANCESTOR_RUN} `)).length;
+  const slept = (result) => result.calls.filter((call) => call === 'sleep 30').length;
+
+  it("waits for the nearest backend ancestor's Backend CI while it runs, and publishes once it is green", () => {
+    const result = gate({
+      runs: { 'be-ci.yml': 'none - -' },
+      ancestor: 'in_progress -',
+      polls: ['in_progress -', 'queued -', 'completed success'],
+    });
+    assert.equal(result.status, 0, show(result));
+    assert.equal(result.outputs.publish, 'true', show(result));
+    assert.equal(polled(result), 3, show(result));
+    assert.equal(slept(result), 3, show(result));
+    assert.match(result.stdout, /still 'in_progress': waiting for it/);
+    assert.match(result.stdout, /backend last tested by Backend CI \S+: completed\/success/);
+  });
+
+  for (const [what, polls, shown] of [
+    ['ends red', ['in_progress -', 'completed failure'], 'completed/failure'],
+    ['is cancelled', ['completed cancelled'], 'completed/cancelled'],
+    ['has not finished within the wait', ['in_progress -'], 'in_progress/-'],
+    ['can no longer be read', [null], 'unreadable/-'],
+  ])
+    it(`skips a frontend-only commit whose ancestor's Backend CI ${what} while the gate waits`, () => {
+      const result = gate({ runs: { 'be-ci.yml': 'none - -' }, ancestor: 'in_progress -', polls });
+      assert.equal(result.status, 0, show(result));
+      assert.equal(result.outputs.publish, 'false', show(result));
+      assert.match(
+        result.stdout,
+        new RegExp(`::notice::The backend in ${SHA} was last run .*\\(${shown}\\), not green`),
+      );
+      assert.ok(polled(result) <= 4 && slept(result) <= 4, show(result));
+      assert.ok(!result.calls.some((call) => call.includes('environments/')), show(result));
+    });
+
+  it('stops waiting after WAIT_POLLS polls', () => {
+    const result = gate({
+      runs: { 'be-ci.yml': 'none - -' },
+      ancestor: 'queued -',
+      polls: ['in_progress -'],
+      env: { WAIT_POLLS: '6' },
+    });
+    assert.equal(result.outputs.publish, 'false', show(result));
+    assert.equal(polled(result), 6, show(result));
+    assert.equal(slept(result), 6, show(result));
+  });
+
+  it('keeps waiting through an answer that cannot be read', () => {
+    const result = gate({
+      runs: { 'be-ci.yml': 'none - -' },
+      ancestor: 'in_progress -',
+      polls: [null, 'completed success'],
+    });
+    assert.equal(result.outputs.publish, 'true', show(result));
+    assert.equal(polled(result), 2, show(result));
+  });
+
+  it("waits at most 28 minutes, inside the gate job's timeout", () => {
+    const env = stepEnv(PUBLISH, { job: 'gate', step: 'Decide' });
+    const number = (value) => Number(String(value).replaceAll('"', ''));
+    const wait = number(env.WAIT_POLLS) * number(env.POLL_SECONDS);
+    assert.equal(wait, 28 * 60);
+    const timeout = /^ {4}timeout-minutes: (\d+)\r?$/m.exec(jobText(PUBLISH, 'gate'));
+    assert.ok(timeout, 'the gate job has a timeout');
+    assert.ok(wait + 5 * 60 <= Number(timeout[1]) * 60, `${timeout[1]} minutes`);
+  });
+
+  it('stands back while a publish run of a later commit that contains this one is not finished', () => {
+    const result = gate({
+      publishRuns: `9001 Publish run 80 after Info CI for ${LATER}\n`,
+    });
+    assert.equal(result.status, 0, show(result));
+    assert.equal(result.outputs.publish, 'false', show(result));
+    assert.match(
+      result.stdout,
+      new RegExp(
+        `::notice::Publish run 9001, not yet finished, publishes ${LATER}, which contains ${SHA}`,
+      ),
+    );
+    assert.ok(!result.calls.some((call) => call.includes('environments/')), show(result));
+  });
+
+  it('stands back for the run that waits for its Backend CI, once that run is green', () => {
+    // This commit's own Backend CI finished green and started this run; the run of a later
+    // frontend-only commit has waited for it.
+    const result = gate({
+      env: { TRIGGER_NAME: 'Backend CI' },
+      publishRuns: `9002 Publish run 79 after Frontend CI for ${LATER}\n`,
+    });
+    assert.equal(result.outputs.publish, 'false', show(result));
+  });
+
+  it("publishes beside this run itself, an earlier commit's run, another commit's and a name without a commit", () => {
+    const result = gate({
+      publishRuns: [
+        `${RUN_ID} Publish run 77 after Frontend CI for ${LATER}`,
+        `9003 Publish run 76 after Backend CI for ${EARLIER}`,
+        `9004 Publish run 75 after Info CI for ${SHA}`,
+        `9005 Publish run 74 after Info CI`,
+        `9006 Publish run 73 after Info CI for ${LATER} again`,
+        '',
+      ].join('\n'),
+    });
+    assert.equal(result.status, 0, show(result));
+    assert.equal(result.outputs.publish, 'true', show(result));
+    assert.ok(
+      !result.calls.some((call) => call.includes(`compare/${SHA}...${LATER}`)),
+      show(result),
+    );
+  });
+
+  it('publishes, with a warning, when the publish runs cannot be listed', () => {
+    const result = gate({ publishRuns: null });
+    assert.equal(result.status, 0, show(result));
+    assert.equal(result.outputs.publish, 'true', show(result));
+    assert.match(result.stdout, /::warning::Could not list the publish runs not yet finished/);
+  });
+
+  it("names a workflow_run's publish run after the commit it publishes, as the gate reads it", () => {
+    const runName = /^run-name: >-\r?\n((?: {2}.*\r?\n)+)/m.exec(PUBLISH);
+    assert.ok(runName, 'publish.yml has a run-name');
+    assert.ok(
+      runName[1].includes(
+        "format('Publish run {0} after {1} for {2}', github.run_number, github.event.workflow_run.name, github.event.workflow_run.head_sha)",
+      ),
+      runName[1],
+    );
+    assert.ok(GATE.includes('actions/workflows/publish.yml/runs?event=workflow_run&'), GATE);
+    assert.ok(GATE.includes('=~ \\ for\\ ([0-9a-f]{40})$ ]]'), GATE);
   });
 
   it('fails, publishing nothing, while harbor allows protected branches instead of main only', () => {
@@ -277,12 +463,54 @@ function release({ feSrc = ZIP_SHA, kit = KIT_SHA, created = true } = {}) {
 const PREVIOUS = stepRun(FE_CI, { job: 'example', step: 'The previous published zip' });
 
 /**
- * Runs Frontend CI's step that finds the previous zip: the latest release is `tag`, its notes
- * `notes`, and its assets the bytes `zip` and `kit` (each none when undefined): the fake download
- * copies the asset its --pattern names, and fails when the release has none. `keep` keeps the
- * run's folder, where the step leaves the zips, for the caller to read and remove.
+ * The release identity Frontend CI's Detect gives a release: git's blob id of the tag and the
+ * lines of its notes that give the source zip's and the kit package's sha256, one per line, as
+ * `printf '%s\n%s\n%s\n' | git hash-object --stdin` makes it. scripts/ci-reuse.test.mjs holds
+ * Detect's own value to the Example step's.
  */
-function previous({ tag = `v${VERSION}`, notes, zip = ZIP, kit, keep = false } = {}) {
+function releaseIdentity(tag, notes = '') {
+  const version = tag.replace(/^v/, '').replaceAll('.', '[.]');
+  const lines = (name) =>
+    notes
+      .replaceAll('\r', '')
+      .split('\n')
+      .filter((line) => new RegExp(`^[0-9a-f]{64}  ${name}-${version}[.]zip$`).test(line))
+      .join('\n');
+  const text = `${tag}\n${lines('niord-fe-src')}\n${lines('niord-country-kit')}\n`;
+  const bytes = Buffer.from(text);
+  return crypto
+    .createHash('sha1')
+    .update(Buffer.concat([Buffer.from(`blob ${bytes.length}\0`), bytes]))
+    .digest('hex');
+}
+
+/**
+ * Runs Frontend CI's step that finds the previous zip: Detect read the release `tag` (none when
+ * empty) and gave it the identity `rel` (by default the one its notes give), its notes are `notes`,
+ * and its assets the bytes `zip` and `kit` (each none when undefined): the fake download copies
+ * the asset its --pattern names, and fails when the release has none. `keep` keeps the run's
+ * folder, where the step leaves the zips, for the caller to read and remove.
+ */
+function previous({
+  tag = `v${VERSION}`,
+  notes,
+  rel = tag ? releaseIdentity(tag, notes) : 'none',
+  zip = ZIP,
+  kit,
+  keep = false,
+  latest,
+} = {}) {
+  // `latest`: the list of releases the step reads itself when Detect could not (`rel` unknown),
+  // as the tag it answers, or null for a list that cannot be read; undefined, no list is answered.
+  const named = latest ?? tag;
+  const list =
+    latest === undefined
+      ? []
+      : [
+          latest === null
+            ? { match: `api repos/${REPO}/releases?per_page=20 *`, err: 'HTTP 502\n', exit: 1 }
+            : { match: `api repos/${REPO}/releases?per_page=20 *`, out: `${latest}\n` },
+        ];
   const source = fs.mkdtempSync(path.join(os.tmpdir(), 'niord-asset-'));
   try {
     fs.writeFileSync(path.join(source, 'notes'), notes ?? '');
@@ -299,13 +527,19 @@ function previous({ tag = `v${VERSION}`, notes, zip = ZIP, kit, keep = false } =
     ].join('\n');
     return runBash(PREVIOUS, {
       keep,
-      env: { GH_TOKEN: 'fake', REPO, ASSETS: source.replaceAll('\\', '/') },
+      env: {
+        GH_TOKEN: 'fake',
+        REPO,
+        RELEASE_TAG: tag,
+        REL: rel,
+        ASSETS: source.replaceAll('\\', '/'),
+      },
       fakes: {
         gh: [
-          { match: `api repos/${REPO}/releases?per_page=20 *`, out: tag ? `${tag}\n` : '\n' },
-          { match: `release download ${tag} *`, script: download },
+          ...list,
+          { match: `release download ${named} *`, script: download },
           {
-            match: `api repos/${REPO}/releases/tags/${tag} *`,
+            match: `api repos/${REPO}/releases/tags/${named} *`,
             script: '    cat "$ASSETS/notes"',
           },
         ],
@@ -548,6 +782,91 @@ describe("fe-ci.yml's previous published zip", () => {
     assert.equal(result.outputs.zip, '');
     assert.equal(result.outputs.kit, '');
     assert.match(result.summary, /Upgrade test: skipped/);
+  });
+
+  it('downloads the release Detect read, and asks for no list of releases', () => {
+    const { notes } = release();
+    const result = previous({ notes, kit: KIT });
+    assert.equal(result.status, 0, show(result));
+    assert.ok(!result.calls.some((call) => call.includes('releases?')), show(result));
+    assert.ok(
+      result.calls.some((call) => call.startsWith(`gh release download v${VERSION} `)),
+      show(result),
+    );
+  });
+
+  it("fails on Detect's release outputs that do not fit together, asking GitHub nothing", () => {
+    for (const [tag, rel] of [
+      ['', ''],
+      ['', releaseIdentity(`v${VERSION}`)],
+      [`v${VERSION}`, 'none'],
+      [`v${VERSION}`, ''],
+      [`v${VERSION}`, 'garbage'],
+    ]) {
+      const { notes } = release();
+      const result = previous({ tag, rel, notes, kit: KIT });
+      assert.equal(result.status, 1, `${tag} ${rel}\n${show(result)}`);
+      assert.match(result.stdout, /::error::Detect's release outputs do not fit together/);
+      assert.equal(result.outputs.zip, undefined);
+      assert.deepEqual(result.calls, [], show(result));
+    }
+  });
+
+  it('reads the latest release itself when Detect could not, so a re-run of the job heals', () => {
+    const { notes } = release();
+    for (const tag of ['', `v${VERSION}`]) {
+      const result = previous({ tag, rel: 'unknown', latest: `v${VERSION}`, notes, kit: KIT });
+      assert.equal(result.status, 0, `${tag}\n${show(result)}`);
+      assert.ok(
+        result.calls.some((call) => call.startsWith(`gh api repos/${REPO}/releases?per_page=20 `)),
+        show(result),
+      );
+      assert.ok(
+        result.calls.some((call) => call.startsWith(`gh release download v${VERSION} `)),
+        show(result),
+      );
+      assert.match(result.stdout, /Detect could not read the latest release; reading it here/);
+      assert.match(result.stdout, /Upgrade test: from v4\.0\.12 /);
+      assert.match(result.outputs.zip, new RegExp(`/previous/${ZIP_NAME.replaceAll('.', '[.]')}$`));
+    }
+  });
+
+  it('still verifies what it read itself, and skips when it finds no release', () => {
+    const wrong = previous({
+      tag: '',
+      rel: 'unknown',
+      latest: `v${VERSION}`,
+      notes: `${'0'.repeat(64)}  ${ZIP_NAME}\n${KIT_SHA}  ${KIT_NAME}\n`,
+      kit: KIT,
+    });
+    assert.equal(wrong.status, 1, show(wrong));
+    assert.match(wrong.stdout, /but its release notes record 0{64}/);
+    assert.equal(wrong.outputs.zip, undefined);
+    const none = previous({ tag: '', rel: 'unknown', latest: '' });
+    assert.equal(none.status, 0, show(none));
+    assert.equal(none.outputs.zip, '');
+    assert.match(none.summary, /Upgrade test: skipped/);
+  });
+
+  it('fails when it cannot read the list of releases itself either', () => {
+    const result = previous({ tag: '', rel: 'unknown', latest: null });
+    assert.equal(result.status, 1, show(result));
+    assert.match(result.stdout, /::error::Could not list the releases of /);
+    assert.equal(result.outputs.zip, undefined);
+    assert.ok(!result.calls.some((call) => call.startsWith('gh release download')), show(result));
+  });
+
+  it('refuses notes that no longer give the sha256 lines Detect read', () => {
+    const { notes } = release();
+    const earlier = `${'1'.repeat(64)}  ${ZIP_NAME}\n${KIT_SHA}  ${KIT_NAME}\n`;
+    const result = previous({ notes, rel: releaseIdentity(`v${VERSION}`, earlier), kit: KIT });
+    assert.equal(result.status, 1, show(result));
+    assert.match(
+      result.stdout,
+      /::error::The notes of v4\.0\.12 no longer give the sha256 lines Detect read/,
+    );
+    assert.equal(result.outputs.zip, undefined);
+    assert.equal(result.outputs.kit, undefined);
   });
 
   it('gives the harness --upgrade-kit-from only when the step found a kit package', () => {

@@ -8,6 +8,7 @@
 # of this workflow's env, the artifactId of the country's deployable, which the country sets.
 backend:
   name: Backend (set-up, jar, override check, split)
+  needs: gate
   runs-on: ubuntu-latest
   timeout-minutes: 30
   permissions:
@@ -19,8 +20,10 @@ backend:
     run:
       working-directory: be
   steps:
+    # The commit the gate job decided on, and no other.
     - uses: actions/checkout@v4
       with:
+        ref: ${{ needs.gate.outputs.commit }}
         persist-credentials: false
     - name: Set up JDK 25 (Temurin) + GitHub Packages credentials
       uses: actions/setup-java@v4

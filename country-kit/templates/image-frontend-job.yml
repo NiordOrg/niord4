@@ -10,6 +10,7 @@
 # HARBOR_PROJECT of this workflow's env, which the country sets as it does for its other images.
 frontend:
   name: Frontend (set-up, test, lint, build, public-site image)
+  needs: gate
   runs-on: ubuntu-latest
   timeout-minutes: 45
   permissions:
@@ -21,8 +22,10 @@ frontend:
     run:
       working-directory: fe
   steps:
+    # The commit the gate job decided on, and no other.
     - uses: actions/checkout@v4
       with:
+        ref: ${{ needs.gate.outputs.commit }}
         persist-credentials: false
     - name: Set up JDK 25 (Temurin) + GitHub Packages credentials
       uses: actions/setup-java@v4

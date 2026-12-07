@@ -145,7 +145,9 @@ come from the same base product release. The table lists the frontend's artifact
 
 A country's pom has the base product version once, as its `<parent>`. Each **foreign** pack is pinned in
 `fe/niord-pins.lock.json` by its full reference, tag and **digest** (`ghcr.io/sifa-dk/niord-lang-da:12@sha256:…`); a digest names exact
-content and cannot be re-pointed. The base bump moves the parent and the pinned packs, never automerged: the
+content and cannot be re-pointed. The base bump moves the parent and the pinned packs, never automerged by the app
+(a country may switch on its own Base bump workflow's merge of a green bump that asks for nothing, the owner,
+2026-12-04, §4.11): the
 Niord base bump app opens or moves each country's bump PR minutes after every publish (the owner,
 2026-11-03), and a small workflow in each country, the Base bump workflow,
 `.github/workflows/base-bump.yml`, re-pins the lock on the
@@ -625,7 +627,8 @@ packs/da/                                  (the same shape in the base product: 
 
   The package is set to public once. One pack per change; nothing else is rebuilt; every consumer's next base
   bump moves its pin to the new pack (`node setup.mjs --update-pins` in the Base bump workflow), **never
-  automerged** (§4.12). The language code reaches every script through
+  automerged** by the app (§4.12; a country that switched on its Base bump workflow's merge of a green bump
+  lets a moved pin merge itself, a first pin never, the owner, 2026-12-04). The language code reaches every script through
   `env:` only and must match `^[a-z]{2,3}$`, the folder and `pack.json`.
 
   **As built** (`templates/pack.yml`, `country-kit/lib/pack-archive.mjs`, `country-kit/lib/oci.mjs`). The workflow has
@@ -1555,7 +1558,12 @@ country — hence split tokens, hash pins and, later, attestations.
      per application and flags values with markup or URLs. **Their cadence (the owner, 2026-10-25, 2026-11-01
      and 2026-11-03):** the Niord base bump app opens the bump PR at every publish, minutes after the release, and
      moves the one open bump PR to each newer version, never automerged, the review and the merge being the
-     human gate; since the app's PR moves the pom but not the lock's base pin `{version, sha256}`, which set-up
+     human gate. **Superseded in part (the owner, 2026-12-04):** a country that sets its repository variable
+     `NIORD_BUMP_AUTO_MERGE` to `true` lets its own Base bump workflow merge a bump whose dispatched CI run is
+     green and whose comment has no box, a passed set-up and no first pin of a pack, the branch holding only
+     the bump's files and commits, `main` not ahead of it, no draft and no label `hold`; a `security` label and
+     a moved pin of a pack pinned before do not wait. The app never merges. Off by default, so a country that
+     does nothing keeps the human gate (`country-kit/README.md`, _Merging a green bump_); since the app's PR moves the pom but not the lock's base pin `{version, sha256}`, which set-up
      then refuses, a small workflow in each country, the Base bump workflow, re-pins the lock on the
      `base-bump/` branch (§4.12).
      **Green means no task (the owner, 2026-11-01):** the upgrade report is posted on the bump PR, and every
@@ -1612,8 +1620,9 @@ The maintenance a country does most often, so it must stay boring. **One pull re
    `be/pom.xml` for review; a newer release moves the open PR on its branch (people's commits kept); a branch in
    conflict with `main` is replaced by a fresh PR and the old one closed with a comment; an app PR left behind
    when a bump by hand brought `main` to the published version or past it is closed with a comment; never
-   automerged (the owner, 2026-10-25, 2026-11-01 and 2026-11-03;
-   §4.11). Without the app a person pushes `base-bump/<version>` with the same one
+   automerged by the app (the owner, 2026-10-25, 2026-11-01 and 2026-11-03;
+   §4.11; the country's own merge of a green bump that asks for nothing, switched on per country, the owner,
+   2026-12-04). Without the app a person pushes `base-bump/<version>` with the same one
    change and opens the PR; the app leaves such a PR alone.
 2. The country's Base bump workflow (`.github/workflows/base-bump.yml`) runs on
    it, since the app moves only the pom (the owner, 2026-10-25): it reads release `v<version>`'s notes first
@@ -1925,7 +1934,7 @@ corrected in the steps above, the kit README, the guides and the prompt. Steps 1
 | Actions minutes | the base product CI runs three country builds on a change to what the zip carries — the example, the untouched `init` and the upgrade test (§4.8), each of both applications, the example and the untouched `init` also their info images — as steps of one `Example country` job: one checkout, Maven restore and zip install; its timeout is 45 min, which leaves room for the generated country's backend (`--backend`, about ten minutes, §4.8). Before the job built that backend it took about 6 to 9 min on CI (measured 2026-10-25) | the base product builds no country variant; a country builds on a change or a pin bump, not on every base product publish. |
 | A writer of a private country repository obtains its Harbor credential (the `harbor` environment's `main`-only rule missing, or lost at a change of owner or plan) | a pushed image not built from `main` | the rule: the `harbor` environments of `niord-dk` and `niord-gl` allow deployments from `main` only, set and proven by a refused dispatch from another branch, as the base product's does (owner, 2026-10-21; §4.11 rule 1). Not yet: on 2026-10-26 neither country's `harbor` environment had a deployment-branch policy; until the rule is set and proven at the deploy step, on the owner's Harbor go, the countries' Image workflows are disabled, so nothing pushes to Harbor. Left once the rule holds is the security review's caveat, a recheck after any change of owner or plan; named writers only, Harbor tag immutability, the build/push split (§4.11). |
 | The sample reaches a deployment | fake warnings shown to mariners | the sample is never in a jar or image (§3.4, P9), checked in CI: `check-no-sample.sh` over the jars in Backend CI, over the jars and the image's inputs in `publish.yml` before anything is deployed or pushed. |
-| A home publishes a bad or compromised pack | wrong text or a malicious link in every consumer | digest pins, no automerge with a printed diff, the markup rule, the withdrawn marker on the pack's GHCR package (§4.5, §4.11). |
+| A home publishes a bad or compromised pack | wrong text or a malicious link in every consumer | digest pins, a printed diff, a first pin never merged without a person (a moved pin of a pack pinned before merges itself only where a country switched on its Base bump workflow's merge), the markup rule, the withdrawn marker on the pack's GHCR package (§4.5, §4.11). |
 | The administration app's policy blocks something a deployment loads (a tile host it cannot parse, an image linked from another site, a new third-party source) | a blank tile layer or image, console errors | the e2e run under the policy; the policy follows the tile settings at runtime and logs a warning for a value it cannot admit; another source is a base product change with its reason (§4.11 rule 5). |
 | The base product guard's word list too strict or too loose | false alarms or a miss | an allow-list with a reason per entry, reviewed like the escape hatch (`country-kit/country-words.json`, over the zip and, in tree mode, over the whole of `fe/` and `country-kit/`, where an unused entry fails); its backend half is niord-base's `CountryWordsTest` with its own list (§4.8). |
 | The OFL's Reserved Font Name | — | fontsource's files used unmodified, with `OFL.txt`; no subsetting of ours. |

@@ -110,7 +110,9 @@ name: Backend CI
 # job failure: the run on main then runs everything, which is today's behaviour.
 #
 # The run on main (a push), in `changes`: find the pull request the pushed commit S merged, read
-# the newest `Backend CI / fingerprint` status of its head H, require its fp to equal the
+# the newest `Backend CI / fingerprint` status of its head H, require it to be posted by
+# github-actions[bot] (a status written with another token names no run of this workflow's
+# making) and its fp to equal the
 # fingerprint of S computed here by the same function, then ask the run it names (completed,
 # success, this workflow's pull request run of H — the conclusion of its latest attempt, so a
 # head re-run red after a green is not reused). All true: the unit and the integration suite
@@ -131,6 +133,16 @@ name: Backend CI
 # published about a minute after it lands instead of eight. The summary's `Tested already:`
 # line is the place to look when a push run tests again: its reason says why. The Generated
 # country job (below) is not skipped that way, so since November 2026 a backend merge waits for it.
+# fe/scripts/ci-reuse.test.mjs runs this lookup against a git history of its own with a fake gh:
+# the reuse, and one refusal for each answer that differs. It runs in test:guards, and this file
+# is in Frontend CI's Detect rule and push paths for it, so a pull request that changes only this
+# lookup runs those tests before the merge that applies it.
+#
+# Frontend CI and Info CI reuse their pull request run's jobs on main the same way, with two
+# differences (fe-ci.yml's header, What a run on main reuses): they compare the whole tree id, not
+# a fingerprint of some paths, since their jobs read far beyond their Detect rules, and they ask
+# per job, through one shared script, .github/scripts/tested-by-pull-request.sh. This lookup stays
+# written here.
 #
 # ---------------------------------------------------------------------------------------------
 # The generated country
@@ -184,8 +196,9 @@ name: Backend CI
 # makes a partial clone (--filter=blob:none): it fetches the commits and trees, then only the file
 # contents the sparse set puts on disk. git ls-files still lists the left-out pictures (as
 # skip-worktree entries), so a step that opens every file git lists must leave guides/ out.
-# The three Detect jobs (here, fe-ci.yml, info-ci.yml) read no file, only git's history —
-# merge-base, diff --name-only --no-renames and the fingerprint's ls-tree, which the commits and
+# The three Detect jobs (here, fe-ci.yml, info-ci.yml) read no file but the reuse lookup in
+# .github/scripts/ that Frontend CI and Info CI run, and otherwise only git's history — merge-base,
+# diff --name-only --no-renames, the fingerprint's ls-tree and the tree id, which the commits and
 # trees answer without a file's contents — so they check out .github alone (and, as cone mode
 # always does, the files at the root), and their full history is every commit and tree but no old
 # file contents. In such a clone a git command that needs a file's contents fetches them then, or
@@ -194,9 +207,9 @@ name: Backend CI
 # git show over the tree. fe/scripts/ci-checkouts.test.mjs fails a checkout outside guides.yml
 # that has neither form or sets a filter of its own, and a picture under guides/ outside a folder
 # named images. It runs in test:guards, so on the pull
-# requests that run Frontend CI or Info CI (fe-ci.yml, info-ci.yml, publish.yml and
+# requests that run Frontend CI or Info CI (this file, fe-ci.yml, info-ci.yml, publish.yml and
 # retract-version.yml count) and in ./verify-local's frontend parts; a pull request that changes
-# only this file, guides.yml or a new workflow is not checked by it, and a checkout added there
+# only guides.yml or a new workflow is not checked by it, and a checkout added there
 # without the sparse-checkout shows as a red guard on the next pull request that runs it. Running
 # Frontend CI for such a pull request only to check this was judged not worth its minutes.
 on:
@@ -386,15 +399,15 @@ jobs:
               || { reason="could not list the pull requests of $S"; return 1; }
             read -r n h <<< "$pr"
             { [ -n "$n" ] && [ "$n" != "null" ]; } || { reason="no merged pull request for $S"; return 1; }
-            # 2. The newest fingerprint status of its head (the list is newest first): its fp must
-            #    be the fingerprint of S.
+            # 2. The newest fingerprint status of its head (the list is newest first), posted by
+            #    this repository's workflow token: its fp must be the fingerprint of S.
             status=$(gh api "repos/$REPO/commits/$h/statuses?per_page=100" \
-                       --jq '[.[] | select(.context == "Backend CI / fingerprint")] | .[0] | "\(.state) \(.description)"') \
+                       --jq '[.[] | select(.context == "Backend CI / fingerprint")] | .[0] | "\(.state) \(.creator.login) \(.description)"') \
               || { reason="could not read the statuses of $h (#$n)"; return 1; }
-            [ "$status" != "null null" ] || status="none"
-            recorded='^success fp=([0-9a-f]{40}) run=([0-9]+)$'
+            [ "$status" != "null null null" ] || status="none"
+            recorded='^success github-actions\[bot\] fp=([0-9a-f]{40}) run=([0-9]+)$'
             [[ "$status" =~ $recorded ]] \
-              || { reason="#$n's head $h has no fingerprint status of this workflow (newest: '$status')"; return 1; }
+              || { reason="#$n's head $h has no fingerprint status of this workflow posted by github-actions[bot] (newest: '$status')"; return 1; }
             fp_h=${BASH_REMATCH[1]}; run=${BASH_REMATCH[2]}
             [ "$fp_h" = "$fp" ] \
               || { reason="the fingerprint differs: #$n's run $run tested $fp_h, $S is $fp — main moved in a backend-relevant path between them"; return 1; }

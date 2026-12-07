@@ -338,7 +338,12 @@ two meet.
   scripts, the paths guard and the guard tests. Each gate job is the only name the ruleset
   needs, so jobs can be added, merged or re-sharded without touching it — but never name one
   `Unit tests`, the backend's required check, which matches a job of that name in any workflow. A
-  gate is skipped (which counts as passing) when its application is untouched.
+  gate is skipped (which counts as passing) when its application is untouched. On a push to `main`
+  a work job is skipped when the merged pull request's run already ran it green on the same tree
+  (and, for the `Example country` job, from the same release): the lookup is
+  `.github/scripts/tested-by-pull-request.sh`, and the gate accepts such a skip, and no other, as
+  passing. A job renamed in the workflow is renamed in the lookup's call in `Detect` too
+  (`scripts/ci-reuse.test.mjs` holds the two together).
 - Review with the `niord-review` skill; the checklist is [docs/definition-of-done.md](docs/definition-of-done.md),
   which names the gates of each application. The rest of it is written for the administration app:
   for a change to the public site, [ui-apps/info/AGENTS.md](ui-apps/info/AGENTS.md) wins wherever the

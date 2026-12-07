@@ -1354,22 +1354,32 @@ describe('the upgrade report: the templates that changed', () => {
     assert.deepEqual(data.otherTemplatesChanged, ['be/deeper/x.txt']);
   });
 
-  it('names none of the eight tracked templates in the line of the other templates', () => {
-    const eight = [
+  it('names none of the nine tracked templates in the line of the other templates', () => {
+    const nine = [
       'AGENTS.md',
       'base-bump.yml',
       'ci.yml',
+      'ci-bump-merge-job.yml',
       'image.yml',
       'image-backend-job.yml',
       'image-frontend-job.yml',
       'pack.yml',
       'start-local.sh',
     ];
-    const of = (text) => Object.fromEntries(eight.map((name) => [`templates/${name}`, text]));
+    const of = (text) => Object.fromEntries(nine.map((name) => [`templates/${name}`, text]));
     const { markdown, data } = upgradeOf({ before: of('old\n'), now: of('new\n') });
-    assert.equal(data.templatesChanged.length, 8);
+    assert.equal(data.templatesChanged.length, 9);
     assert.deepEqual(data.otherTemplatesChanged, []);
     assert.doesNotMatch(markdown, /Other templates changed/);
+  });
+
+  it('names the part of ci.yml the bump-merge job template is merged into, and a new one as changed', () => {
+    const { data } = upgradeOf({ before: {}, now: { 'templates/ci-bump-merge-job.yml': 'new\n' } });
+    assert.deepEqual(data.templatesChanged, ['ci-bump-merge-job.yml']);
+    assert.equal(
+      data.look.at(-1),
+      'Templates changed since 4.0.0, from the repository root: `ci-bump-merge-job.yml` (merge `.niord/kit/templates/ci-bump-merge-job.yml` into the bump-merge job of `.github/workflows/ci.yml`)',
+    );
   });
 
   it('names the part of image.yml a changed job template is merged into', () => {
