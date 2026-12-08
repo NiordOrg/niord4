@@ -415,9 +415,12 @@ How it runs:
    path, mode and byte, so equal trees are identical files: it dispatches `image.yml` on `main` with
    `commit` (the merge commit) and `reason`. Different or unreadable trees (main moved during the
    merge) dispatch `ci.yml` on `main` instead and no image; the comment says to run Image by hand,
-   with that commit, once that CI run is green. Last, it cancels the pull request's runs on the
-   head that wait for an approval, where GitHub allows it, and says so when it does not: such a
-   run, approved, would only run CI again on the tested commit.
+   with that commit, once that CI run is green. Last, it removes the pull request's runs on the
+   head that never started. The pin's push made them wait for an approval, and GitHub closes them
+   as failed, without a job, when the merge ends the pull request: left alone, each bump shows two
+   failed runs in which nothing ran. Only a closed run without a job is removed from the run list,
+   and the comment says so when one could not be: such a run, approved while it waits, would only
+   run CI again on the tested commit.
 4. One merge comment per pull request, marked `<!-- niord-base-bump-merge -->` and edited in place,
    and the job summary say what happened: "Merged by the Base bump workflow" with the CI run, the
    head, the merge commit and what was dispatched, or "Not merged by the Base bump workflow" with

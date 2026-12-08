@@ -49,8 +49,10 @@ name: Base bump
 #            a squash merge through the API with the tested head as its guard, then the merge
 #            commit's tree compared with the tested head's: equal, Image is dispatched on main for
 #            the merge commit; different (main moved meanwhile), CI is dispatched on main and no
-#            image is. Last, the pull request's runs on the head that wait for an approval are
-#            cancelled where GitHub allows it. Nothing is deployed.
+#            image is. Last, the pull request's runs on the head that never started are removed
+#            from the run list: the pin's push made them wait for an approval, and GitHub closes
+#            them as failed, without a job, when the merge ends the pull request. Nothing is
+#            deployed.
 #
 # The Niord base bump app never merges. A country that leaves the variable unset (the default)
 # merges every bump by hand, as before; the variable is never read from the pull request, which
@@ -1336,7 +1338,12 @@ jobs:
       # The tested head is the merge's guard (sha): GitHub refuses it when the branch moved. A
       # refusal is a reason, and the job stays green. Equal trees, Image on main for the merge
       # commit; different or unread trees, CI on main and no image. Then the pull request's runs
-      # on the head that wait for an approval are cancelled where GitHub allows it.
+      # on the head that never started are removed from the run list. The pin's push made them
+      # wait for an approval nobody gives, and GitHub closes them as failed, without a job, once
+      # the merge ends the pull request. It does so within seconds, so the list is read up to
+      # SWEEPS times, SWEEP_SECONDS apart, while one still waits. Only a closed run without a job
+      # is removed: nothing ran in it, and CI tested the commit in the dispatched run. A run with
+      # a job is left as it is, whatever its result.
       - name: Merge and hand on
         id: merge
         if: steps.check.outputs.allowed == 'true'
@@ -1344,6 +1351,8 @@ jobs:
           PR: ${{ inputs.pr }}
           MERGE: ${{ inputs.merge }}
           NEW: ${{ steps.check.outputs.new }}
+          SWEEPS: '6'
+          SWEEP_SECONDS: '5'
           REPO: ${{ github.repository }}
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -1384,21 +1393,37 @@ jobs:
             echo "next=ci-failed" >> "$GITHUB_OUTPUT"
             failed=true
           fi
-          cancelled=0
+          [[ "$SWEEPS" =~ ^[1-9][0-9]*$ ]] || SWEEPS=1
+          [[ "$SWEEP_SECONDS" =~ ^[0-9]+$ ]] || SWEEP_SECONDS=5
+          removed=0
           left=0
-          if waiting="$(gh api "repos/$REPO/actions/runs?head_sha=$MERGE&status=action_required&per_page=100" --jq '.workflow_runs[] | select(.event == "pull_request") | .id')"; then
-            for id in $waiting; do
+          for sweep in $(seq 1 "$SWEEPS"); do
+            left=0
+            waiting=0
+            if ! runs="$(gh api "repos/$REPO/actions/runs?head_sha=$MERGE&event=pull_request&per_page=100" --jq '.workflow_runs[] | "\(.id) \(.status)"')"; then
+              left=unknown
+              break
+            fi
+            while read -r id status; do
               [[ "$id" =~ ^[0-9]+$ ]] || continue
-              if gh api -X POST "repos/$REPO/actions/runs/$id/cancel" > /dev/null; then
-                cancelled=$((cancelled + 1))
+              if ! jobs="$(gh api "repos/$REPO/actions/runs/$id/jobs?per_page=1" --jq .total_count)" || ! [[ "$jobs" =~ ^[0-9]+$ ]]; then
+                left=$((left + 1))
+                continue
+              fi
+              [ "$jobs" = 0 ] || continue
+              if [ "$status" != completed ]; then
+                waiting=$((waiting + 1))
+              elif gh api -X DELETE "repos/$REPO/actions/runs/$id" > /dev/null; then
+                removed=$((removed + 1))
               else
                 left=$((left + 1))
               fi
-            done
-          else
-            left=unknown
-          fi
-          { echo "cancelled=$cancelled"; echo "left=$left"; } >> "$GITHUB_OUTPUT"
+            done <<< "$runs"
+            [ "$waiting" != 0 ] || break
+            left=$((left + waiting))
+            [ "$sweep" -ge "$SWEEPS" ] || sleep "$SWEEP_SECONDS"
+          done
+          { echo "removed=$removed"; echo "left=$left"; } >> "$GITHUB_OUTPUT"
           if [ "$failed" = true ]; then
             echo "::error::The bump is merged, but the run that follows it could not be dispatched: see the merge comment."
             exit 1
@@ -1415,7 +1440,7 @@ jobs:
           COMMIT: ${{ steps.merge.outputs.commit }}
           TREES: ${{ steps.merge.outputs.trees }}
           NEXT: ${{ steps.merge.outputs.next }}
-          CANCELLED: ${{ steps.merge.outputs.cancelled }}
+          REMOVED: ${{ steps.merge.outputs.removed }}
           LEFT: ${{ steps.merge.outputs.left }}
           SERVER_URL: ${{ github.server_url }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
@@ -1444,10 +1469,11 @@ jobs:
                 ci-failed) echo "- The merge commit's tree is not known to be the tested one (${TREES:-not compared}), and CI could not be dispatched on main: run CI on main by hand, then Image." ;;
                 *) echo "- What follows the merge is not known: see the run." ;;
               esac
+              if [ "${REMOVED:-0}" != 0 ]; then
+                echo "- $REMOVED pull request run(s) on \`$MERGE\` that waited for an approval and never started were removed from the run list: CI tested that commit in the run above."
+              fi
               if [ "${LEFT:-0}" != 0 ]; then
-                echo "- The pull request's runs on \`$MERGE\` that wait for an approval could not all be cancelled (${LEFT} left): GitHub closes them as failed now that the pull request is merged. Do not approve them: that would run CI again on the tested commit."
-              elif [ "${CANCELLED:-0}" != 0 ]; then
-                echo "- $CANCELLED pull request run(s) on \`$MERGE\` that waited for an approval were cancelled: CI tested that commit already."
+                echo "- The pull request's runs on \`$MERGE\` that never started could not all be removed (${LEFT} left): GitHub shows them as failed, or closes them so, now that the pull request is merged. Nothing ran in them. Do not approve one that still waits: that would run CI again on the tested commit."
               fi
               echo '- Nothing is deployed.'
             else
