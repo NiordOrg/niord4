@@ -75,9 +75,12 @@ import tools.jackson.databind.json.JsonMapper;
 import tools.jackson.databind.jsonFormatVisitors.JsonFormatVisitorWrapper;
 import tools.jackson.databind.jsonFormatVisitors.JsonObjectFormatVisitor;
 
+import java.io.IOException;
 import java.io.InputStream;
 import java.lang.reflect.Method;
 import java.lang.reflect.Parameter;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collection;
@@ -516,6 +519,31 @@ public class OpenApiDocumentTest {
                 "info must give a title and a version");
         assertEquals(Set.of("parameters", "responses", "schemas"), new LinkedHashSet<>(document.path("components").propertyNames()),
                 "the kinds of components the document holds");
+    }
+
+    /** The terms of use: their section of the public API guide, at the address the guides are published at */
+    private static final String TERMS_OF_USE = "https://docs.niord.org/public-api/api.html#terms-of-use";
+
+    /** The source of the chapter of the public API guide that holds the terms of use */
+    private static final Path GUIDE_CHAPTER = Path.of("../../guides/public-api/02-PublicAPI.adoc");
+
+    /**
+     * The document does not repeat the terms of use, which name the authority that runs a system: it links their
+     * section of the public API guide, in the field Swagger UI shows as a link and in the description. The section
+     * must be there under the id the link names.
+     */
+    @Test
+    public void theDocumentLinksTheTermsOfUseOfThePublicApiGuide() throws IOException {
+        JsonNode info = document.path("info");
+        assertEquals(TERMS_OF_USE, info.path("termsOfService").asString(),
+                "info.termsOfService must link the terms of use of the public API guide." + FIX);
+        assertTrue(info.path("description").asString().contains("(" + TERMS_OF_USE + ")"),
+                "the description must link the terms of use too: a reader of the page meets it first." + FIX);
+        List<String> chapter = Files.readAllLines(GUIDE_CHAPTER);
+        int id = chapter.indexOf("[#terms-of-use]");
+        assertTrue(id >= 0 && "=== Terms of use".equals(chapter.get(id + 1)),
+                "the public API guide must keep its section Terms of use under the id terms-of-use, which the"
+                        + " document links (" + GUIDE_CHAPTER + ")");
     }
 
     @Test

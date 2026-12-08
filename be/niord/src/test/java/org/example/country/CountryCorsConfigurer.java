@@ -18,7 +18,7 @@ package org.example.country;
 import org.springframework.web.servlet.config.annotation.CorsRegistry;
 import org.springframework.web.servlet.config.annotation.WebMvcConfigurer;
 
-/** A country's Spring MVC configuration that adds CORS mappings: refused, since CORS is configured nowhere */
+/** A country's Spring MVC configuration that adds CORS mappings: refused, since CORS is configured by niord-base alone */
 public class CountryCorsConfigurer implements WebMvcConfigurer {
 
     @Override

@@ -87,15 +87,47 @@ All endpoints are below the path `/rest/public/v1` of a system, for example
   model] describes: a field without a value is left out, and dates are numbers unless the request
   asks for text (see the `dateFormat` parameter below).
 * A list endpoint returns every match in one answer. There is no paging.
-* The API sends no CORS headers (Cross-Origin Resource Sharing), so a script in a web page on
-  another site cannot read its answers in the browser. A website that shows Niord data fetches it
-  from its own server, as the public site does.
+* A script in a web page on any site can read the API in the browser: the API allows requests
+  from every origin (CORS, Cross-Origin Resource Sharing). See
+  <<cors,From a web page on another site>>.
 * A parameter that can be repeated is given once for each value, for example
   `mainType=NW&mainType=NM`.
 * Every system serves a machine-readable description of the API, an OpenAPI document, and an
   interactive page that shows it (Swagger UI): see <<openapi,OpenAPI document and Swagger UI>>.
   This document, the link:../model/model.html[message model] and the <<xsd,XML Schema>> remain
   the full description.
+
+[#cors]
+==== From a web page on another site
+A browser sends a request from a page on another site with an `Origin` header. The API answers
+such a request with the header `Access-Control-Allow-Origin: *`, so a script in a page on any site
+may read the answer, an <<errors,error answer>> included. For example:
+
+[source,javascript]
+----
+const response = await fetch('https://niord.brs2.dk/rest/public/v1/messages?lang=en');
+const messages = await response.json();
+----
+
+* Only `GET` and `HEAD` are allowed, and never credentials: the API needs no login, and it does
+  not send `Access-Control-Allow-Credentials`.
+* A request that carries a header of the page's own choice, such as `Content-Type` or
+  `Cache-Control`, makes the browser ask first, with an `OPTIONS` request (a preflight). A system
+  answers it and allows any request header, and the browser may keep that answer for an hour. A
+  plain `fetch` of an address, as above, needs no preflight.
+* A page on another site calls a system at its own address, from the table of
+  <<niord-systems,systems>>. The public site's host passes on `GET` and `HEAD` requests only, so
+  it refuses a preflight.
+* Only the addresses below `/rest/public/v1` allow other origins, the
+  <<openapi,OpenAPI document>> among them. The <<other-public-outputs,other public outputs>> do
+  not: a page links a file or a PDF and shows a picture or a map with `<a>` and `<img>`, which
+  need no such header.
+* An answer the API did not write itself, such as that of a proxy in front of a system that limits
+  or refuses a request (see <<terms-of-use,Terms of use>>), may lack the header. The browser then
+  reports a failed request and shows the script no status.
+
+A system has this from the version of Niord that introduced it; a system that runs an earlier
+version sends no such header.
 
 [#openapi]
 === OpenAPI document and Swagger UI
@@ -123,7 +155,8 @@ and the page at
 https://niord.staging.brs2.dk/rest/public/v1/swagger-ui[niord.staging.brs2.dk/rest/public/v1/swagger-ui^].
 They need no login, and the document is the same on every system that runs the same version of
 Niord: it describes the API, not the data of a system. The address of the page has no `/` at the
-end.
+end. The document links the <<terms-of-use,terms of use>> above (its `termsOfService` field), and
+the page shows that link under its title.
 
 A system has the document and the page from the version of Niord that introduced them. A system
 that still runs the earlier Niord has neither at these addresses; its own description is at the

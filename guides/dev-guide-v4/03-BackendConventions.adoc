@@ -216,7 +216,9 @@ carries two of them fails.
 A handler without one would be public by omission. The unit test
 `RestControllerSecurityAnnotationTest` fails the build when one exists, and at start-up
 `CountryContractGuard` refuses to start an application with such a handler, as it refuses any CORS
-configuration. The frontends reach the backend on their own origin, so none is needed.
+configuration but the base library's own, which lets any origin read the public API
+(`PublicApiCorsConfig`, `/rest/public/v1` only). The frontends reach the backend on their own
+origin, so no other is needed.
 
 [#errors]
 === Errors

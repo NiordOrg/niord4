@@ -93,7 +93,8 @@ that configuration off.
 `MethodSecurityExpressionHandler` bean declared outside niord-base and Spring Security (a role hierarchy would widen
 every `@RolesAllowed`).
 
-**CORS.** CORS is configured nowhere: the frontends reach the backend on its own origin. Refused: a
+**CORS.** CORS is configured by niord-base alone, for the public API and nothing else: any origin may read
+`/rest/public/v1` (`PublicApiCorsConfig`), and the frontends reach the backend on its own origin. Refused: a
 `CorsConfigurationSource` or `CorsFilter` bean declared outside the Spring framework (Spring MVC's own
 `mvcHandlerMappingIntrospector` is one and is accepted), a `WebMvcConfigurer` outside niord-base that declares
 `addCorsMappings`, a handler with `@CrossOrigin`, and the properties `management.endpoints.web.cors.*`.

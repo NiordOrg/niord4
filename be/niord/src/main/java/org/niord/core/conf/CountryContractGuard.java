@@ -171,8 +171,10 @@ public final class CountryContractGuard {
             List.of(RoleHierarchy.class, MethodSecurityExpressionHandler.class);
 
     /**
-     * CORS beans: CORS is configured nowhere (the frontends reach the backend on its own origin), so only the Spring
-     * framework's own beans of these types are accepted (Spring MVC's {@code mvcHandlerMappingIntrospector} is one).
+     * CORS beans: CORS is configured by niord-base alone, for the public API and nothing else
+     * ({@link PublicApiCorsConfig}, which declares no bean of these types; the frontends reach the backend on its own
+     * origin), so only the Spring framework's own beans of these types are accepted (Spring MVC's
+     * {@code mvcHandlerMappingIntrospector} is one).
      */
     public static final List<Class<?>> CORS_BEAN_TYPES = List.of(CorsConfigurationSource.class, CorsFilter.class);
 
@@ -325,7 +327,7 @@ public final class CountryContractGuard {
             return "a protected property: it changes which actuator endpoints are available";
         }
         if (MANAGEMENT_CORS.equals(name) || MANAGEMENT_CORS.isAncestorOf(name)) {
-            return "a protected property: CORS is not configured anywhere";
+            return "a protected property: CORS is configured by niord-base alone";
         }
         if (SPRING_SECURITY.isAncestorOf(name) && !ISSUER_URI_NAME.equals(name)) {
             return "a protected property: Spring Security is configured by niord-base (a jar may set only "
@@ -456,7 +458,7 @@ public final class CountryContractGuard {
             for (String bean : beanNames(beanFactory, type)) {
                 Class<?> declaring = declaringClass(beanFactory, bean);
                 if (!inPackage(declaring, "org.springframework.")) {
-                    findings.add(beanFinding(bean, type, declaring, "CORS is not configured anywhere"));
+                    findings.add(beanFinding(bean, type, declaring, "CORS is configured by niord-base alone"));
                 }
             }
         }
@@ -465,7 +467,7 @@ public final class CountryContractGuard {
             if (type != null && !isBase(type) && !inPackage(type, "org.springframework.")
                     && declaresCorsMappings(ClassUtils.getUserClass(type))) {
                 findings.add("bean '" + bean + "' (WebMvcConfigurer) " + ClassUtils.getUserClass(type).getName()
-                        + " declares addCorsMappings: CORS is not configured anywhere");
+                        + " declares addCorsMappings: CORS is configured by niord-base alone");
             }
         }
         return new ArrayList<>(findings);
@@ -558,7 +560,7 @@ public final class CountryContractGuard {
      * {@code @RolesAllowed} or {@code @DenyAll} on the method or on the class declaring it, resolved with
      * {@link #JSR250} on (method, bean type) exactly as {@code Jsr250AuthorizationManager} resolves it; competing
      * annotations are a finding, as they fail at runtime. A handler with {@code @CrossOrigin} is refused: CORS is
-     * configured nowhere. The handlers of {@link #REVIEWED_FRAMEWORK_HANDLERS} are exempt. Role names are not checked
+     * configured by niord-base alone. The handlers of {@link #REVIEWED_FRAMEWORK_HANDLERS} are exempt. Role names are not checked
      * here (a misspelt role fails closed; {@code RestControllerSecurityAnnotationTest} checks them in niord-base).
      */
     public static List<String> checkHandlers(Collection<HandlerMethod> handlers) {
@@ -572,7 +574,7 @@ public final class CountryContractGuard {
             String name = "handler " + beanType.getName() + "." + method.getName();
             if (AnnotatedElementUtils.findMergedAnnotation(method, CrossOrigin.class) != null
                     || AnnotatedElementUtils.findMergedAnnotation(beanType, CrossOrigin.class) != null) {
-                findings.add(name + ": @CrossOrigin, and CORS is not configured anywhere");
+                findings.add(name + ": @CrossOrigin, and CORS is configured by niord-base alone");
             }
             try {
                 if (JSR250.scan(method, beanType) == null) {

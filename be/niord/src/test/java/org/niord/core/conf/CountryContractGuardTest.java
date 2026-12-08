@@ -413,7 +413,7 @@ class CountryContractGuardTest {
     @Test
     void aCrossOriginHandlerIsRefused() throws NoSuchMethodException {
         assertEquals(List.of("handler " + CountryHandlers.CrossOriginHandler.class.getName() + ".crossOrigin: "
-                        + "@CrossOrigin, and CORS is not configured anywhere"),
+                        + "@CrossOrigin, and CORS is configured by niord-base alone"),
                 CountryContractGuard.checkHandlers(List.of(handler(new CountryHandlers.CrossOriginHandler(),
                         "crossOrigin"))));
     }

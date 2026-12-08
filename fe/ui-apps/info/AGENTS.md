@@ -133,7 +133,8 @@ share are in the [workspace AGENTS.md](../../AGENTS.md).
   once and then removes it. Storage can throw or come back empty, so every read degrades to the
   default rather than failing a render.
 - **Same-origin `/rest`.** Every call is a relative `/rest/public/v1/…`; there is no base-URL prefix,
-  no interceptor rewriting one, and no CORS anywhere in the stack. The one function that touches a
+  no interceptor rewriting one, and the site reaches the backend on its own origin only (the backend
+  lets other sites read `/rest/public/v1`; this site does not use that). The one function that touches a
   repository URL is `core/services/repo-url.ts`: it encodes an attachment's path segment by segment
   (`@niord/html/repo-path`, which the administration app uses too), and it reduces an absolute
   repository URL to its path only on the site's own host or on a public host of the backend, which

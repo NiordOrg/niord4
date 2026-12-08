@@ -21,8 +21,10 @@ The nested files own everything specific to a half. This file holds only what is
 - The legacy Quarkus backend is **not** in this repository; nothing here should reference a `quarkus/` folder.
 - Tests: `*Test` runs under Surefire, `*ITTest` under Failsafe on Testcontainers (Docker Desktop). A class named
   wrongly never runs; a suite that skips reports `Tests run: 0` with BUILD SUCCESS — use `be/test-it`.
-- The frontend talks to the backend at `/rest` (proxied by the dev server, see `fe/proxy.conf.mjs`); CORS is not
-  configured anywhere and must not be added.
+- The frontend talks to the backend at `/rest` (proxied by the dev server, see `fe/proxy.conf.mjs`). The one CORS
+  configuration is the public API's (the owner's ruling of 2026-12-08): the backend lets any origin read
+  `/rest/public/v1`, with GET and HEAD and without credentials (`PublicApiCorsConfig`). No other path sends a CORS
+  header, and none must be added: not in the backend, not in a proxy or an Ingress, not by a country.
 
 ## Working here
 

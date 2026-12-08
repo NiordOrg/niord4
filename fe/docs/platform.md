@@ -704,8 +704,9 @@ own repository, may name its test deployment and Keycloak as absolute URLs on an
 proxy is never asked, and:
 
 - that deployment must accept the dev origin cross-origin, and its identity provider must list the
-  origin's redirect URIs. This repository's backend configures no CORS, so these configurations do
-  not work against a local `be/` backend: use a `local*` one;
+  origin's redirect URIs. This repository's backend allows other origins on the public API alone
+  (`/rest/public/v1`), so these configurations do not work against a local `be/` backend: use a
+  `local*` one;
 - file addresses the API reports root-relative need `ApiUrlResolver`;
 - the WMS layer is same-origin only in a production-style deployment, which is why it is configured
   `wmsProtected: true` — tiles are fetched through `HttpClient` so they pick up the auth and domain

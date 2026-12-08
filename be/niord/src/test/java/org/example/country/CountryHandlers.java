@@ -67,7 +67,7 @@ public final class CountryHandlers {
         }
     }
 
-    /** An annotated handler that allows CORS: refused, since CORS is configured nowhere */
+    /** An annotated handler that allows CORS: refused, since CORS is configured by niord-base alone */
     @CrossOrigin
     @PermitAll
     public static class CrossOriginHandler {

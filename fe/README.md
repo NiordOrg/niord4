@@ -65,7 +65,8 @@ No component library is installed, and none is to be added — see
 - A backend. `npm start`, every `start:local*` script and every public-site dev server proxy
   same-origin `/rest` to the `be/` backend on `localhost:8888` (`proxy.conf.mjs`), which
   `./start-local.sh` or `be/run.sh` starts, and the administration app signs in at the local
-  stack's Keycloak on `localhost:8080`. Nothing in this repository configures CORS. See
+  stack's Keycloak on `localhost:8080`. The backend allows other origins on the public API alone
+  (`/rest/public/v1`), so neither application can reach it from another origin. See
   [docs/platform.md](docs/platform.md).
 
 ## Getting started
