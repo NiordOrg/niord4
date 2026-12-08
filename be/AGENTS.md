@@ -101,13 +101,12 @@ repository; Spring-specific code and Spring-specific tests are correct, not a co
     The integration suite's fixture (`db/niord-base-data.sql`, in the test-jar) is a dump of the base bootstrap
     plus the sample, rebuilt by `niord/scripts/regen-test-seed-postgres.sh` after `regen-sample.sh`, never edited.
   - No read writes a row, there is no reload from the jar and no reset to default, and what an operator
-    deleted stays deleted. No template or script is read from the jar: since the plan's C4.2a
-    `FmTemplateLoader` and `JsResourceService` read the database only (copy-on-use and the temporary mapping
-    are gone), and no jar holds a template (`CoreResourcePackagingTest`). A path data names that has no row is
-    listed by the missing-path report (`MissingPathReport`, at start and `GET /rest/script-resources/missing-paths`).
-    (The settings insert-on-read went in C3b; the start-up re-creation of the built-in reports, the standard
-    parameter types and the master domain in C4.1. The standard parameter types are code, held in memory by
-    `TemplateExecutionService`.)
+    deleted stays deleted. No template or script is read from the jar: `FmTemplateLoader` and
+    `JsResourceService` read the database only, and no jar holds a template (`CoreResourcePackagingTest`).
+    A path data names that has no row is listed by the missing-path report (`MissingPathReport`, at start and
+    `GET /rest/script-resources/missing-paths`). A read never inserts a setting, and start-up re-creates
+    neither the built-in reports nor the master domain. The standard parameter types are code, held in
+    memory by `TemplateExecutionService`.
   - Base product defaults live under `niord/src/main/resources/defaults/base/` (its README says what is there),
     a country's under `defaults/country/`. Texts are layered key by key and added only when missing;
     `DefaultsLedger` remembers what start-up added and what an operator deleted. A dictionary key Java reads
@@ -156,8 +155,8 @@ repository; Spring-specific code and Spring-specific tests are correct, not a co
   - A new Liquibase changeset changes the schema, and reshapes only the values a schema change requires;
     it never inserts content, deletes rows or changes what a value says, so a setting row goes only by
     hand SQL. The applied exceptions stay as they are: `V005`'s retirement of three settings, and the seed
-    changelog `changelog-with-seed.yaml` (its seed and the retirement that repeats `V005`; niord-base's test
-    resources since C4.1, kept in the test-jar, and selected by the integration tests only).
+    changelog `changelog-with-seed.yaml` (its seed and the retirement that repeats `V005`; in niord-base's
+    test resources, kept in the test-jar, and selected by the integration tests only).
 - The repository (attachments, publication files, the archive) is rows of the `RepoFile` table, read and written
   through `RepoStore` (no entity; JDBC, one row per file, read whole, a weak ETag of `updated` and `size`); a path
   is a repository-relative string, normalised by `RepoPaths`, and `RepositoryService` serves `messages/`,
