@@ -102,8 +102,10 @@ Everything listens on the loopback address only.
 |===
 
 The development servers pass every request for `/rest` on to the backend (`fe/proxy.conf.mjs`),
-so the applications and the API share one origin, as they do in a deployment. No CORS
-configuration exists anywhere, and none is to be added.
+so the applications and the API share one origin, as they do in a deployment. The backend allows
+other origins on the public API alone (`/rest/public/v1`, see
+link:../public-api/api.html#cors[the public API guide]); no other CORS configuration exists, and
+none is to be added.
 
 [#local-logins]
 === The logins of the local realm

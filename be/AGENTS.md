@@ -38,7 +38,11 @@ repository; Spring-specific code and Spring-specific tests are correct, not a co
   no `ROLE_` prefix) is the entire guard, and `RestControllerSecurityAnnotationTest` fails a handler without one.
   At start-up the country contract's guard (`CountryContractGuard`, run by `CountryContractInitializer` from
   `META-INF/spring.factories`) also refuses a registered handler without one, a protected bean or property
-  replaced or duplicated from outside niord-base, and any CORS configuration.
+  replaced or duplicated from outside niord-base, and any CORS configuration but niord-base's own.
+- CORS: `PublicApiCorsConfig` is the whole of it. Spring's `CorsFilter`, mapped to `/rest/public/v1/*` alone,
+  answers a request from any origin with `Access-Control-Allow-Origin: *` (GET and HEAD, any request header, never
+  credentials) and answers the preflight. It declares no `CorsConfigurationSource` or `CorsFilter` bean, which
+  would reach every path. No other path gets a CORS header: the frontends reach the backend on its own origin.
 - Errors: throw `NiordWebException` (renders as RFC 9457 problem detail); a `null` body yields 204.
 - Mails: the FreeMarker templates print values unescaped, so HTML that users wrote reaches a mail only through
   `MailHtml`, which holds both allow-lists: a comment's (no classes or images) and a message text's (also the
@@ -196,7 +200,8 @@ must be online to fetch the JUnit provider.
 - The public API (`/rest/public/v1`, `ApiRestService`) describes itself in a checked-in OpenAPI document,
   `niord/src/main/resources/public-api/openapi.json`, that nothing generates. `OpenApiDocumentTest` holds its
   paths, parameters and model to the code; what it says in words (what a parameter does, the error answers) is
-  changed by hand, together with the code and the public API guide.
+  changed by hand, together with the code and the public API guide. It links the guide's terms of use
+  (`info.termsOfService`) and never repeats them: they name the authority that runs a system.
 - A suspected bug outside the task is documented in [docs/potential-errors.md](docs/potential-errors.md)
   (open items only, `## CODE. title`, location / description / why it looks wrong / what exposed it), not
   fixed in passing. Code that cannot be tested without a production change goes to
