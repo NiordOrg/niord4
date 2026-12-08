@@ -16,7 +16,7 @@ stays `main`-only (the preview path of §3.1 is a new, separately fenced path be
 previews, §3.3); the two-pin deploy repo (`be/docs/cicd/design.md` §3); the roll-forward-only migration policy
 (design §7); the rules of `docs/code-data-config-plan.md` (a repository change only adds inert keys; data arrives
 by bootstrap or a sysadmin's import); the sample's safety rules; and the rule that production is touched only on
-request (`AGENTS.md:52-55`). Prod never runs a branch.
+request (`AGENTS.md`, _Production is touched only on request_). Prod never runs a branch.
 
 ---
 
@@ -300,7 +300,7 @@ is the one staging runs now, the designed precondition that staging is Healthy/S
 The existing tag rule (`<base>.<run>` with the chart's base, design §3, `:89`) and the designed DK-equals-GL
 check (`:228`) stay. As a second wall the prod cluster gets no pull credential for the preview project and its
 AppProject no preview chart source, so a preview pin in `envs/prod/` would fail to sync. The promote is
-production: it is changed only when the owner asks for it (`AGENTS.md:52-55`).
+production: it is changed only when the owner asks for it (`AGENTS.md`, _Production is touched only on request_).
 
 ### 3.6 The bump app and the countries
 

@@ -6,8 +6,8 @@ This document analyses the current code and sets out how it becomes part of this
 It doubles as the execution record: tick the tasks in [Tasks](#tasks) as they land.
 
 The site's rules as they stand — its separation guarantees, its proxy, its gates — are stated in
-[`ui-apps/info/AGENTS.md`](../ui-apps/info/AGENTS.md), and where this document and that file
-disagree, the file is right. The separation guarantees, the map and the deployment below were
+[`public-site.md`](public-site.md), and where this document and that one
+disagree, that one is right. The separation guarantees, the map and the deployment below were
 brought up to date after the review of the merged work (2026-09-24); the analysis of the upstream
 code, the measurements, the task lists and the decision log keep what was true when each was
 written.
@@ -199,7 +199,7 @@ image with a stub upstream: `DELETE /rest/repo/file/x`, `POST /rest/repo/upload/
 `GET /rest/messages/search` and `GET /rest/repo/list/x` are refused without reaching the stub, and
 a permitted `GET` sent with an `Authorization` header arrives at the stub without it. The same
 test holds the security headers, the report locations' query allow-lists and the entrypoint's
-start-up checks; the whole contract is in [`ui-apps/info/AGENTS.md`](../ui-apps/info/AGENTS.md).
+start-up checks; the whole contract is in [`public-site.md`](public-site.md#the-container-image).
 
 ## The map
 
@@ -1021,7 +1021,7 @@ recorded here, newest last, for review at the end.
   languages, focus and landmarks; link affordance, forced colours, field names, contrast and
   reduced motion; loading and failure states; comments, literals, branding assets and
   legal texts. The last pass brought the documents level with all of it: the Definition of
-  Done and the review skill name the gates of each application and mark what holds for the
+  Done and the review skill of that time named the gates of each application and marked what holds for the
   administration app alone; the map kit's exception to translation ownership is written where the
   rule lives; the analysis sections of this plan, the reference documents and the CI/CD design
   name the current layout; and the documentation guard now also fails a missing path into a

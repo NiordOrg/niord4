@@ -617,7 +617,7 @@ Two GitHub Actions workflows, one per application, both at the **repository root
 workflows nowhere else, so every job that runs npm sets `working-directory: fe`. Each runs on every
 pull request, drafts and pull requests into a `feature/**` branch included, and on pushes to `main`
 that touch its inputs. `./verify-local` at the repository root runs the same steps locally (the
-example country's image when Docker runs; the root `AGENTS.md` has the rule). A newer
+example country's image when Docker runs; the root `AGENTS.md` says when to run it). A newer
 push to a pull request cancels the run in flight; runs on `main` are never cancelled.
 
 Every job pays its own checkout and `npm ci` before it does anything, so each workflow keeps its
@@ -656,7 +656,7 @@ never hides another.
   `docs:check`, `lint:info`, `test:guards`, `test:info`, `paths:check`, `contents:check` for
   `niord-info`, `build:info` with `urls:check`, `separation:info` and `bundle:info`). It builds no
   image: the base build's image (`npm run image:info`), its container test and the layout check
-  are manual tools ([fe/AGENTS.md](../AGENTS.md)), and Frontend CI's Example country job checks the
+  are manual tools ([public-site.md](./public-site.md)), and Frontend CI's Example country job checks the
   example's image on pull requests. What keeps the administration app out of the public site is
   the separation check and lint, not the image.
 - **Info gate** runs, and is skipped, on the same terms as the Frontend gate.
@@ -669,6 +669,13 @@ red gate blocks the merge. On `push`, Frontend CI leaves out `fe/ui-apps/info/` 
 confined to the public site runs Info CI alone, and Info CI starts the publish run
 (`.github/workflows/publish.yml` follows Backend CI, Frontend CI and Info CI on `main`: the source zip it
 publishes carries the public site's sources, so such a merge publishes a version).
+
+On a push to `main`, a work job is skipped when the merged pull request's run already ran it green
+on the same tree (and, for the Example country job, from the same latest release). Each Detect step
+asks `.github/scripts/tested-by-pull-request.sh` per job name, and its gate accepts such a skip, and
+no other, as passing; anything the lookup cannot prove runs the job. A job renamed in a workflow is
+renamed in its Detect step's lookup call too: `scripts/ci-reuse.test.mjs` holds the two together.
+The workflows' headers, under _What a run on main reuses_, have the rest.
 
 The unit-test suite runs with file parallelism off. `scripts/ci-test-shard.mjs` can split it: it
 takes the builder's own `ng test niord-app --list-tests` discovery and assigns file _i_ to shard

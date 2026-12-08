@@ -15,6 +15,7 @@ in the repository's `AGENTS.md` (section _Working here_), `README.md` (section _
 * A change is made on a branch of its own and goes into `main` through a pull request. A larger
   piece of work can collect several smaller pull requests on a long-lived `feature/<name>` branch
   first, and reach `main` as one pull request at the end.
+* A change to a `pom.xml` is deliberate, with its reason stated in the change.
 * Open a pull request as a draft while you are still working on it. The checks run on a draft as
   they do on a pull request that is ready for review.
 * Each new push to a pull request starts its checks again and cancels the run in progress, so push

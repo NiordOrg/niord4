@@ -4,8 +4,9 @@
 
 A running deployment's data belongs to its operators. Niord 4 therefore keeps three things
 apart, and the rules of this chapter decide what a change to the repository may do to a
-deployment. The rules in full are in `be/AGENTS.md` (_Code, data and configuration_); the
-reasoning behind them is in `docs/code-data-config-plan.md`.
+deployment. The rules in full, with the reasoning behind them, are in
+`docs/code-data-config-plan.md`; `be/AGENTS.md` (_Code, data and configuration_) lists those that
+bind every change.
 
 [#three-kinds]
 === Three kinds of thing

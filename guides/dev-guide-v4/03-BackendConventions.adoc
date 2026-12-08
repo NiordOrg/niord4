@@ -4,8 +4,9 @@
 
 The backend is consistent about its names and its idioms, and knowing them makes the code much
 easier to read. This chapter carries the conventions of the earlier guides forward where the code
-still follows them, with today's module, package and framework names. The working rules in full
-are in `be/AGENTS.md`, section _Idioms that matter_.
+still follows them, with today's module, package and framework names. The decisions among them
+that the code does not explain are listed in `be/AGENTS.md`, section _Decisions the code does not
+explain_.
 
 [#modules-and-packages]
 === Modules and packages

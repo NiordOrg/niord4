@@ -35,7 +35,7 @@
  * Frontend CI's Example country job runs the test with --browser against the example's image
  * (country-kit/example/run.mjs --image), so a failure there fails the Frontend gate; a country's
  * image:info runs it against the image it built before that image may be pushed; for the base
- * build it is a manual tool (fe/AGENTS.md); locally it is the flag to add after a change to the
+ * build it is a manual tool (fe/docs/public-site.md); locally it is the flag to add after a change to the
  * frame policy, the teaser frame document, the hash-address rules or the teaser.
  *
  * --language names the UI language whose bundle and branding file the test asks for (default en):

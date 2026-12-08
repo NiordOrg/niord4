@@ -203,6 +203,13 @@ the rest of the run (the publication-series ITs commit `ms-<uuid>` message serie
 Failsafe orders the classes as the file system lists them, so never assert a shared table's total: name
 the rows you expect, or compare with the count before the test's own writes.
 
+A test injects with `@Autowired` or `@PersistenceContext` (unlike the main code, which never uses `@Autowired`).
+A `@Transactional` test rolls back at its end; data a test needs committed goes through
+`org.niord.test.Tx.requiringNew()`. A committed cleanup in a `@Transactional` test ends the test-managed
+transaction first (`TestTransaction.end()`, after `TestTransaction.isActive()` in an `@AfterEach`): the cleanup's
+own transaction otherwise waits on the row locks the still-open test transaction holds on the rows the test
+touched, and the test deadlocks (`DictionaryServiceITTest.removeSyntheticDictionaries` is the worked example).
+
 The suite runs as a production deployment: the test `niord.json` gives the `mode` row `production`, so
 `NiordApp.isNonProduction()` is false and nothing is labelled as test data. A test of the labelling switches the
 mode by saving the row (`PUT /rest/settings/setting/mode` as a sysadmin, or `SettingsService.set`), which

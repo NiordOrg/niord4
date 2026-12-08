@@ -138,7 +138,7 @@ Earlier versions showed the active messages to mariners through a separate Java 
 niord-proxy. Niord 4 has no such application: the public site, `fe/ui-apps/info/`, replaces it.
 It is an Angular application served by nginx in a container of its own. The container passes only
 a fixed list of public, read-only `/rest` paths on to the backend and strips every credential on
-the way (the list is in `fe/ui-apps/info/AGENTS.md`).
+the way (the list is in `fe/docs/public-site.md`).
 
 The Helm chart still has a component called `proxy`, whose service is named `niord-proxy` in a release
 named `niord` (other releases put their own name in front, <<the-helm-chart>>). It is an nginx reverse proxy in

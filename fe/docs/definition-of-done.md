@@ -23,6 +23,7 @@ from: `styles/`, `shared-map/`, `shared-html/`, the workspace configuration (`an
 ```bash
 npm run verify      # paths:check → contents:check → format:check → lint → lint:scripts → unit tests → production build → urls:check
 npm run e2e         # needs a dev server, a live backend and KEYCLOAK_URL (no default); not in CI
+node scripts/publications/spec-check.js   # when you touched either publications specification
 ```
 
 ### The public site
@@ -44,14 +45,14 @@ layout check and the container test on the example country's image on pull reque
 reported, and `--update-baseline` is a deliberate act the change explains — never the way to make
 the gate pass. `separation:info` fails a first-party module of the build that lies outside the
 public site and the three shared folders. When the layout check and the image test apply is in
-[`ui-apps/info/AGENTS.md`](../ui-apps/info/AGENTS.md) → _Guards_; the image is packaged again from a
+[`public-site.md`](public-site.md#guards-and-the-gate); the image is packaged again from a
 fresh `npm run build:info` for the test, since it runs against a built image, not the working tree.
 
 ### Both
 
 ```bash
 npm run docs:check   # when you touched README.md, an AGENTS.md, docs/, the kit's documents, the
-                     # kit's guides or its agent template, or the review skill
+                     # kit's guides or its agent template
 npm run test:guards  # when you touched eslint.config.js, a guard script, a folder the lint
                      # boundaries name, the public site's route table, its print addresses,
                      # its nginx query maps, its hash-address rules or the country kit
@@ -76,8 +77,7 @@ changed. The pre-commit hook (husky + lint-staged) already formats and lints sta
 ### What is enforced, and by what
 
 Frontend CI (`fe-ci.yml`) is the administration app's workflow and Info CI (`info-ci.yml`) the
-public site's; which of the two a change runs is in the [workspace AGENTS.md](../AGENTS.md) →
-_Guards_.
+public site's; which of the two a change runs is in [platform.md](platform.md).
 
 | Gate                                                                        | Enforced by                                                                                                                                                                                                                                                                               |
 | --------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -136,7 +136,7 @@ that actually need you.
   never imports a sibling feature — the single exception is one-way, every feature may import the
   messages hub and the hub imports none of them. ESLint errors on all of these, so if you are
   fighting the rule, the design is wrong, not the rule. The public site's folders follow rules of
-  their own, which its AGENTS.md states and its lint block enforces.
+  their own, which [`public-site.md`](public-site.md) states and its lint block enforces.
 - **No server data is held beyond the view that shows it.** There is no client-side cache; component
   lifetime is data lifetime. Fix over-fetching structurally (fewer, better-shaped calls), never by
   caching.
@@ -271,3 +271,45 @@ Details and the harness traps are in [`testing.md`](./testing.md). The bar:
   appendix of `LICENSE` at the repository root, and nowhere else in the source tree.
 - Anything deliberately left undone is a row in [`backlog.md`](./backlog.md) with enough context for
   someone else to pick it up.
+
+## Reviewing a change
+
+A review holds a change to the rules the documents of this repository write down; it adds no rule
+of its own.
+
+- **What a review reads.** This checklist, then the sections of the owning documents the change
+  touches (the table below): a map change, [`architecture.md`](./architecture.md) → _The map
+  layer_ and [`map-portrayal.md`](./map-portrayal.md); a form, [`angular-conventions.md`](./angular-conventions.md)
+  → _Signal Forms_; publications, [`publications/domain-rules.md`](./publications/domain-rules.md).
+  For a change to the public site it reads [its AGENTS.md](../ui-apps/info/AGENTS.md) and
+  [`public-site.md`](public-site.md) as well. A
+  change that reaches `core/`, `shared/` or a facade is read whole — every changed file and the
+  callers of every changed public symbol — not as a diff alone.
+- **What counts as a finding.** What the change introduced or touched. A defect on an unchanged line
+  is noted beside the review, not held against the change. A deliberate limit listed in
+  [`backlog.md`](./backlog.md#3-deliberately-not-built) is not a finding.
+- **A finding cites the rule.** It names the owning document and section and does not restate the
+  rule. A rule no document states is not a finding: the review says so and names the document it
+  belongs in. Two documents that disagree are a finding against the documents.
+- **The gates are reported.** Each gate of every application the change reaches is reported as
+  passing, failing or not applicable with the reason, with the command or file that shows it.
+
+### Where each rule is written
+
+| Area                    | What to look for                                                                                                                                                                                                                                                                                                                                                                           | Owner                                                                                                                                               |
+| ----------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Zoneless / signal-first | `NgZone`, `markForCheck`, a `ChangeDetectionStrategy` annotation, the `async` pipe, `CommonModule`, `NgIf` or `ngClass`; an `effect()` that derives state; a `computed()` that short-circuits before reading a signal or reads a mutable non-signal                                                                                                                                        | [`angular-conventions.md`](./angular-conventions.md)                                                                                                |
+| Data loading            | The wrong mechanism for the call; an `httpResource` read without `hasValue()`; a request function reading a whole object instead of a key; a server-translated payload whose key omits the language; an HTTP subscribe inside an `effect()` outside `untracked()`                                                                                                                          | [`angular-conventions.md`](./angular-conventions.md), [`architecture.md`](./architecture.md) → _Data flow_                                          |
+| No cache                | A service or component holding an HTTP result that outlives the view showing it; a fetch in a component mounted while invisible; an `invalidate()`-style method; a TTL                                                                                                                                                                                                                     | [`architecture.md`](./architecture.md) → _State_, [`coding-standards.md`](./coding-standards.md)                                                    |
+| Layer boundaries        | `shared/` or `core/` importing `features/`; a feature importing a sibling other than `features/messages` (on the public site, any sibling); a country reference in `core/`, `shared/` or `features/`; a country branch instead of a token, configuration, translation or injection seam; an import across the two applications                                                             | [`architecture.md`](./architecture.md), [`country-deployments.md`](./country-deployments.md), [`public-site.md`](./public-site.md)                  |
+| Component library       | A new dependency that ships widgets; raw CDK wired again in a feature where a shared wrapper exists; a second rich-text, code-editor, map or date library                                                                                                                                                                                                                                  | [`ui-standards.md`](./ui-standards.md), [`coding-standards.md`](./coding-standards.md) → _Dependencies_                                             |
+| Forms                   | Administration app: classic reactive forms or `ControlValueAccessor`; a schema rule not bound with `[formField]`; native `required`, `min` or `max` attributes beside `[formField]`; a Save gate on `dirty` instead of a comparison with the baseline; a `<form>` without `preventDefault`. Public site: an import of `@angular/forms/signals`                                             | [`angular-conventions.md`](./angular-conventions.md) → _Signal Forms_, [the public site's AGENTS.md](../ui-apps/info/AGENTS.md)                     |
+| Translation             | A literal user-visible string; a pre-translated string crossing a component boundary, other than the map kit's text inputs; a translation of a new key in this repository; a renamed key missing from `languages/en/renames.json` or from the pull request; a new visible string on the public site that is not a required accessibility label; raw backend text or an unmapped enum value | [`angular-conventions.md`](./angular-conventions.md) → _Internationalization (Transloco)_, [the public site's AGENTS.md](../ui-apps/info/AGENTS.md) |
+| Time zones              | A browser-local `Date` reader or mutator, a multi-argument `new Date`, an `Intl.DateTimeFormat` without `timeZone`; a picker with neither `[timeZone]` nor `[local]`; a new `no-restricted-syntax` disable outside the sanctioned classes                                                                                                                                                  | [`coding-standards.md`](./coding-standards.md) → _Dates and time zones_                                                                             |
+| Error handling          | A read failure that toasts instead of rendering inline where it owns a region; a mutation that rejects silently; a custom `ErrorHandler`; an authentication failure answered with a reload or a logout                                                                                                                                                                                     | [`coding-standards.md`](./coding-standards.md) → _Error handling_                                                                                   |
+| Styling                 | A colour or size literal in a template, a component stylesheet or an OpenLayers style; a portrayal value anywhere but `shared-map/portrayal/portrayal.json`; a hard-coded Tailwind palette colour; a Layer-3 class overridden by a country overlay; `@apply` of a Layer-3 class                                                                                                            | [`ui-standards.md`](./ui-standards.md), [`styling-reference.md`](./styling-reference.md), [`map-portrayal.md`](./map-portrayal.md)                  |
+| Accessibility           | An icon-only control without an accessible name; an overlay that does not trap and restore focus; a state carried by colour alone                                                                                                                                                                                                                                                          | [`ui-standards.md`](./ui-standards.md) → _Accessibility_                                                                                            |
+| Backend contract        | A `?lang=` on a fetch whose result is saved back; a `Vo` field name guessed rather than checked; a `null` body treated as an error rather than as not found; a promulgation `@class` stripped                                                                                                                                                                                              | [`backend-api-notes.md`](./backend-api-notes.md)                                                                                                    |
+| Tests                   | A behaviour change with no spec; a spec weakened to pass; a locator pinned to backend-owned text; a test-host field that is not a signal; overlay panels not cleaned up                                                                                                                                                                                                                    | [`testing.md`](./testing.md)                                                                                                                        |
+| Comments and docs       | A comment with a tracking id, a phase label, a date or a document pointer; a rule or contract that moved without its `docs/` page; a deliberate limit not recorded in `backlog.md`                                                                                                                                                                                                         | [`coding-standards.md`](./coding-standards.md) → _Comments_                                                                                         |
+| Gates                   | A gate of an application the change reaches, or a guard the change calls for, not run; a raised `bundle-baseline.json` the change does not account for                                                                                                                                                                                                                                     | [Green gates](#green-gates), [`public-site.md`](public-site.md#guards-and-the-gate), [the workspace AGENTS.md](../AGENTS.md) → _Traps_              |

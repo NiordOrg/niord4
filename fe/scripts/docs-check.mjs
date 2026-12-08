@@ -6,7 +6,7 @@
  *   node scripts/docs-check.mjs --quiet    # errors only
  *
  * Checks the hand-written documentation (README.md, the AGENTS.md files and their one-line
- * CLAUDE.md importers, docs/**, the review skill) for what a reviewer keeps missing by eye — a
+ * CLAUDE.md importers, docs/**) for what a reviewer keeps missing by eye — a
  * name that no longer exists, or a word that must not be written:
  *
  *  1. Relative markdown links that point at a file which does not exist.
@@ -288,9 +288,6 @@ export function documentationFiles(workspace) {
         ...apps.map((app) => path.join(root, app, name)),
       ]),
       ...walk(path.join(root, 'docs')),
-      ...(fs.existsSync(path.join(root, '.claude', 'skills'))
-        ? walk(path.join(root, '.claude', 'skills')).filter((f) => f.includes('niord-review'))
-        : []),
     ]
       .filter((f) => fs.existsSync(f))
       .map(named(root, '')),

@@ -109,11 +109,13 @@ product never imports it.
 |`fe/docs/country-deployments.md`
 |the seams a country fills and their neutral defaults
 
+|`fe/docs/public-site.md`
+|how the public site is built and served: its rules, its checks, its container and the paths it passes on
+
 |`fe/AGENTS.md`, +
 `fe/ui-apps/admin/AGENTS.md`, +
 `fe/ui-apps/info/AGENTS.md`
-|the working rules of the workspace and of each application; the public site's rules, its
- checks and its container are in its own file
+|the decisions and traps of the workspace and of each application that the code does not show
 |===
 
 [#frontend-commands]

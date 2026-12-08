@@ -16,7 +16,7 @@ live backend, and cover journeys that only exist once auth, routing and the API 
 | `npm run test:info`                                                   | The public site's own unit suite (`ng test niord-info`)                                                                                                                  |
 
 Every `ng` command names its project: an unpinned `ng test` runs both applications' suites one
-after the other. The public site's gates are in [its AGENTS.md](../ui-apps/info/AGENTS.md).
+after the other. The public site's gates are in [public-site.md](public-site.md#guards-and-the-gate).
 
 ## The unit harness
 
