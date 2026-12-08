@@ -3222,11 +3222,16 @@ function mergeAnswers(over = {}) {
     testedTree: { match: `api repos/o/r/git/commits/${HEAD} --jq .tree.sha`, out: `${TREE}\n` },
     image: { match: 'workflow run image.yml --repo o/r --ref main *' },
     ci: { match: 'workflow run ci.yml --repo o/r --ref main' },
+    // The pull request's runs on the head: 801 never started and GitHub closed it at the merge.
     waiting: {
-      match: `api repos/o/r/actions/runs?head_sha=${HEAD}&status=action_required&per_page=100 --jq *`,
-      out: '801\n',
+      match: `api repos/o/r/actions/runs?head_sha=${HEAD}&event=pull_request&per_page=100 --jq *`,
+      out: '801 completed\n',
     },
-    cancel: { match: 'api -X POST repos/o/r/actions/runs/801/cancel' },
+    emptyJobs: {
+      match: 'api repos/o/r/actions/runs/801/jobs?per_page=1 --jq .total_count',
+      out: '0\n',
+    },
+    remove: { match: 'api -X DELETE repos/o/r/actions/runs/801' },
     patchComment: { match: 'api -X PATCH repos/o/r/issues/comments/* -F body=@*' },
     postComment: { match: 'api -X POST repos/o/r/issues/12/comments -F body=@*' },
   };
@@ -3278,6 +3283,7 @@ function mergeJob({ over = {}, context = {}, env = {} } = {}) {
           ...stepEnvironment,
           POLLS: '1',
           POLL_SECONDS: '0',
+          SWEEP_SECONDS: '0',
           ...env,
           RUNNER_TEMP: temp,
         },
@@ -3343,7 +3349,7 @@ describe('base-bump.yml: the merge job, every condition holding', () => {
     const at = (prefix) => job.calls.findIndex((call) => call.startsWith(prefix));
     assert.ok(at('gh api -X PUT') < at(`gh api repos/o/r/git/commits/${MERGED}`));
     assert.ok(at(`gh api repos/o/r/git/commits/${HEAD}`) < at('gh workflow run'));
-    assert.ok(job.calls.includes('gh api -X POST repos/o/r/actions/runs/801/cancel'));
+    assert.ok(job.calls.includes('gh api -X DELETE repos/o/r/actions/runs/801'));
     assert.ok(job.comment.startsWith(`${MERGE_MARKER}\n## Merged by the Base bump workflow\n`));
     assert.ok(job.comment.includes(`https://github.com/o/r/actions/runs/${CI_RUN} on \`${HEAD}\``));
     assert.ok(job.comment.includes(`main is now \`${MERGED}\`.`));
@@ -3396,14 +3402,77 @@ describe('base-bump.yml: the merge job, every condition holding', () => {
     assert.match(job.comment, /Image could not be dispatched: run it by hand/);
   });
 
-  it('says so when a run waiting for an approval cannot be cancelled', () => {
-    const job = mergeJob({ over: { cancel: { exit: 1 } } });
-    assert.match(job.comment, /could not all be cancelled \(1 left\)/);
-    assert.match(job.comment, /Do not approve them/);
+  it('removes a run that never started, and says how many', () => {
+    const job = mergeJob();
+    assert.match(
+      job.comment,
+      /- 1 pull request run\(s\) on `[0-9a-f]{40}` that waited for an approval and never started were removed from the run list/,
+    );
+    assert.doesNotMatch(job.comment, /could not all be removed/);
+    // The runs are looked for after the merge and after the dispatch that follows it.
+    const at = (prefix) => job.calls.findIndex((call) => call.startsWith(prefix));
+    assert.ok(at('gh workflow run') < at('gh api repos/o/r/actions/runs?head_sha='));
+    assert.ok(at('gh api -X PUT') < at('gh api -X DELETE'));
+  });
+
+  it('says so when a run that never started cannot be removed', () => {
+    const job = mergeJob({ over: { remove: { exit: 1 } } });
+    assert.match(job.comment, /could not all be removed \(1 left\)/);
+    assert.match(job.comment, /Do not approve one that still waits/);
+    assert.doesNotMatch(job.comment, /were removed from the run list/);
+  });
+
+  it('leaves a run with a job as it is, whatever its result', () => {
+    const job = mergeJob({ over: { emptyJobs: { out: '2\n' } } });
+    assert.ok(!job.calls.some((call) => call.startsWith('gh api -X DELETE')));
+    assert.doesNotMatch(job.comment, /approval/);
+  });
+
+  it('reads the runs again while one still waits, GitHub closing it seconds after the merge', () => {
+    const count = '"$FAKE_BIN/sweep-count"';
+    const job = mergeJob({
+      env: { SWEEPS: '3' },
+      over: {
+        waiting: {
+          out: undefined,
+          script: [
+            `    n=$(cat ${count} 2> /dev/null || echo 0); n=$((n + 1)); echo "$n" > ${count}`,
+            `    if [ "$n" -lt 2 ]; then echo '801 action_required'; else echo '801 completed'; fi`,
+          ].join('\n'),
+        },
+      },
+    });
+    const reads = job.calls.filter((call) =>
+      call.startsWith('gh api repos/o/r/actions/runs?head_sha='),
+    );
+    assert.equal(reads.length, 2);
+    assert.equal(
+      job.calls.filter((call) => call === 'gh api -X DELETE repos/o/r/actions/runs/801').length,
+      1,
+    );
+    assert.match(job.comment, /- 1 pull request run\(s\)/);
+    assert.doesNotMatch(job.comment, /could not all be removed/);
+  });
+
+  it('never removes a run that still waits, and says it is left', () => {
+    const job = mergeJob({
+      env: { SWEEPS: '2' },
+      over: { waiting: { out: '801 action_required\n' } },
+    });
+    assert.ok(!job.calls.some((call) => call.startsWith('gh api -X DELETE')));
+    assert.match(job.comment, /could not all be removed \(1 left\)/);
+  });
+
+  it('says the runs are not known when the run list cannot be read', () => {
+    const job = mergeJob({ over: { waiting: { out: '', exit: 1 } } });
+    assert.ok(!job.calls.some((call) => call.startsWith('gh api -X DELETE')));
+    assert.match(job.comment, /could not all be removed \(unknown left\)/);
+    assert.match(job.comment, /## Merged by the Base bump workflow/);
   });
 
   it('says nothing of runs waiting for an approval when there are none', () => {
     const job = mergeJob({ over: { waiting: { out: '' } } });
+    assert.ok(!job.calls.some((call) => call.startsWith('gh api -X DELETE')));
     assert.doesNotMatch(job.comment, /approval/);
   });
 

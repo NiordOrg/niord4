@@ -229,6 +229,13 @@ commit, which builds it only when its tree is the one CI tested. A merge comment
 says what was merged and dispatched, or every reason it was not; a bump it does not merge is merged
 by hand as above. Nothing is deployed by it.
 
+The workflow's own push of the pins leaves two runs of the pull request, CI and Base bump, waiting
+for an approval nobody needs to give: CI runs on that commit by the workflow's dispatch. When the
+merge ends the pull request, GitHub closes them as failed with no job in them. The merge job removes
+those from the Actions list, so a bump that merged itself leaves no failed run that means nothing;
+the merge comment says how many it removed, or that one could not be removed. A run in which a job
+ran is never removed.
+
 Put the label `hold` on a bump to keep it for a person; its case does not matter, so `Hold` keeps
 it too. A bump labelled `security` is merged like
 any other: it only adds to the reason to have it soon. The setting, the conditions and what to take
