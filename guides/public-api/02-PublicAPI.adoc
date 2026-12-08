@@ -52,6 +52,31 @@ a copy of the production data, and says so in what it sends:
 Pictures and other attachments are served as they are, and the <<map-image,map of a message>>
 carries no label. The production system sends none of these labels.
 
+[#terms-of-use]
+=== Terms of use
+The Niord Public API is provided free of charge. You may use it without prior agreement for normal
+purposes, such as displaying navigational warnings, notices to mariners and firing practice
+information in your own systems and services.
+
+The API is provided "as is" and "as available", without warranties of any kind. In particular:
+
+* *Availability.* We give no guarantee of uptime, response times or continuity of service. The API
+  may be unavailable, with or without notice, for maintenance or other reasons.
+* *Changes.* We may change, extend, restrict or withdraw the API, its endpoints, data formats and
+  this documentation at any time and without notice.
+* *Rate limiting.* We may limit, throttle or block requests, and change those limits at any time
+  and without notice. Please cache responses and avoid unnecessary requests.
+* *Data.* We make no guarantee that the data is complete, correct or up to date at the time you
+  retrieve it. You are responsible for how you present and use it.
+* *Test systems.* Staging and test systems may contain test messages and must never be used as a
+  source of nautical information.
+
+To the fullest extent permitted by law, the Danish Emergency Management Agency accepts no liability
+for any loss or damage, direct or indirect, arising from the use of the API or its data, or from
+the API being unavailable.
+
+By using the API you accept these terms.
+
 [#using-the-api]
 === Using the API
 All endpoints are below the path `/rest/public/v1` of a system, for example
