@@ -750,7 +750,8 @@ build on the base product's neutral environment — and so does a file in `admin
 Reached means through a relative import (static, side-effect, re-export or dynamic), a component's
 `templateUrl`, `styleUrl` or `styleUrls`, or a stylesheet's relative `@use`, `@forward` or `@import`.
 `*.spec.ts` files are the country's tests: they are neither checked nor followed, so a component only a
-spec uses is an orphan.
+spec uses is an orphan. An orphan is reached from a seam's file or an override's copy, given its
+right name, or deleted.
 
 ## Branding — `branding.schema.json`
 

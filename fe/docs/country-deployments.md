@@ -24,7 +24,7 @@ holding `info.config.ts` and `language.config.ts`, the same brand token files, a
 that carries its branding and legal documents — in two standalone configurations, `production` and
 `local`. Its `default/` folder also holds `country.routes.ts` (the country's own pages, the layout's
 last child) and `country.providers.ts` (its slots; one exists, `layout.beforeFooter`), both empty in
-the base product; its [AGENTS.md](../ui-apps/info/AGENTS.md) says how they fit together.
+the base product; [public-site.md](public-site.md) says how they fit together.
 
 > Language switching is **not** country switching. A user flips the UI language at runtime through
 > Transloco; that never changes which artefact is running. See [Languages](#languages).

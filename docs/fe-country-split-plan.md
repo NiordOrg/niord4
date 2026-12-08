@@ -1017,7 +1017,7 @@ as its own package, `org.niord:niord-country-kit`, beside the source zip, which 
     those probes become named skips counted in its last line, so an untouched country's image job is green. The
     nginx sandbox rules are tested by the example's image, in Frontend CI's `Example country` job, and by hand
     on the base build with `image:info --package-only`, `layout:info` and
-    `test:container:info` (`fe/AGENTS.md`); no country's image is built in the base product's repository.
+    `test:container:info` (`fe/docs/public-site.md`); no country's image is built in the base product's repository.
     `info-layout-check.mjs`'s da/en
     table-width check runs only in an image job whose public site offers both `da` and `en` — DK's and
     GL's — never in the base build's or the example's image. Each country has its own bundle baseline (GL's

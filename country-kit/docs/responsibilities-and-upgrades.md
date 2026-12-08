@@ -186,7 +186,8 @@ flowchart TD
    **To look at**. After a set-up of your own the report is also `fe/.niord/niord-upgrade-report.md`.
 4. **Do each To-do item** on the pull request's branch. [When it is red](#when-it-is-red) says what
    each one means; set-up fails in CI until it is done, so run `node setup.mjs` again until it
-   passes. A newer release moves this pull request and your commits stay; if the branch comes to
+   passes. Run `node setup.mjs --update-pins` yourself only when the workflow could not move a
+   pinned pack's pin: the run's warning says why. A newer release moves this pull request and your commits stay; if the branch comes to
    conflict with `main`, the next release replaces the pull request.
 5. **Do each human action, and tick its box.** Each item is one thing set-up cannot check: the
    "What a country must do" of a new section of `.niord/kit/API-CHANGES.md`; a changed template to

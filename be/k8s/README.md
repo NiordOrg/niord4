@@ -229,7 +229,7 @@ reader ──▶ https://<site host> ──▶ Ingress (info) ──▶ niord-in
 The site has a host of its own (`info.ingress.host`) and an Ingress straight to its Service: the
 chart's proxy sends everything on its host to the app, and both applications are served at `/`. The
 container is the proxy for the site's host: it serves the built files, passes only the paths
-[`fe/ui-apps/info/AGENTS.md`](../../fe/ui-apps/info/AGENTS.md) lists on to the app's Service over
+[`fe/docs/public-site.md`](../../fe/docs/public-site.md#the-container-image) lists on to the app's Service over
 plain http (`NIORD_SERVER_URL`, which the chart fills in), and empties every credential header on the
 way. nginx resolves the app's Service name when it starts, so the site needs the app in the same
 release; the render fails otherwise. It runs as the image's own unprivileged user, 101, and listens

@@ -16,7 +16,7 @@ stays `main`-only (the preview path of §3.1 is a new, separately fenced path be
 previews, §3.3); the two-pin deploy repo (`be/docs/cicd/design.md` §3); the roll-forward-only migration policy
 (design §7); the rules of `docs/code-data-config-plan.md` (a repository change only adds inert keys; data arrives
 by bootstrap or a sysadmin's import); the sample's safety rules; and the rule that production is touched only on
-request (`AGENTS.md:52-55`). Prod never runs a branch.
+request (`AGENTS.md`, _Production is touched only on request_). Prod never runs a branch.
 
 ---
 
@@ -106,17 +106,14 @@ for every environment but prod, by a preview path beside the release path, which
 must be on `main` before it can be dispatched (GitHub lists a dispatchable workflow from the default branch) and
 then runs the dispatched branch's copy. Its gate refuses unless Backend CI, Frontend CI and Info CI each have a
 completed, successful run for the branch head's exact commit that did its work. A run that skipped its work does
-not count: a draft pull request's first run skips every job and still ends green (`be-ci.yml:196`,
-`fe-ci.yml:94-98,148`, `info-ci.yml:148`), and pull requests here are opened as drafts (`AGENTS.md`), so the
-gate refuses a draft's run on its first attempt and any run whose detection job (`changes`) was skipped. A
+not count: the gate refuses any run whose detection job (`changes`) was skipped. A
 detection that ran and found nothing for its half (Frontend CI on a backend-only branch) counts as not applicable.
 This is stricter than `publish.yml`'s gate, which takes a missing run as path-filtered and, for a commit without
 a Backend CI run, reads the newest Backend CI run on `main` that the commit contains (`publish.yml:336-376`): a
-branch has no such history, so a missing run refuses. A branch into `main` has the three runs from its pull
-request once it is ready for review; a branch into a `feature/**` branch gets no CI (`AGENTS.md`, *CI runs only
-on pull requests into `main`*), so its author dispatches the three on the branch (`be-ci.yml:161-166`,
-`fe-ci.yml:124`, `info-ci.yml:122`). Each run costs Actions minutes, the reason the order of work kept PR images
-back (`implementation-plan.md:22`); previews are made on request only. Whether the full integration suite must
+branch has no such history, so a missing run refuses. A branch with a pull request, into `main` or into a `feature/**` branch and a
+draft included, has the three runs from that pull request (`AGENTS.md`, _CI runs on every pull request_); the
+author of a branch without one dispatches the three on the branch (each workflow's `workflow_dispatch`).
+Previews are made on request only. Whether the full integration suite must
 run for a preview or a green pull-request run with the same backend fingerprint is enough
 (`docs/pipeline-latency-plan.md:57-69`) is open (§6).
 
@@ -300,7 +297,7 @@ is the one staging runs now, the designed precondition that staging is Healthy/S
 The existing tag rule (`<base>.<run>` with the chart's base, design §3, `:89`) and the designed DK-equals-GL
 check (`:228`) stay. As a second wall the prod cluster gets no pull credential for the preview project and its
 AppProject no preview chart source, so a preview pin in `envs/prod/` would fail to sync. The promote is
-production: it is changed only when the owner asks for it (`AGENTS.md:52-55`).
+production: it is changed only when the owner asks for it (`AGENTS.md`, _Production is touched only on request_).
 
 ### 3.6 The bump app and the countries
 
@@ -386,6 +383,9 @@ repository's.
 ## 7. Record
 
 - 2026-10-23: the rulings R1–R5 given by the owner; this plan written; a link from `be/docs/cicd/design.md` §7.
+- 2026-12-08: §3.1's gate follows CI as it runs now: every pull request has its runs, a draft's and one into a
+  `feature/**` branch included, so the gate no longer treats a draft's first run apart, and a preview run is
+  not held back for Actions minutes, which cost nothing in a public repository.
 - 2026-10-23: a fact-check applied: previews publish to a Packages repository of their own; the gate refuses a
   draft's skipped runs; release publishing stays `main`-only beside the preview path; the staging bump ignores
   previews; the consequences on staging of a branch's keys and changesets; the promote's "has run" read from

@@ -209,7 +209,7 @@ app:
 # A country's image of the site, niord-<cc>-info, which its image pipeline builds and pushes
 # under the same version as its app image. The container is nginx serving the built files, and
 # the proxy for its own host: it passes only the allow-listed, read-only /rest/ paths on to the
-# app's Service, over the cluster's own network (fe/ui-apps/info/AGENTS.md says what it allows).
+# app's Service, over the cluster's own network (fe/docs/public-site.md says what it allows).
 # It runs as an unprivileged user and listens on 8080.
 #
 # Off by default: niord-ng publishes no image of the site for the generic deployable. An

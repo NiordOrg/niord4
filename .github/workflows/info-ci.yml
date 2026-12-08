@@ -19,7 +19,7 @@ name: Info CI
 #
 # Since P7 the job builds and packages no country artefact. A country builds, packages and tests
 # its own image, with npm run image:info in its repository. For the base build the image, the
-# container test and the layout check are manual tools (fe/AGENTS.md). Frontend CI's Example
+# container test and the layout check are manual tools (fe/docs/public-site.md). Frontend CI's Example
 # country job packages and tests the example's image on pull requests. On main a merge confined to
 # the public site starts this workflow alone, because fe-ci.yml's push paths exclude
 # fe/ui-apps/info/**; its job runs there again unless the pull request run already ran it green on

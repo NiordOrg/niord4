@@ -143,7 +143,9 @@ niord:
 code: exactly four upper-case letters or digits. The base product leaves it unset. Without it the
 backend still starts, but it generates no S-124 data, and the backend's public S-124 interface
 answers every request for a message with an error until a code is set. A value of any other form
-stops the backend at its start. `init` checks the form of the code you answer, but nothing checks a
+stops the backend at its start with `niord.s124.producer-code '…' is not a valid IHO S-62 producer code`:
+correct it here and start the launcher again, with no `dropdb`, since a backend that did not start
+was posted no bootstrap ([The first bootstrap](#the-first-bootstrap)). `init` checks the form of the code you answer, but nothing checks a
 code written later before the backend starts: not `validate`, set-up or the frontend build. With
 SECOM switched on, the backend does not start without a code. Leave it empty until your authority
 has its own code: `init` refuses the guides' placeholder and another authority's code.
@@ -348,6 +350,9 @@ no test, or Docker was missing, is green without it. It checks three things:
 - `target/failsafe-reports/failsafe-summary-niord-country-build.xml` reports `completed` above 0;
 - its `skipped` is below `completed` (Failsafe counts a skipped test as completed);
 - a Surefire report of `CountryContractGuardTest` exists under `target/surefire-reports/`.
+
+When it fails, or a run reports `Tests run: 0` with `BUILD SUCCESS`: start Docker, check that
+`be/pom.xml` declares niord-base's test-jar, and run `./mvnw verify` and the check again.
 
 `init` wrote it as the kit's template holds it:
 
@@ -962,7 +967,11 @@ folder is shared by every Niord build on the machine, so two `verify` runs must 
 The country build group's integration tests need Docker. A run whose integration tests skipped
 still ends with `BUILD SUCCESS`, with `Tests run: 0`, so always run the group check afterwards
 ([The group check](#the-group-check)). For one integration test class of your own, see
-[Integration tests of your own](#integration-tests-of-your-own).
+[Integration tests of your own](#integration-tests-of-your-own); for one unit test class, in `be/`:
+
+```bash
+./mvnw test -Dtest=<Class> -Dsurefire.failIfNoSpecifiedTests=false
+```
 
 How to see it worked: the jar `be/target/niord-<cc>-<version>.jar` is built, and the group check
 prints its counts, with more than 0 integration tests and fewer skipped than completed.

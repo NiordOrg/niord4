@@ -34,7 +34,7 @@
 #                        test:guards, test:info, paths:check, contents:check (niord-info),
 #                        build:info with urls:check, separation:info and bundle:info.
 #                        The base build's image, container test and layout check are manual tools
-#                        (fe/AGENTS.md); the example country below checks an image when Docker runs.
+#                        (fe/docs/public-site.md); the example country below checks an image when Docker runs.
 #   example country      Frontend CI's Example country job, whenever the branch changed what its
 #                        zip or harness reads (EXAMPLE_RULE below, as fe-ci.yml's Detect): the
 #                        example country (country-kit/example/) set up as a country does, with

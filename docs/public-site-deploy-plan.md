@@ -77,7 +77,7 @@ editor ─ https://<admin host> ─ Traefik ─ Ingress (proxy) ─ the chart's 
   at its Service. The test cluster's Ingress rule has to allow the host first (section 4).
 - **The backend is reached inside the cluster.** `NIORD_SERVER_URL` is the app's Service over
   plain http, which the chart fills in itself. This is the route
-  [`fe/ui-apps/info/AGENTS.md`](../fe/ui-apps/info/AGENTS.md) documents for a backend in the same
+  [`fe/docs/public-site.md`](../fe/docs/public-site.md#the-container-image) documents for a backend in the same
   cluster. The name must resolve when nginx starts, so the site needs the app in the same
   release.
 - **One tag for both images.** `info.image.tag` is empty by default and then takes the app

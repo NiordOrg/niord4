@@ -115,7 +115,7 @@ when it does not, so a PR costs a workflow it does not reach its detection job a
 minute. Frontend CI leaves out a change confined to `fe/ui-apps/info/`, which is Info CI's alone;
 everything else under `fe/`, the kit `country-kit/` and the backend's endpoint table
 (`be/niord/src/test/resources/endpoints/`, which the frontend's guards read) runs Frontend CI, and Info CI as well when it reaches the shared folders,
-the workspace configuration or the scripts the public site's jobs run (`fe/AGENTS.md` → _Guards_ has
+the workspace configuration or the scripts the public site's jobs run (`fe/docs/platform.md` has
 the list).
 
 A ruleset on `main` (Settings → Rules) requires three checks before a pull request merges:
@@ -133,7 +133,7 @@ run names with `KEYCLOAK_URL` (the suite has no default; `fe/ui-apps/admin/e2e/a
 Nothing in this repository deploys either frontend: the publish workflow releases the backend with
 the administration app's generic build, and a country builds, packages and tests its public-site
 image in its own repository. Here Frontend CI's Example country job packages and tests the example's
-image on pull requests, and the base build's image is a manual tool (`fe/AGENTS.md`).
+image on pull requests, and the base build's image is a manual tool (`fe/docs/public-site.md`).
 
 ## Running locally
 

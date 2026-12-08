@@ -41,7 +41,7 @@
  * image is not checked for a push. The tag is left for the push, which is the country workflow's
  * (templates/image.yml), never this script's; a caller that does not push removes it.
  *
- * `--package-only` packages the base build without checking it, a manual tool (fe/AGENTS.md):
+ * `--package-only` packages the base build without checking it, a manual tool (fe/docs/public-site.md):
  * nothing in CI runs it and its image is never pushed, so the tag may leave out its version;
  * layout:info and test:container:info check it by hand.
  *

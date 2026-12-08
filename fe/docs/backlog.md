@@ -186,7 +186,7 @@ Background: [`niord-info-integration-plan.md`](niord-info-integration-plan.md).
 
 ### The public site's image, configuration and gates
 
-Background: [`ui-apps/info/AGENTS.md`](../ui-apps/info/AGENTS.md).
+Background: [`public-site.md`](public-site.md).
 
 - **The image pins its base by tag, and has no `HEALTHCHECK`.** It runs as the unprivileged user `nginx` (101)
   on port 8080 and writes under `/tmp` alone, so it fits a pod held to the restricted Pod Security standard, the
@@ -227,7 +227,7 @@ Background: [`ui-apps/info/AGENTS.md`](../ui-apps/info/AGENTS.md).
 
 ### The public site's code and translations
 
-Background: [`angular-conventions.md`](angular-conventions.md), [`ui-apps/info/AGENTS.md`](../ui-apps/info/AGENTS.md).
+Background: [`angular-conventions.md`](angular-conventions.md), [`public-site.md`](public-site.md).
 
 - **Component naming and member modifiers are half-applied.** About a third of the site's components follow the
   workspace convention — no `Component` suffix on the class or the file name, `protected readonly` for what the

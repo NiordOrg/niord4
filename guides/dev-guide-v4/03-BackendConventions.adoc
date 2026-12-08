@@ -4,8 +4,9 @@
 
 The backend is consistent about its names and its idioms, and knowing them makes the code much
 easier to read. This chapter carries the conventions of the earlier guides forward where the code
-still follows them, with today's module, package and framework names. The working rules in full
-are in `be/AGENTS.md`, section _Idioms that matter_.
+still follows them, with today's module, package and framework names. The decisions among them
+that the code does not explain are listed in `be/AGENTS.md`, section _Decisions the code does not
+explain_.
 
 [#modules-and-packages]
 === Modules and packages
@@ -176,9 +177,9 @@ public class Area extends TreeBaseEntity<Area> implements ILocalizable<AreaDesc>
 * A service is a Spring `@Service`. Most extend `BaseService` (or `TreeBaseService` for a tree,
   such as areas), which gives them the entity manager and common queries.
 * A controller is a `@RestController` whose dependencies are `private final` fields set by a
-  package-private constructor, as in `AreaRestService`. Newer services are written the same way;
-  older ones inject their fields with `jakarta.inject.Inject`. Spring's `@Autowired` is not used in
-  the main code.
+  package-private constructor, as in `AreaRestService`. A new service is written the same way; the
+  older ones that inject their fields with `jakarta.inject.Inject` stay as they are. Spring's
+  `@Autowired` is not used in the main code.
 * Loggers are static fields.
 * Work at start-up that touches the database runs in a method annotated
   `@EventListener(ApplicationReadyEvent.class)` and `@Transactional`, never in a `@PostConstruct`
