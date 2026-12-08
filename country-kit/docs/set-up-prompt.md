@@ -179,8 +179,10 @@ The detail is in [Init, set-up and the launcher](country-guide.md#init-set-up-an
 ## 7. From here on, AGENTS.md is the contract
 
 Read the `AGENTS.md` init wrote at the repository root, whole, now. For all later work in this
-repository it is the contract: its "Never" holds beside this file's, and its "When a check fails"
-says what a failure means and what to do. `CLAUDE.md` beside it only imports it.
+repository it is the contract: its "Never" holds beside this file's, and its "Traps" name what
+misleads. What a failure means and what to do is in the kit's README, in the section of the check
+that failed, and in [When it is red](responsibilities-and-upgrades.md#when-it-is-red). `CLAUDE.md`
+beside it only imports it.
 
 ## 8. Set-up
 
@@ -199,7 +201,8 @@ and with languages, which writes their pins,
 Expect it to end with exit code 0. Stop when: Maven answers 401 or 403 (the token: the person fixes
 `~/.m2/settings.xml`), `JAVA_HOME` is refused, a pack is refused (a line saying
 `an anonymous pull needs the package to be public` or `is the package public?`: the pack is not
-published and public, and no pin is written), or a check fails (`AGENTS.md`, "When a check fails").
+published and public, and no pin is written), or a check fails ([Set-up](../README.md#set-up), step
+4, links the section of each check).
 
 With languages, set-up prints `setup: --update-pins: <lang>: no pin -> <the pin>` for each new pin,
 the pin ending in its `sha256:` digest, and then a line ending `review the new digests, and a
@@ -284,7 +287,9 @@ export NIORD_HOME=$(cygpath -m "$TEMP")/niord
 ```
 
 Expect the group check's line `the country build group ran: <n> integration tests`, with `<n>`
-above zero. Stop when: a command fails (`AGENTS.md`, "When a check fails"). The detail is in
+above zero. Stop when: a command fails (the README's section of the failing check, and
+[The group check](country-guide-in-depth.md#the-group-check) for the group, say what to do). The
+detail is in
 [Definition of done for a country](country-guide.md#definition-of-done-for-a-country),
 [The backend build](country-guide-in-depth.md#the-backend-build) and
 [The group check](country-guide-in-depth.md#the-group-check).

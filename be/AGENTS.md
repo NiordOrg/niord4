@@ -16,8 +16,9 @@ left from a port.
   without one fails a test and the start.
 - **CORS** is `PublicApiCorsConfig` and nothing else (root AGENTS.md). Never declare a
   `CorsConfigurationSource` or `CorsFilter` bean: it would reach every path.
-- **Injection:** services take fields with `jakarta.inject.Inject`, controllers `private final` fields
-  and a package-private constructor; never `@Autowired` in main code.
+- **Injection:** a new service or controller takes its dependencies as `private final` fields set by its
+  constructor (a controller's is package-private). The services that inject fields with
+  `jakarta.inject.Inject` stay as they are; never `@Autowired` in main code.
 - **Transactions:** Spring's `@Transactional`; a boundary is crossed through a dedicated bean, never by
   self-invocation, and there is no default transaction timeout.
 - **Start-up work that touches the database** is `@EventListener(ApplicationReadyEvent.class)` +
@@ -79,9 +80,9 @@ What binds every change:
 `./run.sh`, `./reload.sh`, `./test-it`, `./dev doctor` and the exact Maven forms are in [README.md](README.md).
 What the output does not tell you:
 
-- **Integration tests run on Docker Desktop** through `~/.testcontainers.properties`; **Kubernetes runs on
-  OrbStack** (`k8s/`). Never repoint one at the other. `docker ps` is not a readiness check when two engines
-  exist — `./dev doctor` is.
+- **Integration tests run on Docker Desktop** through `~/.testcontainers.properties`. The local Kubernetes of
+  `k8s/` may run on a second engine (OrbStack, for example, which `k8s/README.md` is written for): never
+  repoint one at the other. `docker ps` is not a readiness check when two engines exist — `./dev doctor` is.
 - The first Failsafe run on a machine must be online to fetch the JUnit provider; after that Maven works
   offline from a warm `~/.m2`.
 
