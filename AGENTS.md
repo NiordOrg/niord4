@@ -69,7 +69,8 @@ nested files own what is specific to a half; this file holds what is true across
   it leaves in later changes and is no precedent.
 - **Production is touched only on request.** Do not start work on the production environments, prepare
   it, or suggest starting it — the prod values, secrets, cluster, promote and the host questions that
-  gate them (`be/docs/cicd/`, step C of the order of work) — unless the owner asks for exactly that.
+  gate them (the private deployment repository describes them, not this one) — unless the owner asks for
+  exactly that.
   Staging and everything before it are ordinary work; prod is the owner's call, every time.
 - **Suspected production bugs found outside the task** go to `be/docs/potential-errors.md` (open items only,
   one `## CODE. title` entry each) or `fe/docs/backlog.md`; do not fix unrelated code in passing.

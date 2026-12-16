@@ -322,6 +322,6 @@ publish of that commit. `./verify-local` at the repository root runs the same pa
 Maven version you do, and it runs the *same* `./test-it` you run locally, so the "did the ITs
 really run" check cannot drift between the two.
 
-See [`docs/cicd/design.md`](docs/cicd/design.md) for the repository/CI layout — one shared version
+See [`docs/cicd/design.md`](docs/cicd/design.md) for how the base product is released — one shared version
 per merge, and the per-country repositories, which hold a country's backend since 2026-10-06 and its
 frontend since the country split.

@@ -4,8 +4,8 @@
 
 Nobody assembles a release of Niord by hand. Every merge to the main branch that changes code and whose
 checks all pass is published as a new version, and the countries take the versions they want from
-there. The workflow that does it is `.github/workflows/publish.yml`; `be/docs/cicd/intended-use.md`
-explains the whole path from a change to a running deployment in plain words.
+there. The workflow that does it is `.github/workflows/publish.yml`; `be/docs/cicd/README.md`
+says in short how a merge becomes a version, and names the design behind it.
 
 The publication starts when the checks of a push to `main` finish. A merge that changes only
 documentation, such as the guides of this site under `guides/`, the backend's documents under
