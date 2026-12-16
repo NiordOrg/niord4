@@ -52,7 +52,7 @@ backend path.
 | 4a. Both Argo CD controllers poll GitLab every minute | devops-shared, `argocd/test/` | 2026-10-08, on the test cluster |
 | 5. The integration job runs Failsafe only and pulls its container images while Maven compiles | niord, `be-ci.yml`, `be/test-it`, `be/scripts/it-images.sh` | 4.0.64 |
 | 6. The run on `main` skips the Frontend CI and Info CI jobs a pull request run already ran green on the same tree | niord, `fe-ci.yml`, `info-ci.yml`, `.github/scripts/tested-by-pull-request.sh` | built 2026-12-04, from its merge |
-| 17. A staging deploy in one command (one button since 2026-11-19; a schedule presses it every ten minutes, decided 2026-12-04) | devops-niord: a script run from a workstation; since 2026-11-19 the promote job, `TARGET=staging`; a pipeline schedule runs it every ten minutes since 2026-12-04 | 2026-10-08 |
+| 17. A staging deploy in one command (one button since 2026-11-19; a schedule pressed it from 2026-12-04 to 2026-12-16) | devops-niord: a script run from a workstation; since 2026-11-19 the promote job, `TARGET=staging`, started by a person | 2026-10-08 |
 | 18. A country's green base bump that asks for nothing merges itself, where the country switched it on | niord, the country kit: `templates/base-bump.yml` (its merge job) and `templates/ci-bump-merge-job.yml`; a country takes both at a bump and sets `NIORD_BUMP_AUTO_MERGE` | kit 2026-12-04; no country yet |
 | 19. A country's image is built from the commit its CI tested, with no second CI run on `main` | niord, the country kit: `templates/ci.yml` (`Tested already`) and `templates/image.yml` (`gate`) | kit 2026-12-04; no country yet |
 
@@ -132,6 +132,10 @@ base that is a `v4.0.N` tag here and that both countries have an image of, and t
 image of each on it. It opens the merge request on `staging/bump`, and a person merges it.
 Image runs again after every green CI run on a country's `main`, so there is nothing to
 dispatch or wait for. First run: both countries 4.0.182 → 4.0.214.
+
+*Switched off 2026-12-16 (the owner).* The schedule of the next paragraph is deactivated: it ran
+well over a thousand times and opened four merge requests, and some of its runs failed on a
+registry timeout. A person starts the promote job for each release, as before 2026-12-04.
 
 *Decided 2026-12-04: a schedule opens it.* A pipeline schedule in devops-niord runs the promote
 job with `TARGET=staging` every ten minutes, so the merge request opens by itself once both
@@ -258,6 +262,8 @@ for a private repository), Renovate and per-publish country pipelines (decided
   staging merge request every ten minutes, and a person merges it. The promote job's change for
   scheduled runs was merged in devops-niord and the schedule, a setting of that repository, was
   created the same day; its first run had the promote job alone and found nothing to move.
+- 2026-12-16 — item 17's schedule switched off by the owner: unwanted for the one step per
+  release it saved. It is deactivated in devops-niord, not deleted.
 
 ## 6. References
 
