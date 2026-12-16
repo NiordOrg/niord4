@@ -104,7 +104,7 @@ What the output does not tell you:
 
 1. [test-infrastructure.md](docs/test-infrastructure.md) — how the suite runs
 2. [test-authoring-guide.md](docs/test-authoring-guide.md) — how tests are written here
-3. [cicd/design.md](docs/cicd/design.md) — the target repository and pipeline layout;
+3. [cicd/design.md](docs/cicd/design.md) — how the base product is versioned and released, and the bump;
    [country-api.md](docs/country-api.md) — the backend contract a country builds on
 4. [potential-errors.md](docs/potential-errors.md), [untestable-code.md](docs/untestable-code.md) — open findings
 5. [secom-design.md](docs/secom-design.md), [secom-go-live.md](docs/secom-go-live.md) — the SECOM/S-124 subsystem

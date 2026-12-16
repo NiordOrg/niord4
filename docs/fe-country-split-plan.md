@@ -1896,7 +1896,8 @@ definition of done and _Before go-live_. An AI agent can do steps 1, 2 and 9 fro
     `HARBOR_PROJECT` are set the frontend job fails with a message; with them and without the robot the frontend job
     is green and the push fails at the Harbor login; and the push job stays red at its placeholder until the country
     has written its administration-bundle step.
-11. **Deploy** (`be/docs/cicd/design.md` §6, §8): in `devops-niord`, the namespace `niord-<cc>-staging` (one per
+11. **Deploy** (the reference chart, `be/k8s/README.md`; DK's and GL's way, in their deployment repository's own
+    documents): in `devops-niord`, the namespace `niord-<cc>-staging` (one per
     environment and country) with its values — `global.imageRegistry`, `app.image.repository` set to
     `niord/niord-app-<cc>` and `app.image.tag`, `keycloak.mode: production` with `keycloak.existingSecret`
     (`be/k8s/README.md`, *Keycloak in production mode*) — and its sealed secrets. The realm the chart derives
