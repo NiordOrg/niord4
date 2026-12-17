@@ -1,0 +1,93 @@
+{{- if (.Values.legacyFiles | default dict).enabled -}}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ include "niord.componentName" (list . "legacy-files") }}
+  labels:
+    {{- include "niord.componentLabels" (list . "legacy-files") | nindent 4 }}
+data:
+  nginx.conf: |-
+    # Passes the previous system's publication PDFs on, and nothing else (values.yaml,
+    # legacyFiles). Like the chart's proxy, nginx runs as its unprivileged user and writes under
+    # /tmp alone.
+    worker_processes 1;
+    pid /tmp/nginx.pid;
+    events { worker_connections 256; }
+    http {
+      client_body_temp_path /tmp/client_temp;
+      proxy_temp_path       /tmp/proxy_temp;
+      fastcgi_temp_path     /tmp/fastcgi_temp;
+      uwsgi_temp_path       /tmp/uwsgi_temp;
+      scgi_temp_path        /tmp/scgi_temp;
+      server_tokens off;
+
+      # The path to ask the previous system for: the request line as the client wrote it, without
+      # the prefix and without any query. Empty, and so a 404, for everything but a PDF under
+      # publications/. The request line is judged, not nginx's decoded $uri, because it is the
+      # request line that is passed on: an encoded dot, slash, backslash, percent or NUL is
+      # refused, and so is a dot segment.
+      map $request_uri $legacy_path {
+        default "";
+        "~*^[^?]*%(?:25|2e|2f|5c|00)" "";
+        "~^[^?]*/\.\.?(?:[/?]|$)" "";
+        "~^/legacy-niord(?<legacy_file>/rest/repo/file/publications/(?:[A-Za-z0-9._~!$&'()*+,=:@/-]|%[0-9A-Fa-f]{2})+\.pdf)(?:\?|$)" $legacy_file;
+      }
+
+      # What is not a PDF (an error page of the previous system) must not run as a page of this
+      # host. A PDF gets no sandbox: browsers would not show it.
+      map $upstream_http_content_type $legacy_csp {
+        default "sandbox; default-src 'none'";
+        "~*^application/pdf(?:;|$)" "";
+      }
+
+      # Resolved once, when nginx starts. A failure stops this pod alone, which then starts again.
+      upstream legacy {
+        server {{ .Values.legacyFiles.host }}:443;
+      }
+
+      server {
+        listen 8080;
+        server_name _;
+
+        location / {
+          return 404;
+        }
+
+        # Without this, nginx redirects the bare prefix to itself with a slash, on this pod's port.
+        location = /legacy-niord {
+          return 404;
+        }
+
+        location ^~ /legacy-niord/ {
+          limit_except GET HEAD { deny all; }
+          if ($legacy_path = "") {
+            return 404;
+          }
+
+          # None of the client's headers but these three, so no cookie and no credential.
+          proxy_pass_request_headers off;
+          proxy_pass_request_body off;
+          proxy_set_header Host {{ .Values.legacyFiles.host }};
+          proxy_set_header Range $http_range;
+          proxy_set_header If-None-Match $http_if_none_match;
+          proxy_set_header If-Modified-Since $http_if_modified_since;
+
+          proxy_http_version 1.1;
+          proxy_set_header Connection "";
+          proxy_ssl_server_name on;
+          proxy_ssl_name {{ .Values.legacyFiles.host }};
+          proxy_ssl_verify on;
+          proxy_ssl_verify_depth 4;
+          proxy_ssl_trusted_certificate /etc/ssl/certs/ca-certificates.crt;
+          proxy_connect_timeout 10s;
+          proxy_read_timeout 30s;
+
+          proxy_hide_header Set-Cookie;
+          add_header Content-Security-Policy $legacy_csp always;
+          add_header X-Content-Type-Options "nosniff" always;
+          add_header X-Robots-Tag "noindex" always;
+          proxy_pass https://legacy$legacy_path;
+        }
+      }
+    }
+{{- end }}

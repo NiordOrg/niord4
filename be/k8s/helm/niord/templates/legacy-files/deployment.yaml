@@ -1,0 +1,57 @@
+{{- if (.Values.legacyFiles | default dict).enabled -}}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "niord.componentName" (list . "legacy-files") }}
+  labels:
+    {{- include "niord.componentLabels" (list . "legacy-files") | nindent 4 }}
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      {{- include "niord.componentSelectorLabels" (list . "legacy-files") | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "niord.componentSelectorLabels" (list . "legacy-files") | nindent 8 }}
+      annotations:
+        checksum/config: {{ include (print $.Template.BasePath "/legacy-files/configmap.yaml") . | sha256sum }}
+    spec:
+      {{- with .Values.global.imagePullSecrets }}
+      imagePullSecrets:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      securityContext:
+        {{- include "niord.podSecurityContext" 101 | nindent 8 }}
+      containers:
+        - name: nginx
+          # The chart's proxy image, so that an environment mirrors and updates one nginx.
+          image: {{ include "niord.image" (list . "proxy") | quote }}
+          imagePullPolicy: {{ .Values.proxy.image.pullPolicy }}
+          securityContext:
+            {{- include "niord.containerSecurityContext" . | nindent 12 }}
+          ports:
+            - name: http
+              containerPort: 8080
+          volumeMounts:
+            - name: config
+              mountPath: /etc/nginx/nginx.conf
+              subPath: nginx.conf
+              readOnly: true
+          readinessProbe:
+            tcpSocket:
+              port: http
+            initialDelaySeconds: 2
+            periodSeconds: 10
+          livenessProbe:
+            tcpSocket:
+              port: http
+            initialDelaySeconds: 10
+            periodSeconds: 15
+          resources:
+            {{- toYaml .Values.legacyFiles.resources | nindent 12 }}
+      volumes:
+        - name: config
+          configMap:
+            name: {{ include "niord.componentName" (list . "legacy-files") }}
+{{- end }}

@@ -39,6 +39,7 @@ Everything is fronted by an nginx reverse proxy and served on a **single origin*
 | `keycloak` | `quay.io/keycloak/keycloak:26.8.2` | `niord-keycloak` | ClusterIP (via proxy `/auth`) |
 | `smtp` | `docker.io/mailhog/mailhog:v1.0.1` | `niord-smtp` | LoadBalancer → host `:18025` (UI) |
 | `info` (the public site; off by default) | a country's `niord-<cc>-info`, under the app image's tag | `niord-info` | ClusterIP, port 8080 (an Ingress for its own host in a cluster) |
+| `legacy-files` (the previous system's publication PDFs; off by default, temporary) | the proxy's | `niord-legacy-files` | ClusterIP, port 8080 (a path on the public site's host) |
 
 The PostgreSQL database starts **empty**: on startup the app builds the schema with Liquibase (the bare
 master changelog), and a new database holds no data, not even a domain, until it is bootstrapped once
@@ -246,6 +247,22 @@ kubectl -n niord port-forward svc/niord-info 18400:8080   # then http://localhos
 
 The local port is in the 1xxxx range, like the proxy's and MailHog's: `docker-compose.yml`'s Keycloak
 holds 8080.
+
+### The previous system's publication files
+
+`legacyFiles` is temporary: for the time in which the previous Niord is still the real system and
+some readers cannot reach its host. Enabled, with the previous system's host in `legacyFiles.host`,
+it serves that system's publication PDFs on the public site's host:
+
+```
+https://<site host>/legacy-niord/rest/repo/file/publications/<path>.pdf
+```
+
+So a link is rewritten by replacing `https://<previous host>/` with `https://<site host>/legacy-niord/`.
+Only GET and HEAD of a `.pdf` under `publications/` are passed on, without the query, cookies or
+credentials; every other path under `/legacy-niord/` answers 404, and another method 403. The
+previous system's certificate is verified. The pod is apart from the site's, so the site is
+untouched when the previous system does not answer. `legacyFiles.enabled: false` removes it all.
 
 ## Keycloak in production mode
 
