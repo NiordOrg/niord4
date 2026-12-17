@@ -252,6 +252,32 @@ info:
       memory: 128Mi
 
 # =============================================================================
+#  The previous system's publication files (temporary)
+# =============================================================================
+# For the time in which the previous Niord is still the real system and some readers cannot
+# reach it: a small nginx of its own that passes the previous system's publication PDFs on, on
+# the public site's host (info.ingress.host, whose Ingress class and annotations it takes).
+#
+#   https://<info.ingress.host>/legacy-niord/rest/repo/file/publications/<path>.pdf
+#     -> https://<legacyFiles.host>/rest/repo/file/publications/<path>.pdf
+#
+# Nothing else is passed on: GET and HEAD alone, no query, no cookie and no credential, to this
+# one host, whose certificate is verified. It is a pod apart from the site's, so that a previous
+# system that does not answer never touches the site. It runs the proxy's image (proxy.image).
+# To be switched off, and its templates removed, once the previous system is retired.
+legacyFiles:
+  enabled: false
+  # The previous system's host, a name alone (no scheme, port or path). Required when enabled.
+  host: ""
+  resources:
+    requests:
+      cpu: 10m
+      memory: 16Mi
+    limits:
+      cpu: 200m
+      memory: 64Mi
+
+# =============================================================================
 #  PostgreSQL 18 + PostGIS
 # =============================================================================
 postgres:

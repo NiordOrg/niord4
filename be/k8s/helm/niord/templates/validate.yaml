@@ -275,6 +275,22 @@ and leaves the pod restarting.
 {{- end }}
 {{- end }}
 {{- /*
+The previous system's publication files (legacyFiles, values.yaml): a path on the public site's
+host, so the site and its Ingress must be there, and one host to fetch from. Values from an older
+release have no legacyFiles, which reads as off.
+*/ -}}
+{{- if (.Values.legacyFiles | default dict).enabled }}
+{{- if not (and .Values.info.enabled .Values.info.ingress.enabled) }}
+{{- fail "legacyFiles.enabled needs info.enabled and info.ingress.enabled: the files are served on the public site's host" }}
+{{- end }}
+{{- if not (regexMatch "^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+$" (toString .Values.legacyFiles.host)) }}
+{{- fail (printf "legacyFiles.host is %q: it is the previous system's full host name alone, lower case, with no scheme, port or path" (toString .Values.legacyFiles.host)) }}
+{{- end }}
+{{- if eq (toString .Values.legacyFiles.host) (toString .Values.info.ingress.host) }}
+{{- fail "legacyFiles.host is info.ingress.host: the public site would fetch from itself" }}
+{{- end }}
+{{- end }}
+{{- /*
 smtp.requireRelay (values.yaml): the environment's mail must reach people. MailHog accepts every
 mail and delivers none, without an error the app could see, so where the values say the mail must
 reach people the release renders no MailHog and the app's smtp.host names no MailHog Service of this
