@@ -124,6 +124,9 @@ public class ScheduledMail extends BaseEntity<Integer> {
 
     String sender;
 
+    /** The user name of the person who sent the mail, or null for a mail no person sent, such as a mailing list's */
+    String senderUsername;
+
     @NotNull
     String subject;
 
@@ -174,6 +177,7 @@ public class ScheduledMail extends BaseEntity<Integer> {
         mail.setSendDate(sendDate);
         mail.setStatus(status);
         mail.setSender(sender);
+        mail.setSenderUsername(senderUsername);
         mail.setSubject(subject);
         mail.setAttempts(attempts);
         mail.setLastError(lastError);
@@ -205,6 +209,7 @@ public class ScheduledMail extends BaseEntity<Integer> {
                     m.setSendDate(sendDate);
                     m.setCreated(created);
                     m.setSender(sender);
+                    m.setSenderUsername(senderUsername);
                     m.setSubject(subject);
                     m.setContents(contents);
                     return m;
@@ -399,6 +404,14 @@ public class ScheduledMail extends BaseEntity<Integer> {
 
     public void setSender(String sender) {
         this.sender = sender;
+    }
+
+    public String getSenderUsername() {
+        return senderUsername;
+    }
+
+    public void setSenderUsername(String senderUsername) {
+        this.senderUsername = senderUsername;
     }
 
     public String getSubject() {

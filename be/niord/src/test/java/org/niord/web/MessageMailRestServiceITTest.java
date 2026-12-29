@@ -46,6 +46,7 @@ import java.util.Map;
 import static io.restassured.RestAssured.given;
 import static org.hamcrest.Matchers.containsString;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
@@ -376,6 +377,31 @@ class MessageMailRestServiceITTest extends ITTest {
         post(accessToken("user"), Map.of("mailTo", List.of("user-" + mailToken + "@example.com")))
                 .when().post(SEND).then().statusCode(403);
         assertEquals(0, scheduledMailsTo(mailToken));
+    }
+
+    /**
+     * The mail says who sent it: the stored row holds the caller's user name and the text names the caller, whatever
+     * the request says.
+     */
+    @Test
+    void aMailNamesTheCallerAsItsSender() {
+        String address = "sent-by-" + mailToken + "@example.com";
+        post(accessToken("editor"), Map.of("mailTo", List.of(address), "mailSubject", "IT", "mailMessage", "Hello",
+                        "sender", "somebody-else", "senderUsername", "somebody-else"))
+                .queryParam("lang", "en")
+                .queryParam("senderUsername", "somebody-else")
+                .when().post(SEND)
+                .then().statusCode(200);
+
+        String username = Tx.requiringNew().call(() -> em
+                .createQuery("select r.mail.senderUsername from ScheduledMailRecipient r where r.address = :address",
+                        String.class)
+                .setParameter("address", address)
+                .getSingleResult());
+        assertEquals("testeditor", username);
+        String html = scheduledMailHtml(address);
+        assertTrue(html.contains("Sent through Niord by "), html);
+        assertFalse(html.contains("somebody-else"), html);
     }
 
     @Test

@@ -116,6 +116,29 @@ class MessageBaseDataResolverTest {
     }
 
     @Test
+    void theCategoriesAreDecidedApartFromTheAreasAndCharts() {
+        Area area = area(null, "en", "Somewhere");
+        Area createdArea = area(null, "en", "Somewhere");
+        Category category = new Category();
+        category.createDesc("en").setName("Wrecks");
+        Chart chart = new Chart("101", null);
+        Chart createdChart = new Chart("101", null);
+        Message message = new Message();
+        message.setAreas(new ArrayList<>(List.of(area)));
+        message.setCategories(new ArrayList<>(List.of(category)));
+        message.setCharts(new ArrayList<>(List.of(chart)));
+        when(areaService.importArea(area, true, false)).thenReturn(createdArea);
+        when(chartService.importChart(chart, true, false)).thenReturn(createdChart);
+
+        assertEquals(List.of("category 'Wrecks' (en)"), resolver.resolve(message, true, false));
+
+        verify(categoryService).importCategory(category, false, false);
+        assertEquals(List.of(createdArea), message.getAreas());
+        assertEquals(List.of(), message.getCategories());
+        assertEquals(List.of(createdChart), message.getCharts());
+    }
+
+    @Test
     void aNameIsGivenInTheFirstLanguageWithoutEnglishAndAParentWithoutThatLanguageInItsOwn() {
         Area unknown = area(area(null, "en", "Greenland"), "da", "Diskobugten");
         Category nameless = new Category();

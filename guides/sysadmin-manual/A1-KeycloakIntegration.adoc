@@ -74,6 +74,12 @@ part of Niord asks for it, and the Users & Contacts page does not count it when 
 administrator may add a user to. Delete it from each domain client that has it: Keycloak then also removes it from
 the composite roles and from the groups' role mappings.
 
+A role counts in its own domain, but what a role manages can reach further. A _sysadmin_ of one domain is a system
+administrator of the whole installation: the settings, the domains, the scripts, the mail queue and the other pages
+of the *Sysadmin* area are the same for every domain. An _admin_ of one domain manages the data all domains share,
+such as the charts and the areas, and the users and the mailing lists' recipients of all domains. Give the two roles
+to people who may do that, whichever domain they work in.
+
 [#niord-users]
 === Niord Users
 

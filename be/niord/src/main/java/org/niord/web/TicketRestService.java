@@ -99,8 +99,10 @@ public class TicketRestService {
         // Create a ticket for the current domain, user and the given roles. For a caller whose only
         // credential is a ticket, the current domain is that ticket's domain whatever the NiordDomain
         // header says (DomainService.currentDomain()), so a ticket cannot be exchanged for one bound to
-        // another domain.
-        return ticketService.createTicket(domainService.currentDomain(), userService.currentUser(), ticketRoles);
+        // another domain. Whether the caller is staff there is found here, never asked for: the print and the
+        // export fetch a ticket without a role, and staff get more in them than a visitor.
+        return ticketService.createTicket(domainService.currentDomain(), userService.currentUser(),
+                userService.isStaffCaller(), ticketRoles);
     }
 
 }

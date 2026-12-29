@@ -45,11 +45,10 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
  * {@code /wms/*} — it is <em>not</em> under the {@code /rest} base path, so requests target the bare path
  * {@code /wms/foo}. The servlet has no {@code @RolesAllowed} annotation; instead it enforces a
  * <em>programmatic</em> gate inside {@code doGet}: when the {@code wmsProtected} setting is {@code true}
- * (its default) and {@code request.getUserPrincipal() == null}, it sets status {@code 403} and writes an
+ * (its default) and the caller is not signed in with the user role in the current domain, it sets status {@code 403} and writes an
  * HTML body containing "only available to authenticated users". Because the gate is programmatic rather
  * than container-enforced, an anonymous caller still reaches the handler and is rejected with {@code 403}
- * (never the container's {@code 401}). Any authenticated principal — regardless of role tier — passes the
- * gate, so both the lowest tier ({@code user}) and the highest ({@code sysadmin}) get through.
+ * (never the container's {@code 401}). Any user with a role in the current domain passes the gate, so both the lowest tier ({@code user}) and the highest ({@code sysadmin}) get through.
  *
  * <p><b>Blank-image fallback oracle.</b> Once an authenticated request passes the gate and no tile can be had,
  * the servlet answers the blank picture itself: status {@code 200}, {@code image/png} and the bytes of
@@ -64,7 +63,7 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
  * the authentication gate and the no-provider blank-image fallback are asserted.
  *
  * <p>The authenticated requests carry the {@code NiordDomain: niord-nw} header via {@link #as} to
- * mirror the other suites, though the servlet only inspects the presence of a principal, not its roles.
+ * mirror the other suites; without it the plain user's token holds no role, and the tiles are refused.
  *
  * <p>This is a framework-coupled test - see docs/framework-coupled-tests.md.
  */
@@ -104,6 +103,14 @@ class WmsProxyServletITTest extends ITTest {
     @Test
     void anonymous_isForbiddenWith403AndAuthMessage() {
         given()
+                .when().get(WMS + "?x=1")
+                .then().statusCode(403)
+                .body(containsString("only available to authenticated users"));
+    }
+
+    @Test
+    void anAccountWithoutARoleInTheDomainIsForbiddenWith403() {
+        given().auth().oauth2(accessToken("user"))
                 .when().get(WMS + "?x=1")
                 .then().statusCode(403)
                 .body(containsString("only available to authenticated users"));

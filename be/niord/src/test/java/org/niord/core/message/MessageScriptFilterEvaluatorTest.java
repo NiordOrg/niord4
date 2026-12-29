@@ -236,6 +236,25 @@ public class MessageScriptFilterEvaluatorTest {
         assertTrue(evaluator.includeMessage(message(MainType.NW, Type.LOCAL_WARNING, Status.EXPIRED), data));
     }
 
+    /** The filter reads the message and the data, and a filter that tries to change either includes nothing */
+    @Test
+    void aFilterChangesNeitherTheMessageNorTheData() throws Exception {
+        Message msg = message(MainType.NW, Type.LOCAL_WARNING, Status.PUBLISHED);
+        java.util.Map<String, Object> data = new java.util.HashMap<>(java.util.Map.of("isIncluded", false));
+
+        for (String filter : java.util.List.of(
+                "(msg.status = Status.DRAFT) != null",
+                "msg.setStatus(Status.DRAFT) == null",
+                "msg.createDesc('en') != null",
+                "(data.isIncluded = true)",
+                "msg.typo == null")) {
+            assertFalse(new MessageScriptFilterEvaluator(filter).includeMessage(msg, data), filter);
+        }
+        assertEquals(Status.PUBLISHED, msg.getStatus());
+        assertTrue(msg.getDescs().isEmpty());
+        assertEquals(java.util.Map.of("isIncluded", false), data);
+    }
+
     // ------------------------------------------------------------------------------------------- //
     // Runtime error inside the filter is swallowed to false
     // ------------------------------------------------------------------------------------------- //

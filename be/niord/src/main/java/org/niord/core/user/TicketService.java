@@ -44,7 +44,8 @@ import java.util.UUID;
  * In the REST endpoint, the ticket can be validated programmatically.
  * <p>
  * The ticket is associated with various types of data, known to be valid when the ticket
- * was issued, i.e. the current domain, current user and optionally, a set of users roles.<br>
+ * was issued, i.e. the current domain, current user, whether that user is staff of the domain (holds the user role
+ * there) and optionally, a set of users roles.<br>
  * If in a subsequent request the ticket is resolved, then the stored ticket data can be trusted to be true
  * even in an un-authorized request.
  */
@@ -84,6 +85,9 @@ public class TicketService extends BaseCache<String, TicketService.TicketData> {
      * Optionally, a set of roles may be specified.
      * <p>
      * The ticket will expire after 1 minute and can only be validated once.
+     * <p>
+     * The ticket names its user but is no staff ticket ({@link TicketData#isStaff()}), unless the user role is
+     * among its roles.
      *
      * @param domain the current domain
      * @param user the current user
@@ -91,6 +95,21 @@ public class TicketService extends BaseCache<String, TicketService.TicketData> {
      * @return the ticket
      */
     public String createTicket(Domain domain, User user, String... roles) {
+        return createTicket(domain, user, roles != null && Arrays.asList(roles).contains(Roles.USER), roles);
+    }
+
+    /**
+     * Issues a ticket tied to the given domain and user, as {@link #createTicket(Domain, User, String...)} does,
+     * and stores whether the user holds the user role in the domain.
+     *
+     * @param domain the current domain
+     * @param user the current user
+     * @param staff whether the user holds the user role in the domain, as the server found it when it issues the
+     *              ticket; never a value the request sends
+     * @param roles the roles the ticket should be tied to
+     * @return the ticket
+     */
+    public String createTicket(Domain domain, User user, boolean staff, String... roles) {
 
         // Construct a unique ticket
         String ticket = UUID.randomUUID().toString();
@@ -98,7 +117,8 @@ public class TicketService extends BaseCache<String, TicketService.TicketData> {
         TicketData ticketData = new TicketData(
                 domain != null ? domain.getDomainId() : null,
                 user != null ? user.getUsername() : null,
-                roles
+                roles,
+                staff
         );
 
         // DEBUG, not INFO: the endpoint that issues tickets is open to anonymous callers
@@ -170,12 +190,14 @@ public class TicketService extends BaseCache<String, TicketService.TicketData> {
         String domain;
         String user;
         String[] roles;
+        boolean staff;
 
         /** Prevent public instantiation **/
-        private TicketData(String domain, String user, String[] roles) {
+        private TicketData(String domain, String user, String[] roles, boolean staff) {
             this.domain = domain;
             this.user = user;
             this.roles = roles;
+            this.staff = staff;
         }
 
         @Override
@@ -184,6 +206,7 @@ public class TicketService extends BaseCache<String, TicketService.TicketData> {
                     "domain='" + domain + '\'' +
                     ", user='" + user + '\'' +
                     ", roles=" + Arrays.toString(roles) +
+                    ", staff=" + staff +
                     '}';
         }
 
@@ -197,6 +220,14 @@ public class TicketService extends BaseCache<String, TicketService.TicketData> {
 
         public String[] getRoles() {
             return roles;
+        }
+
+        /**
+         * Returns whether the user held the user role in the ticket's domain when the ticket was issued. It is not
+         * a role: a ticket grants only the roles in {@link #getRoles()}.
+         */
+        public boolean isStaff() {
+            return staff;
         }
 
     }

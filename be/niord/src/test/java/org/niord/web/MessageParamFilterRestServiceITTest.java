@@ -40,16 +40,16 @@ import static org.hamcrest.Matchers.notNullValue;
  * per-user data ownership of the {@code /rest/filters} endpoints.
  *
  * <p><b>Authorization model under test.</b> The whole class is declared {@code @PermitAll}, so the
- * container never rejects a caller on its own. Instead every handler calls {@code checkUserLoggedIn()},
- * which resolves {@code userService.currentUser()} and throws {@code NiordWebException(403)} when
- * there is no current user. Therefore an <em>anonymous</em> caller reaches the handler and is rejected
+ * container never rejects a caller on its own. Instead every handler calls {@code checkStaffCaller()},
+ * which throws {@code NiordWebException(403)} unless {@code userService.isStaffCaller()}: the caller is a
+ * user with the user role in the current domain. Therefore an <em>anonymous</em> caller reaches the handler and is rejected
  * with {@code 403} (not the container's {@code 401}); any authenticated identity carrying the
  * {@code NiordDomain: niord-nw} header (which the augmentor turns into the {@code user} role and a
  * resolvable current user) passes the login check. This is why all positive cases use {@code as(accessToken("user"))}.
  *
  * <p><b>Tier oracle.</b> The role hierarchy is {@code sysadmin > admin > editor > user}; the seeded
- * identities (see {@link KeycloakTestTokens}) give one token per tier. None of these endpoints checks a
- * specific role beyond "logged in", so the lowest tier ({@code user}) is sufficient for every operation.
+ * identities (see {@link KeycloakTestTokens}) give one token per tier. None of these endpoints asks for
+ * more than the user role, so the lowest tier ({@code user}) is sufficient for every operation.
  *
  * <p><b>Ownership oracle.</b> A {@code MessageParamFilter} is owned by the user that created it.
  * {@code MessageParamFilterService.findById} returns {@code null} for an unknown id (so a missing filter
@@ -119,6 +119,19 @@ class MessageParamFilterRestServiceITTest extends ITTest {
     @Test
     void getAll_rejectsAnonymousWith403() {
         given().when().get(ALL).then().statusCode(403);
+    }
+
+    /** Without the domain header the plain user's token holds no role: an account that is no user here */
+    @Test
+    void everyCallRefusesAnAccountWithoutARoleInTheDomainWith403() {
+        String token = accessToken("user");
+        given().auth().oauth2(token).when().get(ALL).then().statusCode(403);
+        given().auth().oauth2(token).when().get(FILTER + "/1").then().statusCode(403);
+        given().auth().oauth2(token).when().delete(FILTER + "/1").then().statusCode(403);
+        String name = "IT-FILTER-" + System.nanoTime();
+        given().auth().oauth2(token).contentType(ContentType.JSON).body(body(name))
+                .when().post(FILTER).then().statusCode(403);
+        as(token).when().get(ALL).then().statusCode(200).body("name", not(hasItem(name)));
     }
 
     @Test

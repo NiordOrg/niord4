@@ -1669,6 +1669,7 @@
       "details": {
         "title": "Mail {{id}} ({{status}})",
         "from": "From",
+        "senderUsername": "User name",
         "to": "To",
         "cc": "CC",
         "bcc": "BCC",

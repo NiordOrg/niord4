@@ -309,6 +309,8 @@ class MailingListExecutionServiceITTest extends ITTest {
                 "the body must be the rendered IT Freemarker template");
         assertTrue(html.contains("count=1"),
                 "the status-change template must be fed exactly the single message (count=1)");
+        assertNull(mail.getSenderUsername(), "no person sent the mail of a mailing list");
+        assertFalse(html.contains("Sent through Niord by"), "so it names none");
     }
 
     /**

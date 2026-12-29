@@ -922,27 +922,6 @@ was changed in production code.
   let a released document be verified against its record, or tell two generations apart without reading the archive,
   are permanently NULL.
 
-# Potential errors — security review and fix sweep (2026-09)
-
-Residues of the fixes made after the security review of September 2026, recorded rather than fixed there. The
-review itself and the status of each of its findings are in
-[`security-review-2026-09.md`](../../docs/security-review-2026-09.md).
-
-## SECREV-1. Mailing-list trigger filters are handed the managed `Message` entity
-
-- **Location:** `org/niord/core/mailinglist/MessageFilter.java` (`matches(Message)` calls the filter function with
-  the entity), called from `MailingListExecutionService` for every trigger that has a `messageFilter`.
-- **Description:** the filter is text an administrator enters on a mailing-list trigger. Since 2026-09 it runs on
-  the sandboxed Nashorn engine, which takes away Java class lookup, reflection and the engine's `exit`, `quit`
-  and `load`. The engine limits what the filter can look up, not what it can call on the objects it is handed:
-  the filter still gets the managed JPA entity and can call every public method of it and of the entities it
-  returns, including the ones that change them.
-- **Why it looks wrong:** a filter only has to read a message. Handing it a detached value object, or a small
-  read-only facade with what filters read, or replacing the script with a structured filter the way AtoN
-  filters were narrowed to a grammar, would leave a filter nothing to change.
-- **Exposed by:** the script-engine phase of the security fix sweep (2026-09), which sandboxed this engine and
-  recorded what the sandbox does not cover in the class's Javadoc.
-
 # Potential errors — code, data and configuration
 
 Found by the inventory behind `docs/code-data-config-plan.md` (2026-10-19/20).

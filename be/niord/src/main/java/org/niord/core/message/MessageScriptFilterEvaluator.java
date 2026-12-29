@@ -18,6 +18,7 @@ package org.niord.core.message;
 
 import jdk.dynalink.beans.StaticClass;
 import org.niord.core.script.NashornEngines;
+import org.niord.core.script.ReadOnlyView;
 import org.niord.model.message.MainType;
 import org.niord.model.message.Status;
 import org.niord.model.message.Type;
@@ -33,7 +34,8 @@ import javax.script.ScriptEngine;
  * <p>
  * The filter is a publication's message-tag filter, text that came in with the old publication, so it runs on a
  * sandboxed engine: no Java class lookup or reflection, no {@code exit}/{@code quit}/{@code load}. The enums a
- * filter compares with are handed in as bindings instead of being looked up with {@code Java.type}.
+ * filter compares with are handed in as bindings instead of being looked up with {@code Java.type}. The filter reads
+ * the message through a {@link ReadOnlyView}, and changes nothing of it.
  */
 @SuppressWarnings("unused")
 public class MessageScriptFilterEvaluator {
@@ -102,7 +104,8 @@ public class MessageScriptFilterEvaluator {
         // Check if a message filter has been defined
         if (filterFunction != null) {
             try {
-                return  (Boolean)filterFunction.invokeFunction("includeMessage", message, data);
+                return  (Boolean)filterFunction.invokeFunction("includeMessage",
+                        ReadOnlyView.of(message), ReadOnlyView.of(data));
             } catch (Exception ignored) {
                 // Do not include
             }

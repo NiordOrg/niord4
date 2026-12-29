@@ -679,8 +679,8 @@ class MessageSearchRestServiceITTest extends ITTest {
     }
 
     // ------------------------------------------------------------------------------------------- //
-    // /search — the author and comment filters are internal: dropped for a caller without an
-    // identity, kept for a signed-in caller and for the role-less ticket the admin print and export use
+    // /search — the author and comment filters are internal: dropped for a caller who is
+    // not staff, kept for a user of the domain and for the role-less ticket the admin print and export use
     // ------------------------------------------------------------------------------------------- //
 
     /**
@@ -744,11 +744,42 @@ class MessageSearchRestServiceITTest extends ITTest {
                 .body("data.id", not(hasItem(published.getUid())));
     }
 
+    /**
+     * The token of the plain user holds the user role on the domain clients only, so without the domain header the
+     * account has no role: its search, and one with a ticket it fetched, is answered as a visitor's
+     */
+    @Test
+    void anAccountWithoutARoleInTheDomainSearchesAsAVisitor() throws Exception {
+        Message published = createPublished("dma-nw", Type.COASTAL_WARNING, "Pub " + uniqueToken());
+        String noSuchUser = "it-no-such-user-" + System.nanoTime();
+
+        given().auth().oauth2(accessToken("user"))
+                .queryParam("username", noSuchUser)
+                .queryParam("maxSize", 500)
+                .when().get("/rest/messages/search")
+                .then().statusCode(200)
+                .body("data.id", hasItem(published.getUid()));
+
+        // What the request for the ticket claims about its user changes nothing
+        String ticket = given().auth().oauth2(accessToken("user"))
+                .queryParam("staff", true)
+                .when().get("/rest/tickets/ticket")
+                .then().statusCode(200)
+                .extract().asString().trim();
+        given()
+                .queryParam("ticket", ticket)
+                .queryParam("username", noSuchUser)
+                .queryParam("maxSize", 500)
+                .when().get("/rest/messages/search")
+                .then().statusCode(200)
+                .body("data.id", hasItem(published.getUid()));
+    }
+
     @Test
     void ticketedStaffSearchKeepsTheUsernameFilter() throws Exception {
         // The admin print and export search with a role-less ticket and no token. The ticket holds no
-        // USER role, so the status floor applies, but it names a signed-in user, so the author filter
-        // the user chose still narrows the printed or exported list.
+        // USER role, so the status floor applies, but it was issued to a user of the domain, so the author
+        // filter the user chose still narrows the printed or exported list.
         Message published = createPublished("dma-nw", Type.COASTAL_WARNING, "Pub " + uniqueToken());
 
         // Control: without the filter the ticketed search sees the message...

@@ -31,6 +31,7 @@ import org.niord.core.message.MessageSeries;
 import org.niord.core.message.MessageTagService;
 import org.niord.core.message.vo.SystemMessageVo;
 import org.niord.core.user.Roles;
+import org.niord.core.user.UserService;
 import org.niord.core.web.NiordWebException;
 import org.niord.model.IJsonSerializable;
 import org.niord.model.search.PagedSearchResultVo;
@@ -74,12 +75,16 @@ public class MessageExportRestService extends AbstractBatchableRestService {
 
     private final MessageTagService messageTagService;
 
+    private final UserService userService;
+
     MessageExportRestService(MessageSearchRestService messageSearchRestService, MessageExportService messageExportService,
-                             DomainService domainService, MessageTagService messageTagService) {
+                             DomainService domainService, MessageTagService messageTagService,
+                             UserService userService) {
         this.messageSearchRestService = messageSearchRestService;
         this.messageExportService = messageExportService;
         this.domainService = domainService;
         this.messageTagService = messageTagService;
+        this.userService = userService;
     }
 
     /**
@@ -193,7 +198,11 @@ public class MessageExportRestService extends AbstractBatchableRestService {
         params.put("assignNewUids", batchData.getAssignNewUids() == null ? false : batchData.getAssignNewUids());
         params.put("preserveStatus", batchData.getPreserveStatus() == null ? false : batchData.getPreserveStatus());
         params.put("assignDefaultSeries", batchData.getAssignDefaultSeries() == null ? false : batchData.getAssignDefaultSeries());
-        params.put("createBaseData", batchData.getCreateBaseData() == null ? false : batchData.getCreateBaseData());
+        boolean createBaseData = Boolean.TRUE.equals(batchData.getCreateBaseData());
+        params.put("createBaseData", createBaseData);
+        // The categories are a system administrator's, here as on their own page. Decided now: the job that imports
+        // the messages runs later, without a caller. A category that is not created is left out of its message
+        params.put("createCategories", createBaseData && userService.isCallerInRole(Roles.SYSADMIN));
         params.put("validMessageSeries", validMessageSeries);
     }
 

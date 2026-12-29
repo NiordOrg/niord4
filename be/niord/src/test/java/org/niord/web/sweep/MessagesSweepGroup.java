@@ -171,7 +171,7 @@ class MessagesSweepGroup implements SweepGroup {
     }
 
     // ------------------------------------------------------------------------------------------- //
-    // Filters: a caller with no user is refused (403); a filter is its owner's alone
+    // Filters: a caller without the user role in the domain is refused (403); a filter is its owner's alone
     // ------------------------------------------------------------------------------------------- //
 
     private void filters(SweepCases cases) {

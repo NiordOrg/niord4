@@ -58,7 +58,7 @@ public class MessageSearchRestService {
     /** The most short-id matches one {@code /search-message-ids} request returns. The type-ahead asks for 10. */
     static final int MAX_MESSAGE_ID_GROUP_COUNT = 50;
 
-    /** The longest free-text query a caller without an identity may run; a longer one is cut to this length. */
+    /** The longest free-text query a caller who is not staff may run; a longer one is cut to this length. */
     static final int MAX_ANONYMOUS_QUERY_LENGTH = 256;
 
     private final MessageService messageService;
@@ -122,16 +122,16 @@ public class MessageSearchRestService {
         // internal tier here would let anyone who guesses an id resolve an OPEN
         // issue or a DRAFT publication -- the contents of an issue nobody has
         // released.
-        boolean identifiedCaller = userService.currentUser() != null;
-        PublicationMemberSetSource.Audience audience = identifiedCaller
+        boolean staffCaller = userService.isStaffCaller();
+        PublicationMemberSetSource.Audience audience = staffCaller
                 ? PublicationMemberSetSource.Audience.INTERNAL
                 : PublicationMemberSetSource.Audience.PUBLIC;
 
-        if (!identifiedCaller) {
+        if (!staffCaller) {
             // The author and comment filters work on internal fields the public model withholds (who
-            // created or edited a message, whether it has staff comments), so a caller without an
-            // identity cannot filter on them. A signed-in or ticketed caller keeps them: the admin
-            // print and export send a role-less ticket, which names the user but grants no role.
+            // created or edited a message, whether it has staff comments), so only staff of the
+            // domain filter on them: a user with the user role there, or one with such a user's ticket,
+            // which the admin print and export send. It grants no role, but says it was issued to staff.
             params.username(null).userType(null).commentsType(null);
 
             // Free text from such a caller is a list of plain words: the index gets no query syntax
@@ -325,18 +325,18 @@ public class MessageSearchRestService {
      */
     public PagedSearchResultVo<SystemMessageVo> searchSystemMessages(MessageSearchParams params) throws Exception {
 
-        // A caller without an identity (the anonymous export.zip) gets the public details: no
+        // A caller who is not staff (the anonymous export.zip) gets the public details: no
         // promulgations (their texts and settings are internal) and no unacknowledged-comment count,
         // which Message.toVo sets on every SystemMessageVo whatever the filter. The repository paths
         // stay: the export needs them to collect the attachments, which are served anonymously anyway.
-        boolean identifiedCaller = userService.currentUser() != null;
+        boolean staffCaller = userService.isStaffCaller();
         DataFilter filter = ("map".equalsIgnoreCase(params.getViewMode()))
                 ? Message.MESSAGE_MAP_FILTER.lang(params.getLanguage())
-                : (identifiedCaller ? Message.MESSAGE_DETAILS_AND_PROMULGATIONS_FILTER : Message.MESSAGE_DETAILS_FILTER)
+                : (staffCaller ? Message.MESSAGE_DETAILS_AND_PROMULGATIONS_FILTER : Message.MESSAGE_DETAILS_FILTER)
                         .lang(params.getLanguage()).user(userService.userResolver());
         return search(params).map(m -> {
             SystemMessageVo vo = m.toVo(SystemMessageVo.class, filter);
-            if (!identifiedCaller) {
+            if (!staffCaller) {
                 vo.setUnackComments(null);
             }
             return vo;

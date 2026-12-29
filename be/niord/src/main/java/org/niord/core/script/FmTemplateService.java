@@ -271,6 +271,18 @@ public class FmTemplateService extends BaseService {
         String line = (testData ? TEST_DATA_BANNER : "") + (StringUtils.isBlank(notice) ? ""
                 : "<p class=\"top-notice\" style=\"border: 1px solid #a00; color: #a00; padding: 4px 8px;"
                 + " margin: 0 0 8px 0\">" + StringEscapeUtils.escapeHtml4(notice) + "</p>");
+        return withTopBlock(html, line);
+    }
+
+    /**
+     * Returns the HTML with a block of markup at the top of the document, as
+     * {@link #withTopNotice(String, String)} places its line
+     *
+     * @param html  the document
+     * @param block the markup, put in as it is: the caller escapes the texts in it
+     * @return the document with the block
+     */
+    public static String withTopBlock(String html, String block) {
         int at = 0;
         Matcher start = DOCUMENT_START.matcher(html);
         while (start.find()) {
@@ -282,7 +294,7 @@ public class FmTemplateService extends BaseService {
                 at = start.end();
             }
         }
-        return html.substring(0, at) + line + html.substring(at);
+        return html.substring(0, at) + block + html.substring(at);
     }
 
     /** Returns the base URI used to access this application */

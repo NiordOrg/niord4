@@ -40,6 +40,8 @@ import javax.imageio.stream.MemoryCacheImageOutputStream;
 
 import org.apache.commons.lang3.StringUtils;
 import org.niord.core.settings.annotation.Setting;
+import org.niord.core.user.CurrentUserContext;
+import org.niord.core.user.Roles;
 import org.niord.core.util.WebUtils;
 import org.slf4j.Logger;
 
@@ -59,8 +61,8 @@ import jakarta.servlet.http.HttpServletResponse;
  * "${niord.home}/niord.json". The former "wmsLogin" and "wmsServiceName" are no longer read, and no catalog declares
  * them.
  *
- * When the tile cache is switched on ({@link WmsTileCache}, the "wmsCacheDays" setting), a request that has a user
- * and asks for a tile of a web map's grid ({@link WmsTileKey}) is answered from the cache, which fetches from the
+ * When the tile cache is switched on ({@link WmsTileCache}, the "wmsCacheDays" setting), a request of a user
+ * who asks for a tile of a web map's grid ({@link WmsTileKey}) is answered from the cache, which fetches from the
  * provider what it lacks. Every other request - an anonymous one when "wmsProtected" is off, one for another
  * image size or projection - is proxied as it is without the cache.
  *
@@ -134,6 +136,9 @@ public class WmsProxyServlet extends HttpServlet {
     @Inject
     WmsTileCache cache;
 
+    @Inject
+    CurrentUserContext currentUserContext;
+
     /**
      * Main GET method
      * <p>
@@ -155,11 +160,13 @@ public class WmsProxyServlet extends HttpServlet {
         String token = wmsPassword;
         String layers = wmsLayers;
 
-        // Enforce "wmsProtected" flag. If set, only authenticated users can load the tiles.
+        // Enforce "wmsProtected" flag. If set, only users of the current domain can load the tiles: a signed-in
+        // account without a role there is answered as an anonymous visitor.
         // On the client level, the tiles are loaded through the host's HttpClient in protected
         // mode (see fe/shared-map/layers/ol-wms-layer.ts), so its interceptors pass the
         // credentials along
-        if (isProtected(wmsProtected) && request.getUserPrincipal() == null) {
+        boolean staff = isStaff(request);
+        if (isProtected(wmsProtected) && !staff) {
             response.setStatus(HttpServletResponse.SC_FORBIDDEN);
             response.getWriter().println("<html><body><p>WMS service only available to authenticated users</p></body></html>");
             return;
@@ -168,7 +175,7 @@ public class WmsProxyServlet extends HttpServlet {
         // A tile of a web map's grid that a user asks for comes from the tile cache, when that is switched on
         if (cache != null && cache.enabled() && StringUtils.isNotBlank(provider)) {
             Map<String, String> forwarded = forwardedParams(request.getParameterMap(), layers);
-            WmsTileKey key = request.getUserPrincipal() == null
+            WmsTileKey key = !staff
                     ? null
                     : WmsTileKey.of(provider, forwarded).orElse(null);
             if (key != null) {
@@ -222,6 +229,14 @@ public class WmsProxyServlet extends HttpServlet {
     }
 
     /**
+     * Whether the request comes from a signed-in user who holds the user role in the current domain. The roles are
+     * those of the token, read without a service that opens a transaction, so a tile costs the database nothing.
+     */
+    private boolean isStaff(HttpServletRequest request) {
+        return request.getUserPrincipal() != null && currentUserContext.currentUserRoles().contains(Roles.USER);
+    }
+
+    /**
      * Whether a value of the {@code wmsProtected} setting protects the tiles. Only {@code false}, as a boolean or
      * as a text in any case, switches the protection off; anything else protects, null and a stored text
      * {@code "true"} included. So a value that is missing or cannot be read fails safe.
@@ -238,7 +253,7 @@ public class WmsProxyServlet extends HttpServlet {
 
     /**
      * Answers a tile request from the tile cache, which fetches the tile from the provider when it has no fresh
-     * copy. Only called for a request that has a user.
+     * copy. Only called for a request of a user of the current domain.
      * <p>
      * A browser may keep a fresh tile for a day, as it may keep a proxied one, and an older copy served because the
      * provider fails for five minutes; no cache between the browser and here may keep either

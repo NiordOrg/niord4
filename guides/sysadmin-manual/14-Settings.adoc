@@ -165,7 +165,8 @@ A few settings are worth knowing about before you change them:
   the browser's cache is emptied. When you change both the provider and its token, the new provider is asked with
   the old token between the two saves, and its tiles may fail for that moment.
 * `wmsLayerEnabled` shows the sea chart as a layer on the maps of the administration application, and
-  `wmsProtected` shows it only to a user who is signed in. `wmsLayerEnabledByDefault` decides whether the sea chart
+  `wmsProtected` shows it only to a user who is signed in
+  and has a role in the current domain. `wmsLayerEnabledByDefault` decides whether the sea chart
   is switched on when a map opens: the message list's map, the message details, the position editor, the small map
   of a message part's _Positions_ field and of a template's positions, and the other maps with a *Layers* box.
   Without it the maps open on OpenStreetMap, and a user switches the sea chart on in *Layers*; that choice is not

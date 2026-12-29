@@ -36,6 +36,7 @@ class HostComponent {
 interface SetupOptions {
   readonly map?: MapConfig;
   readonly isAuthenticated?: boolean;
+  readonly domainUserRole?: boolean;
   readonly openSeaMap?: boolean;
 }
 
@@ -51,7 +52,10 @@ function setup(opts: SetupOptions = {}) {
           map: opts.map,
         } as AppConfig,
       },
-      provideFakeAuthFacade({ isAuthenticated: opts.isAuthenticated ?? false }),
+      provideFakeAuthFacade({
+        isAuthenticated: opts.isAuthenticated ?? false,
+        domainUserRole: opts.domainUserRole,
+      }),
       provideTestTransloco(),
       provideHttpClient(),
       provideHttpClientTesting(),
@@ -155,7 +159,16 @@ describe('BaseMapLayers', () => {
     expect(findLayer(shell.layers(), 'wms')).toBeUndefined();
   });
 
-  it('offers a protected WMS to authenticated users', () => {
+  it('hides a protected WMS from a signed-in user without the user role in the domain', () => {
+    const { shell } = setup({
+      map: { ...fullMapConfig, wmsProtected: true },
+      isAuthenticated: true,
+      domainUserRole: false,
+    });
+    expect(findLayer(shell.layers(), 'wms')).toBeUndefined();
+  });
+
+  it('offers a protected WMS to a user with the user role in the domain', () => {
     const { shell } = setup({
       map: { ...fullMapConfig, wmsProtected: true },
       isAuthenticated: true,

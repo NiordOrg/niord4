@@ -22,6 +22,7 @@ import org.niord.core.domain.DomainService;
 import org.niord.core.message.MessageExportService;
 import org.niord.core.message.MessageTagService;
 import org.niord.core.user.Roles;
+import org.niord.core.user.UserService;
 import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.mock.web.MockMultipartHttpServletRequest;
 import org.springframework.mock.web.MockPart;
@@ -41,6 +42,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.clearInvocations;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
@@ -72,7 +74,7 @@ class MessageExportRestServiceUploadTest {
         BatchService batchService = mock(BatchService.class);
         MessageExportRestService service = new MessageExportRestService(
                 mock(MessageSearchRestService.class), mock(MessageExportService.class), domainService,
-                mock(MessageTagService.class));
+                mock(MessageTagService.class), mock(UserService.class));
         ReflectionTestUtils.setField(service, "batchService", batchService);
 
         MockMultipartHttpServletRequest request = new MockMultipartHttpServletRequest();
@@ -94,6 +96,36 @@ class MessageExportRestServiceUploadTest {
             assertEquals("nw-series", started.get("seriesId"), started.toString());
             assertEquals(true, started.get("preserveStatus"), started.toString());
             assertFalse(started.containsKey("data"), "the job gets the properties, not the form's data field");
+        }
+    }
+
+    /** The answer is the server's, taken from the roles of the caller: the form has no say in it */
+    @Test
+    @SuppressWarnings("unchecked")
+    void onlyASystemAdministratorsImportCreatesCategories() throws Exception {
+        for (boolean sysadmin : new boolean[] { true, false }) {
+            UserService userService = mock(UserService.class);
+            when(userService.isCallerInRole(Roles.SYSADMIN)).thenReturn(sysadmin);
+            BatchService batchService = mock(BatchService.class);
+            MessageExportRestService service = new MessageExportRestService(
+                    mock(MessageSearchRestService.class), mock(MessageExportService.class), mock(DomainService.class),
+                    mock(MessageTagService.class), userService);
+            ReflectionTestUtils.setField(service, "batchService", batchService);
+
+            for (boolean createBaseData : new boolean[] { true, false }) {
+                MockMultipartHttpServletRequest request = new MockMultipartHttpServletRequest();
+                request.addFile(new MockMultipartFile("file", "a.zip", "application/zip", archive()));
+                request.addPart(new MockPart("data", ("{\"seriesId\":\"nw-series\",\"createBaseData\":" + createBaseData + "}")
+                        .getBytes(StandardCharsets.UTF_8)));
+                request.addPart(new MockPart("createCategories", "true".getBytes(StandardCharsets.UTF_8)));
+                service.importMessages(request);
+
+                ArgumentCaptor<Map<String, Object>> properties = ArgumentCaptor.forClass(Map.class);
+                verify(batchService).startBatchJobWithDataFile(any(), any(InputStream.class), any(), properties.capture());
+                clearInvocations(batchService);
+                assertEquals(createBaseData, properties.getValue().get("createBaseData"));
+                assertEquals(createBaseData && sysadmin, properties.getValue().get("createCategories"));
+            }
         }
     }
 }

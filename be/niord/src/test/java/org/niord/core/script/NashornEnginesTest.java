@@ -26,6 +26,7 @@ import javax.script.ScriptEngine;
 import javax.script.ScriptException;
 import javax.script.SimpleBindings;
 import java.util.List;
+import java.util.TreeSet;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -62,8 +63,41 @@ class NashornEnginesTest {
 
         assertEquals("undefined", engine.eval("typeof quit"));
         assertEquals("undefined", engine.eval("typeof Java"));
-        assertEquals(42, ((Number) engine.eval("answer")).intValue(), "the replaced bindings are still read");
+        assertEquals("undefined", engine.eval("typeof engine"));
+        assertEquals("undefined", engine.eval("typeof answer"), "values are put into the engine, not into new bindings");
     }
+
+    @Test
+    void sandboxedEngineHandsOutNeitherItselfNorItsContext() throws ScriptException {
+        ScriptEngine engine = NashornEngines.sandboxed();
+        engine.put("answer", 42);
+
+        for (String global : List.of("engine", "context", "__noSuchProperty__")) {
+            assertEquals("undefined", engine.eval("typeof " + global), global);
+            assertEquals("undefined", engine.eval("typeof this." + global), "this." + global);
+        }
+        assertEquals(42, ((Number) engine.eval("answer")).intValue(), "a value put into the engine is read");
+        assertThrows(ScriptException.class, () -> engine.eval("noSuchName"), "an unknown name is still an error");
+    }
+
+    /**
+     * What a sandboxed script finds, so that a new version of the engine cannot add to it unseen. A name that is new
+     * here is decided: needed by the filters and field templates, or removed in NashornEngines.
+     */
+    @Test
+    void theGlobalsOfASandboxedEngineAreTheKnownOnes() throws ScriptException {
+        Object names = NashornEngines.sandboxed().eval("Object.getOwnPropertyNames(this).join(' ')");
+
+        assertEquals(new TreeSet<>(List.of(KNOWN_GLOBALS.split("\\s+"))),
+                new TreeSet<>(List.of(names.toString().split(" "))));
+    }
+
+    private static final String KNOWN_GLOBALS = """
+            Array ArrayBuffer Boolean DataView Date Error EvalError Float32Array Float64Array Function Infinity
+            Int16Array Int32Array Int8Array JSAdapter JSON Math NaN Number Object RangeError ReferenceError RegExp String
+            SyntaxError TypeError URIError Uint16Array Uint32Array Uint8Array Uint8ClampedArray __DIR__ __FILE__
+            __LINE__ arguments decodeURI decodeURIComponent encodeURI encodeURIComponent escape eval isFinite isNaN
+            javax.script.filename parseFloat parseInt print undefined unescape""";
 
     @Test
     void sandboxedEngineRefusesJavaReflectionOnAHandedInObject() {

@@ -292,7 +292,7 @@ public class MessageReportRestService extends AbstractBatchableRestService {
             @RequestParam(name = "lang", required = false) String language,
             HttpServletRequest request) throws Exception {
 
-        boolean knownCaller = userService.currentUser() != null;
+        boolean knownCaller = userService.isStaffCaller();
         MessagePrintParams printParams = printParams(request, knownCaller);
         FmReport report = messageReport(printParams.getReport(), knownCaller);
 
@@ -369,7 +369,7 @@ public class MessageReportRestService extends AbstractBatchableRestService {
     @GetMapping("/report.pdf")
     public ResponseEntity<StreamingResponseBody> generatePdfForSearch(HttpServletRequest request) throws Exception {
 
-        boolean knownCaller = userService.currentUser() != null;
+        boolean knownCaller = userService.isStaffCaller();
         MessagePrintParams printParams = printParams(request, knownCaller);
         FmReport report = listReport(printParams.getReport(), knownCaller);
 
@@ -460,8 +460,8 @@ public class MessageReportRestService extends AbstractBatchableRestService {
      * only {@code niord.reports.anonymous-pdf-concurrency} anonymous PDFs are made at once, and a caller
      * who finds every permit taken is answered 503 straight away, before anything is looked up or
      * rendered, with a {@code Retry-After} of {@value #ANONYMOUS_PDF_RETRY_AFTER_SECONDS} seconds. A
-     * caller the backend knows - signed in, or presenting a ticket, which is how the administration
-     * application comes - takes no permit.
+     * caller the backend knows - signed in with the user role, or presenting such a user's ticket, which
+     * is how the administration application comes - takes no permit.
      *
      * @param knownCaller whether the caller is one the backend knows
      * @return whether a permit was taken; the caller releases it in a {@code finally} block, and renders
@@ -553,8 +553,9 @@ public class MessageReportRestService extends AbstractBatchableRestService {
      * The print parameters of the request, as far as its caller may set them.
      *
      * Both PDF endpoints answer anonymously, and the public site sends its readers to them. A caller
-     * the backend knows - signed in, or presenting a ticket issued to a signed-in user, which is how
-     * the administration application reaches these endpoints - may set every print parameter.
+     * the backend knows - signed in with the user role in the current domain, or presenting a ticket
+     * issued to such a user, which is how the administration application reaches these endpoints - may
+     * set every print parameter.
      * Anyone else gets neither the debug switch nor the free-form
      * {@code param:<name>} values: the first would serve the HTML behind the PDF, and with it
      * whatever markup the query carried, as a page of this origin; the second would let any link
@@ -566,7 +567,7 @@ public class MessageReportRestService extends AbstractBatchableRestService {
      * are dropped, so the report's own parameters - a year, a week, an edition - are what remains.
      *
      * @param request the request
-     * @param knownCaller whether the caller is one the backend knows: {@code userService.currentUser()} is set
+     * @param knownCaller whether the caller is one the backend knows: {@link UserService#isStaffCaller()}
      * @return the print parameters the caller may set
      */
     private MessagePrintParams printParams(HttpServletRequest request, boolean knownCaller) {

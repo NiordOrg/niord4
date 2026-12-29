@@ -32,7 +32,6 @@ import org.niord.core.report.FmReportService;
 import org.niord.core.script.FmTemplateService;
 import org.niord.core.script.FmTemplateService.FmTemplateBuilder;
 import org.niord.core.script.FmTemplateService.ProcessFormat;
-import org.niord.core.user.User;
 import org.niord.core.user.UserService;
 import org.niord.core.web.NiordWebException;
 import org.niord.model.message.MessageSeriesVo;
@@ -244,7 +243,7 @@ class MessageReportRestServiceTest {
 
     @Test
     void aSignedInCallerStillGetsTheDebugHtmlAndTheTemplateValues() throws Exception {
-        when(userService.currentUser()).thenReturn(new User());
+        when(userService.isStaffCaller()).thenReturn(true);
         when(messageRestService.getMessage("m1", null)).thenReturn(message("m1", "dma-nw"));
         Map<String, String[]> query = new HashMap<>();
         query.put("debug", new String[] { "true" });
@@ -262,7 +261,7 @@ class MessageReportRestServiceTest {
 
     @Test
     void aSignedInCallersTemplateValuesAreTextAndCannotReplaceWhatTheEndpointSets() throws Exception {
-        when(userService.currentUser()).thenReturn(new User());
+        when(userService.isStaffCaller()).thenReturn(true);
         when(messageRestService.getMessage("m1", null)).thenReturn(message("m1", "dma-nw"));
         Map<String, String[]> query = new HashMap<>();
         query.put("param:NtM-ref", new String[] { "<img src=\"http://example.com/x.png\">" });
@@ -283,7 +282,7 @@ class MessageReportRestServiceTest {
 
     @Test
     void aSignedInListKeepsTheEndpointsOwnCriteriaAndLayout() throws Exception {
-        when(userService.currentUser()).thenReturn(new User());
+        when(userService.isStaffCaller()).thenReturn(true);
         searchReturns("Statuses: [PUBLISHED]");
         Map<String, String[]> query = new HashMap<>();
         query.put("param:searchCriteria", new String[] { "<h1>AREA CLOSED</h1>" });
@@ -374,7 +373,7 @@ class MessageReportRestServiceTest {
 
     @Test
     void aSignedInMessageStillGetsTheReportItNames() throws Exception {
-        when(userService.currentUser()).thenReturn(new User());
+        when(userService.isStaffCaller()).thenReturn(true);
         when(messageRestService.getMessage("m1", null)).thenReturn(message("m1", "dma-nw"));
 
         render(service.generatePdfForMessage("m1", "da", request(Map.of("report", new String[] { "draft" }))));
@@ -385,7 +384,7 @@ class MessageReportRestServiceTest {
 
     @Test
     void aSignedInMessageThatNamesNoReportIsStillResolvedByName() throws Exception {
-        when(userService.currentUser()).thenReturn(new User());
+        when(userService.isStaffCaller()).thenReturn(true);
         when(messageRestService.getMessage("m1", null)).thenReturn(message("m1", "dma-nw"));
 
         render(service.generatePdfForMessage("m1", "da", request(Map.of())));
@@ -415,7 +414,7 @@ class MessageReportRestServiceTest {
      */
     @Test
     void theCriteriaLineIsTheSearchAsRunInThePrintsLanguageAndZone() throws Exception {
-        when(userService.currentUser()).thenReturn(new User());
+        when(userService.isStaffCaller()).thenReturn(true);
         searchReturns("Status: Publiceret", message("m1", "dma-nw"));
         when(domainService.currentDomain()).thenReturn(domain("niord-nw", "Europe/Copenhagen"));
         NiordApp app = mock(NiordApp.class);
@@ -442,7 +441,7 @@ class MessageReportRestServiceTest {
 
     @Test
     void aSignedInCallerStillGetsTheDebugHtmlOfTheList() throws Exception {
-        when(userService.currentUser()).thenReturn(new User());
+        when(userService.isStaffCaller()).thenReturn(true);
         searchReturns("Statuses: [PUBLISHED]");
 
         ResponseEntity<StreamingResponseBody> response = service.generatePdfForSearch(request(hostileQuery()));
@@ -460,7 +459,7 @@ class MessageReportRestServiceTest {
      */
     @Test
     void aListAnsweredFromAnIncompleteIndexIsPrintedWithTheLineThatSaysSo() throws Exception {
-        when(userService.currentUser()).thenReturn(new User());
+        when(userService.isStaffCaller()).thenReturn(true);
         PagedSearchResultVo<MessageVo> result = new PagedSearchResultVo<>();
         result.setData(new ArrayList<>(List.of(message("m1", "dma-nw"))));
         result.setIndexIncomplete(true);
@@ -552,7 +551,7 @@ class MessageReportRestServiceTest {
 
     @Test
     void aSignedInListThatNamesNoReportStillGetsTheStandardReport() throws Exception {
-        when(userService.currentUser()).thenReturn(new User());
+        when(userService.isStaffCaller()).thenReturn(true);
         searchReturns("Statuses: [PUBLISHED]");
         Map<String, String[]> query = new HashMap<>();
         query.put("lang", new String[] { "da" });
@@ -566,7 +565,7 @@ class MessageReportRestServiceTest {
 
     @Test
     void aSignedInListStillGetsTheReportItNames() throws Exception {
-        when(userService.currentUser()).thenReturn(new User());
+        when(userService.isStaffCaller()).thenReturn(true);
         searchReturns("Statuses: [PUBLISHED]");
         Map<String, String[]> query = new HashMap<>();
         query.put("report", new String[] { "nm-report" });
@@ -729,7 +728,7 @@ class MessageReportRestServiceTest {
 
         try (HeldRender ignored = new HeldRender(limited)) {
             // The only permit is the held anonymous render's; a signed-in caller still gets its PDFs
-            when(userService.currentUser()).thenReturn(new User());
+            when(userService.isStaffCaller()).thenReturn(true);
             render(limited.generatePdfForSearch(request(Map.of())));
             render(limited.generatePdfForMessage("m1", "da", request(Map.of())));
         }
@@ -753,7 +752,7 @@ class MessageReportRestServiceTest {
         verify(builder, times(1)).process(any(), any());
 
         // A known caller's document is still made as the body is streamed
-        when(userService.currentUser()).thenReturn(new User());
+        when(userService.isStaffCaller()).thenReturn(true);
         ResponseEntity<StreamingResponseBody> known = service.generatePdfForMessage("m1", "da", request(Map.of()));
         verify(builder, times(1)).process(any(), any());
         render(known);
@@ -776,7 +775,7 @@ class MessageReportRestServiceTest {
 
     @Test
     void aSignedInCallerStillGetsTheMapThumbnailsItAsksFor() throws Exception {
-        when(userService.currentUser()).thenReturn(new User());
+        when(userService.isStaffCaller()).thenReturn(true);
         searchReturns("Statuses: [PUBLISHED]", message("m1", "dma-nw"));
 
         render(service.generatePdfForSearch(request(Map.of("mapThumbnails", new String[] { "true" }))));

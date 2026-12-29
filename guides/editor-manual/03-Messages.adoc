@@ -422,6 +422,7 @@ Your saved filters are listed at the top of the _Filter_ menu. Click one to set 
 or click the bin next to it to delete it. Saved filters are yours: nobody else sees them.
 
 Without logging in, _Clear Filters_ and _Save Filter..._ are greyed out and cannot be used.
+In a domain where you have no role, your saved filters are not listed and _Save Filter..._ is greyed out.
 
 [#message-actions]
 === Message Actions
@@ -506,7 +507,8 @@ selected messages_ asks for:
 * _Subject_, which is required, and an optional _Message_ to the recipients.
 
 Click _Send Mail_ to mail the details of the selected messages. This can be useful when, for
-example, you follow up on the work a Notice to Mariners describes. Niord queues the mail and sends
+example, you follow up on the work a Notice to Mariners describes. The mail starts with a line that
+says it was sent through Niord by you, with your name. Niord queues the mail and sends
 it shortly after, as the message on the screen says. _My mails..._ in the same menu shows whether it
 was sent (see <<my-mails-action>>), and Niord warns you when a mail of yours could not be sent after
 its retries. On a test system the mail leaves with the test-data label in its subject and at the
@@ -637,6 +639,11 @@ _Default message series_.
 
 |Tag|When you pick a tag, every imported message is added to it.
 |===
+
+Categories are managed by system administrators, so _Create non-existing areas, categories and charts_
+creates a category only when a system administrator imports the archive. For anyone else, a category that
+Niord does not have is left out of the message, and the log of the batch job names it; the areas and
+charts are created.
 
 A promulgation channel that the domains of the message's series do not use is left out of the imported
 message, and the log of the batch job names it.

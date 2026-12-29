@@ -412,7 +412,7 @@ public class PublicationRestService {
         // (F-X121, cheap mitigation): the anonymous /search and /all now read the
         // public tier, so an id this endpoint would name is no longer discoverable
         // anonymously. Deriving the audience from the caller is the full fix when
-        // it is wanted: userService.currentUser() != null ? INTERNAL : PUBLIC.
+        // it is wanted: userService.isStaffCaller() ? INTERNAL : PUBLIC.
         //
         // What an anonymous caller is not handed is the ADDRESS of an unreleased
         // document (F-X85, cheap mitigation): the link and file name of an OPEN

@@ -398,12 +398,12 @@
   },
   {
     "manual": "sysadmin-manual", "chapterFile": "12-MailQueue.adoc", "line": 91, "file": "MailQueueDetails.png", "caption": "Mail Details Dialog", "inline": false,
-    "shows": "Mail details dialog 'Mail <id> (Sent)': From (the editor), To guides@example.org, Created, Sent, Subject, Details (the mail of one published warning in a sandboxed frame)",
+    "shows": "Mail details dialog 'Mail <id> (Sent)': From (the editor), User name (the editor's login), To guides@example.org, Created, Sent, Subject, Details (the mail of one published warning in a sandboxed frame)",
     "kind": "dialog", "disposition": "retake", "app": "admin", "route": "/sysadmin/mails", "role": "sysadmin",
     "steps": "As MailQueuePage (the mail sent, the filter 'warnings (guides)', the times moved to GUIDES_NOW in the browser only); Open mail details on that mail; the dialog's title must read 'Mail <id> (Sent)'",
     "crop": "the mail details dialog",
     "needsData": "A sent mail with an example.org recipient (the spec sends the rig's own one when the queue has none). The sender is the editor's address as Keycloak holds it, editor@niord.local (kept, the owner's decision)",
-    "note": "Taken since the guard leaves out the rig's own script errors in the sandboxed frame (rig-support); the chapter's comment is now the image macro (width 400). Retaken after the review (2026-11-12): the final run had shown 'Mail <id> (Pending)' with a Sent time (the test had rewritten the send date of a mail not yet sent); it now waits until the mail is sent. The Sent row shows the mail's send date, the time it was due to be sent, which the application shows for a pending mail too (reported)."
+    "note": "Taken since the guard leaves out the rig's own script errors in the sandboxed frame (rig-support); the chapter's comment is now the image macro (width 400). Retaken after the review (2026-11-12): the final run had shown 'Mail <id> (Pending)' with a Sent time (the test had rewritten the send date of a mail not yet sent); it now waits until the mail is sent. The Sent row shows the mail's send date, the time it was due to be sent, which the application shows for a pending mail too (reported). To be taken again (2026-12-29): the details have a User name row, and the mail starts with the line that names its sender."
   },
   {
     "manual": "sysadmin-manual", "chapterFile": "13-Integration.adoc", "line": 22, "file": "IntegrationNwImport.png", "caption": "Legacy NW Import", "inline": false,

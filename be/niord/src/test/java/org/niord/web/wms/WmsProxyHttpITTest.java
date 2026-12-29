@@ -33,6 +33,7 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.niord.core.settings.Setting;
+import org.niord.core.user.Roles;
 import org.niord.test.ITTest;
 import org.niord.test.Tx;
 import org.niord.test.WmsProviderStub;
@@ -44,6 +45,8 @@ import org.springframework.context.ApplicationContext;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.orm.jpa.JpaTransactionManager;
+import org.springframework.security.authentication.TestingAuthenticationToken;
+import org.springframework.security.core.context.SecurityContextHolder;
 
 import javax.imageio.ImageIO;
 import java.awt.image.BufferedImage;
@@ -419,6 +422,8 @@ class WmsProxyHttpITTest extends ITTest {
         Level transactionLevel = transactionLog.getLevel();
         ListAppender<ILoggingEvent> transactions = new ListAppender<>();
         transactions.start();
+        // The requests below reach the servlet without the filter chain, which would find the user's roles
+        TestingAuthenticationToken user = new TestingAuthenticationToken("user", "", Roles.USER);
         transactionLog.addAppender(transactions);
         transactionLog.setLevel(Level.DEBUG);
         try {
@@ -445,9 +450,11 @@ class WmsProxyHttpITTest extends ITTest {
                 TILE_PARAMS.forEach(request::addParameter);
                 MockHttpServletResponse response = new MockHttpServletResponse();
                 transactions.list.clear();
+                SecurityContextHolder.getContext().setAuthentication(user);
                 DatabaseUse start = databaseUse(statistics);
                 wmsServlet.service(request, response);
                 DatabaseUse used = databaseUse(statistics).minus(start);
+                SecurityContextHolder.clearContext();
                 assertEquals(200, response.getStatus());
                 assertEquals("HIT", response.getHeader(CACHE_HEADER), "the tile came from the cache");
                 if (least == null || used.total() < least.total()) {
@@ -460,6 +467,7 @@ class WmsProxyHttpITTest extends ITTest {
                     "a tile from the cache: no statement, no connection, no transaction, for a setting or else;"
                             + " transactions begun meanwhile: " + begun);
         } finally {
+            SecurityContextHolder.clearContext();
             transactionLog.detachAppender(transactions);
             transactionLog.setLevel(transactionLevel);
             statistics.setStatisticsEnabled(statisticsWereOn);

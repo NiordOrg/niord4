@@ -1321,8 +1321,14 @@
         "isCallerInRole(?) in TicketRestService.getTicket",
         "currentDomain() in TicketRestService.getTicket",
         "currentUser() in TicketRestService.getTicket",
+        "isStaffCaller in TicketRestService.getTicket",
         "ticket (createTicket) in TicketRestService.getTicket",
-        "not followed: Domain, User"
+        "currentUser() in UserService.isStaffCaller",
+        "ticket (getTicketDataForCurrentThread) in UserService.isStaffCaller",
+        "isCallerInRole(USER) in UserService.isStaffCaller",
+        "ticket (getTicketDataForCurrentThread) in UserService.currentUser",
+        "ticket (getTicketDataForCurrentThread) in UserService.isCallerInRole",
+        "not followed: BaseEntity, CurrentUserContext, Domain, TicketService, User, UserCreationService"
       ],
       "params": ["role"],
       "rules": ["domain", "ticket"],

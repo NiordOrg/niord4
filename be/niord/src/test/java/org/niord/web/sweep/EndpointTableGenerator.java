@@ -77,7 +77,7 @@ import java.util.TreeSet;
  * <p>For each handler it suggests whether the role table can be derived from the annotation: it reads the handler's
  * bytecode, the same-class methods it calls, and the methods of other {@code org.niord} classes (the injected
  * services) it calls directly, with their own same-class callees (two levels), for role checks
- * ({@code isCallerInRole}, the message access helpers, {@code checkUserLoggedIn}), {@code currentDomain()},
+ * ({@code isCallerInRole}, the message access helpers, {@code checkStaffCaller}, {@code isStaffCaller}), {@code currentDomain()},
  * {@code currentUser()}, tickets and the status codes 401 and 403. What it finds is written into
  * {@code codeCheckEvidence}, with the classes it did not follow; {@code codeCheck} is a suggestion a person confirms.
  *
@@ -454,11 +454,11 @@ public final class EndpointTableGenerator {
 
         /** The calls that answer who is calling and in which domain: evidence where they are called, not followed */
         private static final Set<String> PRIMITIVES = Set.of("isCallerInRole", "currentUser", "currentDomain",
-                "getTicketDataForCurrentThread", "checkUserLoggedIn");
+                "getTicketDataForCurrentThread");
 
         /** Names of the helpers that hold a rule: access checks, owner and domain guards */
         private static final java.util.regex.Pattern RULE_HELPER = java.util.regex.Pattern.compile(
-                "checkUserLoggedIn|check[A-Za-z]*Access|require[A-Z][A-Za-z]*|assert[A-Z][A-Za-z]*|isAdminIn|isOwner[A-Za-z]*");
+                "checkStaffCaller|isStaffCaller|check[A-Za-z]*Access|require[A-Z][A-Za-z]*|assert[A-Z][A-Za-z]*|isAdminIn|isOwner[A-Za-z]*");
 
         Result scan(Class<?> controller, Method handler) {
             String owner = Type.getInternalName(handler.getDeclaringClass());

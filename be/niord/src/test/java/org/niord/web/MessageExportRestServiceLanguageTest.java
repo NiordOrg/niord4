@@ -22,6 +22,7 @@ import org.niord.core.message.MessageExportService;
 import org.niord.core.message.MessageSearchParams;
 import org.niord.core.message.MessageTagService;
 import org.niord.core.message.vo.SystemMessageVo;
+import org.niord.core.user.UserService;
 import org.niord.model.search.PagedSearchResultVo;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.web.servlet.mvc.method.annotation.StreamingResponseBody;
@@ -53,7 +54,7 @@ class MessageExportRestServiceLanguageTest {
         when(search.searchSystemMessages(any())).thenReturn(result);
         MessageExportService export = mock(MessageExportService.class);
         MessageExportRestService service = new MessageExportRestService(search, export, mock(DomainService.class),
-                mock(MessageTagService.class));
+                mock(MessageTagService.class), mock(UserService.class));
 
         MockHttpServletRequest request = new MockHttpServletRequest("GET", "/rest/message-io/export.zip");
         request.addParameter("lang", "da");

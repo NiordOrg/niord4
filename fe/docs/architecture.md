@@ -444,8 +444,8 @@ ships, not after. The public site's first-visit transfer is the measurement that
   OpenSeaMap is registered but hidden, and only offered in the switcher when enabled by
   configuration — a host whose map should never offer it at all suppresses the layer with
   `[openSeaMap]="false"`; the WMS layer renders only when it is enabled and has a URL — and, for a
-  protected WMS, only for an authenticated user, tracked reactively so the entry appears after a
-  mid-session login.
+  protected WMS, only for a user with the `user` role in the session domain, tracked reactively so
+  the entry follows a mid-session login and a change of domain.
 - **Protected WMS.** In protected mode tiles load through `HttpClient` so the auth interceptor can
   attach the token, and the layer caps its resolution at 1000 m/px so a world view cannot spawn
   dozens of authenticated requests. Known deployment issue: where the WMS answers no-data tiles

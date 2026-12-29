@@ -43,7 +43,7 @@ export class MessagesFilterDropdown {
    */
   private readonly namedFilterItems = computed<NamedFilterMenuItem[]>(() => {
     const facade = this.namedFiltersFacade;
-    if (!this.auth.isAuthenticated()) {
+    if (!this.auth.hasDomainUserRole()) {
       return [];
     }
     if (facade.loading() && !facade.hasLoaded()) {
@@ -99,7 +99,8 @@ export class MessagesFilterDropdown {
     result.push({
       label: this.saveNamedLabel(),
       icon: 'lucideSave',
-      disabled: !isAuth,
+      // Saving writes to the server, which asks for the user role in the session domain.
+      disabled: !this.auth.hasDomainUserRole(),
       command: () => this.openSaveDialog(),
     });
     return result;

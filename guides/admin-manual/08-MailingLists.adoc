@@ -10,7 +10,7 @@ has one or more _triggers_, which say when it sends and what the mails hold, and
 who are users and contacts (<<users-contacts>>).
 
 Open the page with *Admin* > *Mailing Lists*. Every administrator manages the recipients of the
-lists. Creating, changing, copying and deleting lists, their triggers and the import and export are
+lists, those of all domains included. Creating, changing, copying and deleting lists, their triggers and the import and export are
 for system administrators only: the buttons for them are shown to a user who holds the _Sysadmin_
 role in the current domain. This chapter describes both.
 
@@ -189,7 +189,11 @@ image::MailingListStatusChangeTrigger.png["A status change trigger, unfolded", 5
 | Message Filter
 | A condition the message must meet as well, written as a JavaScript expression about `msg`, the
   message. For example, `msg.messageSeries.seriesId == 'example-nw' && msg.type == 'COASTAL_WARNING'`
-  matches the coastal warnings of the series `example-nw`. Left empty, every message matches.
+  matches the coastal warnings of the series `example-nw`. Left empty, every message matches. The
+  filter reads the message as it is stored, and cannot change it: a filter that tries to is an error.
+  So is a name the message does not have, such as a misspelt one, and then the trigger sends nothing
+  for that message, and the system administrator's Mail Queue says so. Try a new filter with
+  *Test trigger* before you save it.
 |===
 
 [#testing-triggers]

@@ -504,7 +504,8 @@ border.
   labelled by status: _Due_ for a pending mail (after a failed attempt, the time of the next
   attempt) and for a held one, _Sent_ for a sent one, _Last attempt_ for one that failed for good;
   it is left out when the mail has no send date. Error text and attempt count show only when an
-  error was recorded. A _Sent again_ row gives the time and the user name of the last Send again
+  error was recorded. A _User name_ row (`senderUsername`) names the login that sent the mail; it is
+  left out for a mail no person sent, such as a mailing list's. A _Sent again_ row gives the time and the user name of the last Send again
   (`sentAgainAt`, `sentAgainBy`) when there was one. Recipients are partitioned into TO / CC / BCC
   client-side and empty groups are hidden.
 - Mail bodies are full, style-laden HTML documents. They render in the sandboxed-iframe primitive

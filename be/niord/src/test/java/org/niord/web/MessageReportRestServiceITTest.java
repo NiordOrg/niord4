@@ -439,6 +439,37 @@ class MessageReportRestServiceITTest extends ITTest {
                 .then().statusCode(200).contentType("application/pdf");
     }
 
+    /** The plain user's token holds the user role on the domain clients only: none without the domain header */
+    @Test
+    void messagePdf_refusesAnAccountWithoutARoleTheReportItNames_andServesTheDomainsUserAndTheirTicket() {
+        String uid = createCommittedPublicMessage();
+        String pdf = "/rest/message-reports/message/" + uid + ".pdf";
+
+        given().auth().oauth2(accessToken("user")).queryParam("lang", "en").queryParam("report", "draft")
+                .when().get(pdf).then().statusCode(403);
+        given().queryParam("ticket", ticket(given().auth().oauth2(accessToken("user"))))
+                .queryParam("lang", "en").queryParam("report", "draft")
+                .when().get(pdf).then().statusCode(403);
+
+        as(accessToken("user")).queryParam("lang", "en").queryParam("report", "draft")
+                .when().get(pdf).then().statusCode(200).contentType("application/pdf");
+        given().queryParam("ticket", ticket(as(accessToken("user"))))
+                .queryParam("lang", "en").queryParam("report", "draft")
+                .when().get(pdf).then().statusCode(200).contentType("application/pdf");
+    }
+
+    /** A ticket without a role, as the administration app fetches one before it prints */
+    private static String ticket(RequestSpecification caller) {
+        return caller.when().get("/rest/tickets/ticket").then().statusCode(200).extract().asString().trim();
+    }
+
+    @Test
+    void listPdf_givesAnAccountWithoutARoleThePdfEvenWhenItAsksForTheHtml() {
+        given().auth().oauth2(accessToken("user")).queryParam("lang", "en").queryParam("debug", "true")
+                .when().get(LIST_PDF)
+                .then().statusCode(200).contentType("application/pdf");
+    }
+
     @Test
     void messagePdf_ofADraftInAPublicTagIsRefusedToAnAnonymousCaller() {
         // The public host serves this endpoint to anyone. A PUBLIC tag shares a draft with staff; it must

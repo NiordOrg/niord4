@@ -44,6 +44,7 @@ public class ScheduledMailMapperTest {
         mail.setSendDate(new Date(1_600_000_000_000L));
         mail.setStatus(ScheduledMail.Status.ERROR);
         mail.setSender("sender@example.com");
+        mail.setSenderUsername("a-sender");
         mail.setSubject("The subject");
         mail.setAttempts(3);
         mail.setLastError("boom");
@@ -64,6 +65,7 @@ public class ScheduledMailMapperTest {
         assertEquals(new Date(1_600_000_000_000L), vo.getSendDate());
         assertEquals(ScheduledMail.Status.ERROR, vo.getStatus());
         assertEquals("sender@example.com", vo.getSender());
+        assertEquals("a-sender", vo.getSenderUsername());
         assertEquals("The subject", vo.getSubject());
         assertEquals(3, vo.getAttempts());
         assertEquals("boom", vo.getLastError());
@@ -129,6 +131,7 @@ public class ScheduledMailMapperTest {
         vo.setSendDate(new Date(2_222_222_222_000L));
         vo.setStatus(ScheduledMail.Status.SENT);
         vo.setSender("from@example.com");
+        vo.setSenderUsername("from-user");
         vo.setSubject("Round trip");
         vo.setAttempts(7);
         vo.setLastError("prev error");
@@ -148,6 +151,7 @@ public class ScheduledMailMapperTest {
         assertEquals(new Date(2_222_222_222_000L), mail.getSendDate());
         assertEquals(ScheduledMail.Status.SENT, mail.getStatus());
         assertEquals("from@example.com", mail.getSender());
+        assertEquals("from-user", mail.getSenderUsername());
         assertEquals("Round trip", mail.getSubject());
         assertEquals(7, mail.getAttempts());
         assertEquals("prev error", mail.getLastError());

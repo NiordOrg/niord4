@@ -19,7 +19,6 @@ package org.niord.web;
 import org.niord.core.message.MessageParamFilter;
 import org.niord.core.message.MessageParamFilterService;
 import org.niord.core.message.vo.MessageParamFilterVo;
-import org.niord.core.user.User;
 import org.niord.core.user.UserService;
 import org.slf4j.Logger;
 import org.springframework.http.HttpStatus;
@@ -39,7 +38,7 @@ import java.util.List;
 import java.util.stream.Collectors;
 
 /**
- * Allows an authenticated user to fetch and save message list filters.
+ * Allows a user, signed in with the user role in the current domain, to fetch and save message list filters.
  */
 @RestController
 @RequestMapping("/rest/filters")
@@ -58,10 +57,9 @@ public class MessageParamFilterRestService {
         this.userService = userService;
     }
 
-    /** Validates that the user is logged in, but does not check any specific roles **/
-    private void checkUserLoggedIn() {
-        User user = userService.currentUser();
-        if (user == null) {
+    /** Validates that the caller is staff: signed in with the user role in the current domain **/
+    private void checkStaffCaller() {
+        if (!userService.isStaffCaller()) {
             throw new NiordWebException(403);
         }
     }
@@ -69,8 +67,8 @@ public class MessageParamFilterRestService {
     /** Returns all message list filters */
     @GetMapping(value = "/all", produces = "application/json;charset=UTF-8")
     public List<MessageParamFilterVo> getMessageFilters() {
-        // Must be logged in
-        checkUserLoggedIn();
+        // Must be a user of the current domain
+        checkStaffCaller();
 
         return messageParamFilterService.getMessageFiltersForUser().stream()
                 .map(MessageParamFilter::toVo)
@@ -80,8 +78,8 @@ public class MessageParamFilterRestService {
     /** Returns the filter with the given ID */
     @GetMapping(value = "/filter/{filterId}", produces = "application/json;charset=UTF-8")
     public MessageParamFilterVo getMessageFilter(@PathVariable("filterId") Integer filterId) {
-        // Must be logged in
-        checkUserLoggedIn();
+        // Must be a user of the current domain
+        checkStaffCaller();
 
         MessageParamFilter filter = messageParamFilterService.findById(filterId);
         return filter == null ? null : filter.toVo();
@@ -95,8 +93,8 @@ public class MessageParamFilterRestService {
             consumes = "application/json;charset=UTF-8",
             produces = "application/json;charset=UTF-8")
     public MessageParamFilterVo createMessageFilter(@RequestBody MessageParamFilterVo filter) {
-        // Must be logged in
-        checkUserLoggedIn();
+        // Must be a user of the current domain
+        checkStaffCaller();
 
         log.info("Creating new message filter " + filter);
         return messageParamFilterService.createOrUpdateMessageFilter(new MessageParamFilter(filter)).toVo();
@@ -106,8 +104,8 @@ public class MessageParamFilterRestService {
     @DeleteMapping("/filter/{filterId}")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     public void deleteMessageFilter(@PathVariable("filterId") Integer filterId) {
-        // Must be logged in
-        checkUserLoggedIn();
+        // Must be a user of the current domain
+        checkStaffCaller();
 
         log.info("Deleting message filter " + filterId);
         messageParamFilterService.deleteMessageFilter(filterId);

@@ -171,6 +171,28 @@ public class UserService extends BaseService {
         return currentUserContext.currentUserRoles().contains(role);
     }
 
+    /**
+     * Returns whether the caller is staff of the current domain: a signed-in user who holds the user role there, or
+     * a caller with a ticket issued to such a user. Everybody else, a signed-in account without a role in the domain
+     * among them, is answered as an anonymous visitor where an endpoint gives staff more.
+     * <p>
+     * It says who the caller is, and grants no role: what needs a role asks {@link #isCallerInRole(String)}.
+     *
+     * @return whether the caller is staff of the current domain
+     */
+    @Transactional
+    public boolean isStaffCaller() {
+        // Also adds a user who signs in for the first time to the database
+        if (currentUser() == null) {
+            return false;
+        }
+        if (currentUserContext.isAnonymous()) {
+            TicketService.TicketData ticketData = ticketService.getTicketDataForCurrentThread();
+            return ticketData != null && ticketData.isStaff();
+        }
+        return isCallerInRole(Roles.USER);
+    }
+
     /*************************/
     /** Database Users      **/
     /*************************/

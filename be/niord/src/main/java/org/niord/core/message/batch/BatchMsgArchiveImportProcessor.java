@@ -236,11 +236,14 @@ public class BatchMsgArchiveImportProcessor extends AbstractItemHandler {
 
             // Check if we should create base data such as areas, categories and charts
             boolean createBaseData = Boolean.TRUE.equals(job.getProperties().get("createBaseData"));
+            // Set by the request that started the job, when a system administrator sent it: the job has no caller
+            boolean createCategories = createBaseData
+                    && Boolean.TRUE.equals(job.getProperties().get("createCategories"));
 
             // Make sure areas, categories and charts are resolved and/or created. One this Niord does not have (and
             // does not create) is left out of the message, and the job log says so
             List<String> leftOut = new MessageBaseDataResolver(areaService, categoryService, chartService)
-                    .resolve(message, createBaseData);
+                    .resolve(message, createBaseData, createCategories);
             for (String reference : leftOut) {
                 getLog().warning("Message " + origUid + ": the " + reference + " is not in this Niord and is left out");
             }

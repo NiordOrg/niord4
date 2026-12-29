@@ -1017,7 +1017,7 @@ lists what would unblock it.
   email), there is no isolated REST path to persist a `User` with a non-blank email — `addKeycloakUser` hits the Keycloak
   ADMIN API (unreachable from the test container, and would mutate the shared realm), and there are no seeded `User` rows.
   `availableRecipients` filters `allUsers()` to non-blank-email users, so the user-add handshake is only reachable by
-  priming `currentUser()` as a side effect (the new IT hits `GET /rest/filters/all`, whose `checkUserLoggedIn()` resolves
+  priming `currentUser()` as a side effect (the new IT hits `GET /rest/filters/all`, whose `checkStaffCaller()` resolves
   `currentUser()` and copies the token's email claim onto a new row). That prime runs in the server's own
   (non-rollback-able) transaction, so the `testadmin` `User` row leaks into the shared DB.
 - **What would make it testable:** a test seam to persist a Niord `User` with a chosen username+email without touching

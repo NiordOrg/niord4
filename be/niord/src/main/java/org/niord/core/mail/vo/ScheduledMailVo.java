@@ -33,6 +33,7 @@ public class ScheduledMailVo implements IJsonSerializable {
     Date sendDate;
     List<ScheduledMailRecipientVo> recipients;
     String sender;
+    String senderUsername;
     String subject;
     String contents;
     Status status = Status.PENDING;
@@ -83,6 +84,14 @@ public class ScheduledMailVo implements IJsonSerializable {
 
     public void setSender(String sender) {
         this.sender = sender;
+    }
+
+    public String getSenderUsername() {
+        return senderUsername;
+    }
+
+    public void setSenderUsername(String senderUsername) {
+        this.senderUsername = senderUsername;
     }
 
     public String getSubject() {

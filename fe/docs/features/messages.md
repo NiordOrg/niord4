@@ -186,8 +186,9 @@ shows whatever the main type, so it can always be turned off again.
 ## Named filters (saved searches)
 
 `NamedFiltersFacade` is root-scoped and lazily gated: the `httpResource` URL stays `undefined` until
-the user is authenticated **and** the filter dropdown has been opened once, so logging out returns the
-resource to idle with no manual reset. Reads go through `hasValue()` because `value()` throws in the
+the user holds the `user` role in the session domain (the server refuses the saved filters without it)
+**and** the filter dropdown has been opened once, so logging out returns the resource to idle with no
+manual reset. Reads go through `hasValue()` because `value()` throws in the
 error state.
 
 - A saved filter stores the serialized query string verbatim; applying one runs it back through
@@ -198,7 +199,8 @@ error state.
 - Saving requires a non-blank name; deleting asks for confirmation naming the filter. Both re-fetch the
   list rather than patching it locally.
 - Anonymous visitors see no saved filters, and **Clear all filters** / **Save current filter** are
-  disabled for them.
+  disabled for them. A signed-in user without a role in the session domain sees no saved filters
+  either and cannot save one, but can clear the filters.
 
 ## Search pipeline
 

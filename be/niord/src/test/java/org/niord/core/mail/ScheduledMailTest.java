@@ -201,6 +201,7 @@ public class ScheduledMailTest {
         ScheduledMail mail = new ScheduledMail();
         mail.setSubject(subject);
         mail.setSender(sender);
+        mail.setSenderUsername("a-sender");
         mail.setSendDate(sendDate);
         mail.setCreated(created);
         mail.setHtmlContents("<p>body</p>");
@@ -216,6 +217,7 @@ public class ScheduledMailTest {
             assertEquals(1, m.getRecipients().size());
             assertEquals(subject, m.getSubject());
             assertEquals(sender, m.getSender());
+            assertEquals("a-sender", m.getSenderUsername());
             assertEquals(sendDate, m.getSendDate());
             assertEquals(created, m.getCreated());
             assertSame(contents, m.getContents(), "contents byte[] is shared, not copied");

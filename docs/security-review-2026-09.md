@@ -632,7 +632,8 @@ New entries in [`be/docs/potential-errors.md`](../be/docs/potential-errors.md), 
 section:
 
 - **SECREV-1** — mailing-list trigger filters run on the sandboxed engine but are still handed the
-  managed message entity.
+  managed message entity. Fixed 2026-12-29 and removed from that file again: a filter reads a
+  read-only view of the message.
 - **SECREV-2** — the SECOM outbox dispatcher reads its due entries without claiming them. Fixed on
   2026-11-12 (each entry is claimed with a lease before it is sent, `be/docs/secom-design.md` D6) and
   removed from that file again.

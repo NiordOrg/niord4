@@ -17,12 +17,17 @@ interface NamedFilterMenuItem extends MenuItem {
 
 function setup(opts: {
   isAuth?: boolean;
+  domainUserRole?: boolean;
   filters?: NamedFilter[];
   loading?: boolean;
   hasLoaded?: boolean;
   loadFailed?: boolean;
 }) {
-  const auth = { isAuthenticated: signal(opts.isAuth ?? true) };
+  const isAuth = opts.isAuth ?? true;
+  const auth = {
+    isAuthenticated: signal(isAuth),
+    hasDomainUserRole: signal(opts.domainUserRole ?? isAuth),
+  };
 
   const apply = vi.fn();
   const confirmRemove = vi.fn();
@@ -120,5 +125,23 @@ describe('MessagesFilterDropdown named-filter items', () => {
   it('shows no error item to an anonymous user', () => {
     const { component } = setup({ isAuth: false, loadFailed: true });
     expect(namedItems(component.items())).toEqual([]);
+  });
+
+  // The server refuses the saved filters to such a user, so the menu offers neither them nor Save.
+  it('offers no saved filters and no save to a signed-in user without the user role in the domain', () => {
+    const { component } = setup({
+      domainUserRole: false,
+      loadFailed: true,
+      filters: [{ id: 1, name: 'Foo', parameters: '' } as NamedFilter],
+    });
+    const items = component.items();
+    expect(namedItems(items)).toEqual([]);
+    expect(items.find((i) => i.label === 'menu.filter.save')?.disabled).toBe(true);
+    expect(items.find((i) => i.label === 'menu.filter.clear')?.disabled).toBe(false);
+  });
+
+  it('offers save to a user with the user role in the domain', () => {
+    const { component } = setup({});
+    expect(component.items().find((i) => i.label === 'menu.filter.save')?.disabled).toBe(false);
   });
 });
