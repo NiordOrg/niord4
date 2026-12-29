@@ -37,6 +37,7 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.function.Supplier;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -45,7 +46,6 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
-import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
@@ -61,8 +61,13 @@ import static org.mockito.Mockito.verifyNoInteractions;
  */
 class AbstractBatchableRestServiceTest {
 
-    /** An upload endpoint as the REST services are, with nothing of its own */
+    /** An upload endpoint as the REST services are, with one form field of its own */
     static class Upload extends AbstractBatchableRestService {
+        @Override
+        protected Set<String> acceptedFormFields() {
+            return Set.of("declared");
+        }
+
         String upload(MockMultipartHttpServletRequest request) throws Exception {
             return executeBatchJobFromUploadedFile(request, "chart-import");
         }
@@ -323,6 +328,11 @@ class AbstractBatchableRestServiceTest {
         java.util.List<String> checked = new java.util.ArrayList<>();
         Upload reading = new Upload() {
             @Override
+            protected Set<String> acceptedFormFields() {
+                return Set.of("refuse");
+            }
+
+            @Override
             protected void checkBatchJob(String batchJobName, String fileName, InputStream inputStream,
                                          Map<String, Object> params) throws Exception {
                 try (InputStream in = inputStream) {
@@ -484,12 +494,11 @@ class AbstractBatchableRestServiceTest {
     }
 
     @Test
-    void anUploadWithoutTheTokenStartsTheJobWithItsFields() throws Exception {
-        String answer = upload.upload(request(Map.of("other", "x")));
+    void anUploadStartsTheJobWithTheFieldsTheEndpointDeclaresAndNoOther() throws Exception {
+        String answer = upload.upload(request(Map.of("declared", "x", "tagId", "y")));
 
         assertTrue(answer.contains("Started batch job 'chart-import' with file charts.json"), answer);
         verify(batchService).startBatchJobWithDataFile(eq("chart-import"), any(InputStream.class), anyString(),
-                argThat(properties -> "x".equals(properties.get("other"))
-                        && !properties.containsKey(BootstrapRun.PROPERTY)));
+                eq(Map.of("declared", "x")));
     }
 }

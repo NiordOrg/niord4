@@ -948,6 +948,33 @@ public class IssuePublishService extends BaseService {
         // new page is a query, and the answer does not depend on the language.
         Set<String> separatePageIds = renderService.separatePageIds(IssueMessageLoader.uidsOf(ordered));
 
+        // Named and judged before anything is rendered, as the release does: a
+        // preview shows what the release would write, so it refuses the names the
+        // release refuses.
+        //
+        // Named from the cut-off the publish would use, not from the clock: a
+        // preview of last year's accumulated list generated in January carries
+        // last year's tokens, exactly as the published file will.
+        //
+        // The PLANNED cut-off, uncapped, and that is why this is not the
+        // instant the window closed at. The name is a promise about the file
+        // the release will write, and the release of a period that has not
+        // closed yet will still stamp it at that period's end -- so a preview
+        // taken mid-period shows the name the document will have, while its
+        // contents are what stands today. The two coincide the moment the
+        // planned end is in the past, which is every case the window rule
+        // exists for.
+        //
+        // A preview taken at a named instant is named from that instant: it
+        // is the cut-off the publish dialog offers for that view, so it is
+        // the name the release at it would write.
+        List<String> fileNames = new ArrayList<>();
+        for (PublicationIssueDesc desc : issue.getDescs()) {
+            String fileName = fileNameFor(issue, series, desc, nameStamp);
+            requireBareFileName(fileName, desc.getLang());
+            fileNames.add(fileName);
+        }
+
         // The requests, built HERE -- the value objects read entities, so they are
         // made on the thread that holds the persistence context. The renders that
         // follow touch nothing but what the requests carry.
@@ -963,26 +990,7 @@ public class IssuePublishService extends BaseService {
 
         List<IssuePreviewService.Preview> out = new ArrayList<>();
         for (int i = 0; i < documents.size(); i++) {
-            PublicationIssueDesc desc = rendered.get(i);
-            String lang = desc.getLang();
-            // Named from the cut-off the publish would use, not from the clock: a
-            // preview of last year's accumulated list generated in January carries
-            // last year's tokens, exactly as the published file will.
-            //
-            // The PLANNED cut-off, uncapped, and that is why this is not the
-            // instant the window closed at. The name is a promise about the file
-            // the release will write, and the release of a period that has not
-            // closed yet will still stamp it at that period's end -- so a preview
-            // taken mid-period shows the name the document will have, while its
-            // contents are what stands today. The two coincide the moment the
-            // planned end is in the past, which is every case the window rule
-            // exists for.
-            //
-            // A preview taken at a named instant is named from that instant: it
-            // is the cut-off the publish dialog offers for that view, so it is
-            // the name the release at it would write.
-            out.add(previews.record(issue, lang,
-                    fileNameFor(issue, series, desc, nameStamp),
+            out.add(previews.record(issue, rendered.get(i).getLang(), fileNames.get(i),
                     documents.get(i).bytes()));
         }
         return out;
@@ -1055,12 +1063,8 @@ public class IssuePublishService extends BaseService {
         for (PublicationIssueDesc desc : issue.getDescs()) {
             String name = desc.isFileSourceSticky()
                     ? desc.getFileName() : fileNameFor(issue, series, desc, stamp);
-            // The pattern's labels are free text: a name that is not a bare file name (a "36/37" week) would
-            // write into a subfolder, or over another row, and download under another name
-            if (!desc.isFileSourceSticky() && !WebUtils.isBareFileName(name)) {
-                throw new IssueLifecycleService.TransitionRefusedException("FILE_NAME_INVALID",
-                        "the file name '" + name + "' of language " + desc.getLang()
-                                + ", from the series' file name pattern, is not a bare file name");
+            if (!desc.isFileSourceSticky()) {
+                requireBareFileName(name, desc.getLang());
             }
             String filePath = desc.isFileSourceSticky()
                     || issue.getStatus() == IssueStatus.PUBLISHED && desc.getFilePath() != null
@@ -1462,6 +1466,18 @@ public class IssuePublishService extends BaseService {
             }
         });
         return out;
+    }
+
+    /**
+     * Refuses a file name that is not a bare one. The pattern's labels are free text: a name that is not a bare
+     * file name (a "36/37" week) would write into a subfolder, or over another row, and download under another name.
+     */
+    private static void requireBareFileName(String name, String lang) {
+        if (!WebUtils.isBareFileName(name)) {
+            throw new IssueLifecycleService.TransitionRefusedException("FILE_NAME_INVALID",
+                    "the file name '" + name + "' of language " + lang
+                            + ", from the series' file name pattern, is not a bare file name");
+        }
     }
 
     /**

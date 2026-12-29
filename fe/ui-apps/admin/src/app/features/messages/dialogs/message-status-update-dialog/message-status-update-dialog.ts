@@ -26,10 +26,10 @@ interface BulkTransition {
 
 /**
  * Why the backend's publish gate refuses a row's target (MSG10): the same rule as the editor's
- * own Verify and Publish. `NO_TITLE` and `MANDATORY_PROMULGATION_OFF` refuse VERIFIED and
- * PUBLISHED; `SCHEDULED` refuses PUBLISHED before the message's publish-from date.
+ * own Verify and Publish. `NO_TITLE`, `MANDATORY_PROMULGATION_OFF` and `SHORT_ID_TAKEN` (a
+ * hand-given ID that a public message of another series has) refuse VERIFIED and PUBLISHED; `SCHEDULED` refuses PUBLISHED before the message's publish-from date.
  */
-type GateReasonCode = 'NO_TITLE' | 'MANDATORY_PROMULGATION_OFF' | 'SCHEDULED';
+type GateReasonCode = 'NO_TITLE' | 'MANDATORY_PROMULGATION_OFF' | 'SHORT_ID_TAKEN' | 'SCHEDULED';
 
 interface GateReason {
   readonly code: GateReasonCode;
@@ -406,6 +406,8 @@ function reasonOf(value: unknown): GateReason | undefined {
         : [];
       return { code: 'MANDATORY_PROMULGATION_OFF', types };
     }
+    case 'SHORT_ID_TAKEN':
+      return { code: 'SHORT_ID_TAKEN' };
     case 'SCHEDULED': {
       const date = raw['date'];
       return {

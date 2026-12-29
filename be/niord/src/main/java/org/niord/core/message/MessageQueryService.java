@@ -17,11 +17,14 @@
 package org.niord.core.message;
 
 import jakarta.persistence.NoResultException;
+import org.apache.commons.lang3.StringUtils;
 import org.niord.core.service.BaseService;
+import org.niord.model.message.Status;
 import org.springframework.stereotype.Service;
 
 import java.time.Duration;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collection;
 import java.util.Date;
 import java.util.List;
@@ -52,6 +55,25 @@ public class MessageQueryService extends BaseService {
         } catch (NoResultException e) {
             return null;
         }
+    }
+
+    /**
+     * Whether a public message (published, expired or cancelled) of another message series has the message's short id,
+     * in whatever case. The messages of one series may share a short id, as those of the firing areas do.
+     *
+     * @param message the message, whose uid, message series and short id are used
+     * @return whether the short id is taken; false for a message without one or without a series
+     */
+    public boolean shortIdTaken(Message message) {
+        if (StringUtils.isBlank(message.getShortId()) || message.getMessageSeries() == null) {
+            return false;
+        }
+        return em.createNamedQuery("Message.countOtherSeriesByShortId", Long.class)
+                .setParameter("shortId", message.getShortId())
+                .setParameter("uid", message.getUid())
+                .setParameter("statuses", Arrays.stream(Status.values()).filter(Status::isPublic).toList())
+                .setParameter("seriesId", message.getMessageSeries().getSeriesId())
+                .getSingleResult() > 0;
     }
 
     /**

@@ -344,6 +344,15 @@ public class IssueArchiveStreamITTest extends ITTest {
         assertEquals("legacy.pdf", archives.resolve(issue, legacy.getId(), "da").fileName());
     }
 
+    /** The archive keeps each language's editions in a folder of its own, named by the language */
+    @Test
+    public void anArchivePathIsRefusedForALanguageThatNamesNoFolder() {
+        for (String lang : List.of("", ".", "..", "da/en")) {
+            assertThrows(IllegalArgumentException.class,
+                    () -> IssueArchiveService.archivePathFor("issue", lang, "edition.pdf", 7));
+        }
+    }
+
     // ============================================================== the refusals
 
     /**

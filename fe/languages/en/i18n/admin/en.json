@@ -2251,8 +2251,8 @@
         "UNKNOWN": "Unknown"
       },
       "reportParams": {
-        "hint": "Week, year and edition are set from the issue and injected when the report renders, so they cannot be typed here.",
-        "reservedKey": "{{key}} is set from the issue and cannot be typed",
+        "hint": "Week, year and edition are set from the issue, and the messages, the page settings and the other values of the document are set by Niord. They cannot be typed here.",
+        "reservedKey": "{{key}} is set by Niord and cannot be typed",
         "serverRejected": "week, year and edition are set from the issue and cannot be given as report parameters"
       },
       "gapReason": {
@@ -2475,7 +2475,7 @@
           "category": "The category's publish flag decides whether published issues appear on the public site.",
           "messagePublication": "Cannot be changed once an issue has published: existing citations live in whichever field was configured at the time.",
           "messagePublicationLocked": "Locked: this series has left draft, so citations may already have been written into the field configured here.",
-          "reportParams": "Week, year and edition are set from the issue and injected when the report renders — a parameter repeating one of them would be a second source that can disagree with the first.",
+          "reportParams": "Week, year and edition are set from the issue, and the messages, the page settings and the other values of the document are set by Niord. None of them can be typed here.",
           "reportParamSuggestions": "The report also names these parameters. Add the ones this series should answer:",
           "messageSortBy": "A sort field and its direction are set together or not at all.",
           "nominalCutoff": "The nominal schedule. The actual cut-off is stamped at publication, and the next issue starts exactly there.",
@@ -3114,7 +3114,7 @@
         "fileNameImmutable": "A published issue's file name cannot be changed — citations resolve to it.",
         "fileNameTaken": "A released document of this issue still uses that file name, and citations may point at it. Choose another name.",
         "reportNotFound": "That report no longer exists. Pick another, or let the issue follow the series.",
-        "reportParamReserved": "The week, end week, year and edition come from the issue's numbering and are given to the report automatically. Remove them from the parameters and set them under Numbering."
+        "reportParamReserved": "A parameter has a name whose value Niord sets: the week, end week, year or edition of the issue, or the messages, the page settings or another value of the document. Remove it from the parameters. The week, end week, year and edition are set under Numbering."
       },
       "timeline": {
         "label": "Recent periods",
@@ -3182,9 +3182,10 @@
         "S-20": "The owner domain must carry a readable timezone. The cut-offs of a series with a cadence are read in it, and there is no other source for one.",
         "S-21": "A series has to say where its cut-off falls by default, and only a yearly series may be cut off at a period boundary. Everything else is cut off at the release.",
         "S-22": "Automatic release is not available yet. Every series releases through the manual gate.",
-        "S-23": "week, weekTo, weeks, year, edition, yearNumber and weekNumber are supplied by the issue being rendered and cannot be typed as report parameters. Remove the row.",
+        "S-23": "week, weekTo, weeks, year, edition, yearNumber and weekNumber are supplied by the issue being rendered, and the messages, the page settings and the other values of the document are set by Niord. None of them can be typed as a report parameter. Remove the row.",
         "S-24": "A source series is named exactly when the series is compiled from another one, and a compilation carries neither criteria nor a liveness filter: each source issue decided both at its own cut-off.",
         "S-25": "The source must be another series, generated from a query, and not itself a compilation. A series cannot compile itself, and compilations cannot be chained.",
+        "S-26": "A language is written as its language code: two or three lower-case letters, such as en or da, with any further parts after a hyphen.",
         "D-7": "A language carrying a reference format must carry a name as well: without one the whole row is dropped on save, and the format goes with it.",
         "C-1": "The criteria are incomplete or malformed: the match mode is required, every criterion needs an operator and at least one non-blank value, and a document may hold at most eight criteria.",
         "C-2": "Not in is reserved and not supported yet. Express the selection with the criteria that are available.",
@@ -3625,6 +3626,7 @@
       "reason": {
         "noTitle": "No title",
         "mandatoryOff": "Mandatory channel off: {{types}}",
+        "shortIdTaken": "Another message already has this ID",
         "scheduled": "Scheduled for {{date}}; it cannot be published before then"
       },
       "confirm": {

@@ -579,7 +579,7 @@ describe('what a caller reads off a refusal', () => {
  * — beside a sentence in English, which reads as a broken translation rather
  * than as a rule about the status field.
  *
- * The list is the whole vocabulary of `SeriesValidator` (rules S-1 to S-25, D-7,
+ * The list is the whole vocabulary of `SeriesValidator` (rules S-1 to S-26, D-7,
  * and the criteria rules C-1 to C-10, which name a position INSIDE the criteria
  * document). A rule added there without a label here is a red test rather than a
  * key path in front of an admin.

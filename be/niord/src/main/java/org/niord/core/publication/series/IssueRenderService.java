@@ -92,6 +92,17 @@ public class IssueRenderService {
     private static final int MAX_CONCURRENT_LANGUAGES = 3;
 
     /**
+     * The names of the values this class gives every template: what the document holds and how it is laid out.
+     *
+     * A report parameter of a series or an issue never takes the place of one of them ({@link #renderTo} leaves
+     * it out), and none can be typed ({@link SeriesValidator#reservedReportParams}). The report's own properties
+     * may: a report says there whether it has a front page or map thumbnails.
+     */
+    static final Set<String> RENDERER_VALUES = Set.of("executionMode", "messages", "areaHeadings",
+            "searchCriteria", "pageSize", "pageOrientation", "mapThumbnails", "separatePageIds", "frontPage",
+            "groups");
+
+    /**
      * What to render, and how.
      *
      * @param groups          the printed sections, where the document is drawn in
@@ -381,7 +392,7 @@ public class IssueRenderService {
                     .data(report.getProperties());
 
             if (request.reportParams() != null) {
-                builder = builder.data(request.reportParams());
+                builder = builder.data(withoutRendererValues(request.reportId(), request.reportParams()));
                 // The zone the document is dated in: the series' (IssuePublishService puts it there).
                 // Carried as data it reached only the templates that set it themselves; applied here,
                 // every date the template prints -- the cover date and each notice's publication
@@ -400,6 +411,21 @@ public class IssueRenderService {
             throw new RenderFailedException(
                     "could not render report " + request.reportId() + " for language " + request.language(), e);
         }
+    }
+
+    /**
+     * The report parameters without those that carry the name of a value the renderer sets. A row stored before
+     * the name was reserved has no effect and stays as it is.
+     */
+    private static Map<String, Object> withoutRendererValues(String reportId, Map<String, Object> reportParams) {
+        Map<String, Object> kept = new LinkedHashMap<>(reportParams);
+        for (String name : RENDERER_VALUES) {
+            if (kept.containsKey(name)) {
+                kept.remove(name);
+                log.warn("Report {}: the report parameter '{}' is set by Niord and is left out", reportId, name);
+            }
+        }
+        return kept;
     }
 
     /**

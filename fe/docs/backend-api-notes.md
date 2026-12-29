@@ -259,6 +259,26 @@ are not wildcards) and `maxGroupCount` is kept within 1–50.
 | `GET /messages/new-message-template?mainType=&populate=`  | A blank editable draft.                                                                                            |
 | `GET /messages/copy-message-template/{id}?referenceType=` | A copy as a new draft. Empty body when unknown.                                                                    |
 
+**Saving a message:** the server decides its id's form, its folder, its revision and its dates.
+
+- `POST /messages/message` takes an `id` that is a UUID in its full, lower-case form (`400` otherwise) and in use by
+  no message and no message folder (`409` otherwise); without one the server gives it. `created` and `updated` in the
+  body are ignored.
+- `editRepoPath` is sent back as the template or `GET /repo/new-temp-dir` gave it: `temp/` and a UUID, nothing after
+  it. Anything else is a `403`. Blank means no files to copy. `repoPath` in the body is ignored.
+- The server counts the revision on `PUT /messages/message/{id}`: the stored one plus one. The `revision` in the body
+  says only which sub-folder of `editRepoPath` holds the new files, so a message somebody else has saved meanwhile is
+  saved as the next revision, with its files in that revision's folder. A negative one is a `400`.
+
+- For a series that numbers its messages itself (`YEARLY`, `CONTINUOUS`) `number` and `shortId` in the body are
+  ignored. For the others `shortId` is the editor's; giving a message that is public already one that a public
+  message of another series has is a `400`.
+
+**Verify and Publish** (`PUT /messages/message/{id}/status`, `PUT /messages/update-statuses`) are refused with a
+`409` whose `refusals` list each message and its reasons, by code: `NO_TITLE`, `MANDATORY_PROMULGATION_OFF` (with
+`types`), `SHORT_ID_TAKEN` (a hand-given ID that a public message of another series has) and `SCHEDULED` (with
+`date`, for a publish only).
+
 `editorFields` is a server-derived `fieldId → shown` map (from the message's area, category and series
 plus a system setting) and is **consume-only** — never sent back as an authority.
 
@@ -736,7 +756,8 @@ given under repository files above.
 
 That one-part rule is the uploader's, not the API's: `POST /message-io/import` is multipart with two
 parts (see Export and mail), and the script-resource and dictionary imports carry their `add` and
-`overwrite` text fields beside the file (see Dictionaries and Script resources).
+`overwrite` text fields beside the file (see Dictionaries and Script resources). An import takes only the
+text fields named here; any other is left out, and the server's log says so.
 
 Upload **progress is not available**: Angular's fetch HTTP backend throws `NG02824` on
 `reportUploadProgress`, and switching the whole app to the XHR backend for a percentage is not worth it

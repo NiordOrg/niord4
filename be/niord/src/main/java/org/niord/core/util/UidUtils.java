@@ -55,6 +55,17 @@ public class UidUtils {
     }
 
     /**
+     * Whether the uid is a UUID in its full, lower-case form, as {@link #newUid()} gives it: the form a new entity's
+     * uid must have, so that a uid has one spelling and one folder. {@link #validUidFormat} also accepts the other
+     * spellings of a UUID, which a stored row may have.
+     * @param uid the UID to check
+     * @return whether the UID is a UUID in its full, lower-case form
+     */
+    public static boolean isCanonicalUid(String uid) {
+        return validUidFormat(uid) && UUID.fromString(uid).toString().equals(uid);
+    }
+
+    /**
      * Converts the uid to a hashed path withing the specified root path
      * <p>
      * To allow for a more efficient file directory structure,

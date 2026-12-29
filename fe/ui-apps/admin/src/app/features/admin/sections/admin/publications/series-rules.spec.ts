@@ -502,15 +502,30 @@ describe('the payload', () => {
 /**
  * S-23, pinned key by key.
  *
- * The set is seven, not four, and they are different facts: four strings the
+ * Seven come from the issue, and they are different facts: four strings the
  * issue PRINTS, two numbers the numbering DERIVED and the weeks as the issue's
- * name writes them. All seven arrive by injection, so a typed row is a second answer either way — and the list is the
+ * name writes them. The other ten are the values the renderer sets for every
+ * report. A typed row is a second answer either way — and the list is the
  * server's, so a key going missing here is a save that fails for a reason no
  * field on the screen ever named.
  */
 describe('reserved report parameters', () => {
   it('refuses every key the render injects, and nothing else', () => {
     for (const key of ['week', 'weekTo', 'weeks', 'year', 'edition', 'yearNumber', 'weekNumber']) {
+      expect(isReservedReportParamKey(key)).toBe(true);
+    }
+    for (const key of [
+      'executionMode',
+      'messages',
+      'areaHeadings',
+      'searchCriteria',
+      'pageSize',
+      'pageOrientation',
+      'mapThumbnails',
+      'separatePageIds',
+      'frontPage',
+      'groups',
+    ]) {
       expect(isReservedReportParamKey(key)).toBe(true);
     }
     for (const key of ['volume', 'issn', 'weekly', 'yearNumbers', '']) {

@@ -306,7 +306,9 @@ In the open _ID_ field:
 * *Number* is shown for a series with manual numbering: type the number, and the ID is made from
   it.
 * *ID* shows the short ID. For a series with manual numbering and no fixed format, you type the
-  whole ID here instead. For a series without numbering, it is left out.
+  whole ID here instead. It must not be the ID of a published, expired or cancelled message of
+  another series: Niord then refuses to verify or publish the message. For a series without
+  numbering, it is left out.
 
 Until a message is published, its ID shows the message's type, such as "Preliminary NM".
 
@@ -872,7 +874,10 @@ published messages whose publish-to date has passed.
 
 Verifying and publishing need the same things: a type, a message series, a title in at least one
 language, and every mandatory promulgation channel ticked. If something is missing, a message
-names it, such as "Cannot publish — missing: Title", and the status is not changed.
+names it, such as "Cannot publish — missing: Title", and the status is not changed. An ID you gave
+by hand must also be free: when a published, expired or cancelled message of another series has the
+same ID, Niord says so and the status is not changed. A number or an ID that Niord gives itself is
+never refused for this.
 
 What else happens when the status changes:
 

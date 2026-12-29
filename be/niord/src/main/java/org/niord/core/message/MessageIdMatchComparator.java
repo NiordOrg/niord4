@@ -29,7 +29,9 @@ import java.util.Set;
  * <ul>
  *     <li>The message of the current domain gets preferred</li>
  *     <li>A message with a status of published has higher priority than a deleted message, and so forth.</li>
- *     <li>Between messages the two rules cannot tell apart, the newest publish date wins, then the highest id,
+ *     <li>A message of a series that numbers its messages itself is preferred over one whose short id was given by
+ *         hand: the hand-given one is the copy when the two are equal.</li>
+ *     <li>Between messages the rules above cannot tell apart, the newest publish date wins, then the highest id,
  *         so a short id two messages share resolves to the same message every time.</li>
  * </ul>
  */
@@ -92,9 +94,18 @@ public class MessageIdMatchComparator implements Comparator<Message> {
         if (status != 0) {
             return status;
         }
+        int autoNumbered = Boolean.compare(autoNumbered(m2), autoNumbered(m1));
+        if (autoNumbered != 0) {
+            return autoNumbered;
+        }
         // A final tie-break, so that the same candidates are ranked the same way whatever order the lookup
         // returned them in: the newest publish date first, then the highest id; a message without one last
         return TIE_BREAK.compare(m1, m2);
+    }
+
+    /** Whether the message's series numbers its messages itself */
+    private static boolean autoNumbered(Message m) {
+        return m.getMessageSeries() != null && m.getMessageSeries().isAutoNumbered();
     }
 
     /** The newest publishDateFrom first (none last), then the highest id (none last) */

@@ -204,6 +204,38 @@ public class IssuePreviewAndFileITTest extends ITTest {
                 "the newest generation is not the one that comes back");
     }
 
+    /** A preview refuses the file name the release refuses, before it renders, and writes nothing */
+    @Test
+    @Transactional
+    public void aPreviewWhoseFileNameIsNotABareOneIsRefused() {
+        PublicationIssue issue = anIssue();
+        issue.getSeries().getDescs().get(0).setFileNamePattern("notice-${week}/${year}.pdf");
+        em.flush();
+        StubIssueRenderService.reset();
+
+        var refusal = assertThrows(IssueLifecycleService.TransitionRefusedException.class,
+                () -> publishService.preview(issue.getId()));
+
+        assertEquals("FILE_NAME_INVALID", refusal.code());
+        assertTrue(StubIssueRenderService.requests().isEmpty(), "a bad name must be refused before rendering");
+        assertFalse(Files.exists(paths.previewRoot().resolve(issue.getPublicId())), "no file is written");
+    }
+
+    /** A preview is written to its language's own folder below the preview root, or not at all */
+    @Test
+    @Transactional
+    public void aPreviewLiesInItsLanguagesFolder() {
+        PublicationIssue issue = anIssue();
+        String publicId = issue.getPublicId();
+
+        assertEquals(paths.previewRoot().resolve(publicId).resolve("da").resolve("7-test.pdf").normalize(),
+                paths.previewPathFor(publicId, "da", 7, "test.pdf"));
+        for (String lang : List.of("", ".", "..", "da/en")) {
+            assertThrows(IllegalArgumentException.class, () -> paths.previewPathFor(publicId, lang, 7, "test.pdf"));
+            assertTrue(previews.newest(issue, lang).isEmpty(), "no preview of a language that names no folder");
+        }
+    }
+
     @Test
     @Transactional
     public void theSweepRemovesOnlyExpiredGenerations() {

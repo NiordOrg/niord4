@@ -212,6 +212,29 @@ class OneOffRoundTripITTest extends PublicationHttpFixture {
         assertEquals(series, count("SELECT count(*) FROM public.\"PublicationSeries\""), "no series was created");
     }
 
+    /** A link in a language the one-off does not have is not stored, on the create as on the save. */
+    @Test
+    void aLinkInALanguageTheOneOffDoesNotHaveIsNotStored() {
+        Map<String, Object> created = object(as("admin").body(oneOff("IT other language " + TestIds.suffix(),
+                "EXTERNAL_LINK", true, link("da", "https://example.org/da.pdf"),
+                link("en", "https://example.org/en.pdf"), link("fr", "https://example.org/fr.pdf"),
+                link("not a language", "https://example.org/x.pdf"))).post(BASE));
+        String seriesId = track((String) mapOf(created, "series").get("seriesId"));
+        Map<String, String> own = Map.of("da", "https://example.org/da.pdf", "en", "https://example.org/en.pdf");
+
+        assertEquals(own, links(read(seriesId)), "the links of the one-off's languages");
+        assertEquals(2, issueDescRows(seriesId), "one issue desc per language of the one-off");
+
+        Map<String, Object> edit = read(seriesId);
+        List<Map<String, Object>> links = new ArrayList<>(listOf(edit, "links"));
+        links.add(link("fr", "https://example.org/fr.pdf"));
+        edit.put("links", links);
+        object(as("admin").body(edit).put(BASE + "/" + seriesId));
+
+        assertEquals(own, links(read(seriesId)), "the links after the save");
+        assertEquals(2, issueDescRows(seriesId), "still one issue desc per language");
+    }
+
     /** A save that types a link that is not an address is refused, and the one-off is as it was. */
     @Test
     void aSaveWithALinkThatIsNotAnAddressIsRefusedAndChangesNothing() {

@@ -57,6 +57,7 @@ import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 import java.util.stream.Collectors;
 
 /**
@@ -272,6 +273,12 @@ public class DictionaryRestService extends AbstractBatchableRestService {
             }
         }
         return executeBatchJobFromUploadedFile(request, "dictionary-import");
+    }
+
+    /** The ticks of the import preview, read by the import job */
+    @Override
+    protected Set<String> acceptedFormFields() {
+        return Set.of(DictionaryService.IMPORT_ADD, DictionaryService.IMPORT_OVERWRITE);
     }
 
     /**

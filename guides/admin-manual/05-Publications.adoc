@@ -266,7 +266,10 @@ links has only the file and link patterns.
 | Report parameters
 | Values handed to the report, as name and value pairs (_add parameter_). The values the issue
   supplies, `week`, `weekTo`, `weeks`, `year`, `edition`, `yearNumber` and `weekNumber`, are set
-  from the issue and cannot be typed here, nor for one issue under _Tailor issue_. Where the report
+  from the issue and cannot be typed here, nor for one issue under _Tailor issue_. Neither can the
+  names Niord sets itself for every document: `messages`, `groups`, `areaHeadings`,
+  `searchCriteria`, `pageSize`, `pageOrientation`, `mapThumbnails`, `frontPage`, `separatePageIds`
+  and `executionMode`. Where the report
   names parameters of its own, they are offered to add.
 
 | Sort messages by, Sort direction

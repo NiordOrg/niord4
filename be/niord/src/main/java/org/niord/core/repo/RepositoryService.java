@@ -725,10 +725,35 @@ public class RepositoryService {
     }
 
     /**
+     * Whether the repository holds a file anywhere below the folder
+     * @param folder the repository-relative folder
+     * @return whether the folder holds files
+     */
+    public boolean folderHasFiles(String folder) {
+        return store.hasAny(folder);
+    }
+
+    /**
      * Copy new files from the temporary edit-repo path to the actual repo folder associated with the value object
      * @param vo the value object to update
      */
     public void updateRepoFolderFromTempEditFolder(IRepoBackedVo vo) {
+        if (vo != null) {
+            updateRepoFolderFromTempEditFolder(vo, vo.getRevision(), vo.getRevision());
+        }
+    }
+
+    /**
+     * Copy new files from the temporary edit-repo path to the actual repo folder associated with the value object.
+     * <p>
+     * The two revisions differ when the value object was loaded before somebody else saved it: its new files lie in
+     * the edit folder under the revision it was loaded for, and belong to the revision that is stored now.
+     *
+     * @param vo the value object to update
+     * @param editRevision the revision sub-folder of the edit folder that holds the new files
+     * @param revision the revision sub-folder of the actual repo folder they are copied to
+     */
+    public void updateRepoFolderFromTempEditFolder(IRepoBackedVo vo, int editRevision, int revision) {
 
         if (vo != null && StringUtils.isNotBlank(vo.getRepoPath()) && StringUtils.isNotBlank(vo.getEditRepoPath())) {
 
@@ -742,7 +767,8 @@ public class RepositoryService {
                 throw new NiordWebException("Invalid edit folder", 403);
             }
             String dstPath = validateRepoFolderPath(vo.getRepoPath());
-            String revision = String.valueOf(vo.getRevision());
+            String srcRevisionPath = srcPath + "/" + editRevision;
+            String dstRevisionPath = dstPath + "/" + revision;
 
             if (store.hasAny(srcPath)) {
 
@@ -750,11 +776,16 @@ public class RepositoryService {
                 if (!store.hasAny(dstPath)) {
                     log.info("Syncing folder " + srcPath + " with " + dstPath);
                     store.copyFolder(srcPath, dstPath);
+                    if (editRevision != revision) {
+                        // The new files belong to the stored revision only
+                        store.deleteFolder(dstPath + "/" + editRevision);
+                        store.copyFolder(srcRevisionPath, dstRevisionPath);
+                    }
 
                     // Case 2: Copy the latest revision sub-folder back to the source folder
-                } else if (store.hasAny(srcPath + "/" + revision)) {
-                    log.info("Syncing revision " + revision + " of folder " + srcPath + " with folder " + dstPath);
-                    store.copyFolder(srcPath + "/" + revision, dstPath + "/" + revision);
+                } else if (store.hasAny(srcRevisionPath)) {
+                    log.info("Syncing folder " + srcRevisionPath + " with folder " + dstRevisionPath);
+                    store.copyFolder(srcRevisionPath, dstRevisionPath);
                 } else {
                     log.info("No new revision files to sync");
                 }

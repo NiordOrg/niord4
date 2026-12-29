@@ -126,7 +126,9 @@ short ID. The *Insert* menu beside the field adds a token where the cursor is:
 For example, the format `NW-${number-3-digits}-${year-2-digits}` gives the twelfth warning of
 2026 the short ID "NW-012-26". For a series with the sequence type _Manual_, Niord forms the short ID
 from the format when the editor gives the number; with no format, the editor types the short ID
-itself, and a message without one cannot be published.
+itself, and a message without one cannot be published. For a series with the sequence type _Manual_ or
+_None_, a message cannot be verified or published with a short ID that a published, expired or
+cancelled message of another series already has.
 
 The *Insert* menu of the _NAVTEX Preamble_ offers `${publish-date}`, the publish date in the NAVTEX
 form (such as "111200 UTC NOV 26"), and `${short-id}`, the short ID. The preamble also understands

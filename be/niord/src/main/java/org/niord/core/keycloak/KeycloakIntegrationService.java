@@ -373,12 +373,17 @@ public class KeycloakIntegrationService {
                             + ", status = " + response.getStatus());
                 }
                 // The Location header carries the new account's id, which only the password step needs
-                return withPassword ? CreatedResponseUtil.getCreatedId(response) : null;
+                if (!withPassword) {
+                    return null;
+                }
+                return response.getLocation() != null
+                        ? CreatedResponseUtil.getCreatedId(response)
+                        : findUserId(realm, user.getUsername());
             }
         });
 
         if (withPassword) {
-            resetKeycloakPassword(createdId, user.getKeycloakPassword());
+            resetKeycloakPassword(createdId, user.getUsername(), user.getKeycloakPassword());
         }
     }
 
@@ -409,12 +414,24 @@ public class KeycloakIntegrationService {
         });
 
         if (StringUtils.isNotBlank(user.getKeycloakPassword())) {
-            resetKeycloakPassword(user.getKeycloakId(), user.getKeycloakPassword());
+            resetKeycloakPassword(user.getKeycloakId(), user.getUsername(), user.getKeycloakPassword());
         }
     }
 
-    /** Sets the password of the account with the given Keycloak id **/
-    private void resetKeycloakPassword(String userId, String password) throws Exception {
+    /** Returns the id of the account with exactly this username; Keycloak does not tell letter case apart **/
+    private String findUserId(RealmResource realm, String username) throws Exception {
+        return realm.users().searchByUsername(username, true).stream()
+                .filter(u -> u.getUsername().equalsIgnoreCase(username))
+                .map(UserRepresentation::getId)
+                .findFirst()
+                .orElseThrow(() -> new Exception("Keycloak user " + username + " was created but is not found"));
+    }
+
+    /**
+     * Sets the password of the account with the given Keycloak id. The log says whose password was set and by whom,
+     * never the password.
+     */
+    private void resetKeycloakPassword(String userId, String username, String password) throws Exception {
         adminCall(realm -> {
             CredentialRepresentation credential = new CredentialRepresentation();
             credential.setType(CredentialRepresentation.PASSWORD);
@@ -424,6 +441,8 @@ public class KeycloakIntegrationService {
             realm.users().get(userId).resetPassword(credential);
             return null;
         });
+        log.info("Password of Keycloak user " + username + " set by "
+                + currentUserContext.getCallerPrincipal().getClaimAsString("preferred_username"));
     }
 
     /**

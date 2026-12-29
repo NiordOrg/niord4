@@ -15,6 +15,7 @@
  */
 package org.niord.core.batch;
 
+import org.apache.commons.lang3.StringUtils;
 import org.niord.core.bootstrap.BootstrapRun;
 import org.niord.core.repo.RepositoryService;
 import org.niord.core.util.WebUtils;
@@ -36,12 +37,14 @@ import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 
 /**
  * May be used as a super class for REST services that handles the uploading of a batch-job file
  * and subsequent execution of the associated batch job.
  * <p>
- * Each plain form field of the upload becomes a job property. A field named {@value BootstrapRun#PROPERTY}, the
+ * A plain form field of the upload becomes a job property only when the endpoint declares it in
+ * {@link #acceptedFormFields}; any other is left out, and the log names it. A field named {@value BootstrapRun#PROPERTY}, the
  * bootstrap runner's own token (docs/code-data-config-plan.md §7.2), is refused with 400 before any job starts, as
  * an archive item carrying it is ({@code BootstrapArchive}): this covers every upload endpoint, those of the
  * imports the bootstrap runs among them.
@@ -80,6 +83,17 @@ public abstract class AbstractBatchableRestService {
                     + "' is the bootstrap runner's own; an upload may not carry it", 400);
         }
 
+        // The job gets the fields the endpoint declares and no other. The field's value is not logged
+        Set<String> accepted = acceptedFormFields();
+        formParams.keySet().removeIf(field -> {
+            if (accepted.contains(field)) {
+                return false;
+            }
+            log.warn("The upload for batch job {} has the field '{}', which it does not take; the field is left out",
+                    batchJobName, StringUtils.abbreviate(field.replaceAll("\\p{Cntrl}", " "), 100));
+            return true;
+        });
+
         // The uploaded parts themselves: each reading below opens a stream of its own from the part. A JSON file
         // that does not parse is refused before any job starts
         final Map<String, MultipartFile> formFiles = new LinkedHashMap<>(WebUtils.getMultipartFileMap(request));
@@ -88,6 +102,14 @@ public abstract class AbstractBatchableRestService {
         }
 
         return executeBatchJob(formParams, formFiles, batchJobName);
+    }
+
+    /**
+     * The names of the plain form fields that become job properties: those the endpoint, its check or its job reads.
+     * An endpoint that takes the file alone, as most do, declares none.
+     */
+    protected Set<String> acceptedFormFields() {
+        return Set.of();
     }
 
     /**

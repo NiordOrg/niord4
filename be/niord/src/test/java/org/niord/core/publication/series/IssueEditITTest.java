@@ -904,10 +904,26 @@ public class IssueEditITTest extends ITTest {
         PublicationIssue issue = anIssue();
 
         editService.update(issue,
-                new IssueEditService.IssueEdit(null, null, null, Map.of("frontpage", "special.ftl")),
+                new IssueEditService.IssueEdit(null, null, null, Map.of("volume", "137")),
                 user());
         em.flush();
 
-        assertEquals("special.ftl", issue.getReportParams().get("frontpage"));
+        assertEquals("137", issue.getReportParams().get("volume"));
+    }
+
+    /** A value Niord sets for every report is not typed on an issue, as it is not typed on the series */
+    @Test
+    @Transactional
+    public void aReportParameterNamedAsAValueNiordSetsIsRefused() {
+        PublicationIssue issue = anIssue();
+
+        for (String name : List.of("messages", "MapThumbnails", "executionMode")) {
+            IssueLifecycleService.TransitionRefusedException e =
+                    assertThrows(IssueLifecycleService.TransitionRefusedException.class,
+                            () -> editService.update(issue,
+                                    new IssueEditService.IssueEdit(null, null, null, Map.of(name, "typed")), user()));
+            assertEquals(IssueEditService.REPORT_PARAM_RESERVED, e.code());
+        }
+        assertTrue(issue.getReportParams().isEmpty(), "nothing of a refused edit is stored");
     }
 }

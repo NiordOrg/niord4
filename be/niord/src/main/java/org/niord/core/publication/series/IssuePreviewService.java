@@ -82,7 +82,10 @@ public class IssuePreviewService extends BaseService {
 
     /** The newest generation for a language, if there is one. */
     public Optional<Preview> newest(PublicationIssue issue, String lang) {
-        Path dir = paths.previewRoot().resolve(issue.getPublicId()).resolve(lang);
+        if (!PublicationPathService.isLanguageFolder(lang)) {
+            return Optional.empty();
+        }
+        Path dir = paths.previewFolderFor(issue.getPublicId(), lang);
         if (!Files.isDirectory(dir)) {
             return Optional.empty();
         }

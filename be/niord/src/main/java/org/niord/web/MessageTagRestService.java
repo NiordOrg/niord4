@@ -147,6 +147,8 @@ public class MessageTagRestService {
         if (tag.getName() == null || tag.getName().isBlank()) {
             throw new NiordWebException("A tag must have a name", 400);
         }
+        // The server gives a new tag its id, whatever the body names
+        tag.setTagId(null);
         return messageTagService.createMessageTag(new MessageTag(tag)).toVo();
     }
 

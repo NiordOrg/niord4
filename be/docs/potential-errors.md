@@ -806,8 +806,9 @@ handlers.
   `AreaService.createArea` / `CategoryService.createCategory` reset the id instead, because the area and
   category imports (the upload endpoints' batch jobs among them, at the create endpoints' own roles) pass a
   template carrying a foreign system's id; their REST create handlers also answer `400` to a body with an id.
-  A message's promulgations are closed on both paths: `MessageService.createMessage` resets their ids, and
-  `MessageService.updateMessage` refuses with `400` an id that is not one of the stored message's own.
+  A message's parts, attachments, references and promulgations are closed on both paths:
+  `MessageService.createMessage` resets their ids, and `MessageService.updateMessage` refuses with `400` an id that
+  is not one of the stored message's own.
   The next create path written will have no guard unless its author remembers.
 - **Why it looks wrong:** the safety property is spread across every caller instead of being enforced once.
   The repo already has the machinery to pin this kind of invariant at build time —
@@ -815,12 +816,6 @@ handlers.
   equivalent covers create-with-a-body-supplied-id.
 - **Exposed by:** the security audit's sweep of all 96 `@RequestBody` handlers (2026-09), which found seven
   entity constructors copying the id off the body and guarded the create paths it found.
-
-## MASSASSIGN-4 — Assorted server-managed fields accepted from the request body *(LOW · OPEN)*
-
-- `Message.updateMessage` copies `created` off the body, letting an EDITOR backdate a
-  record's creation timestamp (`@PreUpdate` only resets `updated`). Audit-trail cosmetics.
-- **Exposed by:** the security audit's sweep of the `@RequestBody` handlers (2026-09).
 
 > **Residual blind spot (not a finding):** XXE was asserted-absent but the message-import ZIP
 > (`BatchMsgArchiveImportProcessor`) XML entity handling was **not** positively verified. The S-124 side is

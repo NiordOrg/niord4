@@ -40,6 +40,7 @@ import org.niord.core.repo.RepositoryService;
 import org.niord.core.user.CurrentUserContext;
 import org.niord.core.user.Roles;
 import org.niord.core.user.UserService;
+import org.niord.core.util.UidUtils;
 import org.niord.core.util.WebUtils;
 import org.niord.model.DataFilter;
 import org.niord.model.IJsonSerializable;
@@ -200,7 +201,8 @@ public class MessageRestService  {
      * Whether the message's series, as the current domain holds it, numbers its warnings itself (YEARLY or
      * CONTINUOUS). Publication takes a number from the series only for a message that has none, so the number of such
      * a message is never the request body's to give: the editor sends none, and a number a script sent would go out
-     * beside the warning that already has it. A MANUAL or NONE series keeps the body's number.
+     * beside the warning that already has it. The same goes for its short id. A MANUAL or NONE series keeps the body's
+     * number and short id.
      */
     private boolean autoNumbered(Message message) {
         Domain domain = domainService.currentDomain();
@@ -561,8 +563,18 @@ public class MessageRestService  {
     public MessageVo createMessage(@RequestBody SystemMessageVo message) throws Exception {
         log.debug("Creating message " + message);
 
-        // Point embedded links and images to the message repository folder
-        message.toMessageRepo();
+        // A new message has its id in the one full form, or gets one here. The id gives the message its folder, so it
+        // must name neither a stored message nor a folder that holds files already
+        if (StringUtils.isBlank(message.getId())) {
+            message.setId(UidUtils.newUid());
+        } else if (!UidUtils.isCanonicalUid(message.getId())) {
+            throw new NiordWebException("The id of a new message must be a UUID in its full, lower-case form", 400);
+        }
+        if (messageQueryService.findByUid(message.getId()) != null || repositoryService.folderHasFiles(
+                UidUtils.uidToHashedFolderPath(Message.MESSAGE_REPO_FOLDER, message.getId()))) {
+            throw new NiordWebException("The id of the new message is already in use", 409);
+        }
+        checkRevision(message);
 
         Message msg = new Message(message);
 
@@ -584,9 +596,19 @@ public class MessageRestService  {
         // Validate access to the message
         checkMessageEditingAccess(msg, EditOp.UPDATE);
 
-        // A series that numbers its warnings gives the number at publication, to a message that has none
+        // Point embedded links and images to the message's own repository folder
+        checkFolders(message);
+        message.toMessageRepo();
+        msg = new Message(message);
+
+        // The server dates a new message
+        msg.setCreated(null);
+        msg.setUpdated(null);
+
+        // A series that numbers its warnings gives the number and the short id at publication, to a message that has none
         if (autoNumbered(msg)) {
             msg.setNumber(null);
+            msg.setShortId(null);
         }
 
         // The attachments and thumbnail must name files in the message's own repository folder
@@ -600,10 +622,7 @@ public class MessageRestService  {
 
         msg = messageService.createMessage(msg);
 
-        // Copy resources from the temporary editing message folder to the message repository folder.
-        // The folder is the persisted message's own, derived from its UID, never the body's repoPath.
-        message.setId(msg.getUid());
-        message.setRepoPath(msg.getRepoPath());
+        // Copy resources from the temporary editing message folder to the message repository folder
         messageService.updateMessageFromTempRepoFolder(message);
 
         return getMessage(msg.getUid(), null);
@@ -625,25 +644,48 @@ public class MessageRestService  {
         }
         log.debug("Updating message " + message);
 
-        // Point embedded links and images to the message repository folder
-        message.toMessageRepo();
-
-        Message msg = new Message(message);
-
-        // Validate access to the message
-        checkMessageEditingAccess(msg, EditOp.UPDATE);
+        // Validate access to the stored message, before anything of the body is worked on
         Message original = messageQueryService.findByUid(messageId);
         checkMessageEditingAccess(original, EditOp.UPDATE);
 
         // System-managed messages (e.g. auto-created cancellation warnings) are read-only
-        if (original != null && original.getKind() != MessageKind.WARNING) {
+        if (original.getKind() != MessageKind.WARNING) {
             throw new NiordWebException("Message " + messageId + " of kind " + original.getKind() + " is read-only", 400);
         }
 
-        // A series that numbers its warnings gives the number at publication: a draft keeps none, and a warning keeps
-        // the number it was given, whatever the body says
+        // The server counts the revision. The body's number only names the sub-folder of the edit folder that holds
+        // the new files: when somebody else has saved the message since it was loaded, they belong to a later revision,
+        // and the files of the revisions before it stay as they are
+        checkRevision(message);
+        int editRevision = message.getRevision();
+        int revision = original.getRevision() + 1;
+
+        // Point embedded links and images to the message's own repository folder
+        checkFolders(message);
+        if (editRevision != revision && StringUtils.isNotBlank(message.getEditRepoPath())) {
+            message.rewriteRepoPath(message.getEditRepoPath() + "/" + editRevision + "/",
+                    message.getRepoPath() + "/" + revision + "/");
+        }
+        message.toMessageRepo();
+
+        Message msg = new Message(message);
+        msg.setRevision(revision);
+
+        // Validate access to the message as the body has it
+        checkMessageEditingAccess(msg, EditOp.UPDATE);
+
+        // A series that numbers its warnings gives the number and the short id at publication: a draft keeps no number,
+        // and a warning keeps the number and the short id it was given, whatever the body says. A draft moved here
+        // from a series numbered by hand leaves its hand-given short id behind
         if (autoNumbered(msg)) {
-            msg.setNumber(original.getStatus().isDraft() ? null : original.getNumber());
+            boolean draft = original.getStatus().isDraft();
+            boolean handGiven = original.getMessageSeries() != null && !original.getMessageSeries().isAutoNumbered();
+            msg.setNumber(draft ? null : original.getNumber());
+            msg.setShortId(draft && handGiven ? null : original.getShortId());
+        } else if (original.getStatus().isPublic() && !Objects.equals(msg.getShortId(), original.getShortId())
+                && messageQueryService.shortIdTaken(msg)) {
+            // The publish gate asks this of a draft; a warning that is out already is asked when its short id changes
+            throw new NiordWebException("Another message already has the ID " + msg.getShortId(), 400);
         }
 
         // The attachments and thumbnail must name files in the message's own repository folder
@@ -657,12 +699,38 @@ public class MessageRestService  {
 
         msg = messageService.updateMessage(msg);
 
-        // Copy resources from the temporary editing message folder to the message repository folder.
-        // The folder is the persisted message's own, derived from its UID, never the body's repoPath.
-        message.setRepoPath(msg.getRepoPath());
-        messageService.updateMessageFromTempRepoFolder(message);
+        // Copy resources from the temporary editing message folder to the message repository folder
+        messageService.updateMessageFromTempRepoFolder(message, editRevision, revision);
 
         return getMessage(msg.getUid(), null);
+    }
+
+    /**
+     * Decides the two folders of a message about to be saved, before a text is rewritten from the one to the other.
+     * <p>
+     * The message's folder is the one its id gives, whatever the body names. The edit folder must be one the server
+     * gives out; without one, nothing is rewritten and nothing is copied.
+     *
+     * @param message the message about to be saved
+     * @throws NiordWebException 403 when the edit folder is not one the server gives out
+     */
+    private static void checkFolders(SystemMessageVo message) {
+        if (StringUtils.isNotBlank(message.getEditRepoPath()) && !RepoPaths.isEditFolder(message.getEditRepoPath())) {
+            throw new NiordWebException("Invalid edit folder", 403);
+        }
+        message.setRepoPath(UidUtils.uidToHashedFolderPath(Message.MESSAGE_REPO_FOLDER, message.getId()));
+    }
+
+    /**
+     * Refuses a negative revision, which names no sub-folder of the edit folder
+     *
+     * @param message the message about to be saved
+     * @throws NiordWebException 400 when the revision is negative
+     */
+    private static void checkRevision(SystemMessageVo message) {
+        if (message.getRevision() < 0) {
+            throw new NiordWebException("The revision of a message cannot be negative", 400);
+        }
     }
 
     /**
@@ -733,6 +801,19 @@ public class MessageRestService  {
     }
 
     /**
+     * Changes the status of a message the publish gate let pass. The short id a message is published with is held to
+     * the gate's rule once more, since the series may have made it at the publication; the 409 rolls it back.
+     */
+    private Message updateGatedStatus(String messageId, Status status) throws Exception {
+        Message message = messageService.updateStatus(messageId, status);
+        MessagePublishGate.Refusal refusal = status == PUBLISHED ? publishGate.checkPublishedShortId(message) : null;
+        if (refusal != null) {
+            throw publishGateConflict(List.of(refusal));
+        }
+        return message;
+    }
+
+    /**
      * The 409 of the publish gate: its detail names each refused message and why, and its ProblemDetail property
      * {@code refusals} lists them as {@code [{ messageId, shortId?, reasons: [{ code, types?, date? }] }]}, the
      * message named by its UID as the request names it.
@@ -754,9 +835,10 @@ public class MessageRestService  {
      * <p>
      * The request is one transaction, rolled back for any exception: a refused transition answers 409 and
      * changes nothing. VERIFIED and PUBLISHED are held to the editor's own Verify and Publish (MSG10): a message
-     * without a title, with a MANDATORY promulgation not ticked, or (for PUBLISHED) with a publish-from date still
-     * ahead is refused with 409 before anything changes, whose ProblemDetail property {@code refusals} gives the
-     * reasons ({@link MessagePublishGate}). When a message is published with {@code cancelReferencedMessages}, the
+     * without a title, with a MANDATORY promulgation not ticked, with a hand-given short id that a public message of
+     * another series has, or (for PUBLISHED) with a publish-from date still ahead is refused with 409, whose
+     * ProblemDetail property {@code refusals} gives the reasons ({@link MessagePublishGate}), and nothing is changed.
+     * When a message is published with {@code cancelReferencedMessages}, the
      * publication and the cancellation of every published message it cancels, repeats or updates are one act: a
      * referenced message the current domain cannot change is refused with 409 before anything changes, and a failure
      * to cancel one rolls the publication back too. The cascade cancels with {@code updateStatus}, issuing no cancellation
@@ -814,7 +896,7 @@ public class MessageRestService  {
         // for an NW warning of an auto-numbered series
         Message msg = newStatus == CANCELLED
                 ? messageService.cancelMessage(messageId)
-                : messageService.updateStatus(messageId, newStatus);
+                : updateGatedStatus(messageId, newStatus);
 
         // A failure to cancel one fails the whole request, the publication included
         for (Message refMsg : referencedMessages) {
@@ -879,10 +961,17 @@ public class MessageRestService  {
         // Perform the updates. Cancellations flow through cancelMessage(), which auto-creates a
         // cancellation warning for an NW warning of an auto-numbered series
         List<MessageVo> result = new ArrayList<>();
-        for (UpdateStatusParam update : updates) {
+        for (int i = 0; i < updates.size(); i++) {
+            UpdateStatusParam update = updates.get(i);
+            // Asked again as the list is applied: an earlier item may have published the short id of this one
+            MessagePublishGate.Refusal refusal =
+                    publishGateRefusal(stored.get(i), stored.get(i).getStatus(), update.getStatus());
+            if (refusal != null) {
+                throw publishGateConflict(List.of(refusal));
+            }
             Message message = update.getStatus() == CANCELLED
                     ? messageService.cancelMessage(update.getMessageId())
-                    : messageService.updateStatus(update.getMessageId(), update.getStatus());
+                    : updateGatedStatus(update.getMessageId(), update.getStatus());
             result.add(getMessage(message.getUid(), null));
         }
         return result;

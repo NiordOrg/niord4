@@ -67,6 +67,7 @@ public final class KeycloakAdminStub implements AutoCloseable {
     private final List<ClientRepresentation> clients = new CopyOnWriteArrayList<>();
     private final List<GroupRepresentation> groups = new CopyOnWriteArrayList<>();
     private final List<UserRepresentation> users = new CopyOnWriteArrayList<>();
+    private volatile boolean answerWithoutLocation;
     private final Map<String, List<RoleRepresentation>> clientRoles = new ConcurrentHashMap<>();
     private final Map<String, List<RoleRepresentation>> groupClientRoles = new ConcurrentHashMap<>();
     private final Map<String, List<RoleRepresentation>> groupEffectiveRoles = new ConcurrentHashMap<>();
@@ -125,6 +126,12 @@ public final class KeycloakAdminStub implements AutoCloseable {
         u.setId(id);
         u.setUsername(username);
         users.add(u);
+        return this;
+    }
+
+    /** A created user is answered without the Location header that names the new account */
+    public KeycloakAdminStub withoutUserLocation() {
+        answerWithoutLocation = true;
         return this;
     }
 
@@ -252,7 +259,8 @@ public final class KeycloakAdminStub implements AutoCloseable {
             if (rel.equals("/users") && method.equals("POST")) {
                 // As Keycloak does, the answer names the created user's address
                 return HttpStub.StubResponse.of(201, null, null,
-                        Map.of("Location", baseUrl() + path + "/created-user-" + idSeq.getAndIncrement()));
+                        answerWithoutLocation ? Map.of()
+                                : Map.of("Location", baseUrl() + path + "/created-user-" + idSeq.getAndIncrement()));
             }
             if (rel.startsWith("/users/")) {
                 String[] parts = rel.split("/"); // "", users, {id}, [groups|reset-password|{gid}]

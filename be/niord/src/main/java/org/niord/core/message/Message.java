@@ -67,6 +67,9 @@ import java.util.stream.Stream;
                 query="SELECT msg FROM Message msg where msg.legacyId = :legacyId"),
         @NamedQuery(name="Message.findByShortId",
                 query="SELECT msg FROM Message msg where lower(msg.shortId) = lower(:shortId)"),
+        @NamedQuery(name="Message.countOtherSeriesByShortId",
+                query="SELECT count(msg) FROM Message msg where lower(msg.shortId) = lower(:shortId) "
+                        + " and msg.uid <> :uid and msg.status in (:statuses) and msg.messageSeries.seriesId <> :seriesId"),
         @NamedQuery(name="Message.findIdsByMessageIds",
                 query="select msg.id, msg.uid, msg.shortId from Message msg where lower(msg.uid) in (:messageIds) "
                         + " or lower(msg.shortId) in (:messageIds)"),

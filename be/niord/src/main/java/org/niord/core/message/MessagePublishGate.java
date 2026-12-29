@@ -42,6 +42,9 @@ import java.util.stream.Collectors;
  *     <li>VERIFIED or PUBLISHED is refused when a promulgation type that is active for the current domain and
  *         the message's type, and MANDATORY, is not ticked on the message ({@link Code#MANDATORY_PROMULGATION_OFF},
  *         with the types' names);</li>
+ *     <li>VERIFIED or PUBLISHED is refused when the message's short id was given by hand and a public message of
+ *         another series has the same ({@link Code#SHORT_ID_TAKEN}). A message of a series that numbers its messages
+ *         itself is never held back for this;</li>
  *     <li>PUBLISHED is refused when the message's publish-from date is after now ({@link Code#SCHEDULED}, with
  *         the date): the scheduler publishes it then. VERIFIED is not, which is how such a message is
  *         scheduled.</li>
@@ -63,6 +66,8 @@ public class MessagePublishGate {
         NO_TITLE,
         /** A MANDATORY promulgation type is not ticked */
         MANDATORY_PROMULGATION_OFF,
+        /** The short id was given by hand, and a public message of another series has it */
+        SHORT_ID_TAKEN,
         /** PUBLISHED was asked for before the message's publish-from date */
         SCHEDULED
     }
@@ -85,6 +90,7 @@ public class MessagePublishGate {
                 case MANDATORY_PROMULGATION_OFF -> (types.size() == 1
                         ? "its mandatory promulgation " + types.getFirst() + " is not ticked"
                         : "its mandatory promulgations " + String.join(", ", types) + " are not ticked");
+                case SHORT_ID_TAKEN -> "another message already has this ID";
                 case SCHEDULED -> "it is scheduled for publication at " + date.toInstant();
             };
         }
@@ -109,9 +115,12 @@ public class MessagePublishGate {
     }
 
     private final PromulgationTypeService promulgationTypeService;
+    private final MessageQueryService messageQueryService;
 
-    public MessagePublishGate(PromulgationTypeService promulgationTypeService) {
+    public MessagePublishGate(PromulgationTypeService promulgationTypeService,
+                              MessageQueryService messageQueryService) {
         this.promulgationTypeService = promulgationTypeService;
+        this.messageQueryService = messageQueryService;
     }
 
     /**
@@ -165,16 +174,44 @@ public class MessagePublishGate {
             reasons.add(new Reason(Code.MANDATORY_PROMULGATION_OFF, List.copyOf(off), null));
         }
 
+        if (handGivenShortIdTaken(message)) {
+            reasons.add(new Reason(Code.SHORT_ID_TAKEN, null, null));
+        }
+
         Date publishDateFrom = message.getPublishDateFrom();
         if (target == Status.PUBLISHED && publishDateFrom != null
                 && publishDateFrom.getTime() > now.getTime()) {
             reasons.add(new Reason(Code.SCHEDULED, null, new Date(publishDateFrom.getTime())));
         }
 
-        return reasons.isEmpty()
-                ? null
-                : new Refusal(message.getUid(), StringUtils.defaultIfBlank(message.getShortId(), null),
-                        List.copyOf(reasons));
+        return reasons.isEmpty() ? null : refusal(message, reasons);
+    }
+
+    /**
+     * Checks the short id a message was published with, after the status change and inside its transaction.
+     * <p>
+     * A series numbered by hand that has a short format makes the short id again from the number and the publish date
+     * when the message is published, so it can differ from the stored one {@link #check} compared. The caller rolls
+     * the publication back on a refusal.
+     *
+     * @param published the message as just published
+     * @return the refusal, or null when the short id is free
+     */
+    public Refusal checkPublishedShortId(Message published) {
+        return handGivenShortIdTaken(published)
+                ? refusal(published, List.of(new Reason(Code.SHORT_ID_TAKEN, null, null)))
+                : null;
+    }
+
+    private static Refusal refusal(Message message, List<Reason> reasons) {
+        return new Refusal(message.getUid(), StringUtils.defaultIfBlank(message.getShortId(), null),
+                List.copyOf(reasons));
+    }
+
+    /** Whether the message's series does not number itself and a public message of another series has the short id */
+    private boolean handGivenShortIdTaken(Message message) {
+        return message.getMessageSeries() != null && !message.getMessageSeries().isAutoNumbered()
+                && messageQueryService.shortIdTaken(message);
     }
 
     /** Whether some language has a title that is more than white space */

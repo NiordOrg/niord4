@@ -23,8 +23,11 @@ import org.niord.core.publication.series.resolve.TimeRelation;
 import java.util.ArrayList;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
+import java.util.regex.Pattern;
+import java.util.stream.Collectors;
 
 /**
  * The series rules, S-1 to S-25, plus the desc rules and the criteria rules.
@@ -255,6 +258,26 @@ public final class SeriesValidator {
             }
         }
 
+        // S-26. A language is a language code. It names a folder of the publication's
+        // files, so nothing but a code is stored, on a draft either. Whether the
+        // installation runs the language is S-11's question: an imported series may
+        // carry one it does not.
+        Set<String> notCodes = new LinkedHashSet<>();
+        if (languages != null) {
+            for (String lang : languages) {
+                if (!isLanguageCode(lang) && notCodes.add(lang)) {
+                    e.add(new FieldError("S-26", "languages", "'" + lang + "' is not a language code"));
+                }
+            }
+        }
+        if (s.getDescs() != null) {
+            for (PublicationSeriesDesc d : s.getDescs()) {
+                if (!isLanguageCode(d.getLang()) && notCodes.add(d.getLang())) {
+                    e.add(new FieldError("S-26", "descs", "'" + d.getLang() + "' is not a language code"));
+                }
+            }
+        }
+
         // S-12 and S-13. Every configured language carries its own text, and no
         // desc row exists outside the list. A missing name falls back to the first
         // desc, so one language is silently served another's text.
@@ -445,9 +468,13 @@ public final class SeriesValidator {
         // second, fixed answer beside the derived one, and which of the two the
         // template reads is a question about parameter order rather than about
         // the publication. Refused on the way in, where it is still a typo.
+        // The values the renderer sets itself -- the messages, the page settings --
+        // are refused for the same reason: the render leaves a typed one out.
         for (String key : reservedReportParams(s.getReportParams())) {
             e.add(new FieldError("S-23", "reportParams." + key,
-                    "'" + key + "' is taken from the issue and cannot be typed here"));
+                    "'" + key + (isReserved(key, RESERVED_REPORT_PARAMS)
+                            ? "' is taken from the issue and cannot be typed here"
+                            : "' is set by Niord and cannot be typed here")));
         }
 
         // S-24. The source series is set exactly where the relation compiles.
@@ -561,13 +588,15 @@ public final class SeriesValidator {
      * now, and a save that accepted them would store a series whose activation
      * is already known to fail.
      *
+     * A language that is not a code is the same: it would name a folder.
+     *
      * The two owner rules are here for a different reason again, the one S-19
      * already had: the columns behind them are NOT NULL, so a draft that broke
      * them would not be stored incomplete -- it would die inside the flush with a
      * message naming a Java field, which tells an admin nothing about the control
      * that caused it.
      */
-    public static final Set<String> HARD_RULES = Set.of("S-20a", "S-20b", "S-22", "S-23");
+    public static final Set<String> HARD_RULES = Set.of("S-20a", "S-20b", "S-22", "S-23", "S-26");
 
     /** The hard-rule failures alone, for a save in any status. */
     public static List<FieldError> hardRules(PublicationSeries s) {
@@ -629,9 +658,23 @@ public final class SeriesValidator {
      * its name writes them, which the weekly reports print in their heading. Typed
      * here, any of them would put a fixed answer under the name of an injected
      * one, which the render overwrites.
+     *
+     * Beside them, {@link #reservedReportParams} reserves the values the renderer sets itself.
      */
     public static final Set<String> RESERVED_REPORT_PARAMS =
             Set.of("week", "weekto", "weeks", "year", "edition", "yearnumber", "weeknumber");
+
+    /** The names of {@link IssueRenderService#RENDERER_VALUES}, as the check compares them */
+    private static final Set<String> RENDERER_REPORT_PARAMS = IssueRenderService.RENDERER_VALUES.stream()
+            .map(name -> name.toLowerCase(Locale.ROOT)).collect(Collectors.toUnmodifiableSet());
+
+    /** Two or three lower-case letters, with optional parts of letters and digits: en, da, kl, pt-BR */
+    private static final Pattern LANGUAGE_CODE = Pattern.compile("[a-z]{2,3}(-[A-Za-z0-9]+)*");
+
+    /** Whether the text is a language code, the only form in which a language is stored (S-26) */
+    public static boolean isLanguageCode(String lang) {
+        return lang != null && LANGUAGE_CODE.matcher(lang).matches();
+    }
 
     /**
      * Whether a stored zone name is one java.time can actually read.
@@ -663,10 +706,14 @@ public final class SeriesValidator {
             return hits;
         }
         for (String key : reportParams.keySet()) {
-            if (key != null && RESERVED_REPORT_PARAMS.contains(key.trim().toLowerCase())) {
+            if (isReserved(key, RESERVED_REPORT_PARAMS) || isReserved(key, RENDERER_REPORT_PARAMS)) {
                 hits.add(key);
             }
         }
         return hits;
+    }
+
+    private static boolean isReserved(String key, Set<String> names) {
+        return key != null && names.contains(key.trim().toLowerCase(Locale.ROOT));
     }
 }

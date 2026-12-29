@@ -31,6 +31,7 @@ import org.niord.core.message.MessageTagService;
 import org.niord.model.message.MessagePartType;
 import org.niord.model.message.Status;
 import org.niord.model.message.Type;
+import org.niord.core.util.UidUtils;
 import org.niord.test.ITTest;
 import org.niord.test.KeycloakTestTokens;
 import org.niord.test.Tx;
@@ -273,6 +274,27 @@ class MessageTagRestServiceITTest extends ITTest {
                 .body("[0].tagId", is(tagId))
                 .body("[0].name", is(name))
                 .body("[0].type", is("PUBLIC"));
+    }
+
+    /** The server gives a new tag its id: one in the body is not used, also when a stored tag has it */
+    @Test
+    void createTagIgnoresTheIdInTheBodyAndLeavesAStoredTagUnchanged() {
+        String storedName = uniqueName("stored");
+        String stored = createTagAsUser(storedName, "PUBLIC", true);
+
+        for (String named : List.of(stored, "IT-REST-Tag-named-" + System.nanoTime())) {
+            String tagId = given().auth().oauth2(accessToken())
+                    .header("NiordDomain", NW_DOMAIN)
+                    .contentType(ContentType.JSON)
+                    .body(Map.of("tagId", named, "name", uniqueName("named"), "type", "PUBLIC", "locked", false))
+                    .when().post("/rest/tags/tag/")
+                    .then().statusCode(200)
+                    .extract().path("tagId");
+            createdTagIds.add(tagId);
+            assertTrue(UidUtils.isCanonicalUid(tagId) && !tagId.equals(named), "an id of the server: " + tagId);
+        }
+
+        assertTag(stored, storedName, true, 0);
     }
 
     @Test

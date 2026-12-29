@@ -113,9 +113,9 @@ export interface ReportParamRow {
 }
 
 /**
- * Parameter names the issue supplies, which therefore cannot be typed.
+ * Parameter names Niord supplies, which therefore cannot be typed.
  *
- * Seven names, and they carry three different things. `week` (and the week a
+ * The first seven come from the issue, and they carry three different things. `week` (and the week a
  * double issue runs to), `year` and `edition` are what the issue PRINTS: free
  * text, rendered exactly as somebody wrote it, so a week may read "36+37" and a
  * year "Two thousand". `yearNumber` and `weekNumber` are what the numbering
@@ -125,7 +125,10 @@ export interface ReportParamRow {
  * neither. `weeks` is the issue's weeks as the series' name pattern writes them,
  * which the weekly reports print in their heading.
  *
- * All seven are injected into the report at render time. A row repeating one of
+ * The other ten are the values the renderer sets for every report: the messages
+ * and how the document is laid out. The server leaves a typed one out.
+ *
+ * The seven are injected into the report at render time. A row repeating one of
  * them would be a second source for the same value that can disagree with the
  * first — so the server refuses them, and the form refuses them first, next to
  * the input rather than as a failed save.
@@ -138,6 +141,16 @@ export const RESERVED_REPORT_PARAM_KEYS: readonly string[] = [
   'edition',
   'yearnumber',
   'weeknumber',
+  'executionmode',
+  'messages',
+  'areaheadings',
+  'searchcriteria',
+  'pagesize',
+  'pageorientation',
+  'mapthumbnails',
+  'separatepageids',
+  'frontpage',
+  'groups',
 ];
 
 /** Case- and whitespace-insensitive: `Week ` is the same parameter as `week`. */

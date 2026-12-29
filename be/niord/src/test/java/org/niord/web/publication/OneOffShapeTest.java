@@ -404,6 +404,22 @@ public class OneOffShapeTest {
         assertNull(desc.getLink());
     }
 
+    /** A link whose language is not a language code makes no desc, whatever languages the one-off lists. */
+    @Test
+    public void alinkWhoseLanguageIsNotACodeMakesNoDesc() {
+        PublicationIssue issue = new PublicationIssue();
+        OneOffRestService.OneOffVo request = new OneOffRestService.OneOffVo();
+        for (String lang : new String[] {null, "", "Danish", "da/en", "da"}) {
+            request.links.add(new OneOffRestService.LangText(lang, "https://example.invalid/handbook.pdf"));
+        }
+        // The name of a new desc is read from the series of the body
+        request.series = new SystemPublicationSeriesVo();
+
+        OneOffRestService.applyLinks(issue, request);
+
+        assertEquals(List.of("da"), issue.getDescs().stream().map(PublicationIssueDesc::getLang).toList());
+    }
+
     // ------------------------------------------------- a link that is not an address
 
     /**

@@ -15,6 +15,9 @@
  */
 package org.niord.core.keycloak;
 
+import ch.qos.logback.classic.Logger;
+import ch.qos.logback.classic.spi.ILoggingEvent;
+import ch.qos.logback.core.read.ListAppender;
 import org.junit.jupiter.api.Test;
 import org.niord.core.domain.Domain;
 import org.niord.core.user.CurrentUserContext;
@@ -280,6 +283,49 @@ public class KeycloakIntegrationServiceAdminStubTest {
                             "POST /admin/realms/niord/users",
                             "PUT /admin/realms/niord/users/created-user-1/reset-password"),
                     stub.writes(), "the only writes are the create and the created account's password");
+        }
+    }
+
+    /** Without the header that names the new account, the account with exactly the username is the created one */
+    @Test
+    public void addKeycloakUserFindsTheCreatedAccountByItsExactUsernameWhenTheAnswerDoesNotNameIt() throws Exception {
+        try (KeycloakAdminStub stub = KeycloakAdminStub.start().withoutUserLocation()
+                .withUser("u-other", "new.user.two").withUser("u-new", "new.user")) {
+            UserVo user = new UserVo();
+            user.setKeycloakId("u-other");
+            user.setUsername("New.User");
+            user.setKeycloakPassword("test-password");
+
+            service(stub).addKeycloakUser(user);
+
+            assertEquals(List.of(
+                            "POST /admin/realms/niord/users",
+                            "PUT /admin/realms/niord/users/u-new/reset-password"),
+                    stub.writes());
+        }
+    }
+
+    /** One line in the log per password set: whose it is and who set it, and not the password */
+    @Test
+    public void aPasswordThatIsSetIsLoggedWithTheAccountAndTheCaller() throws Exception {
+        Logger logger = (Logger) LoggerFactory.getLogger("kc-admin");
+        ListAppender<ILoggingEvent> appender = new ListAppender<>();
+        appender.start();
+        logger.addAppender(appender);
+        try (KeycloakAdminStub stub = KeycloakAdminStub.start().withUser("u-up", "alice")) {
+            UserVo user = new UserVo();
+            user.setKeycloakId("u-up");
+            user.setUsername("alice");
+            service(stub).updateKeycloakUser(user);
+            assertEquals(List.of(), appender.list, "no password, no line");
+
+            user.setKeycloakPassword("test-password");
+            service(stub).updateKeycloakUser(user);
+
+            assertEquals(List.of("Password of Keycloak user alice set by tester"),
+                    appender.list.stream().map(ILoggingEvent::getFormattedMessage).toList());
+        } finally {
+            logger.detachAppender(appender);
         }
     }
 }

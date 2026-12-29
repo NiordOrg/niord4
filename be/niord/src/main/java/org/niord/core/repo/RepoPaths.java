@@ -17,6 +17,7 @@ package org.niord.core.repo;
 
 import org.apache.commons.lang3.StringUtils;
 import org.niord.core.util.TextUtils;
+import org.niord.core.util.UidUtils;
 import org.niord.core.util.WebUtils;
 import org.springframework.web.util.UriUtils;
 
@@ -127,6 +128,15 @@ public final class RepoPaths {
     /** Whether a normalised path is the temp root or lies below it */
     public static boolean isTemp(String path) {
         return isWithin(path, TEMP_ROOT);
+    }
+
+    /**
+     * Whether a path is an edit folder as the server gives them out ({@link RepositoryService#getNewTempDir}):
+     * {@code temp/} and a UUID in its full, lower-case form, and nothing after it. The path is not normalised first.
+     */
+    public static boolean isEditFolder(String path) {
+        String start = TEMP_ROOT + "/";
+        return path != null && path.startsWith(start) && UidUtils.isCanonicalUid(path.substring(start.length()));
     }
 
     /**

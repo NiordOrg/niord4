@@ -132,6 +132,36 @@ class MessageArchiveImportRoundTripITTest extends ImportRoundTripSupport {
     }
 
     /**
+     * The import takes its choices from the form's {@code data} field alone, where the tag is checked: a form field
+     * of another name is left out, so one that names a tag adds nothing to that tag.
+     */
+    @Test
+    void aFormFieldTheImportDoesNotTakeIsLeftOut() throws IOException {
+        List<String> made = twoMessages();
+        byte[] archive = exportArchive(tag(made));
+        String otherTag = (String) post("editor", "/rest/tags/tag", map("type", "PRIVATE",
+                "name", "IT-imp private " + unique(), "locked", false)).get("tagId");
+        cleanups.add(() -> delete("editor", "/rest/tags/tag/" + otherTag));
+
+        String fileName = "messages-" + unique() + ".zip";
+        Response answer = given().auth().oauth2(accessToken("admin")).header("NiordDomain", "niord-nw")
+                .multiPart("file", fileName, archive, "application/zip")
+                .multiPart("tagId", otherTag)
+                .multiPart("data", json(map("seriesId", "dma-nw", "assignNewUids", true)))
+                .when().post("/rest/message-io/import");
+        assertEquals(200, answer.statusCode(), answer.asString());
+
+        JobEnd job = awaitJob("msg-archive-import", fileName);
+        List<String> imported = importedFrom(made);
+        uids.addAll(imported);
+        assertEquals("COMPLETED", job.status(), job.log());
+        assertEquals(2, imported.size(), "the messages are imported: " + job.log());
+        assertEquals(0L, count("SELECT count(*) FROM public.\"MessageTag_Message\" tm"
+                + " JOIN public.\"MessageTag\" t ON t.id = tm.tags_id WHERE t.\"tagId\" = ?1", otherTag),
+                "no message is added to the tag");
+    }
+
+    /**
      * Two archives in one upload are both imported, each with the choices of the form: the endpoint's check takes the
      * form's {@code data} field out of the parameters it is given, and each file is checked with a copy of its own,
      * so the second archive's check still reads it. It used to start the first archive's job only and answer the
