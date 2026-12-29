@@ -12,7 +12,8 @@ outbox, cancellation warnings + fileless dataset cancellations, exchange sets, i
 chain + revocation validation, hot-reloadable keystore with unattended certificate
 renewal, failure alerting, Micrometer gauges, and tests. The k8s chart wires the SECOM
 secrets and renewal machinery, all off by default. What separates "ready" from "done"
-are the gates below.
+are the gates below, and the points a reading of the code left open:
+[Open in the software](#open-in-the-software-to-close-before-the-switch).
 
 SECOM Edition 2 (IEC CDV 63173-2, foreword change h and clause 4.3.3) takes a peer's
 identity from the certificate in the signed envelope, not from a TLS client certificate.
@@ -118,6 +119,94 @@ Registry onboarding — service entity, robot user, first issuance
 None of the gates is a point of no return: every one of them is walk-back-able by
 disabling the listener. The only irreversible part is the identity's key material
 (identity plan §6).
+
+## Open in the software, to close before the switch
+
+A reading of the S-124 and SECOM code in December 2026 left the points below. None of them
+counts while the features are off. **S-124 is not switched on where anybody relies on its
+datasets, and SECOM is not switched on at all, while a point of its list is open.** Each
+point says what the code must do. The change that closes a point removes it from the list.
+
+### Before S-124 is switched on
+
+1. **A restriction comes from the message alone.** The generator reads "entry prohibited"
+   and "entry restricted" from the names of the tags a message is in, whatever the tag's
+   type, owner or domain (`S124Mapper`, `S124Service`). A dataset may only say what the
+   message's own editors decided: not a private tag, and not a tag of another domain.
+2. **A reference to another domain's warning.** A dataset names another warning as
+   cancelled or updated when the message refers to it. Saving checks such a reference for
+   markup only, and publishing asks for rights over the other warning only when the caller
+   cancels it in Niord too (`S124Mapper`, `S124StandardMappings`, `MessageRestService`).
+   A dataset may name a warning as cancelled or updated only when the publisher may cancel
+   or change that warning. Open with it: what a receiving system does with such a
+   reference (the specification, or a maker's test client).
+3. **Two messages with the same short id.** Nothing refuses a short id that is in use, and
+   of two such messages the second gets no dataset. Decide what shall happen instead.
+4. **The public dataset request does its work every time.** Each request builds, checks and
+   prints the dataset again, with no cache and no limit in the application
+   (`S124RestService`, `S124Service`). Decide a cache, or a limit at the proxy.
+
+### Before SECOM is switched on
+
+One peer must not be able to hold up the others:
+
+5. **The outgoing queue.** Every repeated subscription request queues a confirmation,
+   ahead of the limit on subscriptions. The queue is worked oldest first, failed rows keep
+   their place, and nothing deletes old rows (`SecomSubscriptionService`,
+   `SecomOutboxEntry`, `SecomOutboxDispatcher`). Wanted: the limit before the queue, a
+   fair share for each peer, and an end for old rows.
+6. **A peer's error answer.** One peer's answer can end a delivery run, so nothing goes out
+   to the others in that run (`SecomOutboxDispatcher`, `SecomOutboxService`). A failure
+   towards one peer must stay that peer's.
+7. **A peer's subscription area.** An area that cannot be read stops datasets from being
+   published, changed or cancelled for all (`SecomSubscriptionService`,
+   `S124DatasetService`). Check the area when the subscription is stored, and let a
+   failing match skip that subscription only.
+8. **Subscription areas of any size.** A peer can store areas of any size, and every
+   publication loads all of them (`SecomV2Resource`, `SecomSubscriptionService`). Wanted:
+   a limit on the size of an area.
+9. **The limit of 50 subscriptions.** Requests at the same moment can pass it
+   (`SecomSubscriptionService`). The limit must hold under concurrent requests.
+10. **A peer's answer without a size limit.** The answer of a peer is read whole. Wanted:
+    a limit.
+
+Who is let in, and what is believed:
+
+11. **Refuse first, read afterwards.** The library's filter reads the whole body and checks
+    certificate and signature before Niord's filter refuses the caller, and on a signature
+    that does not fit, the caller's own text goes to the log (`SecomV2Application`,
+    `NiordSecomProviders`). Wanted: the refusal before the body is read, a limit on the
+    body, and no caller's text in the log.
+12. **The envelope's signature.** The library checks signatures for a fixed list of
+    operations, and the subscription is not among them. An envelope is not bound to the
+    identity that sends it, and its time is only checked for presence (`SecomV2Resource`,
+    the library's `SecomSignatureFilter`). Wanted: every operation that changes something
+    is verified, in every form its path can take, bound to the calling identity and with
+    a time that is checked.
+13. **Who counts as an issuer.** The filter accepts any certificate in the truststore as
+    an issuer and does not ask whether it is a CA certificate (`MrnCertificateFilter`,
+    `k8s/scripts/secom-truststore.sh`).
+14. **The truststore script.** It accepts a plain http address and can apply what it
+    fetched without a check (`k8s/scripts/secom-truststore.sh`). Wanted: https only, and a
+    check before the store is replaced.
+15. **A peer's host name is looked up twice,** once for the address check and once for the
+    connection. Connect to the address that was checked.
+16. **Only published data decides who receives.** A published warning that refers to a
+    draft is matched with subscriptions by the draft's area too (`S124DatasetService`).
+
+The installation:
+
+17. **The settings that weaken a check.** The cutover runbook, which lies in the private
+    deployment repository, must name each setting that turns a check off and the value it
+    has in production; gate 2 names one of them. The chart demands a registry address but
+    not https (`SecomOutboundClient`, `McpMirRestClient`), and a missing trust anchor for
+    the registry's answer gives a warning where it should refuse.
+18. **The login that issues certificates.** With renewal on, the application's pod holds
+    the login that can issue service certificates, and it may change its own key and trust
+    store. Decide whether that stays, or whether renewal moves out of the pod.
+19. **Key stores must not reach a repository.** SECOM brings real key stores into the
+    folders people work in. Before the first one is made: ignore lines for key stores and
+    key files, and a secret scan over the whole tree, in every repository that takes part.
 
 ## Rehearsing locally (OrbStack k8s, committed test PKI)
 
