@@ -20,6 +20,7 @@ import org.junit.jupiter.api.Test;
 import org.keycloak.representations.idm.ClientRepresentation;
 import org.keycloak.representations.idm.GroupRepresentation;
 import org.keycloak.representations.idm.UserRepresentation;
+import org.niord.core.changes.ChangeRecordService;
 import org.niord.core.user.CurrentUserContext;
 import org.niord.core.user.vo.GroupVo;
 import org.niord.core.user.vo.UserVo;
@@ -35,6 +36,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assertions.fail;
+import static org.mockito.Mockito.mock;
 
 /**
  * Tier-1 unit tests for {@link KeycloakIntegrationService}'s outbound Keycloak admin HTTP calls.
@@ -121,6 +123,7 @@ public class KeycloakIntegrationServiceHttpTest {
         set(svc, "authServerUrl", stub.baseUrl());
         set(svc, "log", LoggerFactory.getLogger("kc"));
         set(svc, "currentUserContext", currentUserContext);
+        set(svc, "changeRecordService", mock(ChangeRecordService.class));
         return svc;
     }
 

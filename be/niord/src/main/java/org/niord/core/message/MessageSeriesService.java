@@ -19,8 +19,12 @@ import org.springframework.stereotype.Service;
 
 import org.apache.commons.lang3.StringUtils;
 import org.niord.core.NiordApp;
+import org.niord.core.changes.ChangeAction;
+import org.niord.core.changes.ChangeKind;
+import org.niord.core.changes.ChangeRecordService;
 import org.niord.core.domain.Domain;
 import org.niord.core.domain.DomainLookupService;
+import org.niord.core.message.vo.SystemMessageSeriesVo;
 import org.niord.core.message.vo.SystemMessageSeriesVo.NumberSequenceType;
 import org.niord.core.sequence.DefaultSequence;
 import org.niord.core.sequence.Sequence;
@@ -62,6 +66,19 @@ public class MessageSeriesService extends BaseService {
 
     @Inject
     NiordApp app;
+
+    @Inject
+    ChangeRecordService changeRecordService;
+
+    /** What a change record holds of a message series */
+    private static Map<String, Object> valuesOf(MessageSeries series) {
+        Map<String, Object> values = ChangeRecordService.valuesOf(series.toVo(SystemMessageSeriesVo.class));
+        values.put("types", series.getTypes().stream().map(Type::name).sorted().toList());
+        values.remove("seriesId");
+        // Not a part of the series: recorded when it is set
+        values.remove("nextMessageNumber");
+        return values;
+    }
 
     /**
      * Returns the message series with the given series identifier
@@ -188,7 +205,10 @@ public class MessageSeriesService extends BaseService {
         }
 
         log.info("Creating new message series " + series.getSeriesId());
-        return saveEntity(series);
+        MessageSeries saved = saveEntity(series);
+        changeRecordService.record(ChangeKind.MESSAGE_SERIES, saved.getSeriesId(), ChangeAction.CREATED,
+                valuesOf(saved));
+        return saved;
     }
 
     /**
@@ -204,6 +224,7 @@ public class MessageSeriesService extends BaseService {
                     + series.getSeriesId());
         }
 
+        Map<String, Object> before = valuesOf(original);
         original.setMainType(series.getMainType());
         original.getTypes().clear();
         original.getTypes().addAll(series.getTypes());
@@ -215,7 +236,9 @@ public class MessageSeriesService extends BaseService {
         original.setExcludeFromMessageIndex(series.getExcludeFromMessageIndex());
 
         log.info("Updating message series " + series.getSeriesId());
-        return saveEntity(original);
+        MessageSeries saved = saveEntity(original);
+        changeRecordService.recordUpdate(ChangeKind.MESSAGE_SERIES, saved.getSeriesId(), before, valuesOf(saved));
+        return saved;
     }
 
     /**
@@ -237,6 +260,7 @@ public class MessageSeriesService extends BaseService {
         if (original != null) {
             refuseDeleteOfSeriesInUse(original);
             log.info("Removing message series " + seriesId);
+            changeRecordService.record(ChangeKind.MESSAGE_SERIES, seriesId, ChangeAction.DELETED, valuesOf(original));
             remove(original);
             return true;
         }
@@ -374,7 +398,12 @@ public class MessageSeriesService extends BaseService {
                         + " is below a number already used: the next free number is " + firstFree);
             }
         }
+        int numberBefore = getNextMessageNumber(seriesId, year);
         sequenceService.resetNextValue(sequenceForSeries(seriesId, year, nextNumber));
+        if (nextNumber != numberBefore) {
+            changeRecordService.record(ChangeKind.MESSAGE_SERIES, seriesId, ChangeAction.NEXT_NUMBER, Map.of(
+                    "year", year, "nextNumber", ChangeRecordService.change(numberBefore, nextNumber)));
+        }
     }
 
     /**

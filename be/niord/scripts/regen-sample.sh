@@ -101,7 +101,7 @@ ARGS_FILE="niord/target/sample-java.args"
 # The sentinel line of the SQL: chosen once, read by check-no-sample.sh from the committed SQL
 SENTINEL="-- niord-sample-sentinel: 7c4e1b9a2f6d48e3a05b93d1c8f27e64"
 # Build residue: rows a build writes that are never part of the sample
-RESIDUE="User BatchData MessageHistory ScriptResourceHistory DefaultsLedger BootstrapState databasechangelog
+RESIDUE="User BatchData MessageHistory ScriptResourceHistory ChangeRecord DefaultsLedger BootstrapState databasechangelog
 databasechangeloglock Setting spatial_ref_sys message_search_text"
 
 case "$(uname -s)" in

@@ -56,11 +56,13 @@ import org.niord.core.area.Area;
 import org.niord.core.area.AreaService;
 import org.niord.core.category.Category;
 import org.niord.core.category.CategoryService;
+import org.niord.core.changes.ChangeActors;
 import org.niord.core.chart.Chart;
 import org.niord.core.chart.ChartService;
 import org.niord.core.dictionary.DictionaryService;
 import org.niord.core.db.CriteriaHelper;
 import org.niord.core.db.SpatialIntersectsPredicate;
+import org.niord.core.defaults.DefaultsLedger;
 import org.niord.core.domain.Domain;
 import org.niord.core.domain.DomainService;
 import org.niord.core.geojson.Feature;
@@ -196,6 +198,9 @@ public class MessageService extends BaseService {
 
     @Inject
     MailingListStatusChangeOutbox mailingListStatusChangeOutbox;
+
+    @Inject
+    ChangeActors changeActors;
 
     /***************************************/
     /** Message Look-up                   **/
@@ -466,6 +471,11 @@ public class MessageService extends BaseService {
         log.info("Saved message " + message.getUid());
 
         em.flush();
+
+        // Every message starts as a draft but the imported ones, the firing exercises and the cancellation warnings
+        if (message.getStatus() != Status.DRAFT) {
+            logStatusChange(message, null);
+        }
         return message;
     }
 
@@ -542,6 +552,7 @@ public class MessageService extends BaseService {
         // If a verified message is updated, it will become draft again
         if (original.getStatus() == Status.VERIFIED) {
             original.setStatus(Status.DRAFT);
+            logStatusChange(original, Status.VERIFIED);
         }
 
         original.setHorizontalDatum(message.getHorizontalDatum());
@@ -867,11 +878,33 @@ public class MessageService extends BaseService {
         message = saveMessage(message);
 
         em.flush();
-        
+
+        logStatusChange(message, prevStatus);
+
         // Broadcast the status change to any listener
         sendStatusUpdate(message, prevStatus);
         
         return message;
+    }
+
+    /**
+     * Writes who changed the status of a message to the log, once the change is committed: a change that is refused
+     * or taken back leaves no line.
+     *
+     * @param message    the message with its new status
+     * @param prevStatus the status before, or null for a message created in its status
+     */
+    private void logStatusChange(Message message, Status prevStatus) {
+        Status status = message.getStatus();
+        String user = changeActors.label();
+        // The short id is read at the commit: a cancellation warning gets its own after it is created
+        DefaultsLedger.afterCommit(() -> log.info("Message {} ({}) changed status from {} to {} by {}",
+                message.getUid(), shortIdLabel(message), prevStatus == null ? "none" : prevStatus, status, user));
+    }
+
+    /** How a log line writes the short id of a message */
+    private static String shortIdLabel(Message message) {
+        return StringUtils.defaultIfBlank(message.getShortId(), "no short id");
     }
 
     /** How a refused status change names its message: the short id when it has one, otherwise the UID */
@@ -1336,7 +1369,9 @@ public class MessageService extends BaseService {
             saveEntity(hist);
 
         } catch (Exception e) {
-            log.error("Error saving a history entry for message " + message.getId(), e);
+            log.error("Error saving a history entry for message {} ({}), status {}, version {}, by {}",
+                    message.getUid(), shortIdLabel(message), message.getStatus(), message.getVersion() + 1,
+                    changeActors.label(), e);
             // NB: Don't propagate errors
         }
     }

@@ -109,6 +109,9 @@ public class RepositoryService {
     /** The most bytes an edit folder holds: ten uploads of the largest size */
     static final long MAX_EDIT_FOLDER_BYTES = 500L << 20;
 
+    /** The most characters of a requested path that a log line holds */
+    private static final int MAX_LOGGED_PATH = 200;
+
     private final RepoStore store;
 
     private final RepoCache cache;
@@ -165,7 +168,7 @@ public class RepositoryService {
 
         // A path outside the repository, or outside the served roots, answers exactly like a missing file
         if (file.isEmpty()) {
-            log.warn("Failed streaming file: " + path);
+            log.warn("Failed streaming file: " + StringUtils.abbreviate(path, MAX_LOGGED_PATH));
             return fileNotFound();
         }
         RepoFileInfo info = file.get();
@@ -405,7 +408,7 @@ public class RepositoryService {
 
         // A path outside the repository answers exactly like a missing file
         if (file.isEmpty()) {
-            log.warn("Failed streaming file: " + path);
+            log.warn("Failed streaming file: " + StringUtils.abbreviate(path, MAX_LOGGED_PATH));
             return fileNotFound();
         }
 

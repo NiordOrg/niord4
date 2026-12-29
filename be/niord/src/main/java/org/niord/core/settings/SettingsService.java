@@ -28,6 +28,9 @@ import org.springframework.stereotype.Service;
 import org.apache.commons.lang3.StringUtils;
 import org.hibernate.Session;
 import org.niord.core.cache.CacheElement;
+import org.niord.core.changes.ChangeAction;
+import org.niord.core.changes.ChangeKind;
+import org.niord.core.changes.ChangeRecordService;
 import org.niord.core.db.JpaJsonAttributeConverter;
 import org.niord.core.defaults.DefaultSettings;
 import org.niord.core.defaults.DefaultTexts;
@@ -52,6 +55,7 @@ import java.nio.file.Paths;
 import java.sql.PreparedStatement;
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.Collections;
 import java.util.Date;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -976,8 +980,10 @@ public class SettingsService extends BaseService {
         beanFactory.getBeanProvider(SettingsRefresher.class).ifAvailable(refresher -> refresher.savingHere(key));
 
         // Update the DB
+        Object valueBefore = setting.getValue();
         setting.setValue(template.getValue());
         setting = em.merge(setting);
+        recordChange(setting, valueBefore);
 
         // Count the save, for the other nodes' poll: the row is locked until the save commits, so two saves at once
         // count two
@@ -1001,6 +1007,17 @@ public class SettingsService extends BaseService {
         });
 
         return setting;
+    }
+
+    /** Records who changed the setting. Of a password only that it changed, never the old or the new one. */
+    private void recordChange(Setting setting, Object valueBefore) {
+        ChangeRecordService changes = beanFactory.getBeanProvider(ChangeRecordService.class).getObject();
+        if (!isPassword(setting)) {
+            changes.recordUpdate(ChangeKind.SETTING, setting.getKey(), Collections.singletonMap("value", valueBefore),
+                    Collections.singletonMap("value", setting.getValue()));
+        } else if (!Objects.equals(valueBefore, setting.getValue())) {
+            changes.record(ChangeKind.SETTING, setting.getKey(), ChangeAction.UPDATED, Map.of("value", "changed"));
+        }
     }
 
     /**

@@ -18,12 +18,16 @@ package org.niord.core.mailinglist;
 import org.springframework.stereotype.Service;
 
 import org.apache.commons.lang3.StringUtils;
+import org.niord.core.changes.ChangeAction;
+import org.niord.core.changes.ChangeKind;
+import org.niord.core.changes.ChangeRecordService;
 import org.niord.core.db.CriteriaHelper;
 import org.niord.core.service.BaseService;
 import org.niord.core.user.Contact;
 import org.niord.core.user.ContactService;
 import org.niord.core.user.User;
 import org.niord.core.user.UserService;
+import org.niord.model.DataFilter;
 import org.niord.model.message.Status;
 import org.slf4j.Logger;
 
@@ -32,8 +36,11 @@ import jakarta.persistence.criteria.*;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.Date;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.stream.Collectors;
 
@@ -50,9 +57,13 @@ public class MailingListService extends BaseService {
 
     private final ContactService contactService;
 
-    MailingListService(UserService userService, ContactService contactService) {
+    private final ChangeRecordService changeRecordService;
+
+    MailingListService(UserService userService, ContactService contactService,
+                       ChangeRecordService changeRecordService) {
         this.userService = userService;
         this.contactService = contactService;
+        this.changeRecordService = changeRecordService;
     }
 
     /**
@@ -157,6 +168,8 @@ public class MailingListService extends BaseService {
             throw new IllegalArgumentException("Mailing list " + mailingList.getMailingListId() + " does not exists");
         }
 
+        Map<String, Object> before = valuesOf(original);
+
         // The stored scheduled triggers whose next execution the scheduler was watching
         List<MailingListTrigger> storedSchedules = original.isActive()
                 ? original.getTriggers().stream()
@@ -182,7 +195,52 @@ public class MailingListService extends BaseService {
             }
         }
 
-        return saveEntity(original);
+        MailingList saved = saveEntity(original);
+        changeRecordService.recordUpdate(ChangeKind.MAILING_LIST, saved.getMailingListId(), before, valuesOf(saved));
+        return saved;
+    }
+
+    /** What a change record holds of a mailing list; the receivers are recorded apart, see {@link #receivers} */
+    private static Map<String, Object> valuesOf(MailingList mailingList) {
+        Map<String, Object> values = new LinkedHashMap<>();
+        values.put("active", mailingList.isActive());
+        values.put("descs", sorted(mailingList.getDescs().stream().map(MailingListDesc::toVo).toList()));
+        values.put("triggers", sorted(mailingList.getTriggers().stream()
+                .map(trigger -> {
+                    Map<String, Object> value = ChangeRecordService.valuesOf(trigger.toVo(DataFilter.get()));
+                    value.put("descs", sorted(trigger.getDescs().stream().map(MailingListTriggerDesc::toVo).toList()));
+                    value.put("statusChanges",
+                            trigger.getStatusChanges().stream().map(Status::name).sorted().toList());
+                    return value;
+                })
+                .toList()));
+        return values;
+    }
+
+    /** The values in an order that does not depend on the one the database gave them in */
+    private static List<Map<String, Object>> sorted(List<?> values) {
+        return values.stream()
+                .map(ChangeRecordService::valuesOf)
+                .sorted(Comparator.comparing(Map::toString))
+                .toList();
+    }
+
+    /** The receivers a mailing list got and lost, users by login and contacts by e-mail address */
+    private static Map<String, Object> receivers(List<User> usersBefore, List<User> usersAfter,
+                                                 List<Contact> contactsBefore, List<Contact> contactsAfter) {
+        Map<String, Object> receivers = new LinkedHashMap<>();
+        receivers.putAll(ChangeRecordService.membership("users", logins(usersBefore), logins(usersAfter)));
+        receivers.putAll(ChangeRecordService.membership("contacts", addresses(contactsBefore),
+                addresses(contactsAfter)));
+        return receivers;
+    }
+
+    private static List<String> logins(List<User> users) {
+        return users.stream().map(User::getUsername).toList();
+    }
+
+    private static List<String> addresses(List<Contact> contacts) {
+        return contacts.stream().map(Contact::getEmail).toList();
     }
 
     /**
@@ -218,12 +276,21 @@ public class MailingListService extends BaseService {
             throw new IllegalArgumentException("Mailing list " + mailingList.getMailingListId() + " does not exists");
         }
 
+        List<User> usersBefore = List.copyOf(original.getUsers());
+        List<Contact> contactsBefore = List.copyOf(original.getContacts());
+
         // Replace related entities with persisted ones
         original.setUsers(userService.persistedUsers(mailingList.getUsers()));
         original.setContacts(persistedList(Contact.class, mailingList.getContacts()));
 
         original = saveEntity(original);
 
+        Map<String, Object> receivers = receivers(usersBefore, original.getUsers(),
+                contactsBefore, original.getContacts());
+        if (!receivers.isEmpty()) {
+            changeRecordService.record(ChangeKind.MAILING_LIST, original.getMailingListId(), ChangeAction.UPDATED,
+                    receivers);
+        }
         return original;
     }
 
@@ -246,7 +313,11 @@ public class MailingListService extends BaseService {
         // Compute next execution for scheduled triggers
         mailingList.checkComputeNextScheduledExecutions();
 
-        return saveEntity(mailingList);
+        MailingList saved = saveEntity(mailingList);
+        Map<String, Object> values = valuesOf(saved);
+        values.putAll(receivers(List.of(), saved.getUsers(), List.of(), saved.getContacts()));
+        changeRecordService.record(ChangeKind.MAILING_LIST, saved.getMailingListId(), ChangeAction.CREATED, values);
+        return saved;
     }
 
     /**
@@ -259,6 +330,9 @@ public class MailingListService extends BaseService {
 
         MailingList mailingList = findByMailingListId(mailingListId);
         if (mailingList != null) {
+            Map<String, Object> values = valuesOf(mailingList);
+            values.putAll(receivers(mailingList.getUsers(), List.of(), mailingList.getContacts(), List.of()));
+            changeRecordService.record(ChangeKind.MAILING_LIST, mailingListId, ChangeAction.DELETED, values);
             remove(mailingList);
             log.debug("Removed mailingList " + mailingListId);
             return true;

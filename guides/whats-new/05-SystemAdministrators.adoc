@@ -142,6 +142,14 @@ environment variable or a system property, and the server log says at its start 
 in. See link:../sysadmin-manual/manual.html#test-system[A Test System] in the system administrator
 manual.
 
+[#sysadmin-change-records]
+==== Who changed what
+
+Niord now records who changed a setting, a mailing list, a contact, a domain, a message series, a
+firing schedule or period, a user or a user's groups, and when. No page shows the records: they are
+read in the database. See link:../sysadmin-manual/manual.html#change-records[Who Changed What] in
+the system administrator manual.
+
 [#sysadmin-message-series]
 ==== Message series
 

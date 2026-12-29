@@ -20,6 +20,9 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 
 import org.apache.commons.lang3.StringUtils;
+import org.niord.core.changes.ChangeAction;
+import org.niord.core.changes.ChangeKind;
+import org.niord.core.changes.ChangeRecordService;
 import org.niord.core.domain.Domain;
 import org.niord.core.keycloak.KeycloakAdminException;
 import org.niord.core.keycloak.KeycloakIntegrationService;
@@ -36,6 +39,7 @@ import jakarta.inject.Inject;
 import jakarta.persistence.NoResultException;
 import org.springframework.transaction.annotation.Transactional;
 import java.util.*;
+import java.util.concurrent.Callable;
 import java.util.function.Function;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
@@ -68,6 +72,9 @@ public class UserService extends BaseService {
 
     @Inject
     KeycloakIntegrationService keycloakIntegrationService;
+
+    @Inject
+    ChangeRecordService changeRecordService;
 
     @Inject
     CurrentUserContext currentUserContext;
@@ -391,6 +398,8 @@ public class UserService extends BaseService {
         String username = keycloakIntegrationService.getKeycloakUsername(userId);
         userDeletionService.stopMailing(username);
         keycloakIntegrationService.deleteKeycloakUser(userId);
+        changeRecordService.recordMade(ChangeKind.USER, StringUtils.defaultIfBlank(username, userId),
+                ChangeAction.DELETED, null);
     }
 
     /**
@@ -500,6 +509,26 @@ public class UserService extends BaseService {
         } catch (Exception e) {
             throw groupChangeFailed(action, e);
         }
+        recordGroupChange(ChangeAction.JOINED, userId, groupId);
+    }
+
+    /**
+     * Records that a user was added to or removed from a group, once Keycloak has done it. The login and the group's
+     * path are asked for afterwards; without an answer the record has Keycloak's ids, as the change is made.
+     */
+    private void recordGroupChange(ChangeAction action, String userId, String groupId) {
+        changeRecordService.recordMade(ChangeKind.USER,
+                nameOr(userId, () -> keycloakIntegrationService.getKeycloakUsername(userId)), action,
+                Map.of("group", nameOr(groupId, () -> keycloakIntegrationService.getKeycloakGroupPath(groupId))));
+    }
+
+    private static String nameOr(String id, Callable<String> lookUp) {
+        try {
+            return StringUtils.defaultIfBlank(lookUp.call(), id);
+        } catch (Exception e) {
+            log.warn("No name from Keycloak for {}: {}", id, e.toString());
+            return id;
+        }
     }
 
     /**
@@ -518,6 +547,7 @@ public class UserService extends BaseService {
         } catch (Exception e) {
             throw groupChangeFailed(action, e);
         }
+        recordGroupChange(ChangeAction.LEFT, userId, groupId);
     }
 
     /*****************************************/

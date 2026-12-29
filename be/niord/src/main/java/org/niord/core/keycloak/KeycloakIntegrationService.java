@@ -39,6 +39,9 @@ import org.keycloak.representations.idm.GroupRepresentation;
 import org.keycloak.representations.idm.RoleRepresentation;
 import org.keycloak.representations.idm.UserRepresentation;
 import org.niord.core.NiordApp;
+import org.niord.core.changes.ChangeAction;
+import org.niord.core.changes.ChangeKind;
+import org.niord.core.changes.ChangeRecordService;
 import org.niord.core.domain.Domain;
 import org.niord.core.settings.Setting.Type;
 import org.niord.core.settings.annotation.Setting;
@@ -109,6 +112,10 @@ public class KeycloakIntegrationService {
 
     @Inject
     NiordApp app;
+
+    /** An account is recorded here, step by step: a password Keycloak refuses leaves the account changed */
+    @Inject
+    ChangeRecordService changeRecordService;
 
     private Logger log = LoggerFactory.getLogger(KeycloakIntegrationService.class);
 
@@ -382,6 +389,8 @@ public class KeycloakIntegrationService {
             }
         });
 
+        changeRecordService.recordMade(ChangeKind.USER, user.getUsername(), ChangeAction.CREATED, null);
+
         if (withPassword) {
             resetKeycloakPassword(createdId, user.getUsername(), user.getKeycloakPassword());
         }
@@ -393,11 +402,12 @@ public class KeycloakIntegrationService {
      */
     public void updateKeycloakUser(UserVo user) throws Exception {
 
-        adminCall(realm -> {
+        List<String> changedFields = adminCall(realm -> {
             UserResource userResource = realm.users().get(user.getKeycloakId());
 
             // Look up the original user
             UserRepresentation origUser = userResource.toRepresentation();
+            List<String> changed = changedFields(origUser, user);
 
             // Update the user
             origUser.setUsername(user.getUsername());
@@ -410,12 +420,45 @@ public class KeycloakIntegrationService {
             }
 
             userResource.update(origUser);
-            return null;
+            return changed;
         });
+        if (!changedFields.isEmpty()) {
+            changeRecordService.recordMade(ChangeKind.USER, user.getUsername(), ChangeAction.UPDATED,
+                    Map.of("changed", changedFields));
+        }
 
         if (StringUtils.isNotBlank(user.getKeycloakPassword())) {
             resetKeycloakPassword(user.getKeycloakId(), user.getUsername(), user.getKeycloakPassword());
         }
+    }
+
+    /**
+     * The names of the account's fields that the update changes. A change record holds the names only: the name and
+     * the address of a person are not kept past the account.
+     */
+    private static List<String> changedFields(UserRepresentation account, UserVo user) {
+        List<String> changed = new ArrayList<>();
+        if (differs(account.getEmail(), user.getEmail())) {
+            changed.add("email");
+        }
+        if (differs(account.getFirstName(), user.getFirstName())) {
+            changed.add("firstName");
+        }
+        if (differs(account.getLastName(), user.getLastName())) {
+            changed.add("lastName");
+        }
+        if (Boolean.FALSE.equals(account.isEnabled())) {
+            changed.add("enabled");
+        }
+        if (user.getKeycloakActions() != null && !Set.copyOf(user.getKeycloakActions()).equals(
+                account.getRequiredActions() == null ? Set.of() : Set.copyOf(account.getRequiredActions()))) {
+            changed.add("requiredActions");
+        }
+        return changed;
+    }
+
+    private static boolean differs(String before, String after) {
+        return !StringUtils.defaultString(before).equals(StringUtils.defaultString(after));
     }
 
     /** Returns the id of the account with exactly this username; Keycloak does not tell letter case apart **/
@@ -443,6 +486,7 @@ public class KeycloakIntegrationService {
         });
         log.info("Password of Keycloak user " + username + " set by "
                 + currentUserContext.getCallerPrincipal().getClaimAsString("preferred_username"));
+        changeRecordService.recordMade(ChangeKind.USER, username, ChangeAction.UPDATED, Map.of("password", "set"));
     }
 
     /**
@@ -521,6 +565,15 @@ public class KeycloakIntegrationService {
                 .collect(Collectors.toList()));
         }
         return group;
+    }
+
+    /**
+     * Returns the path of the group in Keycloak's group tree
+     * @param groupId the Keycloak group ID
+     * @return the path, which ends with the group's name
+     */
+    public String getKeycloakGroupPath(String groupId) throws Exception {
+        return adminCall(realm -> realm.groups().group(groupId).toRepresentation().getPath());
     }
 
     /**

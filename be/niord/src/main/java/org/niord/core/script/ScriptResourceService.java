@@ -23,6 +23,7 @@ import tools.jackson.databind.ObjectMapper;
 import tools.jackson.databind.cfg.DateTimeFeature;
 import tools.jackson.databind.json.JsonMapper;
 import org.niord.core.NiordApp;
+import org.niord.core.changes.ChangeActors;
 import org.niord.core.script.vo.ScriptResourceVo;
 import org.niord.core.service.BaseService;
 import org.niord.core.user.User;
@@ -43,9 +44,12 @@ public class ScriptResourceService extends BaseService {
 
     private final NiordApp app;
 
-    ScriptResourceService(UserService userService, NiordApp app) {
+    private final ChangeActors changeActors;
+
+    ScriptResourceService(UserService userService, NiordApp app, ChangeActors changeActors) {
         this.userService = userService;
         this.app = app;
+        this.changeActors = changeActors;
     }
 
     static final org.slf4j.Logger log = org.slf4j.LoggerFactory.getLogger(ScriptResourceService.class);
@@ -352,7 +356,8 @@ public class ScriptResourceService extends BaseService {
             saveEntity(hist);
 
         } catch (Exception e) {
-            log.error("Error saving a history entry for resource " + resource.getId(), e);
+            log.error("Error saving a history entry for resource {}, version {}, by {}", resource.getPath(),
+                    resource.getVersion() + 1, importer != null ? importer.getUsername() : changeActors.label(), e);
             // NB: Don't propagate errors
         }
     }

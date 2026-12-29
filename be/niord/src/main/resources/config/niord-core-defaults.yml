@@ -343,7 +343,10 @@ logging:
     # re-sync) the full pattern on every Boot upgrade.
     #
     # requestId is set by RequestIdFilter for every HTTP request and by the MDC TaskDecorator
-    # (as job-<id>) for @Async/@Scheduled work; domain is set by NiordDomainFilter. %X{k:-}
-    # renders empty when the key is absent, so startup and un-instrumented background lines read
-    # "req= dom=" — a deliberate marker for "this is not request work", greppable as such.
-    level: "%5p req=%X{requestId:-} dom=%X{domain:-}"
+    # (as job-<id>) for @Async/@Scheduled work; domain is set by NiordDomainFilter, and so is
+    # user, the login of the signed-in user. %X{k:-} renders empty when the key is absent, so startup
+    # and un-instrumented background lines read "req= dom= user=" — a deliberate marker for "this is not request work", greppable as such.
+    #
+    # Each message, and the message of each logged exception, is written on one line, its control characters as
+    # visible escapes: org.niord.core.logging.NiordLoggingSystem, for Boot's console and file output alike.
+    level: "%5p req=%X{requestId:-} dom=%X{domain:-} user=%X{user:-}"

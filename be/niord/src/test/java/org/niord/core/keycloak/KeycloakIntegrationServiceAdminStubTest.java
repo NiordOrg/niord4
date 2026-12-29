@@ -19,6 +19,9 @@ import ch.qos.logback.classic.Logger;
 import ch.qos.logback.classic.spi.ILoggingEvent;
 import ch.qos.logback.core.read.ListAppender;
 import org.junit.jupiter.api.Test;
+import org.niord.core.changes.ChangeAction;
+import org.niord.core.changes.ChangeKind;
+import org.niord.core.changes.ChangeRecordService;
 import org.niord.core.domain.Domain;
 import org.niord.core.user.CurrentUserContext;
 import org.niord.core.user.vo.GroupVo;
@@ -36,6 +39,9 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 
 /**
  * Tier-1 unit tests for the {@link KeycloakIntegrationService} admin operations that the existing
@@ -83,11 +89,14 @@ public class KeycloakIntegrationServiceAdminStubTest {
         };
     }
 
-    private static KeycloakIntegrationService service(KeycloakAdminStub stub) throws Exception {
+    private final ChangeRecordService changeRecords = mock(ChangeRecordService.class);
+
+    private KeycloakIntegrationService service(KeycloakAdminStub stub) throws Exception {
         KeycloakIntegrationService svc = new KeycloakIntegrationService();
         set(svc, "authServerUrl", stub.baseUrl());
         set(svc, "log", LoggerFactory.getLogger("kc-admin"));
         set(svc, "currentUserContext", authenticatedContext());
+        set(svc, "changeRecordService", changeRecords);
         return svc;
     }
 
@@ -228,6 +237,9 @@ public class KeycloakIntegrationServiceAdminStubTest {
                     .anyMatch(r -> r.method().equals("PUT") && r.path().equals("/admin/realms/niord/users/u-up"));
             assertTrue(got, "update must first read the existing user");
             assertTrue(put, "update must PUT the modified user");
+            // The names of the changed fields, never the person's address
+            verify(changeRecords).recordMade(ChangeKind.USER, "alice-renamed", ChangeAction.UPDATED,
+                    Map.of("changed", List.of("email")));
         }
     }
 
@@ -283,6 +295,9 @@ public class KeycloakIntegrationServiceAdminStubTest {
                             "POST /admin/realms/niord/users",
                             "PUT /admin/realms/niord/users/created-user-1/reset-password"),
                     stub.writes(), "the only writes are the create and the created account's password");
+            verify(changeRecords).recordMade(ChangeKind.USER, "new.user", ChangeAction.CREATED, null);
+            verify(changeRecords).recordMade(ChangeKind.USER, "new.user", ChangeAction.UPDATED,
+                    Map.of("password", "set"));
         }
     }
 
@@ -318,6 +333,7 @@ public class KeycloakIntegrationServiceAdminStubTest {
             user.setUsername("alice");
             service(stub).updateKeycloakUser(user);
             assertEquals(List.of(), appender.list, "no password, no line");
+            verifyNoInteractions(changeRecords);
 
             user.setKeycloakPassword("test-password");
             service(stub).updateKeycloakUser(user);

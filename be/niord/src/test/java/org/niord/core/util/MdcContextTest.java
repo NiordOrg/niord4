@@ -46,6 +46,7 @@ public class MdcContextTest {
 
     private final AtomicReference<String> observedId = new AtomicReference<>();
     private final AtomicReference<String> observedDomain = new AtomicReference<>();
+    private final AtomicReference<String> observedUser = new AtomicReference<>();
 
     @AfterEach
     public void clearMdc() {
@@ -127,11 +128,13 @@ public class MdcContextTest {
     public void wrapRunnableReplaysTheSchedulingThreadsContextOnATimerThread() throws Exception {
         MDC.put(MdcContext.REQUEST_ID, "req-batch-set");
         MDC.put(MdcContext.DOMAIN, "niord-client-nw");
+        MDC.put(MdcContext.USER, "alice");
 
         // Captured now, on the "request" thread ...
         Runnable body = MdcContext.wrapRunnable(() -> {
             observedId.set(MDC.get(MdcContext.REQUEST_ID));
             observedDomain.set(MDC.get(MdcContext.DOMAIN));
+            observedUser.set(MDC.get(MdcContext.USER));
         });
 
         // ... and only run later, on a Timer thread, with the request long gone.
@@ -154,6 +157,7 @@ public class MdcContextTest {
         assertEquals("req-batch-set", observedId.get(),
                 "a delayed batch-set item must still name the request that scheduled it");
         assertEquals("niord-client-nw", observedDomain.get());
+        assertEquals("alice", observedUser.get());
     }
 
     @Test

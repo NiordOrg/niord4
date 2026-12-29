@@ -151,7 +151,7 @@ class MailingListDeliveryFaultTest {
     void theStartDrainsTheStatusChangesCommittedBeforeIt() throws Exception {
         MailingListMessageListenerTest.RecordingOutbox outbox = new MailingListMessageListenerTest.RecordingOutbox();
         outbox.due.add(new MailingListStatusChangeOutbox.Claim(5, "uid-before-restart", Status.PUBLISHED));
-        MailingListService noTriggers = new MailingListService(null, null) {
+        MailingListService noTriggers = new MailingListService(null, null, null) {
             @Override
             public List<MailingListTrigger> findStatusChangeTriggers(Status status) {
                 return List.of();

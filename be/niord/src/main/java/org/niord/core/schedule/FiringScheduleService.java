@@ -23,6 +23,9 @@ import org.niord.core.area.*;
 import org.niord.core.area.vo.SystemAreaVo;
 import org.niord.core.category.Category;
 import org.niord.core.category.CategoryService;
+import org.niord.core.changes.ChangeAction;
+import org.niord.core.changes.ChangeKind;
+import org.niord.core.changes.ChangeRecordService;
 import org.niord.core.chart.ChartService;
 import org.niord.core.domain.Domain;
 import org.niord.core.domain.DomainLookupService;
@@ -43,6 +46,7 @@ import org.slf4j.Logger;
 import org.springframework.transaction.annotation.Transactional;
 import org.niord.core.web.NiordWebException;
 import java.time.ZoneId;
+import java.time.ZoneOffset;
 import java.util.*;
 import java.util.function.Function;
 import java.util.stream.Collectors;
@@ -76,7 +80,9 @@ public class FiringScheduleService extends BaseService {
 
     private final MessageSeriesService messageSeriesService;
 
-    FiringScheduleService(MessageService messageService, AreaService areaService, ChartService chartService, CategoryService categoryService, DomainService domainService, DomainLookupService domainLookupService, MessageSeriesService messageSeriesService) {
+    private final ChangeRecordService changeRecordService;
+
+    FiringScheduleService(MessageService messageService, AreaService areaService, ChartService chartService, CategoryService categoryService, DomainService domainService, DomainLookupService domainLookupService, MessageSeriesService messageSeriesService, ChangeRecordService changeRecordService) {
         this.messageService = messageService;
         this.areaService = areaService;
         this.chartService = chartService;
@@ -84,6 +90,33 @@ public class FiringScheduleService extends BaseService {
         this.domainService = domainService;
         this.domainLookupService = domainLookupService;
         this.messageSeriesService = messageSeriesService;
+        this.changeRecordService = changeRecordService;
+    }
+
+    /** What a change record holds of a firing schedule */
+    private static Map<String, Object> valuesOf(FiringSchedule schedule) {
+        Map<String, Object> values = new LinkedHashMap<>();
+        values.put("domain", schedule.getDomain().getDomainId());
+        values.put("targetDomain", schedule.getTargetDomain().getDomainId());
+        values.put("targetSeries", schedule.getTargetMessageSeries().getSeriesId());
+        values.put("scheduleDays", schedule.getScheduleDays());
+        values.put("active", schedule.isActive());
+        return values;
+    }
+
+    /** What a change record holds of a firing period */
+    private static Map<String, Object> valuesOf(FiringPeriod period) {
+        Map<String, Object> values = new LinkedHashMap<>();
+        values.put("fromDate", period.getFromDate().toInstant().toString());
+        values.put("toDate", period.getToDate().toInstant().toString());
+        return values;
+    }
+
+    /** The id people know a firing period by: its area and the day it starts, in the zone of the current domain */
+    private String keyOf(FiringPeriod period) {
+        Domain domain = domainService.currentDomain();
+        ZoneId zone = domain != null ? domain.timeZone().toZoneId() : ZoneOffset.UTC;
+        return period.getArea().getId() + "/" + period.getFromDate().toInstant().atZone(zone).toLocalDate();
     }
 
     /***************************************/
@@ -160,6 +193,8 @@ public class FiringScheduleService extends BaseService {
         domain.setFiringSchedule(schedule);
 
         schedule = saveEntity(schedule);
+        changeRecordService.record(ChangeKind.FIRING_SCHEDULE, domain.getDomainId(), ChangeAction.CREATED,
+                valuesOf(schedule));
 
         return schedule;
     }
@@ -195,6 +230,8 @@ public class FiringScheduleService extends BaseService {
         if (original == null) {
             throw new IllegalArgumentException("Cannot update non-existing schedule " + schedule.getId());
         }
+        Map<String, Object> before = valuesOf(original);
+        String domainIdBefore = original.getDomain().getDomainId();
 
         // Substitute the domain with the persisted ones
         Domain domain = domainLookupService.findByDomainId(schedule.getDomain().getDomainId());
@@ -213,7 +250,9 @@ public class FiringScheduleService extends BaseService {
         original.setScheduleDays(schedule.getScheduleDays());
         original.setActive(schedule.isActive());
 
-        return saveEntity(original);
+        FiringSchedule saved = saveEntity(original);
+        changeRecordService.recordUpdate(ChangeKind.FIRING_SCHEDULE, domainIdBefore, before, valuesOf(saved));
+        return saved;
     }
 
     /**
@@ -227,6 +266,8 @@ public class FiringScheduleService extends BaseService {
 
         FiringSchedule schedule = findById(id);
         if (schedule != null) {
+            changeRecordService.record(ChangeKind.FIRING_SCHEDULE, schedule.getDomain().getDomainId(),
+                    ChangeAction.DELETED, valuesOf(schedule));
             schedule.getDomain().setFiringSchedule(null);
             remove(schedule);
             return true;
@@ -430,7 +471,9 @@ public class FiringScheduleService extends BaseService {
         }
         checkEndsAfterItStarts(templatePeriod);
 
-        return saveEntity(templatePeriod);
+        FiringPeriod saved = saveEntity(templatePeriod);
+        changeRecordService.record(ChangeKind.FIRING_PERIOD, keyOf(saved), ChangeAction.CREATED, valuesOf(saved));
+        return saved;
     }
 
     /**
@@ -469,9 +512,13 @@ public class FiringScheduleService extends BaseService {
         checkEndsAfterItStarts(templatePeriod);
 
         FiringPeriod originalFp = storedPeriodOf(templatePeriod.getArea(), templatePeriod.getId());
+        Map<String, Object> before = valuesOf(originalFp);
+        String keyBefore = keyOf(originalFp);
         originalFp.updateFiringPeriod(templatePeriod);
 
-        return saveEntity(originalFp);
+        FiringPeriod saved = saveEntity(originalFp);
+        changeRecordService.recordUpdate(ChangeKind.FIRING_PERIOD, keyBefore, before, valuesOf(saved));
+        return saved;
     }
 
     /**
@@ -499,6 +546,8 @@ public class FiringScheduleService extends BaseService {
 
         FiringPeriod firingPeriod = getByPrimaryKey(FiringPeriod.class, id);
         if (firingPeriod != null) {
+            changeRecordService.record(ChangeKind.FIRING_PERIOD, keyOf(firingPeriod), ChangeAction.DELETED,
+                    valuesOf(firingPeriod));
             remove(firingPeriod);
             return true;
         }

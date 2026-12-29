@@ -15,6 +15,9 @@
  */
 package org.niord.web;
 
+import org.niord.core.changes.ChangeAction;
+import org.niord.core.changes.ChangeRecord;
+import org.niord.core.publication.series.ActorKind;
 import org.springframework.transaction.annotation.Transactional;
 import io.restassured.http.ContentType;
 import jakarta.persistence.EntityManager;
@@ -37,6 +40,7 @@ import static org.hamcrest.Matchers.hasItem;
 import static org.hamcrest.Matchers.is;
 import static org.hamcrest.Matchers.notNullValue;
 import static org.hamcrest.Matchers.nullValue;
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -492,6 +496,12 @@ class ContactRestServiceITTest extends ITTest {
                 .body("total", is(2))
                 .body("data.email", hasItem("it-rest-imp-a@example.com"))
                 .body("data.email", hasItem("it-rest-imp-b@example.com"));
+
+        ChangeRecord record = em.createQuery("select c from ChangeRecord c where c.objectKey = :key order by c.id desc",
+                        ChangeRecord.class)
+                .setParameter("key", "it-rest-imp-a@example.com").setMaxResults(1).getSingleResult();
+        assertEquals(List.of(ChangeAction.CREATED, ActorKind.IMPORT, "sysadmin"),
+                List.of(record.getAction(), record.getActorKind(), record.getUsername()));
     }
 
     @Test

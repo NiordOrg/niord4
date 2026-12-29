@@ -15,6 +15,8 @@
  */
 package org.niord.web;
 
+import org.niord.core.changes.ChangeKind;
+import org.niord.core.changes.ChangeRecord;
 import io.restassured.response.Response;
 import io.restassured.specification.RequestSpecification;
 import org.niord.core.util.JsonUtils;
@@ -94,6 +96,16 @@ abstract class ImportRoundTripSupport extends RoundTripSupport {
         assertEquals(200, answer.statusCode(), "the upload to " + path + ": " + answer.asString());
         assertTrue(answer.asString().startsWith("Started batch job"), "the upload started a job: " + answer.asString());
         return awaitJob(job, fileName);
+    }
+
+    /** The change records of a thing, oldest first, as "action actorKind username" */
+    protected List<String> changeRecords(ChangeKind kind, String objectKey) {
+        return em.createQuery("select c from ChangeRecord c where c.kind = :kind and c.objectKey = :key order by c.id",
+                        ChangeRecord.class)
+                .setParameter("kind", kind).setParameter("key", objectKey)
+                .getResultList().stream()
+                .map(c -> c.getAction() + " " + c.getActorKind() + " " + c.getUsername())
+                .toList();
     }
 
     /** The number of jobs of the name that were ever started, read from their BatchData rows */

@@ -157,7 +157,7 @@ public class JsResourceService extends BaseService {
             return jsEngine.eval(javaScript);
 
         } catch (Exception e) {
-            log.error("Error executing script:\n" + resourceBuilder.getResourcePath(), e);
+            log.error("Error executing script: " + resourceBuilder.getResourcePath(), e);
             throw new Exception("Error executing script:\n" + resourceBuilder.getResourcePath(), e);
         }
     }

@@ -102,7 +102,7 @@ SAMPLE_SQL="$SAMPLE_DIR/niord-sample.sql"
 EPOCH="2026-10-22 00:00:00"
 # The rows a build writes that are not data, left out of both dumps (regen-sample.sh's RESIDUE)
 RESIDUE="spatial_ref_sys BootstrapState DefaultsLedger databasechangelog databasechangeloglock User BatchData
-MessageHistory ScriptResourceHistory Setting message_search_text"
+MessageHistory ScriptResourceHistory ChangeRecord Setting message_search_text"
 # A marker on the java command line, so the cleanup finds this boot and nothing else.
 MARKER="niord.seed-regen=true"
 APP_PID=""

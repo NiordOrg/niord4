@@ -153,7 +153,7 @@ public class CategoryRestService extends AbstractBatchableRestService {
                 .atons(atons)
                 .maxSize(limit);
 
-        log.info(String.format("Searching for categories %s", params));
+        log.debug("Searching for categories {}", params);
 
         List<SystemCategoryVo> result = categoryService.searchCategories(params).stream()
                 .map(c -> c.toVo(SystemCategoryVo.class, filter))

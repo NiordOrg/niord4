@@ -24,6 +24,9 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.NullSource;
 import org.junit.jupiter.params.provider.ValueSource;
+import org.niord.core.changes.ChangeAction;
+import org.niord.core.changes.ChangeKind;
+import org.niord.core.changes.ChangeRecordService;
 import org.niord.core.domain.Domain;
 import org.niord.core.keycloak.KeycloakAdminException;
 import org.niord.core.keycloak.KeycloakIntegrationService;
@@ -50,9 +53,11 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 /**
@@ -87,6 +92,7 @@ class UserServiceGroupAccessTest {
     private static final List<Domain> DOMAINS = List.of(domain(NW), domain(NM));
 
     private final KeycloakIntegrationService keycloak = mock(KeycloakIntegrationService.class);
+    private final ChangeRecordService changeRecords = mock(ChangeRecordService.class);
 
     private static Domain domain(String domainId) {
         Domain domain = new Domain();
@@ -112,6 +118,7 @@ class UserServiceGroupAccessTest {
                 .collect(Collectors.toMap(c -> c, c -> c + "-uuid")));
         svc.currentUserContext = ctx;
         svc.keycloakIntegrationService = keycloak;
+        svc.changeRecordService = changeRecords;
         svc.baseClient = BASE;
         return svc;
     }
@@ -173,7 +180,9 @@ class UserServiceGroupAccessTest {
         assertNoMembershipChange();
     }
 
+    /** No change was asked of Keycloak, and none is recorded */
     private void assertNoMembershipChange() throws Exception {
+        verifyNoInteractions(changeRecords);
         verify(keycloak, never()).joinKeycloakGroup(anyString(), anyString());
         verify(keycloak, never()).leaveKeycloakGroup(anyString(), anyString());
     }
@@ -183,6 +192,9 @@ class UserServiceGroupAccessTest {
         assertDoesNotThrow(() -> leave(svc));
         verify(keycloak).joinKeycloakGroup(USER_ID, GROUP_ID);
         verify(keycloak).leaveKeycloakGroup(USER_ID, GROUP_ID);
+        // Keycloak tells the mock's caller no names, so the records hold its ids
+        verify(changeRecords).recordMade(ChangeKind.USER, USER_ID, ChangeAction.JOINED, Map.of("group", GROUP_ID));
+        verify(changeRecords).recordMade(ChangeKind.USER, USER_ID, ChangeAction.LEFT, Map.of("group", GROUP_ID));
     }
 
     // ------------------------------------------------------------------------------------------- //
@@ -350,6 +362,32 @@ class UserServiceGroupAccessTest {
     }
 
     @Test
+    void aMembershipIsRecordedWithTheLoginAndTheGroupsPath() throws Exception {
+        groupInKeycloak(GROUP_ID, List.of("user"), Map.of(NW, Set.of("user")));
+        when(keycloak.getKeycloakUsername(USER_ID)).thenReturn("somebody");
+        when(keycloak.getKeycloakGroupPath(GROUP_ID)).thenReturn("/niord/user");
+
+        join(service(AN_ADMIN, MANAGE_USERS));
+
+        verify(changeRecords).recordMade(ChangeKind.USER, "somebody", ChangeAction.JOINED,
+                Map.of("group", "/niord/user"));
+    }
+
+    @Test
+    void aMembershipThatKeycloakRefusesIsNotRecorded() throws Exception {
+        UserService svc = service(AN_ADMIN, MANAGE_USERS);
+        groupInKeycloak(GROUP_ID, List.of("user"), Map.of(NW, Set.of("user")));
+        KeycloakAdminException refused = new KeycloakAdminException("refused", 403, null);
+        doThrow(refused).when(keycloak).joinKeycloakGroup(USER_ID, GROUP_ID);
+        doThrow(refused).when(keycloak).leaveKeycloakGroup(USER_ID, GROUP_ID);
+
+        assertThrows(NiordWebException.class, () -> join(svc));
+        assertThrows(NiordWebException.class, () -> leave(svc));
+
+        verifyNoInteractions(changeRecords);
+    }
+
+    @Test
     void nothingIsChangedWhenKeycloakDoesNotShowTheCallerEveryClient() throws Exception {
         // Keycloak leaves out the clients the caller may not view; its own client is in every realm
         UserService svc = service(AN_ADMIN, MANAGE_USERS);
@@ -497,10 +535,12 @@ class UserServiceGroupAccessTest {
         UserService svc = service(AN_ADMIN, MANAGE_USERS);
         svc.userDeletionService = mock(UserDeletionService.class);
         accountInKeycloak(Map.of(NW, AN_ADMIN, NM, AN_ADMIN));
+        when(keycloak.getKeycloakUsername(USER_ID)).thenReturn("somebody");
 
         svc.deleteKeycloakUser(DOMAINS, USER_ID);
 
         verify(keycloak).deleteKeycloakUser(USER_ID);
+        verify(changeRecords).recordMade(ChangeKind.USER, "somebody", ChangeAction.DELETED, null);
     }
 
     // ------------------------------------------------------------------------------------------- //

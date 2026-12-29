@@ -772,7 +772,7 @@ public class MailingListMessageListenerTest {
         // (UserService, ContactService); the test never used those collaborators, so we
         // forward nulls — the overridden findStatusChangeTriggers never touches them.
         RecordingMailingListService() {
-            super(null, null);
+            super(null, null, null);
         }
 
         @Override

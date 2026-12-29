@@ -15,6 +15,7 @@
  */
 package org.niord.web;
 
+import org.niord.core.changes.ChangeKind;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 
@@ -94,6 +95,9 @@ class AdminDataImportRoundTripITTest extends ImportRoundTripSupport {
         assertEquals("COMPLETED", job.status(), job.log());
         assertTrue(job.log().contains("Ignoring existing domain " + domainId), job.log());
         assertEquals(normalisedDomain(second), normalisedDomain(exportedDomain(domainId)), "unchanged");
+
+        assertEquals(List.of("CREATED USER sysadmin", "DELETED USER sysadmin", "CREATED IMPORT sysadmin"),
+                changeRecords(ChangeKind.DOMAIN, domainId), "the import names the person who uploaded the file");
     }
 
     private static Map<String, Object> exportedDomain(String domainId) {
@@ -162,6 +166,11 @@ class AdminDataImportRoundTripITTest extends ImportRoundTripSupport {
         assertEquals(Set.of("STATUS_CHANGE/null", "SCHEDULED/DAILY"), new HashSet<>(listOf(third, "triggers").stream()
                 .map(t -> t.get("type") + "/" + t.get("scheduleType")).toList()), "the file's triggers replace the list's");
         assertEquals(2, listOf(getMap("admin", base + "/contacts"), "selectedRecipients").size(), "recipients kept");
+
+        // The import (b), which changed nothing, is not recorded
+        assertEquals(List.of("CREATED USER sysadmin", "DELETED USER sysadmin", "CREATED IMPORT sysadmin",
+                        "UPDATED USER testadmin", "UPDATED IMPORT sysadmin"),
+                changeRecords(ChangeKind.MAILING_LIST, listId));
     }
 
     /**
@@ -451,11 +460,21 @@ class AdminDataImportRoundTripITTest extends ImportRoundTripSupport {
             }
         }
 
+        Map<String, List<String>> recorded = new LinkedHashMap<>();
+        first.forEach(s -> recorded.put((String) s.get("key"),
+                changeRecords(ChangeKind.SETTING, (String) s.get("key"))));
+
         // (b) the export over the deployment
         JobEnd job = importRows("sysadmin", "/rest/settings/upload-settings", "settings-import", first);
         assertEquals("COMPLETED", job.status(), job.log());
         assertEquals(stored, storedValues(), "no stored value changed, a password's included; the types shown " + shown);
         assertEquals(first, getList("sysadmin", "/rest/settings/editable-settings"));
+
+        // Nor is a change recorded
+        for (Map<String, Object> s : first) {
+            String key = (String) s.get("key");
+            assertEquals(recorded.get(key), changeRecords(ChangeKind.SETTING, key), "the records of " + key);
+        }
 
         // (c) one value of each type changed in the file
         List<Map<String, Object>> changed = new ArrayList<>();
@@ -484,6 +503,8 @@ class AdminDataImportRoundTripITTest extends ImportRoundTripSupport {
             assertNotNull(after.get(c.get("key")));
             assertEquals(String.valueOf(c.get("value")), String.valueOf(after.get(c.get("key")).get("value")),
                     "the " + c.get("type") + " setting " + c.get("key") + " is written: " + job.log());
+            assertEquals("UPDATED IMPORT sysadmin",
+                    changeRecords(ChangeKind.SETTING, (String) c.get("key")).getLast());
         }
     }
 
