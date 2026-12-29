@@ -80,12 +80,6 @@ no new data after the backup, and stands.
   as the variable `NIORD_PUBLISH_USER`) and `delete:packages` + `read:packages` as `NIORD_DELETE_TOKEN` in
   `retract`, main only; the six deploy steps moved to those names; then the old token revoked, and both new
   tokens rotated yearly ([fe-country-split-plan](../../docs/fe-country-split-plan.md) §4.11 rule 1).
-- **The country repositories' Maven wrappers are pinned by TLS alone.** This repository's wrapper carries
-  `distributionSha256Sum` since 2026-11-04 (`be/.mvn/wrapper/maven-wrapper.properties`); the wrappers of
-  `niord-dk` and `niord-gl` had none when this entry was written (not read since: their repositories are their
-  own), so the Maven their builds run is the one the download gives. Add the checksum there and keep it in step with each wrapper bump. Until then Node, the Maven
-  distribution and Maven's plugins are, in those two repositories, the accepted residual trust of plan §4.11
-  rule 2.
 - **A secret-scanning alert to expect on the test key.** `fe/scripts/info-container-test.mjs` carries a PEM
   private key: the key of a self-signed certificate nothing trusts, which the container test's untrusted-https
   case needs, and the file says so beside it. The repository is public since 2026-11-17 and no alert stands on

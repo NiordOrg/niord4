@@ -41,8 +41,7 @@ name: Info CI
 # build's statistics: no input from ui-apps/admin/, no banned package) and lint (no import across
 # the applications), not the image: it holds the built files alone.
 #
-# Branch protection is not enabled on main yet: it is switched on before production go-live, and
-# until then this gate reports but blocks no merge.
+# The ruleset on main requires this gate, the Frontend gate and Backend CI's unit tests before a merge.
 #
 # ---------------------------------------------------------------------------------------------
 # Why this file lives at the repository root
@@ -151,7 +150,7 @@ permissions:
   contents: read
 
 env:
-  # The `prepare` script installs git hooks through husky; a CI checkout has no use for them.
+  # The `prepare` script is meant to install git hooks through husky; a CI checkout has no use for them.
   HUSKY: 0
 
 jobs:

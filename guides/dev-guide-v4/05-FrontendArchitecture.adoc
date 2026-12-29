@@ -138,5 +138,7 @@ Every `ng` command names its project (`ng build niord-app`, `ng serve niord-info
 with two projects a bare `ng build` stops. Prefer the npm scripts above: each start and build
 script first stages the language pack into `.niord/build/<app>/`, which is all a build reads of the
 translations. An `ng serve` or `ng build` run directly needs `npm run languages:stage` first; without it
-the application gets no translations, or those of an earlier staging. A pre-commit hook formats and lints the files you stage. The end-to-end tests need a running backend and Keycloak, and are not part of the
+the application gets no translations, or those of an earlier staging. No
+commit hook is installed: `npx lint-staged`, run from `fe/` before a commit, formats and lints the
+staged files. The end-to-end tests need a running backend and Keycloak, and are not part of the
 continuous integration; `fe/README.md`, section _End-to-end tests_, says how to run them.

@@ -107,7 +107,8 @@ The repository is public, so its Actions minutes cost nothing:
 - **Dependabot opens security-update pull requests only**, one grouped pull request per ecosystem (Maven
   under `be/`, where the SECOM test client outside the reactor gets its own; npm under `fe/`; GitHub
   Actions; [`.github/dependabot.yml`](.github/dependabot.yml)); each is a pull request into `main` and runs
-  the full CI. It never proposes a new major of the Angular toolchain (`@angular/*`, `typescript`, `rxjs`,
+  the full CI. For Maven it reads the libraries that have a version in a pom of this repository. One that Spring
+  Boot or another bill of materials brings gets no alert and no pull request, and is fixed by raising that one. It never proposes a new major of the Angular toolchain (`@angular/*`, `typescript`, `rxjs`,
   `vitest`, …): a fix that needs one stays an open alert and the major is taken as a planned update.
 
 Each workflow first decides whether the PR touches its part of the tree and skips its work jobs

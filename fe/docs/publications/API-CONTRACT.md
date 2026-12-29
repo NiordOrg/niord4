@@ -1243,7 +1243,7 @@ Four cases, ruled:
 
 **(b) Unknown filter on import — C4's signed acceptance criterion.**
 
-`POST /publication-series/import-legacy` (S19) → **`422 UNKNOWN_LEGACY_FILTER`**, body a `LegacyImportReportVo` naming the `publicationId`, the title and the **verbatim** filter string. The whole import fails; nothing is written. Not a warning, not a skip, not a partial estate. The same code is returned by S18 (dry-run) with `422` and the full report, so an admin can see every offender at once.
+`POST /publication-series/import-legacy` (S19) → **`422 UNKNOWN_LEGACY_FILTER`**, body a `LegacyImportReportVo` naming the `publicationId`, the title and the **verbatim** filter string. The whole import fails; nothing is written. Not a warning, not a skip, not a partial estate. S18 (dry-run) answers `200` with the same full report and `wouldSucceed: false`, so an admin can see every offender at once.
 
 Same treatment for print settings: any imported publication carrying a `printSettings` key outside the typed set → `422 PRINT_SETTING_NOT_ALLOWED` naming the key. Those keys silently change what is in the PDF and in what order, so importing them "best effort" is worse than failing.
 

@@ -256,8 +256,8 @@ the pinned base product's lockfile (version, resolved URL, integrity); when a re
 no reason for one; when any entry the country's lock adds, a transitive one included, was published under 7 days
 ago (the registry's answer is cached in `.niord/` once it is older, so a repeated set-up needs no network for it). A country package names the application it is
 for and loads no remote code (§4.11). `npm audit --omit=dev --audit-level=high` and `npm audit signatures` run
-on every build (the generated `build` script runs them first) and weekly (`npm run audit`, scheduled by the
-country's workflow); a high or critical advisory, or an invalid or missing signature, fails unless listed with a
+on every build (the generated `build` script runs them first), and `npm run audit` runs them alone (no
+workflow runs it on a schedule); a high or critical advisory, or an invalid or missing signature, fails unless listed with a
 reason in `audit-accepted.json`, printed like the escape hatch. `npm audit signatures` exiting
 3221226505 (a Windows process crash) with no report is run once more with a fresh npm cache of its own, removed
 afterwards; a second crash fails, as any answer that is no report does. An answer of the registry's that npm
@@ -1230,11 +1230,8 @@ country — hence split tokens, hash pins and, later, attestations.
      another branch never gets its Harbor credential: the base product's has it (`.github/workflows/publish.yml`'s
      header on the deployment branch rule, enforced by the gate's `require_main_only`); a country's is proven by
      a dispatch from another branch that the
-     environment refuses (owner, 2026-10-21). As of 2026-10-24 `niord-dk`'s and `niord-gl`'s `harbor`
-     environments have no deployment-branch rule yet: the rule and its proof
-     wait for the owner's go, and until the deploy step
-     the owner keeps the countries' Image workflows disabled, so nothing pushes to Harbor. Write access only for
-     named maintainers; the host
+     environment refuses (owner, 2026-10-21). `niord-dk`'s and `niord-gl`'s `harbor` environments have the
+     rule; no such dispatch is on record. Write access only for named maintainers; the host
      is asked for tag immutability on `niord/niord-app-*` and `niord-*-info`. What stays accepted is the
      security review's caveat: the rule was checked on GitHub Free, so it is rechecked after any change of
      owner or plan. Main-only holds for
@@ -1319,10 +1316,10 @@ country — hence split tokens, hash pins and, later, attestations.
    - The kit uses Node built-ins only, is covered by the base product's lockfile and audit, and runs only after
      the hash check. `setup.mjs` is a stub that checks the kit's hash. What runs before that check, or holds a
      token without one, is accepted residual trust: Node, the Maven wrapper's distribution and Maven's plugins.
-     This repository's wrapper pins its distribution by `distributionSha256Sum`
-     (`be/.mvn/wrapper/maven-wrapper.properties`, since 2026-11-04); the country repositories' wrappers had no
-     checksum when last read, so theirs is pinned by TLS alone, and pinning it there is a go-live item
-     (`fe/docs/backlog.md`).
+     The Maven wrapper pins its distribution by `distributionSha256Sum`
+     (`be/.mvn/wrapper/maven-wrapper.properties`), here since 2026-11-04 and in both country repositories.
+     Set-up also trusts the parent pom, `niord-parent`, by its version alone: Maven reads it before it can fetch
+     the two zips. On a bump the Base bump workflow compares it with the release notes first (above).
    - Every build writes `niord-build-report.json` — base product version, packs, escape hatch, overrides (protected
      ones flagged), backend overrides, the bootstrap and release import files, the packs' backend half, country dependencies, the text overrides counted per language, the accepted audit findings counted (the entries stay in `audit-accepted.json` and in set-up's output: the report is served without sign-in), provenance (pinned, or
      `local: <path> @ <sha>`). Its one writer is `setup.mjs`, at step 4 (§3.2), into `fe/.niord/build/`: by then
@@ -1937,7 +1934,7 @@ corrected in the steps above, the kit README, the guides and the prompt. Steps 1
 | DK has not translated a base product version's new keys | DK: its bump is red until it translates them in that PR (§4.12); GL and any other user of `da`: no complete Danish for that version until DK's pack is out | by design (R4): DK translates in its bump PR; GL waits for DK's pack, lists the keys in its escape hatch, or writes the Danish as text overrides (§4.6 step 3). |
 | GHCR or the home's own `pack.yml` is unavailable | a home cannot publish its pack | the home keeps building against its in-tree pack (home packs never need the registry); the path is proven by DK's first publish (2026-10-24). |
 | Actions minutes | the base product CI runs three country builds on a change to what the zip carries — the example, the untouched `init` and the upgrade test (§4.8), each of both applications, the example and the untouched `init` also their info images — as steps of one `Example country` job: one checkout, Maven restore and zip install; its timeout is 45 min, which leaves room for the generated country's backend (`--backend`, about ten minutes, §4.8). Before the job built that backend it took about 6 to 9 min on CI (measured 2026-10-25) | the base product builds no country variant; a country builds on a change or a pin bump, not on every base product publish. |
-| A writer of a private country repository obtains its Harbor credential (the `harbor` environment's `main`-only rule missing, or lost at a change of owner or plan) | a pushed image not built from `main` | the rule: the `harbor` environments of `niord-dk` and `niord-gl` allow deployments from `main` only, set and proven by a refused dispatch from another branch, as the base product's does (owner, 2026-10-21; §4.11 rule 1). Not yet: on 2026-10-26 neither country's `harbor` environment had a deployment-branch policy; until the rule is set and proven at the deploy step, on the owner's Harbor go, the countries' Image workflows are disabled, so nothing pushes to Harbor. Left once the rule holds is the security review's caveat, a recheck after any change of owner or plan; named writers only, Harbor tag immutability, the build/push split (§4.11). |
+| A writer of a private country repository obtains its Harbor credential (the `harbor` environment's `main`-only rule missing, or lost at a change of owner or plan) | a pushed image not built from `main` | the rule: the `harbor` environments of `niord-dk` and `niord-gl` allow deployments from `main` only, as the base product's does (owner, 2026-10-21; §4.11 rule 1); the refused dispatch from another branch that proves it is not on record. The countries' Image workflows run after every green CI run on `main` since 2026-11-19 ([public-site-deploy-plan.md](public-site-deploy-plan.md) §1). What is left is the security review's caveat, a recheck after any change of owner or plan; named writers only, Harbor tag immutability, the build/push split (§4.11). |
 | The sample reaches a deployment | fake warnings shown to mariners | the sample is never in a jar or image (§3.4, P9), checked in CI: `check-no-sample.sh` over the jars in Backend CI, over the jars and the image's inputs in `publish.yml` before anything is deployed or pushed. |
 | A home publishes a bad or compromised pack | wrong text or a malicious link in every consumer | digest pins, a printed diff, a first pin never merged without a person (a moved pin of a pack pinned before merges itself only where a country switched on its Base bump workflow's merge), the markup rule, the withdrawn marker on the pack's GHCR package (§4.5, §4.11). |
 | The administration app's policy blocks something a deployment loads (a tile host it cannot parse, an image linked from another site, a new third-party source) | a blank tile layer or image, console errors | the e2e run under the policy; the policy follows the tile settings at runtime and logs a warning for a value it cannot admit; another source is a base product change with its reason (§4.11 rule 5). |

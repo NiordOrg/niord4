@@ -235,7 +235,8 @@ credentials come from Secrets (F-X76), and `keycloak.mode: production` gives a r
 environment's origin with PKCE and no password grant (F-X70, F-X72, for an environment that sets it). F-X92 stays open: that mode
 runs Keycloak in production mode with its admin from a Secret, but keeps the test users with the passwords
 in the repository. The owner ruled on 2026-09-29 that they are not changed, also when staging goes on the
-Internet. The recheck decides for production.
+Internet. Both are settled since: a production realm of the chart has no test users unless
+`keycloak.testUsers` asks for them (2026-11-18), and they are removed from the running environments (2026-12-29).
 
 A first recheck ran on 2026-11-12, against the chart and both stagings
 ([The recheck of 2026-11-12](#the-recheck-of-2026-11-12), below), and a second one the same day,
@@ -484,7 +485,7 @@ stays open and why the risk is low. (F-X146 was the twelfth; it is fixed since t
 | F-X128 | medium | Anyone can read the title and status of an unreleased publication issue by its id. | Titles only: the document link of an unreleased issue is withheld since P06. A public-only variant of the endpoint means changing its callers too. |
 | N-03 | medium | The legacy publication write endpoints check the admin role, not the publication's domain. | Admins only, on the previous publication model, which no screen of the administration app edits any more. Settled since: the write endpoints were removed on 2026-12-29, and the previous model is read-only. |
 | F-X6 | low | The map image of a message, drafts included, is served to anyone who has the message's UID. | The UID is a random UUID, and the image shows the geometry only. |
-| F-X64 | low | Many open GET endpoints return administration configuration to anonymous callers. | Configuration, not message content. Closing it means deciding, endpoint by endpoint, which reads the public site and the administration app's guest mode need. `be/docs/potential-errors.md` kept the systemic item as SECAUD-12 until November 2026, when it was closed: the build-time guards and, for a country's application, the start-up guard cover what it was about. What is left of it is this acceptance and an operator's own settings: the `wmsProtected` setting, which can open `/wms/*` to anonymous callers, and a management port set outside the packaged configuration, which moves the actuator out of the application's security configuration. The SECOM dispatcher at `/api/secom/*` is a third-party servlet outside the inventory guard's scan; its own certificate filter authorizes it. |
+| F-X64 | low | Many open GET endpoints return administration configuration to anonymous callers. | Configuration, not message content. Closing it means deciding, endpoint by endpoint, which reads the public site and the administration app's guest mode need. `be/docs/potential-errors.md` kept the systemic item as SECAUD-12 until November 2026, when it was closed: the build-time guards and, for a country's application, the start-up guard cover what it was about. What is left of it is this acceptance and an operator's own settings: the `wmsProtected` setting, which can open `/wms/*` to anonymous callers, and a management port set outside the packaged configuration, which moves the actuator to a port of its own, where the application's security configuration guards it too. The SECOM dispatcher at `/api/secom/*` is a third-party servlet outside the inventory guard's scan; its own certificate filter authorizes it. |
 | N-17 | low | The anonymous legacy publication search loads both publication tables on every call, whatever page it asks for. | The cost is bounded by the size of the two tables, and anonymous callers get the public tier and at most 1000 rows (P06, P13). |
 | F-X19 | low | The backend trusts the SECOM client-certificate header that the proxy sets, from any caller that reaches it inside the cluster. | Only a workload inside the cluster can bypass the proxy. Recheck at go-live that the cluster's network policy lets only the proxy reach the backend's SECOM path. |
 | F-X68 | low | Staff can have the backend mail a message to any address: an editor through the mail dialog, any user of the message's domain through a comment (at most 20 addresses since P07, each a single mailbox since P15: a group address is refused). | Mailing messages is the feature, and the senders are signed-in staff. The owner accepted who may be a recipient as it is on 2026-09-26 (section 8): own domain only; attributable through the Reply-To, the scheduled-mail record and the log; comment mails capped at 20 single mailboxes. A mail from a user whose login has no e-mail address carries the deployment's sender address as its Reply-To (since 2026-11-20) and is traced to its sender through the Mail Queue's record. |
@@ -614,7 +615,8 @@ Operators also notice:
   override once Boot manages those releases or later ones.
 - **Dependabot** opens security-update pull requests only, one grouped pull request per ecosystem
   (Maven, npm, GitHub Actions; the SECOM test client's Maven updates in one of their own), and no
-  version updates (`.github/dependabot.yml`). Alerts and security updates are settings of the repository
+  version updates (`.github/dependabot.yml`). For Maven that covers the libraries with a version in a
+  pom of this repository, not those Spring Boot's versions bring in. Alerts and security updates are settings of the repository
   and do not move with it: in this public repository security updates were switched on on 2026-11-19
   (alerts were already on). Read them again after any move or change of owner
   (`gh api repos/<owner>/<repo>/automated-security-fixes` answers `"enabled": true`).

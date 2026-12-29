@@ -1162,7 +1162,7 @@ whose absence silently falls back to `x.ftl`.
   `org.niord:niord-bootstrap:<version>:zip` beside `niord-base`. The reactor module `be/niord-bootstrap`
   (packaging `pom`, no sources) zips `be/niord/bootstrap/` as it is with the assembly plugin
   (`src/assembly/bootstrap.xml`) and attaches the zip as type `zip` with no classifier (build-helper);
-  `publish.yml`'s deploy step deploys it beside
+  `publish.yml`'s `packages` job uploads it beside
   `niord-parent` and `niord-base` under the same `4.0.<run>`. `start-local.sh` and
   `regen-test-seed-postgres.sh` zip the folder locally with
   the JDK's `jar` tool (the same content). A country's pipeline publishes its own, built from its own folder;

@@ -87,9 +87,10 @@ import java.util.stream.Collectors;
  * {@code EndpointRequest.toAnyEndpoint()} also covers the links index, so an anonymous
  * {@code GET /rest/actuator} — which used to answer {@code 200} with a discovery document listing the
  * exposed endpoints — is now {@code 401}. That is deliberate; the probe paths under
- * {@code /rest/actuator/health} are unaffected. Residual, and out of reach of any rule on this chain:
- * setting {@code management.server.port} moves the whole actuator surface onto a child management
- * context with its own filter chain, which this configuration does not apply to.
+ * {@code /rest/actuator/health} are unaffected. Setting {@code management.server.port} moves the
+ * actuator to a port of its own, where this chain guards it too: health answers, everything else is
+ * {@code 401}. {@code CountryContractGuard} refuses the property in a jar all the same: the probes
+ * of a deployment ask the application's own port.
  */
 @Configuration
 @EnableMethodSecurity(jsr250Enabled = true)

@@ -472,7 +472,7 @@
     "steps": "NM domain, 'Weekly NtM': 'Settings', then the 'Content' tab",
     "crop": "the drawer's tab list and the open tab",
     "needsData": "the weekly series with a report template and a file name pattern",
-    "note": "Content type is on the Basics tab (series-editor.html:251), not on Content."
+    "note": "Content type is on the Basics tab (series-editor.html:251), not on Content. To be taken again: the text below Report parameters is new."
   },
   {
     "manual": "admin-manual", "chapterFile": "05-Publications.adoc", "line": 297, "file": "PublicationSeriesFrequency.png",
@@ -568,10 +568,10 @@
     "shows": "The 'Left out by the criteria' section opened: its heading and the first six messages with their reason",
     "kind": "panel", "disposition": "new", "app": "admin",
     "route": "/admin/publications/weekly-ntm-p-t?issue=<publicId>", "role": "admin",
-    "steps": "Open issue of 'Weekly NtM P&T': click 'Left out by the criteria (20)'",
+    "steps": "Open issue of 'Weekly NtM P&T': click 'Left out by the criteria'",
     "crop": "the section's heading row and its first six rows",
-    "needsData": "messages that the criteria reject",
-    "note": "All 20 left-out messages of the copy's in-force issue carry the same reason ('Not published'); a picture with several reasons needs an issue whose period holds messages published before or after it."
+    "needsData": "messages that the criteria reject (the six temporary 'Guide example' drafts of data/seed-examples.mjs, whose planned publish date has passed, and what the test data adds)",
+    "note": "The left-out messages of the copy's in-force issue carry the same reason ('Not published'); a picture with several reasons needs an issue whose period holds messages published before or after it. To be taken again: the messages it lists are now invented ones."
   },
   {
     "manual": "admin-manual", "chapterFile": "05-Publications.adoc", "line": 541, "file": "PublicationTailorIssue.png",

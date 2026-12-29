@@ -202,7 +202,8 @@ country switches it on in its own settings file.
 
 ## 4. Logged-in only
 
-- The check that existed stays where it was, ahead of everything else in the servlet.
+- The check that existed stays where it was, ahead of everything else in the servlet. Since 2026-12-29 it
+  asks for the user role in the current domain, not for a sign-in alone, and the cache asks the same.
 - The cache itself needs a user: `wmsProtected` is a setting a sysadmin can switch off
   ([`potential-errors.md`](../be/docs/potential-errors.md)), and that opens the proxy, not the
   cache.

@@ -65,7 +65,7 @@ name: Publish
 #            so a pull request's run cannot read the registry with it, while a release asset of
 #            this repository is readable with the workflow's own `contents: read` (decided
 #            2026-10-22, §4.8 of that plan).
-#   bump     once the release exists, has the Niord base bump app (a GitHub App of this repository's
+#   bump     once the release exists, has the Niord base bump app (a GitHub App of the SIFA-DK
 #            organisation, installed by each country repository that wants it) open the pull request
 #            base-bump/4.0.<run> in each country repository it is installed on, moving that
 #            repository's be/pom.xml <parent> to the new version, or move the one bump pull request
@@ -172,8 +172,8 @@ name: Publish
 # rule 1). `publish` itself, main only, is required already: the gate checks it. Until `retract`
 # exists, main only, and holds NIORD_DELETE_TOKEN, retract-version.yml refuses every run, before
 # it deletes anything. Decided 2026-10-06 (be/pom.xml,
-# github.repository): the Maven registry is repository-scoped, so packages published here, from a
-# private repository, were readable by no other repository's workflow; packages of the public
+# github.repository): the Maven registry is repository-scoped, so packages published by the earlier
+# private repository were readable by no other repository's workflow; packages of the public
 # NiordOrg/niord are readable with any token and cost no storage. Apart from the bump job, nothing
 # else needs more than the workflow token: the tag job pushes the tag and creates the release with
 # its own GITHUB_TOKEN (contents: write).
@@ -1355,11 +1355,9 @@ jobs:
   # First, though, the jars, the bundle and the packages go. They reached the
   # harbor, web-publish and packages jobs as artifacts of this run, which GitHub
   # keeps for at least a day (retention-days: 1 is its minimum). They are
-  # ~0.2 GB a run (~0.5 GB before the jars were
-  # split), and the Free plan gives the organisation 0.5 GB of Actions storage
-  # for a whole month across all its private repositories, billed by the hour:
-  # the five publish runs of 2026-09-29 held 2.5 GB at once, and 90 % of the
-  # month was gone in four days (a third of it spent by another repository). So they are deleted as
+  # ~0.2 GB a run, and nobody needs them after it. A public repository's
+  # artifacts cost no storage; in the earlier private repository they did, and
+  # the deletion was made for that. They are deleted as
   # soon as those jobs are done with them — here, because this job
   # already runs only after all three succeeded (after a failure they stay their
   # day, so "Re-run failed jobs" still finds them), and runs nothing but gh

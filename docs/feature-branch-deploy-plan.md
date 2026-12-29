@@ -54,8 +54,7 @@ binds only a copy that still contains it (`publish.yml:101-109`, `require_main_o
 (`:401`, `:783`). The security review records that publishing starts only from `main` and that the `harbor`
 environment allows `main` only (`docs/security-review-2026-09.md:402-406`), and the country-split plan's rule 1
 asks the same of every repository's `harbor` environment (`docs/fe-country-split-plan.md` §4.11 rule 1, the
-`harbor` environments' deployment-branch policy; the countries' rule waits for the owner's go, the same bullet's
-_Not yet_).
+`harbor` environments' deployment-branch policy; the countries' `harbor` environments have the rule too).
 
 **What a publish makes.** One version, `4.0.<run>` from this workflow's run number (`publish.yml:65-69`,
 `:212`): `niord-parent`, `niord-base` and `niord-bootstrap` to the GitHub Packages registry of `NiordOrg/niord`

@@ -86,8 +86,8 @@ npm run e2e        # the country's Playwright specs in e2e/, against a running s
 ```
 
 `start:admin` and `start:info` run the development servers (the administration app on 4200, the public
-site on 4400, `/rest` proxied as in the base product), `audit` runs the npm audit alone, as the
-country's weekly workflow does ([npm audit](#npm-audit)), and `bundle:info` the public site's bundle
+site on 4400, `/rest` proxied as in the base product), `audit` runs the npm audit alone
+([npm audit](#npm-audit)), and `bundle:info` the public site's bundle
 report alone ([The checks on every country build](#the-checks-on-every-country-build)). Run `node setup.mjs` again after any change to
 the manifest, a pack, the branding, a text override, a seam file, an override or the country's
 packages, and after a version bump, which also writes the upgrade report
@@ -1220,8 +1220,9 @@ lock fails set-up until `--update-country-lock` is run on its branch.
 
 ## npm audit
 
-`npm run build` runs the audit before both builds, and the generated `audit` script runs it alone,
-as the country's weekly workflow does: `node ../.niord/kit/audit.mjs`, which runs
+`npm run build` runs the audit before both builds, and the generated `audit` script runs it alone:
+`node ../.niord/kit/audit.mjs`. No workflow the kit writes runs it on a schedule, so between two
+builds a new advisory is found only when somebody runs it, or by a schedule the country adds. It runs
 `npm audit --omit=dev --audit-level=high` and `npm audit signatures` over the installed tree. An
 advisory of severity high or critical, or a package whose registry signature is invalid or missing,
 fails it unless `fe/audit-accepted.json` lists it with a reason:

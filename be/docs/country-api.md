@@ -126,7 +126,7 @@ resource (an `application*.yml` or `.properties` in the country's jar, or niord-
 
 | Property | Rule |
 |---|---|
-| `management.server.port` | refused: it moves the actuator onto a management context `SecurityConfig` does not guard |
+| `management.server.port` | refused: it moves the actuator to a port of its own, away from the one a deployment's probes ask (`SecurityConfig` guards it there too) |
 | `management.endpoints.web.exposure.include` | only `health`; `exposure.exclude` only narrows and is accepted |
 | `management.endpoint.<id>.enabled`, `management.endpoint.<id>.access` | refused (Spring Boot 4 names the switch `access`) |
 | `management.endpoints.access.*`, `management.endpoints.enabled-by-default` | refused |
@@ -151,7 +151,7 @@ load from niord-base, once: a class of the same name elsewhere on the class path
 
 ```
 java.lang.IllegalStateException: Niord country contract: the start is refused, 2 findings (be/docs/country-api.md)
- - property management.server.port in class path resource [application.yml]: a protected property: it moves the actuator onto a management context that SecurityConfig does not guard
+ - property management.server.port in class path resource [application.yml]: a protected property: it moves the actuator to a port of its own, away from the one a deployment's probes ask
  - bean 'countrySecurityFilterChain' (SecurityFilterChain) declared by org.niord.dk.DkSecurityConfiguration: a protected bean, declared only by niord-base
 ```
 

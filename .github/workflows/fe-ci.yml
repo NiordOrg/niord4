@@ -49,8 +49,7 @@ name: Frontend CI
 # the run taking about four minutes instead of three. Every step of `Checks + builds` runs even
 # when an earlier one failed, so one red check never hides another.
 #
-# Branch protection is not enabled on main yet: it is switched on before production go-live, and
-# until then this gate reports but blocks no merge.
+# The ruleset on main requires this gate, the Info gate and Backend CI's unit tests before a merge.
 #
 # The Playwright suite is deliberately not here: it needs a live backend and a real Keycloak
 # (fe/docs/testing.md).
@@ -178,7 +177,7 @@ permissions:
   contents: read
 
 env:
-  # The `prepare` script installs git hooks through husky; a CI checkout has no use for them.
+  # The `prepare` script is meant to install git hooks through husky; a CI checkout has no use for them.
   HUSKY: 0
 
 jobs:
@@ -500,7 +499,7 @@ jobs:
   # and pass the shard and N to the script below.
   #
   # Not named plain `Unit tests`: that is the backend's job (be-ci.yml), which
-  # branch protection will require, and a required check matches a check run by
+  # the ruleset on main requires, and a required check matches a check run by
   # its name in any workflow — a frontend job of that name would answer for it.
   # ---------------------------------------------------------------------------
   unit-tests:

@@ -329,8 +329,8 @@ roles are exact rather than inherited — are in [testing.md](./testing.md) → 
 
 ## Formatting and commit gates
 
-- Prettier and ESLint run on **staged files** through husky + lint-staged, so a commit formats what
-  it touches and nothing else.
+- Prettier and ESLint run on **staged files** through lint-staged, so it formats what a commit touches
+  and nothing else. No hook starts it: run `npx lint-staged` from `fe/` before the commit.
 - Format only the files you changed: `npx prettier --write <paths>`. **Never run the repo-wide
   `npm run format`** — it rewrites every file in the tree, churning timestamps and unrelated files
   into the diff.
