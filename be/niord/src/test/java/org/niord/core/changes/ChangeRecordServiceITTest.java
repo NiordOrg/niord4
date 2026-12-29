@@ -54,8 +54,10 @@ import org.springframework.transaction.annotation.Transactional;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.Date;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -106,13 +108,16 @@ class ChangeRecordServiceITTest extends ITTest {
     @PersistenceContext
     EntityManager em;
 
-    /** The newest record before the test: other classes of the run leave records of the same things in the database */
-    private long newestBefore;
+    /**
+     * The records that were there before the test: other classes of the run leave records of the same things in the
+     * database. They are told apart by their ids and not by the highest one, since each application context of a run
+     * hands out ids from a block of its own, so a later record may have a lower id.
+     */
+    private Set<Object> recordsBefore;
 
     @BeforeEach
-    void rememberTheNewestRecord() {
-        newestBefore = em.createQuery("select coalesce(max(c.id), 0) from ChangeRecord c", Number.class)
-                .getSingleResult().longValue();
+    void rememberTheRecordsThatAreThere() {
+        recordsBefore = new HashSet<>(em.createQuery("select c.id from ChangeRecord c", Object.class).getResultList());
     }
 
     @BeforeEach
@@ -130,10 +135,10 @@ class ChangeRecordServiceITTest extends ITTest {
     }
 
     private List<ChangeRecord> records(ChangeKind kind, String objectKey) {
-        return em.createQuery("select c from ChangeRecord c where c.kind = :kind and c.objectKey = :key"
-                        + " and c.id > :newestBefore order by c.id", ChangeRecord.class)
-                .setParameter("kind", kind).setParameter("key", objectKey).setParameter("newestBefore", newestBefore)
-                .getResultList();
+        return em.createQuery("select c from ChangeRecord c where c.kind = :kind and c.objectKey = :key order by c.id",
+                        ChangeRecord.class)
+                .setParameter("kind", kind).setParameter("key", objectKey).getResultList().stream()
+                .filter(record -> !recordsBefore.contains(record.getId())).toList();
     }
 
     /** The records of the thing have these actions, in this order, and each names the editor and the domain */
