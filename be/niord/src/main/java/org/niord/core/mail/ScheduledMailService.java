@@ -23,7 +23,6 @@ import org.apache.commons.lang3.StringUtils;
 import org.niord.core.db.CriteriaHelper;
 import org.niord.core.mail.vo.SendAgainRequestVo;
 import org.niord.core.mail.vo.SendAgainResultVo;
-import org.niord.core.model.BaseEntity;
 import org.niord.core.service.BaseService;
 import org.niord.core.settings.SettingsService;
 import org.niord.core.settings.annotation.Setting;
@@ -242,6 +241,21 @@ public class ScheduledMailService extends BaseService {
     }
 
     /**
+     * Returns the ids of the pending mails to send next, in the order they are sent
+     * @param max the most ids to return
+     * @return the ids of the first pending mails that are due
+     */
+    List<Integer> getPendingMailIds(int max) {
+        if (max <= 0) {
+            return List.of();
+        }
+        return em.createNamedQuery("ScheduledMail.findPendingMailIds", Integer.class)
+                .setParameter("date", new Date())
+                .setMaxResults(max)
+                .getResultList();
+    }
+
+    /**
      * Sends the given mails again, as a system administrator's Send again of the Mail Queue: each held, sent or
      * failed mail is put back in the queue as it is ({@link ScheduledMail#sendAgain(Date, String)}), and the sender
      * job sends it within a minute or two, after the mails the system made, under the mail filter in force then.
@@ -355,7 +369,8 @@ public class ScheduledMailService extends BaseService {
     /**
      * Called every minute to process scheduled mails
      * <p>
-     * The job reads the pending ids and hands them to the sender threads without a transaction of its own, so the
+     * The job reads the ids of the mails to send, the mailing lists' before those people sent
+     * ({@link ScheduledMail#PENDING_IN_SEND_ORDER}) and no more than it sends, and hands them to the sender threads without a transaction of its own, so the
      * scheduler thread holds no database connection while the mails are sent: each sender thread holds one, in its
      * mail's own transaction ({@code MailService.sendScheduledMail}), so a slow SMTP server costs at most as many
      * connections as there are sender threads. The class inherits a transaction for every method from
@@ -374,10 +389,7 @@ public class ScheduledMailService extends BaseService {
     void sendPendingMails() {
 
         // Send at most "maxMailsPerMinute" mails at a time
-        List<Integer> scheduledMailIds = getPendingMails().stream()
-                .limit(maxMailsPerMinute)
-                .map(BaseEntity::getId)
-                .collect(Collectors.toList());
+        List<Integer> scheduledMailIds = getPendingMailIds(maxMailsPerMinute);
 
         if (!scheduledMailIds.isEmpty()) {
 
@@ -476,7 +488,9 @@ public class ScheduledMailService extends BaseService {
     }
 
     /**
-     * The task that actually sends the e-mail
+     * The task that actually sends the e-mail. When the sending ends in an exception or an error that its own
+     * transaction could not record, that transaction is rolled back, and the mail would still be the first one due: it
+     * is set aside here, in a new transaction, so that the next mails go out.
      */
     final static class MailSenderTask implements Callable<ScheduledMail> {
 
@@ -490,14 +504,20 @@ public class ScheduledMailService extends BaseService {
         }
 
         /** {@inheritDoc} **/
-        @Transactional
         @Override
         public ScheduledMail call() {
             try {
-                //MailService mailService = CdiUtils.getBean(MailService.class);
                 return  mailService.sendScheduledMail(scheduledMailId);
-            } catch (Exception e) {
-                log.error("Error sending scheduled mail " + scheduledMailId, e);
+            } catch (Throwable t) {
+                // An Error too: a mail that takes more memory than there is must not be tried again every minute
+                log.error("Error sending scheduled mail " + scheduledMailId, t);
+                try {
+                    mailService.setAside(scheduledMailId,
+                            "The mail could not be sent: " + t.getClass().getSimpleName());
+                } catch (Throwable t2) {
+                    // The database is away, for example: the mail stays pending and a later run tries it again
+                    log.error("Error setting scheduled mail " + scheduledMailId + " aside", t2);
+                }
                 return null;
             }
         }

@@ -481,4 +481,45 @@ public class HtmlMailTest {
         assertFalse(parts.get(0).getContentId().equals(parts.get(1).getContentId()),
                 "the two inline parts must have distinct content ids");
     }
+
+    // ------------------------------------------------------------------
+    // Limits
+    // ------------------------------------------------------------------
+
+    /** A mail holds a limited number of images; the ones after that keep their address, and a repeated one is one. */
+    @Test
+    public void imagesOverTheNumberOfOneMailKeepTheirAddress() throws IOException {
+        StringBuilder html = new StringBuilder("<html><body>");
+        for (int i = 0; i < HtmlMail.MAX_INLINE_IMAGES + 2; i++) {
+            html.append("<img src=\"/img/").append(i).append(".png\">");
+        }
+        html.append("<img src=\"/img/0.png\"></body></html>");
+
+        HtmlMail mail = HtmlMail.fromHtml(html.toString(), BASE_URI, HtmlMail.StyleHandling.INLINE_CSS, false);
+
+        assertEquals(100, HtmlMail.MAX_INLINE_IMAGES);
+        List<InlineMailPart> parts = mail.getInlineParts();
+        assertEquals(100, parts.size());
+        assertEquals("http://example.com/img/0.png", parts.get(0).getUrl(), "the parts are in the document's order");
+        assertEquals("http://example.com/img/99.png", parts.get(99).getUrl());
+        assertTrue(mail.getHtmlText().contains("src=\"http://example.com/img/100.png\""));
+        assertTrue(mail.getHtmlText().contains("src=\"http://example.com/img/101.png\""));
+        assertFalse(mail.getHtmlText().contains("src=\"http://example.com/img/0.png\""),
+                "an image already in the mail is used again");
+    }
+
+    /** A stylesheet over the limit costs the mail its styling, not the mail. */
+    @Test
+    public void aStylesheetOverTheLimitIsLeftOut() throws IOException {
+        try (HttpStub stub = HttpStub.start()) {
+            byte[] css = ("p {color: red;}" + " ".repeat(HtmlMail.MAX_STYLESHEET_BYTES))
+                    .getBytes(StandardCharsets.UTF_8);
+            stub.respondBytes("text/css", css);
+            String html = "<html><head><link rel=\"stylesheet\" href=\"/big.css\"></head><body><p>Hi</p></body></html>";
+
+            HtmlMail mail = HtmlMail.fromHtml(html, stub.baseUrl(), HtmlMail.StyleHandling.INLINE_STYLES, false);
+
+            assertTrue(mail.getHtmlText().contains("<p>Hi</p>"), mail.getHtmlText());
+        }
+    }
 }

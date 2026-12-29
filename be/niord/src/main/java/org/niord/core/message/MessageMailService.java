@@ -128,7 +128,8 @@ public class MessageMailService extends BaseService {
                 scheduledMail.setSubject(mailSubject);
                 scheduledMail.setHtmlContents(mailContents);
                 scheduledMail.addRecipient(new ScheduledMailRecipient(RecipientType.TO, recipient.getAddress().toString()));
-                scheduledMail.setSender(user.computeInternetAddress());
+                // Always a sender: a mail without one is a mailing list's, and goes out before the mails people send
+                scheduledMail.setSender(StringUtils.defaultIfBlank(user.computeInternetAddress(), user.getUsername()));
                 saveEntity(scheduledMail);
 
                 String msg = "Mail scheduled to " + mailTo + " in " + (System.currentTimeMillis() - t0) + " ms";

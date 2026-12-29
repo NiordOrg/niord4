@@ -22,11 +22,16 @@ import org.niord.core.mail.ScheduledMailRecipient.RecipientType;
 import org.niord.core.mail.vo.ScheduledMailRecipientVo;
 
 import jakarta.mail.Message;
+import jakarta.mail.internet.InternetAddress;
+
+import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * Unit tests for {@link ScheduledMailRecipient}.
@@ -146,5 +151,99 @@ public class ScheduledMailRecipientTest {
         ScheduledMailRecipient recipient = new ScheduledMailRecipient(RecipientType.TO, "");
 
         assertNull(recipient.toMailRecipient());
+    }
+
+    /* ------------------------------------------------------------------ */
+    /* toMailRecipient() - signs in the name                              */
+    /* ------------------------------------------------------------------ */
+
+    private static InternetAddress read(String stored) {
+        MailRecipient recipient = new ScheduledMailRecipient(RecipientType.TO, stored).toMailRecipient();
+        return recipient == null ? null : (InternetAddress) recipient.getAddress();
+    }
+
+    /** The name is stored as it was written; whatever signs it holds, the mail goes to the address with that name. */
+    @Test
+    public void toMailRecipientReadsANameWithAnySigns() throws Exception {
+        for (String name : List.of("Jensen, Kaj", "Port office; night watch", "Port office: night watch",
+                "Kaj (harbour", "Kaj harbour)", "Kaj (harbour)", "Kaj [harbour", "Kaj <harbour", "Kaj > harbour",
+                "Kaj \"the pilot", "Kaj \"the pilot\" Jensen", "K. Jensen", "Søren Ærø, Ålborg", "Kaj\\",
+                "office@example.org, Kaj", "office@example.org", "Kaj <office@example.org>")) {
+            InternetAddress address = read(name + " <kaj@example.com>");
+            assertNotNull(address, name);
+            assertEquals("kaj@example.com", address.getAddress(), name);
+            assertEquals(name, address.getPersonal(), name);
+
+            // What the mail's header says is read back as the same single address and name
+            String header = address.toString();
+            assertTrue(header.chars().allMatch(c -> c >= ' ' && c < 127), "encoded for the header: " + header);
+            InternetAddress[] sent = InternetAddress.parse(header, true);
+            assertEquals(1, sent.length, header);
+            assertEquals("kaj@example.com", sent[0].getAddress(), header);
+            assertEquals(name, sent[0].getPersonal(), header);
+        }
+    }
+
+    /** Only one plain address in the angle brackets is taken: anything else gives no recipient, as before. */
+    @Test
+    public void toMailRecipientReturnsNullForAMalformedAddressBehindAName() {
+        for (String email : List.of("", " ", "no-domain", "two@ats@example.com", "a@example.com, b@example.com",
+                "team: a@example.com;", "spaces in@example.com")) {
+            assertNull(read("Jensen, Kaj <" + email + ">"), email);
+        }
+        assertNull(read("Jensen, Kaj"));
+        assertNull(read(null));
+    }
+
+    /** A line break in a stored name never reaches a mail header. */
+    @Test
+    public void toMailRecipientTakesLineBreaksOutOfTheName() {
+        for (String name : List.of("Kaj\r\nJensen", "Jensen,\r\nKaj", "Jensen,\nKaj", "Jensen,\rKaj")) {
+            InternetAddress address = read(name + " <kaj@example.com>");
+            assertNotNull(address);
+            assertEquals("kaj@example.com", address.getAddress());
+            assertEquals(name.replaceAll("[\r\n]+", " "), address.getPersonal());
+            assertFalse(address.toString().contains("\r") || address.toString().contains("\n"));
+        }
+    }
+
+    /** A name stored in the encoded form of a mail header is cleaned as well, once it has been decoded. */
+    @Test
+    public void toMailRecipientTakesControlCharactersOutOfAnEncodedName() {
+        for (String name : List.of("=?UTF-8?Q?Kaj=0D=0AJensen?=", "=?UTF-8?Q?Kaj=0AJensen?=",
+                "=?UTF-8?Q?Kaj=0DJensen?=", "=?UTF-8?Q?Kaj=09Jensen?=", "=?UTF-8?B?S2FqDQpKZW5zZW4=?=",
+                "=?UTF-8?Q?=0D=0AKaj_Jensen=0D=0A?=")) {
+            InternetAddress address = read(name + " <kaj@example.com>");
+            assertNotNull(address, name);
+            assertEquals("kaj@example.com", address.getAddress(), name);
+            assertEquals("Kaj Jensen", address.getPersonal(), name);
+            assertTrue(address.toString().chars().noneMatch(Character::isISOControl), name);
+        }
+
+        // The same beside a sign that makes the name and the address be read apart
+        InternetAddress address = read("Office, =?UTF-8?Q?Kaj=0D=0AJensen?= <kaj@example.com>");
+        assertNotNull(address);
+        assertEquals("kaj@example.com", address.getAddress());
+        assertTrue(address.getPersonal().chars().noneMatch(Character::isISOControl));
+        assertTrue(address.toString().chars().noneMatch(Character::isISOControl));
+    }
+
+    /** An encoded name without control characters is shown as it was written. */
+    @Test
+    public void toMailRecipientKeepsAnEncodedName() throws Exception {
+        String stored = new InternetAddress("kaj@example.com", "Søren Ærø, Ålborg", "UTF-8").toString();
+        InternetAddress address = read(stored);
+        assertNotNull(address);
+        assertEquals("kaj@example.com", address.getAddress());
+        assertEquals("Søren Ærø, Ålborg", address.getPersonal());
+    }
+
+    /** A recipient is one address: a text that reads as a group of addresses gives none. */
+    @Test
+    public void toMailRecipientReturnsNullForAGroup() {
+        for (String group : List.of("team: a@example.com;", "team: a@example.com, b@example.com;",
+                "team: Kaj <a@example.com>;", "team:;")) {
+            assertNull(read(group), group);
+        }
     }
 }

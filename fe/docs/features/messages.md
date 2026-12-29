@@ -534,7 +534,7 @@ tag; mail needs no ticket. Subject, body and recipients travel in the body of
 `POST /rest/message-mail/send`, so a long text fits and none of it reaches an access log. Send keeps
 the dialog open while the mail is posted and closes it only when the backend has queued the mail; on
 a failure the dialog stays open with what was typed, and the toast names the backend's reason when
-it gives one (an address that is no mail address).
+it gives one (an address that is no mail address, or more than 50 recipients).
 
 **My mails** (`MyMailsDialog`, for a user with the `user` role in the session domain) lists the mails
 the user queued in the last 7 days, from this dialog or with a comment, newest first, read from

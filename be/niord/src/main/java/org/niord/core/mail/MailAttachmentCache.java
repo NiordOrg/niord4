@@ -20,6 +20,7 @@ import org.springframework.stereotype.Component;
 import org.infinispan.configuration.cache.CacheMode;
 import org.infinispan.configuration.cache.Configuration;
 import org.infinispan.configuration.cache.ConfigurationBuilder;
+import org.infinispan.eviction.EvictionStrategy;
 import org.infinispan.util.concurrent.IsolationLevel;
 import org.niord.core.cache.BaseCache;
 import org.slf4j.Logger;
@@ -28,7 +29,8 @@ import jakarta.inject.Inject;
 import java.net.URL;
 
 /**
- * Implements the mail attachment cache with a default timeout of 5 minutes.
+ * Implements the mail attachment cache with a default timeout of 5 minutes. It holds a limited number of
+ * entries, each of at most {@link CachedUrlDataSource#MAX_BYTES}, so its memory has an upper size.
  * <p>
  * If you compose a mime message with attachments by
  * setting "MimeBodyPart.setDataHandler(new DataHandler(url))",
@@ -43,6 +45,7 @@ import java.net.URL;
 public class    MailAttachmentCache extends BaseCache<URL, CachedUrlData> {
 
     final static long LIFESPAN = 5 * 60 * 1000; // 5 minutes
+    final static long MAX_ENTRIES = 20;
     final static String CACHE_ID = "mailAttachmentCache";
 
     static final org.slf4j.Logger log = org.slf4j.LoggerFactory.getLogger(MailAttachmentCache.class);
@@ -61,6 +64,7 @@ public class    MailAttachmentCache extends BaseCache<URL, CachedUrlData> {
         return new ConfigurationBuilder()
                 .clustering().cacheMode(CacheMode.LOCAL)
                 .locking().isolationLevel(IsolationLevel.REPEATABLE_READ)
+                .memory().maxCount(MAX_ENTRIES).whenFull(EvictionStrategy.REMOVE)
                 .expiration().lifespan(LIFESPAN)
                 .build();
     }

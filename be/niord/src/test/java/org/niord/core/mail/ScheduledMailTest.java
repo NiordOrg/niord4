@@ -439,14 +439,14 @@ public class ScheduledMailTest {
     }
 
     /**
-     * toMail: a sender that holds an '@' but cannot be read as one address (a name with a comma reads as two
-     * addresses; an address with two '@') gives no Reply-To from the sender, and the mail is still made and goes to
+     * toMail: a sender that holds an '@' but cannot be read as one address (no address behind the name; an
+     * address with two '@') gives no Reply-To from the sender, and the mail is still made and goes to
      * its recipient. FAILS on the code that parsed every sender strictly as the Reply-To, where such a sender was
      * refused and the mail ended in Error.
      */
     @Test
     public void toMailWithASenderThatIsNotOneAddressHasNoReplyTo() throws Exception {
-        for (String sender : List.of("Editor, Test <editor@example.com>", "editor@example.com@example.org")) {
+        for (String sender : List.of("Editor @ Desk, Test <no-domain>", "editor@example.com@example.org")) {
             ScheduledMail mail = new ScheduledMail();
             mail.setSubject("Subject-" + System.nanoTime());
             mail.setSender(sender);
@@ -475,5 +475,37 @@ public class ScheduledMailTest {
 
         assertTrue(result.getReplyTo().isEmpty(), "blank sender must not produce a reply-to address");
         assertEquals(1, result.getRecipients().size());
+    }
+
+    /** An error text longer than its column is shortened, so the failure can be saved; no text at all is accepted. */
+    @Test
+    public void registerMailErrorAttempt_shortensALongErrorAndAcceptsNone() {
+        ScheduledMail mail = new ScheduledMail();
+        mail.registerMailErrorAttempt("e".repeat(1000));
+        assertEquals("e".repeat(252) + "...", mail.getLastError());
+        assertEquals(1, mail.getAttempts());
+
+        mail.registerMailErrorAttempt(null);
+        assertNull(mail.getLastError());
+        assertEquals(2, mail.getAttempts());
+        assertEquals(ScheduledMail.Status.PENDING, mail.getStatus());
+    }
+
+    /** A subject longer than its column is shortened, never in the middle of a character. */
+    @Test
+    public void setSubject_shortensALongSubject() {
+        ScheduledMail mail = new ScheduledMail();
+        mail.setSubject("s".repeat(255));
+        assertEquals("s".repeat(255), mail.getSubject(), "a subject that fits is not touched");
+
+        mail.setSubject("s".repeat(300));
+        assertEquals("s".repeat(252) + "...", mail.getSubject());
+
+        // The two halves of the character at the cut stand at 251 and 252
+        mail.setSubject("s".repeat(251) + "\uD83D\uDEA2".repeat(10));
+        assertEquals("s".repeat(251) + "...", mail.getSubject());
+
+        mail.setSubject(null);
+        assertNull(mail.getSubject());
     }
 }

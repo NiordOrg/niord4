@@ -753,4 +753,43 @@ class ScheduledMailServiceITTest extends ITTest {
         assertTrue(pending.indexOf(fresh.getId()) < pending.indexOf(sentAgain.getId()),
                 "the new mail goes first, though the mail sent again is due earlier");
     }
+
+    /** A due mail for the order tests: far in the past, before any other due row, in seconds after 1970 */
+    private Integer due(String name, String sender, int second, boolean sentAgain) {
+        ScheduledMail mail = newMail("IT-MAIL-order-" + name + "-" + System.nanoTime(), "a@example.com");
+        mail.setSender(sender);
+        if (sentAgain) {
+            mail.setStatus(Status.HELD);
+            mail.sendAgain(new Date(second * 1_000L), "it-sysadmin");
+        } else {
+            mail.setSendDate(new Date(second * 1_000L));
+        }
+        return persist(mail).getId();
+    }
+
+    /**
+     * A mailing list's mail, which has no sender, goes before the mails people sent, though they were queued earlier,
+     * so a mail to many recipients never keeps a warning waiting. The mails sent again come after all of them, and
+     * within each kind the oldest goes first. The sender job reads no more ids than it sends.
+     */
+    @Test
+    @Transactional
+    void listMailGoesBeforeStaffMailAndTheJobReadsOnlyWhatItSends() {
+        String staff = "Test Editor <editor@example.com>";
+        Integer staff2 = due("staff-2", staff, 2, false);
+        Integer staff1 = due("staff-1", staff, 1, false);
+        Integer staffAgain = due("staff-again", staff, 1, true);
+        Integer listAgain = due("list-again", null, 2, true);
+        Integer list4 = due("list-4", null, 4, false);
+        Integer list3 = due("list-3", null, 3, false);
+
+        List<Integer> expected = List.of(list3, list4, staff1, staff2, listAgain, staffAgain);
+        List<Integer> all = scheduledMailService.getPendingMailIds(java.lang.Integer.MAX_VALUE);
+        assertEquals(expected, all.stream().filter(expected::contains).toList());
+        assertEquals(all, scheduledMailService.getPendingMails().stream().map(ScheduledMail::getId).toList(),
+                "the ids are the pending mails', in the same order");
+
+        assertEquals(all.subList(0, 3), scheduledMailService.getPendingMailIds(3), "the first ones, and no more");
+        assertEquals(List.of(), scheduledMailService.getPendingMailIds(0));
+    }
 }

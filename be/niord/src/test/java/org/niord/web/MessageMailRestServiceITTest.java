@@ -508,4 +508,23 @@ class MessageMailRestServiceITTest extends ITTest {
             logger.detachAppender(appender);
         }
     }
+
+    /** More recipients than one request may have: 400 with the limit in the detail, on both forms, and no mail */
+    @Test
+    void tooManyRecipientsAnswer400OnBothForms_andNoMailIsScheduled() {
+        List<String> tooMany = java.util.stream.IntStream.rangeClosed(1, 51)
+                .mapToObj(i -> "many" + i + "-" + mailToken + "@example.com").toList();
+
+        post(accessToken("editor"), Map.of("mailTo", tooMany, "mailSubject", "IT"))
+                .when().post(SEND)
+                .then().statusCode(400)
+                .body("detail", containsString("at most 50 addresses"));
+        as(accessToken("editor"))
+                .queryParam("mailTo", tooMany)
+                .when().get(SEND)
+                .then().statusCode(400)
+                .body("detail", containsString("at most 50 addresses"));
+
+        assertEquals(0, scheduledMailsTo(mailToken), "no mail is scheduled for a refused request");
+    }
 }

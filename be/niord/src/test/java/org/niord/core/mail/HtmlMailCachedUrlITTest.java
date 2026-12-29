@@ -427,4 +427,87 @@ class HtmlMailCachedUrlITTest extends ITTest {
         }
         return count;
     }
+
+    // ------------------------------------------------------------------------------------------- //
+    // The limits on what the images of a mail take of the memory
+    // ------------------------------------------------------------------------------------------- //
+
+    /** Composes a mail with the images as the Mail Queue does, and returns its raw text */
+    private String compose(String baseUrl, String... imagePaths) throws Exception {
+        StringBuilder html = new StringBuilder("<html><body><p>kept</p>");
+        for (String path : imagePaths) {
+            track(new URL(baseUrl + path));
+            html.append("<img src=\"").append(path).append("\">");
+        }
+        Mail mail = HtmlMail.fromHtml(html + "</body></html>", baseUrl, HtmlMail.StyleHandling.INLINE_CSS, false)
+                .from(new jakarta.mail.internet.InternetAddress("from@example.com"))
+                .recipient(jakarta.mail.Message.RecipientType.TO,
+                        new jakarta.mail.internet.InternetAddress("to@example.com"))
+                .subject("Images");
+        jakarta.mail.internet.MimeMessage message = mail.compose(
+                jakarta.mail.Session.getInstance(new java.util.Properties()), cache.getCache());
+        java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream();
+        message.writeTo(out);
+        return out.toString(StandardCharsets.ISO_8859_1).replace("=\r\n", "").replace("=3D", "=");
+    }
+
+    @Test
+    void anImageOverTheLimitKeepsItsAddressAndIsReadOnce() throws Exception {
+        try (HttpStub stub = HttpStub.start()) {
+            long n = System.nanoTime();
+            stub.respond(request -> HttpStub.StubResponse.bytes("image/png",
+                    new byte[request.path().contains("big") ? CachedUrlDataSource.MAX_BYTES + 1 : 10]));
+            String big = "/big-" + n + ".png?a=1&b=2";
+            String small = "/small-" + n + ".png";
+
+            for (int mail = 0; mail < 2; mail++) {
+                String raw = compose(stub.baseUrl(), big, small);
+                assertTrue(raw.contains("kept"), "the mail is made");
+                assertTrue(raw.contains("src=\"" + stub.baseUrl() + "/big-" + n + ".png?a=1&amp;b=2\""),
+                        "the large image keeps its address");
+                assertEquals(1, countOccurrences(raw, "Content-ID:"), "only the small image is in the mail");
+                assertTrue(raw.contains("src=\"cid:img1\"") && raw.contains("Content-ID: <img1>"));
+            }
+            assertEquals(2, stub.requestCount(), "each image is read once, for the first mail");
+        }
+    }
+
+    @Test
+    void anImageAtTheLimitIsInTheMail() throws Exception {
+        try (HttpStub stub = HttpStub.start()) {
+            stub.respondBytes("image/png", new byte[CachedUrlDataSource.MAX_BYTES]);
+            String raw = compose(stub.baseUrl(), "/limit-" + System.nanoTime() + ".png");
+            assertEquals(1, countOccurrences(raw, "Content-ID:"));
+            assertTrue(raw.contains("src=\"cid:img0\""));
+        }
+    }
+
+    @Test
+    void theImagesAfterTheTotalOfOneMailKeepTheirAddress() throws Exception {
+        try (HttpStub stub = HttpStub.start()) {
+            stub.respondBytes("image/png", new byte[8 * 1024 * 1024]);
+            long n = System.nanoTime();
+            String raw = compose(stub.baseUrl(), "/a-" + n + ".png", "/b-" + n + ".png", "/c-" + n + ".png",
+                    "/d-" + n + ".png");
+
+            assertEquals(20L * 1024 * 1024, Mail.MAX_INLINE_BYTES);
+            assertEquals(2, countOccurrences(raw, "Content-ID:"), "two images of 8 MB fit in 20 MB");
+            assertTrue(raw.contains("src=\"cid:img0\"") && raw.contains("src=\"cid:img1\""));
+            assertTrue(raw.contains("src=\"" + stub.baseUrl() + "/c-" + n + ".png\""));
+            assertTrue(raw.contains("src=\"" + stub.baseUrl() + "/d-" + n + ".png\""));
+            assertEquals(3, stub.requestCount(), "nothing is read after the total is passed");
+        }
+    }
+
+    @Test
+    void theCacheHoldsALimitedNumberOfResources() throws Exception {
+        for (int i = 0; i < 3 * MailAttachmentCache.MAX_ENTRIES; i++) {
+            URL url = track(new URL("http://example.test/cache-limit/" + System.nanoTime() + "/" + i + ".png"));
+            CachedUrlData data = new CachedUrlData();
+            data.setUrl(url);
+            cache.getCache().put(url, data);
+        }
+        assertEquals(20, MailAttachmentCache.MAX_ENTRIES);
+        assertTrue(cache.getCache().size() <= MailAttachmentCache.MAX_ENTRIES, "was " + cache.getCache().size());
+    }
 }

@@ -615,4 +615,31 @@ class MessageMailServiceITTest extends ITTest {
         assertEquals(401, ex.getStatusCode().value(),
                 "no current user must be rejected with HTTP 401, not an opaque NPE/500");
     }
+
+    /**
+     * A staff member whose login has neither a name nor an e-mail address still gives the mail a sender, the user
+     * name: a mail without one is a mailing list's, and goes out before the mails people send.
+     */
+    @Test
+    @Transactional
+    void aMailFromAUserWithNeitherNameNorAddressCarriesTheUserName() throws Exception {
+        User user = new User();
+        user.setUsername("u-" + UUID.randomUUID());
+        em.persist(user);
+        em.flush();
+        loginAs(user);
+
+        String subject = "MSG-MAIL-USERNAME-" + UUID.randomUUID();
+        messageMailService.sendMessageMail(new MessageMailTemplate()
+                .subject(subject)
+                .mailMessage("body")
+                .messages(Collections.emptyList())
+                .recipients(List.of(toRecipient("username-sender@example.com")))
+                .language("en")
+                .templatePath(IT_TEMPLATE));
+
+        List<ScheduledMail> mails = mailsBySubject(subject);
+        assertEquals(1, mails.size());
+        assertEquals(user.getUsername(), mails.get(0).getSender());
+    }
 }

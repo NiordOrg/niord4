@@ -501,7 +501,8 @@ selected messages_ asks for:
 * _Output language_: the language of the messages in the mail.
 * _To_: the recipients. Type in _Select e-mail addresses_ and pick from the list: part of a name
   finds Niord's users with that name, and a whole e-mail address is offered as it is, so you can
-  also mail someone who is not a user of Niord.
+  also mail someone who is not a user of Niord. One mail can go to at most 50 recipients; with more,
+  Niord sends nothing and says so, and the dialog stays open.
 * _Subject_, which is required, and an optional _Message_ to the recipients.
 
 Click _Send Mail_ to mail the details of the selected messages. This can be useful when, for

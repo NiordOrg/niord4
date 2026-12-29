@@ -16,7 +16,11 @@
 package org.niord.core.mail;
 
 import org.infinispan.Cache;
+import org.jsoup.nodes.Entities;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
+import jakarta.activation.DataHandler;
 import jakarta.mail.Address;
 import jakarta.mail.Message;
 import jakarta.mail.MessagingException;
@@ -43,6 +47,15 @@ import java.util.Map;
  */
 @SuppressWarnings("unused")
 public class Mail implements Serializable {
+
+    private static final Logger log = LoggerFactory.getLogger(Mail.class);
+
+    /**
+     * The most bytes of the pictures and other inline parts of one mail, all together: 20 MB. Each sender thread
+     * holds the parts of one mail, and the cache at most {@link MailAttachmentCache#MAX_ENTRIES} resources, so with
+     * five threads the pictures take at most some 400 MB, against a heap of 1.4 GB in the default deployment.
+     */
+    static final long MAX_INLINE_BYTES = 20L * 1024 * 1024;
 
     private static final String CONTENT_ENCODING 			= "UTF-8";
     private static final String CONTENT_TYPE_HTML 			= "text/html; charset=UTF-8";
@@ -210,28 +223,62 @@ public class Mail implements Serializable {
     }
 
     /**
-     * Composes the HTML body of the message
+     * Composes the HTML body of the message.
+     * <p>
+     * The inline parts are read here, one by one. One that is too large ({@link CachedUrlDataSource#MAX_BYTES}), and
+     * every one from the first that takes the mail over {@link #MAX_INLINE_BYTES}, stays out of the mail, and the
+     * HTML refers to its address instead. One that cannot be read is an empty part.
      * @param part the mail body part
      */
     private void composeHtmlBodyPart(Part part) throws MessagingException {
 
+        String html = htmlText;
+        List<MimeBodyPart> inlineBodyParts = new ArrayList<>();
+        long inlineBytes = 0;
+        boolean full = false;
+        for (InlineMailPart inlinePart : inlineParts) {
+            CachedUrlDataSource dataSource = null;
+            if (!full) {
+                dataSource = inlinePart.getDataSource(cache);
+                CachedUrlData data = dataSource.loadData();
+                if (data.isTooLarge()) {
+                    dataSource = null;
+                } else if (data.getContent() != null) {
+                    if (inlineBytes + data.getContent().length > MAX_INLINE_BYTES) {
+                        full = true;
+                        dataSource = null;
+                        log.warn("The pictures of the mail '" + subject + "' are larger than " + MAX_INLINE_BYTES
+                                + " bytes together: the mail links to the rest, from " + inlinePart.getUrl());
+                    } else {
+                        inlineBytes += data.getContent().length;
+                    }
+                }
+            }
+            if (dataSource == null) {
+                html = html.replace("\"cid:" + inlinePart.getContentId() + "\"",
+                        "\"" + Entities.escape(inlinePart.getUrl()) + "\"");
+                continue;
+            }
+            MimeBodyPart inlineBodyPart = new MimeBodyPart();
+            inlineBodyPart.setDataHandler(new DataHandler(dataSource));
+            inlineBodyPart.setHeader("Content-ID", "<" + inlinePart.getContentId() + ">");
+            inlineBodyParts.add(inlineBodyPart);
+        }
+
         // Check if there are any inline body parts
-        if (inlineParts.size() == 0) {
+        if (inlineBodyParts.isEmpty()) {
             // Only HTML
-            part.setContent(htmlText, CONTENT_TYPE_HTML);
+            part.setContent(html, CONTENT_TYPE_HTML);
 
         } else {
 
             // Wrap the HTML and inline parts in a "related" part
             MimeMultipart related = new MimeMultipart(MIME_MULTIPART_RELATED);
             MimeBodyPart htmlPart = new MimeBodyPart();
-            htmlPart.setContent(htmlText, CONTENT_TYPE_HTML);
+            htmlPart.setContent(html, CONTENT_TYPE_HTML);
             related.addBodyPart(htmlPart);
             // Add the related inline parts
-            for (InlineMailPart inlinePart : inlineParts) {
-                MimeBodyPart inlineBodyPart = new MimeBodyPart();
-                inlineBodyPart.setDataHandler(inlinePart.getDataHandler(cache));
-                inlineBodyPart.setHeader("Content-ID", "<" + inlinePart.getContentId() + ">");
+            for (MimeBodyPart inlineBodyPart : inlineBodyParts) {
                 related.addBodyPart(inlineBodyPart);
             }
 

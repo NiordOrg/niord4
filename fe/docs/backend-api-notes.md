@@ -564,8 +564,9 @@ read as `text` (`ui-apps/admin/src/app/features/messages/dialogs/message-import-
 body (`{ mailTo: [..], mailSubject, mailMessage }`), while the selection (`tag=<tempTagId>`) and
 `lang` stay in the query, so a long text fits and none of the mail reaches an access log. The answer
 is a plain-text status line, so it must be read as `text`; the default JSON response type turns a
-real 200 into a parse failure. A missing, blank or malformed address answers 400 with a `detail`
-naming it, and nothing is scheduled. The older `GET /message-mail/send`, which carried everything in
+real 200 into a parse failure. A missing, blank, malformed or too long address (over 255 characters
+with its name) answers 400 with a `detail` naming it, and so do more than 50 different recipients, with
+a `detail` naming the limit; nothing is scheduled then. The older `GET /message-mail/send`, which carried everything in
 the query, is deprecated and goes in the next release; the admin app no longer calls it.
 
 ### The 1000-message caps

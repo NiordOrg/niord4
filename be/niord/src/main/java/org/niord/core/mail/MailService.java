@@ -201,49 +201,65 @@ public class MailService extends BaseService {
 
     /**
      * Sends the scheduled mail with the given ID and updates the status of the scheduled mail entity
+     * <p>
+     * A failure to send is recorded on the mail. A failure to read or save the mail itself is thrown, so that the
+     * caller can set the mail aside ({@link #setAside(Integer, String)}).
      * @param scheduledMailId the ID of the scheduled mail to send
-     * @return the updated mail entity
+     * @return the updated mail entity, or null if there is none with the ID
      */
     @Transactional(propagation = Propagation.REQUIRES_NEW)
     public ScheduledMail sendScheduledMail(Integer scheduledMailId) {
-        try {
-            // Claim the mail with a pessimistic write lock (SELECT ... FOR UPDATE). This turns the
-            // "still pending" re-check below into a cluster-safe claim: when several schedulers race
-            // (e.g. more than one application replica), the losers block until the winner commits the
-            // status change and then re-read the latest committed row as SENT, so each mail is
-            // delivered exactly once.
-            ScheduledMail scheduledMail = em.find(ScheduledMail.class, scheduledMailId, LockModeType.PESSIMISTIC_WRITE);
+        // Claim the mail with a pessimistic write lock (SELECT ... FOR UPDATE). This turns the
+        // "still pending" re-check below into a cluster-safe claim: when several schedulers race
+        // (e.g. more than one application replica), the losers block until the winner commits the
+        // status change and then re-read the latest committed row as SENT, so each mail is
+        // delivered exactly once.
+        ScheduledMail scheduledMail = em.find(ScheduledMail.class, scheduledMailId, LockModeType.PESSIMISTIC_WRITE);
 
-            // Double-check that the scheduled mail is still pending
-            if (scheduledMail != null && scheduledMail.getStatus() == ScheduledMail.Status.PENDING) {
+        // Double-check that the scheduled mail is still pending
+        if (scheduledMail != null && scheduledMail.getStatus() == ScheduledMail.Status.PENDING) {
 
-                try {
-                    Mail mail = scheduledMail.toMail(app.getBaseUri(), HtmlMail.StyleHandling.INLINE_STYLES, false);
+            try {
+                Mail mail = scheduledMail.toMail(app.getBaseUri(), HtmlMail.StyleHandling.INLINE_STYLES, false);
 
-                    defaultReplyTo(mail, scheduledMail.getSender(), mailSender);
+                defaultReplyTo(mail, scheduledMail.getSender(), mailSender);
 
-                    // Send the mail, and register that it was sent, or held: the mail filter kept it from its
-                    // recipients (LOG, or a list that redirected one of them)
-                    if (deliver(mail)) {
-                        scheduledMail.registerMailSent();
-                    } else {
-                        scheduledMail.registerMailHeld();
-                    }
-
-                } catch (Exception e) {
-
-                    // Register that the mail failed being sent
-                    scheduledMail.registerMailErrorAttempt(e.getMessage());
-                    log.error("Error sending mail " + scheduledMailId + ", attempt " + scheduledMail.getAttempts(), e);
+                // Send the mail, and register that it was sent, or held: the mail filter kept it from its
+                // recipients (LOG, or a list that redirected one of them)
+                if (deliver(mail)) {
+                    scheduledMail.registerMailSent();
+                } else {
+                    scheduledMail.registerMailHeld();
                 }
-                saveEntity(scheduledMail);
+
+            } catch (Exception e) {
+
+                // Register that the mail failed being sent
+                scheduledMail.registerMailErrorAttempt(e.getMessage());
+                log.error("Error sending mail " + scheduledMailId + ", attempt " + scheduledMail.getAttempts(), e);
             }
+            saveEntity(scheduledMail);
+        }
 
-            return scheduledMail;
+        return scheduledMail;
+    }
 
-        } catch (Exception e) {
-            log.error("Error finding scheduled mail " + scheduledMailId, e);
-            return null;
+    /**
+     * Records a failed attempt of a mail whose own transaction could not: {@link #sendScheduledMail(Integer)} ended in
+     * an exception or an error and was rolled back. The mail is due again later, behind the others, and ends as failed
+     * after its last attempt ({@link ScheduledMail#registerMailErrorAttempt(String)}). A mail that is gone or no longer
+     * pending is left as it is.
+     * <p>
+     * To be called from another bean once the failed transaction is over, so that it runs in a new one.
+     * @param scheduledMailId the ID of the scheduled mail
+     * @param error the error to store with the mail
+     */
+    @Transactional(propagation = Propagation.REQUIRES_NEW)
+    public void setAside(Integer scheduledMailId, String error) {
+        ScheduledMail scheduledMail = em.find(ScheduledMail.class, scheduledMailId, LockModeType.PESSIMISTIC_WRITE);
+        if (scheduledMail != null && scheduledMail.getStatus() == ScheduledMail.Status.PENDING) {
+            scheduledMail.registerMailErrorAttempt(error);
+            saveEntity(scheduledMail);
         }
     }
 

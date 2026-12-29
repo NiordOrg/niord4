@@ -24,7 +24,6 @@ import org.slf4j.LoggerFactory;
 
 import jakarta.mail.Message;
 import jakarta.mail.internet.AddressException;
-import jakarta.mail.internet.InternetAddress;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
 import jakarta.persistence.Enumerated;
@@ -89,7 +88,7 @@ public class ScheduledMailRecipient extends BaseEntity<Integer> {
             default -> Message.RecipientType.TO;
         };
         try {
-            return new MailRecipient(type, new InternetAddress(address));
+            return new MailRecipient(type, StoredMailAddress.parse(address));
         } catch (AddressException e) {
             log.warn("Dropping unparseable mail recipient address '{}'", address, e);
             return null;

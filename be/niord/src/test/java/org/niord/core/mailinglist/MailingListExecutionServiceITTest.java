@@ -1059,4 +1059,57 @@ class MailingListExecutionServiceITTest extends ITTest {
                 () -> executionService.executeMailingListReport(Integer.MAX_VALUE, "en"),
                 "an unknown trigger id cannot be executed as a public report");
     }
+
+    /**
+     * A title and a recipient's name longer than the Mail Queue's columns do not stop the list: every recipient gets a
+     * mail, with a shortened subject, the one with the long name at the address alone. The record of a failed run of
+     * the same list can be stored too.
+     */
+    @Test
+    void aLongTitleAndALongNameDoNotStopTheMailsOfTheList() throws Exception {
+        long n = System.nanoTime();
+        String longName = "n".repeat(250);
+        Integer triggerId = Tx.requiringNew().call(() -> {
+            MailingList ml = persistActiveMailingList();
+            committedMailingListIds.add(ml.getId());
+            addContactRecipient(ml, "Reader", "short-" + n + "@example.com");
+            addContactRecipient(ml, longName, "long-" + n + "@example.com");
+            MailingListTrigger trigger = persistTrigger(ml, TriggerType.SCHEDULED);
+            trigger.setMessageQuery("messageSeries=no-such-series-" + n);
+            // Fits the trigger, and is longer than the Mail Queue's column once the dates are written out
+            addDesc(trigger, "${date-long}".repeat(21));
+            addItTemplate(trigger);
+            em.flush();
+            return trigger.getId();
+        });
+        try {
+            List<List<String>> made = Tx.requiringNew().call(() -> executionService
+                    .executeScheduledTrigger(em.find(MailingListTrigger.class, triggerId), true).stream()
+                    .map(m -> List.of(m.getSubject(), m.getRecipients().getFirst().getAddress())).toList());
+            assertEquals(java.util.Set.of("Reader <short-" + n + "@example.com>", "long-" + n + "@example.com"),
+                    made.stream().map(List::getLast).collect(java.util.stream.Collectors.toSet()));
+            made.forEach(m -> assertTrue(m.getFirst().length() == 255 && m.getFirst().endsWith("..."), m.getFirst()));
+            assertEquals(2, storedMailsTo(n), "both are stored in the Mail Queue");
+
+            assertTrue(executionService.recordScheduledTriggerFailure(triggerId, new Exception("e".repeat(1000))));
+            assertEquals(4, storedMailsTo(n), "the record of a failure names both recipients");
+        } finally {
+            Tx.requiringNew().run(() -> {
+                em.createQuery("select distinct r.mail from ScheduledMailRecipient r where r.address like :a",
+                                ScheduledMail.class)
+                        .setParameter("a", "%" + n + "@example.com%").getResultList().forEach(em::remove);
+                em.remove(em.find(MailingListTrigger.class, triggerId).getMailingList());
+                em.flush();
+                em.createQuery("select c from Contact c where c.email like :a", Contact.class)
+                        .setParameter("a", "%" + n + "@example.com").getResultList().forEach(em::remove);
+            });
+        }
+    }
+
+    /** How many recipients of the Mail Queue have the token in their address */
+    private long storedMailsTo(long token) {
+        return Tx.requiringNew().call(() -> em
+                .createQuery("select count(r) from ScheduledMailRecipient r where r.address like :a", Long.class)
+                .setParameter("a", "%" + token + "@example.com%").getSingleResult());
+    }
 }

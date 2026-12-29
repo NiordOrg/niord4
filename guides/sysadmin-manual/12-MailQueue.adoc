@@ -32,9 +32,17 @@ a mail of any other status, _Held_ included, is deleted by its age.
 === Sending Mails
 
 A new mail in the queue is _Pending_. Every minute, Niord sends the pending mails that are due, at most as many as
-the setting `mailMaxPerMinute` allows. A mail the mail server accepts becomes _Sent_. When sending fails, Niord
-keeps the error with the mail and tries again later: after 1, 5, 15 and then 60 minutes. When the fifth attempt
-fails too, the mail becomes _Error_, and Niord does not try again.
+the setting `mailMaxPerMinute` allows. The mails of the mailing lists, and Niord's own, which have no sender, go
+first; the mails people send from the _Messages_ page or with a comment follow. So a mail to many recipients never
+keeps a warning to a mailing list waiting. Within each kind the mail due first goes first.
+
+A mail the mail server accepts becomes _Sent_. When sending fails, Niord keeps the error with the mail and tries
+again later: after 1, 5, 15 and then 60 minutes. Until then the mail stands aside, so the next mails go out. When the
+fifth attempt fails too, the mail becomes _Error_, and Niord does not try again.
+
+The pictures of a message are sent inside the mail, within limits: at most 100 pictures, 10 MB for one picture and
+20 MB for all of them together. A picture over a limit does not stop the mail. The mail links to it instead, and the
+server log has a line that says so. A subject longer than 255 characters is shortened.
 
 So check the queue now and then for mails with the status _Error_, and put right what caused them, such as a
 mistyped address of a user or a contact. A failed mail can then be sent again (see <<send-again,Sending a Mail
@@ -209,7 +217,7 @@ Some mails are not sent again:
   deleted, is left as it was. The message after the confirmation says how many mails were queued and how many were
   left.
 
-Mails sent again go out at the pace of the setting `mailMaxPerMinute`, after the mails Niord makes itself: 500 mails
+Mails sent again go out at the pace of the setting `mailMaxPerMinute`, after all new mails: 500 mails
 at 10 a minute take 50 minutes, and a new warning's mails are not held back by them. A held mail that is never sent
 again is deleted by its age, like any other mail.
 
