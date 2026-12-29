@@ -410,6 +410,35 @@ CREATE TABLE public."Category_stdTemplateFields" (
 
 
 --
+-- Name: ChangeRecord; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public."ChangeRecord" (
+    id integer NOT NULL,
+    created timestamp(6) with time zone NOT NULL,
+    username character varying(255),
+    "actorKind" character varying(255) NOT NULL,
+    "domainId" character varying(255),
+    kind character varying(255) NOT NULL,
+    "objectKey" character varying(255) NOT NULL,
+    action character varying(255) NOT NULL,
+    detail text
+);
+
+
+--
+-- Name: ChangeRecord_SEQ; Type: SEQUENCE; Schema: public; Owner: -
+--
+
+CREATE SEQUENCE public."ChangeRecord_SEQ"
+    START WITH 1
+    INCREMENT BY 50
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1;
+
+
+--
 -- Name: Chart; Type: TABLE; Schema: public; Owner: -
 --
 
@@ -2228,6 +2257,7 @@ CREATE TABLE public."ScheduledMail" (
     subject character varying(255) NOT NULL,
     "sentAgainAt" timestamp(6) without time zone,
     "sentAgainBy" character varying(255),
+    "senderUsername" character varying(255),
     CONSTRAINT "ScheduledMail_status_check" CHECK (((status)::text = ANY ((ARRAY['PENDING'::character varying, 'SENT'::character varying, 'HELD'::character varying, 'ERROR'::character varying])::text[])))
 );
 
@@ -3852,179 +3882,192 @@ COPY public."DictionaryEntry" (id, "atonFilter", dict_key, dictionary_id) FROM s
 219	\N	pdf.fa.subtitle	3
 220	\N	pdf.nm_annex.nm_ref	3
 221	\N	pdf.accumulated.period	3
-222	\N	pdf.list.result_count	3
-223	\N	pdf.accumulated.no_messages	3
-224	\N	pdf.fa.title	3
-225	\N	pdf.list.index_incomplete	3
-226	\N	pdf.volume	3
-227	\N	pdf.nw	3
-228	\N	pdf.accumulated.cutoff	3
-229	\N	pdf.nm_almanac.desc	3
-230	\N	pdf.accumulated.added_by_hand	3
-231	\N	pdf.misc_nm	3
-232	\N	pdf.nm_almanac.title	3
-233	\N	pdf.toc	3
-234	\N	pdf.nm_tp	3
-235	\N	pdf.nm_almanac.subtitle	3
-236	\N	pdf.details.title	3
-237	\N	pdf.list.criteria	3
-238	\N	pdf.accumulated.title	3
-239	\N	pdf.week	3
-240	\N	pdf.edition	3
-241	\N	pdf.nm	3
-242	\N	pdf.list.title	3
-243	\N	pdf.page	3
-244	\N	pdf.fa	3
-245	\N	pdf.list.generated	3
-246	\N	pdf.nm_abbrev	3
-247	\N	pdf.translation	3
-248	\N	pdf.list.result	3
-249	\N	mail.navtex.cancel	4
-250	\N	mail.date_format.long	4
-251	\N	mail.safetynet.cancel	4
-252	\N	mail.date_format.short	4
-253	\N	mail.dear.user	4
-254	\N	mail.field.warning	4
-255	\N	mail.navwarn.cancel	4
-256	\N	mail.active_nav_warnings	4
-257	\N	mail.greetings.best.regards	4
-258	\N	mail.comment.subject	4
-259	\N	mail.field.date	4
-260	\N	navwarn.date.until_further_notice	5
-261	\N	position.between_pos	5
-262	\N	position.in_area	5
-263	\N	navwarn.date.time_interval_prefix	5
-264	\N	term.and	5
-265	\N	position.in_pos	5
-266	\N	cancellation.this_message	5
-267	\N	position.between_positions	5
-268	\N	position.south	5
-269	\N	navwarn.date.from	5
-270	\N	position.in_position	5
-271	\N	position.west	5
-272	\N	position.east	5
-273	\N	position.in_positions	5
-274	\N	navwarn.date.until	5
-275	\N	navwarn.date.html_day_suffix	5
-276	\N	position.deg	5
-277	\N	cancellation.message	5
-278	\N	navwarn.date.day_suffix	5
-279	\N	position.min	5
-280	\N	navwarn.date.time_prefix	5
-281	\N	navwarn.date.to	5
-282	\N	position.north	5
-283	\N	navwarn.date.day_prefix	5
-284	aton.kv('seamark:buoy_lateral:category', 'port') && aton.k('seamark:light.*')	aton.type.light_buoy.red	6
-285	aton.kv('seamark:type', 'light.*')	aton.type.light	6
-286	aton.kv('seamark:type', 'buoy_special_purpose') && !aton.k('seamark:light.*')	aton.function.buoy.special	6
-287	aton.kv('seamark:type', 'beacon.*')	aton.function.beacon.cable	6
-288	\N	marking.color.yellow	6
-289	aton.kv('seamark:type', 'buoy_special_purpose') && aton.k('seamark:light.*')	aton.type.light_buoy.yellow	6
-290	aton.kv('seamark:buoy_cardinal:category', 'south') && aton.k('seamark:light.*')	aton.function.light_buoy.south_cardinal	6
-291	\N	vessel.type.vessel	6
-292	\N	aton.bearing.nw	6
-293	aton.kv('seamark:buoy_lateral:category', 'starboard') && !aton.k('seamark:light.*')	aton.type.buoy.green	6
-294	aton.kv('seamark:type', 'buoy_emergency_wreck') && aton.k('seamark:light.*')	aton.type.light_buoy.blue_yellow	6
-295	aton.kv('seamark:type', 'buoy_isolated_danger') && !aton.k('seamark:light.*')	aton.function.buoy.isolated_danger	6
-296	\N	obstruction.type.obstruction	6
-297	\N	object.adrift.logs	6
-298	\N	marking.color.orange	6
-299	\N	aton.bearing.e	6
-300	aton.kv('seamark:buoy_cardinal:category', 'east') && !aton.k('seamark:light.*')	aton.function.buoy.east_cardinal	6
-301	aton.kv('seamark:buoy_lateral:category', 'preferred_channel_starboard') && !aton.k('seamark:light.*')	aton.function.buoy.starboard_bifurcation	6
-302	\N	object.adrift.dinghy	6
-303	\N	aton.bearing.ne	6
-304	\N	salvage.type.submarine	6
-305	\N	aton.bearing.w	6
-306	\N	object.adrift.container	6
-307	aton.kv('seamark:type', 'beacon.*')	aton.function.beacon	6
-308	\N	vessel.type.sailing_vessel	6
-309	\N	aton.bearing.s	6
-310	aton.kv('seamark:type', 'buoy_emergency_wreck') && aton.k('seamark:light.*')	aton.function.light_buoy.emergency_wreck	6
-311	aton.kv('seamark:type', 'beacon.*')	aton.function.beacon.front_rear	6
-312	\N	aton.bearing.n	6
-313	aton.kv('seamark:type', 'buoy.*')	aton.function.aton	6
-314	aton.kv('seamark:buoy_lateral:category', 'preferred_channel_port') && !aton.k('seamark:light.*')	aton.function.buoy.port_bifurcation	6
-315	aton.kv('seamark:type', 'beacon.*')	aton.function.beacon.front	6
-316	aton.kv('seamark:buoy_cardinal:category', 'east') && !aton.k('seamark:light.*')	aton.type.buoy.black_yellow_black	6
-317	\N	exercise.type.mine_laying	6
-318	aton.kv('seamark:buoy_cardinal:category', 'south') && aton.k('seamark:light.*')	aton.type.light_buoy.yellow_black	6
-319	\N	salvage.type.wind_mill	6
-320	\N	object.adrift.shooting_target	6
-321	\N	exercise.type.torpedo	6
-322	\N	obstruction.type.ground	6
-323	\N	exercise.type.mine_laying_sweeping	6
-324	\N	object.adrift.fish_farm	6
-325	aton.kv('seamark:type', 'beacon.*')	aton.function.beacon.rear	6
-326	aton.kv('seamark:type', 'buoy_isolated_danger') && !aton.k('seamark:light.*')	aton.type.buoy.black_red	6
-327	aton.kv('seamark:buoy_cardinal:category', 'north') && !aton.k('seamark:light.*')	aton.function.buoy.north_cardinal	6
-328	aton.kv('seamark:buoy_cardinal:category', 'north') && !aton.k('seamark:light.*')	aton.type.buoy.black_yellow	6
-329	\N	obstruction.report.observed	6
-330	\N	marking.type.fender	6
-331	\N	radio_navigation.status.unreliable	6
-332	aton.kv('seamark:type', 'buoy.*') && !aton.k('seamark:light.*')	aton.function.buoy	6
-333	\N	salvage.type.wreck	6
-334	aton.kv('seamark:buoy_lateral:category', 'preferred_channel_port') && !aton.k('seamark:light.*')	aton.function.light_buoy.port_bifurcation	6
-335	\N	marking.color.blue	6
-336	aton.kv('seamark:buoy_lateral:category', 'preferred_channel_port') && !aton.k('seamark:light.*')	aton.type.buoy.port_bifurcation	6
-337	aton.kv('seamark:buoy_lateral:category', 'preferred_channel_port') && aton.k('seamark:light.*')	aton.type.light_buoy.port_bifurcation	6
-338	\N	marking.color.red	6
-339	\N	object.adrift.boat	6
-340	\N	aton.withdrawn.temporarily	6
-341	aton.kv('seamark:buoy_lateral:category', 'starboard') && !aton.k('seamark:light.*')	aton.function.buoy.starboard_hand	6
-342	\N	aton.type.light.post	6
-343	\N	object.adrift.fishing_vessel	6
-344	\N	vessel.type.fishing_vessel	6
-345	aton.kv('seamark:light:category', 'rear')	aton.type.light.rear	6
-346	\N	marking.color.white	6
-347	\N	aton.bearing.se	6
-348	\N	aton.type.light.mole	6
-349	aton.kv('seamark:type', 'buoy_safe_water') && aton.k('seamark:light.*')	aton.function.light_buoy.safe_water	6
-350	\N	object.adrift.lifeboat	6
-351	\N	marking.type.balloon	6
-352	aton.kv('seamark:light:category', 'front|rear')	aton.type.light.front_rear	6
-353	aton.kv('seamark:buoy_cardinal:category', 'south') && !aton.k('seamark:light.*')	aton.function.buoy.south_cardinal	6
-354	aton.kv('seamark:type', 'buoy_isolated_danger') && aton.k('seamark:light.*')	aton.type.light_buoy.black_red	6
-355	\N	salvage.type.platform	6
-356	\N	obstruction.type.stone	6
-357	aton.kv('seamark:type', 'buoy_safe_water') && !aton.k('seamark:light.*')	aton.function.buoy.safe_water	6
-358	aton.kv('seamark:light:category', 'front')	aton.type.light.front	6
-359	aton.kv('seamark:buoy_cardinal:category', 'west') && !aton.k('seamark:light.*')	aton.function.buoy.west_cardinal	6
-360	aton.kv('seamark:buoy_cardinal:category', 'north') && aton.k('seamark:light.*')	aton.type.light_buoy.black_yellow	6
-361	\N	obstruction.report.reported	6
-362	aton.kv('seamark:buoy_lateral:category', 'port') && !aton.k('seamark:light.*')	aton.function.buoy.port_hand	6
-363	aton.kv('seamark:type', 'buoy.*') && aton.k('seamark:light.*')	aton.function.light_buoy	6
-364	aton.kv('seamark:buoy_cardinal:category', 'west') && !aton.k('seamark:light.*')	aton.type.buoy.yellow_black_yellow	6
-365	aton.kv('seamark:buoy_cardinal:category', 'east') && aton.k('seamark:light.*')	aton.function.light_buoy.east_cardinal	6
-366	\N	exercise.type.missile	6
-367	\N	object.adrift.object	6
-368	aton.kv('seamark:buoy_cardinal:category', 'east') && aton.k('seamark:light.*')	aton.type.light_buoy.black_yellow_black	6
-369	aton.kv('seamark:buoy_cardinal:category', 'west') && aton.k('seamark:light.*')	aton.type.light_buoy.yellow_black_yellow	6
-370	\N	radio_navigation.status.inoperative	6
-371	aton.kv('seamark:type', 'buoy_special_purpose') && !aton.k('seamark:light.*')	aton.type.buoy.yellow	6
-372	aton.kv('seamark:buoy_cardinal:category', 'west') && aton.k('seamark:light.*')	aton.function.light_buoy.west_cardinal	6
-373	aton.kv('seamark:buoy_lateral:category', 'starboard') && aton.k('seamark:light.*')	aton.function.light_buoy.starboard_hand	6
-374	aton.kv('seamark:buoy_lateral:category', 'preferred_channel_starboard') && !aton.k('seamark:light.*')	aton.type.buoy.starboard_bifurcation	6
-375	aton.kv('seamark:buoy_lateral:category', 'port') && aton.k('seamark:light.*')	aton.function.light_buoy.port_hand	6
-376	\N	exercise.type.military	6
-377	\N	marking.type.container	6
-378	aton.kv('seamark:buoy_lateral:category', 'preferred_channel_starboard') && !aton.k('seamark:light.*')	aton.function.light_buoy.starboard_bifurcation	6
-379	aton.kv('seamark:light:.*:category', 'directional')	aton.type.light.sector	6
-380	\N	object.adrift.life_raft	6
-381	aton.kv('seamark:buoy_cardinal:category', 'south') && !aton.k('seamark:light.*')	aton.type.buoy.yellow_black	6
-382	aton.kv('seamark:buoy_lateral:category', 'port') && !aton.k('seamark:light.*')	aton.type.buoy.red	6
-383	\N	aton.withdrawn.permanently	6
-384	aton.kv('seamark:type', 'buoy_safe_water') && aton.k('seamark:light.*')	aton.type.light_buoy.red_white	6
-385	aton.kv('seamark:type', 'buoy_safe_water') && !aton.k('seamark:light.*')	aton.type.buoy.red_white	6
-386	aton.kv('seamark:buoy_cardinal:category', 'north') && aton.k('seamark:light.*')	aton.function.light_buoy.north_cardinal	6
-387	aton.kv('seamark:type', 'buoy_special_purpose') && aton.k('seamark:light.*')	aton.function.light_buoy.special	6
-388	aton.kv('seamark:type', 'buoy_isolated_danger') && aton.k('seamark:light.*')	aton.function.light_buoy.isolated_danger	6
-389	\N	object.adrift.fishing_net	6
-390	aton.kv('seamark:buoy_lateral:category', 'starboard') && aton.k('seamark:light.*')	aton.type.light_buoy.green	6
-391	\N	object.adrift.fishing_stakes	6
-392	\N	object.adrift.sailboat	6
-393	aton.kv('seamark:buoy_lateral:category', 'preferred_channel_starboard') && aton.k('seamark:light.*')	aton.type.light_buoy.starboard_bifurcation	6
-394	\N	aton.bearing.sw	6
+222	\N	pdf.list.criteria.publish_to_date	3
+223	\N	pdf.list.result_count	3
+224	\N	pdf.accumulated.no_messages	3
+225	\N	pdf.fa.title	3
+226	\N	pdf.list.index_incomplete	3
+227	\N	pdf.volume	3
+228	\N	pdf.list.criteria.reference_levels	3
+229	\N	pdf.nw	3
+230	\N	pdf.accumulated.cutoff	3
+231	\N	pdf.list.criteria.user.LAST_UPDATED_BY	3
+232	\N	pdf.nm_almanac.desc	3
+233	\N	pdf.list.criteria.user.UPDATED_BY	3
+234	\N	pdf.accumulated.added_by_hand	3
+235	\N	pdf.list.criteria.comments.ANY	3
+236	\N	pdf.misc_nm	3
+237	\N	pdf.list.criteria.comments.OWN_UNACK	3
+238	\N	pdf.nm_almanac.title	3
+239	\N	pdf.toc	3
+240	\N	pdf.nm_tp	3
+241	\N	pdf.nm_almanac.subtitle	3
+242	\N	pdf.list.criteria.map_area	3
+243	\N	pdf.details.title	3
+244	\N	pdf.list.criteria	3
+245	\N	pdf.list.criteria.user.CREATED_BY	3
+246	\N	pdf.accumulated.title	3
+247	\N	pdf.week	3
+248	\N	pdf.edition	3
+249	\N	pdf.list.criteria.comments.OWN	3
+250	\N	pdf.nm	3
+251	\N	pdf.list.title	3
+252	\N	pdf.page	3
+253	\N	pdf.fa	3
+254	\N	pdf.list.criteria.selection	3
+255	\N	pdf.list.generated	3
+256	\N	pdf.nm_abbrev	3
+257	\N	pdf.list.criteria.main_type	3
+258	\N	pdf.translation	3
+259	\N	pdf.list.criteria.comments.ANY_UNACK	3
+260	\N	pdf.list.result	3
+261	\N	mail.navtex.cancel	4
+262	\N	mail.date_format.long	4
+263	\N	mail.safetynet.cancel	4
+264	\N	mail.date_format.short	4
+265	\N	mail.dear.user	4
+266	\N	mail.field.warning	4
+267	\N	mail.navwarn.cancel	4
+268	\N	mail.active_nav_warnings	4
+269	\N	mail.greetings.best.regards	4
+270	\N	mail.comment.subject	4
+271	\N	mail.field.date	4
+272	\N	mail.sent_by	4
+273	\N	navwarn.date.until_further_notice	5
+274	\N	position.between_pos	5
+275	\N	position.in_area	5
+276	\N	navwarn.date.time_interval_prefix	5
+277	\N	term.and	5
+278	\N	position.in_pos	5
+279	\N	cancellation.this_message	5
+280	\N	position.between_positions	5
+281	\N	position.south	5
+282	\N	navwarn.date.from	5
+283	\N	position.in_position	5
+284	\N	position.west	5
+285	\N	position.east	5
+286	\N	position.in_positions	5
+287	\N	navwarn.date.until	5
+288	\N	navwarn.date.html_day_suffix	5
+289	\N	position.deg	5
+290	\N	cancellation.message	5
+291	\N	navwarn.date.day_suffix	5
+292	\N	position.min	5
+293	\N	navwarn.date.time_prefix	5
+294	\N	navwarn.date.to	5
+295	\N	position.north	5
+296	\N	navwarn.date.day_prefix	5
+297	aton.kv('seamark:buoy_lateral:category', 'port') && aton.k('seamark:light.*')	aton.type.light_buoy.red	6
+298	aton.kv('seamark:type', 'light.*')	aton.type.light	6
+299	aton.kv('seamark:type', 'buoy_special_purpose') && !aton.k('seamark:light.*')	aton.function.buoy.special	6
+300	aton.kv('seamark:type', 'beacon.*')	aton.function.beacon.cable	6
+301	\N	marking.color.yellow	6
+302	aton.kv('seamark:type', 'buoy_special_purpose') && aton.k('seamark:light.*')	aton.type.light_buoy.yellow	6
+303	aton.kv('seamark:buoy_cardinal:category', 'south') && aton.k('seamark:light.*')	aton.function.light_buoy.south_cardinal	6
+304	\N	vessel.type.vessel	6
+305	\N	aton.bearing.nw	6
+306	aton.kv('seamark:buoy_lateral:category', 'starboard') && !aton.k('seamark:light.*')	aton.type.buoy.green	6
+307	aton.kv('seamark:type', 'buoy_emergency_wreck') && aton.k('seamark:light.*')	aton.type.light_buoy.blue_yellow	6
+308	aton.kv('seamark:type', 'buoy_isolated_danger') && !aton.k('seamark:light.*')	aton.function.buoy.isolated_danger	6
+309	\N	obstruction.type.obstruction	6
+310	\N	object.adrift.logs	6
+311	\N	marking.color.orange	6
+312	\N	aton.bearing.e	6
+313	aton.kv('seamark:buoy_cardinal:category', 'east') && !aton.k('seamark:light.*')	aton.function.buoy.east_cardinal	6
+314	aton.kv('seamark:buoy_lateral:category', 'preferred_channel_starboard') && !aton.k('seamark:light.*')	aton.function.buoy.starboard_bifurcation	6
+315	\N	object.adrift.dinghy	6
+316	\N	aton.bearing.ne	6
+317	\N	salvage.type.submarine	6
+318	\N	aton.bearing.w	6
+319	\N	object.adrift.container	6
+320	aton.kv('seamark:type', 'beacon.*')	aton.function.beacon	6
+321	\N	vessel.type.sailing_vessel	6
+322	\N	aton.bearing.s	6
+323	aton.kv('seamark:type', 'buoy_emergency_wreck') && aton.k('seamark:light.*')	aton.function.light_buoy.emergency_wreck	6
+324	aton.kv('seamark:type', 'beacon.*')	aton.function.beacon.front_rear	6
+325	\N	aton.bearing.n	6
+326	aton.kv('seamark:type', 'buoy.*')	aton.function.aton	6
+327	aton.kv('seamark:buoy_lateral:category', 'preferred_channel_port') && !aton.k('seamark:light.*')	aton.function.buoy.port_bifurcation	6
+328	aton.kv('seamark:type', 'beacon.*')	aton.function.beacon.front	6
+329	aton.kv('seamark:buoy_cardinal:category', 'east') && !aton.k('seamark:light.*')	aton.type.buoy.black_yellow_black	6
+330	\N	exercise.type.mine_laying	6
+331	aton.kv('seamark:buoy_cardinal:category', 'south') && aton.k('seamark:light.*')	aton.type.light_buoy.yellow_black	6
+332	\N	salvage.type.wind_mill	6
+333	\N	object.adrift.shooting_target	6
+334	\N	exercise.type.torpedo	6
+335	\N	obstruction.type.ground	6
+336	\N	exercise.type.mine_laying_sweeping	6
+337	\N	object.adrift.fish_farm	6
+338	aton.kv('seamark:type', 'beacon.*')	aton.function.beacon.rear	6
+339	aton.kv('seamark:type', 'buoy_isolated_danger') && !aton.k('seamark:light.*')	aton.type.buoy.black_red	6
+340	aton.kv('seamark:buoy_cardinal:category', 'north') && !aton.k('seamark:light.*')	aton.function.buoy.north_cardinal	6
+341	aton.kv('seamark:buoy_cardinal:category', 'north') && !aton.k('seamark:light.*')	aton.type.buoy.black_yellow	6
+342	\N	obstruction.report.observed	6
+343	\N	marking.type.fender	6
+344	\N	radio_navigation.status.unreliable	6
+345	aton.kv('seamark:type', 'buoy.*') && !aton.k('seamark:light.*')	aton.function.buoy	6
+346	\N	salvage.type.wreck	6
+347	aton.kv('seamark:buoy_lateral:category', 'preferred_channel_port') && !aton.k('seamark:light.*')	aton.function.light_buoy.port_bifurcation	6
+348	\N	marking.color.blue	6
+349	aton.kv('seamark:buoy_lateral:category', 'preferred_channel_port') && !aton.k('seamark:light.*')	aton.type.buoy.port_bifurcation	6
+350	aton.kv('seamark:buoy_lateral:category', 'preferred_channel_port') && aton.k('seamark:light.*')	aton.type.light_buoy.port_bifurcation	6
+351	\N	marking.color.red	6
+352	\N	object.adrift.boat	6
+353	\N	aton.withdrawn.temporarily	6
+354	aton.kv('seamark:buoy_lateral:category', 'starboard') && !aton.k('seamark:light.*')	aton.function.buoy.starboard_hand	6
+355	\N	aton.type.light.post	6
+356	\N	object.adrift.fishing_vessel	6
+357	\N	vessel.type.fishing_vessel	6
+358	aton.kv('seamark:light:category', 'rear')	aton.type.light.rear	6
+359	\N	marking.color.white	6
+360	\N	aton.bearing.se	6
+361	\N	aton.type.light.mole	6
+362	aton.kv('seamark:type', 'buoy_safe_water') && aton.k('seamark:light.*')	aton.function.light_buoy.safe_water	6
+363	\N	object.adrift.lifeboat	6
+364	\N	marking.type.balloon	6
+365	aton.kv('seamark:light:category', 'front|rear')	aton.type.light.front_rear	6
+366	aton.kv('seamark:buoy_cardinal:category', 'south') && !aton.k('seamark:light.*')	aton.function.buoy.south_cardinal	6
+367	aton.kv('seamark:type', 'buoy_isolated_danger') && aton.k('seamark:light.*')	aton.type.light_buoy.black_red	6
+368	\N	salvage.type.platform	6
+369	\N	obstruction.type.stone	6
+370	aton.kv('seamark:type', 'buoy_safe_water') && !aton.k('seamark:light.*')	aton.function.buoy.safe_water	6
+371	aton.kv('seamark:light:category', 'front')	aton.type.light.front	6
+372	aton.kv('seamark:buoy_cardinal:category', 'west') && !aton.k('seamark:light.*')	aton.function.buoy.west_cardinal	6
+373	aton.kv('seamark:buoy_cardinal:category', 'north') && aton.k('seamark:light.*')	aton.type.light_buoy.black_yellow	6
+374	\N	obstruction.report.reported	6
+375	aton.kv('seamark:buoy_lateral:category', 'port') && !aton.k('seamark:light.*')	aton.function.buoy.port_hand	6
+376	aton.kv('seamark:type', 'buoy.*') && aton.k('seamark:light.*')	aton.function.light_buoy	6
+377	aton.kv('seamark:buoy_cardinal:category', 'west') && !aton.k('seamark:light.*')	aton.type.buoy.yellow_black_yellow	6
+378	aton.kv('seamark:buoy_cardinal:category', 'east') && aton.k('seamark:light.*')	aton.function.light_buoy.east_cardinal	6
+379	\N	exercise.type.missile	6
+380	\N	object.adrift.object	6
+381	aton.kv('seamark:buoy_cardinal:category', 'east') && aton.k('seamark:light.*')	aton.type.light_buoy.black_yellow_black	6
+382	aton.kv('seamark:buoy_cardinal:category', 'west') && aton.k('seamark:light.*')	aton.type.light_buoy.yellow_black_yellow	6
+383	\N	radio_navigation.status.inoperative	6
+384	aton.kv('seamark:type', 'buoy_special_purpose') && !aton.k('seamark:light.*')	aton.type.buoy.yellow	6
+385	aton.kv('seamark:buoy_cardinal:category', 'west') && aton.k('seamark:light.*')	aton.function.light_buoy.west_cardinal	6
+386	aton.kv('seamark:buoy_lateral:category', 'starboard') && aton.k('seamark:light.*')	aton.function.light_buoy.starboard_hand	6
+387	aton.kv('seamark:buoy_lateral:category', 'preferred_channel_starboard') && !aton.k('seamark:light.*')	aton.type.buoy.starboard_bifurcation	6
+388	aton.kv('seamark:buoy_lateral:category', 'port') && aton.k('seamark:light.*')	aton.function.light_buoy.port_hand	6
+389	\N	exercise.type.military	6
+390	\N	marking.type.container	6
+391	aton.kv('seamark:buoy_lateral:category', 'preferred_channel_starboard') && !aton.k('seamark:light.*')	aton.function.light_buoy.starboard_bifurcation	6
+392	aton.kv('seamark:light:.*:category', 'directional')	aton.type.light.sector	6
+393	\N	object.adrift.life_raft	6
+394	aton.kv('seamark:buoy_cardinal:category', 'south') && !aton.k('seamark:light.*')	aton.type.buoy.yellow_black	6
+395	aton.kv('seamark:buoy_lateral:category', 'port') && !aton.k('seamark:light.*')	aton.type.buoy.red	6
+396	\N	aton.withdrawn.permanently	6
+397	aton.kv('seamark:type', 'buoy_safe_water') && aton.k('seamark:light.*')	aton.type.light_buoy.red_white	6
+398	aton.kv('seamark:type', 'buoy_safe_water') && !aton.k('seamark:light.*')	aton.type.buoy.red_white	6
+399	aton.kv('seamark:buoy_cardinal:category', 'north') && aton.k('seamark:light.*')	aton.function.light_buoy.north_cardinal	6
+400	aton.kv('seamark:type', 'buoy_special_purpose') && aton.k('seamark:light.*')	aton.function.light_buoy.special	6
+401	aton.kv('seamark:type', 'buoy_isolated_danger') && aton.k('seamark:light.*')	aton.function.light_buoy.isolated_danger	6
+402	\N	object.adrift.fishing_net	6
+403	aton.kv('seamark:buoy_lateral:category', 'starboard') && aton.k('seamark:light.*')	aton.type.light_buoy.green	6
+404	\N	object.adrift.fishing_stakes	6
+405	\N	object.adrift.sailboat	6
+406	aton.kv('seamark:buoy_lateral:category', 'preferred_channel_starboard') && aton.k('seamark:light.*')	aton.type.light_buoy.starboard_bifurcation	6
+407	\N	aton.bearing.sw	6
 1000001	\N	radio_navigation.dgps.skagen	6
 1000002	\N	radio_navigation.dgps.torshavn	6
 1000003	\N	radio_navigation.dgps.hammer_odde	6
@@ -4258,298 +4301,311 @@ COPY public."DictionaryEntryDesc" (id, lang, "longValue", value, entity_id) FROM
 219	en	\N	Annex to Notices to Mariners	219
 220	en	\N	Annex to Notices to Mariners {0}	220
 221	en	\N	Published	221
-222	en	\N	{0} messages	222
-223	en	\N	No messages are in this issue.	223
-224	en	\N	Firing Practice Areas at Sea	224
-225	en	\N	The search index is being rebuilt, for example after a restart of the server. Until it is complete, messages may be missing from this result.	225
-226	en	\N	Volume {0}	226
-227	en	\N	Navigational Warnings	227
-228	en	\N	Cut-off	228
-229	en	\N	General information for the waters these notices cover	229
-230	en	\N	Added by hand	230
-231	en	\N	Announcements, etc.	231
-232	en	\N	NtM Almanac	232
-233	en	\N	Table of Contents	233
-234	en	\N	Preliminary (P) and Temporary (T) Notices to Mariners	234
-235	en	\N	Annex to Notices to Mariners	235
-236	en	\N	Message	236
-237	en	\N	Criteria	237
-238	en	\N	Accumulated Notices to Mariners	238
-239	en	\N	Week	239
-240	en	\N	Version {0}	240
-241	en	\N	Notices to Mariners	241
-242	en	\N	Message List	242
-243	en	\N	page	243
-244	en	\N	Firing Practice Areas	244
-245	en	\N	Generated	245
-246	en	\N	NtM	246
-247	en	\N	Translation	247
-248	en	\N	Result	248
-249	en	\N	CANCEL NAV WARN	249
-250	en	\N	d MMMM yyyy	250
-251	en	\N	CANCEL NAV WARN	251
-252	en	\N	dd-MM-yyyy	252
-253	en	\N	Dear {0}	253
-254	en	\N	Warning	254
-255	en	\N	Cancel navigational warning	255
-256	en	\N	Active Navigational Warnings	256
-257	en	\N	Kind regards,<br>{0}	257
-258	en	\N	Comment from	258
-259	en	\N	Date	259
-260	en	\N	until further notice	260
-261	en	\N	between pos.	261
-262	en	\N	in the area	262
-263	en	\N		263
-264	en	\N	and	264
-265	en	\N	in pos.	265
-266	en	\N	Cancel this message {0}	266
-267	en	\N	between positions	267
-268	en	\N	South	268
-269	en	\N	from	269
-270	en	\N	in position	270
-271	en	\N	West	271
-272	en	\N	East	272
-273	en	\N	in positions	273
-274	en	\N	until	274
-275	en	\N	<sup>{{suffix}}</sup>	275
-276	en	\N	degrees	276
-277	en	\N	Cancel message {0}	277
-278	en	\N	th,st,nd,rd,th,th,th,th,th,th,th,th,th,th,th,th,th,th,th,th,th,st,nd,rd,th,th,th,th,th,th,th,st	278
-279	en	\N	min.	279
-280	en	\N	at	280
-281	en	\N	to	281
-282	en	\N	North	282
-283	en	\N	the	283
-284	en	a red light buoy	red light buoy	284
-285	en	the light	light	285
-286	en	the special buoy	special buoy	286
-287	en	the cable beacon	cable beacon	287
-288	en	\N	yellow	288
-289	en	a yellow light buoy	yellow light buoy	289
-290	en	the south cardinal light buoy	south cardinal light buoy	290
-291	en	a vessel	vessel	291
-292	en	North West	NW	292
-293	en	a green buoy	green buoy	293
-294	en	a blue-yellow light buoy	blue-yellow light buoy	294
-295	en	the isolated danger buoy	isolated danger buoy	295
-296	en	the obstruction	obstruction	296
-297	en	logs	logs	297
-298	en	\N	orange	298
-299	en	East	E	299
-300	en	the east cardinal buoy	east cardinal buoy	300
-301	en	the preferred channel to starboard hand buoy	preferred channel to starboard hand buoy	301
-302	en	a dinghy	dinghy	302
-303	en	North East	NE	303
-304	en	the submarine	submarine	304
-305	en	west	W	305
-306	en	a container	container	306
-307	en	the beacon	beacon	307
-308	en	a sailing vessel	sailing vessel	308
-309	en	South	S	309
-310	en	the emergency wreck light buoy	emergency wreck light buoy	310
-311	en	the front and rear beacon	front and rear beacon	311
-312	en	North	N	312
-313	en	the buoy	buoy	313
-314	en	the preferred channel to port hand buoy	preferred channel to port hand buoy	314
-315	en	the front beacon	front beacon	315
-316	en	a black-yellow-black buoy	black-yellow-black buoy	316
-317	en	a mine laying exercise	mine laying exercise	317
-318	en	a yellow-black light buoy	yellow-black light buoy	318
-319	en	the wind mill	wind mill	319
-320	en	a shooting target	shooting target	320
-321	en	a torpedo exercise	torpedo exercise	321
-322	en	the ground	ground	322
-323	en	a mine laying and mine sweeping exercise	mine laying and mine sweeping exercise	323
-324	en	a fish farm	fish farm	324
-325	en	the rear beacon	rear beacon	325
-326	en	a black-red buoy	black-red buoy	326
-327	en	the north cardinal buoy	north cardinal buoy	327
-328	en	a black-yellow buoy	black-yellow buoy	328
-329	en	\N	observed	329
-330	en	a {{color}} fender	fender	330
-331	en	is unreliable	unreliable	331
-332	en	the buoy	buoy	332
-333	en	the wreck	wreck	333
-334	en	the preferred channel to port hand light buoy	preferred channel to port hand light buoy	334
-335	en	\N	blue	335
-336	en	a red-green-red buoy	red-green-red buoy	336
-337	en	a red-green-red light buoy	red-green-red light buoy	337
-338	en	\N	red	338
-339	en	a boat	boat	339
-340	en	\N	temporarily	340
-341	en	the starboard hand buoy	starboard hand buoy	341
-342	en	the light post	light post	342
-343	en	a fishing vessel	fishing vessel	343
-344	en	a fishing vessel	fishing vessel	344
-345	en	the rear light	rear light	345
-346	en	\N	white	346
-347	en	South East	SE	347
-348	en	the mole head light	mole head light	348
-349	en	the safe water light buoy	safe water light buoy	349
-350	en	a lifeboat	lifeboat	350
-351	en	a {{color}} balloon	balloon	351
-352	en	the front and rear light	front and rear light	352
-353	en	the south cardinal buoy	south cardinal buoy	353
-354	en	a black-red light buoy	black-red light buoy	354
-355	en	the platform	platform	355
-356	en	the stone	stone	356
-357	en	the safe water buoy	safe water buoy	357
-358	en	the front light	front light	358
-359	en	the west cardinal buoy	west cardinal buoy	359
-360	en	a black-yellow light buoy	black-yellow light buoy	360
-361	en	\N	reported	361
-362	en	the port hand buoy	port hand buoy	362
-363	en	the light buoy	light buoy	363
-364	en	a yellow-black-yellow buoy	yellow-black-yellow buoy	364
-365	en	the east cardinal light buoy	east cardinal light buoy	365
-366	en	a missile exercise	missile exercise	366
-367	en	an object	object	367
-368	en	a black-yellow-black light buoy	black-yellow-black light buoy	368
-369	en	a yellow-black-yellow light buoy	yellow-black-yellow light buoy	369
-370	en	is inoperative	inoperative	370
-371	en	a yellow buoy	yellow buoy	371
-372	en	the west cardinal light buoy	west cardinal light buoy	372
-373	en	the starboard hand light buoy	starboard hand light buoy	373
-374	en	a green-red-green buoy	green-red-green buoy	374
-375	en	the port hand light buoy	port hand light buoy	375
-376	en	a military exercise	military exercise	376
-377	en	a {{color}} container	container	377
-378	en	the preferred channel to starboard hand light buoy	preferred channel to starboard hand light buoy	378
-379	en	the sector light	sector light	379
-380	en	a life raft	life raft	380
-381	en	a yellow-black buoy	yellow-black buoy	381
-382	en	a red buoy	red buoy	382
-383	en	\N	permanently	383
-384	en	a red-white bouy	red-white bouy	384
-385	en	a red-white bouy	red-white bouy	385
-386	en	the north cardinal light buoy	north cardinal light buoy	386
-387	en	the special light buoy	special light buoy	387
-388	en	the isolated danger light buoy	isolated danger light buoy	388
-389	en	a fishing net	fishing net	389
-390	en	a green light buoy	green light buoy	390
-391	en	fishing stakes	fishing stakes	391
-392	en	a sailboat	sailboat	392
-393	en	a green-red-green light buoy	green-red-green light buoy	393
-394	en	South West	SW	394
-1000001	da	en rød lystønde	rød lystønde	284
-1000002	da	fyret	fyr	285
-1000003	da	specialafmærkningen	specialafmærkning	286
-1000004	da	kabelbåken	kabelbåke	287
-1000005	da	\N	gul	288
-1000006	da	en gul lystønde	gul lystønde	289
+222	en	\N	Publish to	222
+223	en	\N	{0} messages	223
+224	en	\N	No messages are in this issue.	224
+225	en	\N	Firing Practice Areas at Sea	225
+226	en	\N	The search index is being rebuilt, for example after a restart of the server. Until it is complete, messages may be missing from this result.	226
+227	en	\N	Volume {0}	227
+228	en	\N	Reference levels	228
+229	en	\N	Navigational Warnings	229
+230	en	\N	Cut-off	230
+231	en	\N	Last updated by	231
+232	en	\N	General information for the waters these notices cover	232
+233	en	\N	Updated by	233
+234	en	\N	Added by hand	234
+235	en	\N	Any	235
+236	en	\N	Announcements, etc.	236
+237	en	\N	Own unacknowledged	237
+238	en	\N	NtM Almanac	238
+239	en	\N	Table of Contents	239
+240	en	\N	Preliminary (P) and Temporary (T) Notices to Mariners	240
+241	en	\N	Annex to Notices to Mariners	241
+242	en	\N	Map area	242
+243	en	\N	Message	243
+244	en	\N	Criteria	244
+245	en	\N	Created by	245
+246	en	\N	Accumulated Notices to Mariners	246
+247	en	\N	Week	247
+248	en	\N	Version {0}	248
+249	en	\N	Own	249
+250	en	\N	Notices to Mariners	250
+251	en	\N	Message List	251
+252	en	\N	page	252
+253	en	\N	Firing Practice Areas	253
+254	en	\N	Selected messages	254
+255	en	\N	Generated	255
+256	en	\N	NtM	256
+257	en	\N	Main type	257
+258	en	\N	Translation	258
+259	en	\N	Any unacknowledged	259
+260	en	\N	Result	260
+261	en	\N	CANCEL NAV WARN	261
+262	en	\N	d MMMM yyyy	262
+263	en	\N	CANCEL NAV WARN	263
+264	en	\N	dd-MM-yyyy	264
+265	en	\N	Dear {0}	265
+266	en	\N	Warning	266
+267	en	\N	Cancel navigational warning	267
+268	en	\N	Active Navigational Warnings	268
+269	en	\N	Kind regards,<br>{0}	269
+270	en	\N	Comment from	270
+271	en	\N	Date	271
+272	en	\N	Sent through Niord by {0}	272
+273	en	\N	until further notice	273
+274	en	\N	between pos.	274
+275	en	\N	in the area	275
+276	en	\N		276
+277	en	\N	and	277
+278	en	\N	in pos.	278
+279	en	\N	Cancel this message {0}	279
+280	en	\N	between positions	280
+281	en	\N	South	281
+282	en	\N	from	282
+283	en	\N	in position	283
+284	en	\N	West	284
+285	en	\N	East	285
+286	en	\N	in positions	286
+287	en	\N	until	287
+288	en	\N	<sup>{{suffix}}</sup>	288
+289	en	\N	degrees	289
+290	en	\N	Cancel message {0}	290
+291	en	\N	th,st,nd,rd,th,th,th,th,th,th,th,th,th,th,th,th,th,th,th,th,th,st,nd,rd,th,th,th,th,th,th,th,st	291
+292	en	\N	min.	292
+293	en	\N	at	293
+294	en	\N	to	294
+295	en	\N	North	295
+296	en	\N	the	296
+297	en	a red light buoy	red light buoy	297
+298	en	the light	light	298
+299	en	the special buoy	special buoy	299
+300	en	the cable beacon	cable beacon	300
+301	en	\N	yellow	301
+302	en	a yellow light buoy	yellow light buoy	302
+303	en	the south cardinal light buoy	south cardinal light buoy	303
+304	en	a vessel	vessel	304
+305	en	North West	NW	305
+306	en	a green buoy	green buoy	306
+307	en	a blue-yellow light buoy	blue-yellow light buoy	307
+308	en	the isolated danger buoy	isolated danger buoy	308
+309	en	the obstruction	obstruction	309
+310	en	logs	logs	310
+311	en	\N	orange	311
+312	en	East	E	312
+313	en	the east cardinal buoy	east cardinal buoy	313
+314	en	the preferred channel to starboard hand buoy	preferred channel to starboard hand buoy	314
+315	en	a dinghy	dinghy	315
+316	en	North East	NE	316
+317	en	the submarine	submarine	317
+318	en	west	W	318
+319	en	a container	container	319
+320	en	the beacon	beacon	320
+321	en	a sailing vessel	sailing vessel	321
+322	en	South	S	322
+323	en	the emergency wreck light buoy	emergency wreck light buoy	323
+324	en	the front and rear beacon	front and rear beacon	324
+325	en	North	N	325
+326	en	the buoy	buoy	326
+327	en	the preferred channel to port hand buoy	preferred channel to port hand buoy	327
+328	en	the front beacon	front beacon	328
+329	en	a black-yellow-black buoy	black-yellow-black buoy	329
+330	en	a mine laying exercise	mine laying exercise	330
+331	en	a yellow-black light buoy	yellow-black light buoy	331
+332	en	the wind mill	wind mill	332
+333	en	a shooting target	shooting target	333
+334	en	a torpedo exercise	torpedo exercise	334
+335	en	the ground	ground	335
+336	en	a mine laying and mine sweeping exercise	mine laying and mine sweeping exercise	336
+337	en	a fish farm	fish farm	337
+338	en	the rear beacon	rear beacon	338
+339	en	a black-red buoy	black-red buoy	339
+340	en	the north cardinal buoy	north cardinal buoy	340
+341	en	a black-yellow buoy	black-yellow buoy	341
+342	en	\N	observed	342
+343	en	a {{color}} fender	fender	343
+344	en	is unreliable	unreliable	344
+345	en	the buoy	buoy	345
+346	en	the wreck	wreck	346
+347	en	the preferred channel to port hand light buoy	preferred channel to port hand light buoy	347
+348	en	\N	blue	348
+349	en	a red-green-red buoy	red-green-red buoy	349
+350	en	a red-green-red light buoy	red-green-red light buoy	350
+351	en	\N	red	351
+352	en	a boat	boat	352
+353	en	\N	temporarily	353
+354	en	the starboard hand buoy	starboard hand buoy	354
+355	en	the light post	light post	355
+356	en	a fishing vessel	fishing vessel	356
+357	en	a fishing vessel	fishing vessel	357
+358	en	the rear light	rear light	358
+359	en	\N	white	359
+360	en	South East	SE	360
+361	en	the mole head light	mole head light	361
+362	en	the safe water light buoy	safe water light buoy	362
+363	en	a lifeboat	lifeboat	363
+364	en	a {{color}} balloon	balloon	364
+365	en	the front and rear light	front and rear light	365
+366	en	the south cardinal buoy	south cardinal buoy	366
+367	en	a black-red light buoy	black-red light buoy	367
+368	en	the platform	platform	368
+369	en	the stone	stone	369
+370	en	the safe water buoy	safe water buoy	370
+371	en	the front light	front light	371
+372	en	the west cardinal buoy	west cardinal buoy	372
+373	en	a black-yellow light buoy	black-yellow light buoy	373
+374	en	\N	reported	374
+375	en	the port hand buoy	port hand buoy	375
+376	en	the light buoy	light buoy	376
+377	en	a yellow-black-yellow buoy	yellow-black-yellow buoy	377
+378	en	the east cardinal light buoy	east cardinal light buoy	378
+379	en	a missile exercise	missile exercise	379
+380	en	an object	object	380
+381	en	a black-yellow-black light buoy	black-yellow-black light buoy	381
+382	en	a yellow-black-yellow light buoy	yellow-black-yellow light buoy	382
+383	en	is inoperative	inoperative	383
+384	en	a yellow buoy	yellow buoy	384
+385	en	the west cardinal light buoy	west cardinal light buoy	385
+386	en	the starboard hand light buoy	starboard hand light buoy	386
+387	en	a green-red-green buoy	green-red-green buoy	387
+388	en	the port hand light buoy	port hand light buoy	388
+389	en	a military exercise	military exercise	389
+390	en	a {{color}} container	container	390
+391	en	the preferred channel to starboard hand light buoy	preferred channel to starboard hand light buoy	391
+392	en	the sector light	sector light	392
+393	en	a life raft	life raft	393
+394	en	a yellow-black buoy	yellow-black buoy	394
+395	en	a red buoy	red buoy	395
+396	en	\N	permanently	396
+397	en	a red-white bouy	red-white bouy	397
+398	en	a red-white bouy	red-white bouy	398
+399	en	the north cardinal light buoy	north cardinal light buoy	399
+400	en	the special light buoy	special light buoy	400
+401	en	the isolated danger light buoy	isolated danger light buoy	401
+402	en	a fishing net	fishing net	402
+403	en	a green light buoy	green light buoy	403
+404	en	fishing stakes	fishing stakes	404
+405	en	a sailboat	sailboat	405
+406	en	a green-red-green light buoy	green-red-green light buoy	406
+407	en	South West	SW	407
+1000001	da	en rød lystønde	rød lystønde	297
+1000002	da	fyret	fyr	298
+1000003	da	specialafmærkningen	specialafmærkning	299
+1000004	da	kabelbåken	kabelbåke	300
+1000005	da	\N	gul	301
+1000006	da	en gul lystønde	gul lystønde	302
 1000007	da	\N	Skagen	1000001
 1000008	en	\N	Skagen	1000001
-1000009	da	sydkardinalen	sydkardinal	290
-1000010	da	et skib	skib	291
-1000011	da	nordvest	NW	292
-1000012	da	et grønt dagsømærke	grønt dagsømærke	293
-1000013	da	en blå-gul lystønde	blå-gul lystønde	294
-1000014	da	den isolerede fareafmærkning	isoleret fareafmærkning	295
-1000015	da	sejladshindringen	sejladshindring	296
-1000016	da	tømmer	tømmer	297
-1000017	da	\N	orange	298
-1000018	da	øst	E	299
-1000019	da	østkardinalen	østkardinal	300
-1000020	da	den styrbord skillepunktsafmærkning	styrbord skillepunktsafmærkning	301
-1000021	da	en jolle	jolle	302
-1000022	da	nordøst	NE	303
-1000023	da	ubåden	ubåd	304
+1000009	da	sydkardinalen	sydkardinal	303
+1000010	da	et skib	skib	304
+1000011	da	nordvest	NW	305
+1000012	da	et grønt dagsømærke	grønt dagsømærke	306
+1000013	da	en blå-gul lystønde	blå-gul lystønde	307
+1000014	da	den isolerede fareafmærkning	isoleret fareafmærkning	308
+1000015	da	sejladshindringen	sejladshindring	309
+1000016	da	tømmer	tømmer	310
+1000017	da	\N	orange	311
+1000018	da	øst	E	312
+1000019	da	østkardinalen	østkardinal	313
+1000020	da	den styrbord skillepunktsafmærkning	styrbord skillepunktsafmærkning	314
+1000021	da	en jolle	jolle	315
+1000022	da	nordøst	NE	316
+1000023	da	ubåden	ubåd	317
 1000024	da	\N	Torshavn	1000002
 1000025	en	\N	Torshavn	1000002
-1000026	da	Vest	W	305
-1000027	da	en container	container	306
-1000028	da	båken	båke	307
-1000029	da	et sejlskib	sejlskib	308
-1000030	da	syd	S	309
-1000031	da	vragafmærkningen	vragafmærkning	310
-1000032	da	for- og bagbåken	for- og bagbåke	311
-1000033	da	nord	N	312
-1000034	da	den flydende afmærkning	flydende afmærkning	313
-1000035	da	den bagbord skillepunktsafmærkning	bagbord skillepunktsafmærkning	314
-1000036	da	forbåken	forbåke	315
-1000037	da	et sort-gult-sort dagsømærke	sort-gult-sort dagsømærke	316
-1000038	da	en minelægningsøvelse	minelægningsøvelse	317
-1000039	da	en gul-sort lystønde	gul-sort lystønde	318
-1000040	da	vindmøllen	vindmølle	319
-1000041	da	et skydemål	skydemål	320
-1000042	da	en torpedoøvelse	torpedoøvelse	321
-1000043	da	grunden	grund	322
-1000044	da	en minelægnings- og minerydningsøvelse	minelægnings- og minerydningsøvelse	323
-1000045	da	et havbrug	havbrug	324
-1000046	da	bagbåken	bagbåke	325
-1000047	da	et sort-rødt dagsømærke	sort-rødt dagsømærke	326
-1000048	da	nordkardinalen	nordkardinal	327
-1000049	da	et sort-gult dagsømærke	sort-gult dagsømærke	328
-1000050	da	\N	observeret	329
+1000026	da	Vest	W	318
+1000027	da	en container	container	319
+1000028	da	båken	båke	320
+1000029	da	et sejlskib	sejlskib	321
+1000030	da	syd	S	322
+1000031	da	vragafmærkningen	vragafmærkning	323
+1000032	da	for- og bagbåken	for- og bagbåke	324
+1000033	da	nord	N	325
+1000034	da	den flydende afmærkning	flydende afmærkning	326
+1000035	da	den bagbord skillepunktsafmærkning	bagbord skillepunktsafmærkning	327
+1000036	da	forbåken	forbåke	328
+1000037	da	et sort-gult-sort dagsømærke	sort-gult-sort dagsømærke	329
+1000038	da	en minelægningsøvelse	minelægningsøvelse	330
+1000039	da	en gul-sort lystønde	gul-sort lystønde	331
+1000040	da	vindmøllen	vindmølle	332
+1000041	da	et skydemål	skydemål	333
+1000042	da	en torpedoøvelse	torpedoøvelse	334
+1000043	da	grunden	grund	335
+1000044	da	en minelægnings- og minerydningsøvelse	minelægnings- og minerydningsøvelse	336
+1000045	da	et havbrug	havbrug	337
+1000046	da	bagbåken	bagbåke	338
+1000047	da	et sort-rødt dagsømærke	sort-rødt dagsømærke	339
+1000048	da	nordkardinalen	nordkardinal	340
+1000049	da	et sort-gult dagsømærke	sort-gult dagsømærke	341
+1000050	da	\N	observeret	342
 1000051	da	\N	Hammer Odde	1000003
 1000052	en	\N	Hammer Odde	1000003
-1000053	da	en {{color}} fender	fender	330
-1000054	da	er uregelmæssig	uregelmæssig	331
-1000055	da	dagsømærket	dagsømærke	332
-1000056	da	vraget	vrag	333
-1000057	da	den bagbord skillepunktsafmærkning	bagbord skillepunktsafmærkning	334
-1000058	da	\N	blå	335
-1000059	da	et rødt-grønt-rødt dagsømærke	rødt-grønt-rødt dagsømærke	336
-1000060	da	en rød-grøn-rød lystønde	rød-grøn-rød lystønde	337
-1000061	da	\N	rød	338
-1000062	da	en båd	båd	339
-1000063	da	\N	midlertidigt	340
-1000064	da	den styrbord sideafmærkning	styrbord sideafmærkning	341
-1000065	da	fyrpælen	fyrpæl	342
-1000066	da	et fiskeskib	fiskeskib	343
-1000067	da	et fiskeskib	fiskeskib	344
-1000068	da	bagfyret	bagfyr	345
-1000069	da	\N	hvid	346
-1000070	da	sydøst	SE	347
-1000071	da	molefyret	molefyr	348
-1000072	da	midtfarvandsafmærkningen	midtfarvandsafmærkning	349
-1000073	da	en redningsbåd	redningsbåd	350
-1000074	da	en {{color}} blåser	blåser	351
-1000075	da	for- og bagfyret	for- og bagfyr	352
-1000076	da	sydkardinalen	sydkardinal	353
-1000077	da	en sort-rød lystønde	sort-rød lystønde	354
-1000078	da	platformen	platform	355
-1000079	da	stenen	sten	356
-1000080	da	midtfarvandsafmærkningen	midtfarvandsafmærkning	357
-1000081	da	forfyret	forfyr	358
-1000082	da	vestkardinalen	vestkardinal	359
-1000083	da	en sort-gul lystønde	sort-gul lystønde	360
-1000084	da	\N	rapporteret	361
-1000085	da	den bagbord sideafmærkning	bagbord sideafmærkning	362
-1000086	da	lystønden	lystønde	363
-1000087	da	et gult-sort-gult dagsømærke	gult-sort-gult dagsømærke	364
-1000088	da	østkardinalen	østkardinal	365
-1000089	da	en missiløvelse	missiløvelse	366
-1000090	da	En genstand	genstand	367
+1000053	da	en {{color}} fender	fender	343
+1000054	da	er uregelmæssig	uregelmæssig	344
+1000055	da	dagsømærket	dagsømærke	345
+1000056	da	vraget	vrag	346
+1000057	da	den bagbord skillepunktsafmærkning	bagbord skillepunktsafmærkning	347
+1000058	da	\N	blå	348
+1000059	da	et rødt-grønt-rødt dagsømærke	rødt-grønt-rødt dagsømærke	349
+1000060	da	en rød-grøn-rød lystønde	rød-grøn-rød lystønde	350
+1000061	da	\N	rød	351
+1000062	da	en båd	båd	352
+1000063	da	\N	midlertidigt	353
+1000064	da	den styrbord sideafmærkning	styrbord sideafmærkning	354
+1000065	da	fyrpælen	fyrpæl	355
+1000066	da	et fiskeskib	fiskeskib	356
+1000067	da	et fiskeskib	fiskeskib	357
+1000068	da	bagfyret	bagfyr	358
+1000069	da	\N	hvid	359
+1000070	da	sydøst	SE	360
+1000071	da	molefyret	molefyr	361
+1000072	da	midtfarvandsafmærkningen	midtfarvandsafmærkning	362
+1000073	da	en redningsbåd	redningsbåd	363
+1000074	da	en {{color}} blåser	blåser	364
+1000075	da	for- og bagfyret	for- og bagfyr	365
+1000076	da	sydkardinalen	sydkardinal	366
+1000077	da	en sort-rød lystønde	sort-rød lystønde	367
+1000078	da	platformen	platform	368
+1000079	da	stenen	sten	369
+1000080	da	midtfarvandsafmærkningen	midtfarvandsafmærkning	370
+1000081	da	forfyret	forfyr	371
+1000082	da	vestkardinalen	vestkardinal	372
+1000083	da	en sort-gul lystønde	sort-gul lystønde	373
+1000084	da	\N	rapporteret	374
+1000085	da	den bagbord sideafmærkning	bagbord sideafmærkning	375
+1000086	da	lystønden	lystønde	376
+1000087	da	et gult-sort-gult dagsømærke	gult-sort-gult dagsømærke	377
+1000088	da	østkardinalen	østkardinal	378
+1000089	da	en missiløvelse	missiløvelse	379
+1000090	da	En genstand	genstand	380
 1000091	da	\N	Blåvand	1000004
 1000092	en	\N	Blåvand	1000004
-1000093	da	en sort-gul-sort lystønde	sort-gul-sort lystønde	368
-1000094	da	en gul-sort-gul lystønde	gul-sort-gul lystønde	369
-1000095	da	er ude af drift	ude af drift	370
-1000096	da	et gult dagsømærke	gult dagsømærke	371
-1000097	da	vestkardinalen	vestkardinal	372
-1000098	da	den styrbord sideafmærkning	styrbord sideafmærkning	373
-1000099	da	et grønt-rødt-grønt dagsømærke	grønt-rødt-grønt dagsømærke	374
-1000100	da	den bagbord sideafmærkning	bagbord sideafmærkning	375
-1000101	da	en militærøvelse	militærøvelse	376
-1000102	da	en {{color}} dunk	dunk	377
-1000103	da	den styrbord skillepunktsafmærkning	styrbord skillepunktsafmærkning	378
-1000104	da	vinkelfyret	vinkelfyr	379
-1000105	da	en redningsflåde	redningsflåde	380
-1000106	da	et gult-sort dagsømærke	gult-sort dagsømærke	381
-1000107	da	et rødt dagsømærke	rødt dagsømærke	382
-1000108	da	\N	permanent	383
-1000109	da	en rød-hvidt lystønde	rød-hvidt lystønde	384
-1000110	da	et rødt-hvidt dagsømærke	rødt-hvidt dagsømærke	385
-1000111	da	nordkardinalen	nordkardinal	386
-1000112	da	specialafmærkningen	specialafmærkning	387
-1000113	da	den isolerede fareafmærkning	isoleret fareafmærkning	388
-1000114	da	et fiskenet	fiskenet	389
-1000115	da	en grøn lystønde	grøn lystønde	390
-1000116	da	bundgarnspæle	bundgarnspæle	391
-1000117	da	en sejlbåd	sejlbåd	392
-1000118	da	en grøn-rød-grøn lystønde	grøn-rød-grøn lystønde	393
-1000119	da	sydvest	SW	394
+1000093	da	en sort-gul-sort lystønde	sort-gul-sort lystønde	381
+1000094	da	en gul-sort-gul lystønde	gul-sort-gul lystønde	382
+1000095	da	er ude af drift	ude af drift	383
+1000096	da	et gult dagsømærke	gult dagsømærke	384
+1000097	da	vestkardinalen	vestkardinal	385
+1000098	da	den styrbord sideafmærkning	styrbord sideafmærkning	386
+1000099	da	et grønt-rødt-grønt dagsømærke	grønt-rødt-grønt dagsømærke	387
+1000100	da	den bagbord sideafmærkning	bagbord sideafmærkning	388
+1000101	da	en militærøvelse	militærøvelse	389
+1000102	da	en {{color}} dunk	dunk	390
+1000103	da	den styrbord skillepunktsafmærkning	styrbord skillepunktsafmærkning	391
+1000104	da	vinkelfyret	vinkelfyr	392
+1000105	da	en redningsflåde	redningsflåde	393
+1000106	da	et gult-sort dagsømærke	gult-sort dagsømærke	394
+1000107	da	et rødt dagsømærke	rødt dagsømærke	395
+1000108	da	\N	permanent	396
+1000109	da	en rød-hvidt lystønde	rød-hvidt lystønde	397
+1000110	da	et rødt-hvidt dagsømærke	rødt-hvidt dagsømærke	398
+1000111	da	nordkardinalen	nordkardinal	399
+1000112	da	specialafmærkningen	specialafmærkning	400
+1000113	da	den isolerede fareafmærkning	isoleret fareafmærkning	401
+1000114	da	et fiskenet	fiskenet	402
+1000115	da	en grøn lystønde	grøn lystønde	403
+1000116	da	bundgarnspæle	bundgarnspæle	404
+1000117	da	en sejlbåd	sejlbåd	405
+1000118	da	en grøn-rød-grøn lystønde	grøn-rød-grøn lystønde	406
+1000119	da	sydvest	SW	407
 \.
 
 
@@ -5360,165 +5416,165 @@ ListParamType	1000002	dgps_station_list
 --
 
 COPY public."ParamType_DictionaryEntry" ("ListParamType_id", values_id, "indexNo") FROM stdin;
-5	327	0
-5	353	1
-5	300	2
-5	359	3
-5	362	4
-5	341	5
-5	301	6
-5	314	7
-5	357	8
-5	286	9
-5	295	10
-5	332	11
-5	313	12
-6	328	0
-6	381	1
-6	316	2
-6	364	3
-6	293	4
-6	382	5
-6	374	6
-6	336	7
-6	385	8
-6	371	9
-6	326	10
-7	307	0
-7	315	1
-7	325	2
-7	287	3
-7	311	4
-13	386	0
-13	290	1
-13	365	2
-13	372	3
-13	375	4
-13	373	5
-13	334	6
-13	378	7
-13	349	8
-13	387	9
-13	388	10
-13	310	11
-13	363	12
-13	313	13
-14	360	0
-14	318	1
-14	368	2
-14	369	3
-14	390	4
-14	284	5
-14	337	6
-14	393	7
-14	384	8
-14	289	9
-14	354	10
-14	294	11
-15	285	0
-15	358	1
-15	345	2
-15	352	3
-15	379	4
-15	348	5
-15	342	6
-16	312	0
-16	299	1
-16	309	2
-16	305	3
-16	303	4
-16	347	5
-16	394	6
-16	292	7
-17	328	0
-17	381	1
-17	316	2
-17	364	3
-17	293	4
-17	382	5
-17	374	6
-17	336	7
-17	385	8
-17	371	9
-17	326	10
-17	360	11
-17	318	12
-17	368	13
-17	369	14
-17	390	15
-17	284	16
-17	393	17
-17	337	18
-17	384	19
-17	289	20
-17	354	21
-17	294	22
-18	338	0
-18	298	1
-18	288	2
-18	335	3
-18	346	4
-19	351	0
-19	330	1
-19	377	2
-20	367	0
-20	339	1
-20	350	2
-20	380	3
-20	392	4
-20	302	5
-20	343	6
-20	320	7
-20	324	8
-20	389	9
-20	391	10
-20	297	11
-20	306	12
-22	285	0
-22	327	1
-22	353	2
-22	300	3
-22	359	4
-22	362	5
-22	341	6
-22	314	7
-22	301	8
-22	357	9
-22	295	10
-22	286	11
-22	386	12
-22	290	13
-22	365	14
-22	372	15
-22	375	16
-22	373	17
-22	334	18
-22	378	19
-22	349	20
-22	388	21
-22	387	22
-22	310	23
-23	331	0
-23	370	1
-25	291	0
-25	344	1
-25	308	2
-26	333	0
-26	304	1
-26	355	2
-26	319	3
-27	376	0
-27	366	1
-27	321	2
-27	317	3
-27	323	4
-29	296	0
-29	322	1
-29	356	2
-30	329	0
-30	361	1
-31	383	0
-31	340	1
+5	340	0
+5	366	1
+5	313	2
+5	372	3
+5	375	4
+5	354	5
+5	314	6
+5	327	7
+5	370	8
+5	299	9
+5	308	10
+5	345	11
+5	326	12
+6	341	0
+6	394	1
+6	329	2
+6	377	3
+6	306	4
+6	395	5
+6	387	6
+6	349	7
+6	398	8
+6	384	9
+6	339	10
+7	320	0
+7	328	1
+7	338	2
+7	300	3
+7	324	4
+13	399	0
+13	303	1
+13	378	2
+13	385	3
+13	388	4
+13	386	5
+13	347	6
+13	391	7
+13	362	8
+13	400	9
+13	401	10
+13	323	11
+13	376	12
+13	326	13
+14	373	0
+14	331	1
+14	381	2
+14	382	3
+14	403	4
+14	297	5
+14	350	6
+14	406	7
+14	397	8
+14	302	9
+14	367	10
+14	307	11
+15	298	0
+15	371	1
+15	358	2
+15	365	3
+15	392	4
+15	361	5
+15	355	6
+16	325	0
+16	312	1
+16	322	2
+16	318	3
+16	316	4
+16	360	5
+16	407	6
+16	305	7
+17	341	0
+17	394	1
+17	329	2
+17	377	3
+17	306	4
+17	395	5
+17	387	6
+17	349	7
+17	398	8
+17	384	9
+17	339	10
+17	373	11
+17	331	12
+17	381	13
+17	382	14
+17	403	15
+17	297	16
+17	406	17
+17	350	18
+17	397	19
+17	302	20
+17	367	21
+17	307	22
+18	351	0
+18	311	1
+18	301	2
+18	348	3
+18	359	4
+19	364	0
+19	343	1
+19	390	2
+20	380	0
+20	352	1
+20	363	2
+20	393	3
+20	405	4
+20	315	5
+20	356	6
+20	333	7
+20	337	8
+20	402	9
+20	404	10
+20	310	11
+20	319	12
+22	298	0
+22	340	1
+22	366	2
+22	313	3
+22	372	4
+22	375	5
+22	354	6
+22	327	7
+22	314	8
+22	370	9
+22	308	10
+22	299	11
+22	399	12
+22	303	13
+22	378	14
+22	385	15
+22	388	16
+22	386	17
+22	347	18
+22	391	19
+22	362	20
+22	401	21
+22	400	22
+22	323	23
+23	344	0
+23	383	1
+25	304	0
+25	357	1
+25	321	2
+26	346	0
+26	317	1
+26	368	2
+26	332	3
+27	389	0
+27	379	1
+27	334	2
+27	330	3
+27	336	4
+29	309	0
+29	335	1
+29	369	2
+30	342	0
+30	374	1
+31	396	0
+31	353	1
 1000002	1000001	0
 1000002	1000004	1
 1000002	1000003	2
@@ -5800,7 +5856,7 @@ COPY public."SafetyNetMessagePromulgation" (priority, "safetyNetId", text, id, a
 -- Data for Name: ScheduledMail; Type: TABLE DATA; Schema: public; Owner: -
 --
 
-COPY public."ScheduledMail" (id, attempts, contents, created, "lastError", "sendDate", sender, status, subject, "sentAgainAt", "sentAgainBy") FROM stdin;
+COPY public."ScheduledMail" (id, attempts, contents, created, "lastError", "sendDate", sender, status, subject, "sentAgainAt", "sentAgainBy", "senderUsername") FROM stdin;
 \.
 
 
@@ -5897,8 +5953,8 @@ COPY public."ScriptResource" (id, created, updated, version, content, path, type
 78	2026-10-22 00:00:00	2026-10-22 00:00:00	0	\n/*\n * Copyright 2017 Danish Maritime Authority.\n *\n * Licensed under the Apache License, Version 2.0 (the "License");\n * you may not use this file except in compliance with the License.\n * You may obtain a copy of the License at\n *\n *       http://www.apache.org/licenses/LICENSE-2.0\n *\n * Unless required by applicable law or agreed to in writing, software\n * distributed under the License is distributed on an "AS IS" BASIS,\n * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.\n * See the License for the specific language governing permissions and\n * limitations under the License.\n */\n\nload('niord:templates/tmpl/common.js');\n\nadjustAreas();\n	templates/tmpl/update-areas.js	JS
 79	2026-10-22 00:00:00	2026-10-22 00:00:00	0	\n<#-- ***************************************  -->\n<#-- Renders information about a work vessel  -->\n<#-- ***************************************  -->\n\n<#macro renderWorkVessel vessel lang="en" format="details">\n    <#setting locale=lang>\n\n    <#if vessel?has_content && (vessel.name?has_content || vessel.callSign?has_content)>\n\n        <#assign csFormat=(format == 'audio')?then('verbose','normal')/>\n\n        <#if lang == "en">\n\n            <#if vessel.name?has_content>\n                <#if format == 'navtex'>\n                    By <@quote text=vessel.name/>\n                <#elseif format == 'audio'>\n                    Work is carried out by <@quote text=vessel.name/>\n                <#else>\n                    Work is carried out by <@quote text=vessel.name format="angular"/>\n                </#if>\n            <#elseif format == 'navtex'>\n                By vessel with\n            <#else>\n                Work is carried out by the vessel with\n            </#if>\n            <#if vessel.callSign?has_content>call sign <@callSignFormat callSign=vessel.callSign format=csFormat/></#if>.\n            <#if vessel.guardVessels!false>\n                <#if format == 'navtex'>\n                    Guard vessels in area.\n                <#else>\n                    Guard vessels will be in the area.\n                </#if>\n            </#if>\n            <#if vessel.contact!false>\n                <#if format == 'navtex'>\n                    Listening VHF CH 16\n                    <#if vessel.channel?has_content>and ${vessel.channel}</#if>.\n                <#else>\n                    The <#if vessel.guardVessels!false>vessels are<#else>vessel is</#if>\n                    listening on VHF channel 16\n                    <#if vessel.channel?has_content>and ${vessel.channel}</#if>.\n                </#if>\n            </#if>\n        </#if>\n    </#if>\n\n    <#-- The minimum distance without a grouping comma, which in NAVTEX reads as a decimal sign ("1,000M"); a text as\n         it was typed (?c would quote it) (TMPL14) -->\n    <#if vessel?has_content && vessel.minDist?has_content>\n        <#local minDist=vessel.minDist?is_number?then(vessel.minDist?c, vessel.minDist?string)/>\n    </#if>\n    <#if format == 'navtex'>\n        MARINERS REQUESTED TO PASS WITH CAUTION\n        <#if vessel.minDist?has_content>\n            KEEPING MINIMUM DISTANCE ${minDist}${(vessel.minDistType!'m')?upper_case}\n        </#if>.\n    <#else>\n        Mariners are requested to pass with caution\n        <#if vessel.minDist?has_content>\n            and keep a minimum distance of ${minDist}${(vessel.minDistType!'m')}\n        </#if>.\n    </#if>\n</#macro>\n	templates/tmpl/work-vessel.ftl	FM
 80	2026-10-22 00:00:00	2026-10-22 00:00:00	0	<#include "common.ftl"/>\n<#include "markings.ftl"/>\n\n<#-- A number prints without a grouping comma, which in NAVTEX reads as a decimal sign ("1,250M"); a text as it was\n     typed (?c would quote it) (TMPL14) -->\n<#function plainNumber value>\n    <#return value?is_number?then(value?c, value?string)/>\n</#function>\n\n<#macro renderVesselType defaultName format='long' lang='en'>\n    <#if params.wreck_type?has_content>\n        <#assign desc=descForLang(params.wreck_type, lang)!>\n        <#if desc?? && format == 'long'>\n            ${desc.longValue?cap_first}\n        <#elseif desc??>\n            ${desc.value?cap_first}\n        <#else>\n            ${defaultName?cap_first}\n        </#if>\n    <#else>\n        ${defaultName?cap_first}\n    </#if>\n</#macro>\n\n<field-template field="part.getDesc('en').subject" format="text">\n    <#switch params.markingType!''>\n        <#case 'marking'>Marked Wreck<#break>\n        <#case 'buoy'>Buoyed Wreck<#break>\n        <#default>Unmarked Wreck\n    </#switch>\n</field-template>\n\n<field-template field="part.getDesc('en').details" format="html">\n    <@renderVesselType defaultName="a vessel" format="long" lang="en"/>\n    has sunk <@renderPositionList geomParam=part lang="en"/>.\n    <#if params.wreck_visible!false>\n        The wreck is visible above the sea surface.\n    <#else>\n        The depth above the wreck is <#if params.wreck_depth??>${plainNumber(params.wreck_depth)}m.<#else>unknown.</#if>\n    </#if>\n    The wreck is <@renderMarkings markings=params.markings! markingType=params.markingType! lang="en" format="details" unmarkedText="unmarked"/><br>\n    Mariners are advised to keep well clear.\n</field-template>\n\n<#if promulgate('navtex')>\n    <field-template field="message.promulgation('navtex').text" update="append">\n        <@line format="navtex">\n            <@renderVesselType defaultName="A VESSEL" format="short" lang="en"/>\n            SUNK <@renderPositionList geomParam=part format="navtex" lang="en"/>.\n            <#if params.wreck_visible!false>\n                WRECK VISIBLE ABOVE SEA SURFACE.\n            <#else>\n                DEPTH ABOVE WRECK <#if params.wreck_depth??>${plainNumber(params.wreck_depth)}M.<#else>UNKNOWN.</#if>\n            </#if>\n            WRECK <@renderMarkings markings=params.markings! markingType=params.markingType! lang="en" format="navtex"  unmarkedText="UNMARKED"/>\n        </@line>\n        <@line format="navtex">\n            MARINERS ADVISED TO KEEP CLEAR.\n        </@line>\n    </field-template>\n</#if>\n\n<#if promulgate('safetynet')>\n    <field-template field="message.promulgation('safetynet').text" update="append">\n        <@line format="navtex">\n            <@renderVesselType defaultName="A VESSEL" format="short" lang="en"/>\n            SUNK <@renderPositionList geomParam=part format="navtex" lang="en"/>.\n            <#if params.wreck_visible!false>\n                WRECK VISIBLE ABOVE SEA SURFACE.\n            <#else>\n                DEPTH ABOVE WRECK <#if params.wreck_depth??>${plainNumber(params.wreck_depth)}M.<#else>UNKNOWN.</#if>\n            </#if>\n            WRECK <@renderMarkings markings=params.markings! markingType=params.markingType! lang="en" format="navtex"  unmarkedText="UNMARKED"/>\n        </@line>\n        <@line format="navtex">\n            MARINERS ADVISED TO KEEP CLEAR.\n        </@line>\n    </field-template>\n</#if>\n	templates/tmpl/wreck.ftl	FM
-1000001	2026-10-22 00:00:00	2026-10-22 00:00:00	0	\n<#include "../messages/message-support.ftl"/>\n\n<#setting time_zone="Europe/Copenhagen">\n\n<html>\n<head>\n    <link rel="stylesheet" type="text/css" href="/css/templates/mail.css">\n</head>\n<body>\n\n<h1>\n    Danske farvandsefterretninger ${.now?string["EEEEEEE 'den' d. MMMMMMMMM yyyy"]}\n</h1>\n\n<h2>\n    Her er Forsvarets Operationscenter med dagens farvandsefterretninger\n</h2>\n\n<#list messages as msg>\n    <#assign audio=promulgation(msg, 'audio')!>\n    <#if audio?? && audio.text?has_content>\n    <p>\n        <#if msg.areas?has_content>\n            <u>\n                <@areaLineage area=msg.areas[0] />\n                <#assign msgDesc=descForLang(msg, language)!>\n                <#if msgDesc?? && msgDesc.vicinity?has_content>\n                    - ${msgDesc.vicinity}\n                </#if>\n            </u>\n            <br>\n        </#if>\n        <@txtToHtml text=audio.text/>\n    </p>\n    </#if>\n</#list>\n\n<#if params['firingExercises']?? && params['firingExercisesDate']??>\n<h2>\n    Der afholdes i morgen\n    ${params['firingExercisesDate']?string["EEEEEEE 'den' d. MMMMMMMMM yyyy"]}\n    følgende skydeøvelser:\n</h2>\n\n    <#list params['firingExercises'] as fe>\n    <p>\n        Ved <@areaLineage area=fe.area />\n        <#list fe.times as t>\n            <#if !t?is_first>og igen</#if>\n            fra kl ${t.fromDate?string["HHmm"]}\n            til kl ${t.toDate?string["HHmm"]}<#if t?is_last>.</#if>\n        </#list>\n    </p>\n    </#list>\n</#if>\n\n<p>\n    Det var farvandsefterretningerne.\n</p>\n\n</body>\n</html>\n	templates/mailinglist/audio-broadcast.ftl	FM
-1000002	2026-10-22 00:00:00	2026-10-22 00:00:00	0	/*\n * Copyright 2017 Danish Maritime Authority.\n *\n * Licensed under the Apache License, Version 2.0 (the "License");\n * you may not use this file except in compliance with the License.\n * You may obtain a copy of the License at\n *\n *       http://www.apache.org/licenses/LICENSE-2.0\n *\n * Unless required by applicable law or agreed to in writing, software\n * distributed under the License is distributed on an "AS IS" BASIS,\n * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.\n * See the License for the specific language governing permissions and\n * limitations under the License.\n */\n\n\n\nvar messageService = CdiUtils.getBean(org.niord.core.message.MessageSearchService.class);\n\nvar date = java.util.Calendar.getInstance();\ndate.add(java.util.Calendar.DAY_OF_YEAR, 1);\nparams.put('firingExercisesDate', date.getTime());\n\nvar timeZone = java.util.TimeZone.getTimeZone('Europe/Copenhagen');\nvar fromDate = org.niord.core.util.TimeUtils.resetTime(date.getTime(), timeZone);\nvar toDate = org.niord.core.util.TimeUtils.endOfDay(date.getTime(), timeZone);\n\nvar seriesIds = java.util.Collections.singleton('dma-fe');\nvar statuses = java.util.Collections.singleton(org.niord.model.message.Status.PUBLISHED);\nvar searchParams = new org.niord.core.message.MessageSearchParams();\nsearchParams.seriesIds(seriesIds)\n    .statuses(statuses)\n    .dateType(org.niord.core.message.MessageSearchParams$DateType.EVENT_DATE)\n    .from(fromDate)\n    .to(toDate);\n\n// searchOrFail, not search: a failed search fails the trigger, which the scheduler postpones, where search would\n// answer it with an empty list and the mail would tell its readers that there are no firing exercises tomorrow\nvar searchResult = messageService.searchOrFail(searchParams);\n\nvar areaFilter = org.niord.model.DataFilter.get().fields('DETAILS').lang(language);\n\nvar result = new java.util.ArrayList();\nfor (var x = 0; x < searchResult.size; x++) {\n    var fe = searchResult.data[x];\n    var data = new java.util.HashMap();\n    if (fe.areas === undefined || fe.areas.length === 0) {\n        continue;\n    }\n    data.put('area', fe.areas[0].toVo(org.niord.model.message.AreaVo.class, areaFilter));\n\n    var times = new java.util.ArrayList();\n    for (var p = 0; p < fe.parts.length; p++) {\n        var part = fe.parts[p];\n        if (part.eventDates && part.eventDates.length > 0) {\n            for (var d = 0; d < part.eventDates.length; d++) {\n                var evtDate = part.eventDates[d];\n                if (evtDate.fromDate !== undefined && evtDate.toDate !== undefined &&\n                    evtDate.fromDate.before(toDate) &&\n                    evtDate.toDate.after(fromDate)) {\n                    times.add(evtDate.toVo());\n                }\n            }\n        }\n    }\n    if (times.isEmpty()) {\n        continue;\n    }\n\n    data.put('times', times);\n    result.add(data);\n}\n\nparams.put("firingExercises", result);\n\n	templates/mailinglist/fetch-firing-exercises.js	JS
+1000001	2026-10-22 00:00:00	2026-10-22 00:00:00	0	\n<#include "../messages/message-support.ftl"/>\n\n<#setting time_zone="Europe/Copenhagen">\n\n<html>\n<head>\n    <link rel="stylesheet" type="text/css" href="/css/templates/mail.css">\n</head>\n<body>\n\n<h1>\n    Danske farvandsefterretninger ${.now?string["EEEEEEE 'den' d. MMMMMMMMM yyyy"]}\n</h1>\n\n<h2>\n    Her er Forsvarets Operationscenter med dagens farvandsefterretninger\n</h2>\n\n<#list messages as msg>\n    <#assign audio=promulgation(msg, 'audio')!>\n    <#if audio?? && audio.text?has_content>\n    <p>\n        <#if msg.areas?has_content>\n            <u>\n                <@areaLineage area=msg.areas[0] />\n                <#assign msgDesc=descForLang(msg, language)!>\n                <#if msgDesc?? && msgDesc.vicinity?has_content>\n                    - ${msgDesc.vicinity}\n                </#if>\n            </u>\n            <br>\n        </#if>\n        <@txtToHtml text=audio.text/>\n    </p>\n    </#if>\n</#list>\n\n<#if params['firingExercises']?? && params['firingExercisesDate']??>\n<h2>\n    Der afholdes i morgen\n    ${params['firingExercisesDate']?string["EEEEEEE 'den' d. MMMMMMMMM yyyy"]}\n    følgende skydeøvelser:\n</h2>\n\n    <#list params['firingExercises'] as fe>\n    <p>\n        Ved <@areaLineage area=fe.area />\n        <#list fe.times as t>\n            <#if !t?is_first>og igen</#if>\n            <#if t.fromDate??>fra kl ${t.fromDate?string["HHmm"]}</#if><#if t.fromDate?? && t.toDate??> </#if><#if t.toDate??>til kl ${t.toDate?string["HHmm"]}</#if><#if t?is_last>.</#if>\n        </#list>\n    </p>\n    </#list>\n</#if>\n\n<p>\n    Det var farvandsefterretningerne.\n</p>\n\n</body>\n</html>\n	templates/mailinglist/audio-broadcast.ftl	FM
+1000002	2026-10-22 00:00:00	2026-10-22 00:00:00	0	/*\n * Copyright 2017 Danish Maritime Authority.\n *\n * Licensed under the Apache License, Version 2.0 (the "License");\n * you may not use this file except in compliance with the License.\n * You may obtain a copy of the License at\n *\n *       http://www.apache.org/licenses/LICENSE-2.0\n *\n * Unless required by applicable law or agreed to in writing, software\n * distributed under the License is distributed on an "AS IS" BASIS,\n * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.\n * See the License for the specific language governing permissions and\n * limitations under the License.\n */\n\n\n\nvar messageService = CdiUtils.getBean(org.niord.core.message.MessageSearchService.class);\n\nvar date = java.util.Calendar.getInstance();\ndate.add(java.util.Calendar.DAY_OF_YEAR, 1);\nparams.put('firingExercisesDate', date.getTime());\n\nvar timeZone = java.util.TimeZone.getTimeZone('Europe/Copenhagen');\nvar fromDate = org.niord.core.util.TimeUtils.resetTime(date.getTime(), timeZone);\nvar toDate = org.niord.core.util.TimeUtils.endOfDay(date.getTime(), timeZone);\n\nvar seriesIds = java.util.Collections.singleton('dma-fe');\nvar statuses = java.util.Collections.singleton(org.niord.model.message.Status.PUBLISHED);\nvar searchParams = new org.niord.core.message.MessageSearchParams();\nsearchParams.seriesIds(seriesIds)\n    .statuses(statuses)\n    .dateType(org.niord.core.message.MessageSearchParams$DateType.EVENT_DATE)\n    .from(fromDate)\n    .to(toDate);\n\n// searchOrFail, not search: a failed search fails the trigger, which the scheduler postpones, where search would\n// answer it with an empty list and the mail would tell its readers that there are no firing exercises tomorrow\nvar searchResult = messageService.searchOrFail(searchParams);\n\nvar areaFilter = org.niord.model.DataFilter.get().fields('DETAILS').lang(language);\n\nvar result = new java.util.ArrayList();\nfor (var x = 0; x < searchResult.size; x++) {\n    var fe = searchResult.data[x];\n    var data = new java.util.HashMap();\n    if (fe.areas === undefined || fe.areas.length === 0) {\n        continue;\n    }\n    data.put('area', fe.areas[0].toVo(org.niord.model.message.AreaVo.class, areaFilter));\n\n    var times = new java.util.ArrayList();\n    for (var p = 0; p < fe.parts.length; p++) {\n        var part = fe.parts[p];\n        if (part.eventDates && part.eventDates.length > 0) {\n            for (var d = 0; d < part.eventDates.length; d++) {\n                var evtDate = part.eventDates[d];\n                // A period may have a start or an end only, and is then open at the other; one with neither is left out\n                var from = evtDate.fromDate;\n                var to = evtDate.toDate;\n                if ((from || to) && (!from || from.before(toDate)) && (!to || to.after(fromDate))) {\n                    times.add(evtDate.toVo());\n                }\n            }\n        }\n    }\n    if (times.isEmpty()) {\n        continue;\n    }\n\n    data.put('times', times);\n    result.add(data);\n}\n\nparams.put("firingExercises", result);\n\n	templates/mailinglist/fetch-firing-exercises.js	JS
 1000003	2026-10-22 00:00:00	2026-10-22 00:00:00	0	<#include "common.ftl"/>\n\n<#macro renderStatus format='long' lang='en'>\n    <#if params.dgps_status?has_content>\n        <#assign desc=descForLang(params.dgps_status, lang)!>\n        <#if desc?? && format == 'long'>\n        ${desc.longValue}\n        <#elseif desc??>\n        ${desc.value}\n        </#if>\n    </#if>\n</#macro>\n\n<#macro renderStationName format='long' lang='en'>\n    <#if params.dgps_station?has_content>\n        <#assign desc=descForLang(params.dgps_station, lang)!>\n        <#if desc??>\n        ${desc.value}\n        </#if>\n    </#if>\n</#macro>\n\n<#if params.dgps_station?? && params.dgps_station.key??>\n    <#assign key=params.dgps_station.key>\n\n<#if languages?seq_contains('da')>\n<field-template field="part.getDesc('da').subject" format="text">\n    DGPS <@renderStatus format="normal" lang="da"/>\n</field-template>\n</#if>\n\n<field-template field="part.getDesc('en').subject" format="text">\n    DGPS <@renderStatus format="normal" lang="en"/>\n</field-template>\n\n<#if languages?seq_contains('da')>\n<field-template field="part.getDesc('da').details" format="html">\n    <#setting locale='da'>\n    <@renderStationName format="long" lang="da"/> DGPS-station\n    på pos. <@formatPos lat=params.station.coordinates[1] lon=params.station.coordinates[0] format='dec-1' />\n    og frekvens ${params.station.frequency?string["0.0"]} kHz\n    <@renderStatus format="long" lang="da"/>\n    <#if part.eventDates?has_content && part.eventDates[0].fromDate??>\n        <@renderDateIntervals dateIntervals=part.eventDates lang="da"/>\n    </#if>.\n</field-template>\n</#if>\n\n<field-template field="part.getDesc('en').details" format="html">\n    <#setting locale='en'>\n    <@renderStationName format="long" lang="en"/> DGPS-station\n    in pos. <@formatPos lat=params.station.coordinates[1] lon=params.station.coordinates[0] format='dec-1' />\n    and frequency ${params.station.frequency?string["0.0"]} kHz\n    <@renderStatus format="long" lang="en"/>\n    <#if part.eventDates?has_content && part.eventDates[0].fromDate??>\n        <@renderDateIntervals dateIntervals=part.eventDates lang="en" tz="UTC"/>\n    </#if>.\n</field-template>\n\n<#if promulgate('audio')>\n    <field-template field="message.promulgation('audio').text" update="append">\n        <#setting locale='da'>\n        <@line>\n            <@renderStationName format="long" lang="da"/> DGPS-station\n            på pos. <@formatPos lat=params.station.coordinates[1] lon=params.station.coordinates[0] format='audio' />\n            og frekvens ${params.station.frequency?string["0.0"]} kHz\n            <@renderStatus format="long" lang="da"/>\n            <#if part.eventDates?has_content && part.eventDates[0].fromDate??>\n                <@renderDateIntervals dateIntervals=part.eventDates format="plain" lang="da"/>\n            </#if>.\n        </@line>\n    </field-template>\n</#if>\n\n<#if promulgate('navtex')>\n    <field-template field="message.promulgation('navtex').text" update="append">\n        <#setting locale='en'>\n        <@line format="navtex">\n            DGPS-station <@renderStationName format="long" lang="en"/>\n            ${params.station.frequency?string["0.0"]} kHz\n            <@formatPos lat=params.station.coordinates[1] lon=params.station.coordinates[0] format='navtex' />\n            <@renderStatus format="normal" lang="en"/>\n            <#if part.eventDates?has_content && part.eventDates[0].fromDate??>\n                <@renderDateIntervals dateIntervals=part.eventDates format="navtex" lang="en"/>\n            </#if>.\n        </@line>\n    </field-template>\n</#if>\n\n</#if>\n	templates/tmpl/dgps.ftl	FM
 1000004	2026-10-22 00:00:00	2026-10-22 00:00:00	0	\n/*\n * Copyright 2017 Danish Maritime Authority.\n *\n * Licensed under the Apache License, Version 2.0 (the "License");\n * you may not use this file except in compliance with the License.\n * You may obtain a copy of the License at\n *\n *       http://www.apache.org/licenses/LICENSE-2.0\n *\n * Unless required by applicable law or agreed to in writing, software\n * distributed under the License is distributed on an "AS IS" BASIS,\n * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.\n * See the License for the specific language governing permissions and\n * limitations under the License.\n */\n\nload('niord:templates/tmpl/common.js');\n\nmessage.areas.clear();\nvar areaService = CdiUtils.getBean(org.niord.core.area.AreaService.class);\nvar dk = areaService.findByName('Danmark', 'da', null);\nif (dk) {\n    var dkVo = dk.toVo(\n        org.niord.model.message.AreaVo.class,\n        org.niord.model.DataFilter.get());\n    message.areas.add(dkVo);\n}\n\nvar dgpsStation = {\n    'radio_navigation.dgps.skagen' :  {\n        frequency: 296.0,\n        coordinates: Java.to([ 10.59512710571289, 57.74877166748047],"double[]"),\n        transmitters: [ 'Baltico', 'Rogaland' ]\n    },\n    'radio_navigation.dgps.blåvand' :  {\n        frequency: 290.0,\n        coordinates: Java.to([ 8.08320140838623, 55.5578498840332],"double[]"),\n        transmitters: [ 'Baltico', 'Rogaland' ]\n    },\n    'radio_navigation.dgps.hammer_odde' :  {\n        frequency: 289.5,\n        coordinates: Java.to([ 14.773825645446777, 55.298221588134766],"double[]"),\n        transmitters: [ 'Baltico' ]\n    },\n    'radio_navigation.dgps.torshavn' :  {\n        frequency: 287.5,\n        coordinates: Java.to([ -6.837833404541016, 62.02050018310547],"double[]"),\n        transmitters: [ 'Rogaland' ]\n    }\n};\n\n// Update the geometry of the message part\nif (params.dgps_station\n    && params.dgps_station.key) {\n    var station = dgpsStation[params.dgps_station.key];\n    if (station !== undefined) {\n        part.geometry.features.length = 0;\n\n        var feature = new org.niord.model.geojson.FeatureVo();\n        var pt = new org.niord.model.geojson.PointVo();\n        pt.coordinates = station.coordinates;\n        feature.geometry = pt;\n        part.geometry.features = Java.to([ feature ], "org.niord.model.geojson.FeatureVo[]");\n\n        var navtex = message.promulgation('navtex');\n        if (navtex !== null) {\n            navtex.promulgate = true;\n            for (var t = 0; t < station.transmitters.length; t++) {\n                var transmitter = station.transmitters[t];\n                if (navtex.transmitters !== undefined && navtex.transmitters.containsKey(transmitter)) {\n                    navtex.transmitters.put(transmitter, true);\n                }\n            }\n        }\n\n        params.put('station', station);\n    }\n}\n	templates/tmpl/dgps.js	JS
 \.
@@ -6354,6 +6410,13 @@ SELECT pg_catalog.setval('public."CategoryDesc_SEQ"', 1000045, true);
 --
 
 SELECT pg_catalog.setval('public."Category_SEQ"', 51, true);
+
+
+--
+-- Name: ChangeRecord_SEQ; Type: SEQUENCE SET; Schema: public; Owner: -
+--
+
+SELECT pg_catalog.setval('public."ChangeRecord_SEQ"', 1, true);
 
 
 --
@@ -6893,6 +6956,14 @@ ALTER TABLE ONLY public."Category"
 
 ALTER TABLE ONLY public."Category_scriptResourcePaths"
     ADD CONSTRAINT "Category_scriptResourcePaths_pkey" PRIMARY KEY ("Category_id", "indexNo");
+
+
+--
+-- Name: ChangeRecord ChangeRecord_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public."ChangeRecord"
+    ADD CONSTRAINT "ChangeRecord_pkey" PRIMARY KEY (id);
 
 
 --
@@ -7941,6 +8012,13 @@ ALTER TABLE ONLY public.message_search_text
 
 ALTER TABLE ONLY public."Sequence"
     ADD CONSTRAINT sequence_name PRIMARY KEY (name);
+
+
+--
+-- Name: ChangeRecord_object_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX "ChangeRecord_object_idx" ON public."ChangeRecord" USING btree (kind, "objectKey", created);
 
 
 --

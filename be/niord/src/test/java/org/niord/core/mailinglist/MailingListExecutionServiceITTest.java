@@ -1249,4 +1249,56 @@ class MailingListExecutionServiceITTest extends ITTest {
                 .createQuery("select count(r) from ScheduledMailRecipient r where r.address like :a", Long.class)
                 .setParameter("a", "%" + token + "@example.com%").getSingleResult());
     }
+
+    // ------------------------------------------------------------------------------------------- //
+    // The sample's firing-exercise mail
+    // ------------------------------------------------------------------------------------------- //
+
+    /** Tomorrow in the zone of the sample's script, at the given hour */
+    private static java.util.Date tomorrowAt(int hour) {
+        java.time.ZoneId zone = java.time.ZoneId.of("Europe/Copenhagen");
+        return java.util.Date.from(java.time.LocalDate.now(zone).plusDays(1).atTime(hour, 0).atZone(zone).toInstant());
+    }
+
+    /** Persists a published firing exercise in the first area with the one period */
+    private void firingExercise(MessageSeries series, java.util.Date from, java.util.Date to) throws Exception {
+        Message msg = createRenderableMessage("IT firing exercise");
+        msg.setMessageSeries(series);
+        msg.getAreas().add(em.createQuery("select a from Area a where a.type is not null or a.parent is null "
+                + "order by a.id", org.niord.core.area.Area.class).setMaxResults(1).getSingleResult());
+        msg.getParts().getFirst().addEventDates(new org.niord.core.message.DateInterval(false, from, to));
+        msg.updateAggregateEventDateInterval();
+        msg.setStatus(org.niord.model.message.Status.PUBLISHED);
+        em.flush();
+    }
+
+    /**
+     * A firing exercise may have a start or an end only. The mail is made, with the time that is known, beside the
+     * exercises with both and the navigational warnings.
+     */
+    @Test
+    @Transactional
+    void theFiringExerciseMailListsAnExerciseWithOnlyAStartOrAnEnd() throws Exception {
+        MessageSeries series = new MessageSeries("dma-fe");
+        series.setMainType(org.niord.model.message.MainType.NW);
+        series.setNumberSequenceType(org.niord.core.message.vo.SystemMessageSeriesVo.NumberSequenceType.NONE);
+        em.persist(series);
+        firingExercise(series, tomorrowAt(9), null);
+        firingExercise(series, null, tomorrowAt(15));
+        firingExercise(series, tomorrowAt(10), tomorrowAt(14));
+
+        MailingListTrigger trigger = em.createQuery(
+                        "select t from MailingListTrigger t join t.scriptResourcePaths p where p = :path",
+                        MailingListTrigger.class)
+                .setParameter("path", "templates/mailinglist/fetch-firing-exercises.js")
+                .getSingleResult();
+        String text = executionService.executeScriptResources(trigger, List.of(), "da")
+                .replaceAll("<[^>]*>", " ").replaceAll("\\s+", " ");
+
+        assertTrue(text.contains(" fra kl 0900."), text);
+        assertTrue(text.contains(" til kl 1500."), text);
+        assertTrue(text.contains(" fra kl 1000 til kl 1400."), text);
+        assertEquals(3, text.split(" Ved ", -1).length - 1, "each exercise is listed once: " + text);
+        assertTrue(text.contains("Det var farvandsefterretningerne."), "the mail is whole: " + text);
+    }
 }

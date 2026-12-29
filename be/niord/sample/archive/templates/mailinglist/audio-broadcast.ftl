@@ -48,8 +48,7 @@
         Ved <@areaLineage area=fe.area />
         <#list fe.times as t>
             <#if !t?is_first>og igen</#if>
-            fra kl ${t.fromDate?string["HHmm"]}
-            til kl ${t.toDate?string["HHmm"]}<#if t?is_last>.</#if>
+            <#if t.fromDate??>fra kl ${t.fromDate?string["HHmm"]}</#if><#if t.fromDate?? && t.toDate??> </#if><#if t.toDate??>til kl ${t.toDate?string["HHmm"]}</#if><#if t?is_last>.</#if>
         </#list>
     </p>
     </#list>

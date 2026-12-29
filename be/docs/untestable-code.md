@@ -659,7 +659,7 @@ persistence / authorization behaviour by integration tests. Real jobs are now ru
   drive it with committed pending triggers whose `nextScheduledExecution` is in the past. Only the cron firing
   time stays the scheduler's (residue item 1 below).
 
-## Real seeded Freemarker/JavaScript template rendering — the base product's templates are covered, the sample's `audio-broadcast.ftl` and `fetch-firing-exercises.js` with no firing exercise only
+## Real seeded Freemarker/JavaScript template rendering — covered, except the sample's `audio-broadcast.ftl` with warnings to read out
 
 - **Location:** referenced by the fixture's `MailingListTrigger.scriptResourcePaths` (the sample's mailing
   lists). Since C4b the fixture holds them as `ScriptResource` rows: the base product's mailing-list templates
@@ -674,9 +674,11 @@ persistence / authorization behaviour by integration tests. Real jobs are now ru
   The sample's audio-broadcast trigger, `fetch-firing-exercises.js` then `audio-broadcast.ftl`, is run by
   `DeliveryFaultInjectionITTest.theSamplesFiringExerciseMailFailsWhenItsSearchFails`: with no firing exercise
   found it renders the heading of tomorrow's exercises, and a failed search fails the run.
-- **What stays untested:** the sample's `audio-broadcast.ftl` and `fetch-firing-exercises.js` with a firing
-  exercise to list (the fixture has no message series `dma-fe`, which the script searches), and with warnings to
-  read out (the test passes the templates none).
+  `MailingListExecutionServiceITTest.theFiringExerciseMailListsAnExerciseWithOnlyAStartOrAnEnd` runs the same
+  trigger with firing exercises to list: it makes the message series `dma-fe`, which the script searches and the
+  fixture does not have, and asserts the times of an exercise with a start only, an end only and both.
+- **What stays untested:** the sample's `audio-broadcast.ftl` with warnings to read out (both tests pass the
+  templates none), and with more than one period for the same firing exercise.
 
 ## `MailingListRestService.testExecuteTrigger` (POST `/test-execute-trigger`) happy path — covered
 

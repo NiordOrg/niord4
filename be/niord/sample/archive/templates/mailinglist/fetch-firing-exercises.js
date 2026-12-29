@@ -56,9 +56,10 @@ for (var x = 0; x < searchResult.size; x++) {
         if (part.eventDates && part.eventDates.length > 0) {
             for (var d = 0; d < part.eventDates.length; d++) {
                 var evtDate = part.eventDates[d];
-                if (evtDate.fromDate !== undefined && evtDate.toDate !== undefined &&
-                    evtDate.fromDate.before(toDate) &&
-                    evtDate.toDate.after(fromDate)) {
+                // A period may have a start or an end only, and is then open at the other; one with neither is left out
+                var from = evtDate.fromDate;
+                var to = evtDate.toDate;
+                if ((from || to) && (!from || from.before(toDate)) && (!to || to.after(fromDate))) {
                     times.add(evtDate.toVo());
                 }
             }
