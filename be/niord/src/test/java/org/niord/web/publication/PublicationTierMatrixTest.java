@@ -273,7 +273,8 @@ public class PublicationTierMatrixTest {
 
         // ---- the legacy publication resource ----------------------------
         // Not the redesign's endpoints; they are in the table so that a change to
-        // one is a deliberate edit here rather than a silent drift.
+        // one is a deliberate edit here rather than a silent drift. Reads only: the
+        // old model is read-only, and PublicationRestServiceReadOnlyTest holds it so.
         //
         // /search and /all stay reachable anonymously, and an anonymous caller
         // reads the PUBLIC tier there (ACTIVE, publishing category, main type
@@ -292,19 +293,6 @@ public class PublicationTierMatrixTest {
         // system shape carries every domain's administration configuration.
         t.put("GET /publications/search-details", Tier.ADMIN);
         t.put("GET /publications/editable-publication/{publicationId}", Tier.ADMIN);
-        t.put("GET /publications/new-publication-template", Tier.ADMIN);
-        t.put("GET /publications/copy-publication-template/{publicationId}", Tier.ADMIN);
-        t.put("POST /publications/publication", Tier.ADMIN);
-        t.put("POST /publications/publication/", Tier.ADMIN);
-        t.put("PUT /publications/publication/{publicationId}", Tier.ADMIN);
-        t.put("DELETE /publications/publication/{publicationId}", Tier.ADMIN);
-        t.put("PUT /publications/update-status", Tier.ADMIN);
-        // PORT: the capture-the-rest template is spelled {*folder} here, where
-        // JAX-RS spelled it {folder:.+}. Same route, same single variable.
-        t.put("POST /publications/generate-publication-report/{*folder}", Tier.ADMIN);
-        t.put("PUT /publications/release-publication/{publicationId}", Tier.ADMIN);
-        t.put("POST /publications/upload-publication-file/{*folder}", Tier.ADMIN);
-        t.put("POST /publications/upload-publications", Tier.ADMIN);
 
         return t;
     }

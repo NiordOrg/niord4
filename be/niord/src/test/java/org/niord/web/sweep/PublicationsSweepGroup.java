@@ -17,13 +17,11 @@ package org.niord.web.sweep;
 
 import tools.jackson.databind.json.JsonMapper;
 
-import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
-import java.util.UUID;
 
 import static org.niord.web.sweep.PublicationsSweepFixture.*;
 
@@ -41,9 +39,8 @@ import static org.niord.web.sweep.PublicationsSweepFixture.*;
  *       transfer also asks for admin in the target domain from the token's per-domain roles
  *       ({@code isAdminIn}), which the realm's admin has in niord-nw only and {@code adminElsewhere} in niord-nm
  *       only;</li>
- *   <li>the legacy publication create and update refuse a message tag filter change to anyone but a system
- *       administrator; the export asks for the admin role itself (a ticket with that role passes, a role-less one
- *       does not); the report generator and the file upload refuse a folder that is not a temporary one;</li>
+ *   <li>the legacy publications have reads only; their export asks for the admin role itself (a ticket with that
+ *       role passes, a role-less one does not);</li>
  *   <li>the public reads of the legacy publications narrow to the public tier for a caller without the user role
  *       (ACTIVE rows of a publishing category; the address of an unreleased document withheld), which the sweeps
  *       check per identity.</li>
@@ -83,14 +80,8 @@ class PublicationsSweepGroup implements SweepGroup {
     @Override
     public Map<String, String> leftByDesign() {
         Map<String, String> left = new LinkedHashMap<>();
-        left.put("the batch instance of each upload (publication-series-import, publication-category-import, "
-                + "publication-import; files sweep-publications-<unique>.json)", "no endpoint removes a batch instance");
-        left.put("the repository files of the released fixture publication (its committed folder: the report the "
-                + "release rendered)", "deleting a legacy publication leaves its repository folder; no endpoint "
-                + "removes it");
-        left.put("the temporary repository folders the legacy publication reads and writes make (editable, "
-                + "new and copy templates, the report generator, the file upload)",
-                "temporary folders expire after a day");
+        left.put("the batch instance of each upload (publication-series-import, publication-category-import; "
+                + "files sweep-publications-<unique>.json)", "no endpoint removes a batch instance");
         return left;
     }
 
@@ -113,7 +104,6 @@ class PublicationsSweepGroup implements SweepGroup {
         seriesWriteCases(cases);
         seriesToolCases(cases);
         publicationReadCases(cases);
-        publicationWriteCases(cases);
     }
 
     // ------------------------------------------------------------------------------------------- //
@@ -1247,8 +1237,8 @@ class PublicationsSweepGroup implements SweepGroup {
                             .var("publicationId", ctx.row(PUBLICATION)));
                     checkPublication(ctx, publicationBody((String) ctx.row(PUBLICATION), PUBLICATION, "LINK", "ACTIVE",
                             null), read, "the fixture publication");
-                    ctx.check(String.valueOf(read.json().getString("editRepoPath")).startsWith("temp/"),
-                            "the editable read names a temporary folder to edit in", read);
+                    ctx.checkEquals(null, read.json().getString("editRepoPath"),
+                            "the read makes no folder to edit in", read);
                     SweepResponse recording = ctx.ok(as, SweepRequest.get(P_EDITABLE)
                             .var("publicationId", ctx.row(RECORDING)));
                     checkPublication(ctx, publicationBody((String) ctx.row(RECORDING), RECORDING, "MESSAGE_REPORT",
@@ -1257,45 +1247,6 @@ class PublicationsSweepGroup implements SweepGroup {
                 .probes((ctx, as) -> ctx.call(as.name(), SweepRequest.get(P_EDITABLE)
                         .var("publicationId", UNKNOWN_PUBLICATION).note("unknown-id probe"),
                         Cell.status(404, "No such publication: " + UNKNOWN_PUBLICATION))));
-
-        cases.add("publicationNewTemplate", SweepCase
-                .of((ctx, row) -> SweepRequest.get(P_NEW_TEMPLATE).query("mainType", "PUBLICATION"))
-                .sweep((ctx, as) -> {
-                    SweepResponse template = ctx.ok(as, SweepRequest.get(P_NEW_TEMPLATE)
-                            .query("mainType", "PUBLICATION"));
-                    ctx.checkEquals("PUBLICATION", template.json().get("mainType"), "the template's main type",
-                            template);
-                    ctx.checkEquals("LINK", template.json().get("type"), "the template's type", template);
-                    ctx.check(template.json().get("publicationId") != null, "the template has a publicationId",
-                            template);
-                    ctx.check(String.valueOf(template.json().getString("editRepoPath")).startsWith("temp/"),
-                            "the template names a temporary folder to edit in", template);
-                })
-                .probes((ctx, as) -> ctx.call(as.name(), SweepRequest.get(P_NEW_TEMPLATE).query("mainType", "BOOK")
-                        .note("an unknown main type"), Cell.status(400, "Failed to convert 'mainType'"))));
-
-        cases.add("publicationCopyTemplate", SweepCase
-                .of((ctx, row) -> SweepRequest.get(P_COPY).var("publicationId", ctx.row(PUBLICATION)))
-                .sweep((ctx, as) -> {
-                    SweepResponse copy = ctx.ok(as, SweepRequest.get(P_COPY).var("publicationId",
-                            ctx.row(PUBLICATION)));
-                    ctx.check(!ctx.row(PUBLICATION).equals(copy.json().get("publicationId")),
-                            "the copy has a publicationId of its own", copy);
-                    ctx.checkEquals("DRAFT", copy.json().get("status"), "the copy's status", copy);
-                    ctx.checkEquals(null, copy.json().get("descs[0].link"), "the copy's link (cleared)", copy);
-                    ctx.checkEquals(PUBLICATION, copy.json().get("descs[0].title"), "the copy's title", copy);
-                })
-                .variants((ctx, as) -> ctx.ok(as, SweepRequest.get(P_COPY).var("publicationId", ctx.row(PUBLICATION))
-                        .query("nextIssue", true)))
-                // The sibling read (editable-publication) answers an unknown id 404 "No such publication"; this
-                // one answers 204 with no body, as the old system's handler did. No screen calls it and the release
-                // calls it only with an id it has just found: not a fault
-                .probes((ctx, as) -> {
-                    SweepResponse unknown = ctx.ok(as, SweepRequest.get(P_COPY)
-                            .var("publicationId", UNKNOWN_PUBLICATION).note("unknown-id probe"));
-                    ctx.checkEquals(204, unknown.status(), "the status of the answer for an unknown id", unknown);
-                    ctx.checkEquals(0, unknown.body().length, "the size of the answer for an unknown id", unknown);
-                }));
 
         cases.add("publicationsExport", SweepCase
                 .of((ctx, row) -> SweepRequest.get(P_EXPORT).query("lang", "en"))
@@ -1348,327 +1299,6 @@ class PublicationsSweepGroup implements SweepGroup {
                 }
             }
         });
-    }
-
-    // ------------------------------------------------------------------------------------------- //
-    // Legacy publications: writes
-    // ------------------------------------------------------------------------------------------- //
-
-    private void publicationWriteCases(SweepCases cases) {
-        cases.add("publicationCreate", SweepCase
-                .of((ctx, row) -> {
-                    Map<String, Object> body = publicationBody(UUID.randomUUID().toString(),
-                            ctx.name("refused-" + ctx.unique()), "LINK", "DRAFT", null);
-                    if (FILTER.equals(row)) {
-                        body.put("messageTagFilter", SCRIPT_FILTER);
-                    }
-                    return SweepRequest.post(P_CREATE).json(body);
-                })
-                .sweep((ctx, as) -> publicationRoundTrip(ctx, as, P_CREATE, null))
-                .allowed((ctx, as, row) -> publicationRoundTrip(ctx, as, P_CREATE,
-                        FILTER.equals(row) ? SCRIPT_FILTER : null))
-                .variants((ctx, as) -> publicationRoundTrip(ctx, as, P_CREATE_ALIAS, null))
-                .probes((ctx, as) -> {
-                    Map<String, Object> uncategorised = publicationBody(UUID.randomUUID().toString(),
-                            ctx.name("probe"), "LINK", "DRAFT", null);
-                    uncategorised.remove("category");
-                    ctx.call(as.name(), SweepRequest.post(P_CREATE).json(uncategorised).note("no category"),
-                            Cell.status(400, "A publication must name its category"));
-                    Map<String, Object> typeless = publicationBody(UUID.randomUUID().toString(),
-                            ctx.name("probe"), "LINK", "DRAFT", null);
-                    typeless.remove("type");
-                    ctx.call(as.name(), SweepRequest.post(P_CREATE).json(typeless).note("no type"),
-                            Cell.status(400, "A publication must name its type (type)"));
-                    ctx.call(as.name(), SweepRequest.post(P_CREATE).json(publicationBody(
-                                    (String) ctx.row(PUBLICATION), ctx.name("probe"), "LINK", "DRAFT", null))
-                                    .note("an existing publicationId"),
-                            Cell.status(400, "A publication with this publication ID already exists"));
-                }));
-
-        cases.add("publicationUpdate", SweepCase
-                .of((ctx, row) -> {
-                    String id = (String) ctx.row(FILTER.equals(row) ? FILTER : PUBLICATION);
-                    Map<String, Object> body = editablePublication(ctx, id).json().getMap("");
-                    if (FILTER.equals(row)) {
-                        body.put("messageTagFilter", SCRIPT_FILTER);
-                    }
-                    return SweepRequest.put(P_ONE).var("publicationId", id).json(body);
-                })
-                .sweep((ctx, as) -> publicationUpdateRoundTrip(ctx, as, null))
-                .allowed((ctx, as, row) -> publicationUpdateRoundTrip(ctx, as,
-                        FILTER.equals(row) ? SCRIPT_FILTER : null))
-                .probes((ctx, as) -> {
-                    Map<String, Object> other = editablePublication(ctx, ctx.row(PUBLICATION)).json().getMap("");
-                    ctx.call(as.name(), SweepRequest.put(P_ONE).var("publicationId", ctx.row(PUBLICATION_DRAFT))
-                            .json(other).note("the body's id is not the path's"), Cell.status(400, null));
-                    Map<String, Object> unknown = editablePublication(ctx, ctx.row(PUBLICATION)).json().getMap("");
-                    unknown.put("publicationId", UNKNOWN_PUBLICATION);
-                    ctx.call(as.name(), SweepRequest.put(P_ONE).var("publicationId", UNKNOWN_PUBLICATION)
-                            .json(unknown).note("unknown-id probe"),
-                            Cell.status(400, "Cannot update non-existing publication " + UNKNOWN_PUBLICATION));
-                }));
-
-        cases.add("publicationDelete", SweepCase
-                // A refused cell asks to remove a publication that does not exist
-                .of((ctx, row) -> SweepRequest.delete(P_ONE).var("publicationId", UNKNOWN_PUBLICATION))
-                .sweep((ctx, as) -> {
-                    String id = UUID.randomUUID().toString();
-                    if (!ctx.ok(as, SweepRequest.post(P_CREATE).json(publicationBody(id,
-                            ctx.name("publication-delete-" + ctx.unique()), "LINK", "DRAFT", null))).is2xx()) {
-                        return;
-                    }
-                    ctx.ok(as, SweepRequest.delete(P_ONE).var("publicationId", id));
-                    ctx.call("admin", SweepRequest.get(P_EDITABLE).var("publicationId", id)
-                            .note("read after the delete"), Cell.status(404, "No such publication: " + id));
-                })
-                .probes((ctx, as) -> ctx.call(as.name(), SweepRequest.delete(P_ONE)
-                        .var("publicationId", UNKNOWN_PUBLICATION).note("unknown-id probe: removes nothing"),
-                        Cell.status(204, null))));
-
-        cases.add("publicationStatus", SweepCase
-                // A refused cell asks for the status the publication has, which a gate that let it through refuses
-                .of((ctx, row) -> SweepRequest.put(P_STATUS).json(Map.of("publicationId", ctx.row(PUBLICATION),
-                        "status", "ACTIVE")))
-                .sweep((ctx, as) -> {
-                    String id = UUID.randomUUID().toString();
-                    if (!ctx.ok(as, SweepRequest.post(P_CREATE).json(publicationBody(id,
-                            ctx.name("publication-status-" + ctx.unique()), "LINK", "DRAFT", null))).is2xx()) {
-                        return;
-                    }
-                    try {
-                        for (String status : List.of("ACTIVE", "INACTIVE")) {
-                            SweepResponse answer = ctx.ok(as, SweepRequest.put(P_STATUS)
-                                    .json(Map.of("publicationId", id, "status", status)));
-                            ctx.checkEquals(status, answer.json().get("status"), "the answer's status", answer);
-                            SweepResponse read = editablePublication(ctx, id);
-                            ctx.checkEquals(status, read.json().get("status"), "the status read back", read);
-                        }
-                    } finally {
-                        ctx.check(removePublication(ctx, id), "the publication " + id + " is gone after its "
-                                + "removal", null);
-                    }
-                })
-                .probes((ctx, as) -> {
-                    // A refused transition is a conflict with the publication's status (PUB1)
-                    ctx.call(as.name(), SweepRequest.put(P_STATUS).json(Map.of("publicationId", ctx.row(PUBLICATION),
-                            "status", "ACTIVE")).note("an invalid transition (ACTIVE to ACTIVE)"),
-                            Cell.status(409, "Invalid state transition ACTIVE -> ACTIVE"));
-                    ctx.call(as.name(), SweepRequest.put(P_STATUS).json(Map.of("publicationId", ctx.row(PUBLICATION)))
-                                    .note("no status"),
-                            Cell.status(400, "A status is required"));
-                    ctx.call(as.name(), SweepRequest.put(P_STATUS).json(Map.of("publicationId", UNKNOWN_PUBLICATION,
-                            "status", "ACTIVE")).note("unknown-id probe"),
-                            Cell.status(400, "Non-existing publication " + UNKNOWN_PUBLICATION));
-                }));
-
-        cases.add("publicationReport", SweepCase
-                .of((ctx, row) -> SweepRequest.post(P_GENERATE).var("folder", ctx.row(FOLDER))
-                        .query("report", "standard").query("lang", "en")
-                        .json(Map.of("lang", "en", "fileName", "sweep-publications-refused.pdf")))
-                .sweep((ctx, as) -> withReachableBaseUri(ctx, (c, a) -> {
-                    String folder = tempFolder(c, a);
-                    SweepResponse desc = c.ok(a, SweepRequest.post(P_GENERATE).var("folder", folder)
-                            .query("report", "standard").query("lang", "en").query("tag", c.row(TAG))
-                            .json(Map.of("lang", "en", "fileName", "sweep-publications-report.pdf")));
-                    if (!desc.is2xx()) {
-                        return;
-                    }
-                    c.checkEquals("sweep-publications-report.pdf", desc.json().get("fileName"),
-                            "the generated report's file name", desc);
-                    c.checkEquals(REPO_PREFIX + folder + "/sweep-publications-report.pdf", desc.json().get("link"),
-                            "the generated report's address", desc);
-                    checkPdfAt(c, desc.json().getString("link"), "the generated report");
-                }, as))
-                .probes((ctx, as) -> {
-                    String folder = tempFolder(ctx, as);
-                    ctx.call(as.name(), SweepRequest.post(P_GENERATE).var("folder", folder)
-                            .json(Map.of("lang", "en")).note("no report parameters"),
-                            Cell.status(400, "The report parameters are missing"));
-                    ctx.call(as.name(), SweepRequest.post(P_GENERATE).var("folder", folder)
-                                    .query("report", "standard").json(Map.of("lang", "en", "fileName", "../a.pdf"))
-                                    .note("a file name with a path"),
-                            Cell.status(400, "Invalid publication file name"));
-                }));
-
-        cases.add("publicationRelease", SweepCase
-                .of((ctx, row) -> SweepRequest.put(P_RELEASE).var("publicationId", ctx.row(RECORDING)))
-                .sweep((ctx, as) -> withReachableBaseUri(ctx, (c, a) -> {
-                    // The fixture's RECORDING publication: released here, removed by the tear-down
-                    SweepResponse released = c.ok(a, SweepRequest.put(P_RELEASE)
-                            .var("publicationId", c.row(RECORDING)));
-                    if (!released.is2xx()) {
-                        return;
-                    }
-                    SweepResponse read = editablePublication(c, c.row(RECORDING));
-                    c.checkEquals("ACTIVE", read.json().get("status"), "the released publication's status", read);
-                    String link = read.json().get("descs.find { it.lang == 'en' }.link");
-                    c.check(read.json().get("descs.find { it.lang == 'en' }.fileName") != null && link != null,
-                            "the released publication's English description names its report", read);
-                    if (link != null) {
-                        checkPdfAt(c, link, "the released report");
-                    }
-                    SweepResponse tag = c.ok("admin", SweepRequest.get(TAGS_READ).var("tagIds", c.row(TAG)));
-                    c.checkEquals(List.of(true), tag.json().getList("locked"),
-                            "the released publication's message tag is locked", tag);
-                }, as))
-                .probes((ctx, as) -> {
-                    ctx.call(as.name(), SweepRequest.put(P_RELEASE).var("publicationId", ctx.row(RECORDING))
-                                    .note("a released publication, again"),
-                            Cell.status(400, "Cannot release publication " + ctx.row(RECORDING)));
-                    ctx.call(as.name(), SweepRequest.put(P_RELEASE).var("publicationId", ctx.row(PUBLICATION_DRAFT))
-                                    .note("a DRAFT link publication"),
-                            Cell.status(400, "Cannot release publication " + ctx.row(PUBLICATION_DRAFT)));
-                    ctx.call(as.name(), SweepRequest.put(P_RELEASE).var("publicationId", UNKNOWN_PUBLICATION)
-                            .note("unknown-id probe"), Cell.status(400, "Invalid publication ID " + UNKNOWN_PUBLICATION));
-                }));
-
-        cases.add("publicationFile", SweepCase
-                .of((ctx, row) -> SweepRequest.post(P_UPLOAD_FILE).var("folder", ctx.row(FOLDER))
-                        .field("data", "{\"lang\":\"en\",\"fileName\":\"sweep-publications-refused.txt\"}")
-                        .file("file", "sweep-publications-refused.txt", "refused".getBytes(), "text/plain"))
-                .sweep((ctx, as) -> {
-                    String folder = tempFolder(ctx, as);
-                    String content = ctx.name("file-" + ctx.unique());
-                    SweepResponse desc = ctx.ok(as, SweepRequest.post(P_UPLOAD_FILE).var("folder", folder)
-                            .field("data", "{\"lang\":\"en\",\"fileName\":\"sweep-publications-file.txt\"}")
-                            .file("file", "upload.txt", content.getBytes(StandardCharsets.UTF_8), "text/plain"));
-                    if (!desc.is2xx()) {
-                        return;
-                    }
-                    ctx.checkEquals("sweep-publications-file.txt", desc.json().get("fileName"),
-                            "the uploaded file's name", desc);
-                    String link = desc.json().getString("link");
-                    ctx.checkEquals(REPO_PREFIX + folder + "/sweep-publications-file.txt", link,
-                            "the uploaded file's address", desc);
-                    SweepResponse file = ctx.ok("anonymous", SweepRequest.get(REPO_FILE)
-                            .var("file", link.substring(REPO_PREFIX.length())));
-                    ctx.checkEquals(content, file.text(), "the uploaded file's content read back", file);
-                })
-                .probes((ctx, as) -> {
-                    String folder = tempFolder(ctx, as);
-                    ctx.call(as.name(), SweepRequest.post(P_UPLOAD_FILE).var("folder", folder)
-                            .file("file", "a.txt", "a".getBytes(), "text/plain").note("no descriptor"),
-                            Cell.status(400, "No publication descriptor found"));
-                    ctx.call(as.name(), SweepRequest.post(P_UPLOAD_FILE).var("folder", folder)
-                                    .field("data", "{\"lang\":\"en\",\"fileName\":\"../a.txt\"}")
-                                    .file("file", "a.txt", "a".getBytes(), "text/plain")
-                                    .note("a descriptor file name with a path"),
-                            Cell.status(400, "Invalid publication file name"));
-                }));
-
-        cases.add("publicationsUpload", SweepCase
-                .of((ctx, row) -> SweepRequest.post(P_UPLOAD)
-                        .file("file", ctx.name("refused") + ".json", "[]".getBytes(), "application/json"))
-                .sweep((ctx, as) -> {
-                    String id = UUID.randomUUID().toString();
-                    String title = ctx.name("publication-uploaded-" + ctx.unique());
-                    Map<String, Object> body = publicationBody(id, title, "LINK", "DRAFT", null);
-                    String file = ctx.jobs().upload(ctx, as.name(), SweepRequest.post(P_UPLOAD),
-                            JSON.writeValueAsString(List.of(body)));
-                    ctx.jobs().awaitClean(ctx, "publication-import", file);
-                    try {
-                        checkPublication(ctx, body, editablePublication(ctx, id), "the uploaded publication");
-                    } finally {
-                        ctx.check(removePublication(ctx, id), "the publication " + id + " is gone after its "
-                                + "removal", null);
-                    }
-                })
-                .probes((ctx, as) -> ctx.call(as.name(), SweepRequest.post(P_UPLOAD)
-                        .file("file", ctx.name("broken") + ".json", "[{\"publicationId\":".getBytes(),
-                                "application/json").note("a broken file"), Cell.status(400, "is not valid JSON"))));
-    }
-
-    /** A temporary folder to write publication files in: the one a new template names, with a revision */
-    static String tempFolder(SweepContext ctx, SweepIdentity as) {
-        String editRepoPath = ctx.ok(as, SweepRequest.get(P_NEW_TEMPLATE)).json().getString("editRepoPath");
-        return editRepoPath + "/1";
-    }
-
-    /** Reads the repository file at the address and checks it is a PDF */
-    static void checkPdfAt(SweepContext ctx, String link, String what) {
-        if (!link.startsWith(REPO_PREFIX)) {
-            ctx.fail(what + ": its address " + link + " is not a repository file");
-            return;
-        }
-        String path = java.net.URLDecoder.decode(link.substring(REPO_PREFIX.length()), StandardCharsets.UTF_8);
-        SweepResponse file = ctx.ok("anonymous", SweepRequest.get(REPO_FILE).var("file", path));
-        ctx.check(file.text().startsWith("%PDF"), what + " read back is a PDF", file);
-    }
-
-    /** Creates a legacy publication with every field set as the identity, reads it back, removes it */
-    private static void publicationRoundTrip(SweepContext ctx, SweepIdentity as, String pattern, String filter) {
-        String id = UUID.randomUUID().toString();
-        Map<String, Object> body = fullPublicationBody(id, ctx.name("publication-" + ctx.unique()), filter);
-        SweepResponse created = ctx.ok(as, SweepRequest.post(pattern).json(body));
-        if (!created.is2xx()) {
-            return;
-        }
-        try {
-            checkPublication(ctx, body, created, "the create's answer");
-            checkPublication(ctx, body, editablePublication(ctx, id), "the publication read after the create");
-        } finally {
-            ctx.check(removePublication(ctx, id), "the publication " + id + " is gone after its removal", null);
-        }
-    }
-
-    /** Makes a publication, saves it changed (and with the filter, if any), reads it back, removes it */
-    @SuppressWarnings("unchecked")
-    private static void publicationUpdateRoundTrip(SweepContext ctx, SweepIdentity as, String filter) {
-        String id = UUID.randomUUID().toString();
-        String title = ctx.name("publication-update-" + ctx.unique());
-        if (!ctx.ok(as, SweepRequest.post(P_CREATE).json(fullPublicationBody(id, title, null))).is2xx()) {
-            return;
-        }
-        try {
-            Map<String, Object> changed = editablePublication(ctx, id).json().getMap("");
-            changed.put("edition", 4);
-            changed.put("messagePublication", "INTERNAL");
-            changed.put("publishDateTo", FIRST_START + 60 * DAY);
-            changed.put("reportParams", new LinkedHashMap<>(Map.of("subtitle", "Changed by the sweep")));
-            // Every other field the save copies, so that one it drops shows
-            changed.put("periodicalType", "MONTHLY");
-            changed.put("publishDateFrom", FIRST_START + DAY);
-            changed.put("languageSpecific", false);
-            changed.put("printSettings", new LinkedHashMap<>(Map.of("pageSize", "A4")));
-            if (filter != null) {
-                changed.put("messageTagFilter", filter);
-            }
-            for (Map<String, Object> d : (List<Map<String, Object>>) changed.get("descs")) {
-                d.put("title", title + "-renamed-" + d.get("lang"));
-                d.put("link", "https://example.org/" + title + "/changed/" + d.get("lang"));
-                d.put("messagePublicationFormat", "Sweep publication, changed (" + d.get("lang") + ")");
-            }
-            ctx.ok(as, SweepRequest.put(P_ONE).var("publicationId", id).json(changed));
-            checkPublication(ctx, changed, editablePublication(ctx, id), "the publication read after the update");
-        } finally {
-            ctx.check(removePublication(ctx, id), "the publication " + id + " is gone after its removal", null);
-        }
-    }
-
-    /** A link publication of niord-nw with every field the editor writes */
-    static Map<String, Object> fullPublicationBody(String id, String title, String filter) {
-        Map<String, Object> p = publicationBody(id, title, "LINK", "DRAFT", null);
-        p.put("domain", new LinkedHashMap<>(Map.of("domainId", NW)));
-        p.put("edition", 3);
-        p.put("messagePublication", "EXTERNAL");
-        p.put("periodicalType", "WEEKLY");
-        p.put("publishDateFrom", FIRST_START);
-        p.put("publishDateTo", FIRST_START + 30 * DAY);
-        p.put("reportParams", new LinkedHashMap<>(Map.of("subtitle", "Sweep publications")));
-        if (filter != null) {
-            p.put("messageTagFilter", filter);
-        }
-        List<Map<String, Object>> descs = new ArrayList<>();
-        for (String lang : List.of("da", "en")) {
-            Map<String, Object> d = new LinkedHashMap<>();
-            d.put("lang", lang);
-            d.put("title", title + "-" + lang);
-            d.put("link", "https://example.org/" + title + "/" + lang);
-            d.put("messagePublicationFormat", "Sweep publication (" + lang + ")");
-            descs.add(d);
-        }
-        p.put("descs", descs);
-        return p;
     }
 
     // ------------------------------------------------------------------------------------------- //

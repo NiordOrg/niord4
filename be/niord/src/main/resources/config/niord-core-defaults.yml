@@ -141,8 +141,8 @@ niord:
     #                  the JVM's trust store; a relay with a private CA needs -Djavax.net.ssl.trustStore.
   # The message-report PDFs (/rest/message-reports/report.pdf and /message/{id}.pdf) made at once for
   # anonymous callers, the public site's readers among them; a further anonymous request is answered
-  # 503 until one of them is done. Signed-in and ticketed callers (the administration application,
-  # the publication release) are not counted. At least 1.
+  # 503 until one of them is done. Signed-in and ticketed callers (the administration application)
+  # are not counted. At least 1.
   reports:
     anonymous-pdf-concurrency: 3
   # Keycloak (SecurityConfig). base-client is the client whose roles form every caller's base

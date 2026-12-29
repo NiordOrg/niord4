@@ -74,7 +74,7 @@ import java.util.stream.Collectors;
  * <p>The HTTP layer cannot be tightened to {@code authenticated()}. The one-time <em>tickets</em>
  * that authorize non-Ajax downloads (see {@code TicketRestService}) travel as a {@code ?ticket=}
  * query parameter rather than as a bearer token, so Spring Security never sees them: every ticketed
- * export, and the {@code PublicationRestService} report self-call, would be rejected before its
+ * export would be rejected before its
  * ({@code @PermitAll}, programmatically role-checked) handler ran. The one exception is the
  * actuator. Those endpoints are not {@code @RestController} handlers, so neither a JSR-250
  * annotation nor {@code RestControllerSecurityAnnotationTest} covers them, and unlike every other

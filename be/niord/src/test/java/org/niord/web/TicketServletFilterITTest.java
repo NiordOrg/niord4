@@ -44,7 +44,8 @@ class TicketServletFilterITTest extends ITTest {
     /**
      * Mints a one-time ticket for the given roles as the authenticated sysadmin — who holds
      * {@code {sysadmin, admin, editor, user}} on the bare token. Passing no roles takes
-     * {@code TicketRestService}'s role-less path, the one the publication-report self-call uses.
+     * {@code TicketRestService}'s role-less path, the one the administration application's message
+     * exports use for a caller who holds no role in the domain.
      */
     private String issueTicket(String... roles) {
         RequestSpecification request = given().auth().oauth2(accessToken());

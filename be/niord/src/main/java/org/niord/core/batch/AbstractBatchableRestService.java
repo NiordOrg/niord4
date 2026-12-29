@@ -43,8 +43,8 @@ import java.util.Map;
  * <p>
  * Each plain form field of the upload becomes a job property. A field named {@value BootstrapRun#PROPERTY}, the
  * bootstrap runner's own token (docs/code-data-config-plan.md §7.2), is refused with 400 before any job starts, as
- * an archive item carrying it is ({@code BootstrapArchive}): this covers every upload endpoint, the six imports the
- * bootstrap runs among them.
+ * an archive item carrying it is ({@code BootstrapArchive}): this covers every upload endpoint, those of the
+ * imports the bootstrap runs among them.
  * <p>
  * No uploaded file is held in memory: each reading of a file (the JSON check, the endpoint's check, the job start)
  * opens a stream of its own from the uploaded part, from its start, and closes it; a large part stays where the

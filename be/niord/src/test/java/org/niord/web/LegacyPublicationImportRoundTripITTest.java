@@ -15,29 +15,26 @@
  */
 package org.niord.web;
 
-import io.restassured.response.Response;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
-import org.niord.core.repo.RepoStore;
+import org.niord.core.batch.BatchService;
+import org.niord.core.publication.PublicationService;
+import org.niord.test.LegacyPublicationRows;
 import org.niord.core.util.UidUtils;
 import org.springframework.beans.factory.annotation.Autowired;
 
-import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.util.ArrayList;
-import java.util.LinkedHashMap;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
-import static io.restassured.RestAssured.given;
-import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertNotNull;
 
 /**
- * The legacy publication record's export ({@code GET /rest/publications/export}) and its two uploads: the JSON
- * import ({@code POST /rest/publications/upload-publications}, job {@code publication-import}) and the file upload
- * ({@code POST /rest/publications/upload-publication-file/{folder}}), as the administrator.
+ * The legacy publication record's export ({@code GET /rest/publications/export}, as the administrator) and the job
+ * {@code publication-import}, which the bootstrap and the batch sets run on such a file. No REST address takes one, so
+ * the tests start the job through {@link BatchService}, as those two do.
  *
  * <p>This is a framework-coupled test, see docs/framework-coupled-tests.md.
  */
@@ -46,8 +43,13 @@ class LegacyPublicationImportRoundTripITTest extends ImportRoundTripSupport {
     private static final long FROM = Instant.parse("2026-09-01T00:00:00Z").toEpochMilli();
     private static final long TO = Instant.parse("2026-12-31T23:00:00Z").toEpochMilli();
 
+    private static final String JOB = "publication-import";
+
     @Autowired
-    RepoStore store;
+    BatchService batchService;
+
+    @Autowired
+    PublicationService publicationService;
 
     private final List<Runnable> cleanups = new ArrayList<>();
 
@@ -67,7 +69,8 @@ class LegacyPublicationImportRoundTripITTest extends ImportRoundTripSupport {
      * (a) A legacy publication exported, deleted and imported comes back; (b) the same export imported over it
      * completes and leaves the publication as it was, apart from its save stamp and revision (PUB2: the writer,
      * {@code BatchPublicationImportWriter}, uses {@code Publication.updatePublication}, which merges the desc rows in
-     * place rather than re-adding a language the row has, which broke the unique key).
+     * place rather than re-adding a language the row has, which broke the unique key); (c) an import with one language
+     * changed and the other left out stores just that.
      */
     @Test
     void aLegacyPublicationComesBackFromItsExportAndImportsOverItself() {
@@ -78,12 +81,12 @@ class LegacyPublicationImportRoundTripITTest extends ImportRoundTripSupport {
                     + " WHERE \"publicationId\" = ?1)", id);
             execute("DELETE FROM public.\"Publication\" WHERE \"publicationId\" = ?1", id);
         });
-        post("admin", "/rest/publications/publication", publication(id, categoryId));
+        LegacyPublicationRows.create(publicationService, publication(id, categoryId));
         Map<String, Object> first = exported(id);
 
         // (a)
-        delete("admin", "/rest/publications/publication/" + id).statusCode(204);
-        JobEnd job = importRows("admin", "/rest/publications/upload-publications", "publication-import", List.of(first));
+        LegacyPublicationRows.remove(publicationService, id);
+        JobEnd job = importRow(first);
         assertEquals("COMPLETED", job.status(), job.log());
         // The import saves a new revision (2, where the first export said 1); the rest is the same
         assertEquals(without(first, List.of("id", "created", "updated", "revision")),
@@ -91,10 +94,20 @@ class LegacyPublicationImportRoundTripITTest extends ImportRoundTripSupport {
 
         // (b) imported over itself: COMPLETED, and the same apart from the save stamp and the revision
         Map<String, Object> second = exported(id);
-        job = importRows("admin", "/rest/publications/upload-publications", "publication-import", List.of(second));
+        job = importRow(second);
         assertEquals("COMPLETED", job.status(), job.log());
         assertEquals(without(second, List.of("updated", "revision")),
                 without(exported(id), List.of("updated", "revision")), "the publication after the import over itself");
+
+        // (c) with one language retitled and the other left out: the first keeps its row, the other's goes
+        Map<String, Object> third = copy(exported(id));
+        listOf(third, "descs").removeIf(d -> "da".equals(d.get("lang")));
+        listOf(third, "descs").getFirst().put("title", "IT legacy en, retitled");
+        job = importRow(third);
+        assertEquals("COMPLETED", job.status(), job.log());
+        assertEquals(Map.of("en", "IT legacy en, retitled"), descs(exported(id), "title"));
+        assertEquals(1, count("SELECT count(*) FROM public.\"PublicationDesc\" d JOIN public.\"Publication\" p"
+                + " ON p.id = d.entity_id WHERE p.\"publicationId\" = ?1", id), "one description row left");
     }
 
     /**
@@ -111,7 +124,7 @@ class LegacyPublicationImportRoundTripITTest extends ImportRoundTripSupport {
                     + " WHERE \"publicationId\" = ?1)", id);
             execute("DELETE FROM public.\"Publication\" WHERE \"publicationId\" = ?1", id);
         });
-        post("admin", "/rest/publications/publication", publication(id, categoryId));
+        LegacyPublicationRows.create(publicationService, publication(id, categoryId));
 
         Map<String, Object> exported = exported(id);
         assertEquals(java.util.Arrays.asList("PUBLICATION", "LINK", "DRAFT", categoryId, 3, "MONTHLY", "EXTERNAL", true,
@@ -126,33 +139,15 @@ class LegacyPublicationImportRoundTripITTest extends ImportRoundTripSupport {
         assertEquals(Map.of("da", "Se ${title}", "en", "See ${title}"), descs(exported, "messagePublicationFormat"));
     }
 
-    /**
-     * The file upload of the legacy publication editor: a file uploaded into a temporary folder for each language is
-     * stored there byte for byte under its (reduced) name, and its descriptor answers the link it is served at.
-     */
-    @Test
-    void aPublicationFileUploadedInTwoLanguagesIsStoredByteForByte() {
-        String folder = as("admin").when().get("/rest/repo/new-temp-dir").then().statusCode(200).extract().path("path");
-        cleanups.add(() -> store.deleteFolder(folder));
-        Map<String, String> links = new LinkedHashMap<>();
-        Map<String, byte[]> sent = new LinkedHashMap<>();
-        for (String lang : List.of("da", "en")) {
-            byte[] bytes = ("%PDF-1.4 IT " + lang + " Ærø, \"q\" ").getBytes(StandardCharsets.UTF_8);
-            Response r = given().auth().oauth2(accessToken("admin")).header("NiordDomain", "niord-nw")
-                    .multiPart("file", "it-legacy-" + lang + ".pdf", bytes, "application/pdf")
-                    .multiPart("data", json(map("lang", lang, "title", "IT " + lang)))
-                    .when().post("/rest/publications/upload-publication-file/" + folder);
-            assertEquals(200, r.statusCode(), r.asString());
-            Map<String, Object> desc = r.jsonPath().getMap("");
-            assertEquals("it-legacy-" + lang + ".pdf", desc.get("fileName"));
-            assertNotNull(desc.get("link"));
-            links.put(lang, (String) desc.get("link"));
-            sent.put(lang, bytes);
+    /** Runs the import on a file with the one row and waits for its end */
+    private JobEnd importRow(Map<String, Object> row) {
+        String fileName = "it-import-" + unique() + "-" + System.nanoTime() + ".json";
+        try {
+            batchService.startBatchJobWithJsonData(JOB, List.of(row), fileName, new HashMap<>());
+        } catch (Exception e) {
+            throw new IllegalStateException(e);
         }
-        for (String lang : sent.keySet()) {
-            byte[] read = given().when().get(links.get(lang)).then().statusCode(200).extract().asByteArray();
-            assertArrayEquals(sent.get(lang), read, "the " + lang + " file at " + links.get(lang));
-        }
+        return awaitJob(JOB, fileName);
     }
 
     private String category() {

@@ -520,9 +520,9 @@ jobs, the Spring scheduler or a live JSR-352 `JobContext`. The pure logic (`Batc
 `BatchExecutionVo`/`BatchInstanceVo` flag rules) is covered by framework-neutral unit tests, and the
 persistence / authorization behaviour by integration tests. Real jobs are now run to their end and awaited by
 `BatchJobExecutionITTest` (through `BatchService`, polling the `JobOperator`) and by the import round trips
-(`AdminDataImportRoundTripITTest`, `MessageArchiveImportRoundTripITTest`,
-`LegacyPublicationImportRoundTripITTest`: through the upload endpoints, polling `GET /rest/batch/{job}/instances`
-and reading the job's log files); each entry below says what is still left. No production code was changed.
+(`AdminDataImportRoundTripITTest`, `MessageArchiveImportRoundTripITTest`: through the upload endpoints;
+`LegacyPublicationImportRoundTripITTest`: through `BatchService`, as no endpoint takes its file; both polling
+`GET /rest/batch/{job}/instances` and reading the job's log files); each entry below says what is still left. No production code was changed.
 
 ## `BatchService.startBatchJob*` / `stopExecution` / `restartExecution` / `abandonExecution` — launch a real job operator
 
@@ -777,17 +777,14 @@ asserted; the paths below are the parts that could not be reasonably exercised i
 - **What would make it testable:** committed AtoN fixtures with geometry inside the requested tile bounds +
   an ETag round-trip helper (`If-None-Match`).
 
-## Admin write happy-paths covered at the service tier — Publication / MessageExport / ScriptResource batch imports
+## Admin write happy-paths covered at the service tier — MessageExport / ScriptResource batch imports
 
-- **Location:** `PublicationRestService` (create/update/release with the temp-repo handshake),
-  `MessageExportRestService.importMessages`, `ScriptResourceRestService.importScriptResources`,
+- **Location:** `MessageExportRestService.importMessages`, `ScriptResourceRestService.importScriptResources`,
   `TemplateExecutionRestService.applyTemplate`.
-- **Why it is hard to test over HTTP:** the create/update/release publication flows require the temp-repo
-  folder handshake (a `SystemPublicationVo` with an `editRepoPath` plus copied resources); the import
-  endpoints launch JBeret batch jobs from an uploaded archive. The new REST ITs assert the authorization
-  boundaries (401/403), the mismatched-id 400s and the import **validation guard** (an archive lacking
-  `messages.json` is rejected with the error returned as text). The underlying persistence/state-machine
-  behavior is covered by `PublicationServiceITTest`, `BatchServiceITTest` and the batch import-processor coverage.
+- **Why it is hard to test over HTTP:** the import endpoints launch JBeret batch jobs from an uploaded archive.
+  The new REST ITs assert the authorization boundaries (401/403) and the import **validation guard** (an archive
+  lacking `messages.json` is rejected with the error returned as text). The underlying persistence is covered by
+  `BatchServiceITTest` and the batch import-processor coverage.
 - **Covered since:** the two imports over HTTP. `MessageArchiveImportRoundTripITTest` uploads message archives to
   `POST /rest/message-io/import` (`importMessages`), one and two in a request, waits for each `msg-archive-import`
   job to complete and asserts the two messages each archive brings;
@@ -795,8 +792,6 @@ asserted; the paths below are the parts that could not be reasonably exercised i
   resources to `/upload-script-resources` (`importScriptResources`) and compares what comes back with it.
   `applyTemplate` is driven past the USER boundary by `TemplateExecutionRestServicePositiveITTest` (the 400s, the
   403 and 404 of a category, and the returned message of a valid body).
-- **What would make the rest testable:** a REST-tier committed temp-repo fixture helper for the publication flows,
-  then assert the persisted publication.
 
 ---
 
@@ -1011,34 +1006,6 @@ lists what would unblock it.
   `DeliveryFaultInjectionITTest#aScheduleWhoseTemplateSearchFailsIsSkippedAndTheOtherSchedulesRun` runs two schedules
   in one run and asserts that a schedule whose reads fail is skipped while the other issues its exercises. The
   single-schedule reconciliation is covered by `FiringExerciseServiceITTest` and `FiringExerciseServiceGapITTest`.
-
-## `PublicationRestService.releasePublication()` / `generatePublicationReport()` — live PDF round-trip
-
-- **Location:** `niord/src/main/java/org/niord/web/PublicationRestService.java`, `releasePublication` (~815-880) and
-  `generatePublicationReport` (~716-797).
-- **Covered:** a release with its reports, through the live HTTP round-trip from the running server back to
-  `/rest/message-reports/report.pdf`, is driven by `PublicationsSweepGroup#publicationRelease`: it releases the sweep
-  fixture's `RECORDING` publication and asserts that it is `ACTIVE`, that its English description names a report
-  which answers a PDF, and that its message tag is locked. A release of a publication without any text, which opens
-  no round-trip (the round-trip runs once per description), is carried to `ACTIVE` by
-  `PublicationRestReleaseITTest#releasePublication_aRecordingReportWithoutAnyTextIsReleasedWithoutAReport`; the rest of
-  `PublicationRestReleaseITTest` holds the branches before the round-trip (the four-way validation guard, the
-  temp-folder guard, the authorization boundaries).
-- **Why it is still hard to test:** the report round-trip in isolation: a release with descriptions renders a real
-  PDF through the message-report print pipeline, so it is driven only by the sweep's fixture. Not asserted by any
-  test: the release's creation of the next issue (`nextIssue=true` on a periodical publication).
-- **What would make it testable:** an injectable seam replacing the HTTP round-trip with a test double, so that a
-  release with descriptions can be carried through without the renderer; the next-issue creation needs no seam, as a
-  periodical publication without any text released with `nextIssue=true` reaches it without a round-trip.
-
-## `PublicationRestService.importPublications()` (`POST /upload-publications`) — async JBeret import — covered
-
-- **Location:** `PublicationRestService.java` → `AbstractBatchableRestService.executeBatchJobFromUploadedFile()`.
-- **Covered:** `LegacyPublicationImportRoundTripITTest.aLegacyPublicationComesBackFromItsExportAndImportsOverItself`
-  exports a publication, deletes it, uploads the export to `/rest/publications/upload-publications`, waits for the
-  `publication-import` job to complete (through `GET /rest/batch/{job}/instances`) and compares the publication with
-  the export, then imports over it and asserts that only the save stamp and the revision change.
-  `PublicationRestReleaseITTest` asserts the synchronous answer (`200` + `"Started batch job …"`).
 
 ## MailingList user-recipient handshake — no isolated `User`-creation seam
 

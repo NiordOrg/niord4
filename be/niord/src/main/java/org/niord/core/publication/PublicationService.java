@@ -23,10 +23,6 @@ import org.niord.core.db.CriteriaHelper;
 import org.niord.core.domain.Domain;
 import org.niord.core.domain.DomainLookupService;
 import org.niord.core.message.*;
-import org.niord.core.publication.vo.PublicationMainType;
-import org.niord.core.publication.vo.PublicationStatus;
-import org.niord.core.publication.vo.SystemPublicationVo;
-import org.niord.core.repo.RepositoryService;
 import org.niord.core.service.BaseService;
 import org.niord.model.message.Status;
 import org.niord.model.search.PagedSearchResultVo;
@@ -37,24 +33,24 @@ import jakarta.inject.Inject;
 import jakarta.persistence.Tuple;
 import jakarta.persistence.criteria.*;
 import org.springframework.transaction.annotation.Transactional;
-import java.io.IOException;
 import java.util.*;
 import java.util.stream.Collectors;
 
 import static org.niord.core.publication.vo.PublicationMainType.PUBLICATION;
 import static org.niord.core.publication.vo.PublicationMainType.TEMPLATE;
-import static org.niord.core.publication.vo.PublicationStatus.*;
 import static org.niord.model.message.Status.PUBLISHED;
-import static org.niord.model.publication.PublicationType.*;
 
 /**
- * Business interface for accessing publications
+ * Business interface for accessing the publications of the old model.
+ * <p>
+ * The rows are read, and {@link #updateRecordingPublications} keeps the message tag of one that is still recording.
+ * {@link #createPublication} and {@link #updatePublication} serve the {@code publication-import} batch job alone: no
+ * REST address makes or changes an old publication.
  */
 @Service
 @SuppressWarnings("unused")
 public class PublicationService extends BaseService {
 
-    private static final String PHASE_START_RECORDING       = "start-recording";
     private static final String PHASE_MESSAGE_STATUS_CHANGE = "msg-status-change";
 
     /**
@@ -74,13 +70,7 @@ public class PublicationService extends BaseService {
     DomainLookupService domainLookupService;
 
     @Inject
-    MessageSearchService messageSearchService;
-
-    @Inject
     MessageTagService messageTagService;
-
-    @Inject
-    RepositoryService repositoryService;
 
     @Inject
     MessageScriptFilterService messageScriptFilterService;
@@ -310,21 +300,6 @@ public class PublicationService extends BaseService {
     }
 
     /**
-     * Creates a new template publication
-     * @param mainType the main type of publication
-     * @return a new template publication
-     */
-    public Publication newTemplatePublication(PublicationMainType mainType) {
-        Publication publication = new Publication();
-        publication.setMainType(mainType);
-        publication.assignNewPublicationId();
-        publication.setType(LINK);
-        publication.setLanguageSpecific(true);
-        publication.setEdition(Publication.DEFAULT_EDITION);
-        return publication;
-    }
-
-    /**
      * Saves the publication and returns the persisted publication
      * @param publication the publication to save
      * @return the persisted publication
@@ -379,9 +354,8 @@ public class PublicationService extends BaseService {
                     + publication.getId());
         }
 
-        // The publication ID names the publication's repository folder, and the caller copies the edit folder
-        // into that folder before the transaction commits (where the unique constraint on the ID would first
-        // fire). So a publication ID that is already taken is refused here, before anything is copied.
+        // The publication ID names the publication's repository folder. An ID that is already taken is refused
+        // here, with a sentence, and not at the commit, where the unique constraint would first fire.
         if (StringUtils.isNotBlank(publication.getPublicationId())
                 && findByPublicationId(publication.getPublicationId()) != null) {
             throw new IllegalArgumentException("A publication with this publication ID already exists");
@@ -427,109 +401,6 @@ public class PublicationService extends BaseService {
             PublicationTemplateUpdateCtx ctx = new PublicationTemplateUpdateCtx(publication, messageTagService);
             publication.updateFromTemplate(ctx);
         }
-    }
-
-    /**
-     * Deletes the publication with the given ID
-     * @param publicationId the id of the publication to delete
-     */
-    @Transactional
-    public boolean deletePublication(String publicationId) {
-
-        Publication publication = findByPublicationId(publicationId);
-        if (publication != null) {
-            remove(publication);
-            return true;
-        }
-        return false;
-    }
-
-    /**
-     * Updates the status of the publication
-     * @param publicationId the ID of the publication
-     * @param status the new status
-     * @return the update publication
-     */
-    @Transactional
-    public Publication updateStatus(String publicationId, PublicationStatus status) throws Exception {
-
-        if (status == null) {
-            throw new IllegalArgumentException("A status is required");
-        }
-        Publication pub = findByPublicationId(publicationId);
-        if (pub == null) {
-            throw new IllegalArgumentException("Non-existing publication " + publicationId);
-        }
-
-        // Validate that the status change is valid
-        PublicationStatus curStatus = pub.getStatus();
-        boolean valid = false;
-        switch (status) {
-            case DRAFT:
-                valid = curStatus == RECORDING && pub.getMainType() == PUBLICATION && pub.getType() == MESSAGE_REPORT;
-                break;
-            case RECORDING:
-                valid = curStatus == DRAFT && pub.getMainType() == PUBLICATION && pub.getType() == MESSAGE_REPORT
-                        && pub.getMessageTag() != null;
-                break;
-            case ACTIVE:
-                valid = curStatus != ACTIVE
-                        && (pub.getMainType() == TEMPLATE || pub.getType() == NONE ||
-                            pub.getDescs().stream().allMatch(d -> StringUtils.isNotBlank(d.getLink())));
-                break;
-            case INACTIVE:
-                valid = curStatus == ACTIVE;
-                break;
-        }
-
-        if (!valid) {
-            // A conflict with the publication's status (409), which also rolls the transaction back
-            throw new IllegalStateException("Invalid state transition " + curStatus + " -> " + status);
-        }
-
-        // Update the status
-        pub.setStatus(status);
-        log.info("Updating status for " + publicationId + ": " + curStatus + " -> " + status);
-
-        // If the status is ACTIVE or INACTIVE, lock any associated message tag
-        if ((pub.getStatus() == ACTIVE || pub.getStatus() == INACTIVE) && pub.getMessageTag() != null) {
-            pub.getMessageTag().setLocked(true);
-        }
-
-        // If the status is RECORDING, check if any published messages should be assigned to the associated message tag
-        if (pub.getStatus() == RECORDING) {
-            startRecordingPublication(pub);
-        }
-
-        return savePublication(pub);
-    }
-
-    /**
-     * When a publication enters the RECORDING status, check if any of the currently published messages
-     * should be assigned to the associated message tag. A failed search fails the status change rather than leave the
-     * publication recording with none of the published messages in its tag.
-      * @param publication the publication
-     */
-    private void startRecordingPublication(Publication publication) throws Exception {
-
-        // Sanity checks
-        if (publication.getStatus() != RECORDING || publication.getMessageTag() == null ||
-                StringUtils.isBlank(publication.getMessageTagFilter())) {
-            return;
-        }
-
-        Set<String> seriesIds = publication.getDomain() != null
-                ? publication.getDomain().getMessageSeries().stream().map(MessageSeries::getSeriesId).collect(Collectors.toSet())
-                : Collections.EMPTY_SET;
-
-        // Look up all published messages
-        MessageSearchParams params = new MessageSearchParams()
-                .seriesIds(seriesIds)
-                .statuses(PUBLISHED);
-        List<Message> messages = messageSearchService.searchOrFail(params).getData();
-
-        // For each message, check if it should be included in the associated message tag
-        messages.forEach(m -> checkMessageForRecordingPublication(publication, m, PHASE_START_RECORDING));
     }
 
     /**
@@ -582,28 +453,6 @@ public class PublicationService extends BaseService {
         // Find publications that are recording messages, and check them against their filter
         for (Publication publication : findRecordingPublications(message.getMessageSeries())) {
             checkMessageForRecordingPublication(publication, message, PHASE_MESSAGE_STATUS_CHANGE);
-        }
-    }
-
-    /***************************************/
-    /** Repo methods                      **/
-    /***************************************/
-
-    /**
-     * Creates a temporary repository folder for the given publication
-     * @param publication the publication
-     */
-    public void createTempPublicationRepoFolder(SystemPublicationVo publication) throws IOException {
-        repositoryService.createTempEditRepoFolder(publication, false);
-    }
-
-    /**
-     * Update the publication repository folder from a temporary repository folder used whilst editing the publication
-     * @param publication the publication
-     */
-    public void updatePublicationFromTempRepoFolder(SystemPublicationVo publication) throws IOException {
-        if (publication.getType() == REPOSITORY || publication.getType() == MESSAGE_REPORT) {
-            repositoryService.updateRepoFolderFromTempEditFolder(publication);
         }
     }
 }

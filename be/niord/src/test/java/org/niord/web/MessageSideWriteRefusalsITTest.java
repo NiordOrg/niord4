@@ -31,9 +31,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * Writes whose body is empty or incomplete are client errors (WEB17, the sites in the promulgation, report,
- * mailing-list, NAVTEX transmitter, publication series and legacy publication endpoints): they answer 400 with a
- * detail that names what is missing, and nothing is stored, where they used to fail inside the save or on a null
- * and answer 500. The right path of each still works.
+ * mailing-list, NAVTEX transmitter and publication series endpoints): they answer 400 with a detail that names what
+ * is missing, and nothing is stored, where they used to fail inside the save or on a null and answer 500. The right path of each still works.
  *
  * <p>This is a framework-coupled test, see docs/framework-coupled-tests.md.
  */
@@ -305,43 +304,5 @@ class MessageSideWriteRefusalsITTest extends RoundTripSupport {
         Map<String, Object> readBack = getMap("admin", "/rest/publication-series/editable-series/" + seriesId);
         Map<String, Object> saved = put("admin", series + "/" + seriesId, readBack);
         assertEquals(created.get("seriesId"), saved.get("seriesId"));
-    }
-
-    // ------------------------------------------------------------------------------------------- //
-    // Legacy publications
-    // ------------------------------------------------------------------------------------------- //
-
-    @Test
-    void aLegacyPublicationWithoutItsRequiredFieldsIsRefusedWith400() {
-        String publications = "SELECT count(*) FROM public.\"Publication\"";
-        long before = count(publications);
-        postRaw("admin", "/rest/publications/publication", map())
-                .statusCode(400).body("detail", containsString("category"));
-        postRaw("admin", "/rest/publications/publication", map("category", map()))
-                .statusCode(400).body("detail", containsString("category"));
-
-        // The body's main type, type and status replace the entity's defaults as they come, and all three
-        // columns are NOT NULL: a body that names its category but leaves one of them out failed at the flush
-        Map<String, Object> category = map("categoryId", "dk-dma-publications");
-        postRaw("admin", "/rest/publications/publication", map("category", category))
-                .statusCode(400).body("detail", containsString("main type"));
-        postRaw("admin", "/rest/publications/publication",
-                map("category", category, "type", "LINK", "status", "DRAFT"))
-                .statusCode(400).body("detail", containsString("main type"));
-        postRaw("admin", "/rest/publications/publication",
-                map("category", category, "mainType", "PUBLICATION", "status", "DRAFT"))
-                .statusCode(400).body("detail", containsString("its type"));
-        postRaw("admin", "/rest/publications/publication",
-                map("category", category, "mainType", "PUBLICATION", "type", "LINK"))
-                .statusCode(400).body("detail", containsString("its status"));
-        assertEquals(before, count(publications), "nothing was stored");
-    }
-
-    @Test
-    void aPublicationReportWithoutItsParametersIsRefusedWith400() {
-        // Without a query string the report used to be called with "?null". The folder is checked first
-        // (PublicationRestReleaseITTest: a folder outside the temp root answers 403 whatever the query)
-        postRaw("admin", "/rest/publications/generate-publication-report/temp/it-web17-" + unique(), map())
-                .statusCode(400).body("detail", containsString("report parameters"));
     }
 }

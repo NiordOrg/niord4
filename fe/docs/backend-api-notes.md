@@ -402,7 +402,7 @@ and says in a toast when one fails (`MessagePrintService`).
 the cheap way to see which messages a set of parameters actually selects — and the free-form
 `param:<name>` values reach the template after everything else. Both are for a caller the backend
 knows: signed in, or presenting a ticket issued to a signed-in user, as the administration app's
-print downloads and the publication release do. For anyone else the backend ignores both, and the
+print downloads do. For anyone else the backend ignores both, and the
 public site's container refuses such a query before it leaves the container. A `param:` value is
 text: the backend HTML-escapes it, so markup in it is printed rather than rendered, and it drops a
 `param:` named like a value the endpoint sets itself (`pageSize`, `pageOrientation`,

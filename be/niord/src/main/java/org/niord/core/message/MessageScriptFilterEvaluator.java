@@ -31,7 +31,7 @@ import javax.script.ScriptEngine;
  * Message filter example:
  * "(msg.type == Type.TEMPORARY_NOTICE || msg.type == Type.PRELIMINARY_NOTICE) && msg.status == Status.PUBLISHED"
  * <p>
- * The filter is a publication's message-tag filter, text entered in the publication editor, so it runs on a
+ * The filter is a publication's message-tag filter, text that came in with the old publication, so it runs on a
  * sandboxed engine: no Java class lookup or reflection, no {@code exit}/{@code quit}/{@code load}. The enums a
  * filter compares with are handed in as bindings instead of being looked up with {@code Java.type}.
  */

@@ -482,7 +482,7 @@ stays open and why the risk is low. (F-X146 was the twelfth; it is fixed since t
 | Id | Severity | What stays open | Why it is accepted |
 |---|---|---|---|
 | F-X128 | medium | Anyone can read the title and status of an unreleased publication issue by its id. | Titles only: the document link of an unreleased issue is withheld since P06. A public-only variant of the endpoint means changing its callers too. |
-| N-03 | medium | The legacy publication write endpoints check the admin role, not the publication's domain. | Admins only, on the previous publication model, which no screen of the administration app edits any more; locking its admin is on the publications go-live task sheet, kept outside this repository. |
+| N-03 | medium | The legacy publication write endpoints check the admin role, not the publication's domain. | Admins only, on the previous publication model, which no screen of the administration app edits any more. Settled since: the write endpoints were removed on 2026-12-29, and the previous model is read-only. |
 | F-X6 | low | The map image of a message, drafts included, is served to anyone who has the message's UID. | The UID is a random UUID, and the image shows the geometry only. |
 | F-X64 | low | Many open GET endpoints return administration configuration to anonymous callers. | Configuration, not message content. Closing it means deciding, endpoint by endpoint, which reads the public site and the administration app's guest mode need. `be/docs/potential-errors.md` kept the systemic item as SECAUD-12 until November 2026, when it was closed: the build-time guards and, for a country's application, the start-up guard cover what it was about. What is left of it is this acceptance and an operator's own settings: the `wmsProtected` setting, which can open `/wms/*` to anonymous callers, and a management port set outside the packaged configuration, which moves the actuator out of the application's security configuration. The SECOM dispatcher at `/api/secom/*` is a third-party servlet outside the inventory guard's scan; its own certificate filter authorizes it. |
 | N-17 | low | The anonymous legacy publication search loads both publication tables on every call, whatever page it asks for. | The cost is bounded by the size of the two tables, and anonymous callers get the public tier and at most 1000 rows (P06, P13). |
@@ -515,7 +515,7 @@ add no finding to the count above.
 | `PUT /rest/dictionaries/matches-aton` | user | editor |
 | `PUT /rest/promulgation/navtex/reformat-navtex`, `PUT /rest/promulgation/safetynet/reformat-safetynet` | anonymous | editor, at most 20 000 characters |
 | `PUT /rest/templates/execute` with an inline category definition | user | sysadmin; for anyone else only the category's id counts, and without one the answer is 403 |
-| `POST /rest/publications/publication`, `PUT /rest/publications/publication/{id}` with a message-tag filter that is neither the stored one nor a known one | admin | sysadmin |
+| `POST /rest/publications/publication`, `PUT /rest/publications/publication/{id}` with a message-tag filter that is neither the stored one nor a known one (both endpoints removed 2026-12-29) | admin | sysadmin |
 | `/rest/niord-integrations/*` | admin | sysadmin |
 | `POST /rest/dictionaries/upload-dictionaries` | admin | sysadmin |
 | `/rest/batch/execution/{id}/stop`, `/restart`, `/abandon`; `/rest/batch/{jobName}/instances`; `/rest/batch/instance/{id}/logs` and a log file; the data-file download | admin | sysadmin |

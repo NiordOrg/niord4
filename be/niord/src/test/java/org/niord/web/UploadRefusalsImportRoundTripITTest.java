@@ -47,7 +47,6 @@ class UploadRefusalsImportRoundTripITTest extends ImportRoundTripSupport {
             new Upload("/rest/areas/upload-areas", "area-import", "admin", "editor"),
             new Upload("/rest/charts/upload-charts", "chart-import", "admin", "editor"),
             new Upload("/rest/sources/upload-sources", "source-import", "admin", "editor"),
-            new Upload("/rest/publications/upload-publications", "publication-import", "admin", "editor"),
             new Upload("/rest/publication-categories/upload-publication-categories", "publication-category-import", "admin", "editor"),
             new Upload("/rest/publication-series/upload-series", "publication-series-import", "admin", "editor"),
             new Upload("/rest/categories/upload-categories", "category-import", "sysadmin", "admin"),
@@ -93,7 +92,7 @@ class UploadRefusalsImportRoundTripITTest extends ImportRoundTripSupport {
     }
 
     /**
-     * A file that is not JSON is refused by each of the fifteen uploads with 400, naming the file, and no job
+     * A file that is not JSON is refused by each of the fourteen uploads with 400, naming the file, and no job
      * starts. It used to be answered 200 "Started batch job", and the job then ended FAILED in its reader with a log
      * that said nothing of why; the import dialog showed the answer as a success.
      */
@@ -198,11 +197,11 @@ class UploadRefusalsImportRoundTripITTest extends ImportRoundTripSupport {
     }
 
     /**
-     * The tables the fifteen imports write their rows to. {@code Setting} is left out: a setting's row may be
+     * The tables the fourteen imports write their rows to. {@code Setting} is left out: a setting's row may be
      * created by its first read anywhere in the running system, and the settings import is checked value by value
      * in {@code AdminDataImportRoundTripITTest}.
      */
-    private static final List<String> IMPORTED_TABLES = List.of("Area", "Chart", "Source", "Publication",
+    private static final List<String> IMPORTED_TABLES = List.of("Area", "Chart", "Source",
             "PublicationCategory", "PublicationSeries", "Category", "ParamType", "Domain", "DictionaryEntry",
             "MailingList", "PromulgationType", "FmReport", "ScriptResource");
 

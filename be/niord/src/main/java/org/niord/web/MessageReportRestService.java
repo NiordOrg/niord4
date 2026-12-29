@@ -461,7 +461,7 @@ public class MessageReportRestService extends AbstractBatchableRestService {
      * who finds every permit taken is answered 503 straight away, before anything is looked up or
      * rendered, with a {@code Retry-After} of {@value #ANONYMOUS_PDF_RETRY_AFTER_SECONDS} seconds. A
      * caller the backend knows - signed in, or presenting a ticket, which is how the administration
-     * application and the publication release come - takes no permit.
+     * application comes - takes no permit.
      *
      * @param knownCaller whether the caller is one the backend knows
      * @return whether a permit was taken; the caller releases it in a {@code finally} block, and renders
@@ -554,8 +554,8 @@ public class MessageReportRestService extends AbstractBatchableRestService {
      *
      * Both PDF endpoints answer anonymously, and the public site sends its readers to them. A caller
      * the backend knows - signed in, or presenting a ticket issued to a signed-in user, which is how
-     * the administration application and the publication release reach these endpoints - may set
-     * every print parameter. Anyone else gets neither the debug switch nor the free-form
+     * the administration application reaches these endpoints - may set every print parameter.
+     * Anyone else gets neither the debug switch nor the free-form
      * {@code param:<name>} values: the first would serve the HTML behind the PDF, and with it
      * whatever markup the query carried, as a page of this origin; the second would let any link
      * rewrite what a genuine-looking document says. Nor does anyone else get the map thumbnails, for

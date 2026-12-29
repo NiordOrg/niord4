@@ -25,11 +25,13 @@ import org.niord.test.Tx;
 
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.UUID;
 
 import static io.restassured.RestAssured.given;
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -139,6 +141,53 @@ class PublicationSeriesRoundTripITTest extends PublicationHttpFixture {
                 "the answer of the update that removes a language");
         assertSeries(narrowed, editable(seriesId), "the editor's read after a language was removed");
         assertRows(seriesId, 1, List.of("en"), 0, "after a language was removed");
+    }
+
+    /**
+     * {@code legacyTemplateId} and {@code importSource} say that the legacy importer made the series, and undoing that
+     * import removes the series that carry them. Only the importer sets them: a create that sends them makes a series
+     * without them, and a save keeps the ones stored, whatever it sends.
+     */
+    @Test
+    void theMarksOfTheLegacyImportAreNotTakenFromARequest() {
+        String made = track(TestIds.series());
+        Map<String, Object> marked = fullSeries(made);
+        marked.put("legacyTemplateId", UUID.randomUUID().toString());
+        marked.put("importSource", "legacy-publications");
+        object(as("admin").body(marked).post(BASE + "/series"));
+        assertMarks(made, null, null, "a create that sends them");
+        Map<String, Object> madeRead = editable(made);
+        madeRead.putAll(Map.of("legacyTemplateId", UUID.randomUUID().toString(), "importSource", "legacy-publications"));
+        object(as("admin").body(madeRead).put(BASE + "/series/" + made));
+        assertMarks(made, null, null, "a save that sends them");
+
+        String imported = track(TestIds.series());
+        object(as("admin").body(fullSeries(imported)).post(BASE + "/series"));
+        String template = UUID.randomUUID().toString();
+        execute("UPDATE public.\"PublicationSeries\" SET \"legacyTemplateId\" = :t, \"importSource\" = 'it-importer'"
+                + " WHERE \"seriesId\" = :s", "t", template, "s", imported);
+        object(as("admin").body(editable(imported)).put(BASE + "/series/" + imported));
+        assertMarks(imported, template, "it-importer", "a save of what was read");
+        Map<String, Object> changed = editable(imported);
+        changed.put("legacyTemplateId", UUID.randomUUID().toString());
+        changed.put("importSource", "something else");
+        object(as("admin").body(changed).put(BASE + "/series/" + imported));
+        assertMarks(imported, template, "it-importer", "a save that sends others");
+        changed = editable(imported);
+        changed.remove("legacyTemplateId");
+        changed.remove("importSource");
+        object(as("admin").body(changed).put(BASE + "/series/" + imported));
+        assertMarks(imported, template, "it-importer", "a save that leaves them out");
+    }
+
+    /** Asserts the two marks of the legacy import, as stored and as read. */
+    private void assertMarks(String seriesId, String template, String source, String after) {
+        Object[] stored = rows("SELECT \"legacyTemplateId\", \"importSource\" FROM public.\"PublicationSeries\""
+                + " WHERE \"seriesId\" = :s", "s", seriesId).getFirst();
+        assertEquals(Arrays.asList(template, source), Arrays.asList(stored), "stored after " + after);
+        Map<String, Object> read = editable(seriesId);
+        assertEquals(Arrays.asList(template, source),
+                Arrays.asList(read.get("legacyTemplateId"), read.get("importSource")), "read after " + after);
     }
 
     @Test
@@ -530,7 +579,7 @@ class PublicationSeriesRoundTripITTest extends PublicationHttpFixture {
             "nominalCutoffMonth", "nominalCutoffTime", "numberingScheme", "timeRelation", "aliveAtCutoff",
             "availability", "reportId", "pageSize", "pageOrientation", "mapThumbnails", "messageSortBy",
             "messageSortOrder", "messagePublication", "releaseMode", "nextIssueCreation", "languageSpecific",
-            "sourceSeriesId", "legacyTemplateId", "importSource");
+            "sourceSeriesId");
 
     /** Asserts that the read carries every field that was sent. */
     static void assertSeries(Map<String, Object> sent, Map<String, Object> read, String what) {

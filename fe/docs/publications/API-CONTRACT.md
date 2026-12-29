@@ -108,8 +108,8 @@ Every row was opened and read.
 | Sort order enum `ASC` / `DESC` | `PagedSearchParamsVo.java:32` |
 | Comma-separated ids on a path segment for picker hydration; unknown ids silently omitted | `PublicationRestService.java:223-232` |
 | GET returning an **unsaved, fully-populated** template VO | `PublicationRestService.java:255-270`, `:278-319` |
-| CRUD shape `POST /x/`, `PUT /x/{id}` with `throw new WebApplicationException(400)` on a path/body id mismatch, `DELETE /x/{id}` | `PublicationRestService.java:326-395`; `PublicationCategoryRestService.java:110-116` |
-| State change = `PUT` + a small `IJsonSerializable` param class; failure → `WebApplicationException(e.getMessage(), 400)` | `PublicationRestService.java:404-424`, `:736-769`; message text built at `PublicationService.java:510` — literally `"Invalid state transition " + curStatus + " -> " + status` (the old system; this backend's `PUT /publications/update-status` answers that refusal 409 and a body without a status 400 "A status is required" since 2026-11-14) |
+| CRUD shape `POST /x/`, `PUT /x/{id}` with `throw new WebApplicationException(400)` on a path/body id mismatch, `DELETE /x/{id}` | `PublicationRestService.java:326-395` (the old system; removed here, §9.2); `PublicationCategoryRestService.java:110-116` |
+| State change = `PUT` + a small `IJsonSerializable` param class; failure → `WebApplicationException(e.getMessage(), 400)` | `PublicationRestService.java:404-424`, `:736-769`; message text built at `PublicationService.java:510` — literally `"Invalid state transition " + curStatus + " -> " + status` (the old system; this backend has no such endpoint for the old model any more, §9.2) |
 | A message **selection** is a bare `List<String> messageUids` body on a `PUT .../add-messages`-shaped sub-path | `MessageTagRestService.java:200-230` |
 | "Which containers hold this message" lookup | `MessageTagRestService.java:86-99` (`GET /tags/message/{messageUid}`) |
 | Multipart upload: `@Consumes(MULTIPART_FORM_DATA)`, first file only, JSON descriptor in the `data` part, `400` when either is absent | `PublicationRestService.java:598-650` |
@@ -138,7 +138,7 @@ Every row was opened and read.
 | `/rest/publication-issues` | `org.niord.web.PublicationIssueRestService` | **new** |
 | `/rest/publication-categories` | `org.niord.web.PublicationCategoryRestService` | **existing, extended** — not forked, because a documented anonymous export link points at `/all` and must keep working at the same address |
 | `/rest/public/v1/publications`, `/rest/public/v1/publication/{publicationId}` | `org.niord.web.api.ApiRestService` | **existing, re-sourced** (§8) |
-| `/rest/publications`, `/rest/publications/publication/{ids}` | `org.niord.web.PublicationRestService` | **existing, untouched during transition** (§9.2) |
+| `/rest/publications`, `/rest/publications/publication/{ids}` | `org.niord.web.PublicationRestService` | **existing, reads only** since 2026-12-29 (§9.2) |
 
 New VOs live in `org.niord.core.publication.series.vo` in **niord-core**, not in `niord-model`. Two reasons: `niord-model` is the published-XSD module and nothing new may enter it (§8.4), and the OpenAPI scan list lives in the `niord-dk` overlay and deliberately excludes `org.niord.web` (OQ-12).
 
@@ -346,8 +346,8 @@ Legend: **N?** = nullable on the wire. **Hides** lists the entity columns the DT
 |---|---|---|---|---|
 | `version` | `Integer` | no | `version` | **Required on every PUT.** |
 | `created` / `updated` | `Date` | yes | `created` / `updated` | Read-only. `updated` is a last-write stamp and **must never be rendered as a release moment**. |
-| `legacyTemplateId` | `String` | yes | `legacyTemplateId` | Import provenance; the IMP-008 relink key. |
-| `importSource` | `String` | yes | `importSource` | Free-text provenance. |
+| `legacyTemplateId` | `String` | yes | `legacyTemplateId` | Import provenance; the IMP-008 relink key. Read-only: only the legacy import sets it, and a create, a save or a series import that sends it is accepted and the value ignored. |
+| `importSource` | `String` | yes | `importSource` | Free-text provenance. Read-only, as `legacyTemplateId`. |
 | `statusChangedAt` / `statusChangedBy` / `statusChangeReason` | `Date` / `String` / `String` | yes | same | `statusChangedBy` serialises as the user's **name**, matching `MessageHistory.toVo()`'s `history.setUser(user.getName())`. |
 | `firstIssueStartsAt` | `Date` | yes | same | The chain's base case. Required iff `timeRelation = PUBLISHED_IN_INTERVAL`. |
 | `availability` | `SeriesAvailability` | no | `availability` | **New 2026-08-29 (R-xxvi).** `OWNER_ONLY \| SELECTED_DOMAINS \| ALL_DOMAINS` — who besides the owner may **see and cite** the publication. Never grants a write: the guard compares the owner and nothing else, so a shared publication is read-only wherever it is shared, and it never reaches `/public/v1/*` (the public site stays category-driven and domain-blind). Omitted on **update** = unchanged; omitted on **create** = defaulted from `contentMode` — `GENERATED_FROM_QUERY` → `OWNER_ONLY`, everything else (uploaded file, external link, `NONE`) → `ALL_DOMAINS`, the same rule the new-series template, the one-off create and the legacy importer apply. |
@@ -1497,7 +1497,7 @@ The last row applies to a legacy row as well: an ACTIVE publication in a categor
 
 | Endpoint | Why |
 |---|---|
-| `GET /rest/publications/search`, `/all`, `/publication/{ids}`, `/editable-publication/{id}`, the whole legacy CRUD and release path | The legacy `Publication` table is **not dropped**: the public union reads it, the citation resolvability floor reads it, and the legacy JSON export contract points at it. |
+| `GET /rest/publications/search`, `/all`, `/publication/{ids}`, `/editable-publication/{id}`, `/export` | The legacy `Publication` table is **not dropped**: the public union reads it, the citation resolvability floor reads it, and the legacy JSON export contract points at it. **Reads only since 2026-12-29:** the create, save, delete, status, release, report, file-upload and import addresses of the legacy model and its two template reads are removed, because an imported issue serves its files from the legacy publication's folder. `/editable-publication/{id}` answers the stored row without an `editRepoPath`. The rows come in by the `publication-import` batch job. |
 | `GET /rest/publication-categories/all` | Anonymous, `limit` param, documented export link. |
 | `POST /rest/messages/extract-message-publication`, `POST /rest/messages/update-message-publications` (`MessageRestService.java:878-923`, both `@RolesAllowed(Roles.EDITOR)`) | **Unchanged signature.** The new model must provide `PublicationResolver.findByPublicId(String)` returning something convertible to `SystemPublicationVo` carrying `publicationId`, `messagePublication`, and per-language `link` + `messagePublicationFormat` — because that is exactly what `PublicationUtils` reads. Both endpoints return `null` for an unknown id, which the frontend treats as "not embedded in this message"; **preserve that silent branch**. |
 | `report.pdf`, `export.zip`, `message-mail/send` | All call `MessageSearchParams.instantiate(...)` and delegate to site 1, so they inherit the re-point for free. Do not re-plumb them. They keep serving **interactive** print and export unchanged; what changes is that **publication rendering no longer goes through `report.pdf`** — publish, amend and preview call the in-process renderer directly (§4.3 step 10a), so no publication flow depends on this endpoint, its query string, its admin ticket or its `maxSize(1000)`. |

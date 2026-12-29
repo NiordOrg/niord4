@@ -34,26 +34,13 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * Integration tests for {@link PublicationService} — focused on the publication <b>state machine</b>
- * ({@code updateStatus}) and on the persistence/<b>filesystem</b> (hashed repo-path) side of
- * {@code createPublication} / {@code deletePublication} — run against the seeded MySQL container of
- * the {@link ITTest} infrastructure.
+ * Integration tests for {@link PublicationService} — the persistence and hashed repo-path side of
+ * {@code createPublication}, the reads by publication id and the search — run against the seeded database of the
+ * {@link ITTest} infrastructure.
  *
- * <p>Each test is wrapped in {@link TestTransaction} so all writes roll back, keeping the shared seed
- * database pristine and the tests order-independent. Newly created publications use no fixed id, so the
- * service assigns a fresh UUID and a {@code publications/x/yy/uuid} repo path that cannot collide with
- * the eight seeded publications.
- *
- * <p>The {@code updateStatus} validation matrix under test (from the production switch):
- * <ul>
- *   <li>{@code -> DRAFT}: only from RECORDING, for a PUBLICATION/MESSAGE_REPORT.</li>
- *   <li>{@code -> RECORDING}: only from DRAFT, for a PUBLICATION/MESSAGE_REPORT with a message tag.</li>
- *   <li>{@code -> ACTIVE}: from any non-ACTIVE state, if it is a TEMPLATE, or type NONE, or every
- *       description has a non-blank link.</li>
- *   <li>{@code -> INACTIVE}: only from ACTIVE.</li>
- * </ul>
- * An invalid transition throws a (checked) {@link Exception}; a non-existing publication throws
- * {@link IllegalArgumentException}.
+ * <p>Each test runs in a transaction that rolls back, keeping the shared seed database pristine and the tests
+ * order-independent. Newly created publications use no fixed id, so the service assigns a fresh UUID and a
+ * {@code publications/x/yy/uuid} repo path that cannot collide with the eight seeded publications.
  *
  * <p>This is a framework-coupled test — see docs/framework-coupled-tests.md.
  */
@@ -93,13 +80,6 @@ class PublicationServiceITTest extends ITTest {
         cat.setCategoryId("dk-dma-publications"); // seeded category id 1210
         p.setCategory(cat);
         return p;
-    }
-
-    /** Adds an English description with the given (possibly blank) link. */
-    private void addLinkDesc(Publication p, String link) {
-        PublicationDesc desc = p.createDesc("en");
-        desc.setTitle("IT Title");
-        desc.setLink(link);
     }
 
     // --------------------------------------------------------------------------------------------- //
@@ -155,8 +135,17 @@ class PublicationServiceITTest extends ITTest {
         assertThrows(IllegalArgumentException.class, () -> service.createPublication(p));
     }
 
+    @Test
+    @Transactional
+    void createRefusesAPublicationIdThatIsTaken() {
+        Publication p = newPublication(PublicationStatus.DRAFT, PublicationMainType.PUBLICATION, PublicationType.NONE);
+        p.setPublicationId(resolveSeededPublication().getPublicationId());
+
+        assertThrows(IllegalArgumentException.class, () -> service.createPublication(p));
+    }
+
     // --------------------------------------------------------------------------------------------- //
-    // findByPublicationId / delete — stable seeded reads and removal
+    // findByPublicationId — stable seeded reads
     // --------------------------------------------------------------------------------------------- //
 
     @Test
@@ -180,182 +169,6 @@ class PublicationServiceITTest extends ITTest {
     @Transactional
     void findByPublicationIdReturnsNullForUnknownId() {
         assertNull(service.findByPublicationId("IT-no-such-publication"));
-    }
-
-    @Test
-    @Transactional
-    void deleteRemovesCreatedPublicationFromDatabase() {
-        Publication created = service.createPublication(
-                newPublication(PublicationStatus.DRAFT, PublicationMainType.PUBLICATION, PublicationType.NONE));
-        Integer id = created.getId();
-        String pubId = created.getPublicationId();
-        em.flush();
-
-        assertTrue(service.deletePublication(pubId));
-        em.flush();
-        em.clear();
-
-        assertNull(em.find(Publication.class, id), "deleted publication must be gone from the DB");
-        assertNull(service.findByPublicationId(pubId));
-    }
-
-    @Test
-    @Transactional
-    void deleteReturnsFalseForUnknownId() {
-        assertFalse(service.deletePublication("IT-no-such-publication"));
-    }
-
-    // --------------------------------------------------------------------------------------------- //
-    // updateStatus — valid transitions
-    // --------------------------------------------------------------------------------------------- //
-
-    @Test
-    @Transactional
-    void draftToActiveAllowedForTypeNone() throws Exception {
-        Publication created = service.createPublication(
-                newPublication(PublicationStatus.DRAFT, PublicationMainType.PUBLICATION, PublicationType.NONE));
-        Integer id = created.getId();
-
-        service.updateStatus(created.getPublicationId(), PublicationStatus.ACTIVE);
-
-        em.flush();
-        em.clear();
-        assertEquals(PublicationStatus.ACTIVE, em.find(Publication.class, id).getStatus());
-    }
-
-    @Test
-    @Transactional
-    void draftToActiveAllowedForLinkWithAllLinksSet() throws Exception {
-        Publication p = newPublication(PublicationStatus.DRAFT, PublicationMainType.PUBLICATION, PublicationType.LINK);
-        addLinkDesc(p, "http://example.dk/doc.pdf");
-        Publication created = service.createPublication(p);
-        Integer id = created.getId();
-
-        service.updateStatus(created.getPublicationId(), PublicationStatus.ACTIVE);
-
-        em.flush();
-        em.clear();
-        assertEquals(PublicationStatus.ACTIVE, em.find(Publication.class, id).getStatus());
-    }
-
-    @Test
-    @Transactional
-    void activeToInactiveAllowed() throws Exception {
-        Publication created = service.createPublication(
-                newPublication(PublicationStatus.ACTIVE, PublicationMainType.PUBLICATION, PublicationType.NONE));
-        Integer id = created.getId();
-
-        service.updateStatus(created.getPublicationId(), PublicationStatus.INACTIVE);
-
-        em.flush();
-        em.clear();
-        assertEquals(PublicationStatus.INACTIVE, em.find(Publication.class, id).getStatus());
-    }
-
-    @Test
-    @Transactional
-    void inactiveToActiveAllowed() throws Exception {
-        Publication created = service.createPublication(
-                newPublication(PublicationStatus.INACTIVE, PublicationMainType.PUBLICATION, PublicationType.NONE));
-        Integer id = created.getId();
-
-        service.updateStatus(created.getPublicationId(), PublicationStatus.ACTIVE);
-
-        em.flush();
-        em.clear();
-        assertEquals(PublicationStatus.ACTIVE, em.find(Publication.class, id).getStatus());
-    }
-
-    @Test
-    @Transactional
-    void templateToActiveAllowedEvenWithBlankLink() throws Exception {
-        // mainType TEMPLATE short-circuits the per-description link check, so a blank link is fine.
-        Publication p = newPublication(PublicationStatus.DRAFT, PublicationMainType.TEMPLATE, PublicationType.LINK);
-        addLinkDesc(p, ""); // blank link that would fail the PUBLICATION link check
-        Publication created = service.createPublication(p);
-        Integer id = created.getId();
-
-        service.updateStatus(created.getPublicationId(), PublicationStatus.ACTIVE);
-
-        em.flush();
-        em.clear();
-        assertEquals(PublicationStatus.ACTIVE, em.find(Publication.class, id).getStatus());
-    }
-
-    // --------------------------------------------------------------------------------------------- //
-    // updateStatus — invalid transitions
-    // --------------------------------------------------------------------------------------------- //
-
-    @Test
-    @Transactional
-    void draftToActiveRejectedForLinkWithBlankLink() {
-        Publication p = newPublication(PublicationStatus.DRAFT, PublicationMainType.PUBLICATION, PublicationType.LINK);
-        addLinkDesc(p, ""); // blank link -> not all descriptions have a link
-        Publication created = service.createPublication(p);
-        Integer id = created.getId();
-
-        assertThrows(IllegalStateException.class,
-                () -> service.updateStatus(created.getPublicationId(), PublicationStatus.ACTIVE));
-
-        // The refusal comes before any change (PUB1: an IllegalStateException, which also rolls back), so the status
-        // read back is unchanged.
-        em.flush();
-        em.clear();
-        assertEquals(PublicationStatus.DRAFT, em.find(Publication.class, id).getStatus());
-    }
-
-    @Test
-    @Transactional
-    void activeToActiveRejectedAndStatusUnchanged() {
-        Publication created = service.createPublication(
-                newPublication(PublicationStatus.ACTIVE, PublicationMainType.PUBLICATION, PublicationType.NONE));
-        Integer id = created.getId();
-
-        assertThrows(IllegalStateException.class,
-                () -> service.updateStatus(created.getPublicationId(), PublicationStatus.ACTIVE));
-
-        em.flush();
-        em.clear();
-        assertEquals(PublicationStatus.ACTIVE, em.find(Publication.class, id).getStatus());
-    }
-
-    @Test
-    @Transactional
-    void draftToDraftRejected() {
-        Publication created = service.createPublication(
-                newPublication(PublicationStatus.DRAFT, PublicationMainType.PUBLICATION, PublicationType.NONE));
-
-        assertThrows(IllegalStateException.class,
-                () -> service.updateStatus(created.getPublicationId(), PublicationStatus.DRAFT));
-    }
-
-    @Test
-    @Transactional
-    void draftToRecordingRejectedWithoutMessageTag() {
-        // RECORDING requires a MESSAGE_REPORT publication AND a non-null message tag.
-        Publication created = service.createPublication(
-                newPublication(PublicationStatus.DRAFT, PublicationMainType.PUBLICATION, PublicationType.MESSAGE_REPORT));
-
-        assertThrows(IllegalStateException.class,
-                () -> service.updateStatus(created.getPublicationId(), PublicationStatus.RECORDING));
-    }
-
-    @Test
-    @Transactional
-    void draftToRecordingRejectedForWrongType() {
-        // Even with otherwise-valid state, a LINK publication can never enter RECORDING.
-        Publication created = service.createPublication(
-                newPublication(PublicationStatus.DRAFT, PublicationMainType.PUBLICATION, PublicationType.LINK));
-
-        assertThrows(IllegalStateException.class,
-                () -> service.updateStatus(created.getPublicationId(), PublicationStatus.RECORDING));
-    }
-
-    @Test
-    @Transactional
-    void updateStatusThrowsForNonExistingPublication() {
-        assertThrows(IllegalArgumentException.class,
-                () -> service.updateStatus("IT-no-such-publication", PublicationStatus.ACTIVE));
     }
 
     // --------------------------------------------------------------------------------------------- //

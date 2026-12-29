@@ -818,10 +818,7 @@ handlers.
 
 ## MASSASSIGN-4 — Assorted server-managed fields accepted from the request body *(LOW · OPEN)*
 
-- `PUT /rest/publications/publication/{id}` writes `status` directly (`Publication.updatePublication`),
-  bypassing the `updateStatus` state machine and its tag-locking / start-recording side effects. Both
-  endpoints are ADMIN, so no privilege gain — an inconsistency, not a vulnerability.
-- `Publication(vo)` and `Message.updateMessage` copy `created` off the body, letting an ADMIN/EDITOR backdate a
+- `Message.updateMessage` copies `created` off the body, letting an EDITOR backdate a
   record's creation timestamp (`@PreUpdate` only resets `updated`). Audit-trail cosmetics.
 - **Exposed by:** the security audit's sweep of the `@RequestBody` handlers (2026-09).
 
@@ -1511,12 +1508,12 @@ code by the developer or the checker of the cluster named; most were not run.
   the code).
 - **Severity:** Low, latent. Fix: a JPQL join for the ids, or a transaction on the expander's two public methods.
 
-## ERR6. A publication saved with a category that does not exist answers 500
+## ERR6. A publication imported with a category that does not exist fails the import's chunk
 
 - **Location:** `org/niord/core/publication/PublicationService.java` `updateRelatedEntities` (the publication's
   category).
-- **Description:** `POST /rest/publications/publication` with a category whose `categoryId` names no category
-  replaces it with null, and the NOT NULL column fails at the flush, a 500.
+- **Description:** the `publication-import` batch job, the only way an old publication is saved, replaces a category
+  whose `categoryId` names no category with null, and the NOT NULL column fails the job's chunk at the flush.
 - **Why it looks wrong:** the same class of fault the moves, the tree writes and the reads answer with 404 or 400
   since 2026-11-13.
 - **Exposed by:** the error hunt's fix stage, 2026-11-13, cluster B18 (read in the code; not run). The area and
@@ -1524,7 +1521,7 @@ code by the developer or the checker of the cluster named; most were not run.
   full run, `sweep-reference-data-0252` and `-0323`: a 500 from `… addChild(…) because "parent" is null`), were
   fixed on 2026-11-14 (wave 3b fix lane C): they look the parent up as the moves do and answer 404 "No Area with id
   …" / "No Category with id …".
-- **Severity:** Low. Fix: a 400 naming the unknown category.
+- **Severity:** Low. Fix: skip the row with a line in the job's log that names the unknown category.
 
 ## INT7. An answer that serves one message id twice stops the whole integration run
 
