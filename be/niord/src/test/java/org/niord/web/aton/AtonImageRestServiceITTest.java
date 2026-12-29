@@ -170,9 +170,7 @@ class AtonImageRestServiceITTest extends ITTest {
                 .then().statusCode(307)
                 .extract().header("Location");
 
-        assertNotNull(location, "a 307 redirect must carry a Location header");
-        assertTrue(location.contains("/img/aton/aton.png"),
-                "a blank seamark:type must redirect to the static /img/aton/aton.png, was: " + location);
+        assertEquals("/img/aton/aton.png", location, "a blank seamark:type must redirect to the static icon");
     }
 
     @Test

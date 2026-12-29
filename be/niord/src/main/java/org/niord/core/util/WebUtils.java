@@ -18,9 +18,10 @@ package org.niord.core.util;
 import org.apache.commons.lang3.ArrayUtils;
 import org.apache.commons.lang3.StringUtils;
 import org.niord.core.web.NiordWebException;
+import org.springframework.web.context.request.RequestContextHolder;
+import org.springframework.web.context.request.ServletRequestAttributes;
 import org.springframework.web.multipart.MultipartFile;
 import org.springframework.web.multipart.MultipartHttpServletRequest;
-import org.springframework.web.servlet.support.ServletUriComponentsBuilder;
 
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.Cookie;
@@ -430,17 +431,30 @@ public class WebUtils {
     }
 
     /**
-     * Builds an absolute URL for a root-relative path (e.g. {@code "/rest/repo/file/x"} or
-     * {@code "/img/filetypes/y"}) against the current request's scheme/host/port/context-path.
+     * Returns the {@code Location} of a redirect to a path of this application: the current request's context
+     * path and the given path, with no scheme, host or port. A client resolves it against the address it asked,
+     * so the redirect stays on the host the visitor used, whichever proxy the request came through, and nothing
+     * a request says about its host has a part in it.
      *
-     * <p>Reproduces the absolutization that JAX-RS {@code Response.temporaryRedirect()} performed against
-     * the application base URI. Spring MVC otherwise emits a relative {@code Location} verbatim, which a
-     * client resolves against the request URI — landing on the wrong, often non-existent, URL. Call sites
-     * must pass a <em>root-relative</em> path (drop any JAX-RS-era {@code "../"} prefix, which existed only
-     * so Jersey would re-resolve it against {@code /rest}).
+     * @param rootRelativePath the path from the application's root, starting with one slash and URL-encoded (e.g.
+     *                         {@code "/rest/repo/file/x"} or {@code "/img/filetypes/y"}); it is used as it is
+     * @return the root-relative address
+     * @throws IllegalArgumentException if the path is not such a path: it does not start with a slash, starts with
+     *                                  two (which a client reads as a host), holds a {@code "."}, {@code ".."} or
+     *                                  empty segment, or is not a valid URI
      */
-    public static URI absoluteUrl(String rootRelativePath) {
-        return ServletUriComponentsBuilder.fromCurrentContextPath().path(rootRelativePath).build().toUri();
+    public static URI rootRelativeLocation(String rootRelativePath) {
+        HttpServletRequest request =
+                ((ServletRequestAttributes) RequestContextHolder.currentRequestAttributes()).getRequest();
+        URI location = URI.create(request.getContextPath() + rootRelativePath);
+        if (!rootRelativePath.startsWith("/")
+                || location.toString().startsWith("//")
+                || !location.toString().equals(location.normalize().toString())
+                // normalize() leaves a ".." it cannot resolve, at the start of the path
+                || (location.getRawPath() + "/").startsWith("/../")) {
+            throw new IllegalArgumentException("Not a root-relative path: " + rootRelativePath);
+        }
+        return location;
     }
 
 }

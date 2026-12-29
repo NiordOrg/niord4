@@ -282,6 +282,28 @@ class WebAppITTest extends ITTest {
     }
 
     /**
+     * A redirect to a file of the application names no host, whatever host the request's forwarded headers name:
+     * the client resolves it against the address it asked. This context reads the forwarded headers as a pod does.
+     */
+    @Test
+    void aRedirectToAnIconNamesNoHost() {
+        Response aton = given().header("X-Forwarded-Host", "other.example.org").header("X-Forwarded-Proto", "https")
+                .redirects().follow(false).when().get("/rest/aton-icon/overview");
+        assertEquals(307, aton.statusCode());
+        assertEquals("/img/aton/aton.png", aton.header("Location"));
+
+        Response batch = given().header("X-Forwarded-Host", "other.example.org").header("X-Forwarded-Proto", "https")
+                .redirects().follow(false).when().get("/rest/batch/instance/987654321/thumbnail.png");
+        assertEquals(307, batch.statusCode());
+        assertEquals("/img/filetypes/generic-32_32.png", batch.header("Location"));
+
+        // Followed, the redirect ends at the icon on the host that was asked
+        Response followed = given().when().get("/rest/aton-icon/overview");
+        assertEquals(200, followed.statusCode());
+        assertTrue(followed.contentType().startsWith("image/png"), "was " + followed.contentType());
+    }
+
+    /**
      * The addresses the earlier Niord served its API description at redirect to the public API's OpenAPI document
      * and Swagger UI page, also for a browser, whose navigation to an address without a file extension the web app's
      * fallback would otherwise answer with the index page.

@@ -959,10 +959,9 @@ kubectl delete crd objectstores.barmancloud.cnpg.io
   images (logos, repository files, map thumbnails) from the `baseUri` origin and from nowhere
   else (`SameOriginFetch`). Set it to the canonical public URL, one that serves those files
   itself. A redirect is followed only to the same origin, or to the same host with http and
-  https switched while both are on their default ports: that covers the backend's own
-  thumbnail redirects behind a proxy that ends TLS, but not a `Location` on another port
-  (WEB10 in [`be/docs/potential-errors.md`](../docs/potential-errors.md)); such an image is
-  then missing from the mail or PDF. Every template mail (a message mail, a comment mail, a
+  https switched while both are on their default ports; an image behind any other redirect is
+  missing from the mail or PDF. The backend's own thumbnail redirects name no host, so they
+  stay on the `baseUri` origin. Every template mail (a message mail, a comment mail, a
   mailing list's delivery) also fetches its stylesheet, `<baseUri>/css/templates/mail.css`, from
   the backend pod: when the pod cannot fetch it, the mail goes out without its styling and the
   log has a WARN "Mail sent without the stylesheet …". The chart does not derive it from

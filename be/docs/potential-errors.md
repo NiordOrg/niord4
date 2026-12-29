@@ -704,27 +704,6 @@ _Pinned by tests asserting the ACTUAL behavior (method names end `_documentsBug`
   dedicated exception rendered 500 and left these two.
 - **Severity:** Low. Fix: throw a dedicated runtime exception, rendered 500, at both sites.
 
-## WEB10. Behind the local chart's nginx, `WebUtils.absoluteUrl` redirects point at port 80
-
-- **Location:** `k8s/helm/niord/templates/nginx/configmap.yaml` (`location /`, 76-93, sets `Host $host` and
-  `X-Forwarded-Proto $niord_forwarded_proto`, which is `$scheme` without an Ingress, but not
-  `X-Forwarded-Port $niord_forwarded_port`, which `location /auth` sends at 67) together with
-  `niord/src/main/java/org/niord/core/util/WebUtils.java` `absoluteUrl`
-  (`ServletUriComponentsBuilder.fromCurrentContextPath()`); no `server.forward-headers-strategy` is set anywhere.
-- **Description:** nginx's `$host` carries no port, and the `/` location forwards no `X-Forwarded-Port` (the
-  `/auth` location does). Tomcat therefore gives the request the scheme's default port 80 — from the port-less
-  `Host`, or from `X-Forwarded-Proto: http` when Boot's native forwarded-header support is on, which it turns
-  on by itself only when it detects Kubernetes. `absoluteUrl` builds every redirect `Location` from that
-  request, so on the local chart (published on `localhost:18888`) the 307s of `RepositoryService` (repository
-  thumbnails, `/img/filetypes/**`), `BatchRestService` (`/img/filetypes/**`), `MessageMapImageRestService`
-  (the map image files under `/rest/repo/file/`) and `AtonIconRestService` (`/img/aton/aton.png`) point at
-  `http://localhost/...`.
-- **Why it looks wrong:** a redirect should land on the public origin the request came through; on any
-  published port other than 80 the browser follows it to a host that does not answer, and the thumbnail or
-  icon breaks.
-- **Exposed by:** reading the chart's proxy configuration against the redirect sites while documenting what
-  the backend serves (2026-09-23). Not reproduced on a running cluster.
-
 ## WEB11. The local chart never sets `baseUri`, so message links from it point at `localhost:8888`
 
 - **Location:** `k8s/helm/niord/values.yaml` (`externalBaseUri`, used only by `templates/NOTES.txt` and the

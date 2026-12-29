@@ -117,7 +117,7 @@ public class AtonIconRestService {
         String type = request.getParameter("seamark:type");
         if (StringUtils.isBlank(type)) {
             return ResponseEntity.status(HttpStatus.TEMPORARY_REDIRECT)
-                    .location(WebUtils.absoluteUrl("/img/aton/aton.png"))
+                    .location(WebUtils.rootRelativeLocation("/img/aton/aton.png"))
                     .build();
         }
 

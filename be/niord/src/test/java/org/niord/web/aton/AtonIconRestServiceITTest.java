@@ -33,10 +33,8 @@ import java.util.UUID;
 import static io.restassured.RestAssured.given;
 import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.containsString;
-import static org.hamcrest.Matchers.endsWith;
-import static org.hamcrest.Matchers.not;
+import static org.hamcrest.Matchers.equalTo;
 import static org.hamcrest.Matchers.nullValue;
-import static org.hamcrest.Matchers.startsWith;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
@@ -209,11 +207,8 @@ class AtonIconRestServiceITTest extends ITTest {
                 .get(OVERVIEW)
                 .then()
                 .statusCode(307)
-                // The Location must be an ABSOLUTE URL (JAX-RS absolutized it; a relative value would be
-                // resolved by the client against the request URI and 404). No "../" / "//" artefacts.
-                .header("Location", startsWith("http"))
-                .header("Location", endsWith("/img/aton/aton.png"))
-                .header("Location", not(containsString("..")));
+                // The redirect names no host: the client resolves it against the address it asked
+                .header("Location", equalTo("/img/aton/aton.png"));
     }
 
     @Test

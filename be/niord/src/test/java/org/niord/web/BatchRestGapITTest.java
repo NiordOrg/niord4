@@ -184,21 +184,12 @@ class BatchRestGapITTest extends ITTest {
                 .extract().response();
 
         String location = resp.getHeader("Location");
-        assertTrue(location != null && !location.isBlank(), "a redirect must carry a Location header");
-        // The endpoint prepends ".." to FileTypes.getIcon(...), which for a missing file resolves to the
-        // generic file-types icon under /img/filetypes (a .png).
-        assertTrue(location.contains("/img/filetypes/"),
-                "Location must point at the file-types icon folder: " + location);
-        assertTrue(location.endsWith(".png"), "Location must point at a PNG icon: " + location);
+        assertEquals("/img/filetypes/generic-32_32.png", location, "the generic icon, on no named host");
     }
 
     @Test
     void thumbnailIsReadableAnonymously() {
         // The endpoint is @PermitAll, so an anonymous caller also gets the 307 redirect (no auth needed).
-        // The endpoint builds the redirect from ".." + FileTypes.getIcon(...), but JAX-RS resolves that
-        // relative URI against the request base URI, so the emitted Location is an ABSOLUTE url like
-        // "http://localhost:PORT/img/filetypes/generic-32_32.png" — not a "../"-relative path. Assert that
-        // it resolves to the generic file-types PNG icon rather than asserting a literal "../" prefix.
         Response resp = given()
                 .redirects().follow(false)
                 .when().get("/rest/batch/instance/" + UNKNOWN_INSTANCE_ID + "/thumbnail.png")
@@ -206,10 +197,7 @@ class BatchRestGapITTest extends ITTest {
                 .extract().response();
 
         String location = resp.getHeader("Location");
-        assertTrue(location != null && !location.isBlank(),
-                "an anonymous caller must still receive a redirect Location header");
-        assertTrue(location.endsWith("/img/filetypes/generic-32_32.png"),
-                "Location must resolve to the generic file-types icon: " + location);
+        assertEquals("/img/filetypes/generic-32_32.png", location, "the generic icon, on no named host");
     }
 
     // ------------------------------------------------------------------------------------------- //

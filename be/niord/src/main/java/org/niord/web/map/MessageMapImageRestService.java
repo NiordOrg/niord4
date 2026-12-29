@@ -335,11 +335,11 @@ public class MessageMapImageRestService {
      * Returns a redirect to a repository file, the custom thumbnail an editor set
      **/
     private ResponseEntity<Object> redirect(String imageRepoPath, Duration expiry) {
-        // Redirect to the repository streaming service. getRepoUri is root-relative ("/rest/repo/file/...");
-        // build an absolute Location URL (JAX-RS absolutized "../" + uri against /rest).
+        // Redirect to the repository streaming service. getRepoUri is root-relative (/rest/repo/file/...) and
+        // encoded, and the redirect's Location is that address as it is
         String uri = repositoryService.getRepoUri(imageRepoPath);
         HttpHeaders headers = new HttpHeaders();
-        headers.setLocation(WebUtils.absoluteUrl(uri));
+        headers.setLocation(WebUtils.rootRelativeLocation(uri));
         headers.setExpires(expiryTime(expiry).getTime());
         return new ResponseEntity<>(headers, HttpStatus.TEMPORARY_REDIRECT);
     }

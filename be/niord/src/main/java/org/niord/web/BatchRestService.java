@@ -257,9 +257,7 @@ public class BatchRestService {
         // Set expiry to 12 hours
         Date expirationDate = new Date(System.currentTimeMillis() + 1000L * 60L * 60L * 12L);
 
-        // The icon path is root-relative (e.g. /img/filetypes/...). JAX-RS Response.temporaryRedirect
-        // absolutized the Location against /rest; Spring MVC would emit the relative value verbatim (the
-        // client would resolve it against the request URI and 404), so build an absolute URL.
+        // The icon path is root-relative (/img/filetypes/...), and so is the redirect's Location
         String iconUri = fileTypes.getIcon(f, iconSize);
 
         log.trace("Redirecting to thumbnail: " + iconUri);
@@ -268,7 +266,7 @@ public class BatchRestService {
         return ResponseEntity
                 .status(HttpStatus.TEMPORARY_REDIRECT)
                 .headers(headers)
-                .location(WebUtils.absoluteUrl(iconUri))
+                .location(WebUtils.rootRelativeLocation(iconUri))
                 .build();
     }
 

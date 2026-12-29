@@ -445,13 +445,12 @@ public class RepositoryService {
                     request, response);
         }
 
-        // Fall back to file type icons: getIcon returns a root-relative path ("/img/..."); JAX-RS prepended "../"
-        // so Jersey would re-resolve against /rest. Under Spring MVC, build an absolute Location URL directly from
-        // the root-relative path (resolving "../" against the request URI yields a wrong, double-slashed URL).
+        // Fall back to file type icons: the icon path is root-relative (/img/filetypes/...), and so is the
+        // redirect's Location
         String thumbUri = fileTypes.getIcon(Paths.get(file.get().name()), iconSize);
         log.trace("Redirecting to thumbnail: " + thumbUri);
         return ResponseEntity.status(HttpStatus.TEMPORARY_REDIRECT)
-                .location(WebUtils.absoluteUrl(thumbUri))
+                .location(WebUtils.rootRelativeLocation(thumbUri))
                 .build();
     }
 

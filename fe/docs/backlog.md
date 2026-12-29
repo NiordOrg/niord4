@@ -686,8 +686,8 @@ Background: [`features/admin.md`](features/admin.md), [`features/sysadmin.md`](f
   (`img/filetypes/generic-32_32.png`), an attachment's icon in the editor and the message details, and the
   stylesheet of a mail or report the application shows (`/css/templates/mail.css`). The icons are
   `/rest/batch/instance/{id}/thumbnail.png` (`ui-apps/admin/src/app/features/admin/services/api/batch-api.service.ts`)
-  and `/rest/repo/thumb/…`, which the backend answers with a redirect to an absolute `/img/filetypes/…` URL built
-  from the request's host (`BatchRestService.getBatchDataFileThumbnail` 258-270, `RepositoryService` 318-325); the
+  and `/rest/repo/thumb/…`, which the backend answers with a redirect to `/img/filetypes/…`, an address without a
+  host (`BatchRestService.getBatchDataFileThumbnail`, `RepositoryService.getThumbnail`); the
   map image's placeholder, `/rest/message-map-image/{id}.png`, is not affected, since it answers itself with no
   redirect (`MessageMapImageRestService` 226). A mail or report
   result (Messages > Report..., the Sysadmin mail queue's details, a mailing-list trigger's test) links its

@@ -642,7 +642,7 @@ class RepositoryRestServiceITTest extends ITTest {
             given().urlEncodingEnabled(false).redirects().follow(false)
                     .when().get("/rest/repo/thumb/" + address)
                     .then().statusCode(307)
-                    .header("Location", matchesPattern("https?://[^/]+/img/filetypes/.*"));
+                    .header("Location", startsWith("/img/filetypes/"));
 
             // A raw ";" starts a path parameter, which would cut the name: it stays refused
             given().urlEncodingEnabled(false)
@@ -687,20 +687,11 @@ class RepositoryRestServiceITTest extends ITTest {
         // For a non-image file, getThumbnail falls back to a file-type icon and answers with a
         // temporary redirect (307) carrying the icon URI in the Location header. Disable RestAssured's
         // automatic redirect-following so the redirect itself is observable.
-        //
-        // NB: the handler builds a RELATIVE target ("../" + icon path), but Jersey resolves and
-        // ABSOLUTIZES it against the request URI, so the wire Location is an absolute http URL with the
-        // ".." normalized away. A naive Spring MVC port (ResponseEntity.location(URI.create("../..")))
-        // would instead emit the relative value — this assertion pins the current absolute contract.
         given().redirects().follow(false)
                 .when().get("/rest/repo/thumb/" + stored)
                 .then().statusCode(307)
-                // Must be an ABSOLUTE URL pointing straight at /img/filetypes/<icon> — NOT the request path
-                // with the icon mis-appended (the old "../"-relative redirect resolved to
-                // .../repo/thumb/...//img/filetypes/...). This pattern rejects that.
-                .header("Location", startsWith("http"))
-                .header("Location", matchesPattern("https?://[^/]+/img/filetypes/.*"))
-                .header("Location", not(containsString("/thumb")));
+                // The redirect names no host, and points straight at the icon from the root of the origin
+                .header("Location", matchesPattern("/img/filetypes/[^/]+/[^/]+-64_32\\.png"));
     }
 
     // ------------------------------------------------------------------------------------------- //
