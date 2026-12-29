@@ -416,3 +416,19 @@ You can also drag a file from your computer onto the map of the position editor:
 KML file (for example from Google Earth) or a file of WKT text. Its features are added to the
 positions. A name in the file (a GeoJSON feature's `name` property, a KML placemark's name)
 becomes the feature's name in every language.
+
+[#position-editor-limits]
+==== How Large the Positions May Be
+
+The positions of one message, all its parts together, may hold at most 10,000 positions and 200 holes in
+areas. An affected area counts too, and can have several times as many positions as the feature it lies
+around. Positions drawn by hand never come near the limits, but a file can. When a message is over a
+limit, *Save* saves nothing and says why, for example "The message was not saved: The geometry of a
+message cannot have more than 10000 positions; this one has 12480". Remove some of the features, or
+simplify the shape in the program the file came from and drop it again.
+
+Two rules on how a file is built are checked in the same way: a feature may not have a property named
+`geometry`, and geometry collections and property values may not be nested very deep (see the
+link:../model/model.html#niord-geojson-limits[Niord GeoJSON Model]). A message saved before the limits
+can still be edited and saved as long as the shape that is over a limit is not changed. When it has too
+many positions or holes, it can be saved with as many as it has or fewer, but not with more.

@@ -31,6 +31,7 @@ import org.niord.core.message.MessagePublishGate;
 import org.niord.core.message.MessageSeries;
 import org.niord.core.message.MessageSeriesService;
 import org.niord.core.message.MessageQueryService;
+import org.niord.core.message.MessageShapeLimits;
 import org.niord.core.message.batch.BatchMsgArchiveImportReader.ExtractedArchiveMessageVo;
 import org.niord.core.message.vo.SystemMessageSeriesVo;
 import org.niord.core.promulgation.PromulgationManager;
@@ -225,6 +226,12 @@ public class BatchMsgArchiveImportProcessor extends AbstractItemHandler {
             String refusal = MessageIdMarkup.refusal(message, null);
             if (refusal != null) {
                 throw new Exception(refusal);
+            }
+
+            // The geometry of the archive is within the limits
+            String shapeRefusal = MessageShapeLimits.refusal(message, null);
+            if (shapeRefusal != null) {
+                throw new Exception(shapeRefusal);
             }
 
             // Check if we should create base data such as areas, categories and charts

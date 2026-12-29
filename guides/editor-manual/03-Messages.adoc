@@ -649,6 +649,9 @@ log of the batch job says why. Cancelled and expired messages keep their status.
 cancellation warning without a mandatory promulgation channel, since nobody can edit it: the log names
 the channel.
 
+A message whose positions are over the <<position-editor-limits,limits>> is refused, and the import
+stops there: the messages before it have been imported, and the log of the batch job says why.
+
 An import does not itself set off the mailing lists that send a mail when a message changes its status.
 A message imported as verified with a publish-from date is published by Niord at that date, or within
 a minute when the date has passed, and that publication sets off the mailing lists as any other.

@@ -142,6 +142,53 @@ describe('OlMessageListLayer', () => {
     expect(noPos[0].id).toBe('m2');
   });
 
+  it('leaves out a message that cannot be drawn, names it, and draws the others', () => {
+    const logged = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const notDrawable = {
+      ...pointMessage('m2', 'NW', [12, 56]),
+      parts: [
+        ...pointMessage('m2', 'NW', [12, 56]).parts!,
+        {
+          geometry: {
+            type: 'FeatureCollection',
+            features: [
+              { type: 'Feature', geometry: { type: 'NoShape', coordinates: [] }, properties: {} },
+            ],
+          },
+        },
+      ],
+    } as unknown as Message;
+    fixture.componentInstance.messages.set([
+      pointMessage('m1', 'NW', [12, 55]),
+      notDrawable,
+      pointMessage('m3', 'NM', [13, 56]),
+    ]);
+    fixture.detectChanges();
+
+    const layer = shell.layers().find((l) => l instanceof VectorLayer) as VectorLayer;
+    const drawn = layer.getSource()?.getFeatures() ?? [];
+    expect(drawn.map((f) => f.get('messageId') as string).sort()).toEqual(['m1', 'm3']);
+    expect(fixture.componentInstance.noPos.map((m) => m.id)).toEqual(['m2']);
+    expect(logged).toHaveBeenCalledWith(expect.stringContaining('m2'), expect.anything());
+    logged.mockRestore();
+  });
+
+  it('gives a message whose style fails no style, and logs it once', () => {
+    const logged = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    fixture.componentInstance.messages.set([pointMessage('m1', 'NW', [12, 55])]);
+    fixture.detectChanges();
+    const layer = shell.layers().find((l) => l instanceof VectorLayer) as VectorLayer;
+    const feature = layer.getSource()!.getFeatures()[0];
+    vi.spyOn(feature, 'getGeometry').mockImplementation(() => {
+      throw new Error('no shape');
+    });
+
+    expect(layer.getStyleFunction()!(feature, 1)).toBeUndefined();
+    expect(layer.getStyleFunction()!(feature, 1)).toBeUndefined();
+    expect(logged).toHaveBeenCalledTimes(1);
+    logged.mockRestore();
+  });
+
   it('does not emit noPosMessages when showNoPos is false', () => {
     fixture.componentInstance.showNoPos.set(false);
     fixture.componentInstance.messages.set([noGeometryMessage('m1')]);

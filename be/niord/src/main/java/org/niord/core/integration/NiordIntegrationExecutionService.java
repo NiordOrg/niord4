@@ -273,11 +273,12 @@ public class NiordIntegrationExecutionService extends BaseService {
     /**
      * Imports the message, or skips it when this Niord refuses its content: as it builds the message (a position off
      * the globe: a latitude beyond 90, a coordinate that is not a number, a span over 360 degrees, which an older
-     * server without the check may serve), or for the checks a person's save and publication pass
-     * ({@link #checkPublishable}). The refusal comes before the message is stored, and does not mark the run's
-     * transaction for rollback: one such warning is skipped, with a WARN that names it, and the rest of the run
-     * goes on. It is tried again at the next run. Any other failure still ends the run, as before, and so does a refusal that has marked the run's
-     * transaction for rollback (the rest of the run could not commit).
+     * server without the check may serve), for the limits on its geometry ({@link MessageShapeLimits}), or for the
+     * checks a person's save and publication pass ({@link #checkPublishable}). The refusal comes before the message is
+     * stored, and does not mark the run's transaction for rollback: one such warning is skipped, with a WARN that names
+     * it, and the rest of the run goes on. It is tried again at the next run. Any other failure still ends the run, as
+     * before, and so does a refusal that has marked the run's transaction for rollback (the rest of the run could not
+     * commit).
      *
      * @return whether the message was imported
      */
@@ -309,6 +310,11 @@ public class NiordIntegrationExecutionService extends BaseService {
     protected void importMessage(MessageVo msg, MessageSeries messageSeries, NiordIntegrationVo integration) throws Exception {
         try {
             Message message = new Message(msg);
+            // The geometry of the other server's message is within the limits
+            String shapeRefusal = MessageShapeLimits.refusal(message, null);
+            if (shapeRefusal != null) {
+                throw new IllegalArgumentException(shapeRefusal);
+            }
             message.setMessageSeries(messageSeries);
 
             message.setVersion(0);

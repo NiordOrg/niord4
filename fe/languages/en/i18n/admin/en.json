@@ -4096,6 +4096,7 @@
       "button": "Save",
       "success": "Message saved",
       "error": "Error saving message",
+      "refused": "The message was not saved: {{detail}}",
       "revertsToDraft": "Saving reverts this message to Draft",
       "verifiedAccept": "Save",
       "verifiedReject": "Cancel"

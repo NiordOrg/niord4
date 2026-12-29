@@ -15,7 +15,10 @@ import type { Message } from '../../models/message.model';
 import { APP_CONFIG } from '../../../../core/config/app-config.token';
 import { styleForMessageFeature } from '@niord/map/map-styles';
 import { stampCoLocation } from '../../services/co-location';
-import { MessageGeometryService } from '../../services/message-geometry.service';
+import {
+  type MessageGeoJsonFeature,
+  MessageGeometryService,
+} from '../../services/message-geometry.service';
 
 const FEATURE_MESSAGE_ID = 'messageId';
 const FEATURE_MAIN_TYPE = 'mainType';
@@ -48,6 +51,8 @@ export class OlMessageListLayer {
   private readonly source = new VectorSource({ wrapX: false });
   private layer: VectorLayer | undefined;
   private clickKey: EventsKey | undefined;
+  /** The messages whose style failed, so each is logged once and not at every frame. */
+  private readonly unstyled = new Set<string>();
 
   constructor() {
     effect(() => {
@@ -97,16 +102,25 @@ export class OlMessageListLayer {
       zIndex: 100,
       style: (feature, resolution) => {
         const id = (feature.get(FEATURE_MESSAGE_ID) as string) ?? '';
-        return styleForMessageFeature(
-          feature as Feature,
-          {
-            showOutline: this.showOutline(),
-            isSelected: this.selection().has(id),
-            isHovered: this.hovered() === id,
-            highlightEnabled: this.appConfig.map?.highlightEnabled,
-          },
-          resolution,
-        );
+        // A style that throws stops the drawing of the whole layer, every other message included.
+        try {
+          return styleForMessageFeature(
+            feature as Feature,
+            {
+              showOutline: this.showOutline(),
+              isSelected: this.selection().has(id),
+              isHovered: this.hovered() === id,
+              highlightEnabled: this.appConfig.map?.highlightEnabled,
+            },
+            resolution,
+          );
+        } catch (error) {
+          if (!this.unstyled.has(id)) {
+            this.unstyled.add(id);
+            console.error(`Message ${id} cannot be drawn on the map`, error);
+          }
+          return undefined;
+        }
       },
     });
     this.shell.registerLayer(this.layer);
@@ -120,29 +134,21 @@ export class OlMessageListLayer {
     const noPos: Message[] = [];
 
     for (const message of messages) {
-      const features = this.geometry.getFeatures(message, opts);
-      if (features.length === 0) {
+      const added: Feature[] = [];
+      try {
+        const olFeatures = this.geometry
+          .getFeatures(message, opts)
+          .map((gjFeature) => this.featureFor(message, gjFeature, showOutline));
+        for (const olFeature of olFeatures) {
+          this.source.addFeature(olFeature);
+          added.push(olFeature);
+        }
+        if (added.length === 0) noPos.push(message);
+      } catch (error) {
+        // Left out whole and named beside the map; the others are drawn.
+        for (const olFeature of added) this.source.removeFeature(olFeature);
         noPos.push(message);
-        continue;
-      }
-      for (const gjFeature of features) {
-        const olFeature = this.geometry.gjToOlFeature(gjFeature);
-        olFeature.set(FEATURE_MESSAGE_ID, message.id);
-        if (message.mainType) {
-          olFeature.set(FEATURE_MAIN_TYPE, message.mainType);
-        }
-        const props = gjFeature.properties ?? {};
-        if (props['parentFeatureIds'] !== undefined) {
-          olFeature.set(FEATURE_PARENT_FEATURE_IDS, props['parentFeatureIds']);
-        }
-        if (showOutline) {
-          const geom = olFeature.getGeometry();
-          if (geom) {
-            const center = this.geometry.getGeometryCenter(geom);
-            olFeature.setGeometry(new Point(center));
-          }
-        }
-        this.source.addFeature(olFeature);
+        console.error(`Message ${message.id} cannot be drawn on the map`, error);
       }
     }
 
@@ -151,6 +157,30 @@ export class OlMessageListLayer {
     if (this.showNoPos()) {
       this.noPosMessages.emit(noPos);
     }
+  }
+
+  private featureFor(
+    message: Message,
+    gjFeature: MessageGeoJsonFeature,
+    showOutline: boolean,
+  ): Feature {
+    const olFeature = this.geometry.gjToOlFeature(gjFeature);
+    olFeature.set(FEATURE_MESSAGE_ID, message.id);
+    if (message.mainType) {
+      olFeature.set(FEATURE_MAIN_TYPE, message.mainType);
+    }
+    const props = gjFeature.properties ?? {};
+    if (props['parentFeatureIds'] !== undefined) {
+      olFeature.set(FEATURE_PARENT_FEATURE_IDS, props['parentFeatureIds']);
+    }
+    if (showOutline) {
+      const geom = olFeature.getGeometry();
+      if (geom) {
+        const center = this.geometry.getGeometryCenter(geom);
+        olFeature.setGeometry(new Point(center));
+      }
+    }
+    return olFeature;
   }
 
   private handleClick(map: OlMap, event: MapBrowserEvent): void {

@@ -16,12 +16,18 @@
 package org.niord.web;
 
 import io.restassured.http.ContentType;
+import io.restassured.path.json.config.JsonPathConfig;
 import io.restassured.response.Response;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
 import org.junit.jupiter.api.Test;
+import org.locationtech.jts.geom.Geometry;
+import org.niord.core.geojson.Feature;
+import org.niord.core.geojson.JtsConverter;
+import org.niord.core.message.MessageShapeLimits;
 import org.niord.core.repo.RepoStore;
 import org.niord.core.util.UidUtils;
+import org.niord.model.geojson.LineStringVo;
 import org.niord.test.ITTest;
 import org.niord.test.Tx;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -31,6 +37,7 @@ import java.util.Arrays;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.stream.IntStream;
 
 import static io.restassured.RestAssured.given;
 import static org.hamcrest.Matchers.containsString;
@@ -483,6 +490,137 @@ class MessageRestGeometryITTest extends ITTest {
             store.deleteFolder(editRepoPath);
             store.deleteFolder(editRepoPath2);
         }
+    }
+
+    // ------------------------------------------------------------------------------------------- //
+    // Saving a message: the limits on its geometry
+    // ------------------------------------------------------------------------------------------- //
+
+    @Test
+    void geometryOverTheLimits_isRefusedOnCreateAndUpdateAndNothingIsStored() {
+        String uid = UidUtils.newUid();
+        String repoPath = UidUtils.uidToHashedFolderPath("messages", uid);
+        String editRepoPath = newTempDir();
+        String editRepoPath2 = newTempDir();
+        Map<Map<String, Object>, String> refused = Map.of(
+                lineFeature(MessageShapeLimits.MAX_POSITIONS + 1, Map.of()), "10000 positions; this one has 10001",
+                lineFeature(2, Map.of("geometry", "x")), "a property named \"geometry\"",
+                lineFeature(2, Map.of("x", nestedLists(MessageShapeLimits.MAX_PROPERTY_DEPTH + 1))),
+                "10 objects or lists inside each other");
+        try {
+            refused.forEach((feature, reason) -> save("post", "", draft(uid, repoPath, editRepoPath, feature))
+                    .then().statusCode(400)
+                    .body("detail", containsString(reason)));
+            assertEquals(0L, countMessages(uid), "a refused message must not be saved");
+
+            save("post", "", draft(uid, repoPath, editRepoPath, lineFeature(3, Map.of()))).then().statusCode(200);
+            refused.forEach((feature, reason) -> save("put", "/" + uid, draft(uid, repoPath, editRepoPath2, feature))
+                    .then().statusCode(400)
+                    .body("detail", containsString(reason)));
+            assertEquals(3, storedLine(uid).getNumPoints(), "a refused update must leave the stored geometry");
+        } finally {
+            deleteMessage(uid);
+            store.deleteFolder(repoPath);
+            store.deleteFolder(editRepoPath);
+            store.deleteFolder(editRepoPath2);
+        }
+    }
+
+    /** A message whose stored shape is over the limit, from before there was one, is edited as any other */
+    @Test
+    void aMessageWithAStoredShapeOverTheLimit_isSavedWhileTheShapeIsUnchanged() {
+        int positions = MessageShapeLimits.MAX_POSITIONS + 1;
+        String uid = UidUtils.newUid();
+        String repoPath = UidUtils.uidToHashedFolderPath("messages", uid);
+        String editRepoPath = newTempDir();
+        String editRepoPath2 = newTempDir();
+        try {
+            save("post", "", draft(uid, repoPath, editRepoPath, lineFeature(3, Map.of()))).then().statusCode(200);
+            Tx.requiringNew().run(() -> storedFeature(uid).setGeometry(
+                    JtsConverter.toJts(new LineStringVo(lineCoordinates(positions)))));
+
+            // The message as the editor gets it, with a new title
+            Map<String, Object> loaded = given().auth().oauth2(accessToken())
+                    .header("NiordDomain", "niord-nw")
+                    .when().get("/rest/messages/message/" + uid)
+                    .then().statusCode(200)
+                    .extract()
+                    .jsonPath(JsonPathConfig.jsonPathConfig().numberReturnType(JsonPathConfig.NumberReturnType.DOUBLE))
+                    .getMap("");
+            Map<String, Object> feature = firstFeature(loaded);
+            Map<String, Object> edited = draft(uid, repoPath, editRepoPath2, feature);
+            Map<String, Object> titleDesc = new HashMap<>(Map.of("lang", "en", "title", "A new title"));
+            edited.put("descs", new ArrayList<>(List.of(titleDesc)));
+            save("put", "/" + uid, edited).then().statusCode(200)
+                    .body("descs[0].title", containsString("A new title"));
+            assertEquals(positions, storedLine(uid).getNumPoints(), "the stored shape is kept");
+
+            // The same shape with one position moved
+            Map<String, Object> changed = new HashMap<>(feature);
+            double[][] coordinates = lineCoordinates(positions);
+            coordinates[0][1] = 55.5;
+            changed.put("geometry", Map.of("type", "LineString", "coordinates", coordinates));
+            save("put", "/" + uid, draft(uid, repoPath, editRepoPath2, changed)).then().statusCode(400)
+                    .body("detail", containsString("10000 positions"));
+        } finally {
+            deleteMessage(uid);
+            store.deleteFolder(repoPath);
+            store.deleteFolder(editRepoPath);
+            store.deleteFolder(editRepoPath2);
+        }
+    }
+
+    private Response save(String method, String path, Map<String, Object> body) {
+        return given().auth().oauth2(accessToken())
+                .header("NiordDomain", "niord-nw")
+                .contentType(ContentType.JSON)
+                .body(body)
+                .when().request(method, "/rest/messages/message" + path);
+    }
+
+    /** The draft of {@link #draftWithGeometry} with the feature as its only geometry */
+    @SuppressWarnings("unchecked")
+    private static Map<String, Object> draft(String uid, String repoPath, String editRepoPath,
+                                             Map<String, Object> feature) {
+        Map<String, Object> msg = draftWithGeometry(uid, repoPath, editRepoPath, Arrays.asList(10.0, 55.0));
+        Map<String, Object> part = ((List<Map<String, Object>>) msg.get("parts")).getFirst();
+        ((Map<String, Object>) part.get("geometry")).put("features", List.of(feature));
+        return msg;
+    }
+
+    @SuppressWarnings("unchecked")
+    private static Map<String, Object> firstFeature(Map<String, Object> message) {
+        Map<String, Object> part = ((List<Map<String, Object>>) message.get("parts")).getFirst();
+        return ((List<Map<String, Object>>) ((Map<String, Object>) part.get("geometry")).get("features")).getFirst();
+    }
+
+    private static Map<String, Object> lineFeature(int positions, Map<String, Object> properties) {
+        return Map.of("type", "Feature", "properties", properties,
+                "geometry", Map.of("type", "LineString", "coordinates", lineCoordinates(positions)));
+    }
+
+    private static double[][] lineCoordinates(int positions) {
+        return IntStream.range(0, positions)
+                .mapToObj(i -> new double[] { 10 + i * 1e-4, 55 + i % 2 * 1e-4 })
+                .toArray(double[][]::new);
+    }
+
+    private static Object nestedLists(int depth) {
+        Object value = "x";
+        for (int i = 0; i < depth; i++) {
+            value = List.of(value);
+        }
+        return value;
+    }
+
+    private Feature storedFeature(String uid) {
+        return em.createQuery("select f from Message m join m.parts p join p.geometry g join g.features f"
+                        + " where m.uid = :uid", Feature.class)
+                .setParameter("uid", uid).getSingleResult();
+    }
+
+    private Geometry storedLine(String uid) {
+        return Tx.requiringNew().call(() -> storedFeature(uid).getGeometry());
     }
 
     /** A minimal NW draft with one DETAILS part whose geometry is one point at the given [lon, lat]. */

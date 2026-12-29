@@ -617,6 +617,9 @@ public class MessageRestService  {
         // The short id and the referenced message ids hold no markup character
         checkMessageIds(msg, null);
 
+        // The geometry is within the limits
+        checkShapeLimits(msg, null);
+
         // The promulgation types must be active for the message series
         promulgationManager.checkPromulgationTypes(msg, null);
 
@@ -693,6 +696,9 @@ public class MessageRestService  {
 
         // A new short id or referenced message id holds no markup character
         checkMessageIds(msg, original);
+
+        // New and changed geometry is within the limits
+        checkShapeLimits(msg, original);
 
         // A new promulgation type must be active for the message series
         promulgationManager.checkPromulgationTypes(msg, original);
@@ -782,6 +788,22 @@ public class MessageRestService  {
      */
     static void checkMessageIds(Message message, Message stored) {
         String refusal = MessageIdMarkup.refusal(message, stored);
+        if (refusal != null) {
+            throw new NiordWebException(refusal, 400);
+        }
+    }
+
+    /**
+     * Refuses a message whose geometry is too large or nested too deep to be drawn on the maps and read in the lists,
+     * or has a feature property named like the shape itself, unless the stored message already has it; see
+     * {@link MessageShapeLimits}.
+     *
+     * @param message the message about to be saved
+     * @param stored the stored message it updates, or null when it is created
+     * @throws NiordWebException 400 when the geometry is refused
+     */
+    static void checkShapeLimits(Message message, Message stored) {
+        String refusal = MessageShapeLimits.refusal(message, stored);
         if (refusal != null) {
             throw new NiordWebException(refusal, 400);
         }

@@ -30,6 +30,7 @@ import org.niord.core.message.MessageIdMarkup;
 import org.niord.core.message.MessageSeries;
 import org.niord.core.message.MessageSeriesService;
 import org.niord.core.message.MessageService;
+import org.niord.core.message.MessageShapeLimits;
 import org.niord.core.message.vo.SystemMessageVo;
 import org.niord.core.settings.Setting;
 import org.niord.core.settings.SettingsService;
@@ -101,6 +102,12 @@ public class BatchMessageImportProcessor extends AbstractItemHandler {
             String refusal = MessageIdMarkup.refusal(message, null);
             if (refusal != null) {
                 throw new Exception(refusal);
+            }
+
+            // The geometry of the file is within the limits
+            String shapeRefusal = MessageShapeLimits.refusal(message, null);
+            if (shapeRefusal != null) {
+                throw new Exception(shapeRefusal);
             }
 
             // Check that a message series is defined

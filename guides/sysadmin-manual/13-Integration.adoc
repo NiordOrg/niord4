@@ -90,10 +90,11 @@ Niord leaves out a message, and imports the others of the same answer, when the 
 * has another status than published on the other server: a copy imported earlier is cancelled;
 * has no title, or a publish-from date in the future;
 * has a short ID, or refers to one, with one of the characters `<`, `>`, `"` and `&`;
+* has positions beyond the link:../model/model.html#niord-geojson-limits[limits on the geometry of a message];
 * goes into a target series that does not number its messages itself, and has a short ID that a published, expired
   or cancelled message of another series here has already.
 
-A message left out for one of the last three reasons is tried again on every run, and a copy imported earlier stays
+A message left out for one of the last four reasons is tried again on every run, and a copy imported earlier stays
 published meanwhile. The server log has a WARN line that names the integration point, the message and the reason.
 
 Attachments are not taken over, since their files are on the other server only: the message is imported without

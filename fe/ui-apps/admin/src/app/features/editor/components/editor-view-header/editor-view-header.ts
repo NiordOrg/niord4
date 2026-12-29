@@ -1,7 +1,9 @@
+import { HttpErrorResponse } from '@angular/common/http';
 import { Component, computed, inject } from '@angular/core';
 import { Router } from '@angular/router';
 import { TranslocoPipe, TranslocoService } from '@jsverse/transloco';
 
+import { problemDetail } from '../../../../shared/api/problem-detail';
 import { Icon } from '../../../../shared/icons/icon';
 import { Confirm } from '../../../../shared/components/confirm/confirm';
 import { HelpAnchor } from '../../../../core/main-shell/help/help-anchor';
@@ -178,7 +180,17 @@ export class EditorViewHeader {
           void this.router.navigate(['/editor/edit', saved.id]);
         }
       },
-      error: () => this.notify.error('editor.save.error'),
+      error: (error: unknown) => {
+        // A 400 is a message the backend does not take, and its detail says why. Any other
+        // failure's detail may be raw exception text, which is never shown.
+        const refused = error instanceof HttpErrorResponse && error.status === 400;
+        const detail = refused ? problemDetail(error) : undefined;
+        if (detail === undefined) {
+          this.notify.error('editor.save.error');
+        } else {
+          this.notify.error('editor.save.refused', { detail });
+        }
+      },
     });
   }
 

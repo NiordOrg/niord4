@@ -1,4 +1,5 @@
 import type Feature from 'ol/Feature';
+import type { FeatureLike } from 'ol/Feature';
 import type { Coordinate } from 'ol/coordinate';
 import { getCenter } from 'ol/extent';
 import type Geometry from 'ol/geom/Geometry';
@@ -295,22 +296,77 @@ function interiorGeometry(geom: Geometry): Geometry {
   return new Point(getCenter(geom.getExtent()));
 }
 
+/**
+ * The most tags one line gets. The number of tags is the line's length divided by the spacing at the
+ * zoom, so a line across an ocean would get hundreds of thousands of them close in; it gets this many,
+ * further apart, instead. At zoom 18 that begins at a line of about 170 km. The backend's map images
+ * have the same limit.
+ */
+const MAX_TAGS_PER_LINE = 2000;
+
 /** Samples points along a line(s) at ~`spacing` map units, with at least one per line. */
 function alongLineMultiPoint(geom: Geometry, spacing: number): MultiPoint {
   const coords: Coordinate[] = [];
   const sample = (line: LineString): void => {
     const before = coords.length;
     const total = line.getLength();
-    if (total > 0 && spacing > 0) {
-      for (let d = spacing / 2; d < total; d += spacing) {
-        coords.push(line.getCoordinateAt(d / total));
-      }
-    }
+    if (total > 0 && spacing > 0) sampleLine(line, total, spacing, coords);
     if (coords.length === before) coords.push(line.getCoordinateAt(0.5));
   };
   if (geom instanceof LineString) sample(geom);
   else if (geom instanceof MultiLineString) for (const line of geom.getLineStrings()) sample(line);
   return new MultiPoint(coords);
+}
+
+/**
+ * Adds the positions at half the spacing from the line's start and then every spacing, in one walk
+ * along it: `getCoordinateAt` walks from the start for each position it is asked for.
+ */
+function sampleLine(line: LineString, total: number, spacing: number, coords: Coordinate[]): void {
+  const flat = line.getFlatCoordinates();
+  const stride = line.getStride();
+  const lengthFrom = (i: number): number =>
+    Math.sqrt((flat[i + stride] - flat[i]) ** 2 + (flat[i + stride + 1] - flat[i + 1]) ** 2);
+
+  const step = Math.max(spacing, total / MAX_TAGS_PER_LINE);
+  let segment = 0;
+  let segmentStart = 0;
+  let segmentEnd = lengthFrom(0);
+  for (let d = step / 2; d < total; d += step) {
+    while (segmentEnd < d && segment + 2 * stride < flat.length) {
+      segment += stride;
+      segmentStart = segmentEnd;
+      segmentEnd += lengthFrom(segment);
+    }
+    const t = (d - segmentStart) / (segmentEnd - segmentStart);
+    coords.push([
+      flat[segment] + t * (flat[segment + stride] - flat[segment]),
+      flat[segment + 1] + t * (flat[segment + stride + 1] - flat[segment + 1]),
+    ]);
+  }
+}
+
+/** The features whose symbol could not be placed, so each is logged once and not at every frame. */
+const unplaced = new WeakSet<object>();
+
+/**
+ * A style's geometry function that never throws. OpenLayers calls it while it draws the layer, so an
+ * error in it would stop the drawing of every other feature; the one feature goes without the symbol.
+ */
+function placed(place: (geom: Geometry) => Geometry): (f: FeatureLike) => Geometry | undefined {
+  return (f) => {
+    const geom = (f as Feature).getGeometry();
+    if (!geom) return undefined;
+    try {
+      return place(geom);
+    } catch (error) {
+      if (!unplaced.has(f)) {
+        unplaced.add(f);
+        console.error('The symbol of a feature cannot be placed on the map', error);
+      }
+      return undefined;
+    }
+  };
 }
 
 function countBadge(count: number, bundle: StyleBundle): Style {
@@ -352,10 +408,7 @@ function s124Styles(feature: Feature, bundle: StyleBundle, resolution: number): 
       out.push(
         new Style({
           image: bundle.tagIcon,
-          geometry: (f) => {
-            const g = (f as Feature).getGeometry();
-            return g ? alongLineMultiPoint(g, spacing) : undefined;
-          },
+          geometry: placed((g) => alongLineMultiPoint(g, spacing)),
         }),
       );
       break;
@@ -370,10 +423,7 @@ function s124Styles(feature: Feature, bundle: StyleBundle, resolution: number): 
       out.push(
         new Style({
           image: bundle.tagIcon,
-          geometry: (f) => {
-            const g = (f as Feature).getGeometry();
-            return g ? interiorGeometry(g) : undefined;
-          },
+          geometry: placed(interiorGeometry),
         }),
       );
       // A collection's points are positions of the message: each draws the point symbol, as a
@@ -390,12 +440,7 @@ function s124Styles(feature: Feature, bundle: StyleBundle, resolution: number): 
     out.push(
       new Style({
         image: bundle.approxIcon,
-        geometry: isPoint
-          ? undefined
-          : (f) => {
-              const g = (f as Feature).getGeometry();
-              return g ? interiorGeometry(g) : undefined;
-            },
+        geometry: isPoint ? undefined : placed(interiorGeometry),
       }),
     );
   }

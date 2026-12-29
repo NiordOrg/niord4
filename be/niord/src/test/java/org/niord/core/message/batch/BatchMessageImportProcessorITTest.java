@@ -26,7 +26,10 @@ import org.niord.core.category.CategoryService;
 import org.niord.core.chart.Chart;
 import org.niord.core.chart.ChartService;
 import org.niord.core.domain.Domain;
+import org.niord.core.geojson.Feature;
+import org.niord.core.geojson.FeatureCollection;
 import org.niord.core.message.Message;
+import org.niord.core.message.MessagePart;
 import org.niord.core.message.MessageSeries;
 import org.niord.core.message.MessageSeriesService;
 import org.niord.core.message.MessageService;
@@ -316,6 +319,26 @@ class BatchMessageImportProcessorITTest extends ITTest {
 
         Exception ex = assertThrows(Exception.class, () -> processorFor(jobWithSeriesId("dma-nw")).processMessage(m));
         assertEquals("A referenced message id cannot contain <, >, \" or &", ex.getMessage());
+    }
+
+    // ------------------------------------------------------------------------------------------- //
+    // The geometry from the file
+    // ------------------------------------------------------------------------------------------- //
+
+    @Test
+    @Transactional
+    void refusesGeometryWithAPropertyNamedLikeTheShape() {
+        Feature feature = new Feature();
+        feature.getProperties().put("geometry", "x");
+        FeatureCollection geometry = new FeatureCollection();
+        geometry.addFeature(feature);
+        MessagePart part = new MessagePart();
+        part.setGeometry(geometry);
+        Message m = minimalNwMessage();
+        m.addPart(part);
+
+        Exception ex = assertThrows(Exception.class, () -> processorFor(jobWithSeriesId("dma-nw")).processMessage(m));
+        assertEquals("A feature of a message cannot have a property named \"geometry\"", ex.getMessage());
     }
 
     // ------------------------------------------------------------------------------------------- //

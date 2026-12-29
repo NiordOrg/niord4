@@ -653,6 +653,11 @@ working copy intact:
 
 GeoJSON `properties: null` must be normalised to `{}` before it reaches the backend.
 
+The backend refuses a save (400) whose geometry has too many positions or holes, is nested too deep or
+has a feature property named `geometry`. Unchanged stored geometry is left alone, but a stored message
+over a limit cannot grow. The header shows the reason a 400 gives (`editor.save.refused`). The numbers
+are in the backend's `MessageShapeLimits` and in the GeoJSON model guide.
+
 ### The sandbox
 
 `/dev/geo-editor` hosts the geometry editor standalone and is registered only when

@@ -225,7 +225,9 @@ The menu is shown to editors only, and only when there is a field to add.
 Click *Save* in the header to save the message. Before it saves, Niord checks that the message has
 a type and a message series, and that the publish-from date is not after the publish-to date. If
 something is missing, a message says what, such as "Please specify the message series", and
-nothing is saved.
+nothing is saved. The server checks more, such as how large the positions are
+(<<position-editor-limits>>). When it refuses the message, the text "The message was not saved:" is
+followed by the reason, and your changes stay in the editor.
 
 * Saving a _Verified_ message makes it a _Draft_ again, because it must be verified anew. Niord
   asks you first: "Saving a verified message reverts it to Draft. Continue?".

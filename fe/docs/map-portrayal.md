@@ -385,10 +385,16 @@ Three things on the map are not S-124 concepts and are kept on purpose:
   pins — comes from a token via `readCssVar` with a literal fallback, because a canvas cannot
   resolve `var(...)`. Both are resolved into a bundle built once per style and cached.
 - **There is no along-line symbol repeater in OpenLayers**, and no `ol-ext` in this project. The
-  repeated tags are a `Style` whose `geometry` function returns a `MultiPoint` sampled with
-  `LineString.getCoordinateAt(d / total)`; the spacing is multiplied by the view `resolution`, which
+  repeated tags are a `Style` whose `geometry` function returns a `MultiPoint` sampled in
+  one walk along the line (`getCoordinateAt` would walk from the start for each tag); the spacing is multiplied by the view `resolution`, which
   is why the style callback takes `(feature, resolution)`. Each line always gets at least one tag (its
-  midpoint).
+  midpoint) and at most 2,000: a line longer than 2,000 spacings, at zoom 18 about 170 km, has them
+  further apart. The backend's map images follow the same two rules.
+- **A style never throws.** OpenLayers calls the style function and its geometry functions while it
+  draws a layer, so an error there would leave out every message drawn after it. The geometry functions
+  catch in `map-styles.ts`, and the two message layers catch around the style; each logs a feature or a
+  message once. A message whose features cannot be made is left out whole, and the administration
+  app's list layer reports it with the messages that have no position.
 - **The centred area tag** is a second `Style` whose geometry function returns
   `Polygon.getInteriorPoint()` / `MultiPolygon.getInteriorPoints()` — the interior point, not the
   extent centre, so the tag lands inside concave shapes.

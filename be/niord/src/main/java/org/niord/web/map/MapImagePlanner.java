@@ -64,6 +64,9 @@ public final class MapImagePlanner {
     /** The share of the image's width and height the geometry may fill at the chosen zoom level */
     static final double FILL = 0.8;
 
+    /** The most tags one line gets, as map-styles.ts has it: a line with room for more has them further apart */
+    static final int MAX_TAGS_PER_LINE = 2000;
+
     // The feature properties the portrayal reads, as map-styles.ts names them
     static final String PARENT_FEATURE_IDS_KEY = "parentFeatureIds";
     static final String APPROXIMATE_KEY = "approximate";
@@ -238,7 +241,8 @@ public final class MapImagePlanner {
 
     /**
      * {@code alongLineMultiPoint} of {@code map-styles.ts}: per line, positions at half the spacing from its start
-     * and then every spacing, measured along the line; a line with none gets one at its middle
+     * and then every spacing, measured along the line; a line with none gets one at its middle, and one with room for
+     * more than {@link #MAX_TAGS_PER_LINE} has them further apart
      *
      * @param spacing the spacing in map units
      */
@@ -259,18 +263,37 @@ public final class MapImagePlanner {
         return new MultiPoint(positions.toArray());
     }
 
+    /**
+     * The positions of one line, found in one walk along it. A line with room for more than
+     * {@link #MAX_TAGS_PER_LINE} of them has them further apart than the spacing.
+     */
     private static void sample(double[] flat, int offset, int end, double spacing, FlatBuilder positions) {
         int before = positions.size();
         double total = end - offset >= 2 ? OpenLayersGeometry.lineStringLength(flat, offset, end) : 0;
         if (total > 0 && spacing > 0) {
-            for (double d = spacing / 2; d < total; d += spacing) {
-                double[] at = OpenLayersGeometry.coordinateAt(flat, offset, end, d / total);
-                positions.add(at[0], at[1]);
+            double step = Math.max(spacing, total / MAX_TAGS_PER_LINE);
+            int segment = offset;
+            double segmentStart = 0;
+            double segmentEnd = segmentLength(flat, segment);
+            for (double d = step / 2; d < total; d += step) {
+                while (segmentEnd < d && segment + 4 < end) {
+                    segment += 2;
+                    segmentStart = segmentEnd;
+                    segmentEnd += segmentLength(flat, segment);
+                }
+                double t = (d - segmentStart) / (segmentEnd - segmentStart);
+                positions.add(flat[segment] + t * (flat[segment + 2] - flat[segment]),
+                        flat[segment + 1] + t * (flat[segment + 3] - flat[segment + 1]));
             }
         }
         if (positions.size() == before) {
             double[] at = OpenLayersGeometry.coordinateAt(flat, offset, end, 0.5);
             positions.add(at[0], at[1]);
         }
+    }
+
+    /** The length of the segment that starts at the index */
+    private static double segmentLength(double[] flat, int i) {
+        return OpenLayersGeometry.lineStringLength(flat, i, i + 4);
     }
 }

@@ -338,7 +338,8 @@ content-projected components that register themselves with `MapShellService`; th
 coordinate readout read the same shell.
 
 **What the kit holds, and how to import it.** `ol-map`, `map-shell.service`, `tile-load-gate`,
-`ol-layer-switcher`, `map-projection.service`, `map-styles`, `hit-detection` (what a pointer is
+`ol-layer-switcher`, `map-projection.service`, `map-styles`, `drawable-feature` (a GeoJSON feature as
+OpenLayers can read it), `hit-detection` (what a pointer is
 on: the hit tolerance, and the unfilled surfaces it lies inside), `map-hover` (when a hover is
 resolved and when it ends), `css-tokens`, `tile-sources` (the deployment's tile addresses, below)
 and `layers/{ol-tile-layer, ol-openseamap-layer, ol-wms-layer}`, plus the portrayal definition

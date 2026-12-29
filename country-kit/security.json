@@ -35,6 +35,16 @@
         "ui-apps/admin/src/app/features/editor/components/insert-time-dialog/insert-time-dialog.ts"
       ],
       "summary": "The previews of the two insert dialogs show their text through the message-HTML sanitiser"
+    },
+    {
+      "version": "4.0.400",
+      "files": [
+        "ui-apps/admin/src/app/features/messages/components/map-layers/ol-message-list-layer.ts",
+        "ui-apps/admin/src/app/shared/services/geometry-conversion.service.ts",
+        "ui-apps/info/src/app/core/services/map.service.ts",
+        "ui-apps/info/src/app/shared/components/message-features-layer/message-features-layer.ts"
+      ],
+      "summary": "A message that cannot be drawn does not take the others off the map"
     }
   ]
 }
