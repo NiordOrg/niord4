@@ -56,12 +56,19 @@ No component library is installed, and none is to be added — see
   both are lock moves. Nor does the `minimatch` advisory of November 2026 (GHSA-g3hv-75wg-m249,
   fixed in 11.0.1), which only the lint tools bring in: ESLint 10.15 declares `minimatch` ^11.0.5
   and typescript-eslint 8.73 ^11.0.1, so ESLint was a lock move and typescript-eslint's pin moved
-  from 8.56.1. Today there is one override:
-  - `vite` 8.3.4: `@angular/build` 22.2.x declares `vite` 8.3.0 exactly, which carries the
+  from 8.56.1. The `domutils` advisories of December 2026 (GHSA-qx47-vpjg-465w,
+  GHSA-pvqx-4ghw-x6gp, GHSA-42h4-gpjh-8xhf, fixed in 4.1.0) were a lock move too: `css-select`
+  and `htmlparser2` declare `domutils` ^4.0.2. Dependabot opens no pull request for a package
+  that has an override: its alert says that the update is not possible and stays open until the
+  override is moved by hand, so an open alert on an overridden package is a task, not a wait.
+  Today there is one override:
+  - `vite` 8.3.8: `@angular/build` 22.2.x declares `vite` 8.3.0 exactly, which carries the
     launch-editor advisories GHSA-587h-7wmj-h5pm (high, Windows), GHSA-r825-w8mm-5pxw and
     GHSA-698v-4r3x-3vcv and Vite's own GHSA-9jrq-w75r-8gcw, GHSA-rq7h-c2jc-7f22 and
-    GHSA-vfpm-58rq-9qcg, all fixed in 8.3.3. Remove it once `@angular/build` declares `vite` 8.3.3
-    or later: drop the entry, run `npm install`, and check `npm ls vite`.
+    GHSA-vfpm-58rq-9qcg, all fixed in 8.3.3, and GHSA-p4f5-76q4-ffq7 (critical: a development
+    server that the network can reach), fixed in 8.3.7. 8.3.8 is what `@angular/build` 22.3.2
+    declares. Remove the override once `@angular/build` declares `vite` 8.3.7 or later: drop the
+    entry, run `npm install`, and check `npm ls vite`.
 - A backend. `npm start`, every `start:local*` script and every public-site dev server proxy
   same-origin `/rest` to the `be/` backend on `localhost:8888` (`proxy.conf.mjs`), which
   `./start-local.sh` or `be/run.sh` starts, and the administration app signs in at the local
