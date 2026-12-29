@@ -355,7 +355,7 @@ class MailHtmlTest {
     /**
      * The templates print an attachment's path into the src attribute of its image, unescaped. The repository
      * writes paths URL-encoded, so a path that holds {@code "}, {@code <}, {@code >} or {@code &} was not written by
-     * it: those four characters become percent escapes, and the attachment stays in the mail.
+     * it: such an attachment is left out of the mail.
      */
     @Test
     void anAttachmentsPathHoldsNoMarkupCharacter() {
@@ -367,8 +367,7 @@ class MailHtmlTest {
 
         MailHtml.cleanMessage(message, BASE_URI);
 
-        assertEquals(List.of(named, encoded, pathless), message.getAttachments());
-        assertEquals("messages/a/ab/uid/att/Chart %22A%22 %26 %3CB%3E.png", named.getPath());
+        assertEquals(List.of(encoded, pathless), message.getAttachments());
         assertEquals("messages/a/ab/uid/att/Kort%20%26%20plan.png", encoded.getPath(), "an encoded path stays");
         assertNull(pathless.getPath());
     }
@@ -400,8 +399,7 @@ class MailHtmlTest {
         assertEquals(vicinity, desc.getVicinity());
         assertEquals(details, partDesc.getDetails());
         assertTrue(details.contains("<img src=\"" + BASE_URI + "/rest/repo/file/a.png\" height=\"20\">"), details);
-        assertEquals(List.of(att, quoted), message.getAttachments());
-        assertEquals("messages/a/ab/uid/att/x.png%22", quoted.getPath());
+        assertEquals(List.of(att), message.getAttachments());
         assertNull(att.getWidth());
         assertEquals("5cm", att.getHeight());
     }

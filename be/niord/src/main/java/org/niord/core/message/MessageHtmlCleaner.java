@@ -238,8 +238,9 @@ public final class MessageHtmlCleaner {
      * description of each reference and the caption of each attachment are cleaned with {@link #cleanMessageText}.
      * The names of the areas and categories with their parents, and of the charts, become plain text, and so does
      * a short id or a referenced message id that holds a markup character. An attachment's path, width and height
-     * go into the attributes of its image: a markup character in the path is written as its percent escape, and a
-     * width or height that is not a plain CSS length within the limits is dropped.
+     * go into the attributes of its image: an attachment whose path holds a markup character is left out, since
+     * the repository writes a path encoded and so did not write that one, and a width or height that is not a
+     * plain CSS length within the limits is dropped.
      * <p>
      * Cleaning twice gives what cleaning once gives. Pass a value object made for the document, never one that is
      * stored or cached.
@@ -273,8 +274,13 @@ public final class MessageHtmlCleaner {
             forEach(ref.getDescs(), (ReferenceDescVo desc) -> desc.setDescription(
                     clean(desc.getDescription(), baseUri, outlet, uid, "reference description")));
         });
+        if (message.getAttachments() != null
+                && message.getAttachments().stream().anyMatch(att -> StringUtils.containsAny(att.getPath(), MARKUP))) {
+            message.setAttachments(message.getAttachments().stream()
+                    .filter(att -> !StringUtils.containsAny(att.getPath(), MARKUP))
+                    .collect(Collectors.toCollection(ArrayList::new)));
+        }
         forEach(message.getAttachments(), att -> {
-            att.setPath(pathWithoutMarkup(att.getPath()));
             att.setWidth(cssLength(att.getWidth()));
             att.setHeight(cssLength(att.getHeight()));
             forEach(att.getDescs(), (AttachmentDescVo desc) -> desc.setCaption(
@@ -318,16 +324,6 @@ public final class MessageHtmlCleaner {
             clean = "";
         }
         return (StringUtils.isBlank(clean) ? plainText(text) : clean).replace("\"", "&quot;");
-    }
-
-    /**
-     * Returns an attachment's path with the markup characters as percent escapes. The repository writes a path
-     * encoded, so a path it wrote holds none of them; any other character is left as it is, since encoding the
-     * whole path would encode an encoded one a second time.
-     */
-    private static String pathWithoutMarkup(String path) {
-        return !StringUtils.containsAny(path, MARKUP) ? path
-                : path.replace("\"", "%22").replace("<", "%3C").replace(">", "%3E").replace("&", "%26");
     }
 
     /** Applies the action to each element of a list that may be null */
