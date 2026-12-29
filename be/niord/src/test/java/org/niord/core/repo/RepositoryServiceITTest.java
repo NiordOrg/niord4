@@ -46,11 +46,13 @@ import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
+import java.util.stream.Collectors;
 
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -659,6 +661,35 @@ class RepositoryServiceITTest extends ITTest {
         assertTrue(store.exists(from + "-sibling/c.txt"), "a prefix match stops at the folder's slash");
     }
 
+    /**
+     * Java counts a character outside the basic plane as two and the database as one: the copies' paths and folders
+     * must still continue exactly where the source folder's name ends
+     */
+    @Test
+    void copyFolderKeepsTheRestOfThePathWhenTheFolderNameHoldsALongCharacter() {
+        String from = track("messages/it-copy-\uD83D\uDEA2-from-" + System.nanoTime());
+        String to = track("messages/it-copy-long-to-" + System.nanoTime());
+        String neighbour = track(from + "-neighbour");
+        store.write(from + "/a.txt", bytes("a"), now());
+        store.write(from + "/1/b.txt", bytes("b"), now());
+        store.write(neighbour + "/c.txt", bytes("not below from"), now());
+
+        int copied = store.copyFolder(from, to);
+
+        assertEquals(2, copied);
+        List<RepoFileInfo> copies = store.listTree(to);
+        assertEquals(Set.of(to + "/a.txt", to + "/1/b.txt"),
+                copies.stream().map(RepoFileInfo::path).collect(Collectors.toSet()));
+        assertEquals(to, store.stat(to + "/a.txt").orElseThrow().folder());
+        assertEquals(to + "/1", store.stat(to + "/1/b.txt").orElseThrow().folder());
+        assertEquals("a", RepoRows.readText(store, to + "/a.txt"));
+        assertEquals("b", RepoRows.readText(store, to + "/1/b.txt"));
+
+        assertEquals(List.of(neighbour + "/c.txt"),
+                store.listTree(neighbour).stream().map(RepoFileInfo::path).toList());
+        assertEquals("not below from", RepoRows.readText(store, neighbour + "/c.txt"));
+    }
+
     /** The store keys every row on the normalised path, so a caller's spelling and a request's meet at one row */
     @Test
     void theStoreKeysEveryPathNormalised() {
@@ -865,7 +896,7 @@ class RepositoryServiceITTest extends ITTest {
     @Test
     void anUploadAboveTheNumberOfFilesOfItsEditFolderIsRefusedWhole() throws Exception {
         String edit = track(repo.getNewTempDir().getPath());
-        // The files copied in when the message was opened count, whatever revision they are of
+        // The files copied in for a copy of a message count, whatever revision they are of
         for (int i = 0; i < RepositoryService.MAX_EDIT_FOLDER_FILES - 1; i++) {
             store.write(edit + "/" + i % 3 + "/old-" + i + ".txt", bytes("x"), now());
         }
@@ -889,17 +920,17 @@ class RepositoryServiceITTest extends ITTest {
     }
 
     @Test
-    void aMessageIsOpenedBetweenTheTwoTotalsAndRefusedWholeAboveTheHigher() {
+    void aMessageIsCopiedBetweenTheTwoTotalsAndRefusedWholeAboveTheHigher() {
         String src = track("messages/it-room-" + System.nanoTime());
         store.write(src + "/1/a.txt", bytes("12345"), now());
-        TestRepoBackedVo opened = new TestRepoBackedVo();
-        opened.setRepoPath(src);
+        TestRepoBackedVo copy = new TestRepoBackedVo();
+        copy.setRepoPath(src);
 
         RepositoryService between = withRoom(-1, 0);
         assertRefused(413, () -> between.checkRoomForUpload("temp/x", 1, 0));
-        between.createTempEditRepoFolder(opened, true);
-        track(opened.getEditRepoPath());
-        assertTrue(store.exists(opened.getEditRepoPath() + "/1/a.txt"));
+        between.createTempEditRepoFolder(copy, true);
+        track(copy.getEditRepoPath());
+        assertTrue(store.exists(copy.getEditRepoPath() + "/1/a.txt"));
 
         TestRepoBackedVo refused = new TestRepoBackedVo();
         refused.setRepoPath(src);

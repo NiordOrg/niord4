@@ -208,18 +208,19 @@ with.
 [[edit-file-space]]
 ==== The Space for Files Being Edited
 
-When an editor opens a message for editing, Niord copies the message's files, and every file the editor uploads is
-kept beside the copies. They are rows of the database and are removed a day after they were made. Two totals,
-counted over all the messages being edited, keep them from filling the database's disk:
+When an editor makes a copy of a message, Niord copies the message's files, and every file an editor uploads to a
+message is kept beside such copies. They are rows of the database and are removed a day after they were made. Two
+totals, counted over all the messages being edited, keep them from filling the database's disk:
 
 * Above the first total, 2 GB, an upload is refused, and the editor is told that it could not be uploaded.
-* Above the second, 3 GB, a message with files is not opened for editing either. The editor is asked to try again
-  later.
+* Above the second, 3 GB, a message with files cannot be copied either. The editor reads _The message could
+  not be loaded._, with a *Retry* button and no reason; the server's log has a warning that names the limit.
 
-The space comes back by itself as the copies pass their day. The totals suit a database disk of 10 GiB. They are not
+The space comes back by itself as the files pass their day. The totals suit a database disk of 10 GiB. They are not
 on the _Settings_ page: a deployment with another disk changes them with the properties
-`niord.repo.temp-upload-limit` and `niord.repo.temp-copy-limit`, and the second must be the higher of the two. The limits on one message's files (200 files and 500 MB) and on one upload (50 MB) are
-fixed.
+`niord.repo.temp-upload-limit` and `niord.repo.temp-copy-limit`, and the second must be the higher of the two.
+The limits on the files uploaded or copied for one message while it is edited (200 files and 500 MB) and on one
+upload (50 MB) are fixed.
 
 === Settings to Set for a New Deployment
 

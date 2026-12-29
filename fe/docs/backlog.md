@@ -537,10 +537,6 @@ Background: [`features/editor.md`](features/editor.md).
   which the message-HTML sanitiser drops: the editing surface shows the colour, the preview, the message details,
   the comment cards and the public site do not. Either the picker goes, or `color` joins the sanitiser's two kept
   declarations.
-- A save the backend refuses with 400 shows only the general `editor.save.error` toast, never the reason the
-  backend gives. Since the rulings of 2026-09-26 a short id or referenced message id holding `<`, `>`, `"` or `&`
-  is refused so (`docs/security-review-2026-09.md` §8); the editor could show the problem detail, or check the
-  short-id field inline. The working copy is kept, so nothing is lost.
 - **Revert to draft is offered to users without the editor role.** Above the live preview, the _Draft_ step of a
   verified message is a button for everyone who can open the Edit tab
   (`features/editor/components/status-flow/status-flow.ts` 62-74); only the Verify and Publish action beside it

@@ -339,6 +339,8 @@ postgres:
     port: 5432
   persistence:
     enabled: true
+    # The limits on files being edited suit a volume of 10Gi; with a smaller one, set both lower
+    # (NIORD_REPO_TEMP_UPLOAD_LIMIT, 2GB, and NIORD_REPO_TEMP_COPY_LIMIT, 3GB, the higher of the two).
     size: 2Gi
     storageClass: ""
     accessMode: ReadWriteOnce

@@ -269,8 +269,9 @@ links has only the file and link patterns.
   from the issue and cannot be typed here, nor for one issue under _Tailor issue_. Neither can the
   names Niord sets itself for every document: `messages`, `groups`, `areaHeadings`,
   `searchCriteria`, `pageSize`, `pageOrientation`, `mapThumbnails`, `frontPage`, `separatePageIds`
-  and `executionMode`. Where the report
-  names parameters of its own, they are offered to add.
+  and `executionMode`. A parameter with one of these names that was stored earlier has no effect, and
+  must be removed before the series can be saved. Where the report names parameters of its own, they
+  are offered to add.
 
 | Sort messages by, Sort direction
 | The order of the messages in the document: by _Areas_, _Publish date_, _Event dates_,

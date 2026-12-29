@@ -127,7 +127,7 @@ public class RepoStore {
 
     /**
      * The number and size of the files below a folder, its sub-folders included: what an edit folder holds, the
-     * files copied into it when the message was opened among them.
+     * files copied into it for a copy of a message among them.
      */
     public Usage usageBelow(String folder) {
         return jdbc.queryForObject(

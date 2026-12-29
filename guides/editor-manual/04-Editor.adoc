@@ -638,14 +638,14 @@ Click *Upload attachments* to choose files, or drop them on the field. Files cho
 together are uploaded one after the other and added in the order you picked them. The message shows
 its attachments in the order of the rows.
 
-An upload can be at most 50 MB. While a message is edited, its files, the attachments it already had included,
-can be at most 200 and take at most 500 MB together. Niord refuses a file above these limits, and the field says
-that it could not be uploaded. An upload is also refused while the files of all the messages being edited fill the
+An upload can be at most 50 MB. The files uploaded while a message is edited can be at most 200 and take at most
+500 MB together; for a copy of a message, the files that came with it count too. Niord refuses a file above
+these limits, and the field says that it could not be uploaded. An upload is also refused while the files of all the messages being edited fill the
 space the server has for them; ask your system administrator when that happens.
 
-For the same reason a message with files may not open for editing: when the files being edited take even more of
-that space, Niord answers that the message's files cannot be opened now and that you should try again later. The
-message itself is unchanged, and you can still read it. Ask your system administrator when it goes on.
+For the same reason a copy of a message with files may not open: the editor shows _The message could not be loaded._
+with a *Retry* button. The files being edited filling that space can be the cause. The message itself is unchanged,
+and you can still open it. Try again later, and ask your system administrator when it goes on.
 
 Each attachment is a row:
 

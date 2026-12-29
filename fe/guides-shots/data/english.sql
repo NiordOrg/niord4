@@ -1172,7 +1172,7 @@ INSERT INTO guides.english_phrase VALUES
   (19, '\mDeploying og floating\M', 'Deploying of floating', 'a title and subject: a typo of ''of'''),
   (20, '\mNorth og Fynen\M', 'North of Funen', 'a title: a typo of ''of'''),
   (21, '\mvil be\M', 'will be', '''anchors vil be deployed'', ''stones vil be deployed'''),
-  (22, '\mVHF kanal\M', 'VHF channel', '''contacted on VHF kanal 16'' (some 25 notices)'),
+  (22, '\mVHF kanal\M', 'VHF channel', '''contacted on VHF kanal 16'' (several notices)'),
   (23, '\mLOKAL TIME\M', 'LOCAL TIME', 'Greenland''s firing exercises (several notices)'),
   (24, '\m[Ll]okal time\M', 'local time', '''between 1030 - 1230 Lokal time'''),
   (26, '\mVirtuel\M', 'Virtual', '''Special Mark Virtuel'', ''Virtuel AtoN'''),

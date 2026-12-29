@@ -135,7 +135,7 @@ public class RepositoryService {
     /** The size of all temporary files together above which an upload is refused */
     private final DataSize tempUploadLimit;
 
-    /** The size of all temporary files together above which no message is opened for editing; the higher of the two */
+    /** The size of all temporary files together above which a message with files is not copied; the higher of the two */
     private final DataSize tempCopyLimit;
 
     RepositoryService(RepoStore store, RepoCache cache, FileTypes fileTypes, ThumbnailService thumbnailService,
@@ -632,8 +632,8 @@ public class RepositoryService {
      * Refuses an upload that would bring its edit folder above {@link #MAX_EDIT_FOLDER_FILES} files or
      * {@link #MAX_EDIT_FOLDER_BYTES}, or all temporary files together above {@code niord.repo.temp-upload-limit}: they
      * are rows of the database, whose volume every other part of the system writes to as well. The edit folder is the
-     * folder directly below the temp root, with everything in it, the files copied in when the message was opened
-     * included. Uploads that arrive at the same moment do not count each other.
+     * folder directly below the temp root, with everything in it, the files copied in when it was made for a copy of a
+     * message included. Uploads that arrive at the same moment do not count each other.
      *
      * @param folder the normalised temp folder the files go to
      * @param files the number of files
@@ -797,8 +797,8 @@ public class RepositoryService {
      * @param vo the message
      * @param copyToTemp whether to copy all resources to the associated temporary directory or not
      * @throws NiordWebException 503 when there are files to copy and the temporary files together are above
-     *                           {@code niord.repo.temp-copy-limit}: a message opened with some of its files missing
-     *                           could lose them when it is saved
+     *                           {@code niord.repo.temp-copy-limit}: a copy opened with some of its files missing
+     *                           would be saved without them
      */
     public void createTempEditRepoFolder(IRepoBackedVo vo, boolean copyToTemp) {
 
@@ -823,7 +823,7 @@ public class RepositoryService {
         }
     }
 
-    /** Refuses to open files for editing while the temporary files are above the higher of the two totals */
+    /** Refuses to copy a message's files while the temporary files are above the higher of the two totals */
     private void checkRoomForCopy() {
         long temporary = store.temporaryBytes();
         if (temporary > tempCopyLimit.toBytes()) {

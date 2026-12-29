@@ -174,8 +174,7 @@ check (2026-11-11), its Danish put right by `english.sql`, and the rule picks ev
 `guides.not_english` lists with a reason (`english.sql` stops when it would turn one down). A
 message no longer live (expired, cancelled) was read by no one, so the rule takes it only
 when, besides, none of its English titles, vicinities, part subjects and position names is the
-Danish one word for word (apart from names) and its NAVTEX text holds no Danish word: of the 50,180
-old messages it keeps 46,867 (`data/README.md` has the counts by domain and status).
+Danish one word for word (apart from names) and its NAVTEX text holds no Danish word.
 
 An e-mail address outside `example.org` on a picture (in the page, in any of its frames, or in the
 text of a PDF page) is recorded, not refused: the test title and

@@ -1905,7 +1905,7 @@ file, which it lists as `init: kept <file>, which exists`:
   owners (for the override, escape-hatch, dependency and pin files, the country's URL allow-list and
   branding-unaccepted lists, `fe/packs/`, `pack.yml` and the Base bump workflow),
   `.github/workflows/image.yml` with the gate job ([Merging a green bump](#merging-a-green-bump)),
-  the frontend job, the backend job ([The backend build](#the-backend-build)) the job `app-image`,
+  the frontend job, the backend job ([The backend build](#the-backend-build)), the job `app-image`,
   which holds the placeholder for the administration bundle's image above, and the push job, and
   `MODULE` filled (when the repository has an `image.yml`, it prints both build jobs to add, and
   what the `app-image` and push jobs of `.niord/kit/templates/image.yml` do; and that both build

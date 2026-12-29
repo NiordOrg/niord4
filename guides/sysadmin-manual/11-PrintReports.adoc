@@ -77,6 +77,11 @@ formatting, with a warning in the log that names the message and the field. The 
 are printed as plain text. The stored message is not changed, and a template needs no
 code for this.
 
+While Niord makes a PDF, each title, subject and details text of the messages carries a short mark in front, which
+Niord removes before it lays out the pages, so a template prints these texts and does not compare, sort, measure or
+cut them from the start. The debug HTML, which a signed-in user gets with `debug=true` on the PDF's address, does not
+carry the mark.
+
 Niord also compares the finished PDF with the messages the template wrote. A message can be missing when the template
 itself leaves markup open, such as a comment that is not closed. For a list or a single message Niord then writes an
 error with the messages' ids to its log and makes the PDF. The document of a publication is not made: the preview and

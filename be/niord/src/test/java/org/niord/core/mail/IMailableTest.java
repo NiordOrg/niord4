@@ -152,9 +152,11 @@ public class IMailableTest {
 
     @Test
     public void computeInternetAddress_nameTooLongForTheQueue_returnsEmailOnly() {
-        String longestName = "n".repeat(255 - " <j@x.com>".length());
-        assertEquals(longestName + " <j@x.com>", new TestMailable(longestName, "j@x.com").computeInternetAddress());
-        assertEquals("j@x.com", new TestMailable(longestName + "n", "j@x.com").computeInternetAddress());
+        String longestName = "n".repeat(255 - " <j@example.com>".length());
+        assertEquals(longestName + " <j@example.com>",
+                new TestMailable(longestName, "j@example.com").computeInternetAddress());
+        assertEquals("j@example.com",
+                new TestMailable(longestName + "n", "j@example.com").computeInternetAddress());
     }
 
     @Test

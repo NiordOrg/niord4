@@ -571,7 +571,7 @@
     "steps": "Open issue of 'Weekly NtM P&T': click 'Left out by the criteria'",
     "crop": "the section's heading row and its first six rows",
     "needsData": "messages that the criteria reject (the six temporary 'Guide example' drafts of data/seed-examples.mjs, whose planned publish date has passed, and what the test data adds)",
-    "note": "The left-out messages of the copy's in-force issue carry the same reason ('Not published'); a picture with several reasons needs an issue whose period holds messages published before or after it. To be taken again: the messages it lists are now invented ones."
+    "note": "The left-out messages of the copy's in-force issue carry the same reason ('Not published'); a picture with several reasons needs an issue whose period holds messages published before or after it. To be taken again: the example has changed."
   },
   {
     "manual": "admin-manual", "chapterFile": "05-Publications.adoc", "line": 541, "file": "PublicationTailorIssue.png",
