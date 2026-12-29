@@ -60,9 +60,9 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * <p>The processor is normally instantiated and driven by the JBeret batch runtime, which injects its service
  * dependencies, the per-instance {@link BatchData} ({@code job}) and a {@code FileHandler}-backed logger that writes
  * into the batch job folder. To test the business logic without that runtime, this suite uses a {@link
- * TestableProcessor} subclass declared in the same package: it overrides {@code getLog()} to return a no-op
- * {@link java.util.logging.Logger} (so the {@code FileHandler} that targets the batch folder is never opened) and
- * exposes a {@code wire(...)} method that assigns the real CDI service beans and a hand-built {@code BatchData}
+ * TestableProcessor} subclass declared in the same package: it overrides {@code getLog()} to return a
+ * {@link java.util.logging.Logger} that only keeps the warnings (so the {@code FileHandler} that targets the batch
+ * folder is never opened) and exposes a {@code wire(...)} method that assigns the real CDI service beans and a hand-built {@code BatchData}
  * directly into the package-private/protected fields. {@code processMessage} is {@code protected} and this test lives
  * in {@code org.niord.core.message.batch}, so it is invoked directly.
  *
@@ -106,20 +106,23 @@ class BatchMessageImportProcessorITTest extends ITTest {
     /**
      * A {@link BatchMessageImportProcessor} that can be driven outside the JBeret batch runtime.
      *
-     * <p>It replaces the batch-folder {@code FileHandler} logger with a parent-less no-op logger (avoiding any file
-     * I/O into a non-existent batch job folder) and lets the test inject the real service beans and the {@code job}
-     * batch data directly. All assigned fields are package-private/protected and reachable from this same package.
+     * <p>It replaces the batch-folder {@code FileHandler} logger with a parent-less logger that only keeps the
+     * warnings (avoiding any file I/O into a non-existent batch job folder) and lets the test inject the
+     * real service beans and the {@code job} batch data directly. All assigned fields are package-private/protected and reachable from this same package.
      */
     static class TestableProcessor extends BatchMessageImportProcessor {
-        private final java.util.logging.Logger noop = java.util.logging.Logger.getLogger("it-proc-msg");
+        final List<String> warnings = new ArrayList<>();
 
-        {
-            noop.setUseParentHandlers(false);
-        }
+        private final java.util.logging.Logger keepsWarnings = new java.util.logging.Logger("it-proc-msg", null) {
+            @Override
+            public void warning(String msg) {
+                warnings.add(msg);
+            }
+        };
 
         @Override
         protected java.util.logging.Logger getLog() {
-            return noop;
+            return keepsWarnings;
         }
 
         void wire(MessageService ms, MessageSeriesService mss, SettingsService ss, AreaService as,
@@ -200,26 +203,107 @@ class BatchMessageImportProcessorITTest extends ITTest {
         }
     }
 
-    /** The short id made from the number and the publish date stays, though the date does not. */
+    // ------------------------------------------------------------------------------------------- //
+    // The number and the short id of the file
+    // ------------------------------------------------------------------------------------------- //
+
+    /** Stores a new NW series with the number sequence type and a short format */
+    private MessageSeries storedSeries(NumberSequenceType type) {
+        MessageSeries series = new MessageSeries("it-imp-num-" + UUID.randomUUID().toString().substring(0, 8));
+        series.setMainType(MainType.NW);
+        series.setNumberSequenceType(type);
+        series.setShortFormat("IMP-${number-3-digits}-${year-2-digits}");
+        return messageSeriesService.createMessageSeries(series);
+    }
+
+    /** A message of the series as a file gives it: the series by its id only, a number and a short id */
+    private Message numberedMessage(MessageSeries series, Status status, String shortId) {
+        MessageSeries ref = new MessageSeries(series.getSeriesId());
+        ref.setMainType(MainType.NW);
+        Message m = minimalNwMessage();
+        m.setMessageSeries(ref);
+        m.setStatus(status);
+        m.setNumber(7);
+        m.setShortId(shortId);
+        m.setPublishDateFrom(Date.from(Instant.parse("2019-06-15T12:00:00Z")));
+        m.createDesc("en").setTitle("Imported");
+        return m;
+    }
+
+    /** The series gives the number and the short id at publication, so the draft has neither. */
     @Test
     @Transactional
-    void aPublishedMessageWithANumberKeepsTheShortIdMadeFromItsPublishDate() throws Exception {
-        MessageSeries series = new MessageSeries("it-imp-sid-" + UUID.randomUUID().toString().substring(0, 8));
-        series.setMainType(MainType.NW);
-        series.setNumberSequenceType(NumberSequenceType.YEARLY);
-        series.setShortFormat("IMP-${number-3-digits}-${year-2-digits}");
-        series = messageSeriesService.createMessageSeries(series);
-        Message m = minimalNwMessage();
-        m.setMessageSeries(series);
-        m.setStatus(Status.PUBLISHED);
-        m.setNumber(7);
-        m.setPublishDateFrom(Date.from(Instant.parse("2019-06-15T12:00:00Z")));
+    void aMessageOfASeriesThatNumbersItselfIsImportedWithoutNumberAndShortId() throws Exception {
+        for (NumberSequenceType type : new NumberSequenceType[] {
+                NumberSequenceType.YEARLY, NumberSequenceType.CONTINUOUS }) {
+            MessageSeries series = storedSeries(type);
+            for (Status status : new Status[] { Status.DRAFT, Status.VERIFIED, Status.PUBLISHED }) {
+                for (String shortId : new String[] { "IMP-007-19", null }) {
+                    Message m = numberedMessage(series, status, shortId);
+
+                    processorFor(jobWithSeriesId(null)).processMessage(m);
+
+                    String from = type + ", " + status + ", " + shortId;
+                    assertEquals(Status.DRAFT, m.getStatus(), from);
+                    assertNull(m.getNumber(), from);
+                    assertNull(m.getShortId(), from);
+                }
+            }
+        }
+    }
+
+    /** The draft has no short id, but the log names the message as the file does, so it can be found there. */
+    @Test
+    @Transactional
+    void theLogNamesTheMessageByTheShortIdOfTheFile() throws Exception {
+        MessageSeries series = storedSeries(NumberSequenceType.YEARLY);
+        Message withShortId = numberedMessage(series, Status.PUBLISHED, "IMP-007-19");
+        withShortId.assignNewUid();
+        Message withoutShortId = numberedMessage(series, Status.PUBLISHED, null);
+        withoutShortId.assignNewUid();
+        TestableProcessor processor = processorFor(jobWithSeriesId(null));
+
+        processor.processMessage(withShortId);
+        processor.processMessage(withoutShortId);
+
+        assertNull(withShortId.getShortId());
+        assertEquals(List.of(
+                "Message IMP-007-19 is imported as a draft without publish dates, not as PUBLISHED",
+                "Message " + withoutShortId.getUid()
+                        + " is imported as a draft without publish dates, not as PUBLISHED"), processor.warnings);
+    }
+
+    /** In a series that does not number itself, a person gave the short id: it stays, and so does the number. */
+    @Test
+    @Transactional
+    void aMessageOfASeriesThatDoesNotNumberItselfKeepsNumberAndShortId() throws Exception {
+        for (NumberSequenceType type : new NumberSequenceType[] {
+                NumberSequenceType.MANUAL, NumberSequenceType.NONE }) {
+            Message m = numberedMessage(storedSeries(type), Status.PUBLISHED, "B/42 2019");
+
+            processorFor(jobWithSeriesId(null)).processMessage(m);
+
+            assertEquals(Status.DRAFT, m.getStatus(), type.name());
+            assertEquals(7, m.getNumber(), type.name());
+            assertEquals("B/42 2019", m.getShortId(), type.name());
+        }
+    }
+
+    @Test
+    @Transactional
+    void anImportedDraftGetsTheNextNumberOfTheSeriesWhenItIsPublished() throws Exception {
+        MessageSeries series = storedSeries(NumberSequenceType.CONTINUOUS);
+        messageSeriesService.setNextMessageNumber(series.getSeriesId(), 2019, 12);
+        Message m = numberedMessage(series, Status.DRAFT, "IMP-007-19");
 
         processorFor(jobWithSeriesId(null)).processMessage(m);
+        String uid = messageService.createMessage(m).getUid();
+        em.flush();
+        messageService.updateStatus(uid, Status.VERIFIED);
+        Message published = messageService.updateStatus(uid, Status.PUBLISHED);
 
-        assertEquals(Status.DRAFT, m.getStatus());
-        assertEquals("IMP-007-19", m.getShortId());
-        assertNull(m.getPublishDateFrom());
+        assertEquals(12, published.getNumber());
+        assertEquals("IMP-012-19", published.getShortId());
     }
 
     // ------------------------------------------------------------------------------------------- //
@@ -389,7 +473,7 @@ class BatchMessageImportProcessorITTest extends ITTest {
         Message m = minimalNwMessage();
         m.setShortId("FA/EK-D-371 2017");
 
-        processorFor(jobWithSeriesId("dma-nw")).processMessage(m);
+        processorFor(jobWithSeriesId("dma-fa")).processMessage(m);
 
         assertEquals("FA/EK-D-371 2017", m.getShortId(), "a short id with slashes and spaces is imported as it is");
     }

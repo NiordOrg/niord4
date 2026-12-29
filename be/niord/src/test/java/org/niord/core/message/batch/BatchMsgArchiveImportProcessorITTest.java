@@ -35,7 +35,9 @@ import org.niord.core.message.MessagePublishGate;
 import org.niord.core.message.MessageSeries;
 import org.niord.core.message.MessageQueryService;
 import org.niord.core.message.MessageSeriesService;
+import org.niord.core.message.MessageService;
 import org.niord.core.message.Reference;
+import org.niord.core.message.vo.SystemMessageSeriesVo.NumberSequenceType;
 import org.niord.core.promulgation.NavtexMessagePromulgation;
 import org.niord.core.promulgation.PromulgationManager;
 import org.niord.core.promulgation.PromulgationType;
@@ -45,6 +47,7 @@ import org.niord.model.message.Status;
 import org.niord.model.message.Type;
 import org.niord.test.ITTest;
 
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Date;
@@ -111,6 +114,9 @@ class BatchMsgArchiveImportProcessorITTest extends ITTest {
 
     @Autowired
     MessagePublishGate publishGate;
+
+    @Autowired
+    MessageService messageService;
 
     @PersistenceContext
     EntityManager em;
@@ -229,6 +235,103 @@ class BatchMsgArchiveImportProcessorITTest extends ITTest {
         // PUBLISHED messages keep an open-ended validity, so no publish-to date is stamped.
         assertNull(out.getPublishDateTo(),
                 "a PUBLISHED (vs cancelled/expired) message must not be stamped with a publish-to date");
+    }
+
+    // ------------------------------------------------------------------------------------------- //
+    // The number and the short id of the archive
+    // ------------------------------------------------------------------------------------------- //
+
+    /** A message of dma-nw, a series that numbers itself, that lacks nothing and carries a number and a short id */
+    private Message numbered(Status status) {
+        Message m = publishable();
+        m.setStatus(status);
+        m.setNumber(123);
+        m.setShortId("NW-123-19");
+        m.setPublishDateFrom(Date.from(Instant.parse("2019-06-15T12:00:00Z")));
+        return m;
+    }
+
+    /** Imports the message into its own series, with or without "preserve status" */
+    private Message imported(Message m, boolean preserveStatus) throws Exception {
+        String seriesId = m.getMessageSeries().getSeriesId();
+        return processor(job(false, false, preserveStatus, false, seriesId, Set.of(seriesId))).processMessage(m);
+    }
+
+    @Test
+    @Transactional
+    void aMessageImportedAsADraftHasNoNumberAndNoShortId() throws Exception {
+        Message untitled = numbered(Status.PUBLISHED);
+        untitled.getDesc("en").setTitle(" ");
+        for (Message out : List.of(
+                imported(numbered(Status.PUBLISHED), false),
+                imported(numbered(Status.DRAFT), true),
+                imported(untitled, true))) {
+            assertEquals(Status.DRAFT, out.getStatus());
+            assertNull(out.getNumber());
+            assertNull(out.getShortId());
+        }
+    }
+
+    @Test
+    @Transactional
+    void aMessageImportedAsVerifiedHasNoNumberAndNoShortId() throws Exception {
+        Message out = imported(numbered(Status.VERIFIED), true);
+
+        assertEquals(Status.VERIFIED, out.getStatus());
+        assertNull(out.getNumber());
+        assertNull(out.getShortId());
+        assertNotNull(out.getPublishDateFrom(), "the publish date of a verified message stays");
+    }
+
+    @Test
+    @Transactional
+    void aMessageImportedAsPublicKeepsNumberAndShortId() throws Exception {
+        for (Status status : new Status[] { Status.PUBLISHED, Status.CANCELLED, Status.EXPIRED }) {
+            Message out = imported(numbered(status), true);
+
+            assertEquals(status, out.getStatus());
+            assertEquals(123, out.getNumber(), status.name());
+            assertEquals("NW-123-19", out.getShortId(), status.name());
+        }
+    }
+
+    @Test
+    @Transactional
+    void aMessageOfASeriesNumberedByHandKeepsNumberAndShortId() throws Exception {
+        MessageSeries byHand = new MessageSeries("it-arch-num-" + UUID.randomUUID().toString().substring(0, 8));
+        byHand.setMainType(MainType.NW);
+        byHand.setNumberSequenceType(NumberSequenceType.MANUAL);
+        byHand = messageSeriesService.createMessageSeries(byHand);
+        for (boolean preserveStatus : new boolean[] { false, true }) {
+            Message m = numbered(Status.VERIFIED);
+            m.setMessageSeries(new MessageSeries(byHand.getSeriesId()));
+
+            Message out = imported(m, preserveStatus);
+
+            assertEquals(preserveStatus ? Status.VERIFIED : Status.DRAFT, out.getStatus());
+            assertEquals(123, out.getNumber());
+            assertEquals("NW-123-19", out.getShortId());
+        }
+    }
+
+    @Test
+    @Transactional
+    void aVerifiedMessageOfTheArchiveGetsTheNextNumberOfTheSeriesWhenItIsPublished() throws Exception {
+        MessageSeries series = new MessageSeries("it-arch-num-" + UUID.randomUUID().toString().substring(0, 8));
+        series.setMainType(MainType.NW);
+        series.setNumberSequenceType(NumberSequenceType.CONTINUOUS);
+        series.setShortFormat("ARC-${number-3-digits}-${year-2-digits}");
+        messageSeriesService.createMessageSeries(series);
+        messageSeriesService.setNextMessageNumber(series.getSeriesId(), 2019, 12);
+        Message m = numbered(Status.VERIFIED);
+        m.setMessageSeries(new MessageSeries(series.getSeriesId()));
+
+        String uid = messageService.createMessage(imported(m, true)).getUid();
+        em.flush();
+        Message published = messageService.updateStatus(uid, Status.PUBLISHED);
+
+        assertEquals(12, published.getNumber());
+        assertEquals("ARC-012-19", published.getShortId());
     }
 
     // ------------------------------------------------------------------------------------------- //

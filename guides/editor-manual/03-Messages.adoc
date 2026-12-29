@@ -664,6 +664,11 @@ log of the batch job says why. Cancelled and expired messages keep their status.
 cancellation warning without a mandatory promulgation channel, since nobody can edit it: the log names
 the channel.
 
+In a message series that numbers its messages itself, a message imported as draft or verified comes in
+without the number and the ID it has in the archive, and gets the next number of the series when it is
+published. A published, cancelled or expired message keeps both, and so does every message of a series
+where the ID is given by hand.
+
 A message whose positions are over the <<position-editor-limits,limits>> is refused, and the import
 stops there: the messages before it have been imported, and the log of the batch job says why.
 

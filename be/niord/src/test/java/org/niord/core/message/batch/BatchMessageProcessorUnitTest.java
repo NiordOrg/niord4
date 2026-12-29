@@ -188,8 +188,6 @@ public class BatchMessageProcessorUnitTest {
 
         assertEquals(Status.DRAFT, result.getStatus(), "the file's status is not kept: a person verifies the message");
         assertSame(explicit, result.getMessageSeries(), "an explicit series must be preserved");
-        // No default series lookup should have happened.
-        verify(seriesService, never()).findBySeriesId(org.mockito.ArgumentMatchers.anyString());
     }
 
     @Test

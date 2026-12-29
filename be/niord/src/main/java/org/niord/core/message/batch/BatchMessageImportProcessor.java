@@ -45,7 +45,8 @@ import java.util.List;
  * Processes imported messages.
  * <p>
  * Messages are always imported with the status "DRAFT", whatever status the file gives, so that a person verifies and
- * publishes them. They may never be used to update existing messages.
+ * publishes them. In a message series that numbers itself, the number and the short id of the file are left out: the
+ * message gets its own when it is published. They may never be used to update existing messages.
  */
 @Component
 @org.springframework.context.annotation.Scope("prototype")
@@ -110,9 +111,24 @@ public class BatchMessageImportProcessor extends AbstractItemHandler {
                 throw new Exception(shapeRefusal);
             }
 
-            // Check that a message series is defined
+            // Check that a message series is defined. The stored series says below how the message is numbered: the file
+            // may give no more than its id
+            MessageSeries storedSeries;
             if (message.getMessageSeries() == null) {
-                message.setMessageSeries(resolveDefaultMessageSeries());
+                storedSeries = resolveDefaultMessageSeries();
+                message.setMessageSeries(storedSeries);
+            } else {
+                storedSeries = messageSeriesService.findBySeriesId(message.getMessageSeries().getSeriesId());
+            }
+
+            // The log names the message by the short id of the file, also when the draft does not keep it
+            String fileShortId = message.getShortId();
+
+            // A series that numbers itself gives the number and the short id at publication, so a draft has none, as
+            // when it is saved in the editor
+            if (storedSeries != null && storedSeries.isAutoNumbered()) {
+                message.setNumber(null);
+                message.setShortId(null);
             }
 
             if (message.getNumber() != null && StringUtils.isBlank(message.getShortId())) {
@@ -124,7 +140,8 @@ public class BatchMessageImportProcessor extends AbstractItemHandler {
             if (fileStatus != null && fileStatus != Status.DRAFT) {
                 message.setPublishDateFrom(null);
                 message.setPublishDateTo(null);
-                getLog().warning("Message " + StringUtils.defaultIfBlank(message.getShortId(), message.getUid())
+                getLog().warning("Message "
+                        + StringUtils.firstNonBlank(fileShortId, message.getShortId(), message.getUid())
                         + " is imported as a draft without publish dates, not as " + fileStatus);
             }
 

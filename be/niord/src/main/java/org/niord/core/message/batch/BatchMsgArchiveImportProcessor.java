@@ -54,6 +54,8 @@ import java.util.stream.Collectors;
  * status "DRAFT". With it, a message that arrives as VERIFIED or PUBLISHED and does not pass the publish checks
  * ({@link MessagePublishGate}) is imported as a draft, which a person can put right. A message Niord made itself, such
  * as a cancellation warning, cannot be edited: a mandatory promulgation that is off does not take its status away.
+ * In a message series that numbers itself, a message imported as DRAFT or VERIFIED leaves the number and the short id
+ * of the archive out: it gets its own when it is published. A published, cancelled or expired message keeps both.
  * Also, messages may never be used to update existing messages.
  */
 @Component
@@ -215,6 +217,13 @@ public class BatchMsgArchiveImportProcessor extends AbstractItemHandler {
                     // Cancelled and expired message should have a published to-date
                     message.setPublishDateTo(new Date());
                 }
+            }
+
+            // A series that numbers itself gives the number and the short id at publication, so a message that is not
+            // public yet has none, as when it is saved in the editor
+            if (message.getStatus().isDraft() && messageSeries.isAutoNumbered()) {
+                message.setNumber(null);
+                message.setShortId(null);
             }
 
             // The year of the publish date in the zone of the series' domain; the save keeps it
