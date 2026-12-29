@@ -252,9 +252,14 @@ on the client; the realm holds operators, not end users, so one fetch is fine.
   server-side, so switching domain changes which groups and memberships are visible. Only active
   groups can be joined; groups the user already belongs to are pruned from the available tree, but
   a joined parent's still-unjoined children surface in its place. Re-parenting groups is not
-  possible here. A join or leave that Keycloak does not carry out is never shown as done: the
-  backend answers 403 (Keycloak refused), 404 (no such user or group) or 502 (Keycloak failed or
-  could not be reached) with a sentence, which the error toast shows.
+  possible here. A join or leave that is not carried out is never shown as done: the backend
+  answers 403 (the group or the user is above the caller's own roles, or Keycloak refused), 404 (no
+  such user or group) or 502 (Keycloak failed or could not be reached) with a sentence, which the
+  error toast shows.
+- **The caller's own roles are the limit**, decided by the backend: a group is active only when it
+  gives a role the caller holds in the session domain and nothing above the caller's roles in any
+  domain. Saving or deleting a user who holds more than the caller is refused (403) with a sentence,
+  which the toast shows; the list does not mark such users beforehand.
 - The **Mailing lists** tab toggles membership by `username`; a successful toggle is quiet and
   re-resolves the flags.
 

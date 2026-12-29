@@ -39,7 +39,9 @@ import java.util.concurrent.atomic.AtomicInteger;
  *   <li>serves the configured clients / groups / users on the relevant GETs,</li>
  *   <li>is <em>stateful</em> for client creation — a POST to {@code /clients} adds the client (with a
  *       generated uuid) so the service's follow-up "find the new client" GET succeeds, and registered
- *       client roles are returned by {@code /clients/{uuid}/roles/{name}}, and</li>
+ *       client roles are returned by {@code /clients/{uuid}/roles/{name}},</li>
+ *   <li>answers the effective roles of a group and of a user on a client (the {@code composite} path): none unless
+ *       they are set, for a group the roles mapped to it, and</li>
  *   <li>accepts the remaining writes (role create/composite, user create/update/delete,
  *       reset-password, group join/leave) with a 2xx, recording them for assertion.</li>
  * </ul>
@@ -53,6 +55,10 @@ public final class KeycloakAdminStub implements AutoCloseable {
 
     public static final String REALM = "niord";
 
+    /** Keycloak's own client, which every realm has: the stub is started with it, under this uuid */
+    public static final String REALM_MANAGEMENT = "realm-management";
+    public static final String REALM_MANAGEMENT_UUID = "realm-management-uuid";
+
     private final HttpStub stub;
     private final String adminBase = "/admin/realms/" + REALM;
     private final ObjectMapper mapper = new ObjectMapper();
@@ -63,11 +69,18 @@ public final class KeycloakAdminStub implements AutoCloseable {
     private final List<UserRepresentation> users = new CopyOnWriteArrayList<>();
     private final Map<String, List<RoleRepresentation>> clientRoles = new ConcurrentHashMap<>();
     private final Map<String, List<RoleRepresentation>> groupClientRoles = new ConcurrentHashMap<>();
+    private final Map<String, List<RoleRepresentation>> groupEffectiveRoles = new ConcurrentHashMap<>();
+    private final Map<String, List<RoleRepresentation>> userEffectiveRoles = new ConcurrentHashMap<>();
     private final Map<String, List<GroupRepresentation>> userGroups = new ConcurrentHashMap<>();
+    private volatile Integer writeStatus;
 
     private KeycloakAdminStub() throws IOException {
         this.stub = HttpStub.start();
         this.stub.respond(this::route);
+        ClientRepresentation realmManagement = new ClientRepresentation();
+        realmManagement.setId(REALM_MANAGEMENT_UUID);
+        realmManagement.setClientId(REALM_MANAGEMENT);
+        clients.add(realmManagement);
     }
 
     /** Starts the stub on an ephemeral localhost port. */
@@ -123,12 +136,42 @@ public final class KeycloakAdminStub implements AutoCloseable {
 
     /** Sets the client roles mapped to a group (the group role-mappings endpoint), by client uuid. */
     public KeycloakAdminStub withGroupClientRoles(String groupId, String clientUuid, String... roleNames) {
+        groupClientRoles.put(groupId + "/" + clientUuid, roles(roleNames));
+        return this;
+    }
+
+    /** Sets the roles a member of the group gets on the client, when they are more than the ones mapped to it */
+    public KeycloakAdminStub withEffectiveGroupRoles(String groupId, String clientUuid, String... roleNames) {
+        groupEffectiveRoles.put(groupId + "/" + clientUuid, roles(roleNames));
+        return this;
+    }
+
+    /** Sets the roles the user holds on the client, by its groups and composite roles included */
+    public KeycloakAdminStub withEffectiveUserRoles(String userId, String clientUuid, String... roleNames) {
+        userEffectiveRoles.put(userId + "/" + clientUuid, roles(roleNames));
+        return this;
+    }
+
+    /** Answers every write with the status, while the reads go on as configured */
+    public KeycloakAdminStub answerWritesWith(int status) {
+        writeStatus = status;
+        return this;
+    }
+
+    /** The writes (every request but a GET) the stub received, as "METHOD path" */
+    public List<String> writes() {
+        return stub.requests().stream()
+                .filter(r -> !r.method().equals("GET"))
+                .map(r -> r.method() + " " + r.path())
+                .toList();
+    }
+
+    private static List<RoleRepresentation> roles(String... names) {
         List<RoleRepresentation> rs = new ArrayList<>();
-        for (String r : roleNames) {
+        for (String r : names) {
             rs.add(new RoleRepresentation(r, r, false));
         }
-        groupClientRoles.put(groupId + "/" + clientUuid, rs);
-        return this;
+        return rs;
     }
 
     /** Looks up the generated uuid of a registered client by its client id. */
@@ -151,6 +194,10 @@ public final class KeycloakAdminStub implements AutoCloseable {
                 return HttpStub.StubResponse.status(404);
             }
             String rel = path.substring(adminBase.length()); // e.g. "/clients", "/users/x/groups"
+
+            if (writeStatus != null && !method.equals("GET")) {
+                return HttpStub.StubResponse.status(writeStatus);
+            }
 
             // /clients
             if (rel.equals("/clients") && method.equals("GET")) {
@@ -189,11 +236,13 @@ public final class KeycloakAdminStub implements AutoCloseable {
             if (rel.equals("/groups") && method.equals("GET")) {
                 return json(groups);
             }
-            // /groups/{gid}/role-mappings/clients/{cuuid}
+            // /groups/{gid}/role-mappings/clients/{cuuid}[/composite]
             if (rel.startsWith("/groups/") && rel.contains("/role-mappings/clients/") && method.equals("GET")) {
                 String[] parts = rel.split("/"); // "", groups, {gid}, role-mappings, clients, {cuuid}
                 String key = parts[2] + "/" + parts[5];
-                return json(groupClientRoles.getOrDefault(key, List.of()));
+                List<RoleRepresentation> mapped = groupClientRoles.getOrDefault(key, List.of());
+                boolean effective = parts.length == 7 && parts[6].equals("composite");
+                return json(effective ? groupEffectiveRoles.getOrDefault(key, mapped) : mapped);
             }
 
             // /users ...
@@ -201,7 +250,9 @@ public final class KeycloakAdminStub implements AutoCloseable {
                 return json(users);
             }
             if (rel.equals("/users") && method.equals("POST")) {
-                return HttpStub.StubResponse.status(201);
+                // As Keycloak does, the answer names the created user's address
+                return HttpStub.StubResponse.of(201, null, null,
+                        Map.of("Location", baseUrl() + path + "/created-user-" + idSeq.getAndIncrement()));
             }
             if (rel.startsWith("/users/")) {
                 String[] parts = rel.split("/"); // "", users, {id}, [groups|reset-password|{gid}]
@@ -224,6 +275,11 @@ public final class KeycloakAdminStub implements AutoCloseable {
                 }
                 if (parts.length == 4 && parts[3].equals("groups") && method.equals("GET")) {
                     return json(userGroups.getOrDefault(userId, List.of()));
+                }
+                // /users/{id}/role-mappings/clients/{cuuid}/composite
+                if (parts.length == 7 && parts[3].equals("role-mappings") && parts[6].equals("composite")
+                        && method.equals("GET")) {
+                    return json(userEffectiveRoles.getOrDefault(userId + "/" + parts[5], List.of()));
                 }
                 if (parts.length == 5 && parts[3].equals("groups")) {
                     // join (PUT) / leave (DELETE) group

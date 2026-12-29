@@ -16,6 +16,7 @@
 
 package org.niord.core.user;
 
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 
 import org.apache.commons.lang3.StringUtils;
@@ -57,6 +58,10 @@ public class UserService extends BaseService {
 
     /** The most users {@link #searchUsers(String)} returns. */
     static final int MAX_SEARCH_RESULTS = 25;
+
+    /** The client whose roles hold in every domain, as {@code SecurityConfig} reads it */
+    @Value("${niord.oidc.base-client:niord-client-master}")
+    String baseClient;
 
     @Inject
     TicketService ticketService;
@@ -291,12 +296,35 @@ public class UserService extends BaseService {
     }
 
     /**
-     * Updates the user in Keycloak and the local Niord DB
+     * Updates the user in Keycloak and the local Niord DB. The account is named by its Keycloak id and Niord's own
+     * record by the user name, so both are written under the name Keycloak has for the id: an update never renames a
+     * user, and never reaches the record of another one.
+     * @param domains every domain, the inactive ones included
      * @param user the template user to update
+     * @throws NiordWebException 403 when the account holds a role above the caller's own; 400 when the user name is
+     *         not the account's (upper and lower case aside)
      */
-    public UserVo updateKeycloakUser(UserVo user) throws Exception {
+    public UserVo updateKeycloakUser(Collection<Domain> domains, UserVo user) throws Exception {
+        String action = "change the user";
+        String outcome = "so the user is unchanged";
+        checkUserChange(action, outcome, domains, user.getKeycloakId());
+        user.setUsername(accountUsername(action, outcome, user));
         keycloakIntegrationService.updateKeycloakUser(user);
         return syncKeycloakUserWithNiord(user).toVo();
+    }
+
+    /** The user name Keycloak has for the account, which must be the one the user is sent with */
+    private String accountUsername(String action, String outcome, UserVo user) {
+        String username;
+        try {
+            username = keycloakIntegrationService.getKeycloakUsername(user.getKeycloakId());
+        } catch (Exception e) {
+            throw keycloakChangeFailed(action, outcome, "user", e);
+        }
+        if (username == null || !username.equalsIgnoreCase(user.getUsername())) {
+            throw new NiordWebException("The user name is not the one Keycloak has for the user, " + outcome, 400);
+        }
+        return username;
     }
 
     /**
@@ -332,9 +360,12 @@ public class UserService extends BaseService {
      * itself stays, for the messages, comments and history the user made; a user created again with the same user
      * name gets the address back, but not the lists.
      *
+     * @param domains every domain, the inactive ones included
      * @param userId the Keycloak ID of the user to delete
+     * @throws NiordWebException 403 when the account holds a role above the caller's own
      */
-    public void deleteKeycloakUser(String userId) throws Exception {
+    public void deleteKeycloakUser(Collection<Domain> domains, String userId) throws Exception {
+        checkUserChange("delete the user", "so the user is not deleted", domains, userId);
         String username = keycloakIntegrationService.getKeycloakUsername(userId);
         userDeletionService.stopMailing(username);
         keycloakIntegrationService.deleteKeycloakUser(userId);
@@ -369,12 +400,14 @@ public class UserService extends BaseService {
 
     /**
      * Returns the domain groups from Keycloak
+     * @param domain the domain the caller works in
+     * @param domains every domain, the inactive ones included
      * @return the domain groups
      */
-    public List<GroupVo> getKeycloakGroups(Domain domain) {
+    public List<GroupVo> getKeycloakGroups(Domain domain, Collection<Domain> domains) {
         try {
             List<GroupVo> groups = keycloakIntegrationService.getKeycloakGroups();
-            groups.forEach(g -> resolveKeycloakGroupAccess(domain, g));
+            resolveKeycloakGroupAccess(domain, domains, groups);
             return groups;
         } catch (Exception e) {
             log.error("Error reading Keycloak groups: " + e.getMessage(), e);
@@ -382,35 +415,16 @@ public class UserService extends BaseService {
         }
     }
 
-    /** The domain roles a group's mapping is weighed by: any other client role of the domain gives nothing */
-    private static final Set<String> DOMAIN_ROLES = Set.of(Roles.USER, Roles.EDITOR, Roles.ADMIN, Roles.SYSADMIN);
-
-    /**
-     * Determine which of the groups (and sub-groups) the user has access to: a group is active when it maps one of
-     * the four domain roles of the domain's client and the caller holds that role. A client role outside the four
-     * (such as one a realm kept from an earlier version) does not make a group active, even for a caller who holds it.
-     **/
-    private void resolveKeycloakGroupAccess(Domain domain, GroupVo group) {
-        try {
-            List<String> roles = keycloakIntegrationService.getKeycloakRoles(domain, group.getId());
-            group.setActive(roles.stream().filter(DOMAIN_ROLES::contains).anyMatch(this::isCallerInRole));
-        } catch (Exception e) {
-            group.setActive(false);
-            log.debug("Error reading Keycloak group access : " + e.getMessage());
-        }
-        if (group.getChildren() != null) {
-            group.getChildren().forEach(g -> resolveKeycloakGroupAccess(domain, g));
-        }
-    }
-
     /**
      * Returns the user groups from Keycloak
+     * @param domain the domain the caller works in
+     * @param domains every domain, the inactive ones included
      * @return the user groups
      */
-    public List<GroupVo> getKeycloakUserGroups(Domain domain, String userId) {
+    public List<GroupVo> getKeycloakUserGroups(Domain domain, Collection<Domain> domains, String userId) {
         try {
             List<GroupVo> groups =  keycloakIntegrationService.getKeycloakUserGroups(userId);
-            groups.forEach(g -> resolveKeycloakGroupAccess(domain, g));
+            resolveKeycloakGroupAccess(domain, domains, groups);
             return groups;
         } catch (Exception e) {
             log.debug("Error reading Keycloak user groups: " + e.getMessage());
@@ -419,49 +433,232 @@ public class UserService extends BaseService {
     }
 
     /**
+     * Marks the groups (and sub-groups) the caller may add users to and remove them from: the groups
+     * {@link #groupRefusal} has nothing against. A group whose roles cannot be read is not active.
+     **/
+    private void resolveKeycloakGroupAccess(Domain domain, Collection<Domain> domains, List<GroupVo> groups) {
+        Map<String, String> clients = null;
+        try {
+            clients = roleClients(domains);
+        } catch (Exception e) {
+            log.debug("Error reading Keycloak clients : " + e.getMessage());
+        }
+        for (GroupVo group : groups) {
+            resolveKeycloakGroupAccess(domain, clients, group);
+        }
+    }
+
+    private void resolveKeycloakGroupAccess(Domain domain, Map<String, String> clients, GroupVo group) {
+        try {
+            group.setActive(clients != null && groupRefusal(domain, clients, group.getId()) == null);
+        } catch (Exception e) {
+            group.setActive(false);
+            log.debug("Error reading Keycloak group access : " + e.getMessage());
+        }
+        if (group.getChildren() != null) {
+            group.getChildren().forEach(g -> resolveKeycloakGroupAccess(domain, clients, g));
+        }
+    }
+
+    /**
      * Assign the user to the given group
+     * @param domain the domain the caller works in
+     * @param domains every domain, the inactive ones included
      * @param userId the Keycloak user ID
      * @param groupId the Keycloak group ID
-     * @throws NiordWebException when Keycloak refuses (403), knows no such user or group (404), or fails or
+     * @throws NiordWebException 403 when the group or the account is above the caller's own roles, before Keycloak is
+     *         asked for the change; and when Keycloak refuses (403), knows no such user or group (404), or fails or
      *         cannot be reached (502): the change of access did not happen, and the caller must not be told it did
      */
-    public void joinKeycloakGroup(String userId, String groupId) {
+    public void joinKeycloakGroup(Domain domain, Collection<Domain> domains, String userId, String groupId) {
+        String action = "add the user to the group";
+        checkGroupChange(action, domain, domains, userId, groupId);
         try {
             keycloakIntegrationService.joinKeycloakGroup(userId, groupId);
         } catch (Exception e) {
-            throw groupChangeFailed("add the user to the group", e);
+            throw groupChangeFailed(action, e);
         }
     }
 
     /**
      * Removes the user from the given group
+     * @param domain the domain the caller works in
+     * @param domains every domain, the inactive ones included
      * @param userId the Keycloak user ID
      * @param groupId the Keycloak group ID
      * @throws NiordWebException as {@link #joinKeycloakGroup}
      */
-    public void leaveKeycloakGroup(String userId, String groupId) {
+    public void leaveKeycloakGroup(Domain domain, Collection<Domain> domains, String userId, String groupId) {
+        String action = "remove the user from the group";
+        checkGroupChange(action, domain, domains, userId, groupId);
         try {
             keycloakIntegrationService.leaveKeycloakGroup(userId, groupId);
         } catch (Exception e) {
-            throw groupChangeFailed("remove the user from the group", e);
+            throw groupChangeFailed(action, e);
         }
     }
 
+    /*****************************************/
+    /** The caller's own roles as a ceiling **/
+    /*****************************************/
+
     /**
-     * The answer to a group join or leave that Keycloak did not carry out: 403 when Keycloak refused it, 404 when
-     * it knows no such user or group, and 502 when it failed or could not be reached. The old system logged the
-     * failure and answered 204, so the administrator was told a change of access was done when it was not.
+     * The four domain roles, lowest first. Any other client role of a domain gives nothing in Niord, so it is not
+     * weighed, even for a caller who holds it (a realm may keep one from an earlier version).
+     */
+    private static final List<String> ROLE_LADDER = List.of(Roles.USER, Roles.EDITOR, Roles.ADMIN, Roles.SYSADMIN);
+
+    /** Keycloak's own client, whose roles are the rights to administer the realm */
+    static final String REALM_MANAGEMENT = "realm-management";
+
+    /** Refuses the change unless both the group and the account are within the caller's own roles */
+    private void checkGroupChange(String action, Domain domain, Collection<Domain> domains, String userId,
+                                  String groupId) {
+        String refusal;
+        try {
+            Map<String, String> clients = roleClients(domains);
+            refusal = groupRefusal(domain, clients, groupId);
+            if (refusal == null) {
+                refusal = userRefusal(clients, userId);
+            }
+        } catch (Exception e) {
+            throw groupChangeFailed(action, e);
+        }
+        if (refusal != null) {
+            throw refused(action, refusal, "so the user's groups are unchanged");
+        }
+    }
+
+    /** Refuses the change unless the account is within the caller's own roles */
+    private void checkUserChange(String action, String outcome, Collection<Domain> domains, String userId) {
+        String refusal;
+        try {
+            refusal = userRefusal(roleClients(domains), userId);
+        } catch (Exception e) {
+            throw keycloakChangeFailed(action, outcome, "user", e);
+        }
+        if (refusal != null) {
+            throw refused(action, refusal, outcome);
+        }
+    }
+
+    private static NiordWebException refused(String action, String refusal, String outcome) {
+        log.warn("Refused to " + action + ": " + refusal);
+        return new NiordWebException(refusal + ", " + outcome, 403);
+    }
+
+    /**
+     * The clients whose roles are weighed, client id to the id Keycloak knows the client by: every domain's, the base
+     * client, whose roles hold in every domain, and Keycloak's own {@link #REALM_MANAGEMENT}. A domain without a
+     * client in Keycloak gives nobody a role and is left out. Keycloak leaves out the clients the caller may not view,
+     * and every realm has {@link #REALM_MANAGEMENT}, so without it the roles are not readable and nothing is allowed.
+     */
+    private Map<String, String> roleClients(Collection<Domain> domains) throws Exception {
+        Map<String, String> clients = new HashMap<>(keycloakIntegrationService.getKeycloakClientUuids());
+        if (!clients.containsKey(REALM_MANAGEMENT)) {
+            throw new KeycloakAdminException("The caller may not view the clients of the realm", 403, null);
+        }
+        Set<String> weighed = domains.stream().map(Domain::getDomainId).collect(Collectors.toSet());
+        weighed.add(baseClient);
+        weighed.add(REALM_MANAGEMENT);
+        clients.keySet().retainAll(weighed);
+        return clients;
+    }
+
+    /**
+     * Why the caller may not add users to the group or remove them from it, or null when the caller may. The group
+     * must map, in the domain the caller works in, one of the four domain roles that the caller holds; and it must
+     * give nothing above the caller's own roles, here or in any other domain.
+     */
+    private String groupRefusal(Domain domain, Map<String, String> clients, String groupId) throws Exception {
+        String domainClient = domain == null ? null : clients.get(domain.getDomainId());
+        if (domainClient == null || keycloakIntegrationService.getKeycloakRoles(domainClient, groupId).stream()
+                .filter(ROLE_LADDER::contains).noneMatch(this::isCallerInRole)) {
+            return "The group gives no role you hold in the domain you work in";
+        }
+        return switch (beyondCaller(keycloakIntegrationService.getEffectiveGroupRoles(groupId, clients))) {
+            case NOTHING -> null;
+            case ROLE -> "The group gives a role above your own";
+            case KEYCLOAK_RIGHT -> "The group gives a right in Keycloak that you do not hold";
+        };
+    }
+
+    /** Why the caller may not change the account, or null when the caller may: it holds more than the caller */
+    private String userRefusal(Map<String, String> clients, String userId) throws Exception {
+        return switch (beyondCaller(keycloakIntegrationService.getEffectiveUserRoles(userId, clients))) {
+            case NOTHING -> null;
+            case ROLE -> "The user holds a role above your own";
+            case KEYCLOAK_RIGHT -> "The user holds a right in Keycloak that you do not hold";
+        };
+    }
+
+    /** What a group or an account has beyond the caller */
+    private enum Beyond { NOTHING, ROLE, KEYCLOAK_RIGHT }
+
+    /**
+     * Weighs effective roles, by client id, against the caller. The caller's level is the highest of the four roles
+     * the caller holds in the current domain; an equal or lower role is within it in any domain, since an
+     * administrator of one domain manages the users of all.
+     */
+    private Beyond beyondCaller(Map<String, Set<String>> rolesByClient) {
+        int callersLevel = level(ROLE_LADDER.stream().filter(this::isCallerInRole).toList());
+        boolean above = rolesByClient.entrySet().stream()
+                .filter(e -> !e.getKey().equals(REALM_MANAGEMENT))
+                .anyMatch(e -> level(e.getValue()) > callersLevel);
+        if (above) {
+            return Beyond.ROLE;
+        }
+        Set<String> callersRights = currentUserContext.getKeycloakClientRoles(REALM_MANAGEMENT);
+        return rolesByClient.getOrDefault(REALM_MANAGEMENT, Set.of()).stream()
+                .allMatch(right -> holdsKeycloakRight(callersRights, right)) ? Beyond.NOTHING : Beyond.KEYCLOAK_RIGHT;
+    }
+
+    /** The place of the highest of the roles on the ladder, -1 for none */
+    private static int level(Collection<String> roles) {
+        return roles.stream().mapToInt(ROLE_LADDER::indexOf).max().orElse(-1);
+    }
+
+    /**
+     * Whether the caller's rights on {@link #REALM_MANAGEMENT} hold the given one. In Keycloak a right to manage a
+     * thing includes viewing and querying it, but the role {@code manage-x} does not contain {@code view-x} and
+     * {@code query-x}, so that is spelled out here; {@code manage-users} is also the right to the groups.
+     */
+    static boolean holdsKeycloakRight(Set<String> callersRights, String right) {
+        if (callersRights.contains(right)) {
+            return true;
+        }
+        if (right.equals("query-groups")) {
+            return callersRights.contains("manage-users");
+        }
+        for (String lesser : List.of("view-", "query-")) {
+            if (right.startsWith(lesser)) {
+                return callersRights.contains("manage-" + right.substring(lesser.length()));
+            }
+        }
+        return false;
+    }
+
+    /**
+     * The answer to a group join or leave that Keycloak did not carry out, or whose roles it did not let Niord read.
+     * The old system logged the failure and answered 204, so the administrator was told a change of access was done
+     * when it was not.
      */
     static NiordWebException groupChangeFailed(String action, Exception e) {
+        return keycloakChangeFailed(action, "so the user's groups are unchanged", "user or group", e);
+    }
+
+    /**
+     * The answer to a change Keycloak did not carry out: 403 when Keycloak refused it, 404 when it knows no such
+     * account or group, and 502 when it failed or could not be reached.
+     */
+    private static NiordWebException keycloakChangeFailed(String action, String outcome, String subject, Exception e) {
         log.warn("Keycloak did not " + action + ": " + e.getMessage());
         if (e instanceof KeycloakAdminException kc) {
             if (kc.getStatus() == 403) {
-                return new NiordWebException("Keycloak refused to " + action + ", so the user's groups are unchanged",
-                        403);
+                return new NiordWebException("Keycloak refused to " + action + ", " + outcome, 403);
             }
             if (kc.getStatus() == 404) {
-                return new NiordWebException("Keycloak has no such user or group, so the user's groups are unchanged",
-                        404);
+                return new NiordWebException("Keycloak has no such " + subject + ", " + outcome, 404);
             }
             return new NiordWebException("Keycloak failed to " + action + " (it answered " + kc.getStatus() + ")",
                     502);

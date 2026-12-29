@@ -155,7 +155,9 @@ flowchart TD
   every domain.
 - The app acts in Keycloak with the signed-in person's own rights. A sysadmin who creates domain
   clients needs the `realm-management` client's `manage-clients` role, and an admin who manages
-  users needs its `manage-users` role. Give these through a group.
+  users needs its `manage-users` and `view-clients` roles: the app reads the clients to see which roles
+  a group or a user has, and refuses the change when it cannot. Give these through a group. An admin's
+  group needs no `manage-clients`.
 
 Give your first sysadmin the `sysadmin` role on `niord-client-master`. It opens the Sysadmin area
 in every domain, and the backend's interface, such as the bootstrap command. The `sysadmin` role on

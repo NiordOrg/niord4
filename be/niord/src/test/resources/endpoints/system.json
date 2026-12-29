@@ -1380,9 +1380,11 @@
       "codeCheck": "found",
       "codeCheckEvidence": [
         "currentDomain() in UserRestService.getKeycloakGroups",
-        "isCallerInRole(?) in UserService.resolveKeycloakGroupAccess",
+        "status 401/403 in UserService.roleClients",
+        "isCallerInRole(?) in UserService.groupRefusal",
         "ticket (getTicketDataForCurrentThread) in UserService.isCallerInRole",
-        "not followed: CurrentUserContext, KeycloakIntegrationService, TicketService"
+        "isCallerInRole(?) in UserService.beyondCaller",
+        "not followed: CurrentUserContext, Domain, KeycloakIntegrationService, TicketService, UserService"
       ],
       "params": [],
       "rules": ["domain"],
@@ -1430,24 +1432,28 @@
       "alsoAt": [],
       "kind": "write",
       "guard": "RolesAllowed(ADMIN)",
-      "codeCheck": "none-found",
-      "codeCheckEvidence": ["not followed: KeycloakIntegrationService, UserDeletionService"],
+      "codeCheck": "found",
+      "codeCheckEvidence": [
+        "status 401/403 in UserService.roleClients",
+        "status 401/403 in UserService.keycloakChangeFailed",
+        "status 401/403 in UserService.refused",
+        "isCallerInRole(?) in UserService.beyondCaller",
+        "ticket (getTicketDataForCurrentThread) in UserService.isCallerInRole",
+        "not followed: CurrentUserContext, Domain, KeycloakAdminException, KeycloakIntegrationService, TicketService, UserDeletionService, UserService"
+      ],
       "params": ["userId"],
       "rules": [],
       "realmRole": "manage-users",
-      "answers": {"admin": {"status": 403, "detail": null}, "sysadmin": "ok"},
+      "answers": {
+        "anonymous": {"status": 401, "detail": null},
+        "admin": {"status": 403, "detail": "Keycloak refused to delete the user, so the user is not deleted"},
+        "sysadmin": "ok"
+      },
       "case": "SystemSweepGroup#deleteKeycloakUser",
       "coveredBy": null,
       "expect": null,
       "expectedLog": [],
-      "knownFault": [
-        {
-          "code": "KEYCLOAK2",
-          "cell": "admin",
-          "answer": 500,
-          "log": "Unable to execute Keycloak admin request, status = 403"
-        }
-      ],
+      "knownFault": [],
       "exempt": null,
       "note": "external: Keycloak admin API; swept against KeycloakAdminStub (as UserDeleteMailingListsITTest does), else role gates and a refused probe only",
       "reviewed": true
@@ -1458,24 +1464,28 @@
       "alsoAt": [],
       "kind": "write",
       "guard": "RolesAllowed(ADMIN)",
-      "codeCheck": "none-found",
-      "codeCheckEvidence": ["not followed: BaseEntity, KeycloakIntegrationService, User"],
+      "codeCheck": "found",
+      "codeCheckEvidence": [
+        "status 401/403 in UserService.roleClients",
+        "status 401/403 in UserService.keycloakChangeFailed",
+        "status 401/403 in UserService.refused",
+        "isCallerInRole(?) in UserService.beyondCaller",
+        "ticket (getTicketDataForCurrentThread) in UserService.isCallerInRole",
+        "not followed: BaseEntity, CurrentUserContext, Domain, KeycloakAdminException, KeycloakIntegrationService, TicketService, User, UserService"
+      ],
       "params": ["userId"],
       "rules": [],
       "realmRole": "manage-users",
-      "answers": {"admin": {"status": 403, "detail": null}, "sysadmin": "ok"},
+      "answers": {
+        "anonymous": {"status": 401, "detail": null},
+        "admin": {"status": 403, "detail": "Keycloak refused to change the user, so the user is unchanged"},
+        "sysadmin": "ok"
+      },
       "case": "SystemSweepGroup#updateKeycloakUser",
       "coveredBy": null,
       "expect": null,
       "expectedLog": [],
-      "knownFault": [
-        {
-          "code": "KEYCLOAK2",
-          "cell": "admin",
-          "answer": 500,
-          "log": "Unable to execute Keycloak admin request, status = 403"
-        }
-      ],
+      "knownFault": [],
       "exempt": null,
       "note": "external: Keycloak admin API; swept against KeycloakAdminStub (as UserDeleteMailingListsITTest does), else role gates and a refused probe only",
       "reviewed": true
@@ -1489,9 +1499,11 @@
       "codeCheck": "found",
       "codeCheckEvidence": [
         "currentDomain() in UserRestService.getKeycloakUserGroups",
-        "isCallerInRole(?) in UserService.resolveKeycloakGroupAccess",
+        "status 401/403 in UserService.roleClients",
+        "isCallerInRole(?) in UserService.groupRefusal",
         "ticket (getTicketDataForCurrentThread) in UserService.isCallerInRole",
-        "not followed: CurrentUserContext, KeycloakIntegrationService, TicketService"
+        "isCallerInRole(?) in UserService.beyondCaller",
+        "not followed: CurrentUserContext, Domain, KeycloakIntegrationService, TicketService, UserService"
       ],
       "params": ["userId"],
       "rules": ["domain"],
@@ -1518,16 +1530,24 @@
       "alsoAt": [],
       "kind": "write",
       "guard": "RolesAllowed(ADMIN)",
-      "codeCheck": "none-found",
+      "codeCheck": "found",
       "codeCheckEvidence": [
-        "status 401/403 in UserService.groupChangeFailed",
-        "not followed: KeycloakAdminException, KeycloakIntegrationService"
+        "currentDomain() in UserRestService.leaveKeycloakGroup",
+        "status 401/403 in UserService.roleClients",
+        "isCallerInRole(?) in UserService.groupRefusal",
+        "status 401/403 in UserService.refused",
+        "status 401/403 in UserService.keycloakChangeFailed",
+        "ticket (getTicketDataForCurrentThread) in UserService.isCallerInRole",
+        "isCallerInRole(?) in UserService.beyondCaller",
+        "not followed: CurrentUserContext, Domain, KeycloakAdminException, KeycloakIntegrationService, TicketService, UserService"
       ],
       "params": ["userId", "groupId"],
-      "rules": [],
+      "rules": ["domain"],
       "realmRole": "manage-users",
       "answers": {
+        "anonymous": {"status": 401, "detail": null},
         "admin": {"status": 403, "detail": "Keycloak refused to remove the user from the group"},
+        "adminElsewhere": {"status": 403, "detail": null},
         "sysadmin": "ok"
       },
       "case": "SystemSweepGroup#leaveKeycloakGroup",
@@ -1545,15 +1565,26 @@
       "alsoAt": [],
       "kind": "write",
       "guard": "RolesAllowed(ADMIN)",
-      "codeCheck": "none-found",
+      "codeCheck": "found",
       "codeCheckEvidence": [
-        "status 401/403 in UserService.groupChangeFailed",
-        "not followed: KeycloakAdminException, KeycloakIntegrationService"
+        "currentDomain() in UserRestService.joinKeycloakGroup",
+        "status 401/403 in UserService.roleClients",
+        "isCallerInRole(?) in UserService.groupRefusal",
+        "status 401/403 in UserService.refused",
+        "status 401/403 in UserService.keycloakChangeFailed",
+        "ticket (getTicketDataForCurrentThread) in UserService.isCallerInRole",
+        "isCallerInRole(?) in UserService.beyondCaller",
+        "not followed: CurrentUserContext, Domain, KeycloakAdminException, KeycloakIntegrationService, TicketService, UserService"
       ],
       "params": ["userId", "groupId"],
-      "rules": [],
+      "rules": ["domain"],
       "realmRole": "manage-users",
-      "answers": {"admin": {"status": 403, "detail": "Keycloak refused to add the user to the group"}, "sysadmin": "ok"},
+      "answers": {
+        "anonymous": {"status": 401, "detail": null},
+        "admin": {"status": 403, "detail": "Keycloak refused to add the user to the group"},
+        "adminElsewhere": {"status": 403, "detail": null},
+        "sysadmin": "ok"
+      },
       "case": "SystemSweepGroup#joinKeycloakGroup",
       "coveredBy": null,
       "expect": null,

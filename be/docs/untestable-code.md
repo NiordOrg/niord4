@@ -333,7 +333,9 @@ Behaviour that was deliberately left out of the service/REST `*ITTest`s added fo
   `UserRestServiceITTest` asserts the reachable parts — the authorization gate (401/403/200) and the
   `updateKeycloakUser` id/`keycloakId` path-vs-body mismatch (400, thrown before any Keycloak call) — that
   `/kc-users` / `/kc-groups` return `200` + an empty list (the swallowed-error path), and, against an `HttpStub`
-  that answers 403, 404 or 503 or a closed port, the group join's and leave's refusals.
+  that answers 403, 404 or 503 or a closed port, the group join's and leave's refusals. Niord's own refusal of a
+  change above the caller's roles (a group's or an account's) is asserted there against a `KeycloakAdminStub`, which
+  received no write, and case by case in `UserServiceGroupAccessTest`.
 - **Covered over HTTP:** the happy paths of all eight wrapper methods. The system group of `EndpointSweepITTest`
   (`SystemSweepKeycloak`) points `KeycloakIntegrationService`'s `authServerUrl` at a `KeycloakAdminStub` loaded
   with a user and a group, and drives the user search, the groups, a user's groups, join and leave, add (read
@@ -346,7 +348,8 @@ Behaviour that was deliberately left out of the service/REST `*ITTest`s added fo
   (unauthenticated → throws + **0** HTTP requests sent; upstream `500` → throws "status = 500"). A fake
   `UserService` supplies the caller identity, so no container is needed. `KeycloakIntegrationServiceAdminStubTest`
   covers the client's other admin operations (domain creation with its roles, a user's groups, a group's
-  roles, join and leave, user update and delete) against `KeycloakAdminStub`.
+  roles, the effective roles of a group and of a user, join and leave, user create with a password, update and
+  delete) against `KeycloakAdminStub`.
 
 # Untestable code — infrastructure services (`repo` / `mail` / `schedule` / `integration`)
 

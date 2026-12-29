@@ -26,6 +26,8 @@ import org.springframework.security.oauth2.jwt.Jwt;
 
 import java.lang.reflect.Field;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -161,7 +163,7 @@ public class KeycloakIntegrationServiceAdminStubTest {
             String clientUuid = stub.clientUuid("niord-client-nw");
             stub.withGroupClientRoles("grp-7", clientUuid, "user", "editor");
 
-            List<String> roles = service(stub).getKeycloakRoles(domain("niord-client-nw"), "grp-7");
+            List<String> roles = service(stub).getKeycloakRoles(clientUuid, "grp-7");
 
             assertEquals(List.of("user", "editor"), roles);
         }
@@ -223,6 +225,61 @@ public class KeycloakIntegrationServiceAdminStubTest {
                     .anyMatch(r -> r.method().equals("PUT") && r.path().equals("/admin/realms/niord/users/u-up"));
             assertTrue(got, "update must first read the existing user");
             assertTrue(put, "update must PUT the modified user");
+        }
+    }
+
+    @Test
+    public void getKeycloakClientUuidsMapsEachClientIdToItsUuid() throws Exception {
+        try (KeycloakAdminStub stub = KeycloakAdminStub.start().withClient("niord-nw")) {
+            assertEquals(Map.of(
+                            "niord-nw", stub.clientUuid("niord-nw"),
+                            KeycloakAdminStub.REALM_MANAGEMENT, KeycloakAdminStub.REALM_MANAGEMENT_UUID),
+                    service(stub).getKeycloakClientUuids());
+        }
+    }
+
+    @Test
+    public void getEffectiveGroupRolesReadsWhatAMemberGetsOnEachClient() throws Exception {
+        try (KeycloakAdminStub stub = KeycloakAdminStub.start().withClient("niord-nw").withClient("niord-nm")) {
+            String nw = stub.clientUuid("niord-nw");
+            String nm = stub.clientUuid("niord-nm");
+            stub.withGroupClientRoles("grp-1", nw, "editor")
+                    .withEffectiveGroupRoles("grp-1", nw, "editor", "user");
+
+            assertEquals(Map.of("niord-nw", Set.of("editor", "user"), "niord-nm", Set.of()),
+                    service(stub).getEffectiveGroupRoles("grp-1", Map.of("niord-nw", nw, "niord-nm", nm)));
+            assertEquals("Bearer test-token", stub.http().firstRequestForPath(
+                    "/admin/realms/niord/groups/grp-1/role-mappings/clients/" + nw + "/composite")
+                    .header("Authorization"));
+        }
+    }
+
+    @Test
+    public void getEffectiveUserRolesReadsWhatTheAccountHoldsOnEachClient() throws Exception {
+        try (KeycloakAdminStub stub = KeycloakAdminStub.start().withClient("niord-nw").withClient("niord-nm")) {
+            String nw = stub.clientUuid("niord-nw");
+            String nm = stub.clientUuid("niord-nm");
+            stub.withEffectiveUserRoles("u-1", nm, "admin", "editor", "user");
+
+            assertEquals(Map.of("niord-nw", Set.of(), "niord-nm", Set.of("admin", "editor", "user")),
+                    service(stub).getEffectiveUserRoles("u-1", Map.of("niord-nw", nw, "niord-nm", nm)));
+        }
+    }
+
+    @Test
+    public void addKeycloakUserSetsThePasswordOnTheAccountItCreatedWhateverIdTheTemplateHas() throws Exception {
+        try (KeycloakAdminStub stub = KeycloakAdminStub.start().withUser("u-existing", "somebody")) {
+            UserVo user = new UserVo();
+            user.setKeycloakId("u-existing");
+            user.setUsername("new.user");
+            user.setKeycloakPassword("test-password");
+
+            service(stub).addKeycloakUser(user);
+
+            assertEquals(List.of(
+                            "POST /admin/realms/niord/users",
+                            "PUT /admin/realms/niord/users/created-user-1/reset-password"),
+                    stub.writes(), "the only writes are the create and the created account's password");
         }
     }
 }

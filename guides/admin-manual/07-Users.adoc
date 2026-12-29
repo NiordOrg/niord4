@@ -79,6 +79,11 @@ image::UserDetailsPanel.png[The User details tab of the Edit User drawer, 512]
 *Save* saves the user and closes the drawer; it can be clicked once you have changed something and
 the user has a username and a valid e-mail address. *Cancel* closes the drawer without saving.
 
+An administrator of one domain manages the users of all domains, but only up to the administrator's
+own roles. When a user holds a role above your own, in any domain, Niord refuses to save the user, to
+change the user's groups and to delete the user, and says so. An administrator, for example, cannot
+give a system administrator a new password; another system administrator can.
+
 The tabs *Groups* and *Mailing lists* are shown when you edit a user who exists; for a new user,
 save the user first and open it again.
 
@@ -104,10 +109,13 @@ image::UserGroupsPanel.png[The Groups tab of the Edit User drawer, 512]
 The changes take effect at once, without *Save*.
 
 You can only manage a group that gives, in the domain you are working in, a role you hold
-yourself. Any other group is shown in grey italics and cannot be selected, and when the user is in
-such a group, it has no bin. An administrator, for example, cannot put anybody, themselves included,
-in a group that only gives the _Sysadmin_ role. Since the check is made for the
-current domain, the groups you may give can change when you switch domain in the header.
+yourself, and that gives nothing above your own roles: no higher role in any other domain, and no
+right to administer Keycloak that you do not hold. Any other group is shown in grey italics and cannot
+be selected, and when the user is in such a group, it has no bin. An administrator, for example,
+cannot put anybody, themselves included, in a group that gives the _Sysadmin_ role in any domain.
+Niord makes the same check again when you join or leave, and also refuses the change when the user
+holds a role above your own. Since your roles are those of the current domain, the groups you may give
+can change when you switch domain in the header.
 
 [#managing-user-mailing-lists]
 ==== Managing User Mailing Lists
@@ -135,6 +143,8 @@ notification* no longer suggests the user. Niord does this before it deletes the
 the delete fails, the user may already be off the lists: delete the user again. If you create a
 user again with the same user name, the address comes back but the lists do not: add the user to
 them again on the *Mailing lists* tab (<<managing-user-mailing-lists>>).
+
+You cannot delete a user who holds a role above your own (see <<adding-or-editing-a-user>>).
 
 To take away a user's access but keep the account, take the user out of all groups instead.
 

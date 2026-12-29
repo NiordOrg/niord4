@@ -170,7 +170,7 @@ class UserDeleteMailingListsITTest extends ITTest {
         try (KeycloakAdminStub keycloak = KeycloakAdminStub.start()) {
             pointKeycloakAt(keycloak.baseUrl() + "/nowhere");
 
-            deleteLeaver().statusCode(500);
+            deleteLeaver().statusCode(404);
         }
 
         Tx.requiringNew().run(() -> {
@@ -188,6 +188,13 @@ class UserDeleteMailingListsITTest extends ITTest {
         AtomicReference<Object> atTheDelete = new AtomicReference<>();
         try (HttpStub keycloak = HttpStub.start()) {
             keycloak.respond(request -> {
+                // The roles are read before anything changes: the account holds none
+                if (request.path().equals("/admin/realms/niord/clients")) {
+                    return HttpStub.StubResponse.json("[{\"id\":\"rm\",\"clientId\":\"realm-management\"}]");
+                }
+                if (request.path().equals(KEYCLOAK_USER_PATH + "/role-mappings/clients/rm/composite")) {
+                    return HttpStub.StubResponse.json("[]");
+                }
                 if (!request.path().equals(KEYCLOAK_USER_PATH)) {
                     return HttpStub.StubResponse.status(404);
                 }

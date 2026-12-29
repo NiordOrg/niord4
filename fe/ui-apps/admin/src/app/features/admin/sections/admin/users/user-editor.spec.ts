@@ -247,7 +247,7 @@ describe('UserEditor', () => {
   });
 
   it('a failed save keeps the drawer open and re-saveable', () => {
-    const { fixture, host, httpTesting } = setup();
+    const { fixture, host, httpTesting, toasts } = setup();
     host.model.set(ADD_MODEL);
     fixture.detectChanges();
     const editor = editorOf(fixture);
@@ -261,6 +261,31 @@ describe('UserEditor', () => {
     fixture.detectChanges();
 
     expect(host.model()).toBeDefined(); // still open
+    expect(fixture.componentInstance.savedCount).toBe(0);
+    expect(editor.saving()).toBe(false);
+    expect(toasts).toEqual([
+      { kind: 'error', key: 'admin.users.toast.saveError', params: undefined },
+    ]);
+  });
+
+  it('a save refused with a sentence toasts it and keeps the drawer open', () => {
+    const { fixture, host, httpTesting, toasts } = setup();
+    host.model.set({ mode: 'edit', user: PERSISTED });
+    fixture.detectChanges();
+    flushEditOpens(httpTesting);
+    const editor = editorOf(fixture);
+
+    editor.form.email().value.set('alice@example.org');
+    editor.save();
+    const detail = 'The user holds a role above your own, so the user is unchanged';
+    httpTesting
+      .expectOne('/rest/users/kc-user/kc-1')
+      .flush({ status: 403, detail }, { status: 403, statusText: 'Forbidden' });
+
+    expect(toasts).toEqual([
+      { kind: 'error', key: 'admin.users.toast.userRefused', params: { detail } },
+    ]);
+    expect(host.model()).toBeDefined();
     expect(fixture.componentInstance.savedCount).toBe(0);
     expect(editor.saving()).toBe(false);
   });

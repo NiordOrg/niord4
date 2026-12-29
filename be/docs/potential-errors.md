@@ -1753,12 +1753,15 @@ code by the developer or the checker of the cluster named; most were not run.
 
 - **Location:** `org/niord/core/user/UserService.java`: the reads `searchKeycloakUsers`, `getKeycloakGroups` and
   `getKeycloakUserGroups`, which catch every failure of the Keycloak admin call and answer an empty list; the user
-  writes `addKeycloakUser`, `updateKeycloakUser` and `deleteKeycloakUser`, whose failure reaches the dispatcher.
+  writes `addKeycloakUser`, `updateKeycloakUser` and `deleteKeycloakUser`, whose own failure reaches the dispatcher.
   Behind the `kc-*` handlers of `UserRestService`.
 - **Description:** when Keycloak refuses (403) or fails (503; an outage is the realistic case) an administrator's
   call from Admin > Users & Contacts > Users, the reads answer 200 `[]`: the Users tab shows "No users match the
-  search" instead of its error banner, and the editor shows no groups and no error. The user writes (`POST`, `PUT`
-  and `DELETE /rest/users/kc-user…`) answer 500 with no detail, and the editor shows "User operation failed".
+  search" instead of its error banner, and the editor shows no groups and no error. A refused or failed create
+  (`POST /rest/users/kc-user`) answers 500 with no detail, and the editor shows "User operation failed". The update
+  and the delete (`PUT` and `DELETE /rest/users/kc-user/{userId}`) read the account's roles first, and a Keycloak that
+  refuses or fails that read gives 403, 404 or 502 with a sentence; only a Keycloak that answers the read and then
+  refuses or fails the write itself still gives the 500.
 - **Why it looks wrong:** an outage looks like an empty directory. Both are the old system's behaviour (the same
   `UserService`), and neither claims a success.
 - **Exposed by:** the error hunt's wave 3b endpoint sweep, 2026-11-14: the `admin` cells of the Keycloak handlers
@@ -1769,7 +1772,7 @@ code by the developer or the checker of the cluster named; most were not run.
 - **Severity:** Low. Fix: let the reads throw as the join and leave do (`UserService.groupChangeFailed`, the typed
   `KeycloakAdminException`), so the users facade shows its error banner; give the user writes the same 403 / 502
   answers. That changes `UserRestServiceITTest`'s pinned empty lists (`kcUsersWithBareTokenReturnsEmptyList`,
-  `kcGroupsWithBareTokenReturnsEmptyList`) and the sweep's five KEYCLOAK2 cells.
+  `kcGroupsWithBareTokenReturnsEmptyList`) and the sweep's four KEYCLOAK2 cells.
 
 # Potential errors — the error hunt's phase 2 (2026-11-15)
 

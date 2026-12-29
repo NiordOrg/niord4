@@ -270,9 +270,9 @@ export class UserEditor {
   }
 
   /**
-   * A join or leave Keycloak did not carry out: the backend answers 403 (Keycloak refused), 404 (no
-   * such user or group) or 502 (Keycloak failed or could not be reached) with a sentence saying
-   * which, shown when it is there.
+   * A join or leave that was not carried out: the backend answers 403 (the group or the user is
+   * above the caller's own roles, or Keycloak refused), 404 (no such user or group) or 502 (Keycloak
+   * failed or could not be reached) with a sentence saying which, shown when it is there.
    */
   private groupChangeFailed(error: unknown): void {
     const detail = problemDetail(error);
@@ -326,9 +326,15 @@ export class UserEditor {
         );
         this.saved.emit();
       },
-      error: () => {
+      error: (error: unknown) => {
         this.saving.set(false);
-        this.notifications.error('admin.users.toast.saveError');
+        // Refused for a user above the caller's own roles: the backend says so in a sentence.
+        const detail = problemDetail(error);
+        if (detail === undefined) {
+          this.notifications.error('admin.users.toast.saveError');
+        } else {
+          this.notifications.error('admin.users.toast.userRefused', { detail });
+        }
       },
     });
   }

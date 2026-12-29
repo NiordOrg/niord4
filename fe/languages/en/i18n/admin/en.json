@@ -1895,7 +1895,8 @@
         "joinedGroup": "User joined group",
         "leftGroup": "User left group",
         "groupError": "User operation failed",
-        "groupRefused": "The group change failed: {{detail}}"
+        "groupRefused": "The group change failed: {{detail}}",
+        "userRefused": "The user change failed: {{detail}}"
       },
       "editor": {
         "addTitle": "Add User",

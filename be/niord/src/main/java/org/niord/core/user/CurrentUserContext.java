@@ -128,4 +128,21 @@ public class CurrentUserContext {
                 .map(Map.Entry::getKey)
                 .collect(Collectors.toSet());
     }
+
+    /**
+     * Returns the roles the current user's token holds on the given Keycloak client
+     *
+     * @param clientId the client id, e.g. a domain's id or Keycloak's own {@code realm-management}
+     * @return the role names, empty when the token holds none
+     */
+    public Set<String> getKeycloakClientRoles(String clientId) {
+        Jwt principal = getCallerPrincipal();
+        if (principal != null
+                && principal.getClaims().get("resource_access") instanceof Map<?, ?> access
+                && access.get(clientId) instanceof Map<?, ?> client
+                && client.get("roles") instanceof Collection<?> roles) {
+            return roles.stream().map(String::valueOf).collect(Collectors.toSet());
+        }
+        return Collections.emptySet();
+    }
 }
