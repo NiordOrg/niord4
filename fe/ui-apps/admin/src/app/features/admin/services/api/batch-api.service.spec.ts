@@ -75,6 +75,17 @@ describe('BatchApiService', () => {
     expect(received?.data[0].executions[0].stoppable).toBe(false);
   });
 
+  it('getInstances takes the job name as one path segment', () => {
+    const { service, httpTesting } = setup();
+    service.getInstances('a/b?c', 0, 5).subscribe();
+    httpTesting.expectOne((r) => r.url === '/rest/batch/a%2Fb%3Fc/instances').flush({});
+
+    let received: BatchInstanceSearchResult | undefined;
+    service.getInstances('..', 0, 5).subscribe((r) => (received = r));
+    httpTesting.expectNone(() => true);
+    expect(received).toEqual({ data: [], total: 0, size: 0 });
+  });
+
   it('stop/restart/abandon PUT the execution-id endpoints with no body', () => {
     const { service, httpTesting } = setup();
     service.stop(10).subscribe();
@@ -114,10 +125,17 @@ describe('BatchApiService', () => {
     req.flush('OK');
   });
 
-  it('downloadUrl encodeURI-encodes the fileName but preserves path separators', () => {
+  it('downloadUrl encodes the fileName but preserves path separators', () => {
     const { service } = setup();
     expect(service.downloadUrl(5, 'archive dir/data.zip')).toBe(
       '/rest/batch/instance/5/download/archive%20dir/data.zip',
+    );
+  });
+
+  it('downloadUrl keeps a ? or a # in the name, and leaves out a dot segment', () => {
+    const { service } = setup();
+    expect(service.downloadUrl(5, 'a/../run #1?.zip')).toBe(
+      '/rest/batch/instance/5/download/a/run%20%231%3F.zip',
     );
   });
 

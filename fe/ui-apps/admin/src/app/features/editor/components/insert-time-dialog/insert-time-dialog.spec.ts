@@ -132,6 +132,8 @@ describe('InsertTimeDialog', () => {
     fixture.componentInstance.visible.set(true);
     await fixture.whenStable();
 
+    expect(q('.dialog-body .prose-sm')?.innerHTML).toBe('Until further notice');
+
     insertButton().click();
     await fixture.whenStable();
 

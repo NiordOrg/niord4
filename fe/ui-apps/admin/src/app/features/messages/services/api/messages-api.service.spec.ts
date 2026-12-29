@@ -423,6 +423,15 @@ describe('MessagesApiService', () => {
       expect(req.request.method).toBe('DELETE');
       req.flush('File deleted');
     });
+
+    it('sends no request for a path with a dot segment, and answers with an error', () => {
+      for (const path of ['messages/a/../b.png', 'messages/a/%2E%2e/b.png']) {
+        let failed = false;
+        service.deleteRepoFile(path).subscribe({ error: () => (failed = true) });
+        expect(failed).toBe(true);
+      }
+      httpMock.expectNone(() => true);
+    });
   });
 
   describe('updateMessageMapImage', () => {

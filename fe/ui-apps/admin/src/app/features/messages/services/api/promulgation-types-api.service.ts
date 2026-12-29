@@ -3,6 +3,7 @@ import { inject, Injectable } from '@angular/core';
 import { Observable, of } from 'rxjs';
 
 import { APP_CONFIG } from '../../../../core/config/app-config.token';
+import { pathSegments } from '../../../../shared/api/path-segment';
 import type { PromulgationTypeRef } from '../../models/messages-filter-params.model';
 
 // Backed by two backend endpoints:
@@ -26,11 +27,13 @@ export class PromulgationTypesApiService {
   }
 
   getByIds(ids: readonly string[]): Observable<PromulgationTypeRef[]> {
-    if (ids.length === 0) {
+    // The ids come from the page's address, so any text can stand where an id belongs.
+    const csv = pathSegments(ids);
+    if (csv === '') {
       return of([]);
     }
     return this.http.get<PromulgationTypeRef[]>(
-      `${this.apiBaseUrl}/promulgations/public-promulgation-type/${ids.join(',')}`,
+      `${this.apiBaseUrl}/promulgations/public-promulgation-type/${csv}`,
     );
   }
 }

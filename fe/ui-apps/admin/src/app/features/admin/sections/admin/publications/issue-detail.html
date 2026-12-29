@@ -2147,6 +2147,16 @@
                         {{ 'admin.publications.preview.renderedAt' | transloco }}
                         {{ renderedAt(row.renderedAt) }}
                       </span>
+                      @if (row.notPrinted; as missing) {
+                        @if (missing.length > 0) {
+                          <p class="basis-full text-xs text-warning">
+                            {{
+                              'admin.publications.preview.notPrinted'
+                                | transloco: { messages: missing.join(', ') }
+                            }}
+                          </p>
+                        }
+                      }
                     </li>
                   }
                 </ul>

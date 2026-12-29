@@ -4,6 +4,7 @@ import { Observable, of } from 'rxjs';
 
 import { APP_CONFIG } from '../../../../core/config/app-config.token';
 import { LangHttpHelper } from '../../../../shared/api/lang-http.helper';
+import { pathSegments } from '../../../../shared/api/path-segment';
 import {
   emptyFeatureCollection,
   type MessageArea,
@@ -54,10 +55,10 @@ export class AreasApiService {
     // editor — both `name:en` and `name:da` must land on the feature. The lang-scoped
     // search/getByIds path returns only the active language's desc.
     if (options?.allLanguages) {
-      if (ids.length === 0) {
+      const csv = pathSegments(ids);
+      if (csv === '') {
         return of([]);
       }
-      const csv = ids.map((id) => encodeURIComponent(String(id))).join(',');
       const params = new HttpParams().set('geometry', options.includeGeometry ? 'true' : 'false');
       return this.http.get<AreaRef[]>(`${this.apiBaseUrl}/areas/search/${csv}`, { params });
     }

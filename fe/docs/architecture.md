@@ -488,10 +488,16 @@ tsconfigs include it, both projects run its specs and lint it, and its ESLint bl
   change how the rest parses, so the warning is left for markup nobody expected. The pass is
   guarded by `ngDevMode`, which a production build folds to false: neither application ships it,
   and the public site's first visit does not pay for it.
-- **Lets Angular's sanitiser decide everything else.** Elements, attributes and URLs are its call,
-  unchanged: `class`, `rel` and `target` survive, `<script>`, event attributes and `javascript:`
-  URLs do not.
-- **Narrows what the sanitiser keeps verbatim.** A `class` keeps only the vocabulary the shared
+- **Runs Angular's sanitiser.** It is the maintained control and the first step for every text:
+  `<script>` and event attributes end there.
+- **Narrows its result to the product's own list.** `shared-html/message-html-elements.ts` names the
+  elements a message may hold, the attributes of each and the link schemes (`http`, `https`,
+  `mailto`, `tel`, and relative addresses); `message-html-attributes.ts` holds the values and limits
+  of the attributes. An element that is not on the list loses its tag and keeps its content, as a
+  `div` when it is a block; a drawing or an embedded document goes with its content; a link of
+  another scheme keeps its text. The pass runs only when the sanitiser's output holds an attribute or
+  an element that is not on the list, so a text of plain paragraphs is parsed once. A
+  `class` keeps only the vocabulary the shared
   message-HTML stylesheet styles (`MESSAGE_HTML_CLASSES` in `shared-html/message-html-classes.ts`,
   with `allowedClasses` beside it: the editor's table, row and cell classes,
   the backend's position lists and tables, `no-wrap`); both applications' stylesheets carry global
@@ -508,6 +514,17 @@ tsconfigs include it, both projects run its specs and lint it, and its ESLint bl
   shifts, and an element it removes has to take its indent with it. A `data-` attribute cannot carry the mark, because the sanitiser's attribute
   allow-list has no `data-*` in it. The value is rebuilt from the validated property and value, so
   nothing is copied out of the input.
+
+A text costs at most its own formatting, never the page and never its words. It is shown as its words,
+escaped and without markup, with one console warning that does not quote the text, in three cases:
+Angular's sanitiser throws for markup it cannot read reliably; the text is nested deeper than 50
+elements; or it leaves a comment, a script, a style, an embedded page or a template open before some
+of its words, which the browser would otherwise take along unseen. The backend prints and mails such a
+text as its words too. A drawing or an embedded document that is never closed costs only its tag.
+
+`repo-path.ts` beside it writes a repository path as an address. `encodeRepoPath` leaves out a `.` or
+`..` segment, which no encoding changes and the browser would resolve; `hasDotSegment` finds one in
+any spelling, by the rule of the backend's `RepoPaths`, and a delete of a file asks it first.
 
 The result is marked safe, and this is the one place in the workspace that may say so about message
 HTML: a plain string bound with `[innerHTML]` is sanitised a second time at the binding, which would

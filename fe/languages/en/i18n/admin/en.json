@@ -2972,7 +2972,8 @@
         "copyLink": "Copy the link to this issue",
         "renderedAt": "Rendered",
         "failed": "The preview could not be generated.",
-        "download": "Download preview"
+        "download": "Download preview",
+        "notPrinted": "The report does not print these messages: {{messages}}"
       },
       "retire": {
         "title": "Withdraw issue",

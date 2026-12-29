@@ -1020,6 +1020,32 @@ describe('IssueDetailFacade', () => {
     expect(facade.previewRows()).toEqual([]);
   });
 
+  /**
+   * What a report left out is in the render's answer and not stored with the file, so the refetch
+   * a render triggers does not carry it. It stays for as long as that render is the one listed.
+   */
+  it('keeps what a render did not print through the refetch it triggers', () => {
+    const { facade, httpTesting } = setup();
+    load(facade);
+    flushAll(httpTesting);
+
+    facade.generatePreview();
+    httpTesting
+      .expectOne(PREVIEW_URL)
+      .flush([{ lang: 'da', renderedAt: 1_700_000_000_000, notPrinted: ['NM-1-26'] }]);
+    TestBed.tick();
+    flushAll(httpTesting, { previews: [{ lang: 'da', renderedAt: 1_700_000_000_000 }] });
+
+    expect(facade.previewRows()).toEqual([
+      { lang: 'da', renderedAt: 1_700_000_000_000, notPrinted: ['NM-1-26'] },
+    ]);
+
+    facade.refresh();
+    TestBed.tick();
+    flushAll(httpTesting, { previews: [{ lang: 'da', renderedAt: 1_700_000_000_005 }] });
+    expect(facade.previewRows()).toEqual([{ lang: 'da', renderedAt: 1_700_000_000_005 }]);
+  });
+
   // ------------------------------------------- what a release went without
 
   /**

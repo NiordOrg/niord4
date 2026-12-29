@@ -1,4 +1,4 @@
-import { encodeRepoPath } from './repo-path';
+import { encodeRepoPath, hasDotSegment } from './repo-path';
 
 describe('encodeRepoPath', () => {
   it('keeps the slashes between the segments', () => {
@@ -39,5 +39,38 @@ describe('encodeRepoPath', () => {
 
   it('leaves an empty path empty', () => {
     expect(encodeRepoPath('')).toBe('');
+  });
+
+  it('leaves out a dot segment, which the browser would resolve', () => {
+    expect(encodeRepoPath('messages/7/./a.pdf')).toBe('messages/7/a.pdf');
+    expect(encodeRepoPath('messages/7/../a.pdf')).toBe('messages/7/a.pdf');
+    expect(encodeRepoPath('messages/7/%2E%2e/a.pdf')).toBe('messages/7/a.pdf');
+  });
+
+  it('keeps the dots of a name', () => {
+    expect(encodeRepoPath('messages/7/.a..b...pdf')).toBe('messages/7/.a..b...pdf');
+  });
+});
+
+describe('hasDotSegment', () => {
+  it('is true for a dot segment in each spelling', () => {
+    for (const path of [
+      'a/../b',
+      'a/./b',
+      '..',
+      'a/..',
+      'a/%2e%2E/b',
+      'a/.%2e/b',
+      'a%2F..%2fb',
+      'a\\..\\b',
+    ]) {
+      expect(hasDotSegment(path), path).toBe(true);
+    }
+  });
+
+  it('is false for an ordinary path, encoded or not', () => {
+    for (const path of ['', 'messages/7/uid/3/a.b.pdf', 'a/b%20c.pdf', 'a/..b/c..', 'a/100%.pdf']) {
+      expect(hasDotSegment(path), path).toBe(false);
+    }
   });
 });

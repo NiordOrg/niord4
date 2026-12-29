@@ -6,6 +6,35 @@
       "version": "4.0.400",
       "files": ["ui-apps/info/src/app/app.config.ts"],
       "summary": "The teaser's address always shows the teaser"
+    },
+    {
+      "version": "4.0.400",
+      "files": [
+        "ui-apps/admin/src/app/app.config.ts",
+        "ui-apps/info/src/app/provide-niord-info.ts"
+      ],
+      "summary": "A value is put into a translated text once, and a placeholder inside it is not read as a text"
+    },
+    {
+      "version": "4.0.400",
+      "files": [
+        "ui-apps/admin/src/app/features/admin/services/api/batch-api.service.ts",
+        "ui-apps/admin/src/app/features/editor/util/attachment-repo.util.ts",
+        "ui-apps/admin/src/app/features/messages/services/api/areas-api.service.ts",
+        "ui-apps/admin/src/app/features/messages/services/api/messages-api.service.ts",
+        "ui-apps/admin/src/app/features/messages/services/api/promulgation-types-api.service.ts",
+        "ui-apps/admin/src/app/features/messages/services/api/publications-api.service.ts",
+        "ui-apps/admin/src/app/shared/api/lang-http.helper.ts"
+      ],
+      "summary": "A value in the path of a request is always one segment of that path"
+    },
+    {
+      "version": "4.0.400",
+      "files": [
+        "ui-apps/admin/src/app/features/editor/components/insert-locations-dialog/insert-locations-dialog.ts",
+        "ui-apps/admin/src/app/features/editor/components/insert-time-dialog/insert-time-dialog.ts"
+      ],
+      "summary": "The previews of the two insert dialogs show their text through the message-HTML sanitiser"
     }
   ]
 }

@@ -651,8 +651,9 @@ below-attachments → Source.
   the same predicate so a message with all channels off shows no orphaned heading. Channel renderers are
   a deployment extension point — see [../country-deployments.md](../country-deployments.md).
 - Backend-authored HTML goes through the shared sanitiser (`safe-message-html.pipe.ts`, on
-  `MessageHtmlSanitizer` in `shared-html/`), which keeps `text-align` and a capped `padding-left`
-  and drops every other inline declaration; never call `bypassSecurityTrustHtml` in a component.
+  `MessageHtmlSanitizer` in `shared-html/`), which keeps the elements, attributes and link schemes of
+  the product's own list and, of the inline declarations, `text-align` and a capped `padding-left`;
+  a text it cannot read is shown as its words. Never call `bypassSecurityTrustHtml` in a component.
 - A row whose follow-up date has passed gets the `.row-attention` red left rail plus a hover title
   (`RowAttentionDirective`) in the table, details and selected views — no row wash, the date text
   itself is deliberately not recoloured, and selection outranks the rail. Grid cards carry no such cue.

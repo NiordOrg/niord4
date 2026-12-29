@@ -16,6 +16,7 @@ import type {
   Message,
   MessageGeometryFeatureCollection,
 } from '../../../messages/models/message.model';
+import { SafeMessageHtmlPipe } from '../../../messages/pipes/safe-message-html.pipe';
 import { readFormatLocationSettings, writeFormatLocationSettings } from './format-location-prefs';
 
 /** A `{ value, labelKey }` option for the template / coordinate-format controls. */
@@ -71,7 +72,14 @@ interface FormatParams {
  */
 @Component({
   selector: 'app-insert-locations-dialog',
-  imports: [TranslocoPipe, Dialog, OlMap, OlTileLayer, InsertLocationsMapLayer],
+  imports: [
+    TranslocoPipe,
+    Dialog,
+    OlMap,
+    OlTileLayer,
+    InsertLocationsMapLayer,
+    SafeMessageHtmlPipe,
+  ],
   template: `
     <app-dialog
       [visible]="visible()"
@@ -201,7 +209,7 @@ interface FormatParams {
           } @else {
             <div
               class="message-details-html prose-sm max-w-none rounded border border-surface-200 p-2"
-              [innerHTML]="previewResource.value()"
+              [innerHTML]="previewResource.value() | safeMessageHtml"
             ></div>
           }
         </div>

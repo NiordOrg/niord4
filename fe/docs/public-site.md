@@ -61,9 +61,10 @@ under `ui-apps/info/`; `scripts/`, `styles/` and the shared folders are the work
   apply here in full.
 - **Backend HTML is sanitised, and only the shared sanitiser says what is safe.**
   `shared/pipes/safe-message-html.pipe.ts` hands message content to `MessageHtmlSanitizer`
-  (`@niord/html/message-html-sanitizer`), which runs Angular's sanitiser over it and then puts back
-  the two inline declarations a message is allowed to keep — `text-align` and a capped
-  `padding-left`, rebuilt from validated values; it also narrows every `class` to the vocabulary the
+  (`@niord/html/message-html-sanitizer`), which runs Angular's sanitiser over it, narrows the
+  result to the product's own list of elements, attributes and link schemes
+  (`message-html-elements.ts`), and puts back the two inline declarations a message is allowed to
+  keep — `text-align` and a capped `padding-left`, rebuilt from validated values; it also narrows every `class` to the vocabulary the
   shared message-HTML stylesheet styles and gives every link with a `target` the relation
   `noopener noreferrer`. That is why the pipe's result is marked safe: a plain string is sanitised
   again at the binding, which would take both declarations out again. Nothing under

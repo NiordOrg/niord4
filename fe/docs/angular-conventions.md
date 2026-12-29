@@ -264,6 +264,10 @@ toasts, dialogs, menus and tests — no hardcoded Danish or English.
 | TypeScript, one-shot string                     | `TranslocoService.translate(key, params)` — toasts, tab titles, confirm text                             |
 | A row that must render in a _specific_ language | `selectTranslate(key, undefined, lang)`                                                                  |
 
+A value is put into a text once: `SinglePassTranspiler`, one copy in each application's `i18n` folder,
+replaces the library's transpiler, which reads its own result again and would take a placeholder
+inside a value, such as a title an editor typed, for a text of the bundle.
+
 ### Translation ownership
 
 **The component that puts text into the DOM owns the `| transloco` call.** Keys — literal strings —

@@ -1,9 +1,11 @@
 import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
+import { TRANSLOCO_TRANSPILER } from '@jsverse/transloco';
 import { of } from 'rxjs';
 
 import { App } from './app';
 import { appConfig } from './app.config';
+import { SinglePassTranspiler } from './core/i18n/single-pass-transpiler';
 import { DomainsApiService } from './core/domain/services/domains-api.service';
 
 describe('App', () => {
@@ -38,6 +40,10 @@ describe('App', () => {
     const fixture = TestBed.createComponent(App);
     const app = fixture.componentInstance;
     expect(app).toBeTruthy();
+  });
+
+  it('should put values into the texts with the single-pass transpiler', () => {
+    expect(TestBed.inject(TRANSLOCO_TRANSPILER)).toBeInstanceOf(SinglePassTranspiler);
   });
 
   it('should render main layout sections', async () => {

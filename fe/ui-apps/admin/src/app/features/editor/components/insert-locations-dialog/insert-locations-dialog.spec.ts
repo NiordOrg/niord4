@@ -102,6 +102,19 @@ afterEach(() => {
 });
 
 describe('InsertLocationsDialog', () => {
+  it('previews the fragment as the rendered message will show it', async () => {
+    const fixture = await setup(messageWith(point()));
+    format.mockReturnValue(
+      of('<ul class="positions fixed"><li style="padding-left: 30px; color: red">55 N</li></ul>'),
+    );
+    fixture.componentInstance.visible.set(true);
+    await fixture.whenStable();
+
+    expect(q('.dialog-body .message-details-html')?.innerHTML).toBe(
+      '<ul class="positions"><li style="padding-left: 30px">55 N</li></ul>',
+    );
+  });
+
   it('excludes buffered features (parentFeatureIds present) from the checkbox list', async () => {
     const fixture = await setup(messageWith(point(), point({ parentFeatureIds: 'root.1' })));
     fixture.componentInstance.visible.set(true);
