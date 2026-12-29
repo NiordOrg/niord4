@@ -496,9 +496,10 @@ tsconfigs include it, both projects run its specs and lint it, and its ESLint bl
   with `allowedClasses` beside it: the editor's table, row and cell classes,
   the backend's position lists and tables, `no-wrap`); both applications' stylesheets carry global
   utilities such as `fixed inset-0 z-50`, and a class from a message reaches them as surely as one
-  from a template. The backend's mails keep the same class names (`MailHtml` in `be/niord`), and its
-  `MailHtmlTest` reads `message-html-classes.ts` and fails when the two lists differ, so a change to
-  the vocabulary changes both and runs Backend CI. Every element with a `target` gets
+  from a template. The backend's mails and printed reports keep the same class names
+  (`MessageHtmlCleaner` in `be/niord`), and its `MessageHtmlCleanerTest` reads
+  `message-html-classes.ts`, and the backend's list of elements in `message-html-elements.ts`, and
+  fails when they differ, so a change to either changes both sides and runs Backend CI. Every element with a `target` gets
   `rel="noopener noreferrer"`, whatever `rel` it carried, so a page a message link opens cannot
   reach back through `window.opener`.
 - **Puts the two declarations back.** A recorded declaration travels through the sanitiser as a

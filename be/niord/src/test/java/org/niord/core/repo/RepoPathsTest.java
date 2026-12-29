@@ -41,4 +41,15 @@ class RepoPathsTest {
     void anythingElseIsNot(String path) {
         assertFalse(RepoPaths.isEditFolder(path));
     }
+
+    @Test
+    void aDotSegmentIsFoundAsWrittenAndEncoded() {
+        for (String path : new String[] { ".", "..", "a/../b", "a/./b", "a/..", "a\\..\\b", "a/%2e%2E/b", "a/.%2e",
+                "a%2F..%2fb", "a%5C%2e%5cb" }) {
+            assertTrue(RepoPaths.hasDotSegment(path), path);
+        }
+        for (String path : new String[] { null, "", "a/b.c", "a/..b/c", "a/.b", "a/b..", "a/...", "a/%252e%252e/b" }) {
+            assertFalse(RepoPaths.hasDotSegment(path), path);
+        }
+    }
 }

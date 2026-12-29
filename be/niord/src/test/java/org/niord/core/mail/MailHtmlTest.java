@@ -27,37 +27,26 @@ import org.niord.model.message.ReferenceDescVo;
 import org.niord.model.message.ReferenceVo;
 import org.niord.test.CountryBuildGroup;
 
-import java.io.IOException;
-import java.nio.file.Files;
-import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Set;
-import java.util.TreeSet;
-import java.util.regex.Matcher;
-import java.util.regex.Pattern;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
-import static org.junit.jupiter.api.Assertions.fail;
-import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 /**
- * {@link MailHtml}: the allow-lists for HTML that users wrote and that goes into a mail. A comment keeps its
+ * {@link MailHtml}: what is kept of the HTML that users wrote and that goes into a mail. A comment keeps its
  * formatting and loses scripts, event handlers, styles, classes and images. A message text keeps its formatting
  * too, with the message-HTML classes and the application's own images, and loses the rest. Relative links are
- * made absolute against the application's base URI.
+ * made absolute against the application's base URI. The list a message's texts are cleaned with, which printed
+ * documents share, is tested in {@code MessageHtmlCleanerTest}.
  */
 @CountryBuildGroup
 class MailHtmlTest {
 
     private static final String BASE_URI = "https://niord.example.com";
-
-    /** The frontends' message-HTML class vocabulary, relative to the repository root */
-    private static final String MESSAGE_HTML_CLASSES_TS = "fe/shared-html/message-html-classes.ts";
 
     /** Message HTML with active content: a script, an event handler, a foreign image and an inline style. */
     private static final String ACTIVE = "<script>alert('it-script')</script>"
@@ -208,7 +197,7 @@ class MailHtmlTest {
 
     /**
      * An image on the application's own origin stays, root-relative (made absolute) or absolute, with its
-     * alternative text and a width or height that is a plain CSS length. Its event handler, style, title and a
+     * alternative text, its title and a width or height that is a plain CSS length. Its event handler, style and a
      * size that is not a plain CSS length go.
      */
     @Test
@@ -221,7 +210,7 @@ class MailHtmlTest {
                 BASE_URI);
 
         assertEquals("<p><img src=\"" + BASE_URI + "/rest/repo/file/messages/a/ab/uid/chart.png\" alt=\"Chart\""
-                + " width=\"200\"></p>"
+                + " width=\"200\" title=\"t\"></p>"
                 + "<p><img src=\"" + BASE_URI + "/rest/repo/file/messages/a/ab/uid/map.png\" height=\"5cm\"></p>", html);
 
         // The scheme and host of an address are case-insensitive
@@ -267,58 +256,6 @@ class MailHtmlTest {
         assertEquals("<img src=\"http://localhost:8888/rest/repo/file/a.png\">",
                 MailHtml.cleanMessageText("<img src=\"/rest/repo/file/a.png\">", baseUri));
         assertEquals("", MailHtml.cleanMessageText("<img src=\"http://localhost:8889/rest/repo/file/a.png\">", baseUri));
-    }
-
-    // ------------------------------------------------------------------------------------------- //
-    // The class vocabulary
-    // ------------------------------------------------------------------------------------------- //
-
-    /**
-     * The class names a message text keeps are the frontends' message-HTML class vocabulary,
-     * {@code MESSAGE_HTML_CLASSES} in {@code fe/shared-html/message-html-classes.ts}. Change both together.
-     */
-    @Test
-    void theMessageClassesAreTheFrontendsVocabulary() throws IOException {
-        // The frontend's list is in the base product's repository only. This class also runs in every country build
-        // (the country build group), from niord-base's test-jar and in a country repository's tree, where the check
-        // does not apply.
-        assumeTrue(insideBaseProduct(), "the frontend's list is checked in the base product's own build");
-        String ts = Files.readString(repositoryFile(MESSAGE_HTML_CLASSES_TS));
-        Matcher set = Pattern.compile("MESSAGE_HTML_CLASSES\\b[^=]*=\\s*new Set\\(\\[(.*?)]\\)", Pattern.DOTALL)
-                .matcher(ts);
-        assertTrue(set.find(), "no MESSAGE_HTML_CLASSES set in " + MESSAGE_HTML_CLASSES_TS);
-
-        Set<String> frontend = new TreeSet<>();
-        Matcher name = Pattern.compile("'([^']*)'|\"([^\"]*)\"").matcher(set.group(1));
-        while (name.find()) {
-            frontend.add(name.group(1) != null ? name.group(1) : name.group(2));
-        }
-        Set<String> mail = new TreeSet<>();
-        MailHtml.MESSAGE_CLASSES.values().forEach(mail::addAll);
-
-        assertFalse(frontend.isEmpty(), "no class names read from " + MESSAGE_HTML_CLASSES_TS);
-        assertEquals(frontend, mail, "MailHtml.MESSAGE_CLASSES and " + MESSAGE_HTML_CLASSES_TS + " have drifted apart");
-    }
-
-    /** Whether the working directory is in the base product's tree: be/niord/pom.xml is at or above it */
-    private static boolean insideBaseProduct() {
-        for (Path dir = Path.of("").toAbsolutePath(); dir != null; dir = dir.getParent()) {
-            if (Files.isRegularFile(dir.resolve("be/niord/pom.xml"))) {
-                return true;
-            }
-        }
-        return false;
-    }
-
-    /** Finds a file of the repository from the working directory (the module's directory under Maven) upwards */
-    private static Path repositoryFile(String path) {
-        for (Path dir = Path.of("").toAbsolutePath(); dir != null; dir = dir.getParent()) {
-            Path file = dir.resolve(path);
-            if (Files.isRegularFile(file)) {
-                return file;
-            }
-        }
-        return fail(path + " not found in " + Path.of("").toAbsolutePath() + " or above it");
     }
 
     // ------------------------------------------------------------------------------------------- //
@@ -417,24 +354,23 @@ class MailHtmlTest {
 
     /**
      * The templates print an attachment's path into the src attribute of its image, unescaped. The repository
-     * writes paths URL-encoded, so an attachment whose path holds {@code "}, {@code <}, {@code >} or {@code &}
-     * was not written by it, and is left out of the mail.
+     * writes paths URL-encoded, so a path that holds {@code "}, {@code <}, {@code >} or {@code &} was not written by
+     * it: those four characters become percent escapes, and the attachment stays in the mail.
      */
     @Test
-    void anAttachmentWhosePathCouldLeaveItsAttributeIsLeftOut() {
+    void anAttachmentsPathHoldsNoMarkupCharacter() {
         AttachmentVo encoded = imageAttachment("messages/a/ab/uid/att/Kort%20%26%20plan.png", "5cm", null);
         AttachmentVo pathless = imageAttachment(null, null, null);
+        AttachmentVo named = imageAttachment("messages/a/ab/uid/att/Chart \"A\" & <B>.png", null, null);
         MessageVo message = new MessageVo();
-        message.setAttachments(List.of(
-                imageAttachment("messages/a/ab/uid/att/x.png\" onerror=\"alert('it-path')", null, null),
-                encoded,
-                imageAttachment("messages/a/ab/uid/att/<x>.png", null, null),
-                imageAttachment("messages/a/ab/uid/att/x.png&quot;", null, null),
-                pathless));
+        message.setAttachments(List.of(named, encoded, pathless));
 
         MailHtml.cleanMessage(message, BASE_URI);
 
-        assertEquals(List.of(encoded, pathless), message.getAttachments());
+        assertEquals(List.of(named, encoded, pathless), message.getAttachments());
+        assertEquals("messages/a/ab/uid/att/Chart %22A%22 %26 %3CB%3E.png", named.getPath());
+        assertEquals("messages/a/ab/uid/att/Kort%20%26%20plan.png", encoded.getPath(), "an encoded path stays");
+        assertNull(pathless.getPath());
     }
 
     @Test
@@ -453,8 +389,8 @@ class MailHtmlTest {
         MessageVo message = new MessageVo();
         message.setDescs(new ArrayList<>(List.of(desc)));
         message.setParts(new ArrayList<>(List.of(part)));
-        message.setAttachments(new ArrayList<>(List.of(att,
-                imageAttachment("messages/a/ab/uid/att/x.png\"", null, null))));
+        AttachmentVo quoted = imageAttachment("messages/a/ab/uid/att/x.png\"", null, null);
+        message.setAttachments(new ArrayList<>(List.of(att, quoted)));
 
         MailHtml.cleanMessage(message, BASE_URI);
         String vicinity = desc.getVicinity();
@@ -464,7 +400,8 @@ class MailHtmlTest {
         assertEquals(vicinity, desc.getVicinity());
         assertEquals(details, partDesc.getDetails());
         assertTrue(details.contains("<img src=\"" + BASE_URI + "/rest/repo/file/a.png\" height=\"20\">"), details);
-        assertEquals(List.of(att), message.getAttachments());
+        assertEquals(List.of(att, quoted), message.getAttachments());
+        assertEquals("messages/a/ab/uid/att/x.png%22", quoted.getPath());
         assertNull(att.getWidth());
         assertEquals("5cm", att.getHeight());
     }

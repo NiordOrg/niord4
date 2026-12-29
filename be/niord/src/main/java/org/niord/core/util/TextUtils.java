@@ -263,6 +263,23 @@ public class TextUtils {
         return result;
     }
 
+    /**
+     * Returns a text as a field that a spreadsheet reads as text. A field that starts with {@code =}, {@code +},
+     * {@code -} or {@code @}, white space before it or not, or with a tab or a carriage return, is read as a formula;
+     * an apostrophe in front makes it text.
+     *
+     * @param text the text of a field, or null
+     * @return the text, with an apostrophe in front when it would be read as a formula
+     */
+    public static String spreadsheetText(String text) {
+        if (StringUtils.isEmpty(text)) {
+            return text;
+        }
+        boolean formula = text.charAt(0) == '\t' || text.charAt(0) == '\r'
+                || StringUtils.startsWithAny(StringUtils.stripStart(text, null), "=", "+", "-", "@");
+        return formula ? "'" + text : text;
+    }
+
     /** Simple CSV generator **/
     public static String encodeCVSLine(String separator, Object... fieldValues) {
         StringBuilder result = new StringBuilder();

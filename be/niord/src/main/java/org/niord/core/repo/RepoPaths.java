@@ -242,6 +242,19 @@ public final class RepoPaths {
         return p != null && f != null && !f.isEmpty() && isBelow(p, f);
     }
 
+    /**
+     * Whether a path has a {@code .} or {@code ..} segment, written as it is or percent-encoded, between slashes or
+     * backslashes, plain or encoded. {@link #normalize} resolves such a segment as written; a browser resolves the
+     * encoded spellings too, before it asks for the file. So a path that is stored has none.
+     *
+     * @param path the path as written; null for none
+     * @return whether the path has such a segment
+     */
+    public static boolean hasDotSegment(String path) {
+        return path != null && Arrays.stream(path.replaceAll("(?i)%2e", ".").split("(?i)/|\\\\|%2f|%5c"))
+                .anyMatch(segment -> segment.equals(".") || segment.equals(".."));
+    }
+
     /** The parent folder of a path, {@code ""} for a path directly under the root */
     public static String folderOf(String path) {
         int slash = path.lastIndexOf('/');

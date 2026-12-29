@@ -809,6 +809,31 @@ public class IssuePublishITTest extends ITTest {
     }
 
     /**
+     * The entry names the members the released document does not print, once each
+     * though two languages leave them out, and has no such key when there are none.
+     */
+    @Test
+    @Transactional
+    public void thePublishAuditNamesTheMembersTheReportDoesNotPrint() {
+        for (List<String> names : List.of(List.of("NM-B", "NM-A"), List.<String>of())) {
+            PublicationSeries s = series(SeriesCadence.WEEKLY, TimeRelation.PUBLISHED_IN_INTERVAL,
+                    ReleaseMode.MANUAL_GATE, NextIssueCreation.MANUAL, SeriesStatus.ACTIVE);
+            PublicationIssue i = issue(s, new Date(1_699_000_000_000L));
+            em.flush();
+            StubIssueRenderService.leavesOut(names.toArray(String[]::new));
+
+            publishService.publish(i.getId(), new IssuePublishService.PublishRequest(
+                    IssuePublishService.PublishRequest.ALL_WARNINGS, null, new Date(1_700_000_000_000L)));
+            em.flush();
+            em.clear();
+
+            @SuppressWarnings("unchecked")
+            Map<String, Object> detail = (Map<String, Object>) publishedEntry(i.getId()).getDetail();
+            assertEquals(names.isEmpty() ? null : names, detail.get("notPrinted"));
+        }
+    }
+
+    /**
      * Step 15. The entry also records the release checklist it was published
      * against, and which of its rows somebody signed off.
      *

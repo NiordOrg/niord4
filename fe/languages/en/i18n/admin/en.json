@@ -3031,7 +3031,8 @@
         "notPublished": "Only a published issue can be amended.",
         "imported": "This issue was imported from the archive. Its messages and its document are a historical record and cannot be re-decided.",
         "archiveFailed": "The outgoing document could not be archived, so nothing was changed.",
-        "renderFailed": "The document could not be rendered."
+        "renderFailed": "The document could not be rendered.",
+        "documentIncomplete": "The document does not hold every message of the issue, so it was not made."
       },
       "newEdition": {
         "action": "New edition",

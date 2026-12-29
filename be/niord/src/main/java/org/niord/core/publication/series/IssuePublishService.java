@@ -223,7 +223,8 @@ public class IssuePublishService extends BaseService {
     private record Frozen(
             int memberCount,
             List<String> unacknowledgedWarnings,
-            List<String> archivePaths) {
+            List<String> archivePaths,
+            List<String> notPrinted) {
     }
 
     /** The issue was already published. Carries the winner's stamp. */
@@ -372,7 +373,7 @@ public class IssuePublishService extends BaseService {
         // pressing the button was shown.
         audit.published(issue, request.actor(), series.getReleaseMode(), stamp,
                 frozen.memberCount(), unacknowledged, frozen.archivePaths(),
-                rail.rows(), request.acknowledgedWarnings());
+                rail.rows(), request.acknowledgedWarnings(), frozen.notPrinted());
         if (successor != null) {
             audit.createdFromPreviousPublish(successor, issue);
         }
@@ -433,7 +434,8 @@ public class IssuePublishService extends BaseService {
                 new PublishRequest(request.acknowledgedWarnings(), request.actor(), null),
                 cutoff, now, null);
 
-        audit.amended(issue, request.actor(), request.reason(), frozen.archivePaths());
+        audit.amended(issue, request.actor(), request.reason(), frozen.archivePaths(),
+                frozen.notPrinted());
         em.merge(issue);
         return new AmendResult(issue.getId(), cutoff, frozen.memberCount(),
                 frozen.unacknowledgedWarnings(), frozen.archivePaths());
@@ -624,9 +626,9 @@ public class IssuePublishService extends BaseService {
         List<String> archived = archiveExistingFiles(issue, frozenAt);
 
         // --- 10. FILES ----------------------------------------------------
-        writeFiles(issue, series, ordered, cutoff);
+        List<String> notPrinted = writeFiles(issue, series, ordered, cutoff);
 
-        return new Frozen(members.size(), unacknowledged, archived);
+        return new Frozen(members.size(), unacknowledged, archived, notPrinted);
     }
 
     // =====================================================================
@@ -991,7 +993,7 @@ public class IssuePublishService extends BaseService {
         List<IssuePreviewService.Preview> out = new ArrayList<>();
         for (int i = 0; i < documents.size(); i++) {
             out.add(previews.record(issue, rendered.get(i).getLang(), fileNames.get(i),
-                    documents.get(i).bytes()));
+                    documents.get(i).bytes(), documents.get(i).notPrinted()));
         }
         return out;
     }
@@ -1037,8 +1039,13 @@ public class IssuePublishService extends BaseService {
      * than discovered on the public site.
      *
      * A sticky language (an uploaded replacement) is left alone.
+     *
+     * @return the members the report's template does not print in one or more of
+     *         the languages, by short id, else title. Named and not refused: some
+     *         reports leave members out on purpose. A member the template wrote
+     *         and the document does not hold has thrown in the render
      */
-    private void writeFiles(PublicationIssue issue, PublicationSeries series,
+    private List<String> writeFiles(PublicationIssue issue, PublicationSeries series,
                             List<IssueOrdering.Orderable> ordered, Date stamp) {
         if (EffectiveReport.idOf(issue, series) == null) {
             // A query-backed series with no report has nothing to render and no
@@ -1051,7 +1058,7 @@ public class IssuePublishService extends BaseService {
                         "'" + series.getSeriesId() + "' generates its document from a report and names "
                                 + "none; there is nothing to render and no file to publish");
             }
-            return; // nothing to generate: an uploaded or link-only issue
+            return List.of(); // nothing to generate: an uploaded or link-only issue
         }
 
         // Resolve every destination before rendering or writing. Stored names
@@ -1145,6 +1152,14 @@ public class IssuePublishService extends BaseService {
                         null);
             }
         }
+
+        List<String> notPrinted = documents.stream()
+                .flatMap(document -> document.notPrinted().stream()).distinct().toList();
+        if (!notPrinted.isEmpty()) {
+            log.info("Issue {}: its report does not print {} of its messages: {}", issue.getPublicId(),
+                    notPrinted.size(), String.join(", ", notPrinted));
+        }
+        return notPrinted;
     }
 
     /**

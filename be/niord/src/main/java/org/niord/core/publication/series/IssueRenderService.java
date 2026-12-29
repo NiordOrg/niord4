@@ -25,6 +25,7 @@ import org.niord.core.report.FmReport;
 import org.niord.core.report.FmReportService;
 import org.niord.core.script.FmTemplateService;
 import org.niord.core.script.FmTemplateService.ProcessFormat;
+import org.niord.core.script.pdf.PrintedMembers;
 import org.niord.core.util.MdcContext;
 import org.niord.model.message.MessageVo;
 import org.slf4j.Logger;
@@ -131,8 +132,14 @@ public class IssueRenderService {
             Set<String> separatePageIds) {
     }
 
-    /** One language of a document, drawn. */
-    public record Rendered(RenderRequest request, byte[] bytes) {
+    /**
+     * One language of a document, drawn.
+     *
+     * @param notPrinted the members the report's template does not print, by short id, else title, in the document's
+     *                   order. Some reports leave members out on purpose (the T&amp;P list prints the temporary and
+     *                   preliminary notices only), so they are named and nothing is refused for them
+     */
+    public record Rendered(RenderRequest request, byte[] bytes, List<String> notPrinted) {
     }
 
     /**
@@ -168,7 +175,22 @@ public class IssueRenderService {
     /** A render failed. Carried rather than swallowed: a missing PDF is a failed publish. */
     public static class RenderFailedException extends PublicationException {
         public RenderFailedException(String message, Throwable cause) {
-            super("RENDER_FAILED", message, cause);
+            this("RENDER_FAILED", message, cause);
+        }
+
+        protected RenderFailedException(String code, String message, Throwable cause) {
+            super(code, message, cause);
+        }
+    }
+
+    /**
+     * The finished document does not hold a member that the report's template wrote into it: markup left open in the
+     * template hides it. The document is not made, because an official issue that silently misses a notice is worse
+     * than one that is not released yet.
+     */
+    public static class DocumentIncompleteException extends RenderFailedException {
+        public DocumentIncompleteException(String message, Throwable cause) {
+            super("DOCUMENT_INCOMPLETE", message, cause);
         }
     }
 
@@ -179,13 +201,13 @@ public class IssueRenderService {
      * what it wrote and archive what it replaced, and a stream that is consumed
      * once cannot be both.
      */
-    public byte[] render(RenderRequest request) {
+    public Rendered render(RenderRequest request) {
         if (request == null || request.orderedMessages() == null) {
             throw new IllegalArgumentException("render() takes an ordered message list, never a query");
         }
         try (ByteArrayOutputStream out = new ByteArrayOutputStream()) {
-            renderTo(request, out);
-            return out.toByteArray();
+            List<String> notPrinted = renderTo(request, out);
+            return new Rendered(request, out.toByteArray(), notPrinted);
         } catch (RenderFailedException e) {
             throw e;
         } catch (Exception e) {
@@ -227,10 +249,10 @@ public class IssueRenderService {
         }
         if (requests.size() == 1) {
             RenderRequest only = requests.get(0);
-            return List.of(new Rendered(only, render(only)));
+            return List.of(render(only));
         }
 
-        List<Future<byte[]>> futures = new ArrayList<>(requests.size());
+        List<Future<Rendered>> futures = new ArrayList<>(requests.size());
         for (RenderRequest request : requests) {
             // The pool threads are ours, so nothing propagates to them automatically:
             // wrap captures the caller's correlation context (request/job id) once here,
@@ -238,22 +260,20 @@ public class IssueRenderService {
             futures.add(executor().submit(MdcContext.wrap(() -> render(request))));
         }
 
-        List<byte[]> bytes = new ArrayList<>(requests.size());
+        List<Rendered> out = new ArrayList<>(requests.size());
         RenderFailedException failure = null;
         boolean interrupted = false;
         for (int i = 0; i < futures.size(); i++) {
             try {
-                bytes.add(futures.get(i).get());
+                out.add(futures.get(i).get());
             } catch (InterruptedException e) {
                 // The flag is restored once every language has been waited for,
                 // and not before: setting it here would make the remaining waits
                 // return immediately and abandon the threads they were waiting on.
                 interrupted = true;
-                bytes.add(null);
                 failure = failure != null ? failure : new RenderFailedException(
                         "interrupted while rendering " + requests.get(i).language(), e);
             } catch (ExecutionException e) {
-                bytes.add(null);
                 RenderFailedException unwrapped = unwrap(requests.get(i), e.getCause());
                 failure = failure != null ? failure : unwrapped;
             }
@@ -265,10 +285,6 @@ public class IssueRenderService {
             throw failure;
         }
 
-        List<Rendered> out = new ArrayList<>(requests.size());
-        for (int i = 0; i < requests.size(); i++) {
-            out.add(new Rendered(requests.get(i), bytes.get(i)));
-        }
         return out;
     }
 
@@ -351,7 +367,8 @@ public class IssueRenderService {
         }
     }
 
-    private void renderTo(RenderRequest request, OutputStream out) {
+    /** Renders the document and returns the members its template does not print. */
+    private List<String> renderTo(RenderRequest request, OutputStream out) {
         FmReport report;
         try {
             // Strict on purpose: the report is the document's layout, and a fallback would
@@ -405,8 +422,13 @@ public class IssueRenderService {
 
             builder.dictionaryNames("web", "message", "pdf")
                     .language(request.language())
+                    .refuseLostMessages(true)
                     .process(ProcessFormat.PDF, out);
+            return builder.getNotPrinted();
 
+        } catch (PrintedMembers.MembersLostException e) {
+            throw new DocumentIncompleteException("report " + request.reportId() + " for language "
+                    + request.language() + ": " + e.getMessage(), e);
         } catch (Exception e) {
             throw new RenderFailedException(
                     "could not render report " + request.reportId() + " for language " + request.language(), e);

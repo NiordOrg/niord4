@@ -489,9 +489,9 @@ and true in `niord`, `niord-app` and `niord-bootstrap`, since `niord` runs the s
 Surefire execution does not redirect its output, so the settings report reaches the Maven log, and it sets
 `failIfNoSpecifiedTests` false, so a country's `-Dtest=<its own test>` does not fail it.
 
-Two members skip themselves where they do not apply: `MailHtmlTest`'s frontend check
-(`theMessageClassesAreTheFrontendsVocabulary`) outside a base product checkout, since the frontend's list is checked in
-the base product's own build, and `CountryDefaultsChecksTest` where the class path holds no `defaults/country/` or
+Two members skip themselves where they do not apply: `MessageHtmlCleanerTest`'s frontend checks
+(`theMessageClassesAreTheFrontendsVocabulary`, `theElementsAreTheFrontendsList`) outside a base product checkout, since
+the frontend's lists are checked in the base product's own build, and `CountryDefaultsChecksTest` where the class path holds no `defaults/country/` or
 `defaults/packs/` (a country before the code/data/config plan's C6); niord-base's own run reads the stand-in `da`
 pack, so the test runs there. A member reads nothing outside
 its class path, and the guard's configuration and controller fixtures live in `org.example.country`, outside

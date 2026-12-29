@@ -60,6 +60,7 @@ public class CountryBuildGroupTest {
             "org.niord.core.conf.WebAppConfigTest",
             "org.niord.core.web.NiordDomainFilterTest",
             "org.niord.core.mail.MailHtmlTest",
+            "org.niord.core.message.MessageHtmlCleanerTest",
             "org.niord.core.script.FmTemplateClassResolverTest",
             "org.niord.core.conf.CountryContractGuardTest",
             "org.niord.core.conf.CountryContractStartupTest",

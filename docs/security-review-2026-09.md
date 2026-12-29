@@ -498,7 +498,7 @@ add no finding to the count above.
 
 | Id | What stays open | Why it is accepted |
 |---|---|---|
-| F-X112, F-X145 | Message HTML is stored as the editor's browser sends it; the server does not clean it on save. | The administration app's editor narrows the markup it keeps, both applications clean message HTML before they show it, the mailing-list report is sandboxed, and every mail made from a message carries the message's texts cleaned and its attachment images' attributes checked (F-X146). |
+| F-X112, F-X145 | Message HTML is stored as the editor's browser sends it; the server does not clean it on save. | The administration app's editor narrows the markup it keeps, both applications clean message HTML before they show it, the mailing-list report is sandboxed, and every mail made from a message carries the message's texts cleaned and its attachment images' attributes checked (F-X146). Since 2026-12-29 a printed report and a publication's document clean them too, with the same list (`MessageHtmlCleaner`). |
 | N-04 | Dictionary text is printed unescaped by the FreeMarker templates. | Only a sysadmin can upload dictionaries since P08. |
 | N-07 | Who may receive a comment mail. | As F-X68: accepted as it is. |
 | F-X108 | GitHub's own `actions/*` are referenced by major tag, not by commit SHA. | GitHub publishes them. Since P11 no third-party action is used (the Harbor login runs the docker CLI), and one added later is pinned to a commit SHA; Dependabot security updates now cover the workflows too. |

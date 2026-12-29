@@ -154,6 +154,10 @@ XML. The following template, "templates/geometry/text.ftl", is given a "geometry
 A template may create, with `?new()`, only Niord's own directives, such as the `LatLonDirective` above: a template
 that names another class does not run.
 
+A template prints a value as it is, without escaping it. The texts of a message are cleaned before a print report or a
+mail template prints them (see <<generating-pdfs,Generating PDFs>>), so print them as HTML, for example
+`${msg.descs[0].title}`. A value of another kind that somebody typed is not cleaned: escape it with `?html`.
+
 [#inclusion-in-freemarker-templates]
 ==== Inclusion in Freemarker Templates
 

@@ -572,15 +572,19 @@ public class TemplateExecutionService extends BaseService {
      * *******************************************
      */
 
-    /** A tag start: '&lt;' followed by a letter, '/', '!' or '?' */
-    private static final Pattern TAG_START = Pattern.compile("<[A-Za-z/!?]");
+    /**
+     * A tag start: '&lt;' followed by a letter, '/', '!' or '?'. A '&lt;' that ends the text, or stands before a
+     * placeholder's '{', is one too: a template prints one parameter after or into another (the colour of a marking
+     * into its type), and what follows then decides whether it starts a tag.
+     */
+    private static final Pattern TAG_START = Pattern.compile("<(?:[A-Za-z/!?{]|\\z)");
 
     /**
      * Returns if any string in the template parameters contains the start of a markup tag.
      * <p>
      * The parameters come from the request and are printed unescaped into the templates' field templates,
      * several of which are HTML, and the field templates themselves are delimited by tags. So a parameter
-     * with markup is refused rather than escaped at every place a template prints one; a '&lt;' that starts
+     * with markup is refused rather than escaped at every place a template prints one; a '&lt;' that can start
      * no tag, as in "&lt; 2 m", is plain text.
      *
      * @param value the template parameters: maps, lists and scalars as the request body was read

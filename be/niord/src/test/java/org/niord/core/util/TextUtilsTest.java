@@ -461,6 +461,24 @@ public class TextUtilsTest {
     }
 
     // ------------------------------------------------------------------
+    // spreadsheetText
+    // ------------------------------------------------------------------
+
+    @Test
+    public void spreadsheetTextKeepsAnOrdinaryField() {
+        for (String text : new String[] { null, "", " ", "Port of Skagen", "a@example.com", "O'Brien", "1-2", "a=b", " da" }) {
+            assertEquals(text, TextUtils.spreadsheetText(text));
+        }
+    }
+
+    @Test
+    public void spreadsheetTextPutsAnApostropheBeforeWhatWouldBeAFormula() {
+        for (String text : new String[] { "=1+1", "+45 12345678", "-", "@name", " =1", "\n+1", "\tname", "\rname" }) {
+            assertEquals("'" + text, TextUtils.spreadsheetText(text));
+        }
+    }
+
+    // ------------------------------------------------------------------
     // encodeCVSLine
     // ------------------------------------------------------------------
 

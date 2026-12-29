@@ -69,6 +69,22 @@ back, import it on this page, for example from an export of another deployment.
 Niord makes a PDF in two steps. First, the Freemarker template of the report turns the list of messages into HTML.
 Then Niord turns the HTML into a PDF.
 
+Before the template runs, Niord cleans the texts of the messages, as it does for a mail: formatting, tables, links,
+and pictures from Niord itself or embedded in the text stay; other markup is taken out and its words stay; and markup
+that a text leaves open is closed in the text's own place, so it cannot change the messages after it. A text that
+leaves a comment or a drawing open before some of its words, or is nested too deeply, is printed as its words without
+formatting, with a warning in the log that names the message and the field. The names of areas, categories and charts
+are printed as plain text. The stored message is not changed, and a template needs no
+code for this.
+
+Niord also compares the finished PDF with the messages the template wrote. A message can be missing when the template
+itself leaves markup open, such as a comment that is not closed. For a list or a single message Niord then writes an
+error with the messages' ids to its log and makes the PDF. The document of a publication is not made: the preview and
+the release fail, and say which messages are missing.
+
+A drawing (SVG) in a template that cannot be drawn is left out of the PDF, with a warning in the log. A drawing cannot
+load files.
+
 The page size, the page breaks, and the headers and footers of the PDF are set in the template's style sheet with
 _CSS Paged Media_. If you write or change report templates, read about it first, for example:
 

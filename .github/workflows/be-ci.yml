@@ -221,8 +221,9 @@ on:
       - '.github/workflows/be-ci.yml'
       # A publish change is published by its own merge (see the header)
       - '.github/workflows/publish.yml'
-      # MailHtmlTest checks the backend's copy of this class list against it
+      # MessageHtmlCleanerTest checks the backend's copies of these two lists against them
       - 'fe/shared-html/message-html-classes.ts'
+      - 'fe/shared-html/message-html-elements.ts'
       # The portrayal definition: niord-base carries it for the map images, PortrayalDefinitionTest checks it
       - 'fe/shared-map/portrayal/**'
       # LocalRunLibraryTest reads the root launcher: no library function defined twice, the --dk/--gl refusal
@@ -326,7 +327,7 @@ jobs:
           # `|| true`: grep answers "nothing matched" with exit 1, and under pipefail that would
           # end the step — an empty list is an answer here, not an error.
           relevant_paths() {
-            grep -E '^(be/|\.github/workflows/(be-ci|publish)\.yml$|fe/shared-html/message-html-classes\.ts$|fe/shared-map/portrayal/|start-local\.sh$)' \
+            grep -E '^(be/|\.github/workflows/(be-ci|publish)\.yml$|fe/shared-html/message-html-(classes|elements)\.ts$|fe/shared-map/portrayal/|start-local\.sh$)' \
               | awk '$0 == "be/docs/country-api.md" || (!/^be\/docs\// && (!/\.md$/ || /\/src\/test\/resources\// || /^be\/niord\/bootstrap\// || /^be\/niord\/sample\//))' \
               || true
           }

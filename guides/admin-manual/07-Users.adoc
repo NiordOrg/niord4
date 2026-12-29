@@ -208,7 +208,8 @@ The cog, _Contact actions_, beside *Add* holds the export and the import:
 
 * *Export…* opens every contact in a new browser tab, one line each, with the e-mail address, the
   name and the preferred language separated by semicolons. Save it as a file to open it in a
-  spreadsheet.
+  spreadsheet. A field that a spreadsheet would read as a formula, because it starts with `=`, `+`, `-`
+  or `@`, has an apostrophe in front, so it is read as text.
 * *Import emails…* opens _Import contact emails_. Paste a list of e-mail addresses, separated by
   commas, semicolons or line breaks, and click *Import*. Each valid address that is not already a
   contact or a user becomes a new contact; the others are skipped. Niord then says how many

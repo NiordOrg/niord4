@@ -164,8 +164,8 @@ niord-base's tests that every country build runs as well, tagged `@CountryBuildG
 (`RestControllerSecurityAnnotationTest`, `RestHandlerSecurityITTest`), the `SecurityConfig` tests
 (`SecurityConfigJwtTest`, `SecurityConfigFrameOptionsTest`, `JwtAuthorizedPartyITTest`,
 `MethodSecurityOrderingITTest`), the protected `NiordDomainFilter` and `WebAppConfig` (`NiordDomainFilterTest`,
-`WebAppConfigTest`), the HTML sanitiser of mails and the template hardening (`MailHtmlTest`,
-`FmTemplateClassResolverTest`), the guard's own tests (`CountryContractGuardTest`, `CountryContractStartupTest`) and
+`WebAppConfigTest`), the HTML sanitiser of mails and printed reports and the template hardening (`MailHtmlTest`,
+`MessageHtmlCleanerTest`, `FmTemplateClassResolverTest`), the guard's own tests (`CountryContractGuardTest`, `CountryContractStartupTest`) and
 the country's defaults checks (`CountryDefaultsChecksTest`).
 
 `niord-parent` runs them with two executions of its own, `niord-country-build` (Surefire) and
@@ -204,7 +204,7 @@ has no count: it packages with `-DskipTests` after a green CI run, which has cou
 with every other test, and a `-Dtest=` or
 `-Dit.test=` filter applies to it as well: the group's executions do not fail when the filter names none of their
 classes, so a country can run one test of its own. Two members skip themselves where they do not apply:
-`MailHtmlTest`'s frontend check outside a base product checkout, and `CountryDefaultsChecksTest` while the class path holds no
+`MessageHtmlCleanerTest`'s frontend checks outside a base product checkout, and `CountryDefaultsChecksTest` while the class path holds no
 `defaults/country/` and no `defaults/packs/`. A country whose `be/` ever becomes an aggregator with `pom` packaging sets
 `niord.countryGroup.skip` to `true` in that aggregator only: Surefire refuses `groups` on a project without a test
 class path, which is why the base product's own reactor pom switches the group off (the profile

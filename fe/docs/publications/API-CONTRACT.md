@@ -54,6 +54,7 @@ the history stays readable — which is only safe if a reader knows the amendmen
 | [Amendments — 2026-09-10 (round eight)](#amendments--2026-09-10-round-eight-what-one-edition-says-differently) | the per-issue overrides drawer: free-text printed numbering (`weekLabel`/`yearLabel`, and a `weekToLabel` withdrawn in round nine) resolved by one helper for names, file names, citations and the report · per-language `fileNames` · a per-issue `reportId` · the clear convention (absent = leave alone, empty = clear) · and the year that printed as "2.026" |
 | [Amendments — 2026-11-21 (no curator role)](#amendments--2026-11-21-no-curator-role) | **the curator tier and `publication-curate` are gone**: the eight endpoints of the curation surface (I4, I10, I11, `GET /overrides`, I12/I13/I14, I30) are **AD**, and an administrator of the domain that owns the series curates |
 | [Amendments — 2026-12-04 (a compilation's public window)](#amendments--2026-12-04-a-compilations-public-window-is-its-period) | on I16, a `COMPILED_FROM_SOURCE` issue's window is its period (`intervalFrom` + 1 ms to its cut-off), never capped and capping nothing (**I-21**), so it is never in the current public list · the issue list's expected window follows |
+| [Amendments — 2026-12-29 (the finished document)](#amendments--2026-12-29-the-finished-document-holds-every-member) | **500 `DOCUMENT_INCOMPLETE`** on I16, I17 and I21 when the finished document misses a member its template wrote · I21's rows and the audit name the members a report does not print, `notPrinted` |
 | [Amendments — 2026-11-13 (the error hunt's fix stage)](#amendments--2026-11-13-the-error-hunts-fix-stage) | **400 `FILE_NAME_TAKEN`** on I24 and the RETIRED issue's in-place upload · I21's optional `{ at }` and **400 `INVALID_INSTANT`** · I6's `MISSED` membership · I30 `publishedSinceRelease` · **400 `LINK_INVALID`** · a repeated New edition answers with the open successor · a database race answers `STALE_VERSION` · C-4 at activation and in the series import |
 
 ---
@@ -1754,7 +1755,7 @@ four were never built.
 | `SERIES_NOT_QUERY_BACKED` | **`CRITERIA_NOT_APPLICABLE`** 400 | Raised where a criteria override is written to a series with no membership semantics. 400, not 409: no change of state makes that request right. |
 | `UNKNOWN_MESSAGE_UID` | **`OVERRIDE_MESSAGE_NOT_FOUND`** 409 | Names every unresolvable uid (`B-iii`); 409 because it conflicts with what exists, not with the request's shape. |
 | `OVERRIDE_REDUNDANT` | **`OVERRIDE_ALREADY_A_MEMBER`** 409 | Same condition, named for what it collides with. |
-| `REPORT_GENERATION_FAILED` | **`RENDER_FAILED`** 500 | The render is in-process now (R1); `FILE_WRITE_FAILED` 500 splits off the case where the bytes exist and the write failed. |
+| `REPORT_GENERATION_FAILED` | **`RENDER_FAILED`** 500 | The render is in-process now (R1); `FILE_WRITE_FAILED` 500 splits off the case where the bytes exist and the write failed. `DOCUMENT_INCOMPLETE` 500 (2026-12-29) splits off a document that misses a member its template wrote. |
 | `UNSUPPORTED_FILE_TYPE` 415 | **`NO_FILE`**, **`TOO_MANY_FILES`**, **`NO_FILE_NAME`**, **`BAD_FILE_NAME`** — all 400 | The multipart body is refused for what is actually wrong with it. Nothing rejects a *type*: the series decides what it renders, and an uploaded replacement must match the existing name (`FILE_NAME_IMMUTABLE` 400). Since 2026-09-25 the backend's multipart reader reduces every part's file name to a bare name and itself refuses a part whose name is blank or only a path, with a plain 400 that carries no code, so over HTTP `NO_FILE_NAME` and `BAD_FILE_NAME` are the endpoint's second line and no longer reached. |
 | `FILE_NAME_NOT_DISTINCT` 400 | same name, **409** | It conflicts with the name another language already holds; changing that language makes the same request succeed. |
 | `NOT_CURATOR` 403 | *(none)* | `@RolesAllowed(publication-curate, admin)` (*superseded 2026-11-21*: `@RolesAllowed(admin)`) — the container answers before any of this runs, and a role the caller does not hold is not fixable by the caller. `NOT_IN_DOMAIN` is the catalogue's only 403 and is a different refusal (`R-xxi`). |
@@ -2099,3 +2100,17 @@ window stored on it. Every other series, the imported windows and a one-off's ha
 | **3 · I21 preview** | A preview whose file name is not a bare file name is refused with `FILE_NAME_INVALID` before anything is rendered, as the release (I16) already was. |
 
 **What does not change.** No endpoint, no path, no tier, no shape, no stored data.
+
+## Amendments — 2026-12-29 (the finished document holds every member)
+
+*A report's template prints the members' texts as they are. The texts are cleaned before the template runs, and
+the finished document is compared with the members the template wrote.*
+
+| Item | Amendment |
+|---|---|
+| **1 · `500 DOCUMENT_INCOMPLETE`** | I16, I17 and I21 compare the finished document with the members its template wrote. When one is missing from a language's document, no document is made, the issue stays as it was, and the message names the members by short id, else title. Beside `RENDER_FAILED`, which stays the code of a render that threw. The members' own texts are cleaned before the template runs, so the cause is markup left open in the template. |
+| **2 · I21 `notPrinted`** | Each row of the answer is `{ lang, renderedAt, notPrinted: string[] }`: the members the report's template does not print, by short id, else title, in the document's order; `[]` when it prints them all. Some reports leave members out on purpose (the T&P list prints the temporary and preliminary notices only), so nothing is refused. I30's `previews` rows do not carry it: it is known when the preview is made and is not stored. |
+| **3 · the audit** | The `detail` of a `PUBLISHED` and of an `AMENDED` entry carries `notPrinted: string[]`, over all languages, when there is any such member; otherwise the key is absent. |
+
+**What does not change.** No endpoint, no path, no tier, no stored data. A member without a title, a subject and
+details has no text to look for and is in neither list.

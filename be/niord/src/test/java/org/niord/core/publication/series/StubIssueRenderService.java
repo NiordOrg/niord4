@@ -88,6 +88,9 @@ public class StubIssueRenderService extends IssueRenderService {
     /** The one language this stub refuses, or null while it refuses none. */
     private static volatile String failingLanguage;
 
+    /** The members each document says its report does not print. */
+    private static volatile List<String> notPrinted = List.of();
+
     /** Whether each render reads a row before drawing, as the real one does. */
     private static volatile boolean readsTheDatabase;
 
@@ -148,6 +151,11 @@ public class StubIssueRenderService extends IssueRenderService {
         perLanguage = true;
     }
 
+    /** Makes each document name members its report does not print. */
+    public static void leavesOut(String... names) {
+        notPrinted = List.of(names);
+    }
+
     /** Makes this stub refuse one language, so a half-failed render is reachable. */
     public static void fails(String lang) {
         failingLanguage = lang;
@@ -171,6 +179,7 @@ public class StubIssueRenderService extends IssueRenderService {
         body = DEFAULT_BODY;
         perLanguage = false;
         failingLanguage = null;
+        notPrinted = List.of();
         readsTheDatabase = false;
         REQUESTS.clear();
         THREADS.clear();
@@ -201,7 +210,7 @@ public class StubIssueRenderService extends IssueRenderService {
      * a test of the release path should exercise the real one, on the real threads.
      */
     @Override
-    public byte[] render(RenderRequest request) {
+    public Rendered render(RenderRequest request) {
         if (request == null || request.orderedMessages() == null) {
             throw new IllegalArgumentException("render() takes an ordered message list, never a query");
         }
@@ -217,7 +226,8 @@ public class StubIssueRenderService extends IssueRenderService {
         if (lang != null && lang.equals(failingLanguage)) {
             throw new RenderFailedException("this stub refuses to render " + lang, null);
         }
-        return (perLanguage ? body + ":" + lang : body).getBytes(StandardCharsets.UTF_8);
+        byte[] bytes = (perLanguage ? body + ":" + lang : body).getBytes(StandardCharsets.UTF_8);
+        return new Rendered(request, bytes, List.copyOf(notPrinted));
     }
 
     /**

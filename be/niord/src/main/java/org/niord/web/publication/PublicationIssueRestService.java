@@ -975,6 +975,12 @@ public class PublicationIssueRestService {
      * that is not a number, is refused as INVALID_INSTANT. No body, or no `at`,
      * keeps the series' default instant, so older clients and scripts are
      * answered as before.
+     *
+     * WHAT THE REPORT LEAVES OUT. Each row's `notPrinted` names the members the
+     * report's template does not print, by short id, else title; empty when it
+     * prints them all. Some reports leave members out on purpose, so it is told
+     * and not refused. A member the template wrote and the finished document does
+     * not hold is refused, as the release refuses it: DOCUMENT_INCOMPLETE.
      */
     @PostMapping(value = "/issue/{publicId}/preview", produces = MediaType.APPLICATION_JSON_VALUE)
     @RolesAllowed(Roles.ADMIN)
@@ -992,6 +998,7 @@ public class PublicationIssueRestService {
             Map<String, Object> row = new LinkedHashMap<>();
             row.put("lang", p.lang());
             row.put("renderedAt", p.renderedAt().getTime());
+            row.put("notPrinted", p.notPrinted());
             out.add(row);
         }
         return out;

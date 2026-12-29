@@ -741,7 +741,9 @@ public class MessageRestService  {
      * anonymous message archive export among others. So an attachment's file name must be a bare name, and
      * an attachment's path and the thumbnail path must lie below the message's folder once normalised. The
      * folder is the one derived from the message UID; after {@code toMessageRepo()} the body's paths point
-     * into it. Blank values are left alone.
+     * into it. Neither may hold a {@code .} or {@code ..} segment, plain or encoded, though it would lead back
+     * into the folder: the admin app asks for and deletes the file by the path as it is stored, and a browser
+     * resolves such a segment itself. Blank values are left alone.
      *
      * @param message the message about to be saved
      * @throws NiordWebException 400 when a reference names anything else
@@ -752,14 +754,19 @@ public class MessageRestService  {
             if (StringUtils.isNotBlank(att.getFileName()) && !WebUtils.isBareFileName(att.getFileName())) {
                 throw new NiordWebException("Invalid attachment file name", 400);
             }
-            if (StringUtils.isNotBlank(att.getPath()) && !RepoPaths.isBelowFolder(att.getPath(), folder)) {
+            if (StringUtils.isNotBlank(att.getPath()) && !isFileBelow(att.getPath(), folder)) {
                 throw new NiordWebException("Invalid attachment path", 400);
             }
         }
         if (StringUtils.isNotBlank(message.getThumbnailPath())
-                && !RepoPaths.isBelowFolder(message.getThumbnailPath(), folder)) {
+                && !isFileBelow(message.getThumbnailPath(), folder)) {
             throw new NiordWebException("Invalid thumbnail path", 400);
         }
+    }
+
+    /** Whether a path names something below the folder, without a segment that leads up or nowhere */
+    private static boolean isFileBelow(String path, String folder) {
+        return !RepoPaths.hasDotSegment(path) && RepoPaths.isBelowFolder(path, folder);
     }
 
     /**

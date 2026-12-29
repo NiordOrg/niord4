@@ -593,6 +593,12 @@ The _Document_ card shows the issue's file in each language and where it came fr
   (_As of now_ or _As of the planned cut-off_), and _Download preview_ opens it. _Replace document…_
   lets you upload a file of your own instead; an uploaded file is kept as it is, and publishing
   does not generate over it.
++
+Niord checks that the generated document holds every message the report writes. If one is missing, the
+preview or the release stops with _The document does not hold every message of the issue, so it was not
+made._ and the issue stays as it was. The fault is in the report's template: tell your system
+administrator. A report that leaves messages out on purpose, such as a list of the temporary and
+preliminary notices, is not stopped.
 * For a series of uploaded files, _Upload file…_ adds the file, and _Clear file_ removes it
   again.
 * For a series of links, type the address in _Link_ and click _Save link_.

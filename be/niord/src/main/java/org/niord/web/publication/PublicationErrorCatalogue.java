@@ -380,6 +380,9 @@ public final class PublicationErrorCatalogue {
         put("ARCHIVE_FAILED", 500);
         put("FILE_WRITE_FAILED", 500);
         put("RENDER_FAILED", 500);
+        // The document was drawn up and does not hold every member its template
+        // wrote, so it was not made. A fault in the template, not in the request.
+        put("DOCUMENT_INCOMPLETE", 500);
     }
 
     private static void put(String code, int status) {

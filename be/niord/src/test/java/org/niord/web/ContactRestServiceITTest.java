@@ -432,6 +432,19 @@ class ContactRestServiceITTest extends ITTest {
                 "export must contain the created contact's name");
     }
 
+    /** A spreadsheet reads a field that starts with one of a formula's characters as text */
+    @Test
+    void exportPutsAnApostropheBeforeAFieldThatStartsLikeAFormula() {
+        createContactAsAdmin("IT-REST-export-text@example.com", "+45 IT-REST-Text", "en");
+
+        String csv = given().auth().oauth2(accessToken())
+                .when().get("/rest/contacts/export")
+                .then().statusCode(200)
+                .extract().asString();
+
+        assertTrue(csv.contains("\"IT-REST-export-text@example.com\";\"'+45 IT-REST-Text\";\"en\""), csv);
+    }
+
     @Test
     void exportHonoursCustomSeparator() {
         createContactAsAdmin("IT-REST-export-sep@example.com", "IT-REST-Sep", "en");
