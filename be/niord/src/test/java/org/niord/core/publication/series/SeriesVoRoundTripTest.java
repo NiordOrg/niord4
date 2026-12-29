@@ -84,6 +84,15 @@ public class SeriesVoRoundTripTest {
     private static final Set<String> NOT_ON_THE_WIRE = Set.of("nominalCutoffTimeZone");
 
     /**
+     * Fields the transfer object carries out but a save never takes back.
+     *
+     * legacyTemplateId and importSource say that the legacy importer made the row, and undoing that
+     * import removes every series that carries them. So only the importer sets them: updateFromVo
+     * leaves the stored values as they are, whatever a body holds. Asserted on its own below.
+     */
+    private static final Set<String> SET_BY_THE_IMPORTER_ONLY = Set.of("legacyTemplateId", "importSource");
+
+    /**
      * Fields updateFromVo DERIVES rather than copies.
      *
      * A settable field whose stored value is decided by another one, so the
@@ -306,13 +315,37 @@ public class SeriesVoRoundTripTest {
                 "a one-off has no next period to derive, so there is nothing to automate");
     }
 
+    /** A save keeps the importer's two marks as stored, and the read still shows them. */
+    @Test
+    public void aSaveLeavesTheImportersMarksAsTheyAreStored() {
+        PublicationSeries body = new PublicationSeries();
+        body.setLegacyTemplateId("sent-template");
+        body.setImportSource("sent-source");
+        SystemPublicationSeriesVo vo = body.toVo(SystemPublicationSeriesVo.class);
+        assertEquals("sent-template", vo.getLegacyTemplateId(), "the read shows the mark");
+        assertEquals("sent-source", vo.getImportSource(), "the read shows the mark");
+
+        PublicationSeries stored = new PublicationSeries();
+        stored.setLegacyTemplateId("stored-template");
+        stored.setImportSource("stored-source");
+        stored.updateFromVo(vo);
+        assertEquals("stored-template", stored.getLegacyTemplateId());
+        assertEquals("stored-source", stored.getImportSource());
+
+        PublicationSeries plain = new PublicationSeries();
+        plain.updateFromVo(vo);
+        assertNull(plain.getLegacyTemplateId(), "a series the importer did not make gets no mark from a body");
+        assertNull(plain.getImportSource(), "a series the importer did not make gets no mark from a body");
+    }
+
     /** Instance fields declared by the entity, minus the two resolved by id. */
     private static List<Field> settableFields() {
         List<Field> fields = new ArrayList<>();
         for (Field f : PublicationSeries.class.getDeclaredFields()) {
             if (Modifier.isStatic(f.getModifiers()) || f.isSynthetic()
                     || RESOLVED_BY_ID.contains(f.getName())
-                    || NOT_ON_THE_WIRE.contains(f.getName())) {
+                    || NOT_ON_THE_WIRE.contains(f.getName())
+                    || SET_BY_THE_IMPORTER_ONLY.contains(f.getName())) {
                 continue;
             }
             f.setAccessible(true);
