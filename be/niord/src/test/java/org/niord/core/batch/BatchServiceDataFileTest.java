@@ -15,11 +15,17 @@
  */
 package org.niord.core.batch;
 
+import java.nio.file.Files;
+import org.junit.jupiter.api.io.TempDir;
+import org.niord.core.web.NiordWebException;
+import org.springframework.test.util.ReflectionTestUtils;
+import org.springframework.util.unit.DataSize;
 import org.junit.jupiter.api.Test;
 
 import java.nio.file.Path;
 import java.nio.file.Paths;
 
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
@@ -63,5 +69,44 @@ class BatchServiceDataFileTest {
     @Test
     void aMissingNameIsRefused() {
         assertThrows(IllegalArgumentException.class, () -> BatchService.resolveDataFile(JOB_FOLDER, null));
+    }
+
+    // ------------------------------------------------------------------ the room for an upload
+
+    /** A service on the given batch job root, with an upload limit of 100 bytes */
+    private static BatchService service(Path root, DataSize minFree) {
+        BatchService service = new BatchService();
+        ReflectionTestUtils.setField(service, "batchJobRoot", root);
+        ReflectionTestUtils.setField(service, "batchFileExpiryDays", 10);
+        service.uploadLimit = DataSize.ofBytes(100);
+        service.uploadMinFree = minFree;
+        return service;
+    }
+
+    @Test
+    void anUploadIsTakenWhileTheBatchFilesStayWithinTheLimitTogether(@TempDir Path root) throws Exception {
+        BatchService service = service(root, DataSize.ofBytes(0));
+        service.checkRoomForUpload(100);
+
+        Files.write(Files.createDirectories(root.resolve("chart-import/execution/2026/9/7")).resolve("charts.json"),
+                new byte[40]);
+        Files.write(Files.createDirectories(root.resolve("batch-set/execution/x")).resolve("a.json"), new byte[20]);
+        service.checkRoomForUpload(40);
+
+        NiordWebException e = assertThrows(NiordWebException.class, () -> service.checkRoomForUpload(41));
+        assertEquals(413, e.getStatusCode().value());
+        assertTrue(e.getReason().contains("deleted after 10 days"), e.getReason());
+    }
+
+    @Test
+    void anUploadThatWouldFillTheVolumeIsRefused(@TempDir Path root) {
+        // The folder is not made before the first job: its volume is that of the folder above it
+        BatchService service = service(root.resolve("not/made/yet"), DataSize.ofTerabytes(1_000_000));
+
+        NiordWebException e = assertThrows(NiordWebException.class, () -> service.checkRoomForUpload(1));
+
+        assertEquals(413, e.getStatusCode().value());
+        assertTrue(e.getReason().contains("nearly full"), e.getReason());
+        service(root.resolve("not/made/yet"), DataSize.ofBytes(1)).checkRoomForUpload(1);
     }
 }

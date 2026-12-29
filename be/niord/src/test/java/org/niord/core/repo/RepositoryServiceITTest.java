@@ -15,6 +15,10 @@
  */
 package org.niord.core.repo;
 
+import org.junit.jupiter.api.function.Executable;
+import org.springframework.mock.web.MockMultipartFile;
+import org.springframework.mock.web.MockMultipartHttpServletRequest;
+import org.springframework.util.unit.DataSize;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.niord.core.util.WebUtils;
@@ -819,5 +823,91 @@ class RepositoryServiceITTest extends ITTest {
         public void rewriteRepoPath(String repoPath1, String repoPath2) {
             this.rewriteInvoked = true;
         }
+    }
+
+    // ------------------------------------------------------------------------------------------- //
+    // The room for the files being edited
+    // ------------------------------------------------------------------------------------------- //
+
+    /** The service over the container's store, with the given totals above what the temporary rows take now */
+    private RepositoryService withRoom(long uploadBytes, long copyBytes) {
+        long now = store.temporaryBytes();
+        return new RepositoryService(store, cache, null, thumbnails, null, null,
+                DataSize.ofBytes(now + uploadBytes), DataSize.ofBytes(now + copyBytes));
+    }
+
+    private static MockMultipartHttpServletRequest upload(String... names) {
+        MockMultipartHttpServletRequest request = new MockMultipartHttpServletRequest();
+        for (String name : names) {
+            request.addFile(new MockMultipartFile("file", name, "text/plain", bytes("12345")));
+        }
+        return request;
+    }
+
+    private static void assertRefused(int status, Executable call) {
+        NiordWebException e = assertThrows(NiordWebException.class, call);
+        assertEquals(status, e.getStatusCode().value(), e.getReason());
+    }
+
+    @Test
+    void anUploadAboveTheTotalOfTheTemporaryFilesIsRefusedAndWritesNothing() throws Exception {
+        String edit = track(repo.getNewTempDir().getPath());
+        RepositoryService service = withRoom(10, 10);
+
+        service.uploadFile("/" + edit + "/1", upload("a.txt", "b.txt"));
+        assertRefused(413, () -> service.uploadFile("/" + edit + "/1", upload("c.txt")));
+        assertRefused(413, () -> service.uploadTempFile("/" + edit + "/1", upload("c.txt")));
+        assertRefused(413, () -> service.uploadRows(edit + "/1", upload("c.txt")));
+
+        assertEquals(List.of("a.txt", "b.txt"), store.list(edit + "/1").stream().map(RepoFileInfo::name).toList());
+    }
+
+    @Test
+    void anUploadAboveTheNumberOfFilesOfItsEditFolderIsRefusedWhole() throws Exception {
+        String edit = track(repo.getNewTempDir().getPath());
+        // The files copied in when the message was opened count, whatever revision they are of
+        for (int i = 0; i < RepositoryService.MAX_EDIT_FOLDER_FILES - 1; i++) {
+            store.write(edit + "/" + i % 3 + "/old-" + i + ".txt", bytes("x"), now());
+        }
+
+        assertRefused(413, () -> repo.uploadRows(edit + "/3", upload("a.txt", "b.txt")));
+        assertEquals(List.of(), store.list(edit + "/3"), "none of the two is written");
+
+        repo.uploadRows(edit + "/3", upload("a.txt"));
+        assertRefused(413, () -> repo.uploadRows(edit + "/3", upload("b.txt")));
+        repo.uploadRows(track(repo.getNewTempDir().getPath()) + "/3", upload("b.txt"));
+    }
+
+    @Test
+    void anUploadAboveTheSizeOfItsEditFolderIsRefused() {
+        String edit = track(repo.getNewTempDir().getPath());
+        RepositoryService service = withRoom(1L << 40, 1L << 40);
+        store.write(edit + "/1/a.txt", bytes("12345"), now());
+
+        service.checkRoomForUpload(edit + "/1", 1, RepositoryService.MAX_EDIT_FOLDER_BYTES - 5);
+        assertRefused(413, () -> service.checkRoomForUpload(edit + "/1", 1, RepositoryService.MAX_EDIT_FOLDER_BYTES - 4));
+    }
+
+    @Test
+    void aMessageIsOpenedBetweenTheTwoTotalsAndRefusedWholeAboveTheHigher() {
+        String src = track("messages/it-room-" + System.nanoTime());
+        store.write(src + "/1/a.txt", bytes("12345"), now());
+        TestRepoBackedVo opened = new TestRepoBackedVo();
+        opened.setRepoPath(src);
+
+        RepositoryService between = withRoom(-1, 0);
+        assertRefused(413, () -> between.checkRoomForUpload("temp/x", 1, 0));
+        between.createTempEditRepoFolder(opened, true);
+        track(opened.getEditRepoPath());
+        assertTrue(store.exists(opened.getEditRepoPath() + "/1/a.txt"));
+
+        TestRepoBackedVo refused = new TestRepoBackedVo();
+        refused.setRepoPath(src);
+        assertRefused(503, () -> withRoom(-1, -1).createTempEditRepoFolder(refused, true));
+
+        // A message without files needs no room
+        TestRepoBackedVo empty = new TestRepoBackedVo();
+        empty.setRepoPath("messages/it-none-" + System.nanoTime());
+        withRoom(-1, -1).createTempEditRepoFolder(empty, true);
     }
 }

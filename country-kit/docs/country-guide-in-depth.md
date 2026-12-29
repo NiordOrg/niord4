@@ -890,7 +890,9 @@ The base product's bootstrap is applied first, in the same run, and then yours. 
 An upload is limited to 50 MB a part and 50 MB a request, niord-base's defaults, which match the
 body limit of the chart's proxy. A deployment whose archive is larger raises Spring's
 `spring.servlet.multipart.max-file-size` and `max-request-size`, and its proxy's body limit with
-them.
+them. What later uploads may take together, in the database and in the batch job folder, is set by
+the `niord.repo.*` and `niord.batch.*` properties that the
+[operator's guide](operators-guide.md) lists.
 
 ### Release folders
 

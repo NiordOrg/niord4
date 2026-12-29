@@ -278,10 +278,18 @@ public class MessageExportService {
     /**
      * Adds the copy of a stored PDF that carries the test-data mark ({@link TestDataPdfStamp}) to the zip archive, under
      * the file's own path, and says so when the entry came out shorter than the copy. A PDF that cannot carry the mark
-     * is left out, with a line in the log, and the export goes on.
+     * is left out, with a line in the log, and the export goes on; so is one whose turn to be marked did not come in
+     * time.
      */
     private void addTestDataCopy(ZipOutputStream out, String path, RepoFileInfo file) throws IOException {
-        Optional<Path> stamped = testDataStamp.stamped(file);
+        Optional<Path> stamped;
+        try {
+            stamped = testDataStamp.stamped(file);
+        } catch (TestDataPdfStamp.StampingBusyException e) {
+            log.warn("Leaving the file " + path + " out of the zip archive: the server is busy marking other files as"
+                    + " test data");
+            return;
+        }
         if (stamped.isEmpty()) {
             log.warn("Leaving the file " + path + " out of the zip archive: it cannot be marked as test data");
             return;

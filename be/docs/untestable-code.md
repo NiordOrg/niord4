@@ -404,6 +404,8 @@ exercised meaningfully without external systems, real binaries or the Spring sch
   verbatim copy of a small image, the cache by modification time, the pixel cap read from the header before
   decoding, and the refusals of an image that cannot be decoded. `RepositoryServiceITTest` asks for thumbnails
   through `RepositoryService.getThumbnail`, which runs `ThumbnailService.getThumbnail` on its thread pool.
+  Around the `vips` branch, stand-in commands show that an image above the limits, or without a reader, is refused
+  before the command is started, and that `run` stops a command that takes longer than its limit (30 s for vips).
 - **Why the rest is hard to test:** the `vips` branch (taken only when the `vipsPath` setting is set) shells out
   to the `vips` binary, which no workflow of the repository installs.
 - **What would make it testable:** a CI image with `libvips`.
@@ -982,7 +984,7 @@ meaningfully reached.
 
 # Additional untestable / deliberately-not-tested areas
 
-- **`ThumbnailService.createThumbnailUsingVips`** — runs the external command the `vipsPath` setting names (`vipsthumbnail`); environment-dependent (Linux + libvips), not testable in CI (see the `ThumbnailService` entry above; `getThumbnail` on the container's bean is reached by `RepositoryServiceITTest`).
+- **`ThumbnailService.createThumbnailUsingVips`** — runs the external command the `vipsPath` setting names (`vipsthumbnail`); environment-dependent (Linux + libvips), not testable in CI, except for the header check in front of it and its time limit, which stand-in commands cover (see the `ThumbnailService` entry above; `getThumbnail` on the container's bean is reached by `RepositoryServiceITTest`).
 - **`org.niord.core.promulgation.TwitterPromulgationService` media-upload branch** — fetches `app.getBaseUri()+/rest/message-map-image/{uid}.png` over a real URL and builds the twitter4j client via a field-level `TwitterFactory` with no injection seam; the include-thumbnail+location media path cannot be driven deterministically without a production seam. (The no-location success path is covered.)
 - **`FiringExerciseService` dictionary-fallback strings** (`formatTimeDescription`/`formatSubject` hard-coded fallbacks) — unreachable against the seeded DB because the seed supplies the `msg.time.*` and `firing_exercises` dictionary entries; would need a dictionary-less profile to exercise.
 - **JBeret job orchestration** (`BatchService`/`BatchSetService` start/stop/restart/abandon, `BatchSetService` `Timer` dispatch) — exercised end to end only, by `BatchJobExecutionITTest`, the import round trips, `BatchExecutionActionRefusalsITTest` and the endpoint sweep (see the `core.batch` entries); the unit tests drive reader/writer/service methods directly by design. The `@Scheduled` firing time stays untested (residue item 1 above).

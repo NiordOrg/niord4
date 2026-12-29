@@ -874,4 +874,96 @@ class WmsProxyServletTest {
             assertEquals(List.of(), cachedFiles(), "an image that is no tile is not stored under a tile's name");
         }
     }
+
+    // ------------------------------------------------------------------ the bounds of a picture
+
+    /** An unprotected servlet without the tile cache, asking the given provider */
+    private static WmsProxyServlet openServlet(HttpStub provider) {
+        WmsProxyServlet servlet = new WmsProxyServlet();
+        protect(servlet, Boolean.FALSE);
+        servlet.wmsProvider = provider.baseUrl() + "/wms";
+        return servlet;
+    }
+
+    @Test
+    void aSizeThatIsNoWholeNumberFrom1To2048IsRefusedAndNeverSentOn() throws Exception {
+        try (HttpStub provider = HttpStub.start()) {
+            provider.respondBytes("image/png", png(256));
+            for (String size : new String[] { "2049", "99999999999", "0", "-256", "256.5", "wide", "", " " }) {
+                for (String name : new String[] { "WIDTH", "height" }) {
+                    Answer open = new Answer();
+                    openServlet(provider).doGet(anonymousRequest(params("BBOX", "1,2,3,4", name, size)), open.response);
+                    verify(open.response).setStatus(HttpServletResponse.SC_BAD_REQUEST);
+
+                    Map<String, String[]> tile = tileParams();
+                    tile.put(name.toUpperCase(java.util.Locale.ROOT), new String[] { size });
+                    Answer cached = new Answer();
+                    servletWithCache(provider, 7).doGet(userRequest(tile), cached.response);
+                    verify(cached.response).setStatus(HttpServletResponse.SC_BAD_REQUEST);
+                }
+            }
+            assertEquals(0, provider.requestCount(), "the provider was never asked");
+        }
+    }
+
+    @Test
+    void theLargestSizeAndARequestWithoutASizeAreSentOn() throws Exception {
+        try (HttpStub provider = HttpStub.start()) {
+            provider.respondBytes("image/png", png(256));
+            for (Map<String, String[]> params : List.of(
+                    params("BBOX", "1,2,3,4", "WIDTH", "2048", "HEIGHT", "1"), params("BBOX", "1,2,3,4"))) {
+                Answer answer = new Answer();
+                openServlet(provider).doGet(anonymousRequest(params), answer.response);
+                assertEquals(256, ImageIO.read(new ByteArrayInputStream(answer.body.toByteArray())).getWidth());
+            }
+            assertEquals(2, provider.requestCount());
+        }
+    }
+
+    /** The answer is the blank picture on both paths, and nothing is stored */
+    private void assertNoTile(HttpStub provider) throws Exception {
+        Answer open = new Answer();
+        openServlet(provider).doGet(
+                anonymousRequest(params("BBOX", "1,2,3,4", "WIDTH", "256", "HEIGHT", "256")), open.response);
+        assertTheBlankImage(open);
+        assertKeptFiveMinutes(open.response);
+
+        Answer cached = new Answer();
+        servletWithCache(provider, 7).doGet(userRequest(tileParams()), cached.response);
+        assertTheBlankImage(cached);
+        assertEquals(List.of(), cachedFiles(), "no tile is stored");
+    }
+
+    @Test
+    void anImageLargerThanTheProxyAsksForIsNoTile() throws Exception {
+        ByteArrayOutputStream wide = new ByteArrayOutputStream();
+        ImageIO.write(new BufferedImage(2049, 1, BufferedImage.TYPE_INT_RGB), "png", wide);
+        try (HttpStub provider = HttpStub.start()) {
+            provider.respondBytes("image/png", wide.toByteArray());
+            assertNoTile(provider);
+        }
+    }
+
+    @Test
+    void anAnswerOfMoreBytesThanAPictureTakesIsNoTile() throws Exception {
+        // A tile, with bytes after it that a decoder would never look at
+        byte[] answer = java.util.Arrays.copyOf(png(256), WmsProxyServlet.MAX_ANSWER_BYTES + 1);
+        try (HttpStub provider = HttpStub.start()) {
+            provider.respondBytes("image/png", answer);
+            assertNoTile(provider);
+        }
+    }
+
+    @Test
+    void aRedirectOfTheProviderIsNotFollowed() throws Exception {
+        try (HttpStub provider = HttpStub.start(); HttpStub other = HttpStub.start()) {
+            other.respondBytes("image/png", png(256));
+            provider.respondWith(HttpStub.StubResponse.redirect(302, other.baseUrl() + "/wms"));
+
+            assertNoTile(provider);
+
+            assertEquals(2, provider.requestCount(), "the provider was asked, once on each path");
+            assertEquals(0, other.requestCount(), "the address it named was not");
+        }
+    }
 }

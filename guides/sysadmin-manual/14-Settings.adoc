@@ -159,7 +159,8 @@ A few settings are worth knowing about before you change them:
   warning that the index is still being built, as it does after a restart, and `GET /rest/monitor/message-index`
   answers `"complete":false`. A scheduled mailing-list trigger with a text term waits for the index then, as it
   does after a restart (see <<mail-queue,Mail Queue>>).
-* `wmsProvider`, `wmsLayers` and `wmsPassword` (the provider's token) choose the sea chart. The server fetches the
+* `wmsProvider`, `wmsLayers` and `wmsPassword` (the provider's token) choose the sea chart. Give `wmsProvider` the
+  provider's final address: the server does not follow a redirect, and shows no chart then. The server fetches the
   next tile with the new value, and its own tile cache needs no emptying. A browser, however, keeps a tile it has
   shown for up to a day, so a place a user has already looked at can show the old chart for up to a day, or until
   the browser's cache is emptied. When you change both the provider and its token, the new provider is asked with
@@ -204,6 +205,22 @@ tile cache can follow the new row before the next start, while the server's othe
 with.
 
 [#settings-an-operator-sets]
+[[edit-file-space]]
+==== The Space for Files Being Edited
+
+When an editor opens a message for editing, Niord copies the message's files, and every file the editor uploads is
+kept beside the copies. They are rows of the database and are removed a day after they were made. Two totals,
+counted over all the messages being edited, keep them from filling the database's disk:
+
+* Above the first total, 2 GB, an upload is refused, and the editor is told that it could not be uploaded.
+* Above the second, 3 GB, a message with files is not opened for editing either. The editor is asked to try again
+  later.
+
+The space comes back by itself as the copies pass their day. The totals suit a database disk of 10 GiB. They are not
+on the _Settings_ page: a deployment with another disk changes them with the properties
+`niord.repo.temp-upload-limit` and `niord.repo.temp-copy-limit`, and the second must be the higher of the two. The limits on one message's files (200 files and 500 MB) and on one upload (50 MB) are
+fixed.
+
 === Settings to Set for a New Deployment
 
 Among the many settings, these are the ones a system administrator usually sets first:

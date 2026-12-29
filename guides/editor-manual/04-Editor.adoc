@@ -634,7 +634,18 @@ image::SampleNM3.png[A notice to mariners with its two attachments listed, 507]
 
 Click *Upload attachments* to choose files, or drop them on the field. Files chosen or dropped
 together are uploaded one after the other and added in the order you picked them. The message shows
-its attachments in the order of the rows. Each attachment is a row:
+its attachments in the order of the rows.
+
+An upload can be at most 50 MB. While a message is edited, its files, the attachments it already had included,
+can be at most 200 and take at most 500 MB together. Niord refuses a file above these limits, and the field says
+that it could not be uploaded. An upload is also refused while the files of all the messages being edited fill the
+space the server has for them; ask your system administrator when that happens.
+
+For the same reason a message with files may not open for editing: when the files being edited take even more of
+that space, Niord answers that the message's files cannot be opened now and that you should try again later. The
+message itself is unchanged, and you can still read it. Ask your system administrator when it goes on.
+
+Each attachment is a row:
 
 * The grip at the start of the row changes the order: drag the row by it to another place, or
   select the grip and press the up or down arrow key to move the row one place.
@@ -771,7 +782,8 @@ In the Grid and Details views of the Messages page, and in some reports, each me
 map, its _thumbnail_. Niord makes it from the message's positions, and the field says _No thumbnail_
 until you give the message one of your own:
 
-* *Upload thumbnail*: an image file (PNG, JPEG or GIF), chosen or dropped on the field.
+* *Upload thumbnail*: an image file (PNG, JPEG or GIF), chosen or dropped on the field. It can be at most
+  30,000 pixels on a side and 100 million pixels in all; Niord refuses a larger one.
 * *Select from map*: opens _Select thumbnail from map_. Pan and zoom the map, and switch its layers
   on or off, then click *Snapshot* to use what the map shows.
 * *Clear thumbnail*: removes your thumbnail, so Niord makes one again. It is enabled while there is one.

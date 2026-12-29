@@ -15,6 +15,8 @@
  */
 package org.niord.web;
 
+import org.niord.core.util.ZipUtils;
+import org.niord.core.web.NiordWebException;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import org.niord.core.batch.BatchService;
@@ -37,6 +39,8 @@ import java.util.Map;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipOutputStream;
 
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.mockito.Mockito.never;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -127,5 +131,35 @@ class MessageExportRestServiceUploadTest {
                 assertEquals(createBaseData && sysadmin, properties.getValue().get("createCategories"));
             }
         }
+    }
+
+    /** An archive above a limit is refused as it is uploaded, with the limit in the answer, and no job starts */
+    @Test
+    void anArchiveOfMoreFilesThanAnArchiveMayHoldIsRefusedAndStartsNoJob() throws Exception {
+        ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+        try (ZipOutputStream zip = new ZipOutputStream(bytes)) {
+            zip.putNextEntry(new ZipEntry("messages.json"));
+            zip.write("{\"data\":[]}".getBytes(StandardCharsets.UTF_8));
+            zip.closeEntry();
+            for (int i = 0; i < ZipUtils.ArchiveLimits.MAX_ENTRIES; i++) {
+                zip.putNextEntry(new ZipEntry("messages/" + i + ".txt"));
+                zip.closeEntry();
+            }
+        }
+        BatchService batchService = mock(BatchService.class);
+        MessageExportRestService service = new MessageExportRestService(
+                mock(MessageSearchRestService.class), mock(MessageExportService.class), mock(DomainService.class),
+                mock(MessageTagService.class), mock(UserService.class));
+        ReflectionTestUtils.setField(service, "batchService", batchService);
+        MockMultipartHttpServletRequest request = new MockMultipartHttpServletRequest();
+        request.addFile(new MockMultipartFile("file", "many.zip", "application/zip", bytes.toByteArray()));
+        request.addPart(new MockPart("data", "{\"seriesId\":\"nw-series\"}".getBytes(StandardCharsets.UTF_8)));
+
+        NiordWebException e = assertThrows(NiordWebException.class, () -> service.importMessages(request));
+
+        assertEquals(400, e.getStatusCode().value());
+        assertEquals("The file many.zip cannot be imported: the archive holds more than 20000 files and folders",
+                e.getReason());
+        verify(batchService, never()).startBatchJobWithDataFile(any(), any(InputStream.class), any(), any());
     }
 }

@@ -15,6 +15,7 @@
  */
 package org.niord.core.batch;
 
+import org.niord.core.util.ZipUtils;
 import ch.qos.logback.classic.Logger;
 import ch.qos.logback.classic.spi.ILoggingEvent;
 import ch.qos.logback.core.read.ListAppender;
@@ -252,6 +253,49 @@ class BatchSetServiceITTest extends ITTest {
             assertFalse(Files.exists(outside), "an absolute entry must not be written where it points");
         } finally {
             Files.deleteIfExists(outside);
+        }
+    }
+
+    // ------------------------------------------------------------------------------------------- //
+    // What an archive may unpack to
+    // ------------------------------------------------------------------------------------------- //
+
+    @Test
+    void anArchiveAboveALimitIsRefusedLeavesNoFilesAndSchedulesNothing() throws Exception {
+        String manifest = "[{\"jobName\": \"domain-import\", \"fileName\": \"domains.json\", \"delay\": 600000}]";
+        java.util.Map<String, String> entries = new java.util.LinkedHashMap<>();
+        entries.put("domains.json", "[]");
+        entries.put("batch-set.json", manifest);
+        for (ZipUtils.ArchiveLimits limits : java.util.List.of(
+                new ZipUtils.ArchiveLimits(1, 1000, 1000), new ZipUtils.ArchiveLimits(2, manifest.length(), 1000))) {
+            java.util.Set<Path> before = unpackedFolders();
+            StringBuilder txt = new StringBuilder();
+
+            assertThrows(ZipUtils.ArchiveLimitException.class,
+                    () -> batchSetService.extractAndExecuteBatchSetArchive(zip(entries), txt, limits));
+
+            assertEquals(before, unpackedFolders(), "the half-unpacked folder is gone");
+            assertEquals("", txt.toString(), "nothing is scheduled");
+        }
+    }
+
+    @Test
+    void archivesUnpackedOnTheSameLimitsCountTogether() throws Exception {
+        ZipUtils.ArchiveLimits limits = new ZipUtils.ArchiveLimits(3, 1000, 1000);
+        java.util.Map<String, String> entries = java.util.Map.of("batch-set.json", "[]", "domains.json", "[]");
+        batchSetService.extractAndExecuteBatchSetArchive(zip(entries), new StringBuilder(), limits);
+        java.util.Set<Path> before = unpackedFolders();
+
+        assertThrows(ZipUtils.ArchiveLimitException.class, () -> batchSetService
+                .extractAndExecuteBatchSetArchive(zip(entries), new StringBuilder(), limits));
+
+        assertEquals(before, unpackedFolders(), "the second archive leaves no files");
+    }
+
+    private java.util.Set<Path> unpackedFolders() throws IOException {
+        Files.createDirectories(batchSetRoot());
+        try (java.util.stream.Stream<Path> folders = Files.list(batchSetRoot())) {
+            return folders.collect(java.util.stream.Collectors.toSet());
         }
     }
 }

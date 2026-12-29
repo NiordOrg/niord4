@@ -40,6 +40,8 @@ import java.util.Map;
 import java.util.Set;
 import java.util.function.Supplier;
 
+import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.never;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -356,7 +358,7 @@ class AbstractBatchableRestServiceTest {
         reading.batchService = refusedService;
         NiordWebException e = assertThrows(NiordWebException.class, () -> reading.upload(request(Map.of("refuse", "x"))));
         assertEquals(400, e.getStatusCode().value());
-        verifyNoInteractions(refusedService);
+        verify(refusedService, never()).startBatchJobWithDataFile(any(), any(InputStream.class), any(), any());
     }
 
     /**
@@ -500,5 +502,19 @@ class AbstractBatchableRestServiceTest {
         assertTrue(answer.contains("Started batch job 'chart-import' with file charts.json"), answer);
         verify(batchService).startBatchJobWithDataFile(eq("chart-import"), any(InputStream.class), anyString(),
                 eq(Map.of("declared", "x")));
+    }
+
+    /** An upload the batch job folder has no room for is refused with the service's own answer, and no job starts */
+    @Test
+    void anUploadThereIsNoRoomForIsRefusedAndStartsNoJob() throws Exception {
+        MockMultipartHttpServletRequest request = request(Map.of());
+        request.addFile(new MockMultipartFile("file", "more.json", "application/json",
+                "[1]".getBytes(StandardCharsets.UTF_8)));
+        doThrow(new NiordWebException("no room", 413)).when(batchService).checkRoomForUpload(5);
+
+        NiordWebException e = assertThrows(NiordWebException.class, () -> upload.upload(request));
+
+        assertEquals(413, e.getStatusCode().value(), "asked for the files of the upload together, 2 + 3 bytes");
+        verify(batchService, never()).startBatchJobWithDataFile(any(), any(InputStream.class), any(), any());
     }
 }

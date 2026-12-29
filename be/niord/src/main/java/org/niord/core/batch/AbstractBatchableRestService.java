@@ -72,7 +72,8 @@ public abstract class AbstractBatchableRestService {
      * @param batchJobName the name of the batch job
      * @return a status
      * @throws NiordWebException 400 when a form field is named {@value BootstrapRun#PROPERTY}, when a file named
-     *                           ".json" is not JSON, or when the endpoint's own check refuses a file
+     *                           ".json" is not JSON, or when the endpoint's own check refuses a file; 413 when there
+     *                           is no room for the files ({@link BatchService#checkRoomForUpload})
      */
     protected String executeBatchJobFromUploadedFile(MultipartHttpServletRequest request, String batchJobName) throws Exception {
 
@@ -100,6 +101,9 @@ public abstract class AbstractBatchableRestService {
         for (Map.Entry<String, MultipartFile> file : formFiles.entrySet()) {
             checkJson(file.getKey(), file.getValue());
         }
+
+        // The jobs keep their files for days: no upload fills the volume they are on
+        batchService.checkRoomForUpload(formFiles.values().stream().mapToLong(MultipartFile::getSize).sum());
 
         return executeBatchJob(formParams, formFiles, batchJobName);
     }

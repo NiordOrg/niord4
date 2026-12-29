@@ -101,6 +101,10 @@ each with its data file and a delay. For example:
 ]
 ----
 
+The archive can hold at most 20,000 files and folders, and take at most 200 MB when it is unpacked. A larger one is
+refused: the answer in the dialog names the limit, and none of its jobs is started.
+Archives that a script sends in one request count together towards these limits.
+
 The delay, in milliseconds, orders jobs that depend on each other: if the areas of "areas.json" name the domains of
 "domains.json", the area import must start after the domain import, as above.
 
@@ -145,3 +149,9 @@ system administrator.
 So that the server's disk does not fill up, Niord deletes the files and folders of a batch job's executions when
 they are older than the number of days in the setting `batchFileExpiryDays` (10 unless it is changed, and at least
 1). It looks for them every hour, so a change to the setting applies from the next hourly look.
+
+Until then the files count: Niord refuses an uploaded import file or batch set, with the reason, when the files in the
+batch job folder would take more than 500 MB together, or when the upload would leave less than 256 MB free on their
+disk. A lower `batchFileExpiryDays` frees space at the next hourly look. The deployment can change the two limits, with
+the properties `niord.batch.upload-limit` and `niord.batch.upload-min-free`; they are not on the _Settings_ page. Jobs
+that Niord starts itself, those of a bootstrap among them, are never refused for lack of space.

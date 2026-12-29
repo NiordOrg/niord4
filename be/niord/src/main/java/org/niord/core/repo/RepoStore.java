@@ -125,6 +125,32 @@ public class RepoStore {
                 folderKey(folder));
     }
 
+    /**
+     * The number and size of the files below a folder, its sub-folders included: what an edit folder holds, the
+     * files copied into it when the message was opened among them.
+     */
+    public Usage usageBelow(String folder) {
+        return jdbc.queryForObject(
+                "SELECT count(*), coalesce(sum(size), 0) FROM \"RepoFile\" WHERE path LIKE ? ESCAPE '!'",
+                (rs, rowNum) -> new Usage(rs.getLong(1), rs.getLong(2)), RepoPaths.likePrefix(folderKey(folder)));
+    }
+
+    /** The bytes of all temporary rows, those that expire: the edit folders, the uploads, the extracted archives */
+    public long temporaryBytes() {
+        Long bytes = jdbc.queryForObject(
+                "SELECT coalesce(sum(size), 0) FROM \"RepoFile\" WHERE expires IS NOT NULL", Long.class);
+        return bytes == null ? 0 : bytes;
+    }
+
+    /**
+     * A number of files and their size together
+     *
+     * @param files the number of files
+     * @param bytes their bytes
+     */
+    public record Usage(long files, long bytes) {
+    }
+
     /** Every row at or below a folder, by path; for the export and the import's checks */
     public List<RepoFileInfo> listTree(String folder) {
         return jdbc.query("SELECT " + COLUMNS + " FROM \"RepoFile\" WHERE path LIKE ? ESCAPE '!' ORDER BY path",

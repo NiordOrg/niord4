@@ -23,6 +23,7 @@ import tools.jackson.databind.json.JsonMapper;
 import jakarta.annotation.security.PermitAll;
 import jakarta.annotation.security.RolesAllowed;
 import org.apache.commons.lang3.StringUtils;
+import org.apache.commons.lang3.exception.ExceptionUtils;
 import org.niord.core.batch.AbstractBatchableRestService;
 import org.niord.core.domain.DomainService;
 import org.niord.core.message.MessageExportService;
@@ -32,6 +33,7 @@ import org.niord.core.message.MessageTagService;
 import org.niord.core.message.vo.SystemMessageVo;
 import org.niord.core.user.Roles;
 import org.niord.core.user.UserService;
+import org.niord.core.util.ZipUtils;
 import org.niord.core.web.NiordWebException;
 import org.niord.model.IJsonSerializable;
 import org.niord.model.search.PagedSearchResultVo;
@@ -144,7 +146,8 @@ public class MessageExportRestService extends AbstractBatchableRestService {
     /**
      * {@inheritDoc}
      *
-     * @throws NiordWebException 400 when the file is not a message archive with a valid messages.json entry, or
+     * @throws NiordWebException 400 when the file is not a message archive with a valid messages.json entry, is above
+     *                           the limits of {@link ZipUtils.ArchiveLimits}, or
      *                           the form's "data" field does not name a message series; 403 when it names a PUBLIC
      *                           tag of another domain, which the tag endpoints would not let the caller change
      *                           either (an unknown tag, or one the caller cannot see, passes: the import then adds
@@ -153,8 +156,14 @@ public class MessageExportRestService extends AbstractBatchableRestService {
     @Override
     protected void checkBatchJob(String batchJobName, String filename, InputStream inputStream, Map<String, Object> params) throws Exception {
 
-        // Check that the zip file contains a messages.json file
-        if (!checkForMessagesFileInImportArchive(inputStream)) {
+        // Check that the zip file contains a messages.json file, and unpacks to no more than an archive may
+        boolean messageArchive;
+        try {
+            messageArchive = checkForMessagesFileInImportArchive(inputStream);
+        } catch (ZipUtils.ArchiveLimitException e) {
+            throw new NiordWebException("The file " + filename + " cannot be imported: " + e.getMessage(), 400);
+        }
+        if (!messageArchive) {
             throw new NiordWebException("The file " + filename + " is not a message archive: it has no valid"
                     + " messages.json entry", 400);
         }
@@ -206,26 +215,41 @@ public class MessageExportRestService extends AbstractBatchableRestService {
         params.put("validMessageSeries", validMessageSeries);
     }
 
-    /** Checks for a valid "messages.xml" zip file entry **/
-    private boolean checkForMessagesFileInImportArchive(InputStream in) throws Exception {
+    /**
+     * Checks for a valid "messages.json" zip file entry. The archive is unpacked to its end, nothing of it is kept,
+     * so that one above the limits is refused here and not by the job the upload would start.
+     *
+     * @throws ZipUtils.ArchiveLimitException when the archive is above a limit
+     */
+    private static boolean checkForMessagesFileInImportArchive(InputStream in) throws ZipUtils.ArchiveLimitException {
+        ZipUtils.ArchiveLimits limits = new ZipUtils.ArchiveLimits();
+        boolean valid = false;
         try (ZipInputStream zipFile = new ZipInputStream(in)) {
             ZipEntry entry;
             while ((entry = zipFile.getNextEntry()) != null) {
-                if ("messages.json".equals(entry.getName())) {
-                    try {
-                        ObjectMapper mapper = JsonMapper.builderWithJackson2Defaults().build();
-                        PagedSearchResultVo<SystemMessageVo> messages = mapper.readValue(
-                                zipFile,
-                                new TypeReference<PagedSearchResultVo<SystemMessageVo>>() {});
-                        return  messages != null;
-                    } catch (Exception e) {
+                limits.countEntry();
+                if (!valid && "messages.json".equals(entry.getName())) {
+                    ObjectMapper mapper = JsonMapper.builderWithJackson2Defaults().build();
+                    PagedSearchResultVo<SystemMessageVo> messages = mapper.readValue(
+                            limits.countedIndex(zipFile),
+                            new TypeReference<PagedSearchResultVo<SystemMessageVo>>() {});
+                    if (messages == null) {
                         return false;
                     }
+                    valid = true;
                 }
+                limits.skip(zipFile);
             }
-        } catch (Exception ignored) {
+        } catch (Exception e) {
+            // Also from within the JSON reader, which wraps what its stream throws
+            ZipUtils.ArchiveLimitException limit =
+                    ExceptionUtils.throwableOfType(e, ZipUtils.ArchiveLimitException.class);
+            if (limit != null) {
+                throw limit;
+            }
+            // Any other fault before the messages were read: no message archive. One after them is the job's to find
         }
-        return false;
+        return valid;
     }
 
     /***************************

@@ -15,6 +15,7 @@
  */
 package org.niord.web.map;
 
+import org.niord.core.util.ImageLimits;
 import org.junit.jupiter.api.Test;
 
 import java.awt.Color;
@@ -22,6 +23,7 @@ import java.awt.image.BufferedImage;
 import java.nio.charset.StandardCharsets;
 import java.util.Arrays;
 
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
@@ -275,5 +277,39 @@ public class CustomThumbnailScalerTest {
         // so a sampled near-edge pixel under bicubic scaling cannot flake the assertion.
         assertTrue(c.getRed() >= 240 && c.getGreen() <= 30 && c.getBlue() <= 30,
                 "expected red at (" + x + "," + y + ") but was " + c);
+    }
+
+    // --------------------------------------------------------------------------------------------------- //
+    // The limits of an uploaded image
+    // --------------------------------------------------------------------------------------------------- //
+
+    /** An image whose header declares a longer side than an upload may have is refused; its pixels are never read */
+    @Test
+    public void anImageAboveTheLimitsIsRefusedFromItsHeader() throws Exception {
+        // One pixel high, so the fixture is small; cut off after the header, so a decode would fail another way
+        byte[] header = Arrays.copyOf(MapImageTestSupport.solidPng(ImageLimits.MAX_SIDE + 1, 1, Color.RED), 40);
+
+        ImageLimits.ImageTooLargeException e = assertThrows(ImageLimits.ImageTooLargeException.class,
+                () -> CustomThumbnailScaler.scale(header, SIZE));
+
+        assertTrue(e.getMessage().startsWith("The picture is too large"), e.getMessage());
+    }
+
+    /** An image of many times the target is decoded subsampled, and is placed as its own size says */
+    @Test
+    public void aMuchLargerImageKeepsItsProportions() throws Exception {
+        // 1010 x 505 -> scale 0.099: 100 x 50 in the middle, though only every second pixel is decoded
+        byte[] input = MapImageTestSupport.solidPng(1010, 505, Color.RED);
+
+        BufferedImage out = MapImageTestSupport.decode(CustomThumbnailScaler.scale(input, SIZE));
+
+        assertEquals(SIZE, out.getWidth());
+        assertEquals(SIZE, out.getHeight());
+        assertOpaqueRed(out, 3, SIZE / 2);
+        assertOpaqueRed(out, SIZE - 4, SIZE / 2);
+        assertOpaqueRed(out, SIZE / 2, 28);
+        assertOpaqueRed(out, SIZE / 2, 71);
+        assertEquals(0, MapImageTestSupport.alpha(out, SIZE / 2, 22), "above the image is transparent");
+        assertEquals(0, MapImageTestSupport.alpha(out, SIZE / 2, 77), "and so is below it");
     }
 }

@@ -22,11 +22,13 @@ import tools.jackson.core.type.TypeReference;
 import tools.jackson.databind.ObjectMapper;
 import tools.jackson.databind.json.JsonMapper;
 import org.apache.commons.lang3.StringUtils;
+import org.apache.commons.lang3.exception.ExceptionUtils;
 import org.niord.core.batch.AbstractItemHandler;
 import org.niord.core.message.vo.SystemMessageVo;
 import org.niord.core.repo.RepoPaths;
 import org.niord.core.repo.RepoStore;
 import org.niord.core.repo.RepositoryService;
+import org.niord.core.util.ZipUtils;
 import java.time.Instant;
 import org.niord.model.search.PagedSearchResultVo;
 
@@ -132,11 +134,21 @@ public class BatchMsgArchiveImportReader extends AbstractItemHandler {
      * @param store the store
      * @return the messages, each with its edit folder
      * @throws Exception when the archive has no index, an unreadable one, or a message that names a folder outside
-     *         the archive's
+     *         the archive's, or is above the limits of {@link ZipUtils.ArchiveLimits}
      */
     List<ExtractedArchiveMessageVo> readArchive(Path path, String tempArchiveRepoPath, RepoStore store)
             throws Exception {
-        extractEntries(path, tempArchiveRepoPath, store);
+        return readArchive(path, tempArchiveRepoPath, store, new ZipUtils.ArchiveLimits());
+    }
+
+    /** The same, with the given limits */
+    List<ExtractedArchiveMessageVo> readArchive(Path path, String tempArchiveRepoPath, RepoStore store,
+                                                ZipUtils.ArchiveLimits limits) throws Exception {
+        try {
+            extractEntries(path, tempArchiveRepoPath, store, limits);
+        } catch (ZipUtils.ArchiveLimitException e) {
+            throw refused(e);
+        }
         getLog().info("Extracted message archive to " + tempArchiveRepoPath);
 
         // Read the messages.json from the archive itself: it is the import's own index, not a file of a message
@@ -149,8 +161,15 @@ public class BatchMsgArchiveImportReader extends AbstractItemHandler {
             }
             try (InputStream in = zipFile.getInputStream(entry)) {
                 ObjectMapper mapper = JsonMapper.builderWithJackson2Defaults().build();
-                messages = mapper.readValue(in, new TypeReference<PagedSearchResultVo<SystemMessageVo>>() {});
+                messages = mapper.readValue(limits.countedIndex(in),
+                        new TypeReference<PagedSearchResultVo<SystemMessageVo>>() {});
             } catch (JacksonException e) {
+                // The JSON reader wraps what its stream throws
+                ZipUtils.ArchiveLimitException limit =
+                        ExceptionUtils.throwableOfType(e, ZipUtils.ArchiveLimitException.class);
+                if (limit != null) {
+                    throw refused(limit);
+                }
                 getLog().log(Level.SEVERE, "Invalid messages.json file");
                 throw new Exception("Invalid messages.json file");
             }
@@ -163,6 +182,13 @@ public class BatchMsgArchiveImportReader extends AbstractItemHandler {
             getLog().log(Level.SEVERE, e.getMessage());
             throw new Exception(e.getMessage());
         }
+    }
+
+    /** The refusal of an archive above a limit, which the job's log names */
+    private Exception refused(ZipUtils.ArchiveLimitException e) {
+        String message = "The archive is not imported: " + e.getMessage();
+        getLog().log(Level.SEVERE, message);
+        return new Exception(message, e);
     }
 
     /**
@@ -240,18 +266,24 @@ public class BatchMsgArchiveImportReader extends AbstractItemHandler {
      * <p>
      * The archive is uploaded, so every entry's name is normalised and must lie strictly below the folder: an
      * entry that would land outside it fails the extraction. A {@code ZipFile} reads every entry's size from the
-     * archive's central directory; one the directory does not state is written through the store's spool.
+     * archive's central directory; one the directory does not state is written through the store's spool. An archive
+     * whose directory declares more than the limits is refused before the first row is written, and what the others
+     * unpack to is counted as it is read.
      *
      * @param path the archive
      * @param tempArchiveRepoPath the temp folder the archive is extracted to
      * @param store the store
+     * @param limits what the archive may unpack to
      */
-    static void extractEntries(Path path, String tempArchiveRepoPath, RepoStore store) throws IOException {
+    static void extractEntries(Path path, String tempArchiveRepoPath, RepoStore store, ZipUtils.ArchiveLimits limits)
+            throws IOException {
         Instant now = Instant.now();
         try (ZipFile zipFile = new ZipFile(path.toFile())) {
+            limits.checkDeclared(zipFile, MESSAGES_JSON);
             Enumeration<? extends ZipEntry> entries = zipFile.entries();
             while (entries.hasMoreElements()) {
                 ZipEntry entry = entries.nextElement();
+                limits.countEntry();
                 if (entry.isDirectory() || MESSAGES_JSON.equals(entry.getName())) {
                     // The folder entries are not rows, and the index is read from the archive itself
                     continue;
@@ -266,10 +298,11 @@ public class BatchMsgArchiveImportReader extends AbstractItemHandler {
                     throw new IOException("The archive entry " + entry.getName() + " would land outside the archive folder");
                 }
                 try (InputStream in = zipFile.getInputStream(entry)) {
+                    InputStream counted = limits.counted(in);
                     if (entry.getSize() >= 0) {
-                        store.write(entryPath, in, entry.getSize(), now);
+                        store.write(entryPath, counted, entry.getSize(), now);
                     } else {
-                        store.write(entryPath, in, now);
+                        store.write(entryPath, counted, now);
                     }
                 }
             }

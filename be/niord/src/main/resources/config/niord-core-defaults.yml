@@ -145,6 +145,22 @@ niord:
   # are not counted. At least 1.
   reports:
     anonymous-pdf-concurrency: 3
+  # The files being edited (uploaded attachments, and the copies made when a message is opened for editing)
+  # are rows of the database that live for a day. Together they may take this much of the database's volume:
+  # above temp-upload-limit an upload is answered 413; above temp-copy-limit, the higher of the two, a
+  # message with files is not opened for editing either, since saving it without them could lose them. The
+  # defaults suit a volume of 10 GiB; a deployment with another sets its own (NIORD_REPO_TEMP_UPLOAD_LIMIT,
+  # NIORD_REPO_TEMP_COPY_LIMIT).
+  repo:
+    temp-upload-limit: 2GB
+    temp-copy-limit: 3GB
+  # The files of the batch jobs (batchJobRootPath, on the home folder's volume) are kept for
+  # batchFileExpiryDays. An uploaded import file or batch set is answered 413 when they would take more than
+  # upload-limit together, or less than upload-min-free would be left on the volume. A job the server starts
+  # itself is never refused (NIORD_BATCH_UPLOAD_LIMIT, NIORD_BATCH_UPLOAD_MIN_FREE).
+  batch:
+    upload-limit: 500MB
+    upload-min-free: 256MB
   # Keycloak (SecurityConfig). base-client is the client whose roles form every caller's base
   # identity. A bearer token is accepted only when its azp claim - the client it was issued to - is
   # in allowed-clients; the default is niord-web (the admin application) plus the base client. A

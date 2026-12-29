@@ -24,6 +24,7 @@ import org.niord.core.repo.RepoCache;
 import org.niord.core.repo.RepoPaths;
 import org.niord.core.repo.RepositoryService;
 import org.niord.core.user.Roles;
+import org.niord.core.util.ImageLimits;
 import org.niord.core.util.WebUtils;
 import org.niord.core.web.NiordWebException;
 import org.niord.web.map.MessageMapImageSnapshots.Snapshot;
@@ -414,17 +415,24 @@ public class MessageMapImageRestService {
      * @param folder the validated temp folder
      * @param data the uploaded image
      * @return the thumbnail's repository path
+     * @throws NiordWebException 400 when the upload is no image or a too large one, 413 when there is no room for it
      */
     private String storeCustomThumbnail(String folder, byte[] data) throws IOException {
         // Read once: the name and the scaled image use the same size
         int imageSize = messageMapImageGenerator.getMapImageSize();
         String imageName = String.format("custom_thumb_%d.png", imageSize);
         String imageRepoPath = folder + "/" + imageName;
-        byte[] png = messageMapImageGenerator.scaleCustomThumbnail(data, imageSize);
+        byte[] png;
+        try {
+            png = messageMapImageGenerator.scaleCustomThumbnail(data, imageSize);
+        } catch (ImageLimits.ImageTooLargeException e) {
+            throw new NiordWebException(e.getMessage(), 400);
+        }
         if (png == null) {
             log.error("Failed generating image thumbnail from uploaded image: not an image");
             throw new NiordWebException("The uploaded data is not an image", 400);
         }
+        repositoryService.checkRoomForUpload(folder, 1, png.length);
         Instant now = Instant.now();
         store.write(imageRepoPath, png, now);
         log.info("Generated image thumbnail from uploaded image: " + imageRepoPath);

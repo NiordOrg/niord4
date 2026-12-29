@@ -19,6 +19,7 @@ import static org.niord.core.settings.Setting.Type.Boolean;
 import static org.niord.core.settings.Setting.Type.Password;
 
 import java.awt.image.BufferedImage;
+import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
@@ -36,12 +37,15 @@ import java.util.stream.Collectors;
 
 import javax.imageio.ImageIO;
 import javax.imageio.stream.ImageOutputStream;
+import javax.imageio.stream.MemoryCacheImageInputStream;
 import javax.imageio.stream.MemoryCacheImageOutputStream;
 
 import org.apache.commons.lang3.StringUtils;
 import org.niord.core.settings.annotation.Setting;
 import org.niord.core.user.CurrentUserContext;
 import org.niord.core.user.Roles;
+import org.niord.core.util.ImageLimits;
+import org.niord.core.util.LimitedInputStream;
 import org.niord.core.util.WebUtils;
 import org.slf4j.Logger;
 
@@ -69,6 +73,10 @@ import jakarta.servlet.http.HttpServletResponse;
  * On either path a browser may keep a tile for a day, and the blank image that answers "no tile" for five minutes
  * ({@link #RETRY_TIMEOUT}): a blank means no tile just now, not that the place has none.
  *
+ * A request for a picture wider or higher than {@link #MAX_SIZE} is refused with 400 and never sent on. The provider's
+ * answer is bounded too, in bytes and in the size its header declares, and one above the bounds is no tile; nor is a
+ * redirect, which is not followed: the provider's address is the setting's.
+ *
  * A save of one of these settings takes effect at the next request: the save sets the fields again
  * ({@code SettingsRefresher}). A request reads the fields, once each, and no setting through the settings service,
  * so a tile, the most frequent request the backend has, costs the database nothing.
@@ -89,6 +97,14 @@ public class WmsProxyServlet extends HttpServlet {
             "SERVICE", "VERSION", "REQUEST", "FORMAT", "TRANSPARENT", "STYLES",
             "WIDTH", "HEIGHT", "BBOX", "CRS", "SRS");
     static final String     LAYERS          = "LAYERS";
+    /** The parameters that say how large a picture is asked for */
+    private static final Set<String> SIZE_PARAMS = Set.of("WIDTH", "HEIGHT");
+
+    /** The widest and highest picture asked of the provider, or taken from it, in pixels; a map asks for 256 */
+    static final int        MAX_SIZE        = 2048;
+    /** The most bytes taken of one answer: a raw picture of the largest size, at 4 bytes a pixel, is 16 MB */
+    static final int        MAX_ANSWER_BYTES = 20 * 1024 * 1024;
+    private static final ImageLimits ANSWER_LIMITS = new ImageLimits((long) MAX_SIZE * MAX_SIZE, MAX_SIZE);
     static final String     TOKEN           = "TOKEN";
     /** What the logs show in place of the WMS token */
     static final String     TOKEN_MASK      = "***";
@@ -172,9 +188,17 @@ public class WmsProxyServlet extends HttpServlet {
             return;
         }
 
+        // The size is checked as it would be sent on, before the provider is asked for anything
+        Map<String, String> forwarded = forwardedParams(request.getParameterMap(), layers);
+        if (!hasAcceptedSize(forwarded)) {
+            response.setStatus(HttpServletResponse.SC_BAD_REQUEST);
+            response.setContentType("text/plain");
+            response.getWriter().println("WIDTH and HEIGHT must be whole numbers from 1 to " + MAX_SIZE);
+            return;
+        }
+
         // A tile of a web map's grid that a user asks for comes from the tile cache, when that is switched on
         if (cache != null && cache.enabled() && StringUtils.isNotBlank(provider)) {
-            Map<String, String> forwarded = forwardedParams(request.getParameterMap(), layers);
             WmsTileKey key = !staff
                     ? null
                     : WmsTileKey.of(provider, forwarded).orElse(null);
@@ -226,6 +250,20 @@ public class WmsProxyServlet extends HttpServlet {
         } catch (Exception e) {
             log.warn("Failed returning blank image for URL " + loggedUrl + ": " + redact(e, token));
         }
+    }
+
+    /**
+     * Whether the size a request asks for is one the proxy sends on: {@code WIDTH} and {@code HEIGHT}, each where it
+     * is given, a whole number from 1 to {@link #MAX_SIZE}. A request that gives none passes, and the check of the
+     * provider's answer bounds it.
+     *
+     * @param forwarded the parameters as they would be sent
+     */
+    static boolean hasAcceptedSize(Map<String, String> forwarded) {
+        return SIZE_PARAMS.stream()
+                .map(forwarded::get)
+                .allMatch(size -> size == null || size.matches("[0-9]{1,4}")
+                        && Integer.parseInt(size) >= 1 && Integer.parseInt(size) <= MAX_SIZE);
     }
 
     /**
@@ -386,11 +424,35 @@ public class WmsProxyServlet extends HttpServlet {
      *
      * @param url the request, token included
      * @return the image, or null when the provider's answer is no image
+     * @throws IOException when the provider fails or redirects, or its answer is above the bounds
      */
     private static BufferedImage fetchImage(String url) throws IOException {
         URLConnection con = connectionTo(url);
-        try (InputStream in = con.getInputStream()) {
-            return ImageIO.read(in);
+        refuseRedirect(con);
+        return readImage(con);
+    }
+
+    /**
+     * Reads the provider's answer, at most {@link #MAX_ANSWER_BYTES} of it, and decodes it when the size its header
+     * declares is within {@link #MAX_SIZE}.
+     *
+     * @return the image, or null when the answer is no image
+     * @throws LimitedInputStream.LimitException when the answer has more bytes
+     * @throws ImageLimits.ImageTooLargeException when the image is larger
+     */
+    private static BufferedImage readImage(URLConnection con) throws IOException {
+        byte[] answer;
+        try (InputStream in = new LimitedInputStream(con.getInputStream(), MAX_ANSWER_BYTES)) {
+            answer = in.readAllBytes();
+        }
+        return ANSWER_LIMITS.decode(new MemoryCacheImageInputStream(new ByteArrayInputStream(answer))).orElse(null);
+    }
+
+    /** Fails on a redirect: only the provider of the setting is asked, never an address its answer names */
+    private static void refuseRedirect(URLConnection con) throws IOException {
+        if (con instanceof HttpURLConnection http && http.getResponseCode() / 100 == 3) {
+            throw new IOException("the provider answered with a redirect (HTTP " + http.getResponseCode()
+                    + "), which is not followed");
         }
     }
 
@@ -399,6 +461,9 @@ public class WmsProxyServlet extends HttpServlet {
         URLConnection con = urlUrl.openConnection();
         con.setConnectTimeout(20 * 1000);
         con.setReadTimeout(20 * 1000);
+        if (con instanceof HttpURLConnection http) {
+            http.setInstanceFollowRedirects(false);
+        }
         return con;
     }
 
@@ -417,7 +482,7 @@ public class WmsProxyServlet extends HttpServlet {
      * @param url the request, token included
      * @return the PNG
      * @throws WmsTileCache.NotATileException when the provider refuses the request or its answer is no image of
-     *         a tile's size: the caller gets no tile, and the provider is not taken to be failing, so a caller
+     *         a tile's size, one above the bounds included: the caller gets no tile, and the provider is not taken to be failing, so a caller
      *         who asks for what the provider does not have cannot pause it for everybody
      */
     private static byte[] fetchTile(String url) throws IOException {
@@ -430,9 +495,12 @@ public class WmsProxyServlet extends HttpServlet {
             }
             throw new WmsTileCache.NotATileException("the provider refused the request: HTTP " + status);
         }
+        refuseRedirect(con);
         BufferedImage image;
-        try (InputStream in = con.getInputStream()) {
-            image = ImageIO.read(in);
+        try {
+            image = readImage(con);
+        } catch (LimitedInputStream.LimitException | ImageLimits.ImageTooLargeException e) {
+            throw new WmsTileCache.NotATileException("the provider's answer is too large: " + e.getMessage());
         }
         if (image == null) {
             throw new WmsTileCache.NotATileException("the provider's answer is not an image");

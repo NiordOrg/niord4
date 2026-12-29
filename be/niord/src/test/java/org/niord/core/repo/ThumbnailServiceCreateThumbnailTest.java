@@ -16,20 +16,31 @@
 
 package org.niord.core.repo;
 
+import java.time.Duration;
+import java.time.Instant;
+import org.junit.jupiter.api.condition.DisabledOnOs;
+import org.junit.jupiter.api.condition.OS;
+import org.niord.core.util.ImageLimits;
+import org.springframework.test.util.ReflectionTestUtils;
 import org.apache.commons.io.FilenameUtils;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.slf4j.LoggerFactory;
 
+import javax.imageio.IIOImage;
 import javax.imageio.ImageIO;
 import javax.imageio.ImageReadParam;
 import javax.imageio.ImageReader;
 import javax.imageio.ImageTypeSpecifier;
+import javax.imageio.ImageWriteParam;
+import javax.imageio.ImageWriter;
 import javax.imageio.metadata.IIOMetadata;
 import javax.imageio.spi.IIORegistry;
 import javax.imageio.spi.ImageReaderSpi;
+import javax.imageio.spi.ImageWriterSpi;
 import javax.imageio.stream.ImageInputStream;
+import javax.imageio.stream.ImageOutputStream;
 import java.awt.Color;
 import java.awt.Graphics2D;
 import java.awt.image.BufferedImage;
@@ -47,9 +58,14 @@ import java.util.Iterator;
 import java.util.List;
 import java.util.Locale;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.zip.CRC32;
 import java.util.zip.Deflater;
 
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -592,5 +608,226 @@ public class ThumbnailServiceCreateThumbnailTest {
         Field f = o.getClass().getDeclaredField(name);
         f.setAccessible(true);
         f.set(o, v);
+    }
+
+    // ----------------------------------------------------------------------
+    // Images of an unusual shape or name: drawn, or refused once and remembered
+    // ----------------------------------------------------------------------
+
+    @Test
+    public void aVeryThinImageGetsAThumbnailOfOnePixelAcross() throws Exception {
+        for (int[] shape : new int[][] {{2000, 1}, {1, 2000}, {200, 1}}) {
+            Path src = writePng("thin-" + shape[0] + ".png", shape[0], shape[1]);
+
+            Path thumb = thumbnail(src, IconSize.SIZE_64);
+
+            assertNotNull(thumb, shape[0] + " x " + shape[1]);
+            BufferedImage out = ImageIO.read(thumb.toFile());
+            assertEquals(shape[0] == 1 ? 1 : 64, out.getWidth());
+            assertEquals(shape[1] == 1 ? 1 : 64, out.getHeight());
+        }
+    }
+
+    @Test
+    public void anUpperOrMixedCaseExtensionGetsAThumbnail() throws Exception {
+        for (String name : new String[] {"SHOUTED.PNG", "Mixed.Png"}) {
+            Path thumb = thumbnail(writePng(name, 200, 200), IconSize.SIZE_64);
+            assertNotNull(thumb, name);
+            assertEquals(64, ImageIO.read(thumb.toFile()).getWidth());
+        }
+    }
+
+    @Test
+    public void anImageWhoseFormatHasNoWriterIsTheImagesRefusal() throws Exception {
+        Path src = writePng("picture.unknown", 200, 200);
+
+        assertThrows(ThumbnailService.ImageRefusedException.class, () -> draw(src));
+        assertFalse(Files.exists(thumbOf(src)));
+    }
+
+    /** A service over a mocked store whose spool is a copy of the given file, and a cache tree in the test's folder */
+    private ThumbnailService serviceFor(RepoStore store, RepoCache cache, RepoFileInfo file, Path content)
+            throws Exception {
+        when(store.spool(file)).thenAnswer(call -> Files.copy(content, tmp.resolve("spool-" + System.nanoTime())));
+        ReflectionTestUtils.setField(cache, "home", tmp.resolve("home"));
+        ThumbnailService withStore = new ThumbnailService(null, store, cache);
+        setField(withStore, "vipsCmd", "");
+        return withStore;
+    }
+
+    private static RepoFileInfo row(String name) {
+        return new RepoFileInfo("messages/a/" + name, "messages/a", name, 10, "0123456789abcdef0123456789abcdef",
+                Instant.EPOCH, Instant.EPOCH, null);
+    }
+
+    @Test
+    public void anImageWithASideAboveTheLimitIsRefusedOnceAndNotReadAgain() throws Exception {
+        RepoStore store = mock(RepoStore.class);
+        RepoCache cache = new RepoCache();
+        RepoFileInfo file = row("wide.png");
+        Path content = writePng("content.png", ImageLimits.MAX_SIDE + 1, 1);
+        ThumbnailService withStore = serviceFor(store, cache, file, content);
+
+        assertNull(withStore.createThumbnail(file, "image/png", IconSize.SIZE_64));
+        assertNull(withStore.createThumbnail(file, "image/png", IconSize.SIZE_64));
+
+        verify(store, times(1)).spool(file);
+    }
+
+    @Test
+    public void aFileWithAVeryLongNameGetsAThumbnailThatIsFoundAgainAndGoesWithTheFile() throws Exception {
+        RepoStore store = mock(RepoStore.class);
+        RepoCache cache = new RepoCache();
+        RepoFileInfo file = row("n".repeat(246) + ".png");
+        ThumbnailService withStore = serviceFor(store, cache, file, writePng("content.png", 200, 200));
+
+        Path thumb = withStore.createThumbnail(file, "image/png", IconSize.SIZE_64);
+        assertNotNull(thumb, "the thumbnail is drawn under a name the volume takes");
+        assertEquals(thumb, withStore.createThumbnail(file, "image/png", IconSize.SIZE_64));
+        verify(store, times(1)).spool(file);
+
+        withStore.deleteThumbnails(file.path());
+        assertFalse(Files.exists(thumb));
+    }
+
+    // ----------------------------------------------------------------------
+    // A drawing that fails part-way leaves no file, which would be served as the thumbnail
+    // ----------------------------------------------------------------------
+
+    @Test
+    public void aWriteThatRunsOutOfMemoryLeavesNoFileAndIsRemembered() throws Exception {
+        assertAWriteThatFailsLeavesNoFile(() -> {
+            throw new OutOfMemoryError("test");
+        }, 1);
+    }
+
+    @Test
+    public void aWriteThatFailsLeavesNoFileAndIsTriedAgain() throws Exception {
+        assertAWriteThatFailsLeavesNoFile(() -> {
+            throw new IOException("test");
+        }, 2);
+    }
+
+    /** Asks twice for a thumbnail whose format's writer writes a few bytes and fails */
+    private void assertAWriteThatFailsLeavesNoFile(Failure failure, int reads) throws Exception {
+        HalfwayWriterSpi spi = new HalfwayWriterSpi(failure);
+        IIORegistry.getDefaultInstance().registerServiceProvider(spi, ImageWriterSpi.class);
+        try {
+            RepoStore store = mock(RepoStore.class);
+            RepoCache cache = new RepoCache();
+            RepoFileInfo file = row("picture." + HalfwayWriterSpi.FORMAT);
+            ThumbnailService withStore = serviceFor(store, cache, file, writePng("content.png", 200, 200));
+
+            assertNull(withStore.createThumbnail(file, "image/png", IconSize.SIZE_64));
+            assertFalse(Files.exists(cache.thumbnailFor(file, IconSize.SIZE_64)), "nothing is left to be served");
+            assertNull(withStore.createThumbnail(file, "image/png", IconSize.SIZE_64));
+
+            assertEquals(reads, spi.writes.get(), "precondition: the writer was reached each time");
+            verify(store, times(reads)).spool(file);
+        } finally {
+            IIORegistry.getDefaultInstance().deregisterServiceProvider(spi, ImageWriterSpi.class);
+        }
+    }
+
+    @FunctionalInterface
+    private interface Failure {
+        void raise() throws IOException;
+    }
+
+    /** An image writer of a format of its own, which writes a few bytes and then fails */
+    private static final class HalfwayWriterSpi extends ImageWriterSpi {
+
+        static final String FORMAT = "halfway";
+
+        final AtomicInteger writes = new AtomicInteger();
+        private final Failure failure;
+
+        HalfwayWriterSpi(Failure failure) {
+            this.failure = failure;
+            this.vendorName = "niord-test";
+            this.version = "1";
+            this.names = new String[]{FORMAT};
+            this.pluginClassName = HalfwayWriterSpi.class.getName();
+            this.outputTypes = new Class<?>[]{ImageOutputStream.class};
+        }
+
+        @Override
+        public boolean canEncodeImage(ImageTypeSpecifier type) {
+            return true;
+        }
+
+        @Override
+        public String getDescription(Locale locale) {
+            return "Test writer that fails part-way";
+        }
+
+        @Override
+        public ImageWriter createWriterInstance(Object extension) {
+            return new ImageWriter(this) {
+                @Override
+                public void write(IIOMetadata streamMetadata, IIOImage image, ImageWriteParam param)
+                        throws IOException {
+                    writes.incrementAndGet();
+                    ImageOutputStream out = (ImageOutputStream) getOutput();
+                    out.write(new byte[16]);
+                    out.flush();
+                    failure.raise();
+                }
+
+                @Override
+                public IIOMetadata getDefaultStreamMetadata(ImageWriteParam param) {
+                    return null;
+                }
+
+                @Override
+                public IIOMetadata getDefaultImageMetadata(ImageTypeSpecifier type, ImageWriteParam param) {
+                    return null;
+                }
+
+                @Override
+                public IIOMetadata convertStreamMetadata(IIOMetadata data, ImageWriteParam param) {
+                    return null;
+                }
+
+                @Override
+                public IIOMetadata convertImageMetadata(IIOMetadata data, ImageTypeSpecifier type,
+                                                        ImageWriteParam param) {
+                    return null;
+                }
+            };
+        }
+    }
+
+    // ----------------------------------------------------------------------
+    // The external command
+    // ----------------------------------------------------------------------
+
+    @Test
+    public void anImageAboveTheLimitsOrWithoutAReaderIsNeverGivenToTheExternalCommand() throws Exception {
+        // A command that does not exist: starting it would be another failure than the image's refusal
+        setField(service, "vipsCmd", tmp.resolve("no-such-command").toString());
+        service.vipsFileTypes.add("image/png");
+        service.maxThumbnailSourcePixels = 200L * 200L - 1;
+
+        assertThrows(ThumbnailService.ImageTooLargeException.class, () -> draw(writePng("large.png", 200, 200)));
+        Path text = Files.writeString(tmp.resolve("notes.png"), "not an image at all");
+        assertThrows(ThumbnailService.ImageRefusedException.class, () -> draw(text));
+
+        IOException e = assertThrows(IOException.class, () -> draw(writePng("fine.png", 100, 100)));
+        assertFalse(e instanceof ThumbnailService.ImageRefusedException,
+                "one within the limits is given to it, and a command that fails is the deployment's fault");
+    }
+
+    @Test
+    @DisabledOnOs(OS.WINDOWS)
+    public void anExternalCommandThatDoesNotEndIsStopped() throws Exception {
+        long start = System.nanoTime();
+
+        assertThrows(ThumbnailService.ImageRefusedException.class,
+                () -> service.run(List.of("sleep", "60"), Duration.ofMillis(200)));
+
+        assertTrue(Duration.ofNanos(System.nanoTime() - start).toSeconds() < 30, "the wait ended with the limit");
+        assertEquals(3, service.run(List.of("sh", "-c", "echo something; exit 3"), Duration.ofSeconds(30)),
+                "one that ends gives its exit value");
     }
 }

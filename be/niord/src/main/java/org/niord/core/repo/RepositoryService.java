@@ -28,6 +28,7 @@ import org.niord.core.util.WebUtils;
 import org.niord.core.web.NiordWebException;
 import org.niord.core.web.ServedContentHeaders;
 import org.slf4j.Logger;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.core.io.FileSystemResource;
 import org.springframework.core.io.Resource;
 import org.springframework.http.ContentDisposition;
@@ -36,6 +37,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.scheduling.annotation.Scheduled;
+import org.springframework.util.unit.DataSize;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -63,6 +65,7 @@ import java.util.ArrayList;
 import java.util.Date;
 import java.util.List;
 import java.util.Locale;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -100,6 +103,12 @@ public class RepositoryService {
 
     private static final Logger log = org.slf4j.LoggerFactory.getLogger(RepositoryService.class);
 
+    /** The most files an edit folder holds, far above what a message carries */
+    static final int MAX_EDIT_FOLDER_FILES = 200;
+
+    /** The most bytes an edit folder holds: ten uploads of the largest size */
+    static final long MAX_EDIT_FOLDER_BYTES = 500L << 20;
+
     private final RepoStore store;
 
     private final RepoCache cache;
@@ -112,14 +121,24 @@ public class RepositoryService {
 
     private final TestDataPdfStamp testDataStamp;
 
+    /** The size of all temporary files together above which an upload is refused */
+    private final DataSize tempUploadLimit;
+
+    /** The size of all temporary files together above which no message is opened for editing; the higher of the two */
+    private final DataSize tempCopyLimit;
+
     RepositoryService(RepoStore store, RepoCache cache, FileTypes fileTypes, ThumbnailService thumbnailService,
-                      NiordApp app, TestDataPdfStamp testDataStamp) {
+                      NiordApp app, TestDataPdfStamp testDataStamp,
+                      @Value("${niord.repo.temp-upload-limit}") DataSize tempUploadLimit,
+                      @Value("${niord.repo.temp-copy-limit}") DataSize tempCopyLimit) {
         this.store = store;
         this.cache = cache;
         this.fileTypes = fileTypes;
         this.thumbnailService = thumbnailService;
         this.app = app;
         this.testDataStamp = testDataStamp;
+        this.tempUploadLimit = tempUploadLimit;
+        this.tempCopyLimit = tempCopyLimit;
     }
 
     /**
@@ -539,8 +558,16 @@ public class RepositoryService {
      * @param folder the normalised temp folder
      * @param request the multipart request
      * @return the rows of the uploaded files
+     * @throws NiordWebException 413 when there is no room for the files ({@link #checkRoomForUpload}); none of them
+     *                           is written then
      */
     public List<RepoFileInfo> uploadRows(String folder, MultipartHttpServletRequest request) throws IOException {
+        List<MultipartFile> uploads = request.getMultiFileMap().values().stream()
+                .flatMap(List::stream)
+                .filter(Objects::nonNull)
+                .toList();
+        checkRoomForUpload(folder, uploads.size(), uploads.stream().mapToLong(MultipartFile::getSize).sum());
+
         List<RepoFileInfo> result = new ArrayList<>();
         Instant now = Instant.now();
         for (List<MultipartFile> files : request.getMultiFileMap().values()) {
@@ -566,6 +593,41 @@ public class RepositoryService {
             }
         }
         return result;
+    }
+
+    /**
+     * Refuses an upload that would bring its edit folder above {@link #MAX_EDIT_FOLDER_FILES} files or
+     * {@link #MAX_EDIT_FOLDER_BYTES}, or all temporary files together above {@code niord.repo.temp-upload-limit}: they
+     * are rows of the database, whose volume every other part of the system writes to as well. The edit folder is the
+     * folder directly below the temp root, with everything in it, the files copied in when the message was opened
+     * included. Uploads that arrive at the same moment do not count each other.
+     *
+     * @param folder the normalised temp folder the files go to
+     * @param files the number of files
+     * @param bytes their size together
+     * @throws NiordWebException 413 when there is no room
+     */
+    public void checkRoomForUpload(String folder, int files, long bytes) {
+        String[] segments = folder.split("/", 3);
+        // A file directly in the temp root is in no edit folder; the total alone bounds those
+        if (segments.length > 1) {
+            RepoStore.Usage usage = store.usageBelow(RepoPaths.join(segments[0], segments[1]));
+            if (usage.files() + files > MAX_EDIT_FOLDER_FILES) {
+                throw new NiordWebException("There is no room for the upload: a message can hold at most "
+                        + MAX_EDIT_FOLDER_FILES + " files while it is edited", 413);
+            }
+            if (usage.bytes() + bytes > MAX_EDIT_FOLDER_BYTES) {
+                throw new NiordWebException("There is no room for the upload: the files of a message can take at most "
+                        + DataSize.ofBytes(MAX_EDIT_FOLDER_BYTES).toMegabytes() + " MB together while it is edited", 413);
+            }
+        }
+        long temporary = store.temporaryBytes();
+        if (temporary + bytes > tempUploadLimit.toBytes()) {
+            log.warn("Refused an upload of {} bytes: the temporary files take {} bytes, and niord.repo.temp-upload-limit"
+                    + " is {}", bytes, temporary, tempUploadLimit);
+            throw new NiordWebException("There is no room for the upload: the files being edited take up the space the"
+                    + " server has for them. It is freed as they expire, a day after they were uploaded", 413);
+        }
     }
 
     /**
@@ -701,6 +763,9 @@ public class RepositoryService {
      * Creates a temporary repository folder for the given repository-backed value object
      * @param vo the message
      * @param copyToTemp whether to copy all resources to the associated temporary directory or not
+     * @throws NiordWebException 503 when there are files to copy and the temporary files together are above
+     *                           {@code niord.repo.temp-copy-limit}: a message opened with some of its files missing
+     *                           could lose them when it is saved
      */
     public void createTempEditRepoFolder(IRepoBackedVo vo, boolean copyToTemp) {
 
@@ -714,6 +779,7 @@ public class RepositoryService {
             if (StringUtils.isNotBlank(vo.getRepoPath())) {
                 String srcPath = resolveInRepo(vo.getRepoPath());
                 if (srcPath != null && !srcPath.isEmpty() && store.hasAny(srcPath)) {
+                    checkRoomForCopy();
                     log.info("Copy folder " + srcPath + " to temporary folder " + editRepoPath);
                     store.copyFolder(srcPath, editRepoPath);
                 }
@@ -721,6 +787,17 @@ public class RepositoryService {
 
             // Point any embedded links and images to the temporary repository folder
             vo.rewriteRepoPath(vo.getRepoPath(), vo.getEditRepoPath());
+        }
+    }
+
+    /** Refuses to open files for editing while the temporary files are above the higher of the two totals */
+    private void checkRoomForCopy() {
+        long temporary = store.temporaryBytes();
+        if (temporary > tempCopyLimit.toBytes()) {
+            log.warn("Refused to copy files for editing: the temporary files take {} bytes, and"
+                    + " niord.repo.temp-copy-limit is {}", temporary, tempCopyLimit);
+            throw new NiordWebException("The files cannot be opened for editing now: the files being edited take up"
+                    + " the space the server has for them. Try again later", 503);
         }
     }
 

@@ -602,8 +602,8 @@ most 1,000 messages: when the filter has found more, Niord says so as the downlo
 holds the first 1,000 in the order of the list.
 
 On a test system (see <<test-system,Test System>>), the PDF files in the archive carry the test-data marks, and a
-PDF that cannot be marked, because it is password-protected or damaged, is left out of the archive. The other files
-are exported as they are stored.
+PDF that cannot be marked, because it is password-protected or damaged, is left out of the archive. So is a PDF
+the server is too busy to mark at that moment; export again to get it. The other files are exported as they are stored.
 
 [#export-selection-action]
 ==== Export Selection Action
@@ -618,7 +618,9 @@ image::ImportDialog.png[Message Import Dialog, 440]
 
 _Import..._ is offered to administrators only, because it can change many messages at once. It
 reads a zip archive made by the <<export-action,Export Action>>. Click _Choose file_, or drop the
-archive on the dialog, and choose how to import it:
+archive on the dialog, and choose how to import it. The archive can hold at most 20,000 files and folders, take at
+most 200 MB when it is unpacked, and have a "messages.json" (the list of its messages) of at most 50 MB. Niord refuses
+a larger one and says which limit it is above: export fewer messages at a time then.
 
 [cols="30,70",options="header"]
 |===

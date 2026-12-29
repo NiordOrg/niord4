@@ -93,6 +93,18 @@ flowchart TD
   failed --> remedy["A new, empty database, the backend started on it, the same command and archives"]
 ```
 
+## The limits of later uploads
+
+What is uploaded in daily use has limits of its own, which a deployment can change as Spring
+properties. The defaults suit a database volume of 10 GiB; a larger or smaller one sets its own.
+
+| Property | Default | What it limits |
+|---|---|---|
+| `niord.repo.temp-upload-limit` | `2GB` | the files being edited, together, in the database: above it an uploaded attachment is refused |
+| `niord.repo.temp-copy-limit` | `3GB` | the same total, above which a message with files is not opened for editing; keep it the higher of the two |
+| `niord.batch.upload-limit` | `500MB` | the files in the batch job folder, together: above it an uploaded import file or batch set is refused |
+| `niord.batch.upload-min-free` | `256MB` | the space such an upload leaves free on the volume of the home folder |
+
 ## If the sysadmin pages are out of reach
 
 The administration app grants a role from the Keycloak client of the domain chosen in the menu, and
