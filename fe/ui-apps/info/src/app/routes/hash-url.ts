@@ -6,7 +6,7 @@ export interface AddressParts {
 }
 
 /** The paths the teaser answers on: the one page another site may show in a frame. */
-const TEASER_PATH = /^\/teaser\/?$/;
+export const TEASER_PATH = /^\/teaser\/?$/;
 
 /**
  * The address a link written for the hash-routed site this one replaces has here, or `null` when

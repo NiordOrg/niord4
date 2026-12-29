@@ -1,3 +1,6 @@
+import { TestBed } from '@angular/core/testing';
+import { provideRouter, Router, UrlSerializer } from '@angular/router';
+import { TeaserUrlSerializer } from './teaser-url-serializer';
 import { createNiordRoutes } from './create-niord-routes';
 import { LayoutComponent } from '../shared/components/layout/layout.component';
 import bundleBaseline from '../../../bundle-baseline.json';
@@ -62,6 +65,19 @@ describe('createNiordRoutes()', () => {
     expect(teaser).toBeGreaterThan(-1);
     expect(routes[teaser].loadComponent).toBeDefined();
     expect(teaser).toBeLessThan(layout);
+  });
+
+  it('should show the teaser on its address when the query or the fragment cannot be decoded', async () => {
+    TestBed.configureTestingModule({
+      providers: [provideRouter(routes), { provide: UrlSerializer, useClass: TeaserUrlSerializer }],
+    });
+    const router = TestBed.inject(Router);
+    for (const url of ['/teaser?lang=%', '/teaser/#%']) {
+      await router.navigateByUrl('/messages/print');
+      expect(await router.navigateByUrl(url), url).toBe(true);
+      expect(router.routerState.snapshot.root.firstChild?.routeConfig?.path, url).toBe('teaser');
+      expect(router.url, url).toBe('/teaser');
+    }
   });
 
   it('should leave the layout to the base routes when no country routes are given', () => {

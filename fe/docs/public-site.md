@@ -398,7 +398,9 @@ nginx starts — a value of the wrong shape stops the container with a message t
   source list; the image's `*` keeps every page that embeds it working. Every other route may be
   framed by the site alone. The teaser is `/teaser` and `/teaser/`, with any query; a path below
   it is not, because the router moves it on to the message list, and the application never moves
-  an address on the teaser to another page by its fragment (`routes/hash-url.ts`). A page that
+  an address on the teaser to another page by its fragment (`routes/hash-url.ts`). An address on the
+  teaser whose query or fragment the router cannot decode shows the teaser without them, not the
+  message list the router falls back to (`routes/teaser-url-serializer.ts`). A page that
   embeds the teaser by the hash-routed site's address, `/#/teaser?lang=da`, asks for the root,
   since the fragment never reaches the server; a frame's request for the root is therefore given
   the teaser frame document (`public/teaser-frame.html`) instead of the application. It shows

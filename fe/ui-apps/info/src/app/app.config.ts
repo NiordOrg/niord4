@@ -4,11 +4,17 @@ import {
   provideAppInitializer,
   provideBrowserGlobalErrorListeners,
 } from '@angular/core';
-import { provideRouter, TitleStrategy, withInMemoryScrolling } from '@angular/router';
+import {
+  provideRouter,
+  TitleStrategy,
+  UrlSerializer,
+  withInMemoryScrolling,
+} from '@angular/router';
 import { provideHttpClient } from '@angular/common/http';
 import type { NiordInfoConfig } from './niord-info.config';
 import { provideNiordInfo } from './provide-niord-info';
 import { createNiordRoutes } from './routes/create-niord-routes';
+import { TeaserUrlSerializer } from './routes/teaser-url-serializer';
 import { COUNTRY_INFO } from './country-specific/default/info.config';
 import { COUNTRY_LANGUAGES } from './country-specific/default/language.config';
 import { provideCountry } from './country-specific/default/country.providers';
@@ -42,6 +48,8 @@ export const appConfig: ApplicationConfig = {
       createNiordRoutes(() => import('./country-specific/default/country.routes')),
       withInMemoryScrolling({ scrollPositionRestoration: 'enabled' }),
     ),
+    // An address on the teaser shows the teaser, also when the rest of it cannot be decoded.
+    { provide: UrlSerializer, useClass: TeaserUrlSerializer },
     provideHttpClient(),
     provideNiordInfo(niordConfig),
     provideInfoIcons(),

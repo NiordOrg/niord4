@@ -606,6 +606,13 @@ the browser reaches it through the same-origin `/wms/` proxy. An image a message
 site is refused here by design. Files under `assets/legal/` and `assets/branding/` are a country's
 data, so they carry `Content-Security-Policy: sandbox` and `nosniff` in place of the app's policy.
 
+The same HTML documents carry two fixed headers beside the policy.
+`Referrer-Policy: strict-origin-when-cross-origin`, as on the public site, tells another site the
+app's origin and never the address of the page; it is not `no-referrer`, because OpenStreetMap's tile
+servers ask to be told which site uses them. `Permissions-Policy` switches off the camera, the
+microphone, the position, payment and USB. A feature that comes to need one of these takes it off the
+list in `WebAppHeadersFilter`.
+
 The policy is checked by `ui-apps/admin/e2e/csp.spec.ts`, which runs with `E2E_CSP` set against a
 non-production build the backend serves; the guard in the e2e fixtures fails every test built on the
 fixtures' `test` during which the browser refuses something (a spec that imports `test` from

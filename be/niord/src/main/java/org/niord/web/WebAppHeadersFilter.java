@@ -35,7 +35,9 @@ import java.util.regex.Pattern;
  *   origin;</li>
  *   <li>the app's HTML documents get the policy of {@link WebAppContentSecurityPolicy}: every navigation the
  *   fallback forwards to {@code index.html} ({@link WebAppFallbackFilter#isNavigation}), and every top-level
- *   {@code .html} file of the build ({@code index.html}, {@code silent-check-sso.html});</li>
+ *   {@code .html} file of the build ({@code index.html}, {@code silent-check-sso.html}). They also get a
+ *   {@code Referrer-Policy}, the public site's, and a {@code Permissions-Policy} that switches off the
+ *   browser features the app does not use;</li>
  *   <li>everything else passes untouched: the API, the WMS proxy, the bundles, the other assets.</li>
  * </ul>
  * The path is the servlet path and path info, which the container has decoded and normalised, compared
@@ -52,6 +54,18 @@ public final class WebAppHeadersFilter extends OncePerRequestFilter {
 
     /** The policy of a file a country supplies */
     static final String SANDBOX = "sandbox";
+
+    /**
+     * What another site learns of the page a request comes from: the origin, never the address. Not
+     * {@code no-referrer}, because OpenStreetMap's tile servers ask to be told which site uses them.
+     */
+    static final String REFERRER_POLICY = "strict-origin-when-cross-origin";
+
+    /**
+     * The browser features no page of the app uses, switched off for the page and for every frame in it.
+     * Writing to the clipboard is not among them: the copy-link button does.
+     */
+    static final String PERMISSIONS_POLICY = "camera=(), microphone=(), geolocation=(), payment=(), usb=()";
 
     /** A top-level HTML file of the build */
     private static final Pattern TOP_LEVEL_HTML = Pattern.compile("^/[^/]+\\.html$");
@@ -77,6 +91,8 @@ public final class WebAppHeadersFilter extends OncePerRequestFilter {
             response.setHeader("X-Content-Type-Options", "nosniff");
         } else if (WebAppFallbackFilter.isNavigation(request) || TOP_LEVEL_HTML.matcher(path).matches()) {
             response.setHeader("Content-Security-Policy", policy.current());
+            response.setHeader("Referrer-Policy", REFERRER_POLICY);
+            response.setHeader("Permissions-Policy", PERMISSIONS_POLICY);
         }
         chain.doFilter(request, response);
     }

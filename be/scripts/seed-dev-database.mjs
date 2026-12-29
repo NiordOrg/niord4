@@ -38,11 +38,16 @@
  * an improvement rather than an obstacle: a row missing a NOT NULL column (a
  * message with no type, or with no message series) aborts the run under
  * ON_ERROR_STOP instead of being coerced into a half-row that only looks right.
+ *
+ * What the other server answers is data. Every value goes into the statements
+ * through a helper of seed-sql.mjs: a text is quoted, and a number, year or time
+ * that is not a whole number stops the run before anything is written.
  */
 import { execFileSync } from 'node:child_process';
 import { writeFileSync, mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
+import { sql, ts, whole } from './seed-sql.mjs';
 
 /* Every domain that carries a distinct corpus. Seeding only niord-nm was a
  * mistake worth recording: it silently excludes dma-fa, which is where the
@@ -143,14 +148,6 @@ function fetchStatus(domain, status) {
   return out;
 }
 
-const sql = (v) => (v === null || v === undefined ? 'NULL' : `'${String(v).replace(/'/g, "''")}'`);
-// to_timestamp() yields a timestamptz; the columns are timestamp(6) WITHOUT time
-// zone, so the value is brought back to a naive UTC wall clock explicitly rather
-// than through whatever the session zone happens to be.
-const ts = (ms) => (ms === null || ms === undefined
-  ? 'NULL'
-  : `(to_timestamp(${Math.floor(ms / 1000)}) AT TIME ZONE 'UTC')`);
-
 console.log(`seeding ${DATABASE} in container ${DB_CONTAINER} from ${HOST}`);
 console.log();
 
@@ -215,6 +212,7 @@ for (const s of seriesIds) {
 let nextId = ID_BASE + seriesIds.length;
 for (const m of unique) {
   const id = nextId++;
+  const field = (name) => `${name} of message ${JSON.stringify(m.id)}`;
   const seriesRef = m.messageSeries?.seriesId
     ? `(SELECT id FROM public."MessageSeries" WHERE "seriesId" = ${sql(m.messageSeries.seriesId)})`
     : 'NULL';
@@ -226,11 +224,11 @@ for (const m of unique) {
       sql(m.id),
       sql('messages/seed/' + m.id),
       sql(m.shortId ?? null),
-      m.number ?? 'NULL',
-      m.year ?? 'NULL',
+      whole(m.number, field('number')),
+      whole(m.year, field('year')),
       seriesRef,
-      ts(m.publishDateFrom),
-      ts(m.publishDateTo),
+      ts(m.publishDateFrom, field('publishDateFrom')),
+      ts(m.publishDateTo, field('publishDateTo')),
       sql(m.status),
       sql(m.type ?? null),
       sql(m.mainType ?? null),

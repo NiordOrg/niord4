@@ -220,6 +220,8 @@ every navigation, `/silent-check-sso.html`) carry a Content-Security-Policy the 
 current tile settings (`osmUrl`, `openSeaMapUrl`) and the token issuer. niord-base's `WebAppConfig`
 builds it, and no country can replace that class or its bean (`CountryContractGuard`); a country filter
 that rewrites the header is refused by review (`../docs/fe-country-split-plan.md` §4.11 rule 3). The
+same documents carry `Referrer-Policy: strict-origin-when-cross-origin` and a `Permissions-Policy` that
+switches off the camera, the microphone, the position, payment and USB, which the app does not use. The
 files under `/assets/legal/` and `/assets/branding/` also carry `X-Content-Type-Options: nosniff`.
 
 The `adminAppUrl` setting (empty by default) names the URL of the administration app:
