@@ -428,7 +428,10 @@ whether the deployment is production (`mode`: any value but `production` makes i
 which shows a test banner in both applications and labels what the backend sends to the public as
 test data; the shipped settings file says `test`; see [The execution mode](#the-execution-mode)),
 and `documentationUrl`, which
-the Help links open. A copy of production's data carries production's values of these two, so give
+the Help links open. The page refuses an address that is not an http or https address with a host, and a
+`mailValidRecipients` that is neither `ALL`, `LOG` nor a list of e-mail addresses; a restored row or a
+start-up value is not checked, and a `mailValidRecipients` of another kind then holds every mail, as `LOG`
+does. A copy of production's data carries production's values of these two, so give
 each environment its own at the server's start (below). The language keys are in
 [A new language in a running deployment](#a-new-language-in-a-running-deployment).
 

@@ -279,6 +279,9 @@ check holds the file to:
   images and tiles) and its batch jobs' files outside the folder you meant. With it, a backend
   started without `NIORD_HOME` (or `-Dniord.home`) does not start: its log says
   `niord.home cannot be resolved` and how to set it.
+- A `${...}` token in a value may name `niord.home`, `NIORD_HOME` or `user.home`, and nothing else:
+  any other name reads as empty text, with a WARN in the log. A password is used as it is written.
+  On the Settings page, only a password may hold such a token.
 - No secret. A password setting stays empty here; the real value is set on the Settings page.
 - Your own settings are declared in your code, with keys in your namespace (`<cc>.…`).
 - Every value is a default: start-up adds a key a deployment lacks and never changes one it has.

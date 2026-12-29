@@ -102,6 +102,16 @@ public class SettingsService extends BaseService {
      */
     static final String HOME_VARIABLE = "NIORD_HOME";
 
+    /**
+     * The names a {@code ${...}} token of a setting may use: the home folder, which the folders' settings are built
+     * on, and what a settings file builds the home folder from. No other setting, system property or environment
+     * variable is ever brought into a setting's value: some values are shown to everybody.
+     */
+    static final Set<String> TOKENS = Set.of("niord.home", HOME_VARIABLE, "user.home");
+
+    /** The names of the refused tokens already logged, so that a setting read all the time is logged once */
+    private static final Set<String> REFUSED_TOKENS = ConcurrentHashMap.newKeySet();
+
     /** The server's own settings file, in the {@code niord.home} folder */
     static final String SERVER_SETTINGS_FILE = "niord.json";
 
@@ -306,6 +316,9 @@ public class SettingsService extends BaseService {
 
     /** The value of a token in niord.home, as {@link #expandSettingValue} finds it; null when it is unset or blank */
     private String tokenValue(String token) {
+        if (!isAllowedToken(token)) {
+            return null;
+        }
         Object setting = peek(token);
         if (setting != null && StringUtils.isNotBlank(setting.toString())) {
             return setting.toString();
@@ -697,7 +710,7 @@ public class SettingsService extends BaseService {
 
         // Check if we need to substitute with system properties. Only applies to String-based settings.
         Object result = value.getElement();
-        if (result instanceof String s) {
+        if (result instanceof String s && !isPassword(setting)) {
             result = expandSettingValue(s);
         }
 
@@ -715,7 +728,14 @@ public class SettingsService extends BaseService {
      */
     public Object resolveDefault(Setting setting) {
         Object value = unexpandedDefault(setting);
-        return value instanceof String s ? expandWithoutDatabase(s, defaults) : value;
+        return value instanceof String s && !isPassword(setting) ? expandWithoutDatabase(s, defaults) : value;
+    }
+
+    /** Whether the setting holds a password, whose value is used as it is stored: it may hold any characters */
+    private boolean isPassword(Setting setting) {
+        SettingsCatalog.Entry entry = defaults.entry(setting.getKey());
+        return setting.getType() == Setting.Type.Password || (entry != null && entry.type() == Setting.Type.Password)
+                || DECLARED_PASSWORD_KEYS.contains(setting.getKey());
     }
 
     /** The default of a setting the database lacks, its tokens not expanded; a copy, as a row read would be */
@@ -812,7 +832,7 @@ public class SettingsService extends BaseService {
         Object result = setting != null ? rowValue(setting, new Setting(key)) : unexpandedDefault(new Setting(key));
 
         // Check if we need to substitute with system properties. Only applies to String-based settings.
-        if (result instanceof String s) {
+        if (result instanceof String s && !isPassword(setting != null ? setting : new Setting(key))) {
             result = expandSettingValue(s);
         }
 
@@ -822,7 +842,8 @@ public class SettingsService extends BaseService {
 
     /**
      * Replace any nested token with the format "${token}" with either the setting with the given name
-     * or with a System property with the given name.
+     * or with a System property with the given name. Only the names in {@link #TOKENS} are replaced so; any other
+     * becomes the empty string, as a name nothing sets does.
      *
      * @param value the value to expand
      * @return the expanded value
@@ -834,6 +855,10 @@ public class SettingsService extends BaseService {
         while ((token = valueExpander.nextToken()) != null) {
             if (liveLockControlCount--<0) {
                 throw new RuntimeException("Livelock encountered for key " + value);
+            }
+            if (!isAllowedToken(token)) {
+                valueExpander.replaceToken(token, "");
+                continue;
             }
             Object setting = peek(token);
             if (setting != null) {
@@ -860,7 +885,7 @@ public class SettingsService extends BaseService {
     /**
      * Expands each "${token}" like {@link #expandSettingValue}, but without the database: a system property or an
      * environment variable named like the token (for {@code niord.home}, else {@code NIORD_HOME}: {@link #overrideOf}),
-     * else the token's default setting, else the empty string.
+     * else the token's default setting, else the empty string. The same names are replaced ({@link #TOKENS}).
      *
      * @param value    the value to expand
      * @param defaults the default settings
@@ -874,6 +899,10 @@ public class SettingsService extends BaseService {
             if (liveLockControlCount-- < 0) {
                 throw new RuntimeException("Livelock encountered for key " + value);
             }
+            if (!isAllowedToken(token)) {
+                valueExpander.replaceToken(token, "");
+                continue;
+            }
             String replacement = overrideOf(token);
             if (replacement == null && defaults.defaultValue(token) != null) {
                 replacement = defaults.defaultValue(token).toString();
@@ -881,6 +910,18 @@ public class SettingsService extends BaseService {
             valueExpander.replaceToken(token, replacement != null ? replacement : "");
         }
         return valueExpander.getValue();
+    }
+
+    /** Whether a setting's value may use the token ({@link #TOKENS}); the first refusal of a name is logged */
+    private static boolean isAllowedToken(String token) {
+        if (TOKENS.contains(token)) {
+            return true;
+        }
+        if (REFUSED_TOKENS.add(token)) {
+            log.warn("A setting's value names the token {}, which reads as empty text: a token may only name one of {}",
+                    token.replaceAll("\\p{Cntrl}", "?"), TOKENS);
+        }
+        return false;
     }
 
     /**
@@ -963,15 +1004,21 @@ public class SettingsService extends BaseService {
     }
 
     /**
-     * Returns why a save may not give a setting the value, by the checks of the code that reads it
-     * ({@link SettingValueCheck}): what {@link #set} refuses and the settings import skips. The value has the type of the
-     * setting's row, else the catalogue's.
+     * Returns why a save may not give a setting the value: it holds a {@code ${...}} token, which only the settings a
+     * deployment sets use, never one that is saved (a password may hold the characters); or the checks of the code
+     * that reads it refuse it ({@link SettingValueCheck}). This is what {@link #set} refuses and the settings import
+     * skips. The value has the type of the setting's row, else the catalogue's.
      *
      * @param key   the setting's key
      * @param value the value
      * @return why the value is refused, or null when it may be saved
      */
     public String valueRefusal(String key, Object value) {
+        // A json value's text form holds the text of everything in it
+        if (value != null && !isPassword(new Setting(key))
+                && SettingValueExpander.TOKEN_FORMAT.matcher(value.toString()).find()) {
+            return key + " takes no ${...} token: write the value itself";
+        }
         return beanFactory.getBeanProvider(SettingValueCheck.class).orderedStream()
                 .map(check -> check.refusal(key, value))
                 .filter(Objects::nonNull)

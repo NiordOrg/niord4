@@ -28,6 +28,7 @@ import org.niord.core.mail.ScheduledMail.Status;
 import org.niord.core.mail.ScheduledMailRecipient.RecipientType;
 import org.niord.core.mail.vo.SendAgainRequestVo.Item;
 import org.niord.core.mail.vo.SendAgainResultVo;
+import org.niord.core.web.NiordWebException;
 import org.niord.test.ITTest;
 import org.niord.test.MailHog;
 import org.niord.test.Tx;
@@ -43,6 +44,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
@@ -318,6 +320,41 @@ class MailRecipientFilterITTest extends ITTest {
         assertNotNull(MailHog.waitForOne(subject + "-held"));
         assertEquals(Status.SENT, reload(sent).getStatus());
         assertEquals(Status.SENT, reload(held).getStatus());
+    }
+
+    // ------------------------------------------------------------------------------------------- //
+    // A value that is neither ALL, LOG nor a list of addresses holds the mails
+    // ------------------------------------------------------------------------------------------- //
+
+    /**
+     * A save refuses such a value, but an environment variable or a restored database can still give one: the mail is
+     * held, nothing reaches the mail server, and Send again says what to correct. With the list back, it is sent.
+     */
+    @Test
+    void underAFilterItCannotUseAMailIsHeldAndCanBeSentAgainLater() {
+        String subject = unique("mistyped");
+        Integer id = commitMail(subject, Status.PENDING, 0, ALLOWED, ALSO_ALLOWED);
+        System.setProperty("mailValidRecipients", "LGO");
+        try {
+            mailService.sendScheduledMail(id);
+
+            ScheduledMail held = reload(id);
+            assertEquals(Status.HELD, held.getStatus(), "held, as under LOG");
+            assertNull(held.getLastError());
+            assertTrue(MailHog.messagesWithSubject(subject).isEmpty(), "nothing reached the mail server");
+
+            NiordWebException refused = assertThrows(NiordWebException.class, () -> scheduledMailService.sendAgain(
+                    List.of(new Item(id, Status.HELD, null)), SYSADMIN));
+            assertEquals(ScheduledMailService.SEND_AGAIN_REFUSED_INVALID, refused.getReason());
+        } finally {
+            System.setProperty("mailValidRecipients", LIST);
+        }
+
+        assertEquals(List.of(id), scheduledMailService.sendAgain(List.of(new Item(id, Status.HELD, null)), SYSADMIN)
+                .getQueued());
+        mailService.sendScheduledMail(id);
+        assertNotNull(MailHog.waitForOne(subject), "with a list again, the held mail is sent");
+        assertEquals(Status.SENT, reload(id).getStatus());
     }
 
     /**

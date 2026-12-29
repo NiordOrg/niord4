@@ -21,6 +21,7 @@ import jakarta.annotation.Resource;
 import org.apache.commons.lang3.StringUtils;
 import org.niord.core.NiordApp;
 import org.niord.core.service.BaseService;
+import org.niord.core.settings.SettingValueCheck;
 import org.niord.core.settings.SettingsService;
 import org.niord.core.settings.annotation.Setting;
 import org.slf4j.Logger;
@@ -44,7 +45,7 @@ import java.util.stream.Collectors;
  */
 @Service
 @SuppressWarnings("unused")
-public class MailService extends BaseService {
+public class MailService extends BaseService implements SettingValueCheck {
 
     private final Session mailSession;
     
@@ -76,6 +77,19 @@ public class MailService extends BaseService {
         this.mailAttachmentCache = mailAttachmentCache;
         this.app = app;
         this.settingsService = settingsService;
+    }
+
+    /**
+     * Refuses a mail filter that is none of what it can be: a mistyped word would otherwise read as a list of
+     * addresses. An empty filter is saved, and sends nothing ({@link #deliver}).
+     */
+    @Override
+    public String refusal(String key, Object value) {
+        if (!VALID_RECIPIENTS_KEY.equals(key) || SettingsService.isBlank(value)
+                || ValidMailRecipients.isValid(value.toString())) {
+            return null;
+        }
+        return key + " takes ALL, LOG or a comma-separated list of e-mail addresses";
     }
 
     /**
@@ -121,8 +135,8 @@ public class MailService extends BaseService {
      * the same either way.
      * @param mail the mail to send
      * @return true when the mail reached all of its own recipients: it was handed to the mail server and the filter
-     *         redirected none of them. False when the filter kept it from its recipients: the filter is LOG, so
-     *         nothing left the server, or it is a list of addresses that does not name every recipient, so their
+     *         redirected none of them. False when the filter kept it from its recipients: the filter is LOG, or a
+     *         value it cannot use, which counts as LOG, so nothing left the server, or it is a list of addresses that does not name every recipient, so their
      *         copies went to the first listed address ({@link ValidMailRecipients#redirects})
      */
     boolean deliver(Mail mail) throws MessagingException {
@@ -148,6 +162,12 @@ public class MailService extends BaseService {
             String recipientsSetting = settingsService.getString(VALID_RECIPIENTS_KEY);
             if (StringUtils.isBlank(recipientsSetting)) {
                 throw new MessagingException("No valid recipient: the setting " + VALID_RECIPIENTS_KEY + " is empty");
+            }
+            // Refused by a save, but a restored database or an environment variable can still give one
+            boolean usable = ValidMailRecipients.isValid(recipientsSetting);
+            if (!usable) {
+                log.warn("The setting " + VALID_RECIPIENTS_KEY + " is neither ALL, LOG nor a list of e-mail "
+                        + "addresses: the mail is held, as under LOG");
             }
             ValidMailRecipients recipientHandling = new ValidMailRecipients(recipientsSetting);
             List<Address> redirected = mail.filterRecipients(recipientHandling);
@@ -181,7 +201,7 @@ public class MailService extends BaseService {
                     .map(r -> r.getAddress().toString())
                     .collect(Collectors.joining(", "));
             if (simulated) {
-                log.info("Held, not sent (" + VALID_RECIPIENTS_KEY + " is LOG): mail to " + recipients + " in "
+                log.info("Held, not sent (" + VALID_RECIPIENTS_KEY + " is " + (usable ? "LOG" : "not valid") + "): mail to " + recipients + " in "
                         + (System.currentTimeMillis() - t0) + " ms");
             } else if (!redirected.isEmpty()) {
                 log.info("Held, sent only to listed addresses (" + VALID_RECIPIENTS_KEY + " redirected "

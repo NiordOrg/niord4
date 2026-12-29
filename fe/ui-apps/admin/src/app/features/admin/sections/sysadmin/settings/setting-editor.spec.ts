@@ -208,6 +208,46 @@ describe('SettingEditor', () => {
     expect(editor.saving()).toBe(false);
   });
 
+  it('a refused value shows what the setting takes and STAYS open', () => {
+    const { fixture, host, httpTesting, notifications } = setup();
+    const editor = open(fixture, host, {
+      key: 'mailValidRecipients',
+      type: 'String',
+      value: 'LOG',
+    });
+    const detail =
+      'mailValidRecipients takes ALL, LOG or a comma-separated list of e-mail addresses';
+    editor.form.value!().value.set('LGO');
+    fixture.detectChanges();
+    editor.save();
+
+    httpTesting
+      .expectOne('/rest/settings/setting/mailValidRecipients')
+      .flush({ status: 400, detail }, { status: 400, statusText: 'Bad Request' });
+
+    expect(notifications.error).toHaveBeenCalledExactlyOnceWith(
+      'admin.settings.toast.saveRefused',
+      { detail },
+    );
+    expect(host.model()).toBeDefined();
+    expect(host.savedCount).toBe(0);
+    expect(editor.saving()).toBe(false);
+  });
+
+  it('a failure that is no refusal never shows the server text', () => {
+    const { fixture, host, httpTesting, notifications } = setup();
+    const editor = open(fixture, host, { key: 'web.title', type: 'String', value: 'Niord' });
+    editor.form.value!().value.set('Niord 2');
+    fixture.detectChanges();
+    editor.save();
+
+    httpTesting
+      .expectOne('/rest/settings/setting/web.title')
+      .flush({ status: 500, detail: 'raw text' }, { status: 500, statusText: 'Server Error' });
+
+    expect(notifications.error).toHaveBeenCalledExactlyOnceWith('admin.settings.toast.saveError');
+  });
+
   it('multi-open builds a fresh control each time (no leaked json error or value)', () => {
     const { fixture, host } = setup();
     const first = open(fixture, host, { key: 'a', type: 'json', value: { a: 1 } });

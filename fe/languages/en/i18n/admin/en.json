@@ -1625,6 +1625,7 @@
       },
       "toast": {
         "saveError": "Error saving setting",
+        "saveRefused": "The setting was not saved: {{detail}}",
         "exportError": "Failed to export settings"
       },
       "loadError": "Failed to load settings",

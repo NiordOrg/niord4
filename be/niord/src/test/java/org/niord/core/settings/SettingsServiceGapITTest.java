@@ -40,8 +40,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  *   <li>the System-property override path in {@link SettingsService#get(String)} and
  *       {@link SettingsService#peek(String)} (system properties take precedence over the
  *       cache and the database, and are NOT persisted);</li>
- *   <li>{@code ${token}} expansion sourced from a System property when no database setting
- *       backs the token;</li>
+ *   <li>a {@code ${token}} that names a System property reads as empty text;</li>
  *   <li>{@link SettingsService#set(String, Object)} rejecting an unknown key without mutating
  *       the database;</li>
  *   <li>{@link SettingsService#getAllForWeb()} / {@link SettingsService#getAllEditable()}
@@ -162,12 +161,12 @@ class SettingsServiceGapITTest extends ITTest {
     }
 
     // ------------------------------------------------------------------------------------------- //
-    // ${token} expansion sourced from a System property
+    // ${token} expansion takes no System property
     // ------------------------------------------------------------------------------------------- //
 
     @Test
     @Transactional
-    void peekExpandsTokenFromSystemPropertyWhenNoDbSettingExists() {
+    void peekBringsNoSystemPropertyIntoAValue() {
         long n = System.nanoTime();
         String tokenKey = "it-test-gap-token-" + n;     // no Setting row backs this token
         String refKey = "it-test-gap-ref-" + n;
@@ -180,10 +179,8 @@ class SettingsServiceGapITTest extends ITTest {
 
         System.setProperty(tokenKey, "SYS");
         try {
-            // peek() expands ${token}; SettingValueExpander resolves it from the System property
-            // because no DB setting (and presumably no env var) provides the token.
-            assertEquals("pre-SYS-post", settingsService.peek(refKey),
-                    "an unresolved DB token must be expanded from the matching System property");
+            // A token may only name the home folder and what it is built from (SettingsService.TOKENS)
+            assertEquals("pre--post", settingsService.peek(refKey), "the token reads as empty text");
         } finally {
             System.clearProperty(tokenKey);
         }

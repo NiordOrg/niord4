@@ -26,8 +26,10 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.TreeMap;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
@@ -170,7 +172,7 @@ class UploadRefusalsImportRoundTripITTest extends ImportRoundTripSupport {
 
     /** The size of every end log ({@code BatchJobLog.txt}) in the job's folders, by path */
     private Map<String, Long> endLogSizes(String job) {
-        Map<String, Long> sizes = new java.util.TreeMap<>();
+        Map<String, Long> sizes = new TreeMap<>();
         java.nio.file.Path folder = batchService.getBatchJobRoot().resolve(job);
         if (!java.nio.file.Files.isDirectory(folder)) {
             return sizes;
@@ -390,6 +392,30 @@ class UploadRefusalsImportRoundTripITTest extends ImportRoundTripSupport {
         assertEquals("FAILED", stopped.status(), log);
         assertTrue(log.contains("Another parameter type has the name \"" + name + "\" (given: \"" + given + "\")"), log);
         assertEquals(0L, count("SELECT count(*) FROM public.\"ParamType\" WHERE name = ?1", given), "no second type");
+    }
+
+    /**
+     * A value a save refuses is skipped by the import too, with a line in the job's log that names the setting and not
+     * the value, and the row keeps its value: a token, an address of another form and a mail filter of no known kind.
+     */
+    @Test
+    void aSettingsFileWithValuesASaveRefusesSkipsThemWithALineEach() {
+        Map<String, String> refused = Map.of("organisation", "xyzzy ${user.home}",
+                "adminAppUrl", "https://user:xyzzy@example.org", "mailValidRecipients", "xyzzy");
+        String stored = "SELECT COALESCE(setting_value, '<null>') FROM public.\"Setting\" WHERE setting_key = ?1";
+        Map<String, String> before = new TreeMap<>();
+        refused.keySet().forEach(key -> before.put(key, strings(stored, key).getFirst()));
+
+        JobEnd job = importRows("sysadmin", "/rest/settings/upload-settings", "settings-import",
+                refused.entrySet().stream().map(e -> map("key", e.getKey(), "type", "String", "value", e.getValue()))
+                        .toList());
+
+        assertEquals("COMPLETED", job.status(), job.log());
+        before.forEach((key, value) -> {
+            assertTrue(job.log().contains("Skipped " + key + ": " + key + " takes "), job.log());
+            assertEquals(value, strings(stored, key).getFirst(), key + ": the row is unchanged");
+        });
+        assertFalse(job.log().contains("xyzzy"), "the log holds no refused value: " + job.log());
     }
 
     /** A settings file naming a key no catalog declares: skipped, with a line in the job's log (the manual) */

@@ -271,6 +271,9 @@ read as fresh"; §7.2).
   versions the environment runs. Or, when a human asks for it, with a copy of staging's data made by a human;
   whether that is allowed, and with which scrub (design §9's `scrub.sql`, `be/docs/cicd/design.md:272`), is open
   (§6).
+- Its values name a database Secret of its own (`postgres.existingSecret`, `postgres.admin.existingSecret`), or say
+  that it takes the chart's default logins, which are public: `postgres.defaultLoginOffLocalhost: true`. The chart
+  fails the render without one of the two. Staging and production never set the switch.
 - Never the P9 sample: it reaches no jar, image or deployed environment (`be/niord/sample/README.md:1-10`, its
   loader refuses any but a loopback database `niord_sample`, `:78`; the checks in
   `docs/code-data-config-plan.md` §8).

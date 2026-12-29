@@ -406,8 +406,9 @@ keycloak:
 With `keycloak.enabled: false` the mode renders no Keycloak and triggers no Keycloak check. A
 staging or production release sets it all the same: it holds the release to the database-Secret
 guard ("The database users", below), which refuses `keycloak.mode: production` without
-`postgres.existingSecret`. A release left in `dev` mode on a shared Keycloak is held to neither
-guard, since the dev-mode guard concerns a Keycloak of the release's own.
+`postgres.existingSecret`. A release left in `dev` mode on a shared Keycloak is not held to the
+dev-mode guard, which concerns a Keycloak of the release's own; off this workstation it needs
+`postgres.existingSecret` all the same.
 
 What follows from `externalKeycloakUrl` being on another origin (`niord.keycloak.external`):
 
@@ -511,6 +512,14 @@ Secret in a release that renders no Postgres. It also refuses `keycloak.mode:
 production` without `postgres.existingSecret`, so a release in production mode never runs on the
 chart's default users; a staging or production release on a shared Keycloak sets that mode too
 ("A shared Keycloak outside the release", above).
+
+**The default logins are for this workstation.** They are printed in this public repository. Whatever
+`keycloak.mode` says, a release that renders the app or a database without `postgres.existingSecret`
+fails the render when the host of `externalBaseUri` is not `localhost`, `127.0.0.1` or `[::1]`. A
+throwaway `test-<name>` environment that wants the default logins sets
+`postgres.defaultLoginOffLocalhost: true`; staging and production never do. A release of the database
+alone sets `externalBaseUri` to its site's address too: at the chart's default address the guard
+takes it for a local one.
 
 **A database of someone else's** (`postgres.enabled: false` and `postgres.host`: another release's
 Postgres, or a hosted database) comes with the user: `postgres.existingSecret` names it, and
@@ -943,8 +952,9 @@ kubectl delete crd objectstores.barmancloud.cnpg.io
 - **`adminAppUrl` setting** — the app image serves the administration app on the release's
   own origin, so the setting stays empty and message links in mails and tweets use `baseUri`.
   Where the administration app runs on another origin, set `adminAppUrl` to its URL (Settings
-  page): the links then point there, and a request for the backend's `/` is redirected there
-  (see [`be/README.md`](../README.md)).
+  page): the links then point there. An image that serves the app never redirects its own `/`;
+  one built without it (`build-image.sh --no-web`) redirects a request for `/` there (see
+  [`be/README.md`](../README.md)).
 - **`baseUri` setting** — the mails and PDFs the backend renders load their style sheets and
   images (logos, repository files, map thumbnails) from the `baseUri` origin and from nowhere
   else (`SameOriginFetch`). Set it to the canonical public URL, one that serves those files
@@ -1060,7 +1070,8 @@ kubectl delete crd objectstores.barmancloud.cnpg.io
 | `smtp.existingSecret` | `""` | A Secret with the keys `username` and `password`: the login the mail relay asks for, passed to the app as `NIORD_SMTP_USERNAME`/`NIORD_SMTP_PASSWORD` (`niord.smtp.username`/`.password`), never into the ConfigMap. `""` = no login. A changed Secret takes effect at the app pod's next start, as the database users' do. Needs `smtp.host`: with this release's MailHog the render fails. With `smtp.tls` `none` the login is sent in clear text: set `starttls` or `ssl` unless the relay is reached over a trusted network. Read only by an app image whose mail session carries the login (see "The mail relay"); an older one ignores it. |
 | `smtp.tls` | `none` | TLS to the mail relay, rendered as `niord.smtp.tls` when not `none`: `starttls` (required before the login and the mail, usually port 587) or `ssl` (implicit TLS, usually port 465). The relay's certificate is checked against the JVM's trust store; a relay with a private CA needs a trust store named with `-Djavax.net.ssl.trustStore` in `app.javaOpts`. Anything else, or TLS with this release's MailHog, fails the render. Read only by an app image whose mail session carries TLS (see "The mail relay"); an older one ignores it and sends in clear text. |
 | `smtp.requireRelay` | `false` | `true` = this environment's mail must reach people: the render refuses `mailhog.enabled` and a `smtp.host` named `<fullname>-smtp`. Production sets it at go-live, when it switches from MailHog to the relay; before that, and everywhere else, `false`. Anything but `true` or `false` fails the render. |
-| `postgres.existingSecret` | `""` | A Secret with the keys `username` and `password`: the user the app connects as, the owner of its database and no superuser ("The database users"). `""` = the chart renders one from `postgres.username`/`postgres.password` (`niord_app`), the local default; required in `keycloak.mode: production`. Named alone in a release that renders the app and its own Postgres, the render fails: name `postgres.admin.existingSecret` too. No credential is rendered into a ConfigMap or a pod spec either way. |
+| `postgres.existingSecret` | `""` | A Secret with the keys `username` and `password`: the user the app connects as, the owner of its database and no superuser ("The database users"). `""` = the chart renders one from `postgres.username`/`postgres.password` (`niord_app`), the local default; required in `keycloak.mode: production`, and wherever `externalBaseUri` is not on `localhost`, `127.0.0.1` or `[::1]` (`postgres.defaultLoginOffLocalhost`). Named alone in a release that renders the app and its own Postgres, the render fails: name `postgres.admin.existingSecret` too. No credential is rendered into a ConfigMap or a pod spec either way. |
+| `postgres.defaultLoginOffLocalhost` | `false` | `true` lets a release whose `externalBaseUri` is not on `localhost`, `127.0.0.1` or `[::1]` render without `postgres.existingSecret`, on the default logins printed in this repository. For a throwaway `test-<name>` environment only; staging and production never set it. Anything but `true` or `false` fails the render. |
 | `postgres.admin.existingSecret` | `""` | A Secret with the keys `username` and `password`: the superuser of the Postgres this release renders, which the app pod's `database-user` init container, the databases Job and Keycloak's init container connect as. `""` = the chart renders one from `postgres.admin.username`/`postgres.admin.password` (`niord`), the local default; but where `postgres.existingSecret` is named alone, which the render allows only in a release without the app (an infra release) or whose app uses `postgres.host`, that Secret is the superuser's and none is rendered. |
 | `keycloak.db.existingSecret` | `""` | Production mode: a Secret with the keys `username` and `password`, the user Keycloak connects to `keycloak.database` as. `""` = the chart renders one from `keycloak.db.username`/`keycloak.db.password`, the local default; required where `postgres.admin.existingSecret` is named. |
 | `keycloak.existingSecret` | `""` | A Secret with the keys `username` and `password` for the Keycloak bootstrap admin. `""` = the chart renders one from `keycloak.adminUser`/`keycloak.adminPassword`, which production mode refuses. |

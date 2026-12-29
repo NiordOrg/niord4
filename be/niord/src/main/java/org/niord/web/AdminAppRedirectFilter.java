@@ -38,7 +38,7 @@ import java.net.URISyntaxException;
  * <p>
  * The backend serves the REST API under {@code /rest}, the WMS proxy under {@code /wms} and the server-side
  * assets under {@code /img} and {@code /css/templates}. The administration web app is served either at this
- * root by the backend itself ({@link org.niord.core.conf.WebAppConfig}), where nothing needs redirecting, or
+ * root by the backend itself ({@link org.niord.core.conf.WebAppConfig}), where this filter is switched off, or
  * from another origin, which {@code adminAppUrl} names. A hash-routed message link,
  * {@code <baseUri>/#/message/<id>} (see {@link org.niord.core.message.MessageLinks}), reaches this root
  * whenever {@code baseUri} is the backend's own URL. The browser keeps the {@code #/message/<id>} fragment

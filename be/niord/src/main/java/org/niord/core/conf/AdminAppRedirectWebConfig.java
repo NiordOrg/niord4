@@ -29,9 +29,10 @@ import org.springframework.core.Ordered;
  * hash-routed message link built from {@code baseUri} opens the message.
  *
  * <p>Not profile-gated, like {@link TicketWebConfig}: such a link can reach the root of any deployment
- * whose {@code baseUri} is the backend's own URL, and the setting alone decides whether the root
- * redirects. Every deployable, and the integration-test application, component-scans {@code org.niord},
- * so this one configuration covers them all.
+ * whose {@code baseUri} is the backend's own URL. A backend that serves the administration web app itself
+ * ({@link WebAppConfig}) never redirects its root: the app is there, and the setting then decides the message
+ * links only. On any other backend the setting alone decides whether the root redirects. Every deployable, and the
+ * integration-test application, component-scans {@code org.niord}, so this one configuration covers them all.
  *
  * <p>{@code HIGHEST_PRECEDENCE + 20} keeps the filter behind {@code RequestIdFilter}
  * ({@code HIGHEST_PRECEDENCE}, see {@link CorrelationConfig}), so a redirected request carries an id in
@@ -52,6 +53,8 @@ public class AdminAppRedirectWebConfig {
         reg.addUrlPatterns("/*");
         reg.setName(AdminAppRedirectFilter.class.getSimpleName());
         reg.setOrder(Ordered.HIGHEST_PRECEDENCE + 20);
+        // By the bean definition alone: the web server is starting, and no bean is to be created for the question
+        reg.setEnabled(ctx.getBeanNamesForType(WebAppConfig.class, false, false).length == 0);
         return reg;
     }
 }

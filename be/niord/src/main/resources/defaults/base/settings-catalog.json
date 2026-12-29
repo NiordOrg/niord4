@@ -11,7 +11,7 @@
       "required": false,
       "cached": true,
       "introducedIn": "4.0.74",
-      "description": "URL of the administration web app. Message links in mails and tweets point here, and the backend redirects its root (/) here. Empty: the links use baseUri.",
+      "description": "URL of the administration web app. Message links in mails and tweets point here, and a backend that does not serve the app itself redirects its root (/) here. Empty: the links use baseUri.",
       "declaredIn": [
         "org.niord.core.NiordApp"
       ]

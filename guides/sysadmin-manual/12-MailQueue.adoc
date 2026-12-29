@@ -110,6 +110,9 @@ for each mail when Niord sends it, not when the mail is made:
   held until they are sent again.
 * An empty value sends nothing either, but as a failure: every attempt fails, and the mail becomes _Error_ after the
   fifth.
+* Any other value, such as a mistyped `LOG`, is refused when it is saved. Where a restored database or an environment
+  variable still gives one, no mail is sent: the mails become _Held_, as under `LOG`, and the server log has a WARN
+  naming the setting. Correct the setting, and send the held mails again.
 
 A mail with some recipients on the list and some not is _Held_, although the recipients on the list did get it. When
 it is sent again after the setting is opened, those recipients get it a second time; the confirmation lists every

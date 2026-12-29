@@ -692,6 +692,9 @@ The value control is chosen from the setting's declared `type` by **exact, case-
 - Key and description are display-only; only the value is editable. The save path key must equal the
   body key, and keys commonly contain dots, so they are URL-encoded.
 - Saving a `json` setting is **blocked** while the text does not parse, with an inline error.
+- The backend refuses a value the setting does not take (400): an address, the mail filter, a number
+  outside its range, a `${...}` token. The error toast then carries the backend's sentence, and the
+  drawer stays open.
 - A successful save is deliberately silent — no toast, unlike other sections. A failed save shows an
   error and keeps the drawer open. Every close path, Cancel included, refetches the list.
 - The drawer edits a **deep copy** of the row, so the list is never mutated before a save lands.

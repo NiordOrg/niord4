@@ -230,10 +230,12 @@ The `adminAppUrl` setting (empty by default) names the URL of the administration
   `<baseUri>/messages?messageId=<id>` while `adminAppUrl` is empty. A template stored in a database
   may still render the form `<baseUri>/#/message/<id>`; the backend rewrites such links before it
   stores a mail or sends a tweet.
-- With `adminAppUrl` set, `GET /` on the backend answers `302 Found` with `Location: <adminAppUrl>/`
+- With `adminAppUrl` set, `GET /` on a backend that does not serve the administration app itself answers `302 Found` with `Location: <adminAppUrl>/`
   and the original query string. Older mails and tweets carry `<baseUri>/#/message/<id>` links: the
   browser keeps the fragment across the redirect, and the administration app forwards it to
-  `/messages?messageId=<id>`. There is no redirect when `adminAppUrl` has the backend's own origin.
+  `/messages?messageId=<id>`. There is no redirect when `adminAppUrl` has the backend's own origin,
+  and never one on a backend that serves the app (`niord.web-app.dir`): the setting then decides the
+  message links only.
 
 A same-origin deployment — the image serves the administration app at `/`, and nginx routes
 everything but `/auth` to the backend — leaves `adminAppUrl` empty, and `baseUri` is that origin.

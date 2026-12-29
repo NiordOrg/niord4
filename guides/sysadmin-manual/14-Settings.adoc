@@ -107,6 +107,14 @@ Niord does not start when the home folder names no folder: its value is empty, o
 that is not set, as `${NIORD_HOME}` does without `NIORD_HOME`. The log then says `niord.home cannot be resolved`,
 with the value, where it came from and how to set it.
 
+[#settings-tokens]
+A value in the settings file, in "niord.json" or in the database can name the home folder by a token, as the
+folders' settings do: `${niord.home}/message-index`. A token may only name `niord.home`, `NIORD_HOME` (the environment
+variable) or `user.home` (the home folder of the user the server runs as). Any other name reads as empty text, and the
+server log has a WARN that names it. Tokens are for the settings a deployment sets, not for this page: a value with a
+`${...}` token is refused when you save it, and the import skips it. A password is the exception: it may hold these
+characters, and is used exactly as it is written.
+
 The _Settings_ page still shows and saves the value in the database, but while such a system property or
 environment variable is set, Niord uses that instead. The home folder is not on the page: the deployment sets it
 (see <<settings-from-code,Settings from Code>>).
@@ -205,11 +213,13 @@ Among the many settings, these are the ones a system administrator usually sets 
 | Description
 
 | `baseUri`
-| The address of the Niord server.
+| The address of the Niord server, such as `https://niord.example.org`. The pictures and style sheets of mails and PDFs
+  are fetched from it. It is never empty.
 
 | `adminAppUrl`
 | The address of the administration application. Links to messages in mails point here. When it is empty, the links
-  use `baseUri`.
+  use `baseUri`. A server that does not serve the administration application itself also sends a visitor of its front
+  page to this address; a server that serves the application, as the deployments do, always shows its own.
 
 | `authServerUrl`
 | The address of Keycloak (see <<keycloak-integration,Keycloak Integration>>). The deployment sets it, not this page
@@ -233,7 +243,8 @@ Among the many settings, these are the ones a system administrator usually sets 
   queue: every mail while it is `LOG`, when no mail leaves the server, and, while it is a list of addresses, every
   mail with a recipient who is not on the list, whose copy goes to the list's first address instead; on a deployment
   whose setting is a list, most mails show as _Held_. A system administrator can send a held mail again once the
-  setting is changed (see <<send-again,Sending a Mail Again>>).
+  setting is changed (see <<send-again,Sending a Mail Again>>). `mailValidRecipients` takes `ALL`, `LOG` or a list of
+  full e-mail addresses with commas between them, and nothing else; it may be empty, and then no mail is sent.
 
 | `adminIntegrationPageEnabled`
 | Shows the _Niord Integration_ page in the *Sysadmin* menu (see <<integration,Integration>>).
@@ -304,10 +315,20 @@ You can change only the value. The field depends on the type of the setting:
 * a text field for the other types.
 
 Niord checks the value when you save: a value that does not fit the setting's type, an empty value for a
-required setting, or a value outside what the setting allows, is refused ("Error saving setting"), and the setting
-keeps its value. Since a saved value acts at once, a few settings are held to a range: `batchFileExpiryDays` and
-`firingExerciseScheduleDays` are at least 1, and `mapImageSize` and `mapImageZoomLevel` must give a map picture
-Niord can draw.
+required setting, or a value outside what the setting allows, is refused ("The setting was not saved:", followed by
+what the setting takes), and the setting keeps its value. Since a saved value acts at once, these settings are held
+to what Niord can use:
+
+* `batchFileExpiryDays` and `firingExerciseScheduleDays` are at least 1, and `mapImageSize` and `mapImageZoomLevel`
+  must give a map picture Niord can draw.
+* `baseUri`, `adminAppUrl`, `documentationUrl`, `wmsProvider`, `osmUrl` and `openSeaMapUrl` take an `http` or `https`
+  address with a host, and without a user name or a fragment (`#...`). Only `wmsProvider` and the two map addresses
+  may have a query (`?...`). All but `baseUri` may be empty.
+* `mailValidRecipients` takes `ALL`, `LOG` or a list of e-mail addresses.
+* No setting but a password takes a `${...}` token (see <<settings-tokens,above>>).
+
+The check is made when a value is saved. A value that came with a restored database, or that an environment variable
+gives, is not checked, so look at these settings after a restore.
 
 [#importing-and-exporting-settings]
 === Importing and Exporting Settings
@@ -339,5 +360,5 @@ The import runs as the _settings-import_ batch job, which you follow on the <<ba
 changes the values of settings this deployment has. It skips, each with a line in the job's log, a key the running
 version of Niord does not declare, a _state_ setting, a setting the deployment sets (see
 <<settings-from-code,Settings from Code>>), a key the database has no row for, a value that does not fit the
-setting's type, and a required setting that the file gives no value. The values it changes take effect at once,
+setting's type, a required setting that the file gives no value, and a value this page would refuse. The values it changes take effect at once,
 as a save on this page does.

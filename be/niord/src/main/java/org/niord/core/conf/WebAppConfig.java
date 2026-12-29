@@ -76,8 +76,8 @@ import java.time.Duration;
  *   ({@code docs/fe-country-split-plan.md} §4.11 rule 3).</li>
  * </ul>
  *
- * <p>The admin-app redirect ({@link AdminAppRedirectWebConfig}) runs first: a deployment whose
- * {@code adminAppUrl} names another origin still sends its root there.
+ * <p>A backend that serves the app never redirects its root elsewhere: {@link AdminAppRedirectWebConfig} switches the
+ * redirect to {@code adminAppUrl} off where this class is registered.
  */
 @Configuration
 @Conditional(WebAppConfig.AppBuilt.class)

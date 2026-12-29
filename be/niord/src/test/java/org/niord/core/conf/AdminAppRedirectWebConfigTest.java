@@ -16,22 +16,27 @@
 package org.niord.core.conf;
 
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 import org.niord.web.AdminAppRedirectFilter;
 import org.springframework.boot.test.context.runner.ApplicationContextRunner;
 import org.springframework.boot.web.servlet.FilterRegistrationBean;
+import org.springframework.context.ApplicationContext;
 
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.LinkedHashSet;
 import java.util.Set;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * Unit tests for {@link AdminAppRedirectWebConfig} — the registration of {@link AdminAppRedirectFilter}.
  *
- * <p>The registration is profile-neutral: whether the root redirects is decided by the {@code adminAppUrl}
- * setting, not by the profile a deployment happens to run with. The runners below activate no profile and
+ * <p>The registration is profile-neutral: on a backend that does not serve the web app itself, whether the root
+ * redirects is decided by the {@code adminAppUrl} setting, not by the profile a deployment happens to run with. The runners below activate no profile and
  * the Helm chart's {@code k8s} profile, so a profile gate appearing on the class or the bean method fails
  * here rather than shipping.
  *
@@ -61,6 +66,31 @@ public class AdminAppRedirectWebConfigTest {
         runner.withPropertyValues("spring.profiles.active=k8s")
                 .run(context -> assertTrue(context.containsBean("adminAppRedirectFilter"),
                         "the Helm chart runs the k8s profile, and its root must redirect to the admin app too"));
+    }
+
+    /** A backend that serves the web app itself has the app at its root: the root is never redirected elsewhere */
+    @Test
+    public void theRedirectIsOffWhereTheBackendServesTheWebApp(@TempDir Path dir) throws Exception {
+        Files.writeString(dir.resolve("index.html"), "<html></html>");
+        runner.withUserConfiguration(WebAppConfig.class)
+                .withPropertyValues(WebAppConfig.DIR_PROPERTY + "=" + dir)
+                .run(context -> {
+                    assertTrue(context.containsBean("webAppFallbackFilter"), "the web app is served from here");
+                    assertFalse(registration(context).isEnabled(), "the root is the app's, and stays here");
+                });
+    }
+
+    @Test
+    public void theRedirectIsOnWhereTheBackendServesNoWebApp(@TempDir Path dir) {
+        runner.run(context -> assertTrue(registration(context).isEnabled()));
+        // The image of a build without the web app names a directory that holds none
+        runner.withUserConfiguration(WebAppConfig.class)
+                .withPropertyValues(WebAppConfig.DIR_PROPERTY + "=" + dir)
+                .run(context -> assertTrue(registration(context).isEnabled()));
+    }
+
+    private static FilterRegistrationBean<?> registration(ApplicationContext context) {
+        return context.getBean("adminAppRedirectFilter", FilterRegistrationBean.class);
     }
 
     /**

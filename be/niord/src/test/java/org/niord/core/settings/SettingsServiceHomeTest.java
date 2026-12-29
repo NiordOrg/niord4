@@ -23,6 +23,7 @@ import org.junit.jupiter.api.io.TempDir;
 import org.springframework.beans.factory.ListableBeanFactory;
 
 import java.nio.file.Path;
+import java.util.List;
 import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -125,6 +126,45 @@ class SettingsServiceHomeTest {
 
         assertNull(service.override("mode"));
         assertEquals(tempHome(), service.override("NIORD_HOME"));
+    }
+
+    // ------------------------------------------------------------------ the names a ${...} token may use
+
+    @Test
+    void aTokenBringsInTheHomeFolderAndTheNamesItIsBuiltFrom() {
+        System.setProperty("NIORD_HOME", tempHome());
+        SettingsService service = service();
+
+        assertEquals(tempHome() + "/a", service.resolveDefault(new Setting("it-folder", "${niord.home}/a")));
+        assertEquals(tempHome() + "/a", service.resolveDefault(new Setting("it-folder", "${NIORD_HOME}/a")));
+        assertEquals(System.getProperty("user.home") + "/a",
+                service.resolveDefault(new Setting("it-folder", "${user.home}/a")));
+    }
+
+    @Test
+    void aTokenWithAnyOtherNameReadsAsEmptyText() {
+        SettingsService service = service();
+        assertNotNull(System.getProperty("java.version"), "a property the machine sets");
+
+        for (String name : List.of("java.version", "PATH", "wmsPassword", "organisation", "user.name")) {
+            assertEquals("a--b", service.resolveDefault(new Setting("it-text", "a-${" + name + "}-b")), name);
+        }
+    }
+
+    @Test
+    void aPasswordIsUsedAsItIsStored() {
+        assertEquals("a${user.home}b", service().resolveDefault(
+                new Setting("it-password", "a${user.home}b").type(Setting.Type.Password)));
+    }
+
+    @Test
+    void aSaveTakesNoTokenInATextOrJsonSettingAndTheRefusalDoesNotRepeatTheValue() {
+        SettingsService service = service();
+        String refusal = service.valueRefusal("organisation", "xyzzy ${user.home}");
+
+        assertEquals("organisation takes no ${...} token: write the value itself", refusal);
+        assertNotNull(service.valueRefusal("editorFieldsNw", Map.of("a", List.of("x", "${niord.home}"))));
+        assertNotNull(service.valueRefusal("editorFieldsNw", Map.of("${niord.home}", true)));
     }
 
     // ------------------------------------------------------------------ the refusal of a home that names no folder

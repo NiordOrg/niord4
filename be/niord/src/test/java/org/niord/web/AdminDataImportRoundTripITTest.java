@@ -491,7 +491,8 @@ class AdminDataImportRoundTripITTest extends ImportRoundTripSupport {
     private static Object changedValue(Map<String, Object> setting) {
         Object v = setting.get("value");
         return switch (String.valueOf(setting.get("type"))) {
-            case "String" -> v == null ? null : v + " (it)";
+            // A setting that takes any text: an address or the mail filter takes only its own form
+            case "String" -> "mailSender".equals(setting.get("key")) ? "it-changed@example.org" : null;
             case "Integer", "Long" -> v instanceof Number n ? n.longValue() + 1 : null;
             case "Boolean" -> v instanceof Boolean b ? !b : null;
             default -> null;

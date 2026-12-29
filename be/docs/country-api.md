@@ -260,6 +260,11 @@ target/classes/defaults/packs/<lang>/<bundle>.properties
   `useBaseDefault`.
 - A password setting is empty in the file: the real value is set on the Settings page or in the server's
   `${niord.home}/niord.json`.
+- A text value, in the file or as the code default of the country's own `@Setting`, may name the home folder by a
+  `${...}` token, as `${niord.home}/message-index` does. A token may name `niord.home`, `NIORD_HOME` or `user.home`;
+  any other name, a country's own key among them, reads as empty text, with a WARN in the log. A password is used as it
+  is stored, never expanded. A value saved on the Settings page or by the settings import takes no token, unless the
+  setting is a password.
 
 The checks (`DefaultSettingsChecks`, in the test-jar) run in the country build group (`CountryDefaultsChecksTest`)
 over the country's class path, and fail the build on each finding, naming the file, the key and the rule:

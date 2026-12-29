@@ -79,6 +79,11 @@ public class ScheduledMailService extends BaseService {
     static final String SEND_AGAIN_REFUSED_EMPTY = "The mail filter (the setting " + MailService.VALID_RECIPIENTS_KEY
             + ") is empty, so no mail can be sent. Set it on the Settings page first.";
 
+    /** The answer (409) to a Send again while the mail filter is a value it cannot use, which counts as LOG */
+    static final String SEND_AGAIN_REFUSED_INVALID = "The mail filter (the setting " + MailService.VALID_RECIPIENTS_KEY
+            + ") is neither ALL, LOG nor a list of e-mail addresses, so the mails would only be held again. Set it on "
+            + "the Settings page first.";
+
     private final MailService mailService;
 
     private final SettingsService settingsService;
@@ -261,7 +266,7 @@ public class ScheduledMailService extends BaseService {
      * job sends it within a minute or two, after the mails the system made, under the mail filter in force then.
      * <p>
      * Refused as a whole (400) for a request that is not well formed, and (409) while the mail filter
-     * ({@code mailValidRecipients}) is LOG or empty, so no mail is held or failed again by it. Otherwise each mail is
+     * ({@code mailValidRecipients}) is LOG, empty or a value it cannot use, so no mail is held or failed again by it. Otherwise each mail is
      * claimed in ascending id order with the lock the sender takes, and refused alone, with its reason, when it is
      * gone, is a record of a failure, or no longer has the status and the last Send again the page showed (a double
      * click, a second administrator, a stale page, or a mail the sender has handled since). While the filter is a list
@@ -285,7 +290,8 @@ public class ScheduledMailService extends BaseService {
         }
         ValidMailRecipients validRecipients = new ValidMailRecipients(filter);
         if (validRecipients.simulate()) {
-            throw new NiordWebException(SEND_AGAIN_REFUSED_LOG, 409);
+            throw new NiordWebException(ValidMailRecipients.isValid(filter)
+                    ? SEND_AGAIN_REFUSED_LOG : SEND_AGAIN_REFUSED_INVALID, 409);
         }
 
         Date now = new Date();

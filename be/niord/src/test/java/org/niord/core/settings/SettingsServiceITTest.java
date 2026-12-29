@@ -519,16 +519,20 @@ class SettingsServiceITTest extends ITTest {
 
     @Test
     @Transactional
-    void getExpandsNestedSettingToken() {
+    void getExpandsTheHomeFolderTokenAndNoOtherSetting() {
         long n = System.nanoTime();
         String baseKey = "it-test-token-base-" + n;
         String refKey = "it-test-token-ref-" + n;
+        String homeKey = "it-test-token-home-" + n;
         seed(new Setting(baseKey, "BASE"));
         seed(new Setting(refKey, "prefix-${" + baseKey + "}-suffix"));
+        seed(new Setting(homeKey, "${niord.home}/folder"));
         em.clear();
 
-        assertEquals("prefix-BASE-suffix", settingsService.getString(refKey),
-                "a ${token} must be expanded with the referenced setting's value");
+        assertEquals(settingsService.peek("niord.home") + "/folder", settingsService.getString(homeKey),
+                "the folders' settings are built on the home folder");
+        assertEquals("prefix--suffix", settingsService.getString(refKey),
+                "another setting's value is never brought in");
     }
 
     @Test
@@ -551,15 +555,25 @@ class SettingsServiceITTest extends ITTest {
 
     @Test
     @Transactional
-    void peekAlsoExpandsTokens() {
+    void peekExpandsTheSameTokens() {
         long n = System.nanoTime();
         String baseKey = "it-test-peek-token-base-" + n;
         String refKey = "it-test-peek-token-ref-" + n;
         seed(new Setting(baseKey, "VAL"));
-        seed(new Setting(refKey, "[${" + baseKey + "}]"));
+        seed(new Setting(refKey, "[${" + baseKey + "}${niord.home}]"));
         em.clear();
 
-        assertEquals("[VAL]", settingsService.peek(refKey));
+        assertEquals("[" + settingsService.peek("niord.home") + "]", settingsService.peek(refKey));
+    }
+
+    @Test
+    @Transactional
+    void aPasswordSettingReadsAsItIsStored() {
+        String key = "it-test-password-" + System.nanoTime();
+        seed(new Setting(key, "a${niord.home}b").type(Setting.Type.Password));
+        em.clear();
+
+        assertEquals("a${niord.home}b", settingsService.peek(key), "a password may hold the characters of a token");
     }
 
     // ------------------------------------------------------------------------------------------- //
