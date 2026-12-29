@@ -249,7 +249,8 @@
         "currentDomain() in FiringScheduleService.requireCurrentDomainsSchedule",
         "currentDomain() in FiringScheduleService.updateFiringAreaPeriodsForDate",
         "currentDomain() in FiringScheduleService.searchFiringAreaPeriods",
-        "not followed: Area, AreaSearchParams, AreaService, BaseEntity, DataFilter, Domain, DomainService, FiringPeriod, TimeUtils"
+        "currentDomain() in FiringScheduleService.keyOf",
+        "not followed: Area, AreaSearchParams, AreaService, BaseEntity, ChangeRecordService, DataFilter, Domain, DomainService, FiringPeriod, TimeUtils"
       ],
       "params": ["date", "lang"],
       "rules": ["domain"],
@@ -276,7 +277,7 @@
       "guard": "RolesAllowed(SYSADMIN)",
       "codeCheck": "none-found",
       "codeCheckEvidence": [
-        "not followed: BaseEntity, Domain, DomainLookupService, FiringSchedule, MessageSeries, MessageSeriesService"
+        "not followed: BaseEntity, ChangeRecordService, Domain, DomainLookupService, FiringSchedule, MessageSeries, MessageSeriesService"
       ],
       "params": [],
       "rules": [],
@@ -297,7 +298,7 @@
       "kind": "write",
       "guard": "RolesAllowed(SYSADMIN)",
       "codeCheck": "none-found",
-      "codeCheckEvidence": ["not followed: Domain, FiringSchedule"],
+      "codeCheckEvidence": ["not followed: ChangeRecordService, Domain, FiringSchedule, MessageSeries"],
       "params": ["id"],
       "rules": [],
       "realmRole": null,
@@ -318,7 +319,7 @@
       "guard": "RolesAllowed(SYSADMIN)",
       "codeCheck": "none-found",
       "codeCheckEvidence": [
-        "not followed: BaseEntity, Domain, DomainLookupService, FiringSchedule, MessageSeries, MessageSeriesService"
+        "not followed: BaseEntity, ChangeRecordService, Domain, DomainLookupService, FiringSchedule, MessageSeries, MessageSeriesService"
       ],
       "params": ["id"],
       "rules": [],
@@ -498,7 +499,7 @@
       "guard": "RolesAllowed(SYSADMIN)",
       "codeCheck": "none-found",
       "codeCheckEvidence": [
-        "not followed: BaseEntity, Contact, DataFilter, MailingList, MailingListDesc, MailingListTrigger, User, UserService"
+        "not followed: BaseEntity, ChangeRecordService, Contact, DataFilter, MailingList, MailingListDesc, MailingListTrigger, MailingListTriggerDesc, User, UserService"
       ],
       "params": [],
       "rules": [],
@@ -519,7 +520,9 @@
       "kind": "write",
       "guard": "RolesAllowed(SYSADMIN)",
       "codeCheck": "none-found",
-      "codeCheckEvidence": [],
+      "codeCheckEvidence": [
+        "not followed: ChangeRecordService, Contact, DataFilter, MailingList, MailingListDesc, MailingListTrigger, MailingListTriggerDesc, User"
+      ],
       "params": ["mailingListId"],
       "rules": [],
       "realmRole": null,
@@ -560,7 +563,7 @@
       "guard": "RolesAllowed(SYSADMIN)",
       "codeCheck": "none-found",
       "codeCheckEvidence": [
-        "not followed: BaseEntity, Contact, DataFilter, MailingList, MailingListDesc, MailingListTrigger, User"
+        "not followed: BaseEntity, ChangeRecordService, Contact, DataFilter, MailingList, MailingListDesc, MailingListTrigger, MailingListTriggerDesc, User"
       ],
       "params": ["mailingListId"],
       "rules": [],
@@ -602,7 +605,7 @@
       "guard": "RolesAllowed(ADMIN)",
       "codeCheck": "none-found",
       "codeCheckEvidence": [
-        "not followed: BaseEntity, Contact, DataFilter, IMailable, MailingList, MailingListDesc, MailingListTrigger, User, UserService"
+        "not followed: BaseEntity, ChangeRecordService, Contact, DataFilter, IMailable, MailingList, MailingListDesc, MailingListTrigger, User, UserService"
       ],
       "params": ["mailingListId"],
       "rules": [],
@@ -624,7 +627,7 @@
       "guard": "RolesAllowed(ADMIN)",
       "codeCheck": "none-found",
       "codeCheckEvidence": [
-        "not followed: BaseEntity, Contact, DataFilter, MailingList, MailingListDesc, MailingListTrigger, User, UserService"
+        "not followed: BaseEntity, ChangeRecordService, Contact, DataFilter, MailingList, MailingListDesc, MailingListTrigger, User, UserService"
       ],
       "params": ["mailingListId"],
       "rules": [],
@@ -666,7 +669,7 @@
       "guard": "RolesAllowed(ADMIN)",
       "codeCheck": "none-found",
       "codeCheckEvidence": [
-        "not followed: BaseEntity, Contact, DataFilter, IMailable, MailingList, MailingListDesc, MailingListTrigger, User, UserService"
+        "not followed: BaseEntity, ChangeRecordService, Contact, DataFilter, IMailable, MailingList, MailingListDesc, MailingListTrigger, User, UserService"
       ],
       "params": ["mailingListId"],
       "rules": [],
@@ -731,7 +734,7 @@
       "codeCheck": "none-found",
       "codeCheckEvidence": [
         "currentDomain() in MessageService.resolveMessage",
-        "not followed: BaseEntity, Contact, DataFilter, DescEntity, DictionaryService, DomainService, FmTemplateService, GzipUtils, IMailable, JsResourceService, MailHtml, MailingList, MailingListTrigger, MailingListTriggerDesc, Message, MessageFilter, MessageQueryService, MessageSearchParams, MessageSearchService, MessageTokenExpander, NiordApp, ScheduledMail, ScheduledMailRecipient, ScriptResource, User"
+        "not followed: BaseEntity, Contact, DataFilter, DescEntity, DictionaryService, DomainService, FmTemplateService, GzipUtils, IMailable, JsResourceService, MailHtml, MailingList, MailingListTrigger, MailingListTriggerDesc, Message, MessageFilter, MessageLuceneIndex, MessageQueryService, MessageSearchParams, MessageSearchService, MessageSeriesService, MessageTokenExpander, MessageVisibility, NiordApp, ScheduledMail, ScheduledMailRecipient, ScriptResource, TimeUtils, User"
       ],
       "params": ["messageId", "triggerIndex"],
       "rules": [],
@@ -1451,7 +1454,7 @@
       "codeCheckEvidence": [
         "status 401/403 in ScheduledMailRestService.sendAgain",
         "currentUser() in ScheduledMailRestService.sendAgain",
-        "not followed: ScheduledMail, SettingsService, ValidMailRecipients"
+        "not followed: Mail, ScheduledMail, ScheduledMailRecipient, SettingsService, ValidMailRecipients"
       ],
       "params": [],
       "rules": [],
@@ -1485,7 +1488,7 @@
         "isCallerInRole(USER) in MessageRestService.checkMessageEditingAccess",
         "isCallerInRole(EDITOR) in MessageRestService.checkMessageEditingAccess",
         "isCallerInRole(ADMIN) in MessageRestService.checkMessageEditingAccess",
-        "not followed: Category, CategoryService, CurrentUserContext, DataFilter, Domain, DomainService, EditorFieldsService, Message, MessageSeries, MessageService, NiordApp, PromulgationManager, PromulgationType, PromulgationTypeService, ScriptExecutionService, Status, UserService"
+        "not followed: Category, CategoryService, CurrentUserContext, DataFilter, Domain, DomainService, EditorFieldsService, Message, MessageSeries, MessageService, NiordApp, PromulgationManager, PromulgationType, PromulgationTypeService, ScriptExecutionService, Status, TemplateExecutionService, UserService"
       ],
       "params": [],
       "rules": ["domain"],

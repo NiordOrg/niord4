@@ -41,7 +41,7 @@
       "guard": "RolesAllowed(USER)",
       "codeCheck": "none-found",
       "codeCheckEvidence": [
-        "not followed: CompilationResolver, EffectiveCriteria, IssueOverride, MemberDecision, MemberResolutionService, MembershipPredicate, MembershipRegime, MessageFacts, MessageIssueLookup, PublicationIssue, PublicationSeries, TimeRelation"
+        "not followed: CompilationResolver, EffectiveCriteria, IssueOverride, IssueResolutionService, MemberDecision, MemberResolutionService, MembershipPredicate, MembershipRegime, MessageFacts, MessageIssueLookup, PublicationIssue, PublicationSeries, TimeRelation"
       ],
       "params": ["messageUid"],
       "rules": [],
@@ -69,7 +69,11 @@
       "params": ["publicId"],
       "rules": [],
       "realmRole": null,
-      "answers": {"editor": {"status": 403, "detail": null}, "adminElsewhere": {"status": 403, "detail": null}, "admin": "ok"},
+      "answers": {
+        "editor": {"status": 403, "detail": null},
+        "adminElsewhere": {"status": 403, "detail": null},
+        "admin": "ok"
+      },
       "case": "PublicationIssuesSweepGroup#getEditable",
       "coveredBy": null,
       "expect": {"rows": ["sweep-publication-issues-open"]},
@@ -285,7 +289,11 @@
       "params": ["publicId"],
       "rules": [],
       "realmRole": null,
-      "answers": {"editor": {"status": 403, "detail": null}, "adminElsewhere": {"status": 403, "detail": null}, "admin": "ok"},
+      "answers": {
+        "editor": {"status": 403, "detail": null},
+        "adminElsewhere": {"status": 403, "detail": null},
+        "admin": "ok"
+      },
       "case": "PublicationIssuesSweepGroup#auditTrail",
       "coveredBy": null,
       "expect": {"rows": ["sweep-publication-issues-amended"]},
@@ -404,12 +412,16 @@
       "guard": "RolesAllowed(ADMIN)",
       "codeCheck": "none-found",
       "codeCheckEvidence": [
-        "not followed: ActorName, CompilationResolver, Domain, IssueListService, IssueMember, IssueMemberListService, IssueOrdering, IssueOverride, IssueResolutionService, MemberResolutionService, MemberSource, MembershipReason, MessageNaming, OverrideKind, PublicationIssue, PublicationSeries, Status"
+        "not followed: ActorName, CompilationResolver, Domain, IssueListService, IssueMember, IssueMemberListService, IssueOrdering, IssueOverride, IssueResolutionService, MemberResolutionService, MemberSource, MembershipReason, MessageNaming, OverrideKind, PrintedNumbering, PublicationIssue, PublicationSeries, Status"
       ],
       "params": ["publicId", "lang"],
       "rules": [],
       "realmRole": null,
-      "answers": {"editor": {"status": 403, "detail": null}, "adminElsewhere": {"status": 403, "detail": null}, "admin": "ok"},
+      "answers": {
+        "editor": {"status": 403, "detail": null},
+        "adminElsewhere": {"status": 403, "detail": null},
+        "admin": "ok"
+      },
       "case": "PublicationIssuesSweepGroup#members",
       "coveredBy": null,
       "expect": {"minBytes": 50},
@@ -464,7 +476,11 @@
       "params": ["publicId", "lang"],
       "rules": [],
       "realmRole": null,
-      "answers": {"editor": {"status": 403, "detail": null}, "adminElsewhere": {"status": 403, "detail": null}, "admin": "ok"},
+      "answers": {
+        "editor": {"status": 403, "detail": null},
+        "adminElsewhere": {"status": 403, "detail": null},
+        "admin": "ok"
+      },
       "case": "PublicationIssuesSweepGroup#overrides",
       "coveredBy": null,
       "expect": {"rows": ["sweep-publication-issues-decision"]},
@@ -713,6 +729,7 @@
         "currentUser() in PublicationIssueRestService.reactivate",
         "assertWritable in PublicationDomainGuard.assertWritable",
         "currentDomain() in PublicationDomainGuard.assertWritable",
+        "assertPeriodNotCovered in IssueLifecycleService.reactivate",
         "not followed: ActorName, Domain, DomainService, EffectiveCriteria, EffectiveReport, FileSource, IntervalBoundSource, IssueAuditService, IssueFileNaming, IssuePublicationMapping, IssuePublishService, IssueStatus, MembershipProvenance, PrintedNumbering, PublicationIssue, PublicationIssueDesc, PublicationSeries, TimeRelation, VersionedEntity"
       ],
       "params": ["publicId", "reason", "version"],
@@ -887,7 +904,7 @@
       "guard": "RolesAllowed(ADMIN)",
       "codeCheck": "none-found",
       "codeCheckEvidence": [
-        "not followed: GapDetection, GapSynthesis, IntervalBoundSource, IssueListService, IssueMemberListService, IssueShape, PublicationIssue, PublicationSeries, PublicationSeriesDesc, SeriesCadence"
+        "not followed: GapDetection, GapSynthesis, IntervalBoundSource, IssueListService, IssueMemberListService, IssuePublishService, IssueShape, PublicationIssue, PublicationSeries, PublicationSeriesDesc, SeriesCadence"
       ],
       "params": ["seriesId", "page", "maxSize"],
       "rules": [],

@@ -166,6 +166,8 @@
       "guard": "RolesAllowed(EDITOR)",
       "codeCheck": "none-found",
       "codeCheckEvidence": [
+        "requireNumbers in AreaRestService.computeIntersectingAreas",
+        "requireNumbers in JtsConverter.lambda$requireNumbers$0",
         "currentDomain() in AreaService.getIntersectingAreas",
         "not followed: Area, AreaDesc, BaseEntity, CriteriaHelper, DataFilter, Domain, DomainService, JtsConverter, SettingsService, TreeBaseEntity"
       ],
@@ -231,7 +233,7 @@
       "guard": "PermitAll",
       "codeCheck": "none-found",
       "codeCheckEvidence": [
-        "not followed: Area, AreaDesc, AreaSearchParams, CriteriaHelper, DataFilter, Domain, DomainLookupService, JtsConverter, SettingsService"
+        "not followed: AreaDesc, AreaSearchParams, CriteriaHelper, DataFilter, Domain, DomainLookupService, JtsConverter, SettingsService, TreeBaseEntity"
       ],
       "params": ["lang", "name", "domain", "geometry", "messageSorting", "inactive", "limit"],
       "rules": [],
@@ -513,7 +515,7 @@
       "guard": "PermitAll",
       "codeCheck": "none-found",
       "codeCheckEvidence": [
-        "not followed: AtonFilter, Category, CategoryDesc, CategorySearchParams, CriteriaHelper, DataFilter, Domain, DomainLookupService, SettingsService, TemplateParam"
+        "not followed: AtonFilter, Category, CategoryDesc, CategorySearchParams, CriteriaHelper, DataFilter, Domain, DomainLookupService, MatchDeadline, SettingsService, TemplateParam"
       ],
       "params": ["lang", "name", "type", "ancestorId", "domain", "inactive", "limit"],
       "rules": [],
@@ -535,7 +537,7 @@
       "guard": "RolesAllowed(EDITOR)",
       "codeCheck": "none-found",
       "codeCheckEvidence": [
-        "not followed: AtonFilter, Category, CategoryDesc, CategorySearchParams, CriteriaHelper, DataFilter, Domain, DomainLookupService, SettingsService, TemplateParam"
+        "not followed: AtonFilter, Category, CategoryDesc, CategorySearchParams, CriteriaHelper, DataFilter, Domain, DomainLookupService, MatchDeadline, SettingsService, TemplateParam"
       ],
       "params": ["lang", "name", "type", "ancestorId", "domain", "inactive", "limit"],
       "rules": [],
@@ -680,7 +682,11 @@
       "kind": "compute",
       "guard": "RolesAllowed(EDITOR)",
       "codeCheck": "none-found",
-      "codeCheckEvidence": ["not followed: CriteriaHelper, DataFilter, JtsConverter"],
+      "codeCheckEvidence": [
+        "requireNumbers in ChartRestService.computeIntersectingCharts",
+        "requireNumbers in JtsConverter.lambda$requireNumbers$0",
+        "not followed: CriteriaHelper, DataFilter, JtsConverter"
+      ],
       "params": [],
       "rules": [],
       "realmRole": null,
@@ -816,7 +822,9 @@
       "kind": "write",
       "guard": "RolesAllowed(SYSADMIN)",
       "codeCheck": "none-found",
-      "codeCheckEvidence": ["not followed: BaseEntity, DataFilter, Dictionary, DictionaryEntry, DictionaryEntryDesc"],
+      "codeCheckEvidence": [
+        "not followed: BaseEntity, DataFilter, DefaultsLedger, Dictionary, DictionaryEntry, DictionaryEntryDesc"
+      ],
       "params": ["name"],
       "rules": [],
       "realmRole": null,
@@ -897,7 +905,9 @@
       "kind": "write",
       "guard": "RolesAllowed(SYSADMIN)",
       "codeCheck": "none-found",
-      "codeCheckEvidence": ["not followed: BaseEntity, DataFilter, DescEntity, Dictionary, DictionaryEntry, DictionaryEntryDesc"],
+      "codeCheckEvidence": [
+        "not followed: BaseEntity, DataFilter, DefaultsLedger, DescEntity, Dictionary, DictionaryEntry, DictionaryEntryDesc"
+      ],
       "params": ["name", "key"],
       "rules": [],
       "realmRole": null,
@@ -957,7 +967,7 @@
       "kind": "compute",
       "guard": "RolesAllowed(EDITOR)",
       "codeCheck": "none-found",
-      "codeCheckEvidence": ["not followed: AtonFilter"],
+      "codeCheckEvidence": ["not followed: AtonFilter, MatchDeadline"],
       "params": [],
       "rules": [],
       "realmRole": null,
@@ -1028,12 +1038,7 @@
       "params": ["lang", "inactive", "keycloakState"],
       "rules": [],
       "realmRole": null,
-      "answers": {
-        "anonymous": "ok",
-        "user": "ok",
-        "admin": "ok",
-        "sysadmin": "ok"
-      },
+      "answers": {"anonymous": "ok", "user": "ok", "admin": "ok", "sysadmin": "ok"},
       "case": "ReferenceDataSweepGroup#getAllDomains",
       "coveredBy": null,
       "expect": {"rows": ["sweep-reference-data-domain"]},
@@ -1050,7 +1055,7 @@
       "guard": "RolesAllowed(SYSADMIN)",
       "codeCheck": "none-found",
       "codeCheckEvidence": [
-        "not followed: Area, BaseEntity, Category, DataFilter, Domain, DomainLookupService, KeycloakIntegrationService, MessageSeries, MessageSeriesService"
+        "not followed: Area, BaseEntity, Category, ChangeRecordService, DataFilter, Domain, DomainLookupService, KeycloakIntegrationService, MessageSeries, MessageSeriesService"
       ],
       "params": [],
       "rules": [],
@@ -1072,7 +1077,7 @@
       "kind": "write",
       "guard": "RolesAllowed(SYSADMIN)",
       "codeCheck": "none-found",
-      "codeCheckEvidence": ["not followed: DomainLookupService"],
+      "codeCheckEvidence": ["not followed: BaseEntity, ChangeRecordService, Domain, DomainLookupService, MessageSeries"],
       "params": ["domainId"],
       "rules": [],
       "realmRole": null,
@@ -1093,7 +1098,7 @@
       "guard": "RolesAllowed(SYSADMIN)",
       "codeCheck": "none-found",
       "codeCheckEvidence": [
-        "not followed: Area, BaseEntity, Category, DataFilter, Domain, DomainLookupService, MessageSeries, MessageSeriesService"
+        "not followed: Area, BaseEntity, Category, ChangeRecordService, DataFilter, Domain, DomainLookupService, MessageSeries, MessageSeriesService"
       ],
       "params": ["domainId"],
       "rules": [],
@@ -1114,7 +1119,7 @@
       "kind": "write",
       "guard": "RolesAllowed(SYSADMIN)",
       "codeCheck": "none-found",
-      "codeCheckEvidence": ["not followed: Domain, KeycloakIntegrationService"],
+      "codeCheckEvidence": ["not followed: ChangeRecordService, Domain, KeycloakIntegrationService"],
       "params": [],
       "rules": [],
       "realmRole": null,
@@ -1224,7 +1229,7 @@
       "kind": "write",
       "guard": "RolesAllowed(SYSADMIN)",
       "codeCheck": "none-found",
-      "codeCheckEvidence": ["not followed: BaseEntity, DataFilter, MessageSeries"],
+      "codeCheckEvidence": ["not followed: BaseEntity, ChangeRecordService, DataFilter, MessageSeries"],
       "params": [],
       "rules": [],
       "realmRole": null,
@@ -1290,8 +1295,10 @@
       "guard": "RolesAllowed(SYSADMIN)",
       "codeCheck": "none-found",
       "codeCheckEvidence": [
+        "requireSeriesAndYear in MessageSeriesService.setNextMessageNumber",
         "requireSeriesAndYear in MessageSeriesService.sequenceForSeries",
-        "not followed: MessageSeries, SequenceService"
+        "requireSeriesAndYear in MessageSeriesService.computeNextMessageNumber",
+        "not followed: ChangeRecordService, MessageSeries, SequenceService"
       ],
       "params": ["seriesIds", "year"],
       "rules": [],
@@ -1313,7 +1320,7 @@
       "kind": "write",
       "guard": "RolesAllowed(SYSADMIN)",
       "codeCheck": "none-found",
-      "codeCheckEvidence": [],
+      "codeCheckEvidence": ["not followed: ChangeRecordService, MessageSeries"],
       "params": ["seriesId"],
       "rules": [],
       "realmRole": null,
@@ -1333,7 +1340,7 @@
       "kind": "write",
       "guard": "RolesAllowed(SYSADMIN)",
       "codeCheck": "none-found",
-      "codeCheckEvidence": ["not followed: BaseEntity, DataFilter, MessageSeries"],
+      "codeCheckEvidence": ["not followed: BaseEntity, ChangeRecordService, DataFilter, MessageSeries"],
       "params": ["seriesId"],
       "rules": [],
       "realmRole": null,

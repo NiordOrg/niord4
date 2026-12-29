@@ -23,7 +23,7 @@
       "kind": "read",
       "guard": "PermitAll",
       "codeCheck": "none-found",
-      "codeCheckEvidence": ["not followed: Message, MessageService, NiordApp, S124Mapper, Status"],
+      "codeCheckEvidence": ["not followed: Message, MessageSeriesService, MessageService, NiordApp, S124Mapper, Status"],
       "params": ["messageId", "lang"],
       "rules": [],
       "realmRole": null,
@@ -411,7 +411,7 @@
       "kind": "write",
       "guard": "RolesAllowed(ADMIN)",
       "codeCheck": "none-found",
-      "codeCheckEvidence": ["not followed: BaseEntity, Contact"],
+      "codeCheckEvidence": ["not followed: BaseEntity, ChangeRecordService, Contact"],
       "params": [],
       "rules": [],
       "realmRole": null,
@@ -431,7 +431,7 @@
       "kind": "write",
       "guard": "RolesAllowed(ADMIN)",
       "codeCheck": "none-found",
-      "codeCheckEvidence": [],
+      "codeCheckEvidence": ["not followed: ChangeRecordService, Contact, MailingList"],
       "params": ["id"],
       "rules": [],
       "realmRole": null,
@@ -451,7 +451,7 @@
       "kind": "write",
       "guard": "RolesAllowed(ADMIN)",
       "codeCheck": "none-found",
-      "codeCheckEvidence": ["not followed: BaseEntity, Contact"],
+      "codeCheckEvidence": ["not followed: BaseEntity, ChangeRecordService, Contact"],
       "params": ["id"],
       "rules": [],
       "realmRole": null,
@@ -505,7 +505,7 @@
       "kind": "write",
       "guard": "RolesAllowed(ADMIN)",
       "codeCheck": "none-found",
-      "codeCheckEvidence": ["not followed: BaseEntity, Contact"],
+      "codeCheckEvidence": ["not followed: BaseEntity, ChangeActors, ChangeRecordService, Contact"],
       "params": [],
       "rules": [],
       "realmRole": null,
@@ -681,7 +681,7 @@
       "codeCheck": "none-found",
       "codeCheckEvidence": [
         "currentUser() in ScriptResourceService.saveScriptResourceHistory",
-        "not followed: BaseEntity, ScriptResource, ScriptResourceHistory, User, UserService"
+        "not followed: BaseEntity, ChangeActors, ScriptResource, ScriptResourceHistory, User, UserService"
       ],
       "params": [],
       "rules": [],
@@ -724,7 +724,7 @@
       "codeCheck": "none-found",
       "codeCheckEvidence": [
         "currentUser() in ScriptResourceService.saveScriptResourceHistory",
-        "not followed: BaseEntity, ScriptResource, ScriptResourceHistory, User, UserService"
+        "not followed: BaseEntity, ChangeActors, ScriptResource, ScriptResourceHistory, User, UserService"
       ],
       "params": ["id"],
       "rules": [],
@@ -949,7 +949,7 @@
       "context": "secom",
       "guard": "RolesAllowed(SYSADMIN)",
       "codeCheck": "none-found",
-      "codeCheckEvidence": ["not followed: SecomOutboxEntry"],
+      "codeCheckEvidence": ["requireLockedEntry in SecomOutboxService.cancel", "not followed: SecomOutboxEntry"],
       "params": ["id"],
       "rules": [],
       "realmRole": null,
@@ -971,7 +971,7 @@
       "context": "secom",
       "guard": "RolesAllowed(SYSADMIN)",
       "codeCheck": "none-found",
-      "codeCheckEvidence": ["not followed: SecomOutboxEntry"],
+      "codeCheckEvidence": ["requireLockedEntry in SecomOutboxService.retryNow", "not followed: SecomOutboxEntry"],
       "params": ["id"],
       "rules": [],
       "realmRole": null,
@@ -1110,7 +1110,7 @@
       "guard": "RolesAllowed(SYSADMIN)",
       "codeCheck": "none-found",
       "codeCheckEvidence": [
-        "not followed: CacheElement, DefaultSettings, McpSecurityService, SecomConfigService, SecomOutboxEntry, Setting, SettingValueExpander, SettingsCache, Sha256"
+        "not followed: CacheElement, DefaultSettings, McpSecurityService, SecomConfigService, SecomOutboxEntry, Setting, SettingValueExpander, SettingsCache, SettingsCatalog, Sha256"
       ],
       "params": [],
       "rules": [],
@@ -1180,7 +1180,7 @@
         "status 401/403 in SettingsRestService.getSettings",
         "isCallerInRole(SYSADMIN) in SettingsRestService.getSettings",
         "currentUser() in SettingsRestService.getSettings",
-        "not followed: DefaultSettings, Setting"
+        "not followed: DefaultSettings, Setting, SettingsCatalog"
       ],
       "params": [],
       "rules": ["ticket"],
@@ -1250,7 +1250,9 @@
       "kind": "write",
       "guard": "RolesAllowed(SYSADMIN)",
       "codeCheck": "none-found",
-      "codeCheckEvidence": ["not followed: DefaultSettings, Setting, SettingsCache, SettingsCatalog"],
+      "codeCheckEvidence": [
+        "not followed: ChangeRecordService, DefaultSettings, DefaultsLedger, JpaJsonAttributeConverter, Setting, SettingValueCheck, SettingsCache, SettingsCatalog, SettingsRefresher"
+      ],
       "params": ["key"],
       "rules": [],
       "realmRole": null,
@@ -1445,7 +1447,7 @@
         "status 401/403 in UserService.refused",
         "isCallerInRole(?) in UserService.beyondCaller",
         "ticket (getTicketDataForCurrentThread) in UserService.isCallerInRole",
-        "not followed: CurrentUserContext, Domain, KeycloakAdminException, KeycloakIntegrationService, TicketService, UserDeletionService, UserService"
+        "not followed: ChangeRecordService, CurrentUserContext, Domain, KeycloakAdminException, KeycloakIntegrationService, TicketService, UserDeletionService, UserService"
       ],
       "params": ["userId"],
       "rules": [],
@@ -1545,7 +1547,7 @@
         "status 401/403 in UserService.keycloakChangeFailed",
         "ticket (getTicketDataForCurrentThread) in UserService.isCallerInRole",
         "isCallerInRole(?) in UserService.beyondCaller",
-        "not followed: CurrentUserContext, Domain, KeycloakAdminException, KeycloakIntegrationService, TicketService, UserService"
+        "not followed: ChangeRecordService, CurrentUserContext, Domain, KeycloakAdminException, KeycloakIntegrationService, TicketService, UserService"
       ],
       "params": ["userId", "groupId"],
       "rules": ["domain"],
@@ -1580,7 +1582,7 @@
         "status 401/403 in UserService.keycloakChangeFailed",
         "ticket (getTicketDataForCurrentThread) in UserService.isCallerInRole",
         "isCallerInRole(?) in UserService.beyondCaller",
-        "not followed: CurrentUserContext, Domain, KeycloakAdminException, KeycloakIntegrationService, TicketService, UserService"
+        "not followed: ChangeRecordService, CurrentUserContext, Domain, KeycloakAdminException, KeycloakIntegrationService, TicketService, UserService"
       ],
       "params": ["userId", "groupId"],
       "rules": ["domain"],
@@ -1672,7 +1674,7 @@
       "kind": "read",
       "guard": "PermitAll",
       "codeCheck": "none-found",
-      "codeCheckEvidence": [],
+      "codeCheckEvidence": ["not followed: NiordBaseVersion"],
       "params": [],
       "rules": [],
       "realmRole": null,

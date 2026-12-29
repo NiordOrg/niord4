@@ -190,7 +190,10 @@
       "kind": "write",
       "guard": "RolesAllowed(ADMIN)",
       "codeCheck": "none-found",
-      "codeCheckEvidence": ["not followed: BaseEntity, PublicationCategory, PublicationCategoryDesc"],
+      "codeCheckEvidence": [
+        "requireAName in PublicationCategoryRestService.create",
+        "not followed: BaseEntity, PublicationCategory, PublicationCategoryDesc"
+      ],
       "params": [],
       "rules": [],
       "realmRole": null,
@@ -257,6 +260,7 @@
       "codeCheck": "none-found",
       "codeCheckEvidence": [
         "requireByCategoryId in PublicationCategoryRestService.update",
+        "requireAName in PublicationCategoryRestService.update",
         "not followed: BaseEntity, PublicationCategory, PublicationCategoryDesc"
       ],
       "params": ["categoryId"],
@@ -377,7 +381,7 @@
         "assertUnpublishedIssuesCarryNoStamp in ImportCheckService.run",
         "assertIdSpaceDoesNotCollide in ImportCheckService.run",
         "assertMembershipIsUnique in ImportCheckService.run",
-        "not followed: IssueListService, IssueMember, LateMemberRule, MailingList, MailingListTrigger, PublicationIssue, PublicationSeries, SeriesKind, SeriesStatus, TriggerType"
+        "not followed: IssueListService, IssueMember, LateMemberRule, MailingList, MailingListTrigger, PublicationIssue, PublicationSeries, RepoPaths, SeriesKind, SeriesStatus, TriggerType"
       ],
       "params": [],
       "rules": [],
@@ -421,6 +425,7 @@
       "guard": "RolesAllowed(SYSADMIN)",
       "codeCheck": "none-found",
       "codeCheckEvidence": [
+        "assertCompilationReportsResolve in LegacyImportService.planFrom",
         "assertSeriesIdsAreUnique in LegacyImportService.planFrom",
         "assertReportSettingsAreComplete in LegacyImportService.planSeries",
         "assertReferencesResolve in LegacyImportService.planSeries",
@@ -452,6 +457,7 @@
       "guard": "RolesAllowed(ADMIN)",
       "codeCheck": "none-found",
       "codeCheckEvidence": [
+        "assertCompilationReportsResolve in LegacyImportService.planFrom",
         "assertSeriesIdsAreUnique in LegacyImportService.planFrom",
         "assertReportSettingsAreComplete in LegacyImportService.planSeries",
         "assertReferencesResolve in LegacyImportService.planSeries",
@@ -922,9 +928,7 @@
       "kind": "read",
       "guard": "RolesAllowed(ADMIN)",
       "codeCheck": "none-found",
-      "codeCheckEvidence": [
-        "not followed: DataFilter, Domain, MessageTag, PublicationCategory, PublicationDesc, SettingsService"
-      ],
+      "codeCheckEvidence": ["not followed: DataFilter, Domain, MessageTag, PublicationCategory, PublicationDesc, SettingsService"],
       "params": ["publicationId"],
       "rules": [],
       "realmRole": null,
