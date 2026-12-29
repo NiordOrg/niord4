@@ -49,9 +49,9 @@
  * `build` takes the files of the kit's folder that git sees (lib/tree.mjs gitFiles), keeps those
  * kit-include.json selects (lib/include.mjs) and adds two at the top, `docs/country-api.md`, the
  * backend contract copied from be/docs/country-api.md with its CRLFs read as LF, and `kit.json`,
- * the package's marker (lib/where.mjs markerText), and the six backend files under backend/ that
- * init copies into a country's be/ (lib/where.mjs KIT_BACKEND: the Maven wrapper, the base
- * settings file and its catalog, the PDF logo), copied from be/ with the line ends the table
+ * the package's marker (lib/where.mjs markerText), and the ten backend files under backend/ that
+ * init copies into a country's be/ (lib/where.mjs KIT_BACKEND: the Maven wrapper, Maven's options
+ * and repository filters, the base settings file and its catalog, the PDF logo), copied from be/ with the line ends the table
  * names. The names are relative to the kit's folder, with no `country-kit/` before them, since a
  * country unpacks the package into `<root>/.niord/kit` and the resolver finds the marker at the
  * kit's top. A selected file of an added name fails the build; otherwise it writes, checks and
@@ -464,9 +464,10 @@ const MARKER_SHAPE = `${MARKER} is not the kit's marker: it holds exactly {"pack
  * of the kit git sees that the list selects (kit-include.json), named relative to the kit's folder,
  * and the ones the build adds: `docs/country-api.md` (be/docs/country-api.md with its CRLFs read
  * as LF, as niord-local-run copied it, so a Windows checkout gives CI's bytes), `kit.json` (the
- * marker of `version`, lib/where.mjs markerText), and the six backend files init copies
+ * marker of `version`, lib/where.mjs markerText), and the ten backend files init copies
  * (lib/where.mjs KIT_BACKEND): backend/mvnw, backend/mvnw.cmd and backend/maven-wrapper.properties,
- * the Maven wrapper, backend/defaults/base/settings.json and settings-catalog.json, the base
+ * the Maven wrapper, backend/maven.config and the three filters under backend/rrf/, Maven's options
+ * and what each repository is asked for, backend/defaults/base/settings.json and settings-catalog.json, the base
  * settings file and its catalog, and backend/img/company-logo.png, the PDF logo, each copied from
  * be/ with the same line-end rule whatever the checkout: mvnw and the text files LF, mvnw.cmd
  * CRLF, the logo byte for byte. `files` replaces git's list (a test's tree).

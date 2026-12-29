@@ -56,6 +56,11 @@ const pathsOf = (cc, pkg, cls) => [
   'be/mvnw',
   'be/mvnw.cmd',
   'be/.mvn/wrapper/maven-wrapper.properties',
+  'be/.mvn/maven.config',
+  'be/.mvn/rrf/groupId-github.txt',
+  'be/.mvn/rrf/groupId-osgeo.txt',
+  'be/.mvn/rrf/groupId-grad.txt',
+  'be/.mvn/rrf/groupId-jitpack.io.txt',
   'be/.gitattributes',
   'be/.gitignore',
   'be/.java-version',
@@ -91,7 +96,7 @@ function snapshot(dir) {
 }
 
 describe('the scaffold: the files and their modes', () => {
-  it('returns the 23 files in the order init writes them, each a Buffer with its mode', () => {
+  it('returns the 28 files in the order init writes them, each a Buffer with its mode', () => {
     const files = generate();
     assert.deepEqual(
       files.map(({ path: file }) => file),
@@ -119,12 +124,16 @@ describe('the scaffold: the files and their modes', () => {
     assert.deepEqual(snapshot(path.join(KIT, 'templates')), before);
   });
 
-  it('copies the Maven wrapper as the kit package carries it, and neither settings file nor the logo', () => {
+  it('copies the Maven wrapper, options and repository filters as the kit package carries them, and neither settings file nor the logo', () => {
     const files = new Map(generate().map(({ path: file, data }) => [file, data]));
     for (const [file, key] of [
       ['be/mvnw', 'mvnw'],
       ['be/mvnw.cmd', 'mvnwCmd'],
       ['be/.mvn/wrapper/maven-wrapper.properties', 'wrapperProperties'],
+      ['be/.mvn/maven.config', 'mavenConfig'],
+      ['be/.mvn/rrf/groupId-osgeo.txt', 'filterOsgeo'],
+      ['be/.mvn/rrf/groupId-grad.txt', 'filterGrad'],
+      ['be/.mvn/rrf/groupId-jitpack.io.txt', 'filterJitpack'],
     ])
       assert.ok(files.get(file).equals(kitBackendBytes(key, where().kit)), file);
     assert.ok(!files.get('be/mvnw').includes('\r'));
@@ -576,6 +585,20 @@ const dependenciesOf = (pom) =>
     );
   });
 
+describe("the scaffold: Maven's options", () => {
+  it('refuses a download with a wrong checksum, and asks each repository for its own groups only', () => {
+    const files = textsOf(generate());
+    const options = files.get('be/.mvn/maven.config').split('\n');
+    assert.ok(options.includes('--strict-checksums'), options.join('\n'));
+    assert.ok(options.includes('-Daether.remoteRepositoryFilter.groupId=true'));
+    const groups = files
+      .get('be/.mvn/rrf/groupId-github.txt')
+      .split('\n')
+      .filter((line) => line && !line.startsWith('#'));
+    assert.deepEqual(groups, ['org.niord', 'org.niord.base', 'org.niord.web']);
+  });
+});
+
 describe('the scaffold: the pom', () => {
   for (const languages of [[], ['da'], ['da', 'kl']])
     describe(`with the languages [${languages}]`, () => {
@@ -603,7 +626,7 @@ describe('the scaffold: the pom', () => {
         );
       });
 
-      it("is the country's deployable, read from the base product's registry only", () => {
+      it("is the country's deployable, read from Maven Central first and then the base product's registry", () => {
         assert.match(
           pom,
           /<\/parent>[\s\S]*?<groupId>org\.niord\.qq<\/groupId>\s*<artifactId>niord-qq<\/artifactId>\s*<packaging>jar<\/packaging>/,
@@ -611,14 +634,19 @@ describe('the scaffold: the pom', () => {
         const repositories = [...pom.matchAll(/<repository>([\s\S]*?)<\/repository>/g)].map(
           ([, r]) => r,
         );
-        assert.equal(repositories.length, 1);
-        assert.match(repositories[0], /<id>github<\/id>/);
-        assert.match(
-          repositories[0],
-          /<url>https:\/\/maven\.pkg\.github\.com\/NiordOrg\/niord<\/url>/,
+        const part = (repository, name) =>
+          new RegExp(`<${name}>([^<]*)</${name}>`).exec(repository)?.[1];
+        assert.deepEqual(
+          repositories.map((repository) => [part(repository, 'id'), part(repository, 'url')]),
+          [
+            ['central', 'https://repo.maven.apache.org/maven2'],
+            ['github', 'https://maven.pkg.github.com/NiordOrg/niord'],
+          ],
         );
-        assert.match(repositories[0], /<snapshots><enabled>false<\/enabled><\/snapshots>/);
-        assert.match(repositories[0], /<releases><enabled>true<\/enabled><\/releases>/);
+        for (const repository of repositories) {
+          assert.match(repository, /<snapshots><enabled>false<\/enabled><\/snapshots>/);
+          assert.match(repository, /<releases><enabled>true<\/enabled><\/releases>/);
+        }
         for (const absent of [
           'grad-mirror',
           'third-party-maven',
@@ -1128,6 +1156,7 @@ describe('the scaffold: the templates and their slots', () => {
     'be/gitignore': 'be/.gitignore',
     'be/java-version': 'be/.java-version',
     'be/defaults-country-README.md': 'be/src/main/resources/defaults/country/README.md',
+    'be/groupId-github.txt': 'be/.mvn/rrf/groupId-github.txt',
     'be/check-country-build-group.sh': 'be/scripts/check-country-build-group.sh',
     'ci.yml': '.github/workflows/ci.yml',
   };

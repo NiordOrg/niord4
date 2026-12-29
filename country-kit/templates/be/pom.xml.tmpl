@@ -25,8 +25,18 @@
 
     <!-- Where the parent and niord-base come from: Maven resolves a parent with the repositories
          the child declares, so this cannot live in the parent. Reading GitHub Packages needs a token
-         even for a public package. -->
+         even for a public package. Maven asks the repositories in this order, and these before the
+         parent's: Central is declared first, so the registry is not asked for what Central has.
+         .mvn/rrf/ narrows it further: a repository with a file groupId-<id>.txt there is asked only
+         for the groups the file lists, so a library of another group from it needs a line there. -->
     <repositories>
+        <repository>
+            <id>central</id>
+            <name>Maven Central</name>
+            <url>https://repo.maven.apache.org/maven2</url>
+            <snapshots><enabled>false</enabled></snapshots>
+            <releases><enabled>true</enabled></releases>
+        </repository>
         <repository>
             <id>github</id>
             <name>GitHub Packages of the niord product</name>

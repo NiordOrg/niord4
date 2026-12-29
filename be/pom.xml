@@ -375,6 +375,10 @@
              Central first makes it authoritative for everything it hosts; osgeo (GeoTools), grad
              (org.grad.secom) and jitpack (com.github.NiordOrg) are only reached for what Central
              lacks. See docs/potential-errors.md, CI-BUILD-1.
+             Each repository beside Central is moreover asked only for the groups its file
+             .mvn/rrf/groupId-<id>.txt lists (.mvn/maven.config), so a library of a new group from
+             one of them needs a line there, and a new repository a file of its own. A country's
+             copies of the files come with the kit (country-kit/lib/where.mjs).
              JitPack comes LAST for the same reason: it builds whatever coordinates it is asked
              for, so it is only offered what no repository above it has, and SECOMLib is found on
              grad before JitPack is ever asked for org.grad.secom. -->

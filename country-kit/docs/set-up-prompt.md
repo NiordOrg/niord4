@@ -26,7 +26,7 @@ answer the person's, ending at one local commit. Nothing is pushed.
   confirmed.
 - Never handle the token: the person writes `~/.m2/settings.xml`; never print, copy, write or edit
   it, and never ask for the token.
-- Never compute a pin or a sha256 line from a download: the person gives the two lines, and you
+- Never compute a pin or a sha256 line from a download: the person gives the two zip lines, and you
   write them into `.niord/SHA256SUMS` exactly as given.
 - Never set `REGISTRY`, `HARBOR_PROJECT` or robot secrets, run `image.yml`, or touch staging or
   production.
@@ -130,15 +130,15 @@ Show the file to the person and go on only with their yes. Nothing of `.niord/` 
 
 ## 5. The release
 
-Ask the person for the base product version, `<version>`, and for the two lines of its release
-notes, exactly as they give them:
+Ask the person for the base product version, `<version>`, and for the two zip lines of its
+release notes, exactly as they give them (the notes' third line, the parent pom's, is left out):
 
 ```text
 <sha256>  niord-fe-src-<version>.zip
 <sha256>  niord-country-kit-<version>.zip
 ```
 
-Then fetch both zips, write the two lines, check the zips against them and unzip the kit:
+Then fetch both zips, write the two zip lines, check the zips against them and unzip the kit:
 
 ```bash
 gh release download v<version> --repo NiordOrg/niord4 \
@@ -160,7 +160,7 @@ Stop when: a line says `FAILED` (never change a line and never hash a file yours
 node .niord/kit/init.mjs --answers .niord/init-answers.json --sha256-file .niord/SHA256SUMS
 ```
 
-Expect about 40 lines `init: wrote <file>`, no line `init: kept <file>, which exists`, and the
+Expect about 45 lines `init: wrote <file>`, no line `init: kept <file>, which exists`, and the
 closing lines from `init: next, from the repository root:`, which name the set-up command of step 8.
 On Windows two more lines follow: the commit line of step 11 and the `NIORD_HOME` line of step 10.
 

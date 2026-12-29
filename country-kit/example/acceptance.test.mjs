@@ -691,6 +691,10 @@ describe('the untouched init and its backend', () => {
     mvnw: 'be/mvnw',
     mvnwCmd: 'be/mvnw.cmd',
     wrapperProperties: 'be/.mvn/wrapper/maven-wrapper.properties',
+    mavenConfig: 'be/.mvn/maven.config',
+    filterOsgeo: 'be/.mvn/rrf/groupId-osgeo.txt',
+    filterGrad: 'be/.mvn/rrf/groupId-grad.txt',
+    filterJitpack: 'be/.mvn/rrf/groupId-jitpack.io.txt',
   };
   const GROUP_SCRIPT = 'be/scripts/check-country-build-group.sh';
   const zip = writeZip([{ name: 'catalog.json', data: Buffer.from('{}\n') }]);

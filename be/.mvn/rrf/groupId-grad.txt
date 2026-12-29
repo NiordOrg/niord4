@@ -1,0 +1,2 @@
+# What the repository grad is asked for (.mvn/maven.config): SECOMLib.
+org.grad.secom

@@ -260,9 +260,9 @@ describe('init', () => {
       source: zipSource(readZip(ZIP)),
       kit: SHARED_KIT,
     });
-    assert.equal(rows.length, 23);
+    assert.equal(rows.length, 28);
     assert.deepEqual(written, [...rows.map((row) => row.path), ...files.keys()]);
-    assert.equal(written.length, 39, written.join('\n'));
+    assert.equal(written.length, 44, written.join('\n'));
     // The kit retired templates/renovate.json: the bump arrives by the Niord base bump app.
     assert.ok(
       !files.has('.github/renovate.json'),
@@ -1170,24 +1170,27 @@ describe('init', () => {
     assert.ok(read(KIT, 'example/fe/.gitignore').startsWith(gitignoreText()));
   });
 
-  it('writes image.yml with the gate job, the frontend job, the backend job and the push job that needs all three', () => {
+  it('writes image.yml with the gate job, both build jobs, the image job without a login and the push job', () => {
     const image = imageText();
-    assert.ok(image.includes(`\n${frontendJob()}\n${backendJob()}\n  push:\n`));
+    assert.ok(
+      image.includes(
+        `\n${frontendJob()}\n${backendJob()}\n  # The administration bundle's image, built where no secret is`,
+      ),
+    );
     const { jobs } = yaml.load(image);
-    assert.deepEqual(Object.keys(jobs), ['gate', 'frontend', 'backend', 'push']);
+    assert.deepEqual(Object.keys(jobs), ['gate', 'frontend', 'backend', 'app-image', 'push']);
     assert.equal(jobs.frontend.needs, 'gate');
     assert.equal(jobs.backend.needs, 'gate');
-    assert.deepEqual(jobs.push.needs, ['gate', 'frontend', 'backend']);
+    assert.deepEqual(jobs['app-image'].needs, ['gate', 'frontend', 'backend']);
+    assert.deepEqual(jobs.push.needs, ['frontend', 'backend', 'app-image']);
     assert.equal(jobs.push['timeout-minutes'], 20);
-    assert.deepEqual(
-      jobs.push.steps
-        .filter((step) => step.uses?.startsWith('actions/download-artifact@'))
-        .map((step) => step.with.name),
-      ['frontend-dist', 'info-image', 'backend-dist'],
-    );
-    const verify = stepRun(image, { job: 'push', step: 'Verify the three artifacts' });
-    for (const artifact of ['frontend-dist.tar', 'info-image.tar', 'backend-dist.tar'])
-      assert.ok(verify.includes(`sha256sum -c ${artifact}.sha256\n`), artifact);
+    const artifacts = (job, action) =>
+      jobs[job].steps
+        .filter((step) => step.uses?.startsWith(`actions/${action}-artifact@`))
+        .map((step) => step.with.name);
+    assert.deepEqual(artifacts('app-image', 'download'), ['frontend-dist', 'backend-dist']);
+    assert.deepEqual(artifacts('app-image', 'upload'), ['app-image']);
+    assert.deepEqual(artifacts('push', 'download'), ['info-image', 'app-image']);
     const frontend = jobText(image, 'frontend');
     const push = jobText(image, 'push');
     assert.match(
@@ -1199,14 +1202,51 @@ describe('init', () => {
     assert.match(frontend, /echo "ref=\$IMAGE" >> "\$GITHUB_OUTPUT"/);
     assert.match(frontend, /docker save "\$IMAGE" -o info-image\.tar/);
     assert.match(frontend, /sha256sum info-image\.tar \| tee info-image\.tar\.sha256/);
-    assert.match(frontend, /info-image: \$\{\{ steps\.image\.outputs\.ref \}\}/);
-    assert.match(push, /sha256sum -c info-image\.tar\.sha256/);
-    assert.match(push, /docker load -i info-image\.tar/);
     assert.match(push, /--password-stdin/);
     assert.match(push, /docker login "\$REGISTRY" /);
-    assert.doesNotMatch(push, /IMAGE%%/);
-    assert.match(push, /docker push "\$IMAGE"/);
-    assert.doesNotMatch(push, /\bnpm\b|\bnpx\b|setup\.mjs|country-kit/);
+  });
+
+  it('hands every archive on with its SHA-256 as an output of the job that made it', () => {
+    const image = imageText();
+    const { jobs } = yaml.load(image);
+    assert.deepEqual(jobs.frontend.outputs, {
+      'dist-sha256': '${{ steps.pack.outputs.sha256 }}',
+      'info-image': '${{ steps.image.outputs.ref }}',
+      'info-image-sha256': '${{ steps.save.outputs.sha256 }}',
+    });
+    assert.deepEqual(jobs['app-image'].outputs, { sha256: '${{ steps.save.outputs.sha256 }}' });
+    assert.deepEqual(stepEnv(image, { job: 'app-image', step: 'Verify and unpack' }), {
+      FRONTEND_SHA256: '${{ needs.frontend.outputs.dist-sha256 }}',
+      BACKEND_SHA256: '${{ needs.backend.outputs.dist-sha256 }}',
+    });
+    assert.deepEqual(stepEnv(image, { job: 'push', step: "Verify the two images' SHA-256" }), {
+      INFO_SHA256: '${{ needs.frontend.outputs.info-image-sha256 }}',
+      APP_SHA256: '${{ needs.app-image.outputs.sha256 }}',
+    });
+  });
+
+  it('gives the login to one step of the push job only, which runs nothing another job made', () => {
+    const { jobs } = yaml.load(imageText());
+    for (const [name, job] of Object.entries(jobs)) {
+      assert.equal(job.environment, name === 'push' ? 'harbor' : undefined, name);
+      if (name !== 'push') assert.doesNotMatch(JSON.stringify(job), /secrets\./, name);
+    }
+    const holders = jobs.push.steps.filter((step) => JSON.stringify(step).includes('secrets.'));
+    assert.deepEqual(
+      holders.map((step) => step.name),
+      ['Push the two images'],
+    );
+    assert.equal(jobs.push.steps.at(-1).name, 'Log out');
+    assert.equal(jobs.push.steps.at(-1).if, 'always()');
+    for (const step of jobs.push.steps) {
+      if (step.uses) assert.match(step.uses, /^actions\/download-artifact@/);
+      else
+        assert.doesNotMatch(
+          step.run,
+          /\b(?:npm|npx|node|mvnw?|unzip|bash|source)\b|(?<!\.)\b(?:sh|tar) |\.sh\b|\.\/|docker (?:run|build)|country-kit/,
+          step.name,
+        );
+    }
   });
 
   it('binds the workflow token on the steps that run Maven, and on nothing else', () => {
@@ -1304,7 +1344,10 @@ describe('init', () => {
     assert.equal(backend.environment, undefined);
     assert.equal(backend.if, undefined);
     assert.deepEqual(backend.defaults, { run: { 'working-directory': 'be' } });
-    assert.deepEqual(backend.outputs, { version: '${{ steps.base.outputs.version }}' });
+    assert.deepEqual(backend.outputs, {
+      version: '${{ steps.base.outputs.version }}',
+      'dist-sha256': '${{ steps.pack.outputs.sha256 }}',
+    });
     assert.doesNotMatch(jobText(image, 'backend'), /secrets\./);
   });
 
@@ -1378,68 +1421,203 @@ describe('init', () => {
     });
   });
 
-  describe("the push job's version check", () => {
-    const step = () => stepRun(imageText(), { job: 'push', step: 'Check the version' });
-    const check = (version, image) => runBash(step(), { env: { VERSION: version, IMAGE: image } });
+  describe('the image job', () => {
+    const VERSION = '4.0.97.7';
+    const REF = `reg.example/p/niord/niord-app-xx:${VERSION}`;
+    const sha256 = (data) => crypto.createHash('sha256').update(data).digest('hex');
+    /** Runs a step in a folder of its own holding `files`; `use` reads the folder afterwards. */
+    const inFolder = (step, files, env, use, fakes = {}) => {
+      const cwd = temp('niord-init-app-image-');
+      for (const [name, data] of Object.entries(files)) writeIn(cwd, name, data);
+      return use(
+        runBash(stepRun(imageText(), { job: 'app-image', step }), { cwd, env, fakes }),
+        cwd,
+      );
+    };
 
-    it("accepts the backend job's version when the public-site image carries it", () => {
-      const result = check('4.0.97.7', 'reg.example/p/x-info:4.0.97.7');
-      assert.equal(result.status, 0, `${result.stdout}${result.stderr}`);
+    it('unpacks the two builds only when each is the file its job hashed', () => {
+      const from = temp('niord-init-archives-');
+      for (const [name, file] of [
+        ['frontend-dist.tar', 'dist/niord-app/browser/index.html'],
+        ['backend-dist.tar', 'target/k8s/docker/Dockerfile'],
+      ]) {
+        writeIn(from, file, name);
+        const packed = spawnSync('tar', ['-cf', name, file.split('/')[0]], { cwd: from });
+        assert.equal(packed.status, 0, String(packed.stderr));
+      }
+      const files = Object.fromEntries(
+        ['frontend-dist.tar', 'backend-dist.tar'].map((name) => [
+          name,
+          fs.readFileSync(path.join(from, name)),
+        ]),
+      );
+      const env = {
+        FRONTEND_SHA256: sha256(files['frontend-dist.tar']),
+        BACKEND_SHA256: sha256(files['backend-dist.tar']),
+      };
+      const unpacked = (cwd) => fs.existsSync(path.join(cwd, 'target'));
+      inFolder('Verify and unpack', files, env, (result, cwd) => {
+        assert.equal(result.status, 0, result.stdout + result.stderr);
+        assert.ok(unpacked(cwd));
+        assert.ok(fs.existsSync(path.join(cwd, 'dist/niord-app/browser/index.html')));
+      });
+      for (const other of [{ BACKEND_SHA256: 'c'.repeat(64) }, { FRONTEND_SHA256: '' }])
+        inFolder('Verify and unpack', files, { ...env, ...other }, (result, cwd) => {
+          assert.notEqual(result.status, 0, result.stdout);
+          assert.equal(unpacked(cwd), false);
+        });
     });
 
-    for (const [what, version, image] of [
-      ['a public-site image of another tag', '4.0.97.7', 'reg.example/p/x-info:4.0.97.8'],
-      ['a version not of the 4.0.<base>.<run> shape', 'latest', 'reg.example/p/x-info:latest'],
+    it("names the image as the image tools' script does, and refuses while the registry is not set", () => {
+      const env = { REGISTRY: 'reg.example', HARBOR_PROJECT: 'p', MODULE: 'niord-xx', VERSION };
+      inFolder('Name the image', {}, env, (result) => {
+        assert.equal(result.status, 0, result.stdout + result.stderr);
+        assert.deepEqual(result.outputs, { ref: REF });
+      });
+      const script = path.join(KIT, '..', 'be', 'k8s', 'scripts', 'publish-images.sh');
+      const named = spawnSync('bash', [script, '--image-repo', 'niord-xx'], { encoding: 'utf8' });
+      assert.equal(named.stdout, 'niord/niord-app-xx\n');
+      inFolder('Name the image', {}, { ...env, REGISTRY: '' }, (result) => {
+        assert.equal(result.status, 1);
+        assert.match(result.stdout, /::error::REGISTRY and HARBOR_PROJECT are not set/);
+      });
+    });
+
+    it("holds the country's image step, which fails until it is written and pushes nothing", () => {
+      const step = yaml
+        .load(imageText())
+        .jobs[
+          'app-image'
+        ].steps.find(({ name }) => name === "Build the administration bundle's image");
+      assert.equal(step.env.PUSH, '0');
+      assert.equal(step.env.SHA, '${{ needs.gate.outputs.commit }}');
+      const result = runBash(step.run, { env: {} });
+      assert.equal(result.status, 1);
+      assert.match(result.stdout, /::error::.*is not written yet/);
+    });
+  });
+
+  describe("the push job's names", () => {
+    const NAMES = {
+      REGISTRY: 'reg.example',
+      HARBOR_PROJECT: 'p',
+      MODULE: 'niord-xx',
+      GITHUB_REPOSITORY: 'Org/X',
+      GITHUB_RUN_NUMBER: '7',
+      VERSION: '4.0.97.7',
+      IMAGE: 'reg.example/p/x-info:4.0.97.7',
+    };
+    const decide = (env = {}) =>
+      runBash(stepRun(imageText(), { job: 'push', step: 'Decide the two names' }), {
+        env: { ...NAMES, ...env },
+      });
+
+    it("makes both names of the workflow's own registry, project and module and the run's version", () => {
+      const result = decide();
+      assert.equal(result.status, 0, `${result.stdout}${result.stderr}`);
+      assert.deepEqual(result.outputs, {
+        info: 'reg.example/p/x-info:4.0.97.7',
+        app: 'reg.example/p/niord/niord-app-xx:4.0.97.7',
+      });
+    });
+
+    for (const [what, env] of [
+      ['a public-site image of another tag', { IMAGE: 'reg.example/p/x-info:4.0.97.8' }],
+      ['a public-site image on another host', { IMAGE: 'other.example/p/x-info:4.0.97.7' }],
+      ['a public-site image under another name', { IMAGE: 'reg.example/p/other-info:4.0.97.7' }],
+      ['a public-site image in another project', { IMAGE: 'reg.example/q/x-info:4.0.97.7' }],
+      [
+        'a version not of the 4.0.<base>.<run> shape',
+        { VERSION: 'latest', IMAGE: 'reg.example/p/x-info:latest' },
+      ],
+      ["another run's version", { VERSION: '4.0.97.6', IMAGE: 'reg.example/p/x-info:4.0.97.6' }],
+      ['a module that is no deployable of a country', { MODULE: 'niord' }],
+      ['an unset registry', { REGISTRY: '' }],
     ])
       it(`refuses ${what}`, () => {
-        const result = check(version, image);
+        const result = decide(env);
         assert.equal(result.status, 1, `${result.stdout}${result.stderr}`);
         assert.match(result.stdout, /::error::.*nothing is pushed/);
+        assert.deepEqual(result.outputs, {});
       });
   });
 
-  describe("the push job's push step", () => {
-    const step = () =>
-      stepRun(imageText(), {
-        job: 'push',
-        step: 'Push the public-site image',
+  describe("the push job's images", () => {
+    const INFO = 'reg.example/p/x-info:4.0.97.7';
+    const APP = 'reg.example/p/niord/niord-app-xx:4.0.97.7';
+    const sha256 = (data) => crypto.createHash('sha256').update(data).digest('hex');
+    const step = (name) => stepRun(imageText(), { job: 'push', step: name });
+
+    it('takes the two archives only when each is the file its job hashed', () => {
+      const cwd = temp('niord-init-images-');
+      writeIn(cwd, 'info-image.tar', 'info');
+      writeIn(cwd, 'app-image.tar', 'app');
+      const verify = (env) =>
+        runBash(step("Verify the two images' SHA-256"), {
+          cwd,
+          env: { INFO_SHA256: sha256('info'), APP_SHA256: sha256('app'), ...env },
+        }).status;
+      assert.equal(verify({}), 0);
+      assert.notEqual(verify({ APP_SHA256: sha256('info') }), 0);
+      assert.notEqual(verify({ INFO_SHA256: '' }), 0);
+    });
+
+    const load = (info, app) =>
+      runBash(step('Load the two images'), {
+        env: { INFO_IMAGE: INFO, APP_IMAGE: APP },
+        fakes: {
+          docker: [
+            { match: 'load -q -i info-image.tar', out: info },
+            { match: 'load -q -i app-image.tar', out: app },
+          ],
+        },
       });
-    const push = (image, env = {}) =>
-      runBash(step(), {
+
+    it('loads an archive that holds exactly the image expected of it', () => {
+      const result = load(`Loaded image: ${INFO}\n`, `Loaded image: ${APP}\n`);
+      assert.equal(result.status, 0, `${result.stdout}${result.stderr}`);
+    });
+
+    for (const [what, app] of [
+      ['another image', `Loaded image: reg.example/p/niord/niord-app-yy:4.0.97.7\n`],
+      ['another version', `Loaded image: reg.example/p/niord/niord-app-xx:4.0.97.6\n`],
+      ['a second image beside its own', `Loaded image: ${APP}\nLoaded image: ${INFO}\n`],
+      ['an image without a name', `Loaded image ID: sha256:${'0'.repeat(64)}\n`],
+    ])
+      it(`refuses an archive that holds ${what}`, () => {
+        const result = load(`Loaded image: ${INFO}\n`, app);
+        assert.equal(result.status, 1, `${result.stdout}${result.stderr}`);
+        assert.match(result.stdout, /::error::app-image\.tar does not hold exactly/);
+      });
+
+    it('logs in to the registry of the workflow and pushes the two names, their digests in the summary', () => {
+      const digest = `sha256:${'d'.repeat(64)}`;
+      const result = runBash(step('Push the two images'), {
         env: {
           REGISTRY: 'reg.example',
-          HARBOR_PROJECT: 'p',
-          GITHUB_REPOSITORY: 'Org/X',
+          INFO_IMAGE: INFO,
+          APP_IMAGE: APP,
           HARBOR_ROBOT_USER: 'robot',
-          HARBOR_ROBOT_PASSWORD: 'secret',
-          IMAGE: image,
-          ...env,
+          HARBOR_ROBOT_PASSWORD: 'test',
         },
-        fakes: { docker: [{ match: '*', out: '' }] },
+        fakes: {
+          docker: [
+            { match: 'image inspect *', out: `reg.example/any@${digest}\n` },
+            { match: '*', out: '' },
+          ],
+        },
       });
-
-    for (const [what, image, env] of [
-      ['on another host', 'evil.example/p/x-info:4.0.1.7'],
-      ['under another name', 'reg.example/p/other-info:4.0.1.7'],
-      ['in another project', 'reg.example/q/x-info:4.0.1.7'],
-      ['with a tag that is not a version', 'reg.example/p/x-info:latest'],
-      ['while the registry is not set', 'reg.example/p/x-info:4.0.1.7', { REGISTRY: '' }],
-    ])
-      it(`refuses an image ${what}, before Docker is called`, () => {
-        const result = push(image, env);
-        assert.equal(result.status, 1, `${result.stdout}${result.stderr}`);
-        assert.match(result.stdout, /::error::.*nothing is pushed/);
-        assert.deepEqual(result.calls, []);
-      });
-
-    it('loads, logs in to the registry of the workflow and pushes the expected image', () => {
-      const result = push('reg.example/p/x-info:4.0.1.7');
       assert.equal(result.status, 0, `${result.stdout}${result.stderr}`);
-      assert.deepEqual(result.calls, [
-        'docker load -i info-image.tar',
-        'docker login reg.example -u robot --password-stdin',
-        'docker push reg.example/p/x-info:4.0.1.7',
-      ]);
+      assert.deepEqual(
+        result.calls.filter((call) => !call.startsWith('docker image inspect')),
+        [
+          'docker login reg.example -u robot --password-stdin',
+          `docker push ${INFO}`,
+          `docker push ${APP}`,
+        ],
+      );
+      for (const image of [INFO, APP])
+        assert.ok(result.summary.includes(`| \`${image}\` | \`${digest}\` |`), result.summary);
     });
   });
 
@@ -1500,8 +1678,8 @@ describe('init', () => {
       lines.some(
         (line) =>
           line.includes('.niord/kit/templates/image.yml') &&
-          line.includes('backend-dist') &&
-          line.includes('Check the version'),
+          line.includes('app-image job') &&
+          line.includes('runs nothing from an artifact while it is logged in'),
       ),
     );
     assert.ok(

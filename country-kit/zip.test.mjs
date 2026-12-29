@@ -369,7 +369,7 @@ describe('the include list', () => {
       'country-kit/docs/country-guide.md',
     ])
       assert.ok(!selects(path), `${path} is let in`);
-    // The build adds the contract, the marker and the six backend files; the list selects no
+    // The build adds the contract, the marker and the ten backend files; the list selects no
     // backend/ path, so a kit file can never stand in for one of be/'s.
     const backend = Object.values(KIT_BACKEND).map(({ entry }) => entry);
     assert.deepEqual(Object.values(KIT_ADDED), ['docs/country-api.md', 'kit.json', ...backend]);

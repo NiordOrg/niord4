@@ -629,7 +629,9 @@ never hides another.
 - **Detect frontend changes** decides whether the pull request touches `fe/` outside
   `fe/ui-apps/info/`, or the kit, `country-kit/`. A change confined to that folder is the public
   site's alone; everything else under `fe/` — the shared folders, the workspace configuration,
-  `docs/`, `scripts/` — counts, and so does every file of the kit.
+  `docs/`, `scripts/` — counts, and so does every file of the kit. So do the files elsewhere that the
+  guard tests read, among them the backend's endpoint table and Maven's options with the poms they
+  follow (`be/.mvn/`, `be/pom.xml`, `be/niord/pom.xml`).
 - Three work jobs run side by side, each after its own `npm ci` on the Node version in `.nvmrc`:
   **Checks + builds** (`format:check`, `docs:check`, `paths:check`, `contents:check` for
   `niord-app`, `lint`, `test:guards`, then `npm run build`, followed by `urls:check` on its output),

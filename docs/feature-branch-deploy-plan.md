@@ -68,8 +68,8 @@ jars, the bootstrap zip and the image inputs are checked to carry nothing of the
 
 **A country image comes only from its `main`.** Since 2026-10-08 a country's `image.yml` builds after a green
 CI run of a pin bump pushed to its `main`, tagged `<base>.<run>` (`docs/pipeline-latency-plan.md:71-75`); the
-kit's template pushes only from `main` (`country-kit/templates/image.yml:41`) in the `harbor` environment
-(`:44`) and only a tag of digits and dots (`:79`).
+kit's template pushes only from `main` (`country-kit/templates/image.yml`, the `push` job) in the `harbor`
+environment and only a tag `4.0.<base>.<run>`.
 
 **Staging pins published builds.** A staging deploy is `devops-niord`'s promote job with `TARGET=staging`
 (`scripts/staging_bump.py`, since 2026-11-19): it reads the country images in Harbor's release project, takes the
@@ -200,9 +200,9 @@ pushes preview tags only. It keeps the release jobs' split (`docs/fe-country-spl
 unprivileged job and the push job, and _As built_): npm and the country's code run only in the unprivileged frontend job, with no environment and no
 secret; the push job runs no npm and no kit code, verifies the hashes, logs in only to `REGISTRY` and pushes only
 `<REGISTRY>/<preview project>/…`, refusing any other reference. The existing push job stays on `main` and the
-`harbor` environment and refuses a pre-release base: the template's tag check already refuses anything but digits
-and dots for the public site's image (`country-kit/templates/image.yml:79`); the backend image step each
-country writes into it (`:86-94`, `niord-dk`'s `image.yml` the model, as the country-split plan's §5 step 10 says; not in this repository) gets the same check,
+`harbor` environment and refuses a pre-release base: the template's version check already refuses anything but
+`4.0.<base>.<run>` for both images (`country-kit/templates/image.yml`, `Decide the two names`; since 2026-12-29
+the backend image is built in the job `app-image`, which has no secret and runs from any branch),
 and the country's `ci.yml` on `main` fails a `<parent>` version that is not `4.0.N`.
 
 ### 3.3 Deploying

@@ -1,0 +1,4 @@
+# What the repository github, the base product's registry, is asked for (../maven.config): Niord's own packages.
+org.niord
+org.niord.base
+org.niord.web

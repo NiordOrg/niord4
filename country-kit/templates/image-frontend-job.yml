@@ -4,10 +4,11 @@
 # on every country build. The public site's image is built and checked here too, from the built
 # output (npm run image:info): the container test in a browser, the layout check and the
 # separation check against the image (fe-country-split-plan §4.11 rule 5). The output and the image
-# leave this job only as artifacts with their SHA-256, which the push job verifies; that job runs
-# no npm and no kit code. GitHub Packages (the base product's registry) is read with the
-# workflow's token, which only the set-up step holds. The image's name comes from the REGISTRY and
-# HARBOR_PROJECT of this workflow's env, which the country sets as it does for its other images.
+# leave this job only as artifacts, whose SHA-256 are this job's outputs: the app-image job checks
+# the output's, the push job the image's. The push job runs no npm and no kit code.
+# GitHub Packages (the base product's registry) is read with the workflow's token, which only the
+# set-up step holds. The image's name comes from the REGISTRY and HARBOR_PROJECT of this workflow's
+# env, which the country sets as it does for its other images.
 frontend:
   name: Frontend (set-up, test, lint, build, public-site image)
   needs: gate
@@ -17,7 +18,9 @@ frontend:
     contents: read
     packages: read
   outputs:
+    dist-sha256: ${{ steps.pack.outputs.sha256 }}
     info-image: ${{ steps.image.outputs.ref }}
+    info-image-sha256: ${{ steps.save.outputs.sha256 }}
   defaults:
     run:
       working-directory: fe
@@ -71,10 +74,12 @@ frontend:
         set -euo pipefail
         npm run build
     - name: Pack the output with its SHA-256
+      id: pack
       run: |
         set -euo pipefail
         tar -cf frontend-dist.tar dist .niord/build/niord-build-report.json
         sha256sum frontend-dist.tar | tee frontend-dist.tar.sha256
+        echo "sha256=$(cut -d' ' -f1 frontend-dist.tar.sha256)" >> "$GITHUB_OUTPUT"
     - uses: actions/upload-artifact@v4
       with:
         name: frontend-dist
@@ -107,12 +112,14 @@ frontend:
         npm run image:info -- --tag "$IMAGE"
         echo "ref=$IMAGE" >> "$GITHUB_OUTPUT"
     - name: Save the image with its SHA-256
+      id: save
       env:
         IMAGE: ${{ steps.image.outputs.ref }}
       run: |
         set -euo pipefail
         docker save "$IMAGE" -o info-image.tar
         sha256sum info-image.tar | tee info-image.tar.sha256
+        echo "sha256=$(cut -d' ' -f1 info-image.tar.sha256)" >> "$GITHUB_OUTPUT"
     - uses: actions/upload-artifact@v4
       with:
         name: info-image

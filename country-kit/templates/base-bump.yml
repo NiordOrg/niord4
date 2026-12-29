@@ -2,8 +2,8 @@ name: Base bump
 
 # Re-pins a base bump pull request on a base-bump/ branch, the Niord base bump app's or one a
 # person opened, whose be/pom.xml moves the <parent> to a new base product version. It compares
-# the two zips the registry serves with the two lines of release v<version>'s notes in the base
-# product's repository, BASE_REPO, and only when they agree pins fe/niord-pins.lock.json, sets
+# the two zips and the parent pom the registry serves with the three lines of release v<version>'s
+# notes in the base product's repository, BASE_REPO, and only when they agree pins fe/niord-pins.lock.json, sets
 # the workspace up with every pinned pack moved to its home's newest pack, copies the kit's stub
 # and launcher, commits as github-actions[bot] and posts the upgrade report with the human
 # actions as one comment on the pull request. The commit status STATUS_CONTEXT names stays
@@ -12,7 +12,7 @@ name: Base bump
 #
 #   compute  read-only (contents, packages, the pull request and its comments), its checkout
 #            keeping no token: the versions, the release notes compared with the downloads before
-#            any of the kit's code runs, a set-up at the base branch for the record of the old
+#            any of the kit's code runs and before Maven reads the new parent, a set-up at the base branch for the record of the old
 #            version (when it fails, the report compares by version), the lock, set-up at the new
 #            version with the pinned packs moved to each home's newest pack (again after copying a
 #            changed stub), the workflow files compared with the kit's, the bootstrap's new
@@ -111,7 +111,7 @@ concurrency:
   queue: max
 
 env:
-  # The base product's repository, whose release v<version> holds the two SHA-256 lines.
+  # The base product's repository, whose release v<version> holds the three SHA-256 lines.
   BASE_REPO: NiordOrg/niord4
   # The commit status that is red while a human action is unticked.
   STATUS_CONTEXT: niord/upgrade-actions
@@ -207,7 +207,12 @@ jobs:
           { echo "new=$new"; echo "old=$old"; echo "already_pinned=$already"; } >> "$GITHUB_OUTPUT"
       # The zips come through Maven with the workflow token (the registry is public, any token
       # reads it), bound on the steps that run Maven and on no other.
-      - name: Fetch the two zips
+      # The new parent pom is fetched here as a file and nothing more: be/pom.xml names it already,
+      # and a Maven run of that pom would load it with the plugins it names before the check below.
+      # So Maven runs a pom of this step's own, without a parent, and one plugin of a fixed version.
+      # That pom lies outside be/ and its .mvn/, so --strict-checksums is given here. The later steps
+      # find the checked parent in Maven's local repository.
+      - name: Fetch the two zips and the parent pom
         id: zips
         if: steps.versions.outputs.already_pinned == 'false'
         env:
@@ -216,15 +221,39 @@ jobs:
         run: |
           set -euo pipefail
           out="$RUNNER_TEMP/pins"
-          mkdir -p "$out"
-          for artifact in org.niord.web:niord-fe-src org.niord:niord-country-kit; do
-            sh be/mvnw -B -q -f be/pom.xml dependency:copy "-Dartifact=$artifact:$NEW:zip" "-DoutputDirectory=$out"
+          fetch="$RUNNER_TEMP/fetch"
+          mkdir -p "$out" "$fetch"
+          cat > "$fetch/pom.xml" <<'XML'
+          <project xmlns="http://maven.apache.org/POM/4.0.0">
+            <modelVersion>4.0.0</modelVersion>
+            <groupId>org.niord.bump</groupId>
+            <artifactId>fetch</artifactId>
+            <version>1</version>
+            <packaging>pom</packaging>
+            <repositories>
+              <repository>
+                <id>central</id>
+                <url>https://repo.maven.apache.org/maven2</url>
+                <snapshots><enabled>false</enabled></snapshots>
+              </repository>
+              <repository>
+                <id>github</id>
+                <url>https://maven.pkg.github.com/NiordOrg/niord</url>
+                <snapshots><enabled>false</enabled></snapshots>
+              </repository>
+            </repositories>
+          </project>
+          XML
+          for artifact in "org.niord.web:niord-fe-src:$NEW:zip" "org.niord:niord-country-kit:$NEW:zip" "org.niord:niord-parent:$NEW:pom"; do
+            sh be/mvnw -B -q --strict-checksums -f "$fetch/pom.xml" org.apache.maven.plugins:maven-dependency-plugin:3.9.0:copy "-Dartifact=$artifact" "-DoutputDirectory=$out"
           done
           fe="$(sha256sum "$out/niord-fe-src-$NEW.zip" | cut -d' ' -f1)"
           kit="$(sha256sum "$out/niord-country-kit-$NEW.zip" | cut -d' ' -f1)"
-          { echo "fe_sha256=$fe"; echo "kit_sha256=$kit"; } >> "$GITHUB_OUTPUT"
-      # Before anything of the new version runs. Readable and equal: verified. Readable and
-      # different: the registry and the notes disagree, and nothing is pinned or run. Unreadable
+          parent="$(sha256sum "$out/niord-parent-$NEW.pom" | cut -d' ' -f1)"
+          { echo "fe_sha256=$fe"; echo "kit_sha256=$kit"; echo "parent_sha256=$parent"; } >> "$GITHUB_OUTPUT"
+      # Before anything of the new version runs or is loaded by Maven. Readable and equal: verified.
+      # Readable and different (a line the notes lack is different too): the registry and the notes
+      # disagree, and nothing is pinned or run. Unreadable
       # (gh says "release not found" for a release not made yet; a rate limit, a server error):
       # the run fails, which recount marks red, and nothing is pinned: run it again.
       - name: Check the release notes
@@ -235,10 +264,11 @@ jobs:
           PR: ${{ steps.pr.outputs.pr }}
           FE_SHA256: ${{ steps.zips.outputs.fe_sha256 }}
           KIT_SHA256: ${{ steps.zips.outputs.kit_sha256 }}
+          PARENT_SHA256: ${{ steps.zips.outputs.parent_sha256 }}
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          [[ "$FE_SHA256" =~ ^[0-9a-f]{64}$ && "$KIT_SHA256" =~ ^[0-9a-f]{64}$ ]] || { echo "::error::The two zips were not hashed."; exit 1; }
+          [[ "$FE_SHA256" =~ ^[0-9a-f]{64}$ && "$KIT_SHA256" =~ ^[0-9a-f]{64}$ && "$PARENT_SHA256" =~ ^[0-9a-f]{64}$ ]] || { echo "::error::The two zips and the parent pom were not hashed."; exit 1; }
           if ! body="$(gh release view "v$NEW" --repo "$BASE_REPO" --json body --jq .body 2> "$RUNNER_TEMP/notes.err")"; then
             reason="$(tr '\r\n' '  ' < "$RUNNER_TEMP/notes.err" | sed -E 's/ +/ /g; s/^ //; s/ $//' | cut -c1-200)"
             echo "::error::Release v$NEW's notes in $BASE_REPO could not be read (${reason:-no reason given}): nothing is pinned. Run this workflow again (Actions, Base bump, Run workflow, pr $PR), once the release is made if it is not yet."
@@ -249,10 +279,12 @@ jobs:
           version="${NEW//./\\.}"
           fe_line="$(line_of "niord-fe-src-$version\\.zip")"
           kit_line="$(line_of "niord-country-kit-$version\\.zip")"
+          parent_line="$(line_of "niord-parent-$version\\.pom")"
           expected_fe="$FE_SHA256  niord-fe-src-$NEW.zip"
           expected_kit="$KIT_SHA256  niord-country-kit-$NEW.zip"
-          if [ "$fe_line" != "$expected_fe" ] || [ "$kit_line" != "$expected_kit" ]; then
-            echo "::error::The registry's zips of $NEW are not the ones release v$NEW's notes in $BASE_REPO name: the notes give '${fe_line:-no line}' and '${kit_line:-no line}', the downloads '$expected_fe' and '$expected_kit'. Nothing is pinned or run; tell the base product's maintainers."
+          expected_parent="$PARENT_SHA256  niord-parent-$NEW.pom"
+          if [ "$fe_line" != "$expected_fe" ] || [ "$kit_line" != "$expected_kit" ] || [ "$parent_line" != "$expected_parent" ]; then
+            echo "::error::The registry's files of $NEW are not the ones release v$NEW's notes in $BASE_REPO name: the notes give '${fe_line:-no line}', '${kit_line:-no line}' and '${parent_line:-no line}', the downloads '$expected_fe', '$expected_kit' and '$expected_parent'. Nothing is pinned or run; tell the base product's maintainers."
             exit 1
           fi
           echo "notes=verified" >> "$GITHUB_OUTPUT"
@@ -642,7 +674,7 @@ jobs:
           const report = data ? (read('fe/.niord/niord-upgrade-report.md') ?? '').trimEnd() : '';
           const pins = `${code(`niord-fe-src-${NEW}.zip`)} sha256 ${code(env.FE_SHA256)} and ${code(`niord-country-kit-${NEW}.zip`)} sha256 ${code(env.KIT_SHA256)}`;
           intro.push(
-            `Pinned in ${code('fe/niord-pins.lock.json')} by this workflow's commit: ${pins}, downloaded from the registry and equal to the two lines of release v${NEW}'s notes in ${BASE_REPO}.`,
+            `Pinned in ${code('fe/niord-pins.lock.json')} by this workflow's commit: ${pins}, downloaded from the registry and equal to the two zip lines of release v${NEW}'s notes in ${BASE_REPO}.`,
           );
           const done = [];
           if (env.STUB === 'copied')

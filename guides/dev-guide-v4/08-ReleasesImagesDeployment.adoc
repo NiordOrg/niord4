@@ -21,7 +21,9 @@ that were never tested together cannot be combined. A version is published only 
 that ran for its commit on `main` passed; a red check publishes nothing. There is one exception, for
 an emergency: a maintainer can start the publication by hand on `main`, and that run publishes after
 the backend's unit tests alone, while the integration tests run and report afterwards. Such a run is
-labelled as one in its name and summary, and it is not for routine use.
+labelled as one in its name and summary, and it is not for routine use. A commit of `main` is never
+published once a later commit of `main` is: a late or repeated run then publishes nothing, so the
+newest version always holds the newest code.
 
 Each version publishes:
 
@@ -65,7 +67,11 @@ Each version publishes:
 The Maven artifacts go to the GitHub Packages registry of the NiordOrg organisation, the image
 and the chart to the project's container registry. The commit is then tagged `v4.0.<n>`, and a
 release on that tag records the SHA-256 checksums of the source zip and the kit package, which a
-country pins. Before anything is published, a check makes sure that the backend's jars, the
+country pins, and of the parent POM, which a country's base bump checks with them before it uses it.
+
+The job that builds the Maven artifacts has no login to a registry. It hands the finished files to a job
+that compares them with the checksums the build gave, uploads them and runs nothing of what was
+built. Before anything is published, a check makes sure that the backend's jars, the
 bootstrap zip and the inputs of the image carry nothing of the sample content; `niord-local-run` is
 the one artifact that carries the sample, on purpose, for a local run.
 

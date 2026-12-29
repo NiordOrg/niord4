@@ -4,12 +4,12 @@ For the person who starts a country of Niord: its first maintainer. For most cou
 is all they need: step by step, it takes you from an empty folder to your country running on your
 machine, made your own and ready for its deployment. The [Quick start](#quick-start) and
 [Make it yours](#make-it-yours) take you to both applications running on your machine on your own
-bootstrap. In [Deploy](#deploy), the image push ends in a placeholder step that you write, and
+bootstrap. In [Deploy](#deploy), the image workflow holds a placeholder step that you write, and
 staging is written but verified only at the deploy step.
 
 ```mermaid
 flowchart TD
-  release["The release: two zips and their two lines; the kit unzipped"] --> answers["init: your answers; the whole country written"]
+  release["The release: two zips and their two zip lines; the kit unzipped"] --> answers["init: your answers; the whole country written"]
   answers --> setup["Set-up: node setup.mjs in fe/"]
   setup --> run["./start-local.sh: both applications on your machine"]
   run --> yours["Make it yours: styling, texts, legal documents, logos, the logo in the PDFs"]
@@ -79,7 +79,7 @@ Replace both placeholders, angle brackets included; in a file that exists, add t
 ### The release
 
 Make the repository in an empty folder; then, from its root, fetch the release's two zips, the
-source zip and the kit package, check them against their two lines, and unzip the kit. Never copy
+source zip and the kit package, check them against their two zip lines, and unzip the kit. Never copy
 another country's `be/` or `.github/` into it: init keeps every file that exists, so a copied
 `.github/` keeps the other country's workflows instead of this version's.
 
@@ -94,8 +94,9 @@ printf '%s\n' '<fe-sha256>  niord-fe-src-<version>.zip' \
 unzip -q .niord/niord-country-kit-<version>.zip -d .niord/kit
 ```
 
-The two lines come exactly as the notes of release `v<version>` give them
-(`gh release view v<version> --repo NiordOrg/niord4`); release notes exist from 4.0.182. Run
+The two zip lines come exactly as the notes of release `v<version>` give them
+(`gh release view v<version> --repo NiordOrg/niord4`); leave out the notes' third line, the parent
+pom's, which the Base bump workflow reads; release notes exist from 4.0.182. Run
 nothing from either zip before both say `OK`. Only the kit is unzipped: init reads the source zip in
 memory from `.niord/`, and
 writes `.niord/.gitignore`, holding `*`, so nothing of `.niord/` is committed. The unzip writes no
@@ -155,7 +156,7 @@ The `<cc>` answers the first question, so 15 follow. With the answers in a file,
 `node .niord/kit/init.mjs --answers .niord/init-answers.json --sha256-file .niord/SHA256SUMS`. When
 you named languages, set-up's is `(cd fe && node setup.mjs --update-pins)`: it writes their pins.
 
-init checks both zips against the two lines before the first question, then writes about 40 files,
+init checks both zips against the two zip lines before the first question, then writes about 45 files,
 never over one that exists, prints `init: wrote <file>` for each, and ends with the next two
 commands and the link to install the Niord base bump app ([Upgrades](#upgrades)). The launcher
 fetches the launcher package and the bootstrap archive once per version, runs set-up and `npm ci`,
@@ -357,7 +358,7 @@ Before the first image push, verified at the deploy step: a Harbor robot account
 `HARBOR_ROBOT_USER` and `HARBOR_ROBOT_PASSWORD` on your repository's `harbor` environment, which
 allows `main` only; the image repositories `niord/niord-app-<cc>` and `niord-<cc>-info`, with tag
 immutability asked of the registry's host; and your administration bundle's image step in place of
-the push job's placeholder.
+the placeholder in the `app-image` job. Until that step is written, nothing is pushed.
 
 ### Staging
 

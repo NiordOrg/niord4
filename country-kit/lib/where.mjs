@@ -60,6 +60,30 @@ export const KIT_BACKEND = Object.freeze({
     eol: 'lf',
     executable: false,
   }),
+  mavenConfig: Object.freeze({
+    entry: 'backend/maven.config',
+    from: '.mvn/maven.config',
+    eol: 'lf',
+    executable: false,
+  }),
+  filterOsgeo: Object.freeze({
+    entry: 'backend/rrf/groupId-osgeo.txt',
+    from: '.mvn/rrf/groupId-osgeo.txt',
+    eol: 'lf',
+    executable: false,
+  }),
+  filterGrad: Object.freeze({
+    entry: 'backend/rrf/groupId-grad.txt',
+    from: '.mvn/rrf/groupId-grad.txt',
+    eol: 'lf',
+    executable: false,
+  }),
+  filterJitpack: Object.freeze({
+    entry: 'backend/rrf/groupId-jitpack.io.txt',
+    from: '.mvn/rrf/groupId-jitpack.io.txt',
+    eol: 'lf',
+    executable: false,
+  }),
   baseSettings: Object.freeze({
     entry: 'backend/defaults/base/settings.json',
     from: 'niord/src/main/resources/defaults/base/settings.json',

@@ -132,9 +132,9 @@ Without the app on your repository, you open the pull request yourself
 
 ```mermaid
 flowchart TD
-  publish["The base product publishes a version: two zips in the registry, two sha256 lines in its release notes"] --> app["The Niord base bump app, minutes after the publish: base-bump/version and its pull request, or the open one moved"]
+  publish["The base product publishes a version: two zips and the parent pom in the registry, three sha256 lines in its release notes"] --> app["The Niord base bump app, minutes after the publish: base-bump/version and its pull request, or the open one moved"]
   byhand["Without the app: you push base-bump/version with the parent version moved, and open the pull request"] --> workflow
-  app --> workflow["The Base bump workflow fetches the two zips and reads the release notes"]
+  app --> workflow["The Base bump workflow fetches the two zips and the parent pom and reads the release notes"]
   workflow --> notes{"Notes readable, and equal to the downloads?"}
   notes -->|"unreadable"| again["The run fails; nothing is pinned: Run workflow with the pr number again, once the release is made"]
   again --> workflow
@@ -160,24 +160,23 @@ flowchart TD
    conflict with `main`, the next release opens a fresh pull request and closes this one with a
    comment; your commits stay on the old branch.
 2. **The Base bump workflow pins the lock.** It runs on the pull request. It fetches the new
-   version's two zips from the registry and reads the notes of release `v<version>` in the base
-   product's repository, which give their two sha256 lines. Only when the notes and the downloads
-   agree does it go on: it pins `base` and `kit` in `fe/niord-pins.lock.json` and runs set-up, with a
-   record of the old version that a set-up at the base branch made (when that fails, the report
-   compares with the old version by version). It copies `.niord/kit/templates/setup.mjs` over
-   `fe/setup.mjs` when the kit changed the stub, and `.niord/kit/templates/start-local.sh` over
+   version's two zips and parent pom from the registry and reads the notes of release `v<version>`
+   in the base product's repository, which give their three sha256 lines. Only when the notes and
+   the downloads agree does it go on: it pins `base` and `kit` in `fe/niord-pins.lock.json` and runs
+   set-up, with a record of the old version that a set-up at the base branch made (when that fails,
+   the report compares with the old version by version). It copies `.niord/kit/templates/setup.mjs`
+   over `fe/setup.mjs` when the kit changed the stub, and `.niord/kit/templates/start-local.sh` over
    `start-local.sh`. It moves every pinned pack to its home's newest pack
    (`node setup.mjs --update-pins`), pulled and verified by its digest, and the comment names each
    moved pin, old and new, and asks for a first pin's digest to be compared with the summary of the
    home's Pack run that published its tag, or with the reference the home's maintainers give when
-   GitHub no longer keeps that run. It commits as `github-actions[bot]`, cancels the
-   branch's CI runs and dispatches `ci.yml` on the new commit, then posts the Base bump comment and
-   sets the status `niord/upgrade-actions`. The workflow reads the notes with your repository's own
-   token: the base product's repository is public. When the notes and the
-   downloads differ, the run fails and nothing is pinned or run: tell the base product's
-   maintainers. When the notes cannot be read (a release not made yet, a rate limit, a server
-   error), the run fails and nothing is pinned: run it again (Actions, Base bump, Run workflow,
-   `pr <n>`).
+   GitHub no longer keeps that run. It commits as `github-actions[bot]`, cancels the branch's CI
+   runs and dispatches `ci.yml` on the new commit, then posts the Base bump comment and sets the
+   status `niord/upgrade-actions`. The workflow reads the notes with your repository's own token:
+   the base product's repository is public. When the notes and the downloads differ, the run fails
+   and nothing is pinned or run: tell the base product's maintainers. When the notes cannot be read
+   (a release not made yet, a rate limit, a server error), the run fails and nothing is pinned: run
+   it again (Actions, Base bump, Run workflow, `pr <n>`).
 3. **Read the comment.** The Base bump comment, one per pull request, starts with
    `## Base bump: <old> to <new>` and what was pinned and copied, and a line naming every other kit
    template that changed, which asks nothing. Then come `## Human actions`, as
@@ -274,7 +273,7 @@ yourself, on your machine:
    the version you came from: the report then compares by version, without the old version's
    files.
 2. Move both pins in one change: the `<parent>` version in `be/pom.xml`, and `base.version`,
-   `base.sha256` and `kit.sha256` in `fe/niord-pins.lock.json`, from the two lines of the release
+   `base.sha256` and `kit.sha256` in `fe/niord-pins.lock.json`, from the two zip lines of the release
    notes, each checked with `sha256sum -c` against the downloaded zip
    ([Set-up](../README.md#set-up), step 1).
 3. Run `node setup.mjs` in `fe/` and do the report's To do until it passes. Copy
@@ -299,7 +298,7 @@ Each reason set-up, the build or the Base bump workflow stops for has its action
 | ----------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | -------------------------------------------------------------- |
 | the check **`niord/upgrade-actions`** is red, `Base bump: <n> human action(s) unticked`               | do each item of the comment's `## Human actions` and tick its box; never delete one ([How an upgrade works today](#how-an-upgrade-works-today), step 5)                                                                                                                                                                                                                                                                                                                                                            | at every bump that asks something set-up cannot check          |
 | a bump pull request has **no Base bump comment** (the status pending, `Base bump: no comment yet; …`) | run the workflow on it (Actions, Base bump, Run workflow, `pr <n>`)                                                                                                                                                                                                                                                                                                                                                                                                                                                | after a pin pushed before the first run                        |
-| the status says **`Base bump failed: see the run`**, or names another failure of the run              | open the run. Release notes that could not be read (the release not made yet, a rate limit, a server error): run it again. Notes that disagree with the registry's zips: nothing is pinned; tell the base product's maintainers. A repository without the kit package's layout: the kit unpacks at `.niord/kit/` at the repository root. A push refused because the branch moved meanwhile: the run of that push re-pins                                                                                           | rare                                                           |
+| the status says **`Base bump failed: see the run`**, or names another failure of the run              | open the run. Release notes that could not be read (the release not made yet, a rate limit, a server error): run it again. Notes that disagree with the registry's files: nothing is pinned; tell the base product's maintainers. A repository without the kit package's layout: the kit unpacks at `.niord/kit/` at the repository root. A push refused because the branch moved meanwhile: the run of that push re-pins                                                                                          | rare                                                           |
 | the merge comment says **Not merged by the Base bump workflow**                                       | read its reasons, then merge by hand when the bump is ready; nothing else waits on it ([A bump that merges itself](#a-bump-that-merges-itself))                                                                                                                                                                                                                                                                                                                                                                    |
 | a **workflow file** item: `pack.yml`, `base-bump.yml`, or an image template to merge into `image.yml` | copy or merge it by hand and push: the workflow's token may not push a workflow file                                                                                                                                                                                                                                                                                                                                                                                                                               | when the kit changes one                                       |
 | new English keys are missing in **your own** pack                                                     | translate them in the same pull request; the report lists them ([Language packs](../README.md#language-packs)). Your commit stays when a newer release moves the pull request; `pack.yml` publishes your pack on the merge                                                                                                                                                                                                                                                                                         | most versions with new UI text                                 |

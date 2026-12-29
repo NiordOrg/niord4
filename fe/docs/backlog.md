@@ -66,7 +66,7 @@ no new data after the backup, and stands.
   workflows in the same push, so who may retract or break-glass is in effect who may write `main`, and write
   access only for named maintainers is what carries the rule ([fe-country-split-plan](../../docs/fe-country-split-plan.md)
   §4.11 rule 1).
-- **The publishing token's final form.** In `publish.yml` the jobs that deploy to GitHub Packages, `build` and
+- **The publishing token's final form.** In `publish.yml` the jobs that deploy to GitHub Packages, `packages` and
   `web-publish`, name the `publish` environment (main only), as the `bump` job does, and their six deploy steps
   read the secrets `NIORDORG_PACKAGES_USER` / `NIORDORG_PACKAGES_TOKEN`: names chosen on 2026-10-22, when the
   owner kept the token a repository secret until the country split; the token has since moved to that

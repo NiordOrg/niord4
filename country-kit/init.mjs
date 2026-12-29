@@ -25,7 +25,7 @@
  * Before init the repository holds the release's two packages in .niord/ (the source zip may lie
  * in fe/.niord/ instead, as the older guide fetches it) and the kit package unzipped into
  * .niord/kit/, from where init runs: only the kit is unzipped by hand. init checks both zips
- * against the release notes' two lines, given as a file exactly as the notes print them
+ * against the release notes' two zip lines, given as a file exactly as the notes print them
  * (--sha256-file) or as the two flags, pins both in fe/niord-pins.lock.json and reads the source
  * zip in memory, after its hash check, for the base product's English texts, branding defaults
  * and tokens. That check pins the hashes; it does not authenticate the zips, since init itself
@@ -38,14 +38,15 @@
  * writes, never over an existing file, which it lists as kept, but for the root's .gitignore, the
  * one existing file it changes:
  *
- *   the scaffold (lib/scaffold.mjs, 23 files from the answers): be/ whole (the pom on the base
- *   product's parent with the country build group's test dependencies, the Maven wrapper, the
- *   application class, application.yml and its local profile, the country settings file, the
- *   bootstrap with the first domain and its series, overrides.json and the group check), the
- *   manifest fe/niord-country.json, the public site's fe/info/app/info.config.ts,
+ *   the scaffold (lib/scaffold.mjs, 28 files from the answers): be/ whole (the pom on the base
+ *   product's parent with the country build group's test dependencies, the Maven wrapper with
+ *   Maven's options and repository filters, the application class, application.yml and its local
+ *   profile, the country settings file, the bootstrap with the first domain and its series,
+ *   overrides.json and the group check), the manifest fe/niord-country.json, the public site's fe/info/app/info.config.ts,
  *   .github/CODEOWNERS with the owners, .github/workflows/image.yml (the gate job that decides
- *   the commit to build, the frontend job, the backend job and a push job that verifies the three
- *   artifacts and the version and pushes the public site's image to the workflow's REGISTRY;
+ *   the commit to build, the frontend job, the backend job, a job that builds the administration
+ *   bundle's image without a secret and a push job that verifies the two finished images and pushes
+ *   them to the workflow's REGISTRY;
  *   MODULE filled, REGISTRY and HARBOR_PROJECT left to the country; when the repository has an
  *   image.yml both build jobs are printed to be added by hand), .github/workflows/ci.yml (with
  *   the bump-merge job, templates/ci-bump-merge-job.yml, printed to be added by hand when the
@@ -697,7 +698,7 @@ export function init({
       `init: .github/workflows/image.yml exists; add this backend job to its jobs:\n\n${backendJob(kit)}`,
     );
     log(
-      "init: the push job of .niord/kit/templates/image.yml needs the gate job and both build jobs, downloads backend-dist and verifies its SHA-256, runs 'Check the version' before it pushes, and labels the image with the gate's commit (needs.gate.outputs.commit), never github.sha",
+      "init: the app-image job of .niord/kit/templates/image.yml needs the gate job and both build jobs, downloads frontend-dist and backend-dist, checks them against those jobs' outputs, and builds the administration bundle's image without a secret, labelled with the gate's commit (needs.gate.outputs.commit), never github.sha; its push job takes the two finished images only, checks each against the SHA-256 its job gave as an output, and runs nothing from an artifact while it is logged in",
     );
     log(
       'init: both build jobs need the gate job of .niord/kit/templates/image.yml and check out its commit; image.yml takes the dispatch inputs commit and reason, which the Base bump workflow sends after a merge',

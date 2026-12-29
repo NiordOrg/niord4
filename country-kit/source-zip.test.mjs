@@ -478,6 +478,10 @@ function kitFixtureFiles() {
     'be/mvnw': '#!/bin/sh\r\necho mvnw\r\n',
     'be/mvnw.cmd': '@echo off\nexit /b 0\n',
     'be/.mvn/wrapper/maven-wrapper.properties': 'wrapperVersion=3.3.4\r\n',
+    'be/.mvn/maven.config': '--strict-checksums\r\n',
+    'be/.mvn/rrf/groupId-osgeo.txt': 'org.geotools\r\n',
+    'be/.mvn/rrf/groupId-grad.txt': 'org.grad.secom\r\n',
+    'be/.mvn/rrf/groupId-jitpack.io.txt': 'com.github.NiordOrg\r\n',
     'be/niord/src/main/resources/defaults/base/settings.json': '{\r\n  "values": {}\r\n}\r\n',
     'be/niord/src/main/resources/defaults/base/settings-catalog.json': '{\r\n  "keys": []\r\n}\r\n',
     // Its bytes hold a CRLF, which the package keeps.
@@ -572,8 +576,12 @@ describe('the kit package, org.niord:niord-country-kit', () => {
       'backend/defaults/base/settings.json',
       'backend/img/company-logo.png',
       'backend/maven-wrapper.properties',
+      'backend/maven.config',
       'backend/mvnw',
       'backend/mvnw.cmd',
+      'backend/rrf/groupId-grad.txt',
+      'backend/rrf/groupId-jitpack.io.txt',
+      'backend/rrf/groupId-osgeo.txt',
       'docs/country-api.md',
       'example/fe/niord-country.json',
       'kit.json',
@@ -592,6 +600,7 @@ describe('the kit package, org.niord:niord-country-kit', () => {
       data('backend/maven-wrapper.properties').toString('utf8'),
       'wrapperVersion=3.3.4\n',
     );
+    assert.equal(data('backend/maven.config').toString('utf8'), '--strict-checksums\n');
     assert.equal(
       data('backend/defaults/base/settings.json').toString('utf8'),
       '{\n  "values": {}\n}\n',
@@ -731,7 +740,7 @@ describe('the kit package, org.niord:niord-country-kit', () => {
   });
 
   it('refuses a kit that holds a name the build adds, a be/ without a backend file, and a version that is not one', () => {
-    assert.equal(Object.values(KIT_ADDED).length, 8);
+    assert.equal(Object.values(KIT_ADDED).length, 12);
     // A list that selects everything, so a planted backend/ file is selected as well.
     const all = { format: 1, note: 'all', include: ['**'], exclude: [] };
     for (const name of Object.values(KIT_ADDED)) {
