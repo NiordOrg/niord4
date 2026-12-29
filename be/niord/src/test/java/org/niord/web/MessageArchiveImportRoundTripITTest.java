@@ -19,7 +19,10 @@ import io.restassured.path.json.JsonPath;
 import io.restassured.response.Response;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
+import org.niord.core.domain.DomainLookupService;
 import org.niord.core.message.Message;
+import org.niord.core.promulgation.PromulgationType;
+import org.niord.core.promulgation.PromulgationTypeService;
 import org.niord.core.repo.RepoStore;
 import org.niord.core.util.UidUtils;
 import org.niord.test.Tx;
@@ -62,6 +65,12 @@ class MessageArchiveImportRoundTripITTest extends ImportRoundTripSupport {
 
     @Autowired
     RepoStore store;
+
+    @Autowired
+    PromulgationTypeService promulgationTypeService;
+
+    @Autowired
+    DomainLookupService domainLookupService;
 
     private final List<String> uids = new ArrayList<>();
     private final List<Runnable> cleanups = new ArrayList<>();
@@ -283,6 +292,48 @@ class MessageArchiveImportRoundTripITTest extends ImportRoundTripSupport {
                 "with preserve status each keeps its own; the default series for all, with its main type");
         assertEquals(1L, count("SELECT count(*) FROM public.\"AreaDesc\" WHERE name = ?1 AND lang = 'en'", unknown),
                 "with create base data the unknown area is created");
+    }
+
+    /**
+     * A promulgation whose type the message's series does not have (here one of the NM domain only) is left out
+     * of the imported message, the job log names it, and the message is imported with the promulgations it may have.
+     */
+    @Test
+    void aPromulgationOfATypeTheSeriesDoesNotHaveIsLeftOutOfTheImport() throws IOException {
+        String foreignType = "it-nm-" + unique();
+        Tx.requiringNew().run(() -> {
+            PromulgationType type = new PromulgationType();
+            type.setTypeId(foreignType);
+            type.setServiceId("audio");
+            type.setName(foreignType);
+            type.setActive(true);
+            type.getDomains().add(domainLookupService.findByDomainId("niord-nm"));
+            promulgationTypeService.createPromulgationType(type);
+        });
+        cleanups.add(() -> promulgationTypeService.deletePromulgationType(foreignType));
+
+        List<String> made = twoMessages();
+        byte[] archive = exportArchive(tag(made));
+        Map<String, Object> json = messagesJson(archive);
+        Map<String, Object> message = sortedByTitle(listOf(json, "data")).getFirst();
+        message.put("promulgations", list(
+                map("@class", "org.niord.core.promulgation.vo.NavtexMessagePromulgationVo", "promulgate", true,
+                        "type", map("typeId", "navtex", "serviceId", "navtex"), "text", "IT-imp navtex"),
+                map("@class", "org.niord.core.promulgation.vo.AudioMessagePromulgationVo", "promulgate", true,
+                        "type", map("typeId", foreignType, "serviceId", "audio"), "text", "IT-imp audio")));
+
+        JobEnd job = importArchive(withMessagesJson(archive, json), map("assignNewUids", true));
+        List<String> imported = importedFrom(made);
+        uids.addAll(imported);
+
+        assertEquals("COMPLETED", job.status(), job.log());
+        assertEquals(2, imported.size(), "both messages are imported: " + job.log());
+        assertEquals(List.of("navtex"), strings("SELECT t.\"typeId\" FROM public.\"BaseMessagePromulgation\" p"
+                + " JOIN public.\"PromulgationType\" t ON t.id = p.type_id"
+                + " JOIN public.\"Message\" m ON m.id = p.message_id WHERE m.uid IN (?1, ?2)",
+                imported.get(0), imported.get(1)), "only the type the series has");
+        assertTrue(job.log().contains("Message " + message.get("id") + ": the promulgations " + foreignType
+                + " are not active for the message series dma-nw and are left out"), job.log());
     }
 
     /**

@@ -595,6 +595,9 @@ public class MessageRestService  {
         // The short id and the referenced message ids hold no markup character
         checkMessageIds(msg, null);
 
+        // The promulgation types must be active for the message series
+        promulgationManager.checkPromulgationTypes(msg, null);
+
         msg = messageService.createMessage(msg);
 
         // Copy resources from the temporary editing message folder to the message repository folder.
@@ -648,6 +651,9 @@ public class MessageRestService  {
 
         // A new short id or referenced message id holds no markup character
         checkMessageIds(msg, original);
+
+        // A new promulgation type must be active for the message series
+        promulgationManager.checkPromulgationTypes(msg, original);
 
         msg = messageService.updateMessage(msg);
 

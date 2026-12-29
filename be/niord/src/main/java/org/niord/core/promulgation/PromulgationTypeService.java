@@ -191,6 +191,21 @@ public class PromulgationTypeService extends BaseService {
     }
 
     /**
+     * Returns whether the promulgation type is active in a domain that holds the message series. The message types of
+     * the promulgation type are not asked about: a draft may change its type while it has promulgations.
+     * @param typeId the promulgation type ID
+     * @param seriesId the message series ID
+     * @return whether the promulgation type is active for the message series
+     */
+    public boolean isActiveForMessageSeries(String typeId, String seriesId) {
+        return em.createQuery("select count(pt) from PromulgationType pt join pt.domains d join d.messageSeries ms"
+                        + " where pt.active = true and pt.typeId = :typeId and ms.seriesId = :seriesId", Long.class)
+                .setParameter("typeId", typeId)
+                .setParameter("seriesId", seriesId)
+                .getSingleResult() > 0;
+    }
+
+    /**
      * Returns the list of promulgation types for the given message
      * @return the list of promulgation types for the given message
      */

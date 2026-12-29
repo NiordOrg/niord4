@@ -92,7 +92,7 @@ public class BatchMsgArchiveImportProcessor extends AbstractItemHandler {
         messageVo.getMessage().rewriteRepoPath("\"" + repoPath, "\"/rest/repo/file/" + repoPath);
 
         // Reset copied promulgations
-        promulgationManager.onCopyMessage(messageVo.getMessage());
+        promulgationManager.onImportMessage(messageVo.getMessage());
 
         // Process related message base data
         Message message = new Message(messageVo.getMessage());
@@ -150,6 +150,13 @@ public class BatchMsgArchiveImportProcessor extends AbstractItemHandler {
                 }
             } else {
                 throw new Exception("No valid message series resolved for message " + message.getUid());
+            }
+
+            // A promulgation type that is not active for the message series is left out, and the job log says so
+            List<String> leftOutTypes = promulgationManager.removeInactivePromulgations(message);
+            if (!leftOutTypes.isEmpty()) {
+                getLog().warning("Message " + origUid + ": the promulgations " + String.join(", ", leftOutTypes)
+                        + " are not active for the message series " + messageSeries.getSeriesId() + " and are left out");
             }
 
             // Status handling

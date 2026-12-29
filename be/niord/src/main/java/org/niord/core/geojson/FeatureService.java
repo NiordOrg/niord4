@@ -27,6 +27,7 @@ import org.slf4j.Logger;
 
 import jakarta.inject.Inject;
 import java.util.Arrays;
+import java.util.Collection;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -59,6 +60,26 @@ public class FeatureService extends BaseService {
                 .stream()
                 .findFirst()
                 .orElse(null);
+    }
+
+    /**
+     * Returns whether any of the given uids is the uid of a stored feature
+     * @param uids the uids to look up
+     */
+    public boolean hasFeatures(Collection<String> uids) {
+        return !uids.isEmpty() && em.createQuery("select count(f) from Feature f where f.uid in (:uids)", Long.class)
+                .setParameter("uids", uids)
+                .getSingleResult() > 0;
+    }
+
+    /**
+     * Returns whether any of the given uids is the uid of a stored feature collection
+     * @param uids the uids to look up
+     */
+    public boolean hasFeatureCollections(Collection<String> uids) {
+        return !uids.isEmpty() && em.createQuery("select count(fc) from FeatureCollection fc where fc.uid in (:uids)", Long.class)
+                .setParameter("uids", uids)
+                .getSingleResult() > 0;
     }
 
     public List<FeatureCollection> loadAllFeatureCollections() throws Exception {

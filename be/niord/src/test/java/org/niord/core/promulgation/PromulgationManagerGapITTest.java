@@ -23,6 +23,8 @@ import org.slf4j.LoggerFactory;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.junit.jupiter.api.Test;
+import org.niord.core.domain.DomainLookupService;
+import org.niord.core.domain.DomainService;
 import org.niord.core.message.vo.SystemMessageVo;
 import org.niord.core.promulgation.vo.BaseMessagePromulgationVo;
 import org.niord.core.promulgation.vo.PromulgationServiceVo;
@@ -83,6 +85,12 @@ class PromulgationManagerGapITTest extends ITTest {
 
     @Autowired
     PromulgationTypeService promulgationTypeService;
+
+    @Autowired
+    DomainService domainService;
+
+    @Autowired
+    DomainLookupService domainLookupService;
 
     // ------------------------------------------------------------------------------------------- //
     // Helpers
@@ -362,6 +370,30 @@ class PromulgationManagerGapITTest extends ITTest {
 
         assertTrue(message.getPromulgations().stream().allMatch(p -> p.getId() == null),
                 "onCopyMessage must reset the id of every copied promulgation to null");
+    }
+
+    @Test
+    @Transactional
+    void onCopyMessageKeepsOnlyTheTypesOfTheCurrentDomain() throws PromulgationException {
+        // The seeded navtex and audio belong to niord-nw only; here niord-nm uses audio too
+        promulgationTypeService.getPromulgationType(AUDIO).getDomains().add(domainLookupService.findByDomainId("niord-nm"));
+        SystemMessageVo message = new SystemMessageVo();
+        message.setType(Type.TEMPORARY_NOTICE);
+        TwitterMessagePromulgationVo navtex = promulgationVo(NAVTEX, 1);
+        navtex.setId(111);
+        TwitterMessagePromulgationVo audio = promulgationVo(AUDIO, 50);
+        audio.setId(222);
+        message.setPromulgations(new ArrayList<>(List.of(navtex, audio)));
+
+        domainService.setDomainForCurrentThread("niord-nm");
+        try {
+            promulgationManager.onCopyMessage(message);
+        } finally {
+            domainService.removeDomainForCurrentThread();
+        }
+
+        assertEquals(List.of(AUDIO), typeIds(message), "the copy keeps the types its own domain uses");
+        assertNull(message.getPromulgations().getFirst().getId(), "and a kept promulgation is new");
     }
 
     // ------------------------------------------------------------------------------------------- //

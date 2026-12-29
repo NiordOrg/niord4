@@ -47,6 +47,7 @@ import java.util.Set;
 import java.util.stream.Collectors;
 
 import org.apache.commons.lang3.StringUtils;
+import org.hibernate.Hibernate;
 import org.hibernate.dialect.Dialect;
 import org.hibernate.engine.spi.SessionFactoryImplementor;
 import org.locationtech.jts.geom.Geometry;
@@ -81,6 +82,7 @@ import org.niord.core.user.Roles;
 import org.niord.core.user.User;
 import org.niord.core.user.UserService;
 import org.niord.core.util.TextUtils;
+import org.niord.core.web.NiordWebException;
 import org.niord.model.DataFilter;
 import org.niord.model.geojson.FeatureCollectionVo;
 import org.niord.model.message.AreaVo;
@@ -385,6 +387,12 @@ public class MessageService extends BaseService {
             throw new Exception("Message already persisted");
         }
 
+        // The geometry of a new message is its own
+        checkGeometryOwnership(message, null);
+
+        // The promulgations of a new message are new: an id they were given has no meaning
+        message.getPromulgations().forEach(p -> p.setId(null));
+
         // Register who originally created the message
         message.setCreatedBy(userService.currentUser());
 
@@ -474,6 +482,11 @@ public class MessageService extends BaseService {
         if (original.getKind() != MessageKind.WARNING) {
             throw new Exception("Message " + original.getUid() + " of kind " + original.getKind() + " cannot be edited");
         }
+
+        // The promulgations and the geometry must be the message's own. Checked before the message is changed, while
+        // its lists still hold what is stored
+        Map<Object, BaseMessagePromulgation> ownPromulgations = checkPromulgationOwnership(message, original);
+        checkGeometryOwnership(message, original);
 
         // Register who last updated he message
         original.setLastUpdatedBy(userService.currentUser());
@@ -573,7 +586,7 @@ public class MessageService extends BaseService {
         promulgationManager.onUpdateMessage(message);
         original.getPromulgations().clear();
         message.getPromulgations().stream()
-                .map(this::updatePromulgation)
+                .map(p -> updatePromulgation(p, ownPromulgations))
                 .filter(Objects::nonNull)
                 .forEach(original::addPromulgation);
 
@@ -636,16 +649,107 @@ public class MessageService extends BaseService {
         return original;
     }
 
-    /** Called upon saving a message. Updates the promulgation **/
-    private BaseMessagePromulgation updatePromulgation(BaseMessagePromulgation promulgation) {
+    /**
+     * Called upon saving a message. Updates the promulgation
+     * @param promulgation the promulgation to save
+     * @param ownPromulgations the stored promulgations of the message by id, as checkPromulgationOwnership gave them
+     */
+    private BaseMessagePromulgation updatePromulgation(BaseMessagePromulgation promulgation,
+                                                       Map<Object, BaseMessagePromulgation> ownPromulgations) {
         if (promulgation.isNew()) {
             return promulgation;
         }
-        BaseMessagePromulgation original = getByPrimaryKey(promulgation.getClass(), promulgation.getId());
-        if (original != null) {
-            original.update(promulgation);
-        }
+        BaseMessagePromulgation original = ownPromulgations.get(promulgation.getId());
+        original.update(promulgation);
         return original;
+    }
+
+    /**
+     * Checks that each promulgation with an id is one of the stored message's own, of the same kind, and named once.
+     *
+     * @param message the template for the message to update
+     * @param original the stored message, not changed yet
+     * @return the stored message's promulgations by id
+     * @throws NiordWebException 400 when a promulgation is not the message's own
+     */
+    private Map<Object, BaseMessagePromulgation> checkPromulgationOwnership(Message message, Message original) {
+        Map<Object, BaseMessagePromulgation> own = new HashMap<>();
+        for (BaseMessagePromulgation promulgation : original.getPromulgations()) {
+            own.put(promulgation.getId(), promulgation);
+        }
+        Set<Object> named = new HashSet<>();
+        for (BaseMessagePromulgation promulgation : message.getPromulgations()) {
+            if (promulgation.isNew()) {
+                continue;
+            }
+            BaseMessagePromulgation stored = own.get(promulgation.getId());
+            if (stored == null || Hibernate.getClass(stored) != promulgation.getClass()
+                    || !named.add(promulgation.getId())) {
+                throw new NiordWebException("The promulgations of the message have changed meanwhile. "
+                        + "Load the message again before you save it", 400);
+            }
+        }
+        return own;
+    }
+
+    /**
+     * Checks that the feature collections and features of the message are its own or new. The uid of a new one may be
+     * given by the client, so a uid that is not stored is accepted; the message's own may move between its parts.
+     * A blank uid counts as none: it is cleared here, and the collection or feature gets a uid of its own.
+     *
+     * @param message the template for the message to create or update
+     * @param original the stored message, not changed yet, or null for a new message
+     * @throws NiordWebException 400 when a uid is stored and is not the message's own
+     */
+    private void checkGeometryOwnership(Message message, Message original) {
+        clearBlankGeometryUids(message);
+        Set<String> collectionUids = new HashSet<>();
+        Set<String> featureUids = new HashSet<>();
+        collectGeometryUids(message, collectionUids, featureUids);
+        if (original != null) {
+            Set<String> ownCollectionUids = new HashSet<>();
+            Set<String> ownFeatureUids = new HashSet<>();
+            collectGeometryUids(original, ownCollectionUids, ownFeatureUids);
+            collectionUids.removeAll(ownCollectionUids);
+            featureUids.removeAll(ownFeatureUids);
+        }
+        if (featureService.hasFeatureCollections(collectionUids) || featureService.hasFeatures(featureUids)) {
+            throw new NiordWebException("The geometry of the message holds a position that is not the message's own. "
+                    + "Load the message again before you save it", 400);
+        }
+    }
+
+    /** Sets the blank uids of the message's feature collections and features to null **/
+    private static void clearBlankGeometryUids(Message message) {
+        for (MessagePart part : message.getParts()) {
+            FeatureCollection geometry = part.getGeometry();
+            if (geometry == null) {
+                continue;
+            }
+            if (StringUtils.isBlank(geometry.getUid())) {
+                geometry.setUid(null);
+            }
+            geometry.getFeatures().stream()
+                    .filter(f -> StringUtils.isBlank(f.getUid()))
+                    .forEach(f -> f.setUid(null));
+        }
+    }
+
+    /** Adds the uids of the message's feature collections and features to the two sets **/
+    private static void collectGeometryUids(Message message, Set<String> collectionUids, Set<String> featureUids) {
+        for (MessagePart part : message.getParts()) {
+            FeatureCollection geometry = part.getGeometry();
+            if (geometry == null) {
+                continue;
+            }
+            if (geometry.getUid() != null) {
+                collectionUids.add(geometry.getUid());
+            }
+            geometry.getFeatures().stream()
+                    .map(Feature::getUid)
+                    .filter(Objects::nonNull)
+                    .forEach(featureUids::add);
+        }
     }
 
     /**

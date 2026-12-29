@@ -806,6 +806,8 @@ handlers.
   `AreaService.createArea` / `CategoryService.createCategory` reset the id instead, because the area and
   category imports (the upload endpoints' batch jobs among them, at the create endpoints' own roles) pass a
   template carrying a foreign system's id; their REST create handlers also answer `400` to a body with an id.
+  A message's promulgations are closed on both paths: `MessageService.createMessage` resets their ids, and
+  `MessageService.updateMessage` refuses with `400` an id that is not one of the stored message's own.
   The next create path written will have no guard unless its author remembers.
 - **Why it looks wrong:** the safety property is spread across every caller instead of being enforced once.
   The repo already has the machinery to pin this kind of invariant at build time —

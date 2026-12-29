@@ -637,6 +637,9 @@ _Default message series_.
 |Tag|When you pick a tag, every imported message is added to it.
 |===
 
+A promulgation channel that the domains of the message's series do not use is left out of the imported
+message, and the log of the batch job names it.
+
 Click _Import_ to start. The import runs as a batch job in the background: the dialog shows the
 answer under _Result_, with a _View batch job_ link to follow the job. The link opens the batch job
 page of _Sysadmin_, so it works for system administrators only; anyone else is told _Access denied._

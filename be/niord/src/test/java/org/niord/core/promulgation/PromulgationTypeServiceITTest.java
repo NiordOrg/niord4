@@ -21,6 +21,7 @@ import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
 import jakarta.persistence.PersistenceException;
 import org.junit.jupiter.api.Test;
+import org.niord.core.domain.DomainLookupService;
 import org.niord.core.promulgation.vo.PromulgationTypeVo;
 import org.niord.test.ITTest;
 
@@ -53,6 +54,9 @@ class PromulgationTypeServiceITTest extends ITTest {
 
     @Autowired
     PromulgationTypeService promulgationTypeService;
+
+    @Autowired
+    DomainLookupService domainLookupService;
 
     @PersistenceContext
     EntityManager em;
@@ -240,5 +244,24 @@ class PromulgationTypeServiceITTest extends ITTest {
 
         assertFalse(promulgationTypeService.deletePromulgationType("nope-not-here"),
                 "deleting a non-existing promulgation type must return false");
+    }
+
+    // ------------------------------------------------------------------------------------------- //
+    // isActiveForMessageSeries
+    // ------------------------------------------------------------------------------------------- //
+
+    /** The seeded navtex and audio belong to niord-nw (series dma-nw); here niord-nm (dma-nm) uses audio too */
+    @Test
+    @Transactional
+    void aTypeIsActiveForTheMessageSeriesOfItsOwnDomainsOnly() {
+        promulgationTypeService.getPromulgationType("audio").getDomains().add(domainLookupService.findByDomainId("niord-nm"));
+
+        assertTrue(promulgationTypeService.isActiveForMessageSeries("navtex", "dma-nw"));
+        assertTrue(promulgationTypeService.isActiveForMessageSeries("audio", "dma-nm"));
+        assertFalse(promulgationTypeService.isActiveForMessageSeries("navtex", "dma-nm"), "a type of another domain");
+        assertFalse(promulgationTypeService.isActiveForMessageSeries("it-no-such-type", "dma-nw"), "an unknown type");
+
+        promulgationTypeService.getPromulgationType("navtex").setActive(false);
+        assertFalse(promulgationTypeService.isActiveForMessageSeries("navtex", "dma-nw"), "an inactive type");
     }
 }
