@@ -106,6 +106,15 @@ class ChangeRecordServiceITTest extends ITTest {
     @PersistenceContext
     EntityManager em;
 
+    /** The newest record before the test: other classes of the run leave records of the same things in the database */
+    private long newestBefore;
+
+    @BeforeEach
+    void rememberTheNewestRecord() {
+        newestBefore = em.createQuery("select coalesce(max(c.id), 0) from ChangeRecord c", Number.class)
+                .getSingleResult().longValue();
+    }
+
     @BeforeEach
     void signIn() {
         Jwt jwt = Jwt.withTokenValue("token").header("alg", "none").subject("id").claim("preferred_username", LOGIN)
@@ -121,9 +130,10 @@ class ChangeRecordServiceITTest extends ITTest {
     }
 
     private List<ChangeRecord> records(ChangeKind kind, String objectKey) {
-        return em.createQuery("select c from ChangeRecord c where c.kind = :kind and c.objectKey = :key order by c.id",
-                        ChangeRecord.class)
-                .setParameter("kind", kind).setParameter("key", objectKey).getResultList();
+        return em.createQuery("select c from ChangeRecord c where c.kind = :kind and c.objectKey = :key"
+                        + " and c.id > :newestBefore order by c.id", ChangeRecord.class)
+                .setParameter("kind", kind).setParameter("key", objectKey).setParameter("newestBefore", newestBefore)
+                .getResultList();
     }
 
     /** The records of the thing have these actions, in this order, and each names the editor and the domain */

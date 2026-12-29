@@ -295,7 +295,7 @@ class PublicationIssueRoundTripITTest extends PublicationHttpFixture {
 
         Map<String, Object> uploaded = upload(publicId, "da", "notice.pdf", "first", version(publicId));
         assertEquals("notice.pdf", descsByLang(uploaded).get("da").get("fileName"), "the uploaded file name");
-        assertEquals("first", document(publicId, "da"), "the uploaded bytes are served");
+        assertEquals("first", documentForStaff(publicId, "da"), "the uploaded bytes are served to the domain's staff");
         upload(publicId, "en", "notice-en.pdf", "first en", version(publicId));
         refusedWith(uploadCall(publicId, "en", "notice.pdf", "clash", version(publicId)), 409,
                 "FILE_NAME_NOT_DISTINCT", "two languages sharing one file name");
@@ -1033,6 +1033,12 @@ class PublicationIssueRoundTripITTest extends PublicationHttpFixture {
     private String document(String publicId, String lang) {
         Object path = storedPath(publicId, lang);
         return given().get("/rest/repo/file/" + path).then().statusCode(200).extract().asString();
+    }
+
+    /** The same for an issue that is not released: its document is given to the staff of the series' domain only. */
+    private String documentForStaff(String publicId, String lang) {
+        Object path = storedPath(publicId, lang);
+        return as("admin").get("/rest/repo/file/" + path).then().statusCode(200).extract().asString();
     }
 
     /** The repository path a language's desc names now. */
