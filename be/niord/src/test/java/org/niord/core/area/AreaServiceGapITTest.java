@@ -262,6 +262,44 @@ class AreaServiceGapITTest extends ITTest {
                 "the outside area must be reachable without the domain filter");
     }
 
+    @Test
+    @Transactional
+    void requestedAreasNarrowTheDomainsAreasAndNeverAddToThem() {
+        // The domain's subtree, with two children, and an area outside it
+        Area root = areaService.createArea(newArea("IT-GAP-Narrow-Root"), null);
+        Integer childA = areaService.createArea(newArea("IT-GAP-Narrow-ChildA"), root.getId()).getId();
+        Integer childB = areaService.createArea(newArea("IT-GAP-Narrow-ChildB"), root.getId()).getId();
+        Integer outside = areaService.createArea(newArea("IT-GAP-Narrow-Outside"), null).getId();
+        em.flush();
+
+        Domain domain = new Domain();
+        String domainId = "it-gap-domain-" + UidUtils.newUid();
+        domain.setDomainId(domainId);
+        domain.setName("IT-GAP Domain");
+        domain.setActive(true);
+        domain.getAreas().add(em.find(Area.class, root.getId()));
+        em.persist(domain);
+        em.flush();
+
+        assertEquals(Set.of(childA), narrowed(domainId, Set.of(childA)), "one of the domain's areas: that area only");
+        assertEquals(Set.of(childA, childB), narrowed(domainId, Set.of(childA, childB)));
+        assertEquals(Set.of(childA), narrowed(domainId, Set.of(childA, outside)),
+                "an area outside the domain adds nothing");
+        assertEquals(Set.of(), narrowed(domainId, Set.of(outside)), "only an area outside the domain: none");
+        assertEquals(Set.of(), narrowed(domainId, Set.of(-987_654)), "only an area that does not exist: none");
+
+        // Without a domain the requested areas are the whole condition
+        assertEquals(Set.of(outside), narrowed(null, Set.of(outside)));
+        assertEquals(Set.of(), narrowed(null, Set.of(-987_654)));
+    }
+
+    /** The ids of the areas of the test above that are in the domain and in the requested subtrees */
+    private Set<Integer> narrowed(String domainId, Set<Integer> areaIds) {
+        return areaService.searchAreas(params().name("IT-GAP-Narrow").language("en").exact(false).inactive(true)
+                        .domain(domainId).areaIds(areaIds))
+                .stream().map(Area::getId).collect(Collectors.toSet());
+    }
+
     // ------------------------------------------------------------------------------------------- //
     // importArea - matching an existing area when no MRN is present
     // ------------------------------------------------------------------------------------------- //

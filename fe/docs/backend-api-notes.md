@@ -747,12 +747,19 @@ The uploader sets no headers of its own; auth and domain headers come from the i
 
 ## Firing schedules — `/firing-schedules/*`
 
-`GET /firing-schedules/search-firing-area-periods?date=&lang=&query=&area=` returns every firing area
-with its periods for **one day**; `date` is epoch milliseconds, `area` repeats once per selected
-subtree, and `lang` drives the returned area descriptions. `PUT /firing-schedules/firing-area-periods?date=&lang=`
-saves one area's periods for that day. `PUT /firing-schedules/update-firing-exercises` regenerates the
-firing-exercise messages — the same job the server runs on an hourly schedule across every active
-firing schedule, so it is a re-run rather than a one-way action ([features/schedule.md](features/schedule.md)).
+The three calls below ask for the editor role, and for a session domain that has a firing schedule: only
+the domain that owns a schedule reads its periods, saves them and starts its run. In any other domain
+they answer 403 ("The domain has no firing schedule"), so `ScheduleFacade` sends no search there. An
+inactive schedule counts.
+
+`GET /firing-schedules/search-firing-area-periods?date=&lang=&query=&area=` returns every firing area of the
+domain with its periods for **one day**; `date` is epoch milliseconds, `area` repeats once per selected
+subtree and narrows the domain's areas, and `lang` drives the returned area descriptions. `PUT /firing-schedules/firing-area-periods?date=&lang=`
+saves one area's periods for that day; it answers 400 for an area outside the domain's, and 409, with
+nothing changed, when a period sent with an id is not (or no longer) a stored period of the area.
+`PUT /firing-schedules/update-firing-exercises` regenerates the firing-exercise messages of the session
+domain's schedule, or, for a system administrator in any domain, of every active schedule. It is the
+same job the server runs on an hourly schedule across every active firing schedule, so it is a re-run rather than a one-way action ([features/schedule.md](features/schedule.md)).
 It answers 200 when the run has finished, with `{ failedSchedules, failedAreas, failedCancellations }`
 (all 0 for a clean run); each schedule runs under a lock, so a call during another run of the same
 schedule waits for it. The `/firing-schedule/*` CRUD on the same resource is configuration and belongs to the

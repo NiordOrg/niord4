@@ -3,6 +3,7 @@ import { TestBed } from '@angular/core/testing';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { of } from 'rxjs';
 
+import { DomainFacade } from '../../core/domain/facades/domain.facade';
 import { LanguageService } from '../../core/main-shell/services/language.service';
 import { wallClockIn } from '../../shared/testing/zone-testing';
 import type { AreaRef } from '../messages/models/messages-filter-params.model';
@@ -30,16 +31,18 @@ interface SearchArgs {
   readonly language?: string;
 }
 
-function setup(result: readonly FiringAreaPeriods[]) {
+function setup(result: readonly FiringAreaPeriods[], firingSchedule = true) {
   const search = vi.fn(() => of(result));
+  const capabilities = signal({ atons: false, templates: false, publish: false, firingSchedule });
   TestBed.configureTestingModule({
     providers: [
       ScheduleFacade,
       { provide: ScheduleApiService, useValue: { searchFiringAreaPeriods: search } },
       { provide: LanguageService, useValue: { selectedLanguage: signal('en') } },
+      { provide: DomainFacade, useValue: { capabilities } },
     ],
   });
-  return { facade: TestBed.inject(ScheduleFacade), search };
+  return { facade: TestBed.inject(ScheduleFacade), search, capabilities };
 }
 
 describe('ScheduleFacade', () => {
@@ -80,6 +83,23 @@ describe('ScheduleFacade', () => {
     expect(arg?.query).toBe('east');
     expect(arg?.areaIds).toEqual([20]);
     expect(typeof arg?.date).toBe('number');
+  });
+
+  it('asks for no periods in a domain without a firing schedule', async () => {
+    const { facade, search, capabilities } = setup([fap(G1)], false);
+    await flush();
+    facade.query.set('east');
+    await flush();
+    expect(search).not.toHaveBeenCalled();
+    expect(facade.loading()).toBe(false);
+    expect(facade.error()).toBe(false);
+    expect(facade.rows()).toEqual([]);
+
+    // The session domain is known only once it has loaded: its schedule starts the search.
+    capabilities.update((c) => ({ ...c, firingSchedule: true }));
+    await flush();
+    expect(search).toHaveBeenCalledTimes(1);
+    expect(facade.rows().map((r) => r.fap.area.id)).toEqual([31]);
   });
 
   it('setDate normalises the pick to the local-noon day anchor', () => {

@@ -110,6 +110,23 @@ public class FiringScheduleService extends BaseService {
     }
 
     /**
+     * Returns the firing schedule of the current domain. Only the domain that owns a firing schedule reads its firing
+     * periods, changes them and starts its run. An inactive schedule counts: its periods can be prepared before the
+     * schedule is switched on.
+     *
+     * @return the firing schedule of the current domain, never null
+     * @throws NiordWebException (403) when there is no current domain, or it has no firing schedule
+     */
+    public FiringSchedule requireCurrentDomainsSchedule() {
+        Domain domain = domainService.currentDomain();
+        FiringSchedule schedule = domain == null ? null : domain.getFiringSchedule();
+        if (schedule == null) {
+            throw new NiordWebException("The domain has no firing schedule", 403);
+        }
+        return schedule;
+    }
+
+    /**
      * Creates a new firing schedule based on the schedule template
      *
      * @param schedule the firing schedule to create
@@ -309,11 +326,12 @@ public class FiringScheduleService extends BaseService {
      * Updates the firing area periods, i.e. the list of firing periods for an area at the given date. A period of the
      * day that the body leaves out is deleted only when the body's loaded period ids name it, or when the body names
      * none (then the body replaces the day). A period of an earlier day that the body sends back unchanged is left as
-     * stored
+     * stored. A period the body sends with an id must be a stored period of the area; otherwise nothing is changed
      * @param firingAreaPeriods the area to update
      * @param date the date to update the firing periods for
      * @param lang the language to filter areas by
      * @return the updated firing area periods
+     * @throws NiordWebException (409) when a period sent with an id is not a stored period of the area
      */
     public FiringAreaPeriodsVo updateFiringAreaPeriodsForDate(FiringAreaPeriodsVo firingAreaPeriods, Date date, String lang) {
 
@@ -324,9 +342,12 @@ public class FiringScheduleService extends BaseService {
         }
 
         Area area = areaService.getAreaDetails(firingAreaPeriods.getArea().getId());
+        // Every period sent with an id is looked up here, before anything is changed: one that is not a stored
+        // period of the area refuses the whole save. The legacy id is the stored one, and a new period has none
         List<FiringPeriod> updatedFps = firingAreaPeriods.getFiringPeriods().stream()
                 .map(fp -> new FiringPeriod(area, fp))
                 .collect(Collectors.toList());
+        updatedFps.forEach(fp -> fp.setLegacyId(fp.isNew() ? null : storedPeriodOf(area, fp.getId()).getLegacyId()));
 
         // Handle new firing periods
         updatedFps.stream()
@@ -413,9 +434,28 @@ public class FiringScheduleService extends BaseService {
     }
 
     /**
+     * Returns the stored firing period with the id, which must be a period of the area. A period that is gone (deleted
+     * since the day was loaded) and one of another area get the same answer.
+     *
+     * @param area the area
+     * @param id the id of the firing period
+     * @return the stored firing period
+     * @throws NiordWebException (409) when the area has no firing period with the id
+     */
+    private FiringPeriod storedPeriodOf(Area area, Integer id) {
+        FiringPeriod stored = getByPrimaryKey(FiringPeriod.class, id);
+        if (stored == null || !Objects.equals(stored.getArea().getId(), area.getId())) {
+            throw new NiordWebException("Firing period " + id + " is not among the periods of area " + area.getId()
+                    + "; load the day again", 409);
+        }
+        return stored;
+    }
+
+    /**
      * Updates firing period based on the given template
-     * @param templatePeriod the template firing period
+     * @param templatePeriod the template firing period, which names the area the stored period belongs to
      * @return the persisted firing period
+     * @throws NiordWebException (409) when the stored period is gone, or belongs to another area
      */
     @Transactional
     public FiringPeriod updateFiringPeriod(FiringPeriod templatePeriod) {
@@ -428,7 +468,7 @@ public class FiringScheduleService extends BaseService {
         }
         checkEndsAfterItStarts(templatePeriod);
 
-        FiringPeriod originalFp = getByPrimaryKey(FiringPeriod.class, templatePeriod.getId());
+        FiringPeriod originalFp = storedPeriodOf(templatePeriod.getArea(), templatePeriod.getId());
         originalFp.updateFiringPeriod(templatePeriod);
 
         return saveEntity(originalFp);

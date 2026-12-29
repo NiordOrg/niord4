@@ -810,7 +810,7 @@ describeScenario('the firing schedule to its exercises', () => {
     });
   });
 
-  test('a user without the editor role cannot open the schedule or change it', async ({
+  test('a user without the editor role cannot open the schedule, read it or change it', async ({
     userPage: page,
   }) => {
     test.skip(!area, 'the set-up found no firing area (an earlier test failed)');
@@ -822,9 +822,14 @@ describeScenario('the firing schedule to its exercises', () => {
     const api = new AdminApi(page, FIRING_DOMAIN);
     await expect(putPeriods(api, area?.id ?? 0, day(2), [])).rejects.toThrow(/answered 403/);
     await expect(api.put(UPDATE_PATH, {})).rejects.toThrow(/answered 403/);
-    expect(await periodsOn(api, area?.id ?? 0, day(2)), 'the periods are unchanged').toHaveLength(
-      2,
-    );
+    await expect(periodsOn(api, area?.id ?? 0, day(2))).rejects.toThrow(/answered 403/);
+  });
+
+  // A test of its own: the role fixtures share one page, so a test signs in as one user only.
+  test('the refused calls left the periods as they were', async ({ editorPage: page }) => {
+    test.skip(!area, 'the set-up found no firing area (an earlier test failed)');
+    const api = new AdminApi(page, FIRING_DOMAIN);
+    expect(await periodsOn(api, area?.id ?? 0, day(2))).toHaveLength(2);
   });
 
   test('after a restart of the backend everything reads the same', async ({

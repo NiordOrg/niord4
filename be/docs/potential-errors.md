@@ -823,13 +823,6 @@ handlers.
   endpoints are ADMIN, so no privilege gain — an inconsistency, not a vulnerability.
 - `Publication(vo)` and `Message.updateMessage` copy `created` off the body, letting an ADMIN/EDITOR backdate a
   record's creation timestamp (`@PreUpdate` only resets `updated`). Audit-trail cosmetics.
-- `MessageRestService.createMessage` accepts `status` from the body and `MessageService.createMessage` only
-  defaults it when null. `checkMessageEditingAccess` blocks a plain EDITOR, but an ADMIN can create a message
-  directly in `PUBLISHED`, skipping number assignment, promulgation and the MQ status event. (A create body with
-  no `status` at all answers 400 since 2026-11-13.)
-- `FiringScheduleService.updateFiringPeriod` loads a firing period by the body's id without checking it
-  belongs to the area named in the request, so an EDITOR can reassign a firing period between areas. Within
-  EDITOR authority, so cosmetic.
 - **Exposed by:** the security audit's sweep of the `@RequestBody` handlers (2026-09).
 
 > **Residual blind spot (not a finding):** XXE was asserted-absent but the message-import ZIP
@@ -1926,20 +1919,6 @@ path is from the repository root.
 The fix stage of phase 2 met these while it fixed other entries, in its integration's check, or in the review of
 its riskiest fixes; none was fixed. Each says how it was found. Java paths are under `be/niord/src/main/java/` unless
 they say otherwise; every other path is from the repository root.
-
-## FIRING10. A firing-period save that names a period another tab deleted answers 500
-
-- **Location:** `org/niord/core/schedule/FiringScheduleService.java` `updateFiringAreaPeriodsForDate` (316 on;
-  341-345 update every persisted period of the body) and `updateFiringPeriod` (421-435: `getByPrimaryKey` answers
-  null for a deleted row, and 432 calls `updateFiringPeriod` on it).
-- **Description:** tab A deletes a firing period; tab B, which loaded the day before that, saves it with the
-  period still in its body, under its id. The update finds no row and throws a `NullPointerException`, which
-  answers 500.
-- **Why it looks wrong:** a stale save is a conflict the user can act on (409, or 404 naming the period), not a
-  server fault.
-- **Exposed by:** the error hunt's phase 2 fix stage, 2026-11-16, cluster P1-15 (read in the code; no test).
-- **Severity:** Low. Fix: answer 409 (or 404) when a persisted period of the body has no row, before anything is
-  changed.
 
 ## FIRING11. The `firingExerciseScheduleDays` setting takes a value below 1
 

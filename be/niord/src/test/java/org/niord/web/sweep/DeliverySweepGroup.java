@@ -34,8 +34,8 @@ import static org.niord.web.sweep.DeliverySweepFixture.*;
  * domain niord-nw (PROM6, PROM7 and the NAVTEX sibling are faults of a type's lazy domains, seen only on such a type); an
  * inactive mailing list with a public-report trigger that has a script (inactive, so the minute trigger job never
  * runs it); a contact on no list; a list parameter type; an inactive Niord integration at {@code http://127.0.0.1:9};
- * a firing period on a fixed day in a firing area of niord-fa (the read passes the day and that domain's header); an
- * AtoN; and a scheduled mail whose send date is far ahead, read as PENDING or HELD. The tear-down removes every one
+ * an inactive firing schedule of niord-fa, which makes that domain the owner of its firing periods, and a firing
+ * period on a fixed day in a firing area of it (the read passes the day and that domain's header); an AtoN; and a scheduled mail whose send date is far ahead, read as PENDING or HELD. The tear-down removes every one
  * of them and reads each gone; the Twitter settings, which no endpoint removes (PROM8), are removed through the
  * entity manager so that their type can be deleted.
  *
@@ -214,7 +214,12 @@ class DeliverySweepGroup implements SweepGroup {
 
     private static void firingCases(SweepCases cases) {
         cases.add("getFiringSchedules", SweepCase
-                .of((ctx, row) -> SweepRequest.get("/rest/firing-schedules/all")));
+                .of((ctx, row) -> SweepRequest.get("/rest/firing-schedules/all"))
+                .sweep((ctx, as) -> {
+                    SweepResponse all = ctx.ok(as, SweepRequest.get("/rest/firing-schedules/all"));
+                    ctx.checkEquals(FIRING_DOMAIN, all.json().getString("find { it.id == " + ctx.row(FIRING_SCHEDULE)
+                            + " }.domain.domainId"), "the domain of the fixture's schedule", all);
+                }));
 
         cases.add("createFiringSchedule", SweepCase
                 // A refused cell names a domain that does not exist: a gate that let it through answers 400
@@ -227,14 +232,14 @@ class DeliverySweepGroup implements SweepGroup {
                     ctx.call(as.name(), SweepRequest.post("/rest/firing-schedules/firing-schedule").json(Map.of())
                             .note("empty body"), Cell.status(400, "A firing schedule must name its domain"));
                     ctx.call(as.name(), SweepRequest.post("/rest/firing-schedules/firing-schedule")
-                                    .json(Map.of("domain", Map.of("domainId", FIRING_DOMAIN))).note("no target domain"),
+                                    .json(Map.of("domain", Map.of("domainId", SCHEDULE_DOMAIN))).note("no target domain"),
                             Cell.status(400, "A firing schedule must name its target domain"));
                 }));
 
         cases.add("updateFiringSchedule", SweepCase
                 // The body's id is not the path's: a gate that let it through answers 400 and changes nothing
                 .of((ctx, row) -> SweepRequest.put("/rest/firing-schedules/firing-schedule/{id}").var("id", UNKNOWN)
-                        .json(schedule(UNKNOWN + 1, FIRING_DOMAIN, "niord-nm", "dma-nm", false, 3)))
+                        .json(schedule(UNKNOWN + 1, SCHEDULE_DOMAIN, "niord-nm", "dma-nm", false, 3)))
                 .sweep((ctx, as) -> {
                     Integer id = createSchedule(ctx, as, "/rest/firing-schedules/firing-schedule");
                     if (id == null) {
@@ -242,14 +247,14 @@ class DeliverySweepGroup implements SweepGroup {
                     }
                     try {
                         ctx.ok(as, SweepRequest.put("/rest/firing-schedules/firing-schedule/{id}").var("id", id)
-                                .json(schedule(id, FIRING_DOMAIN, "niord-nw", "dma-nw", false, 5)));
+                                .json(schedule(id, SCHEDULE_DOMAIN, "niord-nw", "dma-nw", false, 5)));
                         readScheduleBack(ctx, id, "niord-nw", "dma-nw", false, 5);
                     } finally {
                         removeScheduleAndReadGone(ctx, as, id);
                     }
                 })
                 .probes((ctx, as) -> ctx.call(as.name(), SweepRequest.put("/rest/firing-schedules/firing-schedule/{id}")
-                        .var("id", UNKNOWN).json(schedule(UNKNOWN + 1, FIRING_DOMAIN, "niord-nm", "dma-nm", false, 3))
+                        .var("id", UNKNOWN).json(schedule(UNKNOWN + 1, SCHEDULE_DOMAIN, "niord-nm", "dma-nm", false, 3))
                         .note("the body's id is not the path's"), Cell.status(400, null))));
 
         cases.add("deleteFiringSchedule", SweepCase
@@ -264,12 +269,13 @@ class DeliverySweepGroup implements SweepGroup {
                         "/rest/firing-schedules/firing-schedule/{id}").var("id", "abc").note("malformed id"),
                         Cell.status(400, "Failed to convert 'id' with value: 'abc'"))));
 
-        // Global: refused cells only (its run over every active schedule is FiringExerciseServiceITTest's)
+        // Global: refused cells only (its runs are FiringScheduleRestServiceITTest's and FiringExerciseRunLockITTest's)
         cases.add("updateFiringExercises", SweepCase
-                .of((ctx, row) -> SweepRequest.put("/rest/firing-schedules/update-firing-exercises")));
+                .of((ctx, row) -> inDomainOf(ctx, row,
+                        SweepRequest.put("/rest/firing-schedules/update-firing-exercises").domain(FIRING_DOMAIN))));
 
         cases.add("searchFiringAreaPeriods", SweepCase
-                .of((ctx, row) -> firingPeriods(FIRING_DAY))
+                .of((ctx, row) -> inDomainOf(ctx, row, firingPeriods(FIRING_DAY)))
                 .sweep((ctx, as) -> {
                     SweepResponse found = ctx.ok(as, firingPeriods(FIRING_DAY));
                     if (!found.is2xx()) {
@@ -283,8 +289,9 @@ class DeliverySweepGroup implements SweepGroup {
                 .variants((ctx, as) -> {
                     ctx.ok(as, SweepRequest.get("/rest/firing-schedules/search-firing-area-periods").domain(FIRING_DOMAIN)
                             .note("no date: today"));
-                    // niord-nw's area tree holds Denmark and so niord-fa's firing areas: no check of absence
-                    ctx.ok(as, firingPeriods(FIRING_DAY).domain("niord-nw").note("another domain's header"));
+                    ctx.call(as.name(), firingPeriods(FIRING_DAY).domain("niord-nm")
+                            .note("the header of a domain without a schedule"),
+                            Cell.status(403, "The domain has no firing schedule"));
                     ctx.ok(as, firingPeriods(FIRING_DAY).query("inactive", true).query("lang", "da"));
                 })
                 .probes((ctx, as) -> ctx.call(as.name(), SweepRequest.get(
@@ -294,8 +301,8 @@ class DeliverySweepGroup implements SweepGroup {
 
         cases.add("updateFiringAreaPeriods", SweepCase
                 // A refused cell sends the fixture's day as it is: a gate that let it through would change nothing
-                .of((ctx, row) -> putFiringPeriods(FIRING_DAY, ctx.row(FIRING_AREA),
-                        List.of(period(ctx.row(FIRING_PERIOD)))))
+                .of((ctx, row) -> inDomainOf(ctx, row, putFiringPeriods(FIRING_DAY, ctx.row(FIRING_AREA),
+                        List.of(period(ctx.row(FIRING_PERIOD))))))
                 .sweep((ctx, as) -> {
                     Object area = ctx.row(FIRING_AREA);
                     long from = FIRING_DAY_OF_THE_WRITE - 2 * 3_600_000L;
@@ -303,7 +310,7 @@ class DeliverySweepGroup implements SweepGroup {
                     try {
                         ctx.ok(as, putFiringPeriods(FIRING_DAY_OF_THE_WRITE, area,
                                 List.of(Map.of("fromDate", from, "toDate", to))));
-                        SweepResponse read = ctx.ok("anonymous", firingPeriods(FIRING_DAY_OF_THE_WRITE));
+                        SweepResponse read = ctx.ok(as, firingPeriods(FIRING_DAY_OF_THE_WRITE));
                         String at = "find { it.area.id == " + area + " }.firingPeriods";
                         ctx.checkEquals(1, read.json().getList(at).size(), "the number of periods of the day", read);
                         ctx.checkEquals(from, millis(read.json().get(at + "[0].fromDate")), "the period's fromDate",
@@ -311,7 +318,7 @@ class DeliverySweepGroup implements SweepGroup {
                         ctx.checkEquals(to, millis(read.json().get(at + "[0].toDate")), "the period's toDate", read);
                     } finally {
                         ctx.ok(as, putFiringPeriods(FIRING_DAY_OF_THE_WRITE, area, List.of()));
-                        SweepResponse gone = ctx.ok("anonymous", firingPeriods(FIRING_DAY_OF_THE_WRITE)
+                        SweepResponse gone = ctx.ok(as, firingPeriods(FIRING_DAY_OF_THE_WRITE)
                                 .note("read after the day's periods were removed"));
                         ctx.checkEquals(List.of(), gone.json().getList("find { it.area.id == " + area
                                 + " }.firingPeriods"), "the day's periods after the removal", gone);
@@ -349,6 +356,11 @@ class DeliverySweepGroup implements SweepGroup {
         return java.time.OffsetDateTime.parse(String.valueOf(date)).toInstant().toEpochMilli();
     }
 
+    /** The request as it is, or, for a cell on a row that names a domain, with that domain's header */
+    private static SweepRequest inDomainOf(SweepContext ctx, String row, SweepRequest request) {
+        return row == null ? request : request.domain(String.valueOf(ctx.row(row)));
+    }
+
     static SweepRequest firingPeriods(long day) {
         return SweepRequest.get("/rest/firing-schedules/search-firing-area-periods").query("date", day)
                 .domain(FIRING_DOMAIN);
@@ -368,7 +380,7 @@ class DeliverySweepGroup implements SweepGroup {
 
     private static Integer createSchedule(SweepContext ctx, SweepIdentity as, String pattern) {
         SweepResponse created = ctx.ok(as, SweepRequest.post(pattern)
-                .json(schedule(null, FIRING_DOMAIN, "niord-nm", "dma-nm", false, 3)));
+                .json(schedule(null, SCHEDULE_DOMAIN, "niord-nm", "dma-nm", false, 3)));
         return created.is2xx() ? created.json().getInt("id") : null;
     }
 
@@ -389,7 +401,7 @@ class DeliverySweepGroup implements SweepGroup {
         SweepResponse all = ctx.ok("anonymous", SweepRequest.get("/rest/firing-schedules/all"));
         String at = "find { it.id == " + id + " }";
         JsonPath json = all.json();
-        ctx.checkEquals(FIRING_DOMAIN, json.getString(at + ".domain.domainId"), "the schedule's domain", all);
+        ctx.checkEquals(SCHEDULE_DOMAIN, json.getString(at + ".domain.domainId"), "the schedule's domain", all);
         ctx.checkEquals(targetDomain, json.getString(at + ".targetDomain.domainId"), "the target domain", all);
         ctx.checkEquals(targetSeries, json.getString(at + ".targetSeriesId"), "the target series", all);
         ctx.checkEquals(active, json.getBoolean(at + ".active"), "active", all);

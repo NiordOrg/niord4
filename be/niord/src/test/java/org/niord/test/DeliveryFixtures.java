@@ -163,6 +163,22 @@ public final class DeliveryFixtures {
         return domainId;
     }
 
+    /** Commits the domain's areas: the domain is then limited to them and what is below them */
+    public void limitDomainToAreas(String domainId, Area... areas) {
+        Tx.requiringNew().run(() -> {
+            List<Area> domainAreas = findDomain(domainId).getAreas();
+            domainAreas.clear();
+            for (Area area : areas) {
+                domainAreas.add(em.find(Area.class, area.getId()));
+            }
+        });
+    }
+
+    private Domain findDomain(String domainId) {
+        return em.createQuery("select d from Domain d where d.domainId = :id", Domain.class)
+                .setParameter("id", domainId).getSingleResult();
+    }
+
     /** A detached draft with one DETAILS part and an English title and subject */
     public static Message newDraft(String seriesId, Type type, String title, Date publishFrom) {
         Message msg = new Message();
@@ -302,6 +318,31 @@ public final class DeliveryFixtures {
     }
 
     /**
+     * Commits a message with the firing area as a person writes it: a draft, then verified, then published (with no
+     * publication end). {@link #firingTemplate} stores its message as published at once, as a run does its exercise.
+     *
+     * @return the message's uid
+     */
+    public String handWritten(String seriesId, Type type, Area area, String title) {
+        return Tx.requiringNew().call(() -> {
+            MessageService messageService = bean(MessageService.class);
+            Message draft = newDraft(seriesId, type, title, pastDate());
+            draft.getAreas().add(area);
+            String uid = messageService.createMessage(draft).getUid();
+            messageService.updateStatus(uid, Status.VERIFIED);
+            messageService.updateStatus(uid, Status.PUBLISHED);
+            return uid;
+        });
+    }
+
+    /** Removes the message's committed history entries, as when their writing had failed */
+    public void removeHistory(String uid) {
+        Tx.requiringNew().run(() -> em.createNamedQuery("MessageHistory.findByMessageId", MessageHistory.class)
+                .setParameter("messageId", bean(MessageQueryService.class).findByUid(uid).getId())
+                .getResultList().forEach(em::remove));
+    }
+
+    /**
      * Commits a firing period of the area
      *
      * @return the period's id
@@ -438,6 +479,15 @@ public final class DeliveryFixtures {
             }
         }
         createdScheduleIds.clear();
+
+        // The domains let go of their areas, which are removed next
+        for (String domainId : createdDomainIds) {
+            try {
+                limitDomainToAreas(domainId);
+            } catch (Exception e) {
+                System.err.println("DeliveryFixtures: areas of domain " + domainId + " left behind: " + e);
+            }
+        }
 
         // The firing areas go too, with their periods and the messages that carry them (the templates and the
         // exercises). A test class with a context of its own numbers its rows from a block of the shared sequences

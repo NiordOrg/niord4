@@ -230,8 +230,7 @@
       "answers": {},
       "case": "DeliverySweepGroup#getFiringSchedules",
       "coveredBy": null,
-      "expect": null,
-      "emptyByDesign": "The seed has no firing schedule and the fixture keeps none: a domain holds one schedule, and a fixture schedule in niord-fa would make the group's own create sweeps (niord-fa schedules) answer 409. The create's, update's and delete's sweeps read their own schedule back through this read, so an empty or wrong answer fails them.",
+      "expect": {"minBytes": 50},
       "expectedLog": [],
       "knownFault": [],
       "exempt": null,
@@ -243,15 +242,24 @@
       "alsoAt": [],
       "kind": "write",
       "guard": "RolesAllowed(EDITOR)",
-      "codeCheck": "none-found",
+      "codeCheck": "found",
       "codeCheckEvidence": [
+        "requireCurrentDomainsSchedule in FiringScheduleRestService.updateFiringAreaPeriodsForDate",
+        "status 401/403 in FiringScheduleService.requireCurrentDomainsSchedule",
+        "currentDomain() in FiringScheduleService.requireCurrentDomainsSchedule",
+        "currentDomain() in FiringScheduleService.updateFiringAreaPeriodsForDate",
         "currentDomain() in FiringScheduleService.searchFiringAreaPeriods",
         "not followed: Area, AreaSearchParams, AreaService, BaseEntity, DataFilter, Domain, DomainService, FiringPeriod, TimeUtils"
       ],
       "params": ["date", "lang"],
-      "rules": [],
+      "rules": ["domain"],
       "realmRole": null,
-      "answers": {},
+      "answers": {
+        "anonymous": {"status": 401, "detail": null},
+        "user": {"status": 403, "detail": null},
+        "editor": "ok",
+        "domainEditor@sweep-delivery-domain-without-schedule": {"status": 403, "detail": "The domain has no firing schedule"}
+      },
       "case": "DeliverySweepGroup#updateFiringAreaPeriods",
       "coveredBy": null,
       "expect": null,
@@ -335,6 +343,7 @@
         "status 401/403 in FiringScheduleRestService.generateFiringAreaMessages",
         "currentDomain() in FiringScheduleRestService.generateFiringAreaMessages",
         "currentUser() in MessageTagService.findTags",
+        "currentDomain() in MessageTagService.belongsToAnotherDomain",
         "currentDomain() in FiringScheduleService.generateFiringAreaMessages",
         "not followed: Area, AreaDesc, AreaSearchParams, AreaService, Attachment, BaseEntity, BaseMessagePromulgation, Category, CategoryService, Chart, ChartService, Comment, DataFilter, Domain, DomainService, Feature, FeatureCollection, Message, MessageDesc, MessagePart, MessageSeries, MessageService, MessageTag, Reference, User, UserService"
       ],
@@ -353,7 +362,7 @@
       "expectedLog": [],
       "knownFault": [],
       "exempt": null,
-      "note": "Global: refused cells only (an allowed call drafts a message for every firing area). No test calls the handler as an allowed identity over HTTP; FiringScheduleServiceGapITTest covers the service's generation, not this handler (so no coveredBy).",
+      "note": "Global: refused cells only (an allowed call drafts a message for every firing area). The cells show the message series' domain; a public tag of another domain is refused by FiringScheduleRestServiceITTest#generatedMessagesAreNotPutInAPublicTagOfAnotherDomain. No test calls the handler as an allowed identity over HTTP; FiringScheduleServiceGapITTest covers the service's generation, not this handler (so no coveredBy).",
       "reviewed": true
     },
     {
@@ -361,16 +370,24 @@
       "handler": "FiringScheduleRestService.searchFiringAreaPeriods",
       "alsoAt": [],
       "kind": "read",
-      "guard": "PermitAll",
-      "codeCheck": "none-found",
+      "guard": "RolesAllowed(EDITOR)",
+      "codeCheck": "found",
       "codeCheckEvidence": [
+        "requireCurrentDomainsSchedule in FiringScheduleRestService.searchFiringAreaPeriods",
+        "status 401/403 in FiringScheduleService.requireCurrentDomainsSchedule",
+        "currentDomain() in FiringScheduleService.requireCurrentDomainsSchedule",
         "currentDomain() in FiringScheduleService.searchFiringAreaPeriods",
         "not followed: Area, AreaSearchParams, AreaService, DataFilter, Domain, DomainService, FiringPeriod, TimeUtils"
       ],
       "params": ["date", "query", "area", "inactive", "lang"],
-      "rules": [],
+      "rules": ["domain"],
       "realmRole": null,
-      "answers": {},
+      "answers": {
+        "anonymous": {"status": 401, "detail": null},
+        "user": {"status": 403, "detail": null},
+        "editor": "ok",
+        "domainEditor@sweep-delivery-domain-without-schedule": {"status": 403, "detail": "The domain has no firing schedule"}
+      },
       "case": "DeliverySweepGroup#searchFiringAreaPeriods",
       "coveredBy": null,
       "expect": {"minBytes": 100},
@@ -385,21 +402,29 @@
       "alsoAt": [],
       "kind": "global",
       "guard": "RolesAllowed(EDITOR)",
-      "codeCheck": "none-found",
+      "codeCheck": "found",
       "codeCheckEvidence": [
-        "not followed: Area, AreaDesc, AreaSearchParams, AreaService, BaseEntity, DateInterval, Dictionary, DictionaryEntry, DictionaryEntryDesc, DictionaryService, Domain, FeatureService, FiringExerciseService, FiringPeriod, FiringSchedule, FiringScheduleService, Message, MessagePart, MessagePartDesc, MessageSearchParams, MessageSearchService, MessageSeries, MessageService, MessageTxRunner, TimeUtils"
+        "isCallerInRole(SYSADMIN) in FiringScheduleRestService.updateFiringExercises",
+        "requireCurrentDomainsSchedule in FiringScheduleRestService.updateFiringExercises",
+        "status 401/403 in FiringScheduleService.requireCurrentDomainsSchedule",
+        "currentDomain() in FiringScheduleService.requireCurrentDomainsSchedule",
+        "not followed: Area, AreaDesc, AreaSearchParams, AreaService, BaseEntity, DateInterval, Dictionary, DictionaryEntry, DictionaryEntryDesc, DictionaryService, Domain, DomainService, FeatureService, FiringExerciseService, FiringPeriod, FiringSchedule, FiringScheduleService, Message, MessagePart, MessagePartDesc, MessageSearchParams, MessageSearchService, MessageSeries, MessageService, MessageTxRunner, Status, TimeUtils"
       ],
       "params": [],
-      "rules": [],
+      "rules": ["domain"],
       "realmRole": null,
-      "answers": {},
+      "answers": {
+        "anonymous": {"status": 401, "detail": null},
+        "user": {"status": 403, "detail": null},
+        "domainEditor@sweep-delivery-domain-without-schedule": {"status": 403, "detail": "The domain has no firing schedule"}
+      },
       "case": "DeliverySweepGroup#updateFiringExercises",
       "coveredBy": null,
       "expect": null,
       "expectedLog": [],
       "knownFault": [],
       "exempt": null,
-      "note": "Global: refused cells only (an allowed call runs every active schedule in the database, the firing tests' committed ones included). FiringExerciseRunLockITTest#theUpdateCallAnswersTheRunsFailures calls the handler as an editor over HTTP (200 and the run's three failure counts), with the schedule list narrowed to its own schedule by a spy in a context of its own, which the sweep's shared context cannot do (so no coveredBy); FiringExerciseServiceITTest calls the service's updateFiringExercises(ids).",
+      "note": "Global: refused cells only. An editor's or administrator's call runs the schedule of the current domain only, and answers 403 in a domain without one; a system administrator's runs every active schedule in the database, the firing tests' committed ones included. FiringScheduleRestServiceITTest#anEditorStartsTheRunOfTheOwnDomainsScheduleOnly calls the handler as an editor over HTTP with a schedule of its own, and FiringExerciseRunLockITTest#aSystemAdministratorsUpdateRunsEveryActiveScheduleFromAnyDomain as the system administrator, with the schedule list narrowed by a spy in a context of its own, which the sweep's shared context cannot do (so no coveredBy); FiringExerciseServiceITTest calls the service's updateFiringExercises(ids).",
       "reviewed": true
     },
     {

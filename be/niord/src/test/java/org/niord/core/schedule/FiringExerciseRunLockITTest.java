@@ -74,8 +74,8 @@ import static org.niord.test.DeliveryFixtures.futureDay;
  * <p>The spies give this class an application context of its own; {@link DirtiesContext} closes it after the class,
  * as in {@code DeliveryFaultInjectionITTest}. The fixtures are committed with {@link DeliveryFixtures} into series,
  * domains and firing areas of their own and removed after each test. The run is called through its seam,
- * {@code updateFiringExercises(Set)}, with the test's own schedule only; the REST call runs every active schedule,
- * so the schedule list is narrowed to the test's own schedule there.
+ * {@code updateFiringExercises(Set)}, with the test's own schedule only; a system administrator's REST call runs
+ * every active schedule, so the schedule list is narrowed to the test's own schedules there.
  */
 @DirtiesContext(classMode = DirtiesContext.ClassMode.AFTER_CLASS)
 class FiringExerciseRunLockITTest extends ITTest {
@@ -332,26 +332,45 @@ class FiringExerciseRunLockITTest extends ITTest {
     }
 
     /**
-     * The editor's and the sysadmin's button: the REST call answers 200 with the run's counts, which the screens
-     * read to show a warning instead of their success toast. The call runs every active schedule; the schedule list
-     * is narrowed to this test's own, so no other committed schedule is run.
+     * The editor's button, in the domain of the schedule: the REST call answers 200 with the run's counts, which the
+     * screens read to show a warning instead of their success toast.
      */
     @Test
     void theUpdateCallAnswersTheRunsFailures() throws Exception {
         OneArea f = oneArea("rest");
-        doAnswer(inv -> ((List<?>) inv.callRealMethod()).stream()
-                .filter(s -> f.schedule().equals(((FiringSchedule) s).getId()))
-                .toList())
-                .when(firingScheduleService).getFiringSchedules();
         doThrow(new PromulgationException("IT: the exercise is refused"))
                 .when(promulgationManager).onCreateMessage(argThat((Message m) -> isExerciseOf(m, f)));
 
-        given().auth().oauth2(accessToken("editor"))
+        given().auth().oauth2(accessToken("editor")).header("NiordDomain", f.d().sourceDomain())
                 .when().put("/rest/firing-schedules/update-firing-exercises")
                 .then().statusCode(200)
                 .body("size()", equalTo(3))
                 .body("failedSchedules", equalTo(0))
                 .body("failedAreas", equalTo(1))
                 .body("failedCancellations", equalTo(0));
+    }
+
+    /**
+     * The system administrator's button, which is pressed in any domain or in none: every active schedule is run. The
+     * schedule list is narrowed to this test's two, so no other committed schedule is run.
+     */
+    @Test
+    void aSystemAdministratorsUpdateRunsEveryActiveScheduleFromAnyDomain() {
+        OneArea first = oneArea("all, first");
+        OneArea second = oneArea("all, second");
+        doAnswer(inv -> ((List<?>) inv.callRealMethod()).stream()
+                .filter(s -> Set.of(first.schedule(), second.schedule()).contains(((FiringSchedule) s).getId()))
+                .toList())
+                .when(firingScheduleService).getFiringSchedules();
+
+        given().auth().oauth2(accessToken())
+                .when().put("/rest/firing-schedules/update-firing-exercises")
+                .then().statusCode(200)
+                .body("failedSchedules", equalTo(0))
+                .body("failedAreas", equalTo(0))
+                .body("failedCancellations", equalTo(0));
+
+        assertEquals(1, exercises(first, Status.PUBLISHED).size(), "the first schedule's exercise is issued");
+        assertEquals(1, exercises(second, Status.PUBLISHED).size(), "and the second schedule's");
     }
 }

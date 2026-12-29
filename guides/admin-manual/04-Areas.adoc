@@ -221,7 +221,8 @@ messages…*:
 image::AreasFiringGenerateDialog.png[The Generate Firing Area Messages dialog, 280]
 
 * *Message series*: the series of the current domain the messages are written in. Required.
-* *Message tag*: optionally, a tag the messages are put in, so you can find them together.
+* *Message tag*: optionally, a tag the messages are put in, so you can find them together. A public
+  tag of another domain is refused, and no message is made.
 
 *Generate messages* drafts one message for every active firing area of the domain: a miscellaneous
 notice for a series of notices to mariners, or a local warning for a series of navigational

@@ -110,8 +110,10 @@ user's own clock.
 **Stored periods keep their identity.** The draft carries each stored period whole (`original`: its
 `id`, `legacyId` and stored instants). The backend updates a period sent with an id, adds one sent
 without, and deletes a period of the day that the body lacks only when its id is in the body's
-`loadedPeriodIds`; it copies `legacyId` from the body. So the editor sends every stored period back
-with its `id` and `legacyId`, and sends the ids of the periods it loaded (the row's search result,
+`loadedPeriodIds`. An id that is not a stored period of the area (another tab deleted it, or it is
+another area's) refuses the whole save with 409 and changes nothing: the error toast shows, the row
+stays open, and the day must be loaded again. The stored `legacyId` is kept whatever the body says.
+So the editor sends every stored period back with its `id` and `legacyId`, and sends the ids of the periods it loaded (the row's search result,
 or the answer of its last save) as `loadedPeriodIds`, an empty list for a day it opened without
 periods. A period another tab added after this one loaded the day is not among them and is kept; a
 body without `loadedPeriodIds` would replace the day.
@@ -200,9 +202,11 @@ during the hourly run waits for it.
 
 The server runs that same regeneration on a recurring job — **currently hourly**, not nightly — so
 the button is only an on-demand re-run of it, nothing more. Know the blast radius before pressing
-it: the job walks **every active firing schedule in the installation**, generating into each
-schedule's own target domain and message series, not only the domain the button was pressed in.
-That is why the e2e flow opens the confirm and cancels rather than accepting it against a shared
+it: an editor's or administrator's press runs the schedule of the session domain, but a **system
+administrator's runs every active firing schedule in the installation**, as the hourly job does. Each
+schedule generates into its own target domain and message series, not into the domain the button was
+pressed in. The run replaces and cancels only messages that a run made: a warning a person wrote in
+the target domain is left alone, also when it has a firing area. This reach is why the e2e flow opens the confirm and cancels rather than accepting it against a shared
 backend; only the opt-in duty-officer scenario, which runs on the sample deployment alone, accepts it.
 
 The confirm's English text says the exercises are updated "every hour", which matches that
@@ -275,7 +279,8 @@ None of these is an accident. Anything worth revisiting is a row in the [backlog
 
 ## Tests
 
-- `ui-apps/admin/src/app/features/schedule/schedule.facade.spec.ts` — grouping, request parameters, the noon
+- `ui-apps/admin/src/app/features/schedule/schedule.facade.spec.ts` — grouping, request parameters, no
+  request in a domain without a firing schedule, the noon
   anchor across zones, whole-day offsets across daylight-saving changes.
 - `ui-apps/admin/src/app/features/schedule/components/time-schedule-editor/time-schedule-editor.spec.ts` — seeding
   and saving in the domain zone, the blank-end defaults, dropping empty intervals, the day-keeping
@@ -314,5 +319,6 @@ None of these is an accident. Anything worth revisiting is a row in the [backlog
 | `ui-apps/admin/src/app/features/schedule/models/firing-area-periods.model.ts`  | wire shapes                                                                              |
 
 Endpoint and permission details are in [backend API notes](../backend-api-notes.md); the short
-version is that the search is an unrestricted read while both `PUT`s require the editor role, and
+version is that the search and both `PUT`s require the editor role in a session domain that has a
+firing schedule (403 in any other domain, for which the facade sends no search), and
 the `/firing-schedules/firing-schedule/*` CRUD on the same resource belongs to the sysadmin page.

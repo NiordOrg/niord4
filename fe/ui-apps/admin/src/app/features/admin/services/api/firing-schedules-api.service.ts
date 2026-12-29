@@ -108,7 +108,8 @@ export class FiringSchedulesApiService {
   }
 
   /**
-   * Runs the backend's exercise regeneration over the active schedules (bodyless PUT). Answers
+   * Runs the backend's exercise regeneration (bodyless PUT): over every active schedule, whatever
+   * the session domain, as this page's caller is a system administrator. Answers
    * when the run has finished, with the number of schedules, areas and cancellations it could not do.
    */
   updateFiringExercises(): Observable<FiringRunResult> {

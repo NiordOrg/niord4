@@ -22,6 +22,8 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.niord.core.area.Area;
 import org.niord.core.message.Message;
+import org.niord.core.message.MessageKind;
+import org.niord.core.message.MessageService;
 import org.niord.core.util.TimeUtils;
 import org.niord.model.message.MainType;
 import org.niord.model.message.Status;
@@ -364,6 +366,93 @@ class FiringExerciseServiceITTest extends ITTest {
                 "the now-stale exercise message must be cancelled");
         assertEquals(firstUid, cancelled.get(0).uid(),
                 "the cancelled message must be the originally published one");
+    }
+
+    // ------------------------------------------------------------------------------------------- //
+    // The run replaces and cancels only messages that a run made
+    // ------------------------------------------------------------------------------------------- //
+
+    /** The published uids in the target series and the area, without the given one */
+    private List<String> publishedBeside(FiringDomains d, Area area, String uid) {
+        return exercises(d, area, Status.PUBLISHED).stream().map(FiringExercise::uid)
+                .filter(u -> !u.equals(uid)).toList();
+    }
+
+    @Test
+    void aMessageAPersonWroteStaysPublishedWhenItsAreaHasNoPeriods() {
+        FiringDomains d = fixtures.firingDomains();
+        Area area = areaWithTemplate(d, "IT-FE written " + DeliveryFixtures.uniq());
+        String written = fixtures.handWritten(d.targetSeries(), Type.LOCAL_WARNING, area, "IT-FE written");
+        Integer schedule = activeSchedule(d);
+
+        assertEquals(CLEAN, run(schedule));
+
+        assertEquals(Status.PUBLISHED, fixtures.statusOf(written), "the message a person wrote stays in force");
+        assertEquals(List.of(), publishedBeside(d, area, written), "and no exercise is issued");
+    }
+
+    @Test
+    void aMessageAPersonWroteStaysPublishedBesideTheRunsExercise() {
+        FiringDomains d = fixtures.firingDomains();
+        Area area = areaWithTemplate(d, "IT-FE beside " + DeliveryFixtures.uniq());
+        String written = fixtures.handWritten(d.targetSeries(), Type.LOCAL_WARNING, area, "IT-FE beside");
+        Integer periodId = fixtures.firingPeriod(area, futureDay(3, 8), futureDay(3, 12));
+        Integer schedule = activeSchedule(d);
+
+        assertEquals(CLEAN, run(schedule));
+        assertEquals(Status.PUBLISHED, fixtures.statusOf(written), "the message a person wrote is not replaced");
+        List<String> issued = publishedBeside(d, area, written);
+        assertEquals(1, issued.size(), "the run's own exercise is published beside it");
+
+        assertEquals(CLEAN, run(schedule));
+        assertEquals(Status.PUBLISHED, fixtures.statusOf(written));
+        assertEquals(issued, publishedBeside(d, area, written), "a second run changes nothing");
+        assertTrue(exercises(d, area, Status.CANCELLED).isEmpty(), "and cancels nothing");
+
+        // With the period gone the run cancels its own exercise, and that one only
+        Tx.requiringNew().run(() -> firingScheduleService.deleteFiringPeriod(periodId));
+        assertEquals(CLEAN, run(schedule));
+        assertEquals(Status.CANCELLED, fixtures.statusOf(issued.getFirst()));
+        assertEquals(Status.PUBLISHED, fixtures.statusOf(written));
+    }
+
+    @Test
+    void aPublishedExerciseWithoutHistoryIsStillTheRuns() {
+        FiringDomains d = fixtures.firingDomains();
+        Area area = areaWithTemplate(d, "IT-FE nohist " + DeliveryFixtures.uniq());
+        Integer periodId = fixtures.firingPeriod(area, futureDay(3, 8), futureDay(3, 12));
+        Integer schedule = activeSchedule(d);
+        run(schedule);
+        String uid = exercises(d, area, Status.PUBLISHED).getFirst().uid();
+        fixtures.removeHistory(uid);
+        assertEquals(List.of(), fixtures.historyStatuses(uid), "precondition: no history");
+
+        assertEquals(CLEAN, run(schedule));
+        assertEquals(List.of(uid), publishedBeside(d, area, null), "it is not published once more");
+
+        Tx.requiringNew().run(() -> firingScheduleService.deleteFiringPeriod(periodId));
+        assertEquals(CLEAN, run(schedule));
+        assertEquals(Status.CANCELLED, fixtures.statusOf(uid), "and is cancelled when its period is gone");
+    }
+
+    @Test
+    void aCancellationWarningIsNoExerciseOfTheRun() {
+        FiringDomains d = fixtures.firingDomains();
+        Area area = areaWithTemplate(d, "IT-FE kind " + DeliveryFixtures.uniq());
+        String uid = Tx.requiringNew().call(() -> {
+            // Stored as published at once, as the product stores a cancellation warning
+            Message warning = DeliveryFixtures.newDraft(d.targetSeries(), Type.LOCAL_WARNING, "IT-FE kind",
+                    DeliveryFixtures.pastDate());
+            warning.setKind(MessageKind.CANCELLATION);
+            warning.setStatus(Status.PUBLISHED);
+            warning.getAreas().add(area);
+            return context.getBean(MessageService.class).createMessage(warning).getUid();
+        });
+        Integer schedule = activeSchedule(d);
+
+        assertEquals(CLEAN, run(schedule));
+
+        assertEquals(Status.PUBLISHED, fixtures.statusOf(uid));
     }
 
     // ------------------------------------------------------------------------------------------- //
