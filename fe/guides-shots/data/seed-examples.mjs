@@ -15,6 +15,14 @@
 //     back: that was MSG2, fixed 2026-11-12, so a warning means it has returned);
 //   - one verified English niord-nw warning that cancels a published niord-nw warning (a reference of type
 //     CANCELLATION), so the publish dialog offers "Also cancel the referenced messages"; nothing is published;
+//   - the invented drafts and verified messages the editor manual's pictures show (support/editor-editor.ts picks them
+//     by their contents): scrub.sql deletes every message of the test data that is not public, so these are the only
+//     ones the copy holds. An NW draft from a template category, with NAVTEX on, an event date and two positions; a
+//     verified NW with NAVTEX on and a comment nobody has acknowledged; an NM draft with a details and a note part, a
+//     reference to a published notice, three charts, a source, an end date and a table of positions; an NM draft of
+//     two details parts, each with a subject; an NM draft that cites a publication and has an internal publication
+//     line; a verified NM saved twice before it was verified; and six temporary NM drafts with a planned publish date
+//     that has passed, which the open in-force list leaves out because they are not public;
 //   - two comments on the first draft, by admin (acknowledged by editor) and by user (not acknowledged);
 //   - a private tag of editor and a domain tag of niord-nw holding one published niord-nw warning;
 //   - a saved filter of editor (drafts and verified messages in The Baltic Sea);
@@ -213,7 +221,7 @@ async function createMessage(user, domain, mainType, fill, audioText) {
     domain,
     params: { mainType, populate: true },
   });
-  fill(message);
+  await fill(message);
   for (const promulgation of message.promulgations ?? []) {
     if (promulgation.type?.typeId === 'audio') {
       promulgation.promulgate = Boolean(audioText);
@@ -227,6 +235,12 @@ const DRAFT_ADRIFT = `${MARK}: buoy adrift south of Gedser`;
 const DRAFT_EXERCISE = `${MARK}: naval exercise east of Gedser`;
 const VERIFIED_CANCEL = `${MARK}: warning cancelled`;
 const NM_SKETCH = `${MARK}: buoyage changed, see the sketch`;
+const NW_TEMPLATE = `${MARK}: light buoy unlit at Example Bank`;
+const NW_VERIFIED = `${MARK}: light unlit at Example Harbour`;
+const NM_CABLE = `${MARK}: laying of a power cable at Example Sound`;
+const NM_TWO_PARTS = `${MARK}: harbour works at Example Harbour`;
+const NM_CITING = `${MARK}: light changed at Example Point`;
+const NM_VERIFIED = `${MARK}: wreck marked at Example Bank`;
 
 async function nwDrafts(baltic) {
   const existing = await search('editor', NW, {
@@ -401,6 +415,397 @@ async function nwDrafts(baltic) {
     note(made, `status VERIFIED of "${VERIFIED_CANCEL}"`);
   }
   return { adrift, exercise, cancelling };
+}
+
+/** A message as the editor opens it, by its uid. */
+async function editable(domain, id) {
+  return api('editor', 'GET', `/rest/messages/editable-message/${encodeURIComponent(id)}`, {
+    domain,
+    params: { lang: 'en' },
+  });
+}
+
+/** Verifies a draft, as the editor's Verify does. */
+async function verify(domain, message, title) {
+  if (message.status !== 'DRAFT') return message;
+  const verified = await api(
+    'editor',
+    'PUT',
+    `/rest/messages/message/${encodeURIComponent(message.id)}/status`,
+    { domain, json: 'VERIFIED' },
+  );
+  note(made, `status VERIFIED of "${title}"`);
+  return verified;
+}
+
+/** The NAVTEX promulgation the backend generates from the message (Generate in the editor), switched on. */
+async function withNavtex(message) {
+  const navtex = await api('editor', 'POST', '/rest/promulgations/generate/navtex', {
+    json: message,
+  });
+  if (!navtex?.text)
+    throw new Error('The backend generated no NAVTEX text for an example warning.');
+  navtex.promulgate = true;
+  // A transmitter is chosen, when the area gives none
+  const transmitters = Object.keys(navtex.transmitters ?? {}).sort();
+  if (transmitters.length > 0 && !Object.values(navtex.transmitters).some(Boolean))
+    navtex.transmitters[transmitters[0]] = true;
+  message.promulgations = [
+    ...(message.promulgations ?? []).filter((p) => p.type?.typeId !== 'navtex'),
+    navtex,
+  ];
+}
+
+/** The id of the template category a warning starts from: the one named, else the copy's first. */
+function templateCategory(name) {
+  const [id] = psqlRows(
+    `SELECT c.id FROM public."Category" c JOIN public."CategoryDesc" d ON d.entity_id = c.id AND d.lang = 'en' ` +
+      `WHERE c.type = 'TEMPLATE' AND c.active ORDER BY (d.name = '${name}') DESC, c.id LIMIT 1`,
+  );
+  if (!id) throw new Error('The copy has no template category.');
+  return Number(id);
+}
+
+/** The invented warnings: a draft made from a template, and a verified one with an open comment. */
+async function nwExamples(baltic) {
+  const existing = await search('editor', NW, {
+    status: ['DRAFT', 'VERIFIED'],
+    messageSeries: 'dma-nw',
+  });
+  const byTitle = new Map(existing.map((m) => [englishTitle(m), m]));
+
+  const draft = byTitle.get(NW_TEMPLATE);
+  if (draft) {
+    note(found, `draft "${NW_TEMPLATE}" (${draft.id})`);
+  } else {
+    const category = templateCategory('Light buoy unlit');
+    const saved = await createMessage(
+      'editor',
+      NW,
+      'NW',
+      async (m) => {
+        m.messageSeries = { seriesId: 'dma-nw' };
+        m.type = 'COASTAL_WARNING';
+        m.autoTitle = false;
+        m.areas = [{ id: baltic }];
+        m.categories = [{ id: category }];
+        m.descs = [{ lang: 'en', title: NW_TEMPLATE, vicinity: 'Example Bank' }];
+        m.parts = [
+          {
+            indexNo: 0,
+            type: 'DETAILS',
+            hideSubject: true,
+            eventDates: [
+              interval('2026-11-20T06:00:00.000+00:00', '2026-12-04T18:00:00.000+00:00'),
+            ],
+            geometry: {
+              type: 'FeatureCollection',
+              features: [point(54.75, 13.0), point(54.7667, 13.05)],
+            },
+            descs: [
+              {
+                lang: 'en',
+                subject: 'Light buoy unlit',
+                details:
+                  "<p>The north cardinal light buoy in pos. 54° 45.0'N - 013° 00.0'E and the special mark light " +
+                  "buoy in pos. 54° 46.0'N - 013° 03.0'E are unlit.</p>" +
+                  '<p>Mariners are advised to navigate with caution.</p>',
+              },
+            ],
+          },
+        ];
+        await withNavtex(m);
+      },
+      'The north cardinal light buoy in position 54 degrees 45.0 min. North - 013 degrees 00.0 min. East and the ' +
+        'special mark light buoy in position 54 degrees 46.0 min. North - 013 degrees 03.0 min. East are unlit.\n' +
+        'Mariners are advised to navigate with caution.',
+    );
+    note(made, `draft "${NW_TEMPLATE}" (${saved.id})`);
+  }
+
+  let verified = byTitle.get(NW_VERIFIED);
+  if (verified) {
+    note(found, `${verified.status.toLowerCase()} warning "${NW_VERIFIED}" (${verified.id})`);
+  } else {
+    verified = await createMessage(
+      'editor',
+      NW,
+      'NW',
+      async (m) => {
+        m.messageSeries = { seriesId: 'dma-nw' };
+        m.type = 'COASTAL_WARNING';
+        m.autoTitle = false;
+        m.areas = [{ id: baltic }];
+        m.descs = [{ lang: 'en', title: NW_VERIFIED, vicinity: 'Example Harbour' }];
+        m.parts = [
+          {
+            indexNo: 0,
+            type: 'DETAILS',
+            hideSubject: true,
+            geometry: { type: 'FeatureCollection', features: [point(54.6167, 12.9)] },
+            descs: [
+              {
+                lang: 'en',
+                subject: 'Light unlit',
+                details:
+                  "<p>The mole head light at Example Harbour in pos. 54° 37.0'N - 012° 54.0'E is unlit.</p>",
+              },
+            ],
+          },
+        ];
+        await withNavtex(m);
+      },
+      'The mole head light at Example Harbour in position 54 degrees 37.0 min. North - 012 degrees 54.0 min. East ' +
+        'is unlit.',
+    );
+    note(made, `draft "${NW_VERIFIED}" (${verified.id})`);
+  }
+  await verify(NW, verified, NW_VERIFIED);
+  const path = `/rest/messages/message/${encodeURIComponent(verified.id)}`;
+  const comments_ = await api('editor', 'GET', `${path}/comments`);
+  if (comments_.some((c) => c.comment === COMMENT_VERIFIED)) {
+    note(found, `comment on "${NW_VERIFIED}"`);
+  } else {
+    await api('user', 'POST', `${path}/comment`, {
+      json: { comment: COMMENT_VERIFIED, emailAddresses: [] },
+    });
+    note(made, `comment on "${NW_VERIFIED}" (not acknowledged)`);
+  }
+}
+
+const COMMENT_VERIFIED = `${MARK}: the harbour office expects the light to be repaired within a week.`;
+
+/** Three charts of the copy that cover a position, the largest scale first; others make up the number. */
+function chartsAt(lat, lon) {
+  return psqlRows(
+    `SELECT c."chartNumber" FROM public."Chart" c WHERE c.active ORDER BY coalesce(ST_Intersects(c.geometry, ` +
+      `ST_SetSRID(ST_Point(${lon}, ${lat}), ST_SRID(c.geometry))), false) DESC, c.scale, c.id LIMIT 3`,
+  ).map((chartNumber) => ({ chartNumber }));
+}
+
+/** The short id of a published notice in English, the one published last: what an example refers to. */
+function publishedNotice() {
+  const [shortId] = psqlRows(
+    `SELECT m."shortId" FROM guides.english_messages('${NM}', 'PUBLISHED') e ` +
+      `JOIN public."Message" m ON m.uid = e.uid JOIN public."MessageSeries" s ON s.id = m."messageSeries_id" ` +
+      `WHERE e.english_ok AND s."seriesId" = 'dma-nm' AND coalesce(m."shortId", '') <> '' ` +
+      `ORDER BY m."publishDateFrom" DESC, m.id DESC LIMIT 1`,
+  );
+  if (!shortId) throw new Error('The copy has no published dma-nm notice in English.');
+  return shortId;
+}
+
+/** The English citation of a publication editors cite with a number, made by the backend as the dialog has it made. */
+async function citation(parameters) {
+  const [publicationId] = psqlRows(
+    `SELECT p."publicationId" FROM public."Publication" p ` +
+      `JOIN public."PublicationDesc" d ON d.entity_id = p.id AND d.lang = 'en' ` +
+      `WHERE p."mainType" = 'PUBLICATION' AND p.status = 'ACTIVE' AND p."messagePublication" = 'EXTERNAL' ` +
+      `AND d."messagePublicationFormat" LIKE '%\${parameters}%' ORDER BY (p.type = 'LINK') DESC, p.id DESC LIMIT 1`,
+  );
+  if (!publicationId) throw new Error('The copy has no publication that is cited with a number.');
+  const cited = await api('editor', 'POST', '/rest/messages/update-message-publications', {
+    domain: NM,
+    params: { publicationId, parameters, lang: 'en' },
+    json: { descs: [{ lang: 'en' }] },
+  });
+  const html = (cited.descs ?? []).find((d) => d.lang === 'en')?.publication;
+  if (!html?.includes('publication=')) throw new Error(`No citation of ${publicationId} was made.`);
+  return html;
+}
+
+const locationRow = (n, position, what) =>
+  `<tr><td>${n}</td><td>${position}</td><td>${what}</td></tr>`;
+
+/** Six short temporary notices: the title's words, the subject, the details and the position. */
+const LEFT_OUT = [
+  ['buoy withdrawn', 'A special mark buoy has been withdrawn', "54° 41.0'N - 012° 44.0'E", 54.6833],
+  ['diving work', 'Diving work is carried out', "54° 42.0'N - 012° 44.0'E", 54.7],
+  ['measuring buoy', 'A measuring buoy has been deployed', "54° 43.0'N - 012° 44.0'E", 54.7167],
+  ['reduced depth', 'A depth of 6.5 m has been found', "54° 44.0'N - 012° 44.0'E", 54.7333],
+  ['seabed survey', 'A seabed survey is carried out', "54° 46.0'N - 012° 44.0'E", 54.7667],
+  ['temporary quay', 'A temporary quay has been built', "54° 47.0'N - 012° 44.0'E", 54.7833],
+];
+
+/** The invented notices the editor manual's pictures show. */
+async function nmExamples(baltic) {
+  const existing = await search('editor', NM, {
+    status: ['DRAFT', 'VERIFIED'],
+    messageSeries: 'dma-nm',
+  });
+  const byTitle = new Map(existing.map((m) => [englishTitle(m), m]));
+  /** The notice with this title, made from the message's own fields when the copy has none. */
+  const notice = async (title, vicinity, fill) => {
+    const existing_ = byTitle.get(title);
+    if (existing_) {
+      note(found, `${existing_.status.toLowerCase()} notice "${title}" (${existing_.id})`);
+      return existing_;
+    }
+    const saved = await createMessage('editor', NM, 'NM', async (m) => {
+      m.messageSeries = { seriesId: 'dma-nm' };
+      m.type = 'TEMPORARY_NOTICE';
+      m.autoTitle = false;
+      m.areas = [{ id: baltic }];
+      m.descs = [{ lang: 'en', title, vicinity }];
+      await fill(m);
+    });
+    note(made, `draft notice "${title}" (${saved.id})`);
+    return saved;
+  };
+
+  await notice(NM_CABLE, 'Example Sound', (m) => {
+    m.publishDateTo = '2027-03-31T22:00:00.000+00:00';
+    m.references = [{ messageId: publishedNotice(), type: 'REFERENCE' }];
+    m.charts = chartsAt(54.8, 13.1);
+    m.descs[0].source = 'Example Cable Company, 2 November 2026';
+    m.parts = [
+      {
+        indexNo: 0,
+        type: 'DETAILS',
+        hideSubject: true,
+        eventDates: [interval('2026-12-01T07:00:00.000+00:00', '2027-03-31T16:00:00.000+00:00')],
+        geometry: {
+          type: 'FeatureCollection',
+          features: [point(54.8, 13.1), point(54.8167, 13.15), point(54.8333, 13.2)],
+        },
+        descs: [
+          {
+            lang: 'en',
+            subject: 'Laying of a power cable',
+            details:
+              '<p>In the period 1 December 2026 - 31 March 2027 a power cable will be laid between the following ' +
+              'positions:</p><table><tbody><tr><th>No.</th><th>Position</th><th>Description</th></tr>' +
+              locationRow(1, "54° 48.0'N - 013° 06.0'E", 'Western end of the cable') +
+              locationRow(2, "54° 49.0'N - 013° 09.0'E", 'Turning point') +
+              locationRow(3, "54° 50.0'N - 013° 12.0'E", 'Eastern end of the cable') +
+              '</tbody></table><p>The work is carried out by a cable ship with a guard vessel.</p>',
+          },
+        ],
+      },
+      {
+        indexNo: 1,
+        type: 'NOTE',
+        hideSubject: true,
+        descs: [
+          {
+            lang: 'en',
+            details:
+              '<p>Mariners are requested to keep a distance of 500 m from the cable ship, which listens on VHF ' +
+              'channel 16.</p>',
+          },
+        ],
+      },
+    ];
+  });
+
+  await notice(NM_TWO_PARTS, 'Example Harbour', (m) => {
+    m.descs[0].source = 'Example Harbour, 4 November 2026';
+    m.parts = [
+      {
+        indexNo: 0,
+        type: 'DETAILS',
+        hideSubject: false,
+        geometry: { type: 'FeatureCollection', features: [point(54.6167, 12.9)] },
+        descs: [
+          {
+            lang: 'en',
+            subject: 'Construction works',
+            details:
+              '<p>The eastern mole at Example Harbour is being extended by 40 m. A floating crane works at the ' +
+              'mole head on weekdays.</p>',
+          },
+        ],
+      },
+      {
+        indexNo: 1,
+        type: 'DETAILS',
+        hideSubject: false,
+        geometry: { type: 'FeatureCollection', features: [point(54.6183, 12.905)] },
+        descs: [
+          {
+            lang: 'en',
+            subject: 'Light moved',
+            details:
+              '<p>The green mole head light has been moved to a temporary mast on the inner part of the mole.</p>',
+          },
+        ],
+      },
+    ];
+  });
+
+  await notice(NM_CITING, 'Example Point', async (m) => {
+    m.type = 'PERMANENT_NOTICE';
+    m.descs[0].publication = await citation('1234');
+    m.descs[0].internalPublication = 'Example file no. 1, light changed at Example Point.';
+    m.parts = [
+      {
+        indexNo: 0,
+        type: 'DETAILS',
+        hideSubject: true,
+        geometry: { type: 'FeatureCollection', features: [point(54.7, 13.25)] },
+        descs: [
+          {
+            lang: 'en',
+            subject: 'Light changed',
+            details: '<p>The light at Example Point has been changed to Fl.W.5s, range 8 M.</p>',
+          },
+        ],
+      },
+    ];
+  });
+
+  // Saved twice and then verified, so its history has revisions to compare
+  const depth = (metres) =>
+    `<p>A wreck with a least depth of ${metres} m is marked by an isolated danger buoy in pos. 54° 45.0'N - ` +
+    "012° 58.0'E.</p>";
+  const wreck = await notice(NM_VERIFIED, 'Example Bank', (m) => {
+    m.descs[0].source = 'Example Survey Office, 6 November 2026';
+    m.parts = [
+      {
+        indexNo: 0,
+        type: 'DETAILS',
+        hideSubject: true,
+        geometry: { type: 'FeatureCollection', features: [point(54.75, 12.9667)] },
+        descs: [{ lang: 'en', subject: 'Wreck marked', details: depth('9.4') }],
+      },
+    ];
+  });
+  if (wreck.status === 'DRAFT') {
+    const message = await editable(NM, wreck.id);
+    const desc = message.parts[0].descs.find((d) => d.lang === 'en');
+    if (desc.details !== depth('8.7')) {
+      desc.details = depth('8.7');
+      await api('editor', 'PUT', `/rest/messages/message/${encodeURIComponent(wreck.id)}`, {
+        domain: NM,
+        json: message,
+      });
+      note(made, `second save of "${NM_VERIFIED}"`);
+    }
+    await verify(NM, wreck, NM_VERIFIED);
+  }
+
+  // Drafts with a planned publish date that has passed: the open in-force list names them among the notices it
+  // leaves out (a draft without a publish date it does not name)
+  for (const [words, text, position, lat] of LEFT_OUT) {
+    await notice(`${MARK}: ${words} at Example Sound`, 'Example Sound', (m) => {
+      m.publishDateFrom = '2026-11-02T08:00:00.000+00:00';
+      m.parts = [
+        {
+          indexNo: 0,
+          type: 'DETAILS',
+          hideSubject: true,
+          geometry: { type: 'FeatureCollection', features: [point(lat, 12.7333)] },
+          descs: [
+            {
+              lang: 'en',
+              subject: words[0].toUpperCase() + words.slice(1),
+              details: `<p>${text} in pos. ${position}.</p>`,
+            },
+          ],
+        },
+      ];
+    });
+  }
 }
 
 /**
@@ -1010,6 +1415,8 @@ if ((await checkDb()) !== 0) {
 const baltic = await areaId('The Baltic Sea');
 const { adrift } = await nwDrafts(baltic);
 await comments(adrift);
+await nwExamples(baltic);
+await nmExamples(baltic);
 await tags();
 await savedFilter(baltic);
 await nmDraftWithImage(baltic);

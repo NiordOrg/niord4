@@ -3,7 +3,8 @@
 -- when a notice with a private contact still names it or keeps its history, when an address of a person's form
 -- (scrub.sql's guides.scrub_shape) outside example.org is left in any text, JSON or search column, when an address
 -- default-deny does not keep (neither on the functional list nor made of role words only; scrub.sql) is left in one,
--- or when one of the four local Keycloak logins has no "User" row. Run with -v functional=... -v role_words=...
+-- when a message is not public (draft, verified, deleted, imported), when an internal publication line is not empty or
+-- a publication line holds a journal number, or when one of the four local Keycloak logins has no "User" row. Run with -v functional=... -v role_words=...
 -- (make-guides-db.sh passes scrub-lists.mjs's lists; without them the check fails). The staff names and initials, and the persons' addresses in every text column, are
 -- checked by check-names.sh, which needs niord_test; the addresses in the history snapshots by english-history.mjs.
 
@@ -157,6 +158,16 @@ SELECT 'GL-027-22: contact other than Arktisk Kommando, or a history row',
      + (SELECT count(*) FROM public."MessageHistory" h JOIN public."Message" m ON m.id = h.message_id
         WHERE m."shortId" IN ('GL-027-22'))
 UNION ALL
+-- the copy holds public messages only: seed-examples.mjs adds the invented drafts and verified messages later
+SELECT 'Message (not public: draft, verified, deleted, imported)', count(*) FROM public."Message"
+    WHERE status IN ('DRAFT', 'VERIFIED', 'DELETED', 'IMPORTED')
+UNION ALL
+SELECT 'MessageDesc.internalPublication (not empty)', count(*) FROM public."MessageDesc"
+    WHERE coalesce("internalPublication", '') <> ''
+UNION ALL
+SELECT 'MessageDesc.publication (a journal number)', count(*) FROM public."MessageDesc"
+    WHERE publication ~* '(\[\s*j\.?|\mj\.)\s*n[ro]\M'
+UNION ALL
 -- an address of a person's form outside example.org (scrub.sql's guides.scrub_shape), in any text, JSON or search
 -- column (the history snapshots: english-history.mjs)
 SELECT 'an address of a person''s form: in any text, JSON or search column', (SELECT coalesce(sum(n), 0) FROM g_shape_hit)
@@ -167,7 +178,7 @@ SELECT 'an address default-deny does not keep: in any text, JSON or search colum
        (SELECT coalesce(sum(n), 0) FROM g_deny_hit);
 
 \echo
-\echo '== Self-check: values left with an e-mail address outside example.org, a secret, a private contact (must all be 0)'
+\echo '== Self-check: values left with an e-mail address outside example.org, a secret, a private contact, a message that is not public, a journal number (must all be 0)'
 SELECT columns, bad FROM g_check;
 SELECT tbl AS "table", col AS "column", n AS "rows with an address of a person's form" FROM g_shape_hit ORDER BY 1, 2;
 SELECT tbl AS "table", col AS "column", n AS "rows with an address default-deny does not keep" FROM g_deny_hit ORDER BY 1, 2;
@@ -183,7 +194,7 @@ DECLARE
     logins int := (SELECT count(*) FROM public."User" WHERE username IN ('sysadmin', 'admin', 'editor', 'user'));
 BEGIN
     IF bad > 0 THEN
-        RAISE EXCEPTION 'self-check failed: % value(s) in the scrubbed columns still hold an address outside example.org, a secret, a queued mail, a private contact, an address of a person''s form or an address default-deny does not keep', bad;
+        RAISE EXCEPTION 'self-check failed: % value(s) in the scrubbed columns still hold an address outside example.org, a secret, a queued mail, a private contact, an address of a person''s form, an address default-deny does not keep, a message that is not public or a journal number', bad;
     END IF;
     IF logins <> 4 THEN
         RAISE EXCEPTION 'self-check failed: only % of the four local logins have a "User" row', logins;

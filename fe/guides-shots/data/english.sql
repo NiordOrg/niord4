@@ -9,8 +9,7 @@
 -- here touches any database but niord_guides.
 --
 -- Where a rule exists, this file holds the rule (the dictionaries' swapped languages, the Danish abbreviation EfS, the
--- Naval Staff's ice-service annex, the messages' internal publications, 'signal mast N ved', Danish month names in
--- dates). Where only a translation exists, it holds the rows, keyed by the row's natural key and guarded by the value it
+-- Naval Staff's ice-service annex, 'signal mast N ved', Danish month names in dates). Where only a translation exists, it holds the rows, keyed by the row's natural key and guarded by the value it
 -- replaces. The value lists between the -- <NAME> markers are generated (danish-audit's gen-values.mjs, from the audit's
 -- findings and the base product's English texts); this file reads no file when it runs.
 --
@@ -39,7 +38,7 @@
 --
 -- After the fifth check (2026-11-11), a reading of the live messages' history, the phrase and feature rules gain the
 -- Danish words older English versions of twelve live messages hold ('1) - 4) og 5) - 8)', 'Tlf.', 'gul', 'rød
--- spirtønde med topbetegnelse', 'N-enden af Marmorkaj', ...); english-history.mjs applies them to the snapshots and
+-- spirtønde med topbetegnelse', ...); english-history.mjs applies them to the snapshots and
 -- stops when a snapshot of a live message still holds a Danish English text.
 --
 -- It also makes guides.english_messages(domain, status), the rule the rig picks its example messages by
@@ -696,21 +695,14 @@ INSERT INTO english_counts (grp, rows) SELECT 'saved filters: Danish query words
 CREATE TEMP TABLE english_msg_set (tbl text, col text, entity_id int, old_value text, new_value text) ON COMMIT DROP;
 INSERT INTO english_msg_set VALUES
   -- <MSG_SET>
-  ('MessageDesc', 'title', 2459134, 'Denmark. The Baltic Sea. Object adrift.', 'Denmark. The Baltic Sea. Rødby Havn. Object adrift.'),
-  ('MessageDesc', 'title', 2459146, 'Denmark. The Baltic Sea.', 'Denmark. The Baltic Sea. Rødby Havn. Buoy adrift.'),
-  ('MessageDesc', 'title', 2605759, 'Denmark. Kattegat. Light unlit.', 'Denmark. Kattegat. Skagen. Light unlit.'),
   ('MessageDesc', 'title', 2605770, 'Denmark. Kattegat. Light unlit.', 'Denmark. Kattegat. Skagen. Light unlit.'),
-  ('MessageDesc', 'title', 1329305, 'Denmark. The Baltic Sea. Bornholm SE, S og SW. Rock deployment along gas pipelines.', 'Denmark. The Baltic Sea. Bornholm SE, S and SW. Rock deployment along gas pipelines.'),
-  ('MessageDesc', 'vicinity', 1329305, 'Bornholm SE, S og SW', 'Bornholm SE, S and SW'),
   ('MessageDesc', 'title', 2541168, 'Denmark. Kattegat. Odense Fjord. Odense Kanal. Kaj nr. 43. Reduced depth.', 'Denmark. Kattegat. Odense Fjord. Odense Kanal. Quay No. 43. Reduced depth.'),
   ('MessageDesc', 'vicinity', 2541168, 'Odense Fjord. Odense Kanal. Kaj nr. 43', 'Odense Fjord. Odense Kanal. Quay No. 43'),
   ('MessageDesc', 'title', 2554895, 'Denmark. The Waters South of Zealand. Vordingborg Havn. Indsejling til Vordingborg Havn. Dredging.', 'Denmark. The Waters South of Zealand. Vordingborg Havn. Entrance to Vordingborg Havn. Dredging.'),
   ('MessageDesc', 'vicinity', 2554895, 'Vordingborg Havn. Indsejling til Vordingborg Havn', 'Vordingborg Havn. Entrance to Vordingborg Havn'),
-  ('MessageDesc', 'source', 1318341, 'By & Havn 25 Januar 2021', 'By & Havn 25 January 2021'),
   ('MessageDesc', 'source', 1424589, 'Grenaa Havn A/S 7. juni 2022', 'Grenaa Havn A/S 7 June 2022'),
   ('MessageDesc', 'source', 2223695, 'DEMA 21 Marts 2025', 'DEMA 21 March 2025'),
   ('MessageDesc', 'source', 2553046, 'JD-Contractors A/S 5 Juni 2026', 'JD-Contractors A/S 5 June 2026'),
-  ('MessageDesc', 'source', 2563480, 'Rambøll 24 Juni 2026', 'Rambøll 24 June 2026'),
   ('MessageDesc', 'source', 2418027, 'DMI januar 2025', 'DMI January 2025'),
   ('MessageDesc', 'title', 2403497, 'Denmark. The Baltic Sea. Seabed surveys with AUV.', 'Denmark. The Baltic Sea. Rødby. Seabed surveys with AUV.'),
   ('MessageDesc', 'title', 2572302, 'Denmark. Kattegat. Buoyed measuring equipment deployed.', 'Denmark. Kattegat. Odense Havn. Buoyed measuring equipment deployed.'),
@@ -725,18 +717,11 @@ INSERT INTO english_msg_set VALUES
 CREATE TEMP TABLE english_msg_replace (tbl text, col text, entity_id int, find text, repl text) ON COMMIT DROP;
 INSERT INTO english_msg_replace VALUES
   -- <MSG_REPLACE>
-  ('MessagePartDesc', 'details', 861133, 'og', 'or by'),
-  ('MessagePartDesc', 'details', 1379978, 'with af draft', 'with a draft'),
-  ('MessagePartDesc', 'details', 1396207, 'og pos. 54&deg; 58,016''N - 011&deg; 51,967''E&nbsp;are off station.<br />It is recommended to use the main shipping lane between <span>pos.&nbsp;</span><span>54&deg; 58,46''N - 011&deg; 52,57''E og', 'and pos. 54&deg; 58,016''N - 011&deg; 51,967''E&nbsp;are off station.<br />It is recommended to use the main shipping lane between <span>pos.&nbsp;</span><span>54&deg; 58,46''N - 011&deg; 52,57''E and'),
   ('MessagePartDesc', 'details', 2586532, 'og', 'and'),
-  ('MessagePartDesc', 'details', 2595763, 'oktober', 'October'),
   ('MessagePartDesc', 'details', 2422966, 'ved Ejstrup Strand.</span></li>
 <li><span>57&deg; 12,38''N - 009&deg; 30,22''E, signal mast 2 ved', 'at Ejstrup Strand.</span></li>
 <li><span>57&deg; 12,38''N - 009&deg; 30,22''E, signal mast 2 at'),
   ('MessagePartDesc', 'details', 2422986, 'ved Ejstrup Strand.</span></li>
-<li><span>57&deg; 12,38''N - 009&deg; 30,22''E, signal mast 2 ved', 'at Ejstrup Strand.</span></li>
-<li><span>57&deg; 12,38''N - 009&deg; 30,22''E, signal mast 2 at'),
-  ('MessagePartDesc', 'details', 2608898, 'ved Ejstrup Strand.</span></li>
 <li><span>57&deg; 12,38''N - 009&deg; 30,22''E, signal mast 2 ved', 'at Ejstrup Strand.</span></li>
 <li><span>57&deg; 12,38''N - 009&deg; 30,22''E, signal mast 2 at'),
   ('MessagePartDesc', 'details', 2423170, 'og', 'and'),
@@ -745,24 +730,15 @@ INSERT INTO english_msg_replace VALUES
   ('MessagePartDesc', 'details', 2423257, 'Tlf', 'Tel'),
   ('MessagePartDesc', 'details', 2423263, 'Tlf', 'Tel'),
   ('MessagePartDesc', 'details', 2423276, 'Tlf', 'Tel'),
-  ('MessagePartDesc', 'details', 2324939, 'presence of USV''en', 'presence of the USV'),
-  ('MessagePartDesc', 'details', 2517027, '<td>1. bassin</td>', '<td>Basin 1</td>'),
   -- The fourth check (2026-11-11), keyed by the part: A/2 2026's Danish abbreviation SKR (A/1 defines it as Chart
   -- corrections, Denmark), A/18's AKO (the same text's JACMD), A/20's Grønland in JRCC Greenland, A/21's BRT (A/19's
-  -- GT), and the Danish descriptions of three lights in two NM drafts' position tables (as their positions' names).
+  -- GT).
   ('MessagePartDesc', 'details', 2585140, 'and/or in SKR.', 'and/or in the Chart Corrections (SKR).'),
   ('MessagePartDesc', 'details', 2585140, 'In SKR positions refer', 'In the Chart Corrections, positions refer'),
   ('MessagePartDesc', 'details', 2585140, 'information on the SKR, see', 'information on the Chart Corrections, see'),
   ('MessagePartDesc', 'details', 2423263, 'AKO manages', 'JACMD manages'),
   ('MessagePartDesc', 'details', 2423276, 'JRCC Gr&oslash;nland', 'JRCC Greenland'),
-  ('MessagePartDesc', 'details', 2423283, '20 BRT', '20 GT'),
-  ('MessagePartDesc', 'details', 1678265, 'Kerteminde Marina N-lige d&aelig;kmoles hoved', 'Kerteminde Marina, head of the northern breakwater'),
-  ('MessagePartDesc', 'details', 1678265, 'Kerteminde Marina B&oslash;lgebryderens N-ende', 'Kerteminde Marina, northern end of the breakwater'),
-  ('MessagePartDesc', 'details', 2096236, 'Kronl&oslash;b N-lige, N-enden af Marmorkaj', 'Kronl&oslash;bet, N side, N end of Marmorkaj'),
-  ('MessagePartDesc', 'details', 2096236, 'Kronl&oslash;b S-lige, Marmorkaj', 'Kronl&oslash;bet, S side, Marmorkaj'),
-  -- An NM draft's title and vicinity write the canal's name with a Danish lower-case 'kanal'; its details spell it.
-  ('MessageDesc', 'title', 2326447, 'Frederiksholm kanal', 'Frederiksholms Kanal'),
-  ('MessageDesc', 'vicinity', 2326447, 'Frederiksholm kanal', 'Frederiksholms Kanal')
+  ('MessagePartDesc', 'details', 2423283, '20 BRT', '20 GT')
   -- </MSG_REPLACE>
 ;
 -- The almanac's 'se' (see) before a web address (A/22) and its 'Vest' (west) in the table of Greenland's coasts (A/19),
@@ -771,157 +747,9 @@ INSERT INTO english_msg_replace VALUES
 CREATE TEMP TABLE english_msg_fill (tbl text, col text, entity_id int, value text) ON COMMIT DROP;
 INSERT INTO english_msg_fill VALUES
   -- <MSG_FILL>
-  ('MessageDesc', 'vicinity', 2459134, 'Rødby Havn'),
-  ('MessageDesc', 'vicinity', 2459146, 'Rødby Havn'),
-  ('MessageDesc', 'vicinity', 2605759, 'Skagen'),
   ('MessageDesc', 'vicinity', 2605770, 'Skagen'),
   ('MessageDesc', 'vicinity', 2403497, 'Rødby'),
-  ('MessageDesc', 'vicinity', 2572302, 'Odense Havn'),
-  ('MessageDesc', 'title', 1158930, 'Stones Guldborgsund.'),
-  ('MessageDesc', 'title', 1391038, 'Mussel farming.'),
-  ('MessageDesc', 'title', 2436727, 'Third Limfjord crossing - temporary quay.'),
-  ('MessageDesc', 'title', 2563258, 'Measuring buoys Østbroen.'),
-  ('MessagePartDesc', 'subject', 2459170, 'Buoy adrift'),
-  ('MessagePartDesc', 'details', 589150, '<p><strong>dd.mm. 2019</strong> lights as stated will be established in positions 1) and 2).</p>
-<table class="position-table">
-<tbody>
-<tr>
-<td class="pos-index">1)</td>
-<td class="pos-col">56&deg; 00.017''N - 008&deg; 07.759''E</td>
-<td>Iso.R.4s</td>
-</tr>
-<tr>
-<td class="pos-index">2)</td>
-<td class="pos-col">55&deg; 59.951''N - 008&deg; 07.208''E</td>
-<td>Iso.R.4s</td>
-</tr>
-</tbody>
-</table>'),
-  ('MessagePartDesc', 'details', 1617481, '<p>In the period&nbsp;</p>'),
-  ('MessagePartDesc', 'details', 1435630, '<p>In the period 1 August - 1 November 2022, seabed surveys will be carried out in an area bounded by a line through positions 1) - 15).</p>
-<table class="position-table">
-<tbody>
-<tr>
-<td class="pos-index">1)</td>
-<td class="pos-col">56&deg; 05.623''N - 012&deg; 28.339''E</td>
-</tr>
-<tr>
-<td class="pos-index">2)</td>
-<td class="pos-col">56&deg; 05.631''N - 012&deg; 28.566''E</td>
-</tr>
-<tr>
-<td class="pos-index">3)</td>
-<td class="pos-col">56&deg; 05.600''N - 012&deg; 28.746''E</td>
-</tr>
-<tr>
-<td class="pos-index">4)</td>
-<td class="pos-col">56&deg; 05.594''N - 012&deg; 28.926''E</td>
-</tr>
-<tr>
-<td class="pos-index">5)</td>
-<td class="pos-col">56&deg; 05.508''N - 012&deg; 29.204''E</td>
-</tr>
-<tr>
-<td class="pos-index">6)</td>
-<td class="pos-col">56&deg; 05.493''N - 012&deg; 29.786''E</td>
-</tr>
-<tr>
-<td class="pos-index">7)</td>
-<td class="pos-col">56&deg; 05.407''N - 012&deg; 30.214''E</td>
-</tr>
-<tr>
-<td class="pos-index">8)</td>
-<td class="pos-col">56&deg; 05.516''N - 012&deg; 30.219''E</td>
-</tr>
-<tr>
-<td class="pos-index">9)</td>
-<td class="pos-col">56&deg; 06.507''N - 012&deg; 31.141''E</td>
-</tr>
-<tr>
-<td class="pos-index">10)</td>
-<td class="pos-col">56&deg; 07.874''N - 012&deg; 35.433''E</td>
-</tr>
-<tr>
-<td class="pos-index">11)</td>
-<td class="pos-col">56&deg; 08.118''N - 012&deg; 35.283''E</td>
-</tr>
-<tr>
-<td class="pos-index">12)</td>
-<td class="pos-col">56&deg; 08.247''N - 012&deg; 35.252''E</td>
-</tr>
-<tr>
-<td class="pos-index">13)</td>
-<td class="pos-col">56&deg; 08.385''N - 012&deg; 35.103''E</td>
-</tr>
-<tr>
-<td class="pos-index">14)</td>
-<td class="pos-col">56&deg; 08.336''N - 012&deg; 34.238''E</td>
-</tr>
-<tr>
-<td class="pos-index">15)</td>
-<td class="pos-col">56&deg; 07.205''N - 012&deg; 31.761''E</td>
-</tr>
-</tbody>
-</table>
-<p>The work will be carried out from the vessels&nbsp;</p>'),
-  ('MessagePartDesc', 'details', 1129842, '<p>In the period xx - xx 2021, anchors will be deployed on the seabed in an area bounded by a line through positions 1) - 4) and in an area bounded by a line through positions 5) - 8). In positions 9) and 10) buoyage will be deployed as stated/the guard vessel&nbsp;&raquo;Vessel&laquo; (xxxx) will be present in the area. The vessel can be contacted on VHF channel 16.&nbsp;</p>
-<table class="position-table">
-<tbody>
-<tr>
-<td class="pos-index">1)</td>
-<td class="pos-col">54&deg; 41.309''N - 014&deg; 39.087''E</td>
-</tr>
-<tr>
-<td class="pos-index">2)</td>
-<td class="pos-col">54&deg; 41.356''N - 014&deg; 40.014''E</td>
-</tr>
-<tr>
-<td class="pos-index">3)</td>
-<td class="pos-col">54&deg; 40.819''N - 014&deg; 40.095''E</td>
-</tr>
-<tr>
-<td class="pos-index">4)</td>
-<td class="pos-col">54&deg; 40.772''N - 014&deg; 39.168''E</td>
-</tr>
-<tr>
-<td class="pos-index">5)</td>
-<td class="pos-col">54&deg; 40.328''N - 014&deg; 39.251''E</td>
-</tr>
-<tr>
-<td class="pos-index">6)</td>
-<td class="pos-col">54&deg; 40.375''N - 014&deg; 40.178''E</td>
-</tr>
-<tr>
-<td class="pos-index">7)</td>
-<td class="pos-col">54&deg; 39.838''N - 014&deg; 40.259''E</td>
-</tr>
-<tr>
-<td class="pos-index">8)</td>
-<td class="pos-col">54&deg; 39.791''N - 014&deg; 39.332''E</td>
-</tr>
-</tbody>
-</table>'),
-  ('MessagePartDesc', 'details', 2269973, '<p>In the period beginning June - ending August 2025, maintenance works will be carried out in an area bounded by a line through positions 1) - 4)&nbsp;</p>
-<table class="position-table">
-<tbody>
-<tr>
-<td class="pos-index">1)</td>
-<td class="pos-col">55&deg; 27.207''N - 008&deg; 27.287''E</td>
-</tr>
-<tr>
-<td class="pos-index">2)</td>
-<td class="pos-col">55&deg; 27.202''N - 008&deg; 27.308''E</td>
-</tr>
-<tr>
-<td class="pos-index">3)</td>
-<td class="pos-col">55&deg; 27.197''N - 008&deg; 27.305''E</td>
-</tr>
-<tr>
-<td class="pos-index">4)</td>
-<td class="pos-col">55&deg; 27.203''N - 008&deg; 27.284''E</td>
-</tr>
-</tbody>
-</table>')
+  ('MessageDesc', 'vicinity', 2572302, 'Odense Havn')
   -- </MSG_FILL>
 ;
 DO $$
@@ -967,73 +795,23 @@ WITH v (message_id, old_value, new_value) AS (VALUES
     RETURNING 1)
 INSERT INTO english_counts (grp, rows) SELECT 'messages: English part subjects set', count(*) FROM u;
 
--- The English publication of four live notices was blank while the Danish one links a publication: the English takes
+-- The English publication of two notices was blank while the Danish one links a publication: the English takes
 -- the same link, with the publication's English name where it has one (the Danish List of Lights).
 WITH u AS (
     UPDATE public."MessageDesc" en
        SET publication = replace(da.publication, '>Dansk Fyrliste, nr. ', '>Danish List of Lights, no. ')
       FROM public."MessageDesc" da
      WHERE da.entity_id = en.entity_id AND da.lang = 'da' AND en.lang = 'en'
-       AND en.entity_id IN (2559037, 1241349, 1486820, 2577318)
+       AND en.entity_id IN (2559037, 2577318)
        AND coalesce(en.publication, '') = '' AND coalesce(da.publication, '') <> ''
     RETURNING 1)
 INSERT INTO english_counts (grp, rows) SELECT 'messages: English publication links', count(*) FROM u;
-
--- Rows inserted where a message, part or reference has a Danish text and no English row at all (drafts of niord-nm,
--- one reference of a live notice). The ids come from the tables' own sequences, as the backend takes them.
-WITH v (message_id, title) AS (VALUES
-  -- <MSG_INSERT_DESC>
-  (862452, 'Seabed surveys.'),
-  (2535182, 'Wreck.')
-  -- </MSG_INSERT_DESC>
-), u AS (
-    INSERT INTO public."MessageDesc" (id, lang, title, entity_id)
-    SELECT nextval('public."MessageDesc_SEQ"'), 'en', v.title, v.message_id FROM v
-     WHERE EXISTS (SELECT 1 FROM public."Message" m WHERE m.id = v.message_id)
-       AND NOT EXISTS (SELECT 1 FROM public."MessageDesc" d WHERE d.entity_id = v.message_id AND d.lang = 'en')
-    RETURNING 1)
-INSERT INTO english_counts (grp, rows) SELECT 'messages: English description rows inserted', count(*) FROM u;
-
-WITH v (part_id, subject) AS (VALUES
-  -- <MSG_INSERT_PART>
-  (778187, 'Rerouting'),
-  (778252, 'Rerouting ver 2'),
-  (779069, 'Rerouting ver 3'),
-  (862466, 'Seabed surveys'),
-  (1158933, 'Stones Guldborgsund'),
-  (1293584, 'Seabed surveys'),
-  (1339206, 'Femern S 14 March'),
-  (1391041, 'Mussel farming'),
-  (2436730, 'Third Limfjord crossing - temporary quay'),
-  (2554907, 'Wreck'),
-  (2563261, 'Measuring buoys Østbroen')
-  -- </MSG_INSERT_PART>
-), u AS (
-    INSERT INTO public."MessagePartDesc" (id, lang, subject, entity_id)
-    SELECT nextval('public."MessagePartDesc_SEQ"'), 'en', v.subject, v.part_id FROM v
-     WHERE EXISTS (SELECT 1 FROM public."MessagePart" p WHERE p.id = v.part_id)
-       AND NOT EXISTS (SELECT 1 FROM public."MessagePartDesc" d WHERE d.entity_id = v.part_id AND d.lang = 'en')
-    RETURNING 1)
-INSERT INTO english_counts (grp, rows) SELECT 'messages: English part rows inserted', count(*) FROM u;
-
-WITH v (reference_id, description) AS (VALUES
-  -- <MSG_INSERT_REF>
-  (2546089, 'Positions 1) - 6)')
-  -- </MSG_INSERT_REF>
-), u AS (
-    INSERT INTO public."ReferenceDesc" (id, lang, description, entity_id)
-    SELECT nextval('public."ReferenceDesc_SEQ"'), 'en', v.description, v.reference_id FROM v
-     WHERE EXISTS (SELECT 1 FROM public."Reference" r WHERE r.id = v.reference_id)
-       AND NOT EXISTS (SELECT 1 FROM public."ReferenceDesc" d WHERE d.entity_id = v.reference_id AND d.lang = 'en')
-    RETURNING 1)
-INSERT INTO english_counts (grp, rows) SELECT 'messages: English reference rows inserted', count(*) FROM u;
 
 -- NM Annex B/1 2026 (message 2160519, published), the Naval Command's ice-service notice, has no English text at all,
 -- so the administration app shows its Danish title, source, details (the whole annex) and attachment caption in
 -- English (the fourth check, 2026-11-11). The notice is published in Danish only: it gets an English title after its
 -- series' English name, an English source (FKO as A/5 2026 writes it in English), an English subject, one line of
--- details that says so, and an English caption for the attached document (whose stored file name stays). Its English
--- internal publication follows from the rule below.
+-- details that says so, and an English caption for the attached document (whose stored file name stays).
 WITH u AS (
     INSERT INTO public."MessageDesc" (id, lang, title, source, entity_id)
     SELECT nextval('public."MessageDesc_SEQ"'), 'en',
@@ -1061,31 +839,6 @@ a AS (
 INSERT INTO english_counts (grp, rows)
 SELECT 'messages: NM Annex B/1 2026 English rows inserted',
        (SELECT count(*) FROM u) + (SELECT count(*) FROM p) + (SELECT count(*) FROM a);
-
--- Rule: a blank English internal publication whose Danish one holds only the journal and AtoN numbers ('[J.nr. ...]',
--- '[AFM, nr. ...]') takes them in the publications' own English formats ('[J. No. ...]', '[AtoN no ...]'), inside the
--- same links (about 14,400 messages, every published navigational warning among them).
-WITH u AS (
-    UPDATE public."MessageDesc" e
-       SET "internalPublication" = replace(replace(d."internalPublication", '[J.nr. ', '[J. No. '), '[AFM, nr. ', '[AtoN no ')
-      FROM public."MessageDesc" d
-     WHERE d.entity_id = e.entity_id AND d.lang = 'da' AND e.lang = 'en'
-       AND coalesce(e."internalPublication", '') = '' AND coalesce(d."internalPublication", '') <> ''
-       AND btrim(regexp_replace(regexp_replace(regexp_replace(d."internalPublication", '<[^>]*>', '', 'g'),
-                 '\[(J\.nr\.|AFM, nr\.)[^\]]*\]\.?', '', 'g'), '(\s|&nbsp;)+', '', 'g')) = ''
-    RETURNING 1)
-INSERT INTO english_counts (grp, rows) SELECT 'messages: English internal publications (rule)', count(*) FROM u;
-
--- NM draft 2074713's Danish internal publication holds the same two numbers, but its AtoN bracket is never closed, so
--- the rule above leaves it: its English takes the Danish markup with the labels in English, as the rule writes them.
-WITH u AS (
-    UPDATE public."MessageDesc" e
-       SET "internalPublication" = replace(replace(d."internalPublication", '[J.nr. ', '[J. No. '), '[AFM, nr. ', '[AtoN no ')
-      FROM public."MessageDesc" d
-     WHERE d.entity_id = e.entity_id AND d.lang = 'da' AND e.lang = 'en' AND e.entity_id = 2074713
-       AND coalesce(e."internalPublication", '') = '' AND coalesce(d."internalPublication", '') <> ''
-    RETURNING 1)
-INSERT INTO english_counts (grp, rows) SELECT 'messages: English internal publication of NM draft 2074713', count(*) FROM u;
 
 -- Rule: the firing areas' signal masts are 'signal mast N ved <beach>' in English (about 2,075 messages of the firing
 -- areas and their exercises): 'ved' is 'at'.
@@ -1178,11 +931,11 @@ $f$;
 -- hits hold Danish, 0.5 % of its non-hits do). The words from kanal on were added after the second check (2026-11-11),
 -- which found them in accepted messages ('VHF kanal 16', 'LOKAL TIME', 'In the periode', 'Mindre dybde'); the words
 -- from vrag on after the third (2026-11-11), which found them in titles, subjects, position names and NAVTEX texts
--- ('Vrag.', 'Kabelarbejde', 'usikker', 'Planlagt', 'test objekt', 'Red buoy observeret', 'BØJE NR 28'); the words from
+-- ('Vrag.', 'Kabelarbejde', 'test objekt', 'Red buoy observeret', 'BØJE NR 28'); the words from
 -- signalmast on after the fourth (2026-11-11), which found them in old messages the rule accepted ('Signalmast.',
--- 'Allinge Havn trafiksignal', 'Bassin dredged', 'bropille', 'Afmærket havbrug', 'SE-lige klapside', 'Bølgebryder E-lige
+-- 'Bassin dredged', 'bropille', 'Afmærket havbrug', 'SE-lige klapside', 'Bølgebryder E-lige
 -- ende', 'S-lige molehoved', 'GROENLANDS SYDVESTKYST', '20 SOEMIL') and in the live messages it read ('Tranum
--- Skydeterræn', 'Oksbøl Kaserne', 'Valdemar Oliefelt', 'Tyra Gasfelt', 'Kraka Feltet', 'Femern Overblik', 'arbejdshavn');
+-- Skydeterræn', 'Oksbøl Kaserne', 'Valdemar Oliefelt', 'Tyra Gasfelt', 'Kraka Feltet', 'arbejdshavn');
 -- the words from oprettet on after the sixth (2026-11-11), which found them in older versions of published NMs
 -- ('Virtual AtoN oprettet', 'Indsejlingen Randers Fjrod', 'Klapplads').
 CREATE OR REPLACE FUNCTION guides.looks_danish(x text) RETURNS boolean LANGUAGE sql IMMUTABLE AS $f$
@@ -1204,9 +957,8 @@ $f$;
 
 -- Live messages whose Danish-looking words the audit read and found to be names, codes or web addresses only. An entry
 -- exempts every text field of the message, not only the name it was added for (not the names of its positions, which
--- the rule reads on their own, since the third check of 2026-11-11): the second check (2026-11-11) took out the
--- two drafts whose light descriptions are Danish ('N-lige dækmoles hoved', 'N-enden af Marmorkaj'; 175 drafts of
--- niord-nm qualify without them) and the three firing-area messages whose 'observationspost' the phrase rules below
+-- the rule reads on their own, since the third check of 2026-11-11): the second check (2026-11-11) took out
+-- the three firing-area messages whose 'observationspost' the phrase rules below
 -- translate (their 'Storehøj' is a name and looks Danish to no rule).
 CREATE TABLE IF NOT EXISTS guides.names_only (message_id int PRIMARY KEY, why text NOT NULL);
 INSERT INTO guides.names_only VALUES
@@ -1222,21 +974,14 @@ INSERT INTO guides.names_only VALUES
   (2417999, 'Den danske Lods (a publication title), Nørresundby (an address)'),
   -- The fourth check (2026-11-11) read every live message; these three hold names only where the rule sees Danish.
   (2506028, 'Hestehoved Dyb. Nyt Løb (a channel''s name)'),
-  (2541168, 'Odense Kanal (a place)'),
-  (2326447, 'Frederiksholms Kanal, Slotholmskanalen (places)')
+  (2541168, 'Odense Kanal (a place)')
 ON CONFLICT (message_id) DO NOTHING;
-DELETE FROM guides.names_only WHERE message_id IN (1678254, 2095937, 2419152, 2419173, 2608860);
+DELETE FROM guides.names_only WHERE message_id IN (2419152, 2419173, 2608860);
 
--- Messages that are no English text a reader can follow, whatever the words: never picked. The NM draft of three first
--- names and nothing else (title and subject the same in both languages, no area, no details; people or vessels, nobody
--- can tell: scrub.sql deletes it from the next copy).
+-- Messages that are no English text a reader can follow, whatever the words: never picked.
 CREATE TABLE IF NOT EXISTS guides.not_english (message_id int PRIMARY KEY, why text NOT NULL);
 INSERT INTO guides.not_english VALUES
-  (2471513, 'NM draft: a title and subject of three first names only'),
-  (1084147, 'GL-004-21 (expired): its English title and vicinity are the Danish and the English text run into each other'),
-  (1593012, 'NM draft with no description in any language and no text in its parts: nothing to show'),
-  (2471614, 'NM draft with no description in any language and no text in its parts: nothing to show'),
-  (2498871, 'NM draft with no description in any language and no text in its parts: nothing to show')
+  (1084147, 'GL-004-21 (expired): its English title and vicinity are the Danish and the English text run into each other')
 ON CONFLICT (message_id) DO NOTHING;
 
 -- The messages of a domain in a status, each with english_ok (English throughout, by the rule above, the names of its
@@ -1337,7 +1082,6 @@ INSERT INTO english_audio VALUES
   ('04f9fecd-e1e0-491a-8c2f-4e1767a6a757', 'An uncharted obstruction is reported in position 55 degrees 10.8 min. North - 011 degrees 13.4 min. East. The 
 depth above the obstruction is 2m. The obstruction is unmarked.
  Mariners are advised to keep well clear.'),
-  ('067bb9f2-989e-4a14-a257-01effae9daab', 'The buoy in position 55 degrees 30.2 min. North - 009 degrees 36.9 min. East is off station.'),
   ('06d0d70b-54e3-4b0d-9a86-549ee8c6a409', 'Two uncharted marine farms have been observed at position 55 degrees 18.1 min. North - 010 degrees 48.1 min. East 
 and 55 degrees 18.1 min. North - 010 degrees 48.2 min. East . The marine farms are visible above sea level. 
 The marine farms arebuoyed with four yellow buoys. 
@@ -1350,32 +1094,19 @@ The marine farms arebuoyed with four yellow buoys.
   ('33fc0b55-1302-4681-b79b-5711b1cf20d0', 'Two uncharted stone depots have been observed at position 56 degrees 35.0 min. North - 010 degrees 16.5 min. East. The stones are visible above the sea surface. The stones are unmarked.
  Mariners are advised to keep well clear.'),
   ('36a44764-961b-4e7a-b640-2665ef0ad5b4', 'The starboard hand buoy in position 55 degrees 05.7 min. North - 014 degrees 40.6 min. East is missing.'),
-  ('4bd5e387-28e4-4af1-8cf0-f7cf17c37f3c', 'The light Skagen Fyr in position 57 degrees 44.1 min. North - 010 degrees 37.8 min. East is unlit.'),
-  ('5f753a3a-7651-47b4-8b94-d459015d0ddf', 'The green light buoys in position 55 degrees 02.29 min. North - 011 degrees 44.73 min. East and position 55 degrees 02.20 min. North 
-- 011 degrees 42.87 min. East, the red light buoys in position 55 degrees 02.40 min. North - 011 degrees 44.78 min. East and position 55 degrees 02.25 min. North - 011 degrees 42.83 min. East, and the red day mark in position 55 degrees 02.11 min. North - 011 degrees 42.33 min. East, are missing.'),
   ('662da6bc-b870-4b43-963e-71733fd8a7af', 'The green mole head light in position 56 degrees 12.6 min. North - 010 degrees 17.5 min. East is unlit.
  The red mole head light in position 56 degrees 12.6 min. North - 010 degrees 17.6 min. East is unlit.'),
   ('719a7767-c91d-4542-94dc-39f514f67529', 'The green sector light in position 55 degrees 36.8 min. North - 012 degrees 30.7 min. East is unlit.'),
-  ('8c464034-9f86-4f69-99cb-6d724aeef61b', 'An object has been observed adrift in position 54 degrees 37.4 min. North - 011 degrees 17.5 min. East the 16th 
-February 2026 at 0422 UTC.
-Cancel this warning the 16th February 2026 at 1622 UTC.'),
   ('90e0519f-04ff-487c-b450-9737e31fc689', 'Water depths down to 11m have been observed in the entrance to Kalundborg 
 Sydhavn position 55 degrees 40.3 min. North - 011 degrees 05.3 min. East.
  Mariners are advised to keep well clear.'),
-  ('938602d0-bcfd-4bb4-99fa-3f26f5df0b8d', 'An uncharted obstruction is reported in position 56 degrees 34.9 min. North - 008 degrees 20.0 min. East. The 
-obstruction is visible above the sea surface. The obstruction is buoyed with a 
-yellow buoy.
- Mariners are advised to keep well clear.'),
   ('9464e570-6b60-4b9e-a4df-2fcd92ba6921', 'The Lindeskov front and rear light in position 55 degrees 16.1 min. North - 011 degrees 14.7 min. East is 
 unreliable.'),
-  ('97f8d27a-90f2-4a81-be30-c2895d6472cb', 'The light Skagen Fyr in position 57 degrees 44.1 min. North - 010 degrees 37.8 min. East is unlit.'),
   ('99f40175-759f-42ea-84a9-7daa33142787', 'The front and rear light in position 55 degrees 27.0 min. North - 010 degrees 39.6 min. East is unlit.'),
   ('9d4c645c-1a86-42d7-90e0-a28805735f9c', 'The special buoy in position 54 degrees 36.4 min. North - 011 degrees 33.6 min. East is missing.'),
   ('a292f781-8155-4e48-b8e2-0210227544c0', 'The port hand buoy No. 6 in position 55 degrees 30.6 min. North - 010 degrees 30.5 min. East is missing.'),
-  ('ac24b876-79c0-4cd2-900c-81a03c78c964', 'The special buoy in position 55 degrees 34.6 min. North - 012 degrees 29.3 min. East is missing.'),
   ('afb7884f-1de0-4d43-947c-d7c594d0e05f', 'The starboard hand buoy in position 55 degrees 55.3 min. North - 010 degrees 39.2 min. East is missing.'),
   ('b1276ba6-a6d7-40a9-9d09-83a585d94fe4', 'The starboard hand buoy in position 55 degrees 31.1 min. North - 009 degrees 56.9 min. East is off station.'),
-  ('b339673b-478b-4e08-badd-11572bb22bd6', 'The south cardinal light buoy in position 56 degrees 07.2 min. North - 011 degrees 07.9 min. East is unlit.'),
   ('bd64978b-c3c6-4d16-ab23-c150c6d58399', 'The green light in position 54 degrees 59.0 min. North - 010 degrees 28.9 min. East is unlit.'),
   ('cd23a713-ca96-4566-92cf-856b650f8527', 'Water depths down to 2m have been observed in position 54 degrees 50.9 min. North - 012 degrees 11.6 min. East.
  Mariners are advised to keep well clear.'),
@@ -1388,12 +1119,7 @@ unreliable.'),
 the mast and sail is unknown. The mast is marked with a white fender.
  Mariners are advised to keep well clear.'),
   ('e51e6f22-b662-4a74-b3e2-b69d9a5bb1c2', 'The port hand light buoy in position 55 degrees 40.1 min. North - 011 degrees 05.0 min. East is unlit.'),
-  ('e62132d6-bfb4-497a-a9b6-7b3ab86d18b6', 'A yellow buoy has been observed in position 56 degrees 42.1 min. North - 008 degrees 49.1 min. East.'),
-  ('e7628b56-ddc4-4e9b-9b7c-80320a7cdf1d', 'A red buoy has been observed adrift in position 56 degrees 02.2 min. North - 010 degrees 40.5 min. East the 6th 
-July 2026 at 0830 UTC.
-Cancel this warning the 6th July 2026 at 2030 UTC.'),
-  ('f6f2ed3d-f1e5-41f9-b8ce-4be4a379e8fc', 'Due to ice, the floating buoyage in Augustenborg Fjord at position 54 degrees 57.9 min. North - 
-009 degrees 49.0 min. East can not be expected to be on station.')
+  ('e62132d6-bfb4-497a-a9b6-7b3ab86d18b6', 'A yellow buoy has been observed in position 56 degrees 42.1 min. North - 008 degrees 49.1 min. East.')
   -- </AUDIO>
 ;
 DELETE FROM english_audio WHERE uid IS NULL;
@@ -1405,7 +1131,7 @@ WITH u AS (
     RETURNING 1)
 INSERT INTO english_counts (grp, rows) SELECT 'audio texts: Danish texts replaced', count(*) FROM u;
 
--- The audio texts of the messages that are no longer live (4,826 cancelled, 591 expired and 419 deleted navigational
+-- The audio texts of the messages that are no longer live (cancelled and expired navigational
 -- warnings): blanked where they are Danish. The editor's status pages show them; no English text exists for them, and
 -- the generator works on live messages only.
 WITH u AS (
@@ -1446,12 +1172,11 @@ INSERT INTO guides.english_phrase VALUES
   (19, '\mDeploying og floating\M', 'Deploying of floating', 'a title and subject: a typo of ''of'''),
   (20, '\mNorth og Fynen\M', 'North of Funen', 'a title: a typo of ''of'''),
   (21, '\mvil be\M', 'will be', '''anchors vil be deployed'', ''stones vil be deployed'''),
-  (22, '\mVHF kanal\M', 'VHF channel', '''contacted on VHF kanal 16'' (draft 734627 and some 25 others)'),
-  (23, '\mLOKAL TIME\M', 'LOCAL TIME', 'Greenland''s firing exercises (GL-043-23 and others)'),
+  (22, '\mVHF kanal\M', 'VHF channel', '''contacted on VHF kanal 16'' (some 25 notices)'),
+  (23, '\mLOKAL TIME\M', 'LOCAL TIME', 'Greenland''s firing exercises (several notices)'),
   (24, '\m[Ll]okal time\M', 'local time', '''between 1030 - 1230 Lokal time'''),
-  (25, '\mMASCHIN GUN\M', 'MACHINE GUN', 'GL-043-23'),
   (26, '\mVirtuel\M', 'Virtual', '''Special Mark Virtuel'', ''Virtuel AtoN'''),
-  (27, '\mvirtuel\M', 'virtual', '''A virtuel AIS AtoN'''),
+  (27, '\mvirtuel\M', 'virtual', 'the same in lower case'),
   (28, '\mplatformen\M', 'the platform', '''platformen Maersk Resolve'''),
   (29, '\mFyr slukket\M', 'Light unlit', 'titles and subjects'),
   (30, '\mdato og tid\M', 'date and time', '''(dato og tid (UTC))'' in the ice-report notices'),
@@ -1464,11 +1189,7 @@ INSERT INTO guides.english_phrase VALUES
   (35, '<p>Vest, north of', '<p>West, north of', 'the almanac''s table of Greenland''s coasts (9 parts, A/19 2019-2025)'),
   (36, '\mVrag\M', 'Wreck', '''Denmark. The Sound. Sundby Hage. Vrag.'' (NM-756-26 and some 15 others), ''Vrag'' as a position''s name'),
   (37, '\mKabelarbejde\M', 'Cable work', 'titles and subjects (NM-103-22 and some 10 others)'),
-  (38, '\mGrundstødt pram\M', 'Barge aground', 'a legacy navigational warning''s title and subject'),
   (39, '\mVedligeholdelsesarbejde\M', 'Maintenance work', '''Snaptun Havn. Vedligeholdelsesarbejde.'''),
-  (40, '\mReduceret vanddyde\M', 'Reduced depth', '''Horsens Harbour. Reduceret vanddyde.'''),
-  (41, '\mUndervandshindring\M', 'Underwater obstruction', '''The North Sea. Central Part. Undervandshindring.'''),
-  (42, '\mLukket for passage\M', 'Closed for passage', 'a subject'),
   (43, '\mobserveret\M', 'observed', '''Red buoy observeret'''),
   (44, '\mobjekt\M', 'object', '''Deploying of test objekt'''),
   (45, '\mSkydeområde (E[KS])\M', 'Firing area \1', '''Skydeområde EK R 80 Kallesmærsk E'' in titles'),
@@ -1477,10 +1198,10 @@ INSERT INTO guides.english_phrase VALUES
   (48, '\mE-lige del\M', 'Eastern Part', 'as the chart titles'),
   (49, '\mW-lige del\M', 'Western Part', 'as the chart titles'),
   (50, '^Danmark\. ', 'Denmark. ', 'a title''s first word, the country''s Danish name'),
-  (51, '\mBassin (\d+)\M', 'Basin \1', '''Bassin 11'', ''Bassin 3'' (as NM-412-26 by its row)'),
-  (52, '\m(\d+)\. bassin\M', 'Basin \1', '''1. bassin'', ''5. bassin'''),
-  (53, '\mSundets nordlige overgangspunkt\M', 'the Sound''s northern crossing point', 'a position''s name (NM draft 2596620)'),
-  (54, '\mSundets sydlige overgangspunkt\M', 'the Sound''s southern crossing point', 'a position''s name (NM draft 2596620)'),
+  (51, '\mBassin (\d+)\M', 'Basin \1', 'a basin''s number, in several notices'),
+  (52, '\m(\d+)\. bassin\M', 'Basin \1', 'a basin''s number, in several notices'),
+  (53, '\mSundets nordlige overgangspunkt\M', 'the Sound''s northern crossing point', 'a position''s name'),
+  (54, '\mSundets sydlige overgangspunkt\M', 'the Sound''s southern crossing point', 'a position''s name'),
   -- The fourth check (2026-11-11), a reading of every live message. 'EfS', the Danish abbreviation of the Notices to
   -- Mariners, is 'NtM', as in the dictionaries and the publications, except where a text spells the Danish title out
   -- or explains the abbreviation: '(EfS)', 'EfS (Danish NtM)', and A/1's list of abbreviations ('EfS' before
@@ -1491,35 +1212,29 @@ INSERT INTO guides.english_phrase VALUES
   (58, '\mSkydeterr(æ|&aelig;)n\M', 'Firing Range', '''Tranum Skydeterræn'' (FA/EK-D-370 2026, FA/EK-R-48 2026 and its exercise)'),
   (59, 'Firing Safety Unit at Oksb(ø|&oslash;)l Kaserne\M', 'Firing Safety Element in Camp Oksb\1l', 'FA/EK-R-44 2026, as the other firing areas name the office'),
   (60, '\mflashes pr\. minute\M', 'flashes per minute', 'FA/15 2026: pr. is the Danish abbreviation of per'),
-  (61, '\mKaj (\d)', 'Quay \1', '''Korsør Havn. Kaj 210'' (NM-042-21), ''Fredericia Havn. Kaj 42'''),
+  (61, '\mKaj (\d)', 'Quay \1', '''Korsør Havn. Kaj 210'' (NM-042-21)'),
   (62, '\mFeltet\M', 'Field', '''Harald Feltet'' (NM-808-26), ''Kraka Feltet'''),
   (63, '\mGasfelt\M', 'Gas Field', '''Tyra Gasfelt'' (NM-808-26 and some 10 older ones)'),
-  (64, '\mOliefelt\M', 'Oil Field', '''Valdemar Oliefelt SW'', ''Dan Oliefelt E'' (two NM drafts)'),
+  (64, '\mOliefelt\M', 'Oil Field', '''Valdemar Oliefelt SW'''),
   (65, '\mFovrfelt grunde\M', 'Fovrfelt Ground', 'NM-658-26, as the copy''s other notices name the place'),
   (66, '(^|\. )Jernbanebroen over Limfjorden\M', '\1The railway bridge across the Liim Fiord', 'NM-711-26''s title and vicinity, a position''s name: as three other notices write it'),
   (67, '\mJernbanebroen over Limfjorden\M', 'the railway bridge across the Liim Fiord', 'the same inside a sentence'),
-  (68, '\mOverblik\M', 'Overview', '''Femern Overblik'' (an NM draft)'),
-  (69, '\marbejdshavn\M', 'work harbour', '''Femern arbejdshavn'' (an NM draft''s position table)'),
-  (70, '\mydre bagfyr\M', 'outer rear light', '''Qeqertarsuaq ydre bagfyr (Godhavn)'' (an NM draft); in capitals it is the List of Lights'' name and stays'),
-  (71, '\mydre forfyr\M', 'outer front light', 'the same draft'),
-  (72, '\mbagfyr\M', 'rear light', '''Grønnedal NW bagfyr, F.R'' (an NM draft): in lower case a common noun'),
-  (73, '\mforfyr\M', 'front light', '''Grønnedal NW forfyr, F.R'''),
-  (74, '\mAnkerm(æ|&aelig;)rkefyt\M', 'anchorage mark light', '''Grønnedal Ankermærkefyt, F.G'', a misspelt common noun beside the two above'),
-  (75, '\mtrafiksignal\M', 'traffic signal', '''Allinge Havn trafiksignal'' (an NM draft), as its expired copies write it'),
+  (69, '\marbejdshavn\M', 'work harbour', 'a position table in several notices'),
+  (70, '\mydre bagfyr\M', 'outer rear light', 'a common noun in lower case; in capitals it is the List of Lights'' name and stays'),
+  (71, '\mydre forfyr\M', 'outer front light', 'the same, of the front light'),
+  (72, '\mbagfyr\M', 'rear light', 'in lower case a common noun, in several notices'),
+  (73, '\mforfyr\M', 'front light', 'the same, of the front light'),
+  (74, '\mAnkerm(æ|&aelig;)rkefyt\M', 'anchorage mark light', 'a misspelt common noun beside the two above'),
   -- The fifth check (2026-11-11), the history of the live messages: older English versions whose Danish words the
   -- current texts no longer hold (the editor's History page shows them; english-history.mjs applies these rules).
   (76, '(\d\)) og (\d+\))', '\1 and \2', '''positions 1) - 4) og 5) - 8)'' (NM-737-26''s older versions)'),
-  (77, '(''E) og (pos\.)', '\1 and \2', 'og between a longitude and the next position (an NM draft''s older versions)'),
-  (78, '\mchannel 16 og phone\M', 'channel 16 or phone', '''VHF channel 16 og phone'' (an NM draft''s older versions)'),
-  (79, '(\+45 [0-9 ]+) og (\+45)', '\1 and \2', '''tel. +45 72196040 og +45 7285 0370'' (A/7 2026''s older versions)'),
+  (77, '(''E) og (pos\.)', '\1 and \2', 'og between a longitude and the next position (a notice''s older versions)'),
+  (79, '(\+45 [0-9 ]+) og (\+45)', '\1 and \2', 'two telephone numbers joined by the Danish ''og'' (A/7 2026''s older versions)'),
   (80, '\mQimusseriarsuaq og (\d)', 'Qimusseriarsuaq and \1', '''13. Qimusseriarsuaq og 14. Kiatak'' (A/16 2026''s older versions)'),
   (81, '</a> og <a ', '</a> and <a ', 'two links joined by the Danish ''og'' (A/11 2026''s older versions)'),
-  (82, '\mTlf\.', 'Tel.', '''Tlf. 3915 7315'', ''Tlf.: +299 364000'' (A/17, A/18 and A/20 2026''s older versions)'),
-  (83, '\mKronl(ø|&oslash;)b N-lige, N-enden af Marmorkaj\M', 'Kronl\1bet, N side, N end of Marmorkaj', 'an NM draft''s light table, as its current text writes it'),
-  (84, '\mKronl(ø|&oslash;)b S-lige, Marmorkaj\M', 'Kronl\1bet, S side, Marmorkaj', 'the same table''s next row'),
-  (85, '\mwith af draft\M', 'with a draft', '''vessels with af draft of more than 8.8m'' (an NM draft''s older versions)'),
-  (86, '\mKerteminde Marina\.? N-lige d(æ|&aelig;)kmoles hoved\M', 'Kerteminde Marina, head of the northern breakwater', 'an NM draft''s light table in its older versions, as its current text and the feature rule write it (found by english-history.mjs''s self-check)'),
-  (87, '\mKerteminde Marina B(ø|&oslash;)lgebryderens N-ende\M', 'Kerteminde Marina, northern end of the breakwater', 'the same table''s next row'),
+  (82, '\mTlf\.', 'Tel.', 'the Danish abbreviation before a telephone number (A/17, A/18 and A/20 2026''s older versions)'),
+  (85, '\mwith af draft\M', 'with a draft', '''with af draft of more than ...'' (several older versions)'),
+  (86, '\mKerteminde Marina\.? N-lige d(æ|&aelig;)kmoles hoved\M', 'Kerteminde Marina, head of the northern breakwater', 'a light''s place in older versions, as the feature rule writes it (found by english-history.mjs''s self-check)'),
   -- The sixth check (2026-11-11): older versions of four published NMs, which the editor's History page shows.
   (88, '\mAtoN oprettet\M', 'AtoN established', '''Cable Works. Virtual AtoN oprettet.'' (NM-728-26''s older versions)'),
   (89, '\mof USV''en(\s|&nbsp;)', 'of the USV\1', '''Periodic presence of USV''''en Sentinel'' (NM-674-25''s older versions), as its current text writes it'),
@@ -1581,13 +1296,10 @@ END $$;
 CREATE TABLE IF NOT EXISTS guides.english_feature_rule (n int PRIMARY KEY, pattern text NOT NULL, repl text NOT NULL, why text NOT NULL);
 TRUNCATE guides.english_feature_rule;
 INSERT INTO guides.english_feature_rule VALUES
-  (1, '^grøn lystønde$', 'green light buoy', 'NW draft 2475799 (uid 5f753a3a-...)'),
-  (2, '^rød lystønde$', 'red light buoy', 'NW draft 2475799'),
-  (3, '^grøn$', 'green', 'NW draft 2475799'),
-  (4, '^rød$', 'red', 'NW draft 2475799'),
-  (5, '^usikker$', 'uncertain', 'NM draft 619900, only in the Danish key'),
-  (6, '^Udlagt$', 'Deployed', 'NM draft 915901'),
-  (7, '^Planlagt$', 'Planned', 'NM draft 915901'),
+  (1, '^grøn lystønde$', 'green light buoy', 'a light buoy''s colour'),
+  (2, '^rød lystønde$', 'red light buoy', 'a colour'),
+  (3, '^grøn$', 'green', 'a colour'),
+  (4, '^rød$', 'red', 'a colour'),
   (8, '^kyst$', 'coast', 'some 15 cancelled and expired notices (''coast'' in 500 others)'),
   (9, '^kaj$', 'quay', 'three notices (''quay'' in 150 others)'),
   (10, '^bulk kaj\.$', 'bulk quay.', 'two notices'),
@@ -1597,31 +1309,28 @@ INSERT INTO guides.english_feature_rule VALUES
   (14, '^midtfarvandsafmærkning$', 'safe water mark', 'a notice'),
   (15, '^ny$', 'new', 'a notice'),
   (16, '^Måleudstyr$', 'Measuring equipment', 'two notices'),
-  (17, '^Rødt blink \+ skilt$', 'Red flashing light + sign', 'a draft'),
-  (18, '^Grønt blink$', 'Green flashing light', 'a draft'),
   (19, '^13m uddybningsområde\.$', '13m dredging area.', 'four notices'),
   (20, '^Område ([NS]), Area \1$', 'Area \1', 'four notices: the Danish and the English name in one'),
   (21, '^N-lige signalmast\.$', 'Northern signal mast.', 'the firing areas'' northern signal mast, published among them (as ''Northern signal mast.'' elsewhere)'),
   (22, '^S-lige molehoved\.$', 'Southern mole head.', 'eight cancelled notices'),
-  (23, '^Jylland NW-kyst - S-kyst, Norge\.$', 'Jutland NW coast - S coast, Norway.', 'a deleted notice'),
-  (24, '^Jammerbugt NNW, dansk-norsk grænse\.$', 'Jammerbugt NNW, Danish-Norwegian border.', 'a deleted notice'),
-  (25, '^N-S-gående bælte ud for Jyllands W-kyst\.$', 'N-S belt off the W coast of Jutland.', 'a deleted notice'),
+  (23, '^Jylland NW-kyst - S-kyst, Norge\.$', 'Jutland NW coast - S coast, Norway.', 'several cancelled notices'),
+  (24, '^Jammerbugt NNW, dansk-norsk grænse\.$', 'Jammerbugt NNW, Danish-Norwegian border.', 'several cancelled notices'),
+  (25, '^N-S-gående bælte ud for Jyllands W-kyst\.$', 'N-S belt off the W coast of Jutland.', 'several cancelled notices'),
   (26, '^Molefyr, Fl\.G\.3s Mole head ligt, Fl\.G\.3s$', 'Mole head light, Fl.G.3s', 'the Danish and the English name in one'),
-  (27, '^Kerteminde Marina\.? N-lige dækmoles hoved$', 'Kerteminde Marina, head of the northern breakwater', 'a draft and a notice (as section 5 of the list for Denmark)'),
-  (28, '^Kerteminde Marina Bølgebryderens N-ende$', 'Kerteminde Marina, northern end of the breakwater', 'a draft'),
+  (27, '^Kerteminde Marina\.? N-lige dækmoles hoved$', 'Kerteminde Marina, head of the northern breakwater', 'a notice (as section 5 of the list for Denmark)'),
   (29, '^E-kardinal stage$', 'E-cardinal spar buoy', 'a notice'),
   (30, '^gul stage med krydstopbetegnelse', 'yellow spar buoy with cross topmark', 'some 10 notices (601 others write it in English)'),
   (31, '^gul stage med topbetegnelse', 'yellow spar buoy with topmark', 'a notice'),
   (32, '^grøn stage med topbetegnelse', 'green spar buoy with topmark', 'some 5 notices'),
   (33, '^rød stage med topbetegnelse', 'red spar buoy with topmark', 'three notices'),
   (34, '^Gul stage', 'Yellow spar buoy', 'two notices'),
-  (35, '^Vrag$', 'Wreck', 'NM draft 1328589: eleven positions, only in the Danish key'),
+  (35, '^Vrag$', 'Wreck', 'a position''s name, only in the Danish key'),
   (36, '^S-lige signalmast\.$', 'Southern signal mast.', 'the firing areas'' southern signal mast, published among them'),
   (37, '^Signalmast\.$', 'Signal mast.', 'FA/11 2026 and 275 cancelled or expired firing areas and exercises (the fourth check, 2026-11-11)'),
   (38, '^Signalmast (\d)', 'Signal mast \1', 'a numbered signal mast''s name'),
   -- The fifth check (2026-11-11): the English names of older versions of live messages (the editor's History page).
-  (39, '^rød spirtønde med topbetegnelse$', 'red spar buoy with topmark', 'an NM draft''s older versions'),
-  (40, '^grøn spirtønde med topbetegnelse$', 'green spar buoy with topmark', 'an NM draft''s older versions'),
+  (39, '^rød spirtønde med topbetegnelse$', 'red spar buoy with topmark', 'older versions of several notices'),
+  (40, '^grøn spirtønde med topbetegnelse$', 'green spar buoy with topmark', 'older versions of several notices'),
   (41, '^gul$', 'yellow', 'NM-403-25''s older versions');
 
 CREATE FUNCTION pg_temp.english_feature(t text) RETURNS text LANGUAGE plpgsql STABLE AS $f$
@@ -1675,8 +1384,8 @@ WITH u AS (
 INSERT INTO english_counts (grp, rows) SELECT 'positions: names made English (features)', count(*) FROM u;
 
 -- ============================================================================================================
--- NAVTEX texts (the third check, 2026-11-11): Danish words beside the buoys' names in the NAVTEX texts of cancelled and
--- deleted warnings, which the editor's status page and promulgation panel show ('SAFE WATER LIGHT BUOY BØJE 5', 'PORT
+-- NAVTEX texts (the third check, 2026-11-11): Danish words beside the buoys' names in the NAVTEX texts of cancelled
+-- warnings, which the editor's status page and promulgation panel show ('SAFE WATER LIGHT BUOY BØJE 5', 'PORT
 -- HAND LIGHT BUOY RØD BØJE NR. 16', 'LIGHT 7504 OG INTERNATIONALT L5660'). Kept in guides.english_navtex for
 -- english-history.mjs.
 -- ============================================================================================================
@@ -1686,12 +1395,10 @@ INSERT INTO guides.english_navtex VALUES
   (1, '\mBUOY RØD BØJE\M', 'BUOY', 'NW-372-23, NW-399-23: ''PORT HAND LIGHT BUOY RØD BØJE NR. 16'''),
   (2, '\mBUOY BØJE\M', 'BUOY', 'NW-104-20, NW-296-24, NW-331-25 and others: ''SAFE WATER LIGHT BUOY BØJE 5'''),
   (3, '\mRØD BØJE\M', 'RED BUOY', 'any other'),
-  (4, '\mrød bøje\M', 'red buoy', 'a deleted warning whose NAVTEX text is only that'),
-  (5, '\mMIDTFARVANDSBØJE\M', 'SAFE WATER BUOY', 'a deleted warning'),
   (6, '\mBØJE\M', 'BUOY', 'NW-241-22: ''LIGHT BØJE NR 28'''),
   (7, '\mNR\.?\s*(\d)', 'NO. \1', '''BØJE NR.16'', ''LIGHT BUOY NR. 22'': the Danish abbreviation of number'),
   (8, '\mOG INTERNATIONALT\M', 'AND INTERNATIONAL', 'GL-053-25'),
-  (9, '\mOG\M', 'AND', 'NW-267-23 and a deleted copy: ''V7A2093 OG OCEAN MARLIN'''),
+  (9, '\mOG\M', 'AND', 'NW-267-23: ''V7A2093 OG OCEAN MARLIN'''),
   (10, '\m(OP|UP)(\s+)TIL\s+(\d)', 'UP\2TO \3', 'GL-021-25 ''HIGHT OP TIL 11700 METER'', GL-039-26 ''UP TIL 100 X 1000 METERS'' (a line break between UP and TIL, which the line keeps)');
 
 CREATE FUNCTION pg_temp.english_navtex(t text) RETURNS text LANGUAGE plpgsql STABLE AS $f$

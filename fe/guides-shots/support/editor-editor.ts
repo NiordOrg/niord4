@@ -1,6 +1,6 @@
 import type { Locator, Page } from '@playwright/test';
 
-import { psql } from './backend';
+import { EXAMPLE_TITLE, isInvented, psql } from './backend';
 import { fixClock } from './clock';
 import { expect } from './fixtures';
 import { loginAs, type TestRole } from './login';
@@ -11,11 +11,19 @@ import { loginAs, type TestRole } from './login';
  * rows. Nothing here saves a message: a picture of a form shows it filled in and unsaved.
  */
 
-/** The English live messages of a domain in a status: the copy's own rule (english.sql). */
+/**
+ * The English live messages of a domain in a status: the copy's own rule (english.sql). A message
+ * that is not public is an invented one (EXAMPLE_TITLE): a copy that still holds another gives an
+ * error, never a picture of it.
+ */
 function english(domain: string, status: string): string {
   return (
     `guides.english_messages('${domain}', '${status}') x join "Message" m on m.id = x.message_id ` +
-    `where x.english_ok and not x.promulgation_danish`
+    `where x.english_ok and not x.promulgation_danish` +
+    (isInvented(status)
+      ? ` and exists (select 1 from "MessageDesc" t where t.entity_id = m.id and t.lang = 'en'` +
+        ` and t.title like '${EXAMPLE_TITLE}%')`
+      : '')
   );
 }
 
@@ -64,12 +72,11 @@ const RULES = {
     `select m.uid from ${english('niord-nm', 'DRAFT')}` +
     ` and exists (select 1 from "Attachment" a join "RepoFile" f on f.path = a.path` +
     ` where a.message_id = m.id) order by m.id`,
-  /** A draft NM citing a publication, whose internal publication text names no case system. */
+  /** A draft NM citing a publication. */
   nmPublication:
     `select m.uid from ${english('niord-nm', 'DRAFT')} and exists (select 1 from "MessageDesc" d` +
-    ` where d.entity_id = m.id and d.lang = 'en' and coalesce(d.publication, '') like '%publication=%'` +
-    ` and coalesce(d."internalPublication", '') not like '%case%'` +
-    ` and coalesce(d."internalPublication", '') not like '%esdh%') order by m.id`,
+    ` where d.entity_id = m.id and d.lang = 'en' and coalesce(d.publication, '') like '%publication=%')` +
+    ` order by m.id`,
   /** A verified NW with NAVTEX on, an unacknowledged comment and no scheduled publish date. */
   nwVerified:
     `select m.uid from ${english('niord-nw', 'VERIFIED')}` +

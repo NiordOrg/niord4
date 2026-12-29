@@ -1,52 +1,14 @@
--- report.sql: what make-guides-db.sh prints about the finished niord_guides (read-only): the texts of messages that
--- were never public scanned for addresses and phone numbers, the language settings, and the data facts the
--- screenshot work needs.
+-- report.sql: what make-guides-db.sh prints about the finished niord_guides (read-only): that it holds no message that is not
+-- public and no internal publication line, the language settings, and the data facts the screenshot work needs.
 
 SET client_encoding = 'UTF8';
 \pset footer off
 
-CREATE FUNCTION pg_temp.mails(t text) RETURNS bigint LANGUAGE sql IMMUTABLE AS $$
-    SELECT count(*) FROM regexp_matches(coalesce(t, ''), '[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}', 'g')
-$$;
--- A phone number: a Danish or Greenlandic international number, or digits after tel./tlf./phone/mobil
-CREATE FUNCTION pg_temp.phones(t text) RETURNS bigint LANGUAGE sql IMMUTABLE AS $$
-    SELECT count(*) FROM regexp_matches(coalesce(t, ''),
-        '(\+45|\+299|0045)\s?[0-9]{2}\s?[0-9]{2}\s?[0-9]{2}\s?[0-9]{0,2}|\m(tlf|tel|telefon|phone|mobil|mobile)\.?:?\s*(\+?[0-9][0-9 ]{5,})', 'gi')
-$$;
-
 \echo
-\echo '== Step 4: texts of messages that were never public (DRAFT, VERIFIED, DELETED, IMPORTED): not rewritten, counted'
-WITH np AS (SELECT id, status FROM public."Message" WHERE status IN ('DRAFT', 'VERIFIED', 'DELETED', 'IMPORTED')),
-t AS (
-    SELECT np.id, np.status, concat_ws(' ', d.title, d.vicinity, d.source, d.publication, d."internalPublication") AS txt
-    FROM np JOIN public."MessageDesc" d ON d.entity_id = np.id
-    UNION ALL
-    SELECT np.id, np.status, concat_ws(' ', pd.subject, pd.details)
-    FROM np JOIN public."MessagePart" p ON p.message_id = np.id JOIN public."MessagePartDesc" pd ON pd.entity_id = p.id
-    UNION ALL
-    SELECT np.id, np.status, concat_ws(' ', n.text, a.text, tw.tweet)
-    FROM np JOIN public."BaseMessagePromulgation" b ON b.message_id = np.id
-    LEFT JOIN public."NavtexMessagePromulgation" n ON n.id = b.id
-    LEFT JOIN public."AudioMessagePromulgation" a ON a.id = b.id
-    LEFT JOIN public."TwitterMessagePromulgation" tw ON tw.id = b.id
-    UNION ALL
-    SELECT np.id, np.status, ad.caption
-    FROM np JOIN public."Attachment" at ON at.message_id = np.id JOIN public."AttachmentDesc" ad ON ad.entity_id = at.id
-    UNION ALL
-    SELECT np.id, np.status, rd.description
-    FROM np JOIN public."Reference" r ON r.message_id = np.id JOIN public."ReferenceDesc" rd ON rd.entity_id = r.id),
-c AS (SELECT id, status, sum(pg_temp.mails(txt)) AS mails, sum(pg_temp.phones(txt)) AS phones FROM t GROUP BY id, status)
-SELECT status, (SELECT count(*) FROM np WHERE np.status = c.status) AS messages,
-       count(*) FILTER (WHERE mails > 0) AS with_email, sum(mails) AS email_addresses,
-       count(*) FILTER (WHERE phones > 0) AS with_phone, sum(phones) AS phone_numbers
-FROM c GROUP BY status ORDER BY status;
-
-\echo
-\echo '== The internal publication field of every message (never shown publicly), all statuses'
-SELECT count(*) FILTER (WHERE coalesce("internalPublication", '') <> '') AS filled,
-       count(*) FILTER (WHERE pg_temp.mails("internalPublication") > 0) AS with_email,
-       count(*) FILTER (WHERE pg_temp.phones("internalPublication") > 0) AS with_phone
-FROM public."MessageDesc";
+\echo '== Step 4: messages that are not public (draft, verified, deleted, imported) and internal publication lines: 0 and 0'
+SELECT (SELECT count(*) FROM public."Message"
+        WHERE status IN ('DRAFT', 'VERIFIED', 'DELETED', 'IMPORTED')) AS not_public,
+       (SELECT count(*) FROM public."MessageDesc" WHERE coalesce("internalPublication", '') <> '') AS internal_lines;
 
 \echo
 \echo '== Step 5: language and documentation settings'

@@ -21,10 +21,17 @@
 --   "IssueAuditEntry"."actorLabel"  curator free text                 -> neutral sentence / the invented user's name
 --   "MessageTag".name, "MessageFilter".name/parameters  a colleague's initials ("Afventer godkendelse fra <initials>")
 --                                                                     -> "fra redaktøren", or invented initials
---   never-public test messages named after a colleague ("Danmark. <first name> diverse.", "TEST_<initials>")
---                                                                     -> deleted with every dependent row, history
---                                                                        included (a gzip snapshot cannot be rewritten
---                                                                        in SQL)
+--   every message that is not public: status DRAFT, VERIFIED, DELETED or IMPORTED
+--                                                                     -> deleted with every dependent row, its history
+--                                                                        snapshots and its files in "RepoFile"
+--                                                                        included; seed-examples.mjs creates invented
+--                                                                        ones in their place
+--   "MessageDesc"."internalPublication"  the publication line only the editors see (journal numbers)
+--                                                                     -> emptied in every message and language
+--   "MessageDesc".publication  a journal number, in a bracket or not  -> taken out, the rest of the line stays; its
+--                                                                        words leave the search row
+--                                                                        (both in the history snapshots:
+--                                                                        english-history.mjs)
 --   a private person given as the contact in a published notice (the notices listed in g_private_contact)
 --                                                                     -> the contact becomes Arktisk Kommando; the
 --                                                                        notice's history snapshots are deleted and
@@ -57,11 +64,10 @@
 -- they are rewritten, kept in ON COMMIT DROP tables and never written anywhere. make-guides-db.sh's check-names.sh
 -- reads the same words from niord_test, inside the container, to prove none is left.
 --
--- What is not touched: the message content (published content is public; the texts of messages that were never
--- public are scanned and counted by make-guides-db.sh, not rewritten), but for a person's address, the message history
--- snapshots (they are message content: a snapshot holds no user field, the history's user is the "User" row it points
--- at; the exceptions are the deleted test messages, the notices with a private contact above and a person's address,
--- which english-history.mjs replaces), the functional and unit mailboxes in message texts, the script resources and
+-- What is not touched: the content of the messages that are or were public (published, cancelled, expired), but for a
+-- person's address and a journal number, their history snapshots (they are message content: a snapshot holds no user
+-- field, the history's user is the "User" row it points at; the exceptions are the notices with a private contact above
+-- and what english-history.mjs replaces: a person's address and the internal publication line), the functional and unit mailboxes in message texts, the script resources and
 -- their history (templates; the only addresses in them are functional mailboxes of the organisations), organisation
 -- names, sources, charts, areas, categories, publications and dictionaries.
 --
@@ -406,90 +412,118 @@ WITH u AS (
 INSERT INTO g_report SELECT 7.2, 'MessageFilter', 'name or parameters with a colleague''s initials', count(*) FROM u;
 
 -- ---------------------------------------------------------------------------------------------------------------
--- Never-public test messages named after a colleague ("Danmark. <first name> diverse.", "TEST_<initials>"): deleted
--- with every row that depends on them. A message qualifies when it was never public (no publish date; DRAFT,
--- VERIFIED or DELETED) and one of its titles or subjects, cut into words at every non-letter, holds a staff word and
--- nothing but staff words, "test", "diverse" and the country name. Real drafts that merely contain a name ("Kong
--- Christian X's Bro") keep other words and stay. Deleting rather than rewriting also takes the history snapshots,
--- which are gzip and cannot be rewritten in SQL; the repository folders of never-public messages are already left out
--- by make-guides-home.sh.
+-- Messages that are not public: every message with the status DRAFT, VERIFIED, DELETED or IMPORTED is deleted with
+-- every row that depends on it. The status alone decides, not the publish date: a deleted copy of a published notice
+-- goes too. Deleting rather than rewriting also takes the history snapshots, which are gzip and cannot be rewritten in
+-- SQL. The files in "RepoFile" go with the message; make-guides-home.sh leaves the same folders out of the guides home.
+-- The pictures of a draft or a verified message show the invented ones seed-examples.mjs creates.
 -- ---------------------------------------------------------------------------------------------------------------
 
-CREATE TEMP TABLE g_test_msg ON COMMIT DROP AS
-WITH np AS (
-    SELECT id FROM public."Message"
-    WHERE "publishDateFrom" IS NULL AND status IN ('DRAFT', 'VERIFIED', 'DELETED')),
-txt AS (
-    SELECT np.id, d.title AS t FROM np JOIN public."MessageDesc" d ON d.entity_id = np.id
-    UNION ALL
-    SELECT np.id, pd.subject FROM np JOIN public."MessagePart" p ON p.message_id = np.id
-    JOIN public."MessagePartDesc" pd ON pd.entity_id = p.id),
-tok AS (
-    SELECT txt.id, txt.t, lower(x) AS x FROM txt, regexp_split_to_table(coalesce(txt.t, ''), '[^[:alpha:]]+') x
-    WHERE x <> '')
-SELECT DISTINCT id FROM tok
-GROUP BY id, t
-HAVING bool_and(x IN ('test', 'diverse', 'danmark', 'denmark') OR x IN (SELECT lower(w) FROM g_staff_word))
-   AND bool_or(x IN (SELECT lower(w) FROM g_staff_word));
+CREATE TEMP TABLE g_unpublished_msg ON COMMIT DROP AS
+SELECT id, uid, "repoPath" AS folder FROM public."Message" WHERE status IN ('DRAFT', 'VERIFIED', 'DELETED', 'IMPORTED');
+CREATE INDEX ON g_unpublished_msg (id);
+ANALYZE g_unpublished_msg;
 
--- A never-public NM draft whose title and subject are three first names and nothing else, in both languages, with no
--- area and no details (found by the third Danish check, 2026-11-11): people or vessels, nobody can tell, so it goes
--- like the test messages. Listed by id so the names are in no file.
-INSERT INTO g_test_msg (id)
-SELECT m.id FROM public."Message" m
-WHERE m.id = 2471513 AND m."publishDateFrom" IS NULL AND m.status = 'DRAFT'
-  AND NOT EXISTS (SELECT 1 FROM g_test_msg t WHERE t.id = m.id);
-
-CREATE TEMP TABLE g_test_part ON COMMIT DROP AS
-SELECT id, geometry_id FROM public."MessagePart" WHERE message_id IN (SELECT id FROM g_test_msg);
-CREATE TEMP TABLE g_test_prom ON COMMIT DROP AS
-SELECT id FROM public."BaseMessagePromulgation" WHERE message_id IN (SELECT id FROM g_test_msg);
+CREATE TEMP TABLE g_unpublished_part ON COMMIT DROP AS
+SELECT id, geometry_id FROM public."MessagePart" WHERE message_id IN (SELECT id FROM g_unpublished_msg);
+CREATE TEMP TABLE g_unpublished_prom ON COMMIT DROP AS
+SELECT id FROM public."BaseMessagePromulgation" WHERE message_id IN (SELECT id FROM g_unpublished_msg);
 
 DELETE FROM public."NavtexMessagePromulgation_NavtexTransmitter"
-WHERE "NavtexMessagePromulgation_id" IN (SELECT id FROM g_test_prom);
-DELETE FROM public."NavtexMessagePromulgation" WHERE id IN (SELECT id FROM g_test_prom);
-DELETE FROM public."AudioMessagePromulgation" WHERE id IN (SELECT id FROM g_test_prom);
-DELETE FROM public."SafetyNetMessagePromulgation" WHERE id IN (SELECT id FROM g_test_prom);
-DELETE FROM public."TwitterMessagePromulgation" WHERE id IN (SELECT id FROM g_test_prom);
-DELETE FROM public."BaseMessagePromulgation" WHERE id IN (SELECT id FROM g_test_prom);
+WHERE "NavtexMessagePromulgation_id" IN (SELECT id FROM g_unpublished_prom);
+DELETE FROM public."NavtexMessagePromulgation" WHERE id IN (SELECT id FROM g_unpublished_prom);
+DELETE FROM public."AudioMessagePromulgation" WHERE id IN (SELECT id FROM g_unpublished_prom);
+DELETE FROM public."SafetyNetMessagePromulgation" WHERE id IN (SELECT id FROM g_unpublished_prom);
+DELETE FROM public."TwitterMessagePromulgation" WHERE id IN (SELECT id FROM g_unpublished_prom);
+DELETE FROM public."BaseMessagePromulgation" WHERE id IN (SELECT id FROM g_unpublished_prom);
 DELETE FROM public."AttachmentDesc"
-WHERE entity_id IN (SELECT id FROM public."Attachment" WHERE message_id IN (SELECT id FROM g_test_msg));
-DELETE FROM public."Attachment" WHERE message_id IN (SELECT id FROM g_test_msg);
+WHERE entity_id IN (SELECT id FROM public."Attachment" WHERE message_id IN (SELECT id FROM g_unpublished_msg));
+DELETE FROM public."Attachment" WHERE message_id IN (SELECT id FROM g_unpublished_msg);
 DELETE FROM public."ReferenceDesc"
-WHERE entity_id IN (SELECT id FROM public."Reference" WHERE message_id IN (SELECT id FROM g_test_msg));
-DELETE FROM public."Reference" WHERE message_id IN (SELECT id FROM g_test_msg);
+WHERE entity_id IN (SELECT id FROM public."Reference" WHERE message_id IN (SELECT id FROM g_unpublished_msg));
+DELETE FROM public."Reference" WHERE message_id IN (SELECT id FROM g_unpublished_msg);
 DELETE FROM public."Comment_emailAddresses"
-WHERE "Comment_id" IN (SELECT id FROM public."Comment" WHERE message_id IN (SELECT id FROM g_test_msg));
-DELETE FROM public."Comment" WHERE message_id IN (SELECT id FROM g_test_msg);
+WHERE "Comment_id" IN (SELECT id FROM public."Comment" WHERE message_id IN (SELECT id FROM g_unpublished_msg));
+DELETE FROM public."Comment" WHERE message_id IN (SELECT id FROM g_unpublished_msg);
 DELETE FROM public."SecomOutboxEntry"
-WHERE dataset_id IN (SELECT id FROM public."S124Dataset" WHERE message_id IN (SELECT id FROM g_test_msg));
+WHERE dataset_id IN (SELECT id FROM public."S124Dataset" WHERE message_id IN (SELECT id FROM g_unpublished_msg));
 DELETE FROM public."S124DatasetVersion"
-WHERE dataset_id IN (SELECT id FROM public."S124Dataset" WHERE message_id IN (SELECT id FROM g_test_msg));
-DELETE FROM public."S124Dataset" WHERE message_id IN (SELECT id FROM g_test_msg);
-DELETE FROM public."IssueMember" WHERE message_id IN (SELECT id FROM g_test_msg);
-DELETE FROM public."IssueOverride" WHERE message_id IN (SELECT id FROM g_test_msg);
-DELETE FROM public."MessageTag_Message" WHERE messages_id IN (SELECT id FROM g_test_msg);
-DELETE FROM public."Message_Area" WHERE "Message_id" IN (SELECT id FROM g_test_msg);
-DELETE FROM public."Message_Category" WHERE "Message_id" IN (SELECT id FROM g_test_msg);
-DELETE FROM public."Message_Chart" WHERE "Message_id" IN (SELECT id FROM g_test_msg);
-DELETE FROM public."DateInterval" WHERE "messagePart_id" IN (SELECT id FROM g_test_part);
-DELETE FROM public."MessagePartDesc" WHERE entity_id IN (SELECT id FROM g_test_part);
-DELETE FROM public."MessagePart" WHERE id IN (SELECT id FROM g_test_part);
+WHERE dataset_id IN (SELECT id FROM public."S124Dataset" WHERE message_id IN (SELECT id FROM g_unpublished_msg));
+DELETE FROM public."S124Dataset" WHERE message_id IN (SELECT id FROM g_unpublished_msg);
+-- a row of a publication issue points at its message by the uid too, also when message_id is empty
+DELETE FROM public."IssueMember"
+WHERE message_id IN (SELECT id FROM g_unpublished_msg) OR "messageUid" IN (SELECT uid FROM g_unpublished_msg);
+DELETE FROM public."IssueOverride"
+WHERE message_id IN (SELECT id FROM g_unpublished_msg) OR "messageUid" IN (SELECT uid FROM g_unpublished_msg);
+DELETE FROM public."MessageTag_Message" WHERE messages_id IN (SELECT id FROM g_unpublished_msg);
+DELETE FROM public."Message_Area" WHERE "Message_id" IN (SELECT id FROM g_unpublished_msg);
+DELETE FROM public."Message_Category" WHERE "Message_id" IN (SELECT id FROM g_unpublished_msg);
+DELETE FROM public."Message_Chart" WHERE "Message_id" IN (SELECT id FROM g_unpublished_msg);
+DELETE FROM public."DateInterval" WHERE "messagePart_id" IN (SELECT id FROM g_unpublished_part);
+DELETE FROM public."MessagePartDesc" WHERE entity_id IN (SELECT id FROM g_unpublished_part);
+DELETE FROM public."MessagePart" WHERE id IN (SELECT id FROM g_unpublished_part);
 -- the parts' geometry, unless another part still uses it
 DELETE FROM public."Feature"
-WHERE "featureCollection_id" IN (SELECT geometry_id FROM g_test_part)
+WHERE "featureCollection_id" IN (SELECT geometry_id FROM g_unpublished_part)
   AND "featureCollection_id" NOT IN (SELECT geometry_id FROM public."MessagePart" WHERE geometry_id IS NOT NULL);
 DELETE FROM public."FeatureCollection"
-WHERE id IN (SELECT geometry_id FROM g_test_part)
+WHERE id IN (SELECT geometry_id FROM g_unpublished_part)
   AND id NOT IN (SELECT geometry_id FROM public."MessagePart" WHERE geometry_id IS NOT NULL);
-DELETE FROM public."MessageDesc" WHERE entity_id IN (SELECT id FROM g_test_msg);
-DELETE FROM public.message_search_text WHERE message_id IN (SELECT id FROM g_test_msg);
+DELETE FROM public."MessageDesc" WHERE entity_id IN (SELECT id FROM g_unpublished_msg);
+DELETE FROM public.message_search_text WHERE message_id IN (SELECT id FROM g_unpublished_msg);
 
-WITH u AS (DELETE FROM public."MessageHistory" WHERE message_id IN (SELECT id FROM g_test_msg) RETURNING 1)
-INSERT INTO g_report SELECT 7.3, 'MessageHistory', 'history of a test message named after a colleague: deleted', count(*) FROM u;
+WITH u AS (
+    DELETE FROM public."RepoFile" f USING g_unpublished_msg g
+    WHERE starts_with(f.path, g.folder || '/') RETURNING 1)
+INSERT INTO g_report SELECT 7.25, 'RepoFile', 'file of a message that is not public: deleted', count(*) FROM u;
 
-WITH u AS (DELETE FROM public."Message" WHERE id IN (SELECT id FROM g_test_msg) RETURNING 1)
-INSERT INTO g_report SELECT 7.4, 'Message', 'never-public test message named after a colleague: deleted', count(*) FROM u;
+WITH u AS (DELETE FROM public."MessageHistory" WHERE message_id IN (SELECT id FROM g_unpublished_msg) RETURNING 1)
+INSERT INTO g_report SELECT 7.3, 'MessageHistory', 'history of a message that is not public: deleted', count(*) FROM u;
+
+WITH u AS (DELETE FROM public."Message" WHERE id IN (SELECT id FROM g_unpublished_msg) RETURNING 1)
+INSERT INTO g_report SELECT 7.4, 'Message', 'message that is not public (draft, verified, deleted, imported): deleted', count(*) FROM u;
+
+-- ---------------------------------------------------------------------------------------------------------------
+-- The journal numbers of the public messages' files. The internal publication line, which only the editors see, holds
+-- them: it is emptied in every message and language (one invented example message gets an invented line). In the
+-- publication line every reader sees, a journal number, in a bracket ("[J.nr. ...].") or without, is taken out, with the
+-- link around it (its address can hold the number too), and the rest of the line stays; the words that go leave the
+-- message's search row. The history snapshots: english-history.mjs, by the same rule.
+-- ---------------------------------------------------------------------------------------------------------------
+
+WITH u AS (
+    UPDATE public."MessageDesc" SET "internalPublication" = NULL
+    WHERE "internalPublication" IS NOT NULL
+    RETURNING 1)
+INSERT INTO g_report SELECT 7.41, 'MessageDesc', 'internal publication line emptied', count(*) FROM u;
+
+CREATE FUNCTION pg_temp.g_scrub_journal(t text) RETURNS text LANGUAGE sql IMMUTABLE AS $$
+    SELECT regexp_replace(regexp_replace(regexp_replace(t,
+        '<(a|span)\M[^>]*>\s*\[?\s*j\.?\s*n[ro]\M[^\]<]*\]?\s*\.?\s*</\1>\s*', '', 'gi'),
+        '\[\s*j\.?\s*n[ro]\M[^\]]*\]\s*\.?\s*', '', 'gi'),
+        '\mj\.\s*n[ro]\M\.?\s*[0-9][0-9 /-]*\.?\s*', '', 'gi')
+$$;
+
+CREATE TEMP TABLE g_journal ON COMMIT DROP AS
+SELECT id AS desc_id, entity_id AS message_id, lang, pg_temp.g_scrub_journal(publication) AS kept,
+       (SELECT string_agg(m[1], ' ')
+        FROM regexp_matches(publication, '(\[\s*j\.?\s*n[ro]\M[^\]]*\]|\mj\.\s*n[ro]\M\.?\s*[0-9][0-9 /-]*)', 'gi') m) AS removed
+FROM public."MessageDesc"
+WHERE publication IS DISTINCT FROM pg_temp.g_scrub_journal(publication);
+
+WITH u AS (
+    UPDATE public."MessageDesc" d SET publication = j.kept FROM g_journal j WHERE d.id = j.desc_id RETURNING 1)
+INSERT INTO g_report SELECT 7.42, 'MessageDesc', 'journal number taken out of a publication line', count(*) FROM u;
+
+WITH u AS (
+    UPDATE public.message_search_text s
+    SET search_tsv = ts_delete(s.search_tsv, tsvector_to_array(to_tsvector(
+            (CASE WHEN s.lang LIKE 'en%' THEN 'english' WHEN s.lang LIKE 'da%' THEN 'danish' ELSE 'simple' END)::regconfig,
+            (SELECT string_agg(j.removed, ' ') FROM g_journal j WHERE j.message_id = s.message_id AND j.lang = s.lang))))
+    WHERE s.search_tsv IS NOT NULL
+      AND EXISTS (SELECT 1 FROM g_journal j WHERE j.message_id = s.message_id AND j.lang = s.lang)
+    RETURNING 1)
+INSERT INTO g_report SELECT 7.43, 'message_search_text', 'the journal numbers'' words removed', count(*) FROM u;
 
 -- ---------------------------------------------------------------------------------------------------------------
 -- A private person given as the contact in a published notice. The text is public, but the person (with what looks

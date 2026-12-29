@@ -1,6 +1,6 @@
 import { expect, type APIRequestContext, type Locator, type Page } from '@playwright/test';
 
-import { authHeaders, englishMessageIds, psql } from './backend';
+import { authHeaders, englishMessageIds, mayBeShown, psql } from './backend';
 import { BACKEND_URL, DOMAIN } from './env';
 import { settle } from './stabilise';
 
@@ -44,7 +44,9 @@ async function search(
   }
   const body = (await response.json()) as { readonly data?: readonly SearchedMessage[] };
   const english = englishMessageIds(domain, status);
-  return (body.data ?? []).filter((message) => english.has(message.id));
+  return (body.data ?? []).filter(
+    (message) => english.has(message.id) && mayBeShown(status, message),
+  );
 }
 
 function englishDesc(message: SearchedMessage): SearchedDesc | undefined {
@@ -57,8 +59,7 @@ function drawn(message: SearchedMessage): boolean {
 
 /**
  * A published message of the domain for the details panel: English throughout, with a position
- * (so the panel shows its map), no publication line (the copy's publication lines cite the case
- * numbers of an internal case system) and no attachment; the first in the search's order.
+ * (so the panel shows its map), no publication line and no attachment (a plain example); the first in the search's order.
  */
 export async function plainPublishedMessage(request: APIRequestContext): Promise<SearchedMessage> {
   const found = (await search(request, 'PUBLISHED')).find((message) => {
@@ -210,9 +211,8 @@ export async function starFirst(page: Page, count: number): Promise<void> {
 /**
  * Folds every language block of a data comparison (the Compare dialog's Data tab), as a reader
  * folds a node by clicking its label: each object that holds a `lang` field, a message's or a
- * part's or an area's texts in one language. The copy keeps the Danish texts of every message,
- * and an English text block names the internal case system in its internal publication, so the
- * picture shows the data's structure and its changed values with the texts folded away.
+ * part's or an area's texts in one language. The copy keeps the Danish texts of every message, so
+ * the picture shows the data's structure and its changed values with the texts folded away.
  */
 export async function foldLanguageBlocks(pane: Locator): Promise<void> {
   const folded = await pane.evaluate((root) => {

@@ -27,15 +27,16 @@ up, it never runs in CI (its configuration refuses), and the source zip does not
 
 1. **Make the data.** From the repository root, with the rig's backend stopped:
    `bash fe/guides-shots/data/make-guides-db.sh` copies the test data into `niord_guides`, scrubs
-   it, checks it and applies `prepare.sql`, `english.sql` and `english-history.mjs` (the copy's
-   English-language texts made English, its message history too: the guides show no Danish text);
+   it (every message that is not public is deleted, among others), checks it and applies
+   `prepare.sql`, `english.sql` and `english-history.mjs` (the copy's English-language texts made English, its message history too: the guides show no Danish text);
    `bash fe/guides-shots/data/make-guides-home.sh` makes
    the Niord home `~/.niord-local/niord_guides` from the test data's home. Neither writes to any other
    database or home. After the first backend start on a new copy, a sysadmin runs the repository
    import once (`data/README.md`, "After a backend start"), or attachments and publication files
    answer 404; then, in the same backend run, `node fe/guides-shots/data/seed-examples.mjs` makes
    the example rows the pictures need that must look fresh or are made through the application
-   (drafts, comments, tags, a saved filter, an NM draft with an image, mailing lists of `editor`,
+   (the drafts and the verified messages, all invented; comments, tags, a saved filter, an NM draft
+   with an image, mailing lists of `editor`,
    a retired and a weekly example series, an amended issue, a message added by hand, and last the
    firing exercise messages; `data/README.md`). So on a new copy: `make-guides-db.sh`,
    `make-guides-home.sh`, step 2, the repository import, `seed-examples.mjs`, step 3.
@@ -165,14 +166,16 @@ The example messages a spec picks (`publishedMessageId`, `messageIdWithStatus` i
 `support/backend.ts`) are English throughout by the copy's own rule, `guides.english_messages`,
 which `english.sql` makes and the rig reads through psql in the database container
 (`GUIDES_DB_CONTAINER`, `GUIDES_DB`, `GUIDES_DB_USER`; read only): their English texts, the names of
-their positions as the administration app shows them, and their audio and NAVTEX texts. Every live
-message (draft, verified, published) was read by a person in the fourth check (2026-11-11), its
-Danish put right by `english.sql`, and the rule picks every one of them but the few
+their positions as the administration app shows them, and their audio and NAVTEX texts. A draft
+or a verified message is besides an invented one, with an English title that starts with "Guide
+example" (`data/seed-examples.mjs` makes them; the scrub deletes every other), so a copy that holds
+another gives an error and no picture of it. Every live message was read by a person in the fourth
+check (2026-11-11), its Danish put right by `english.sql`, and the rule picks every one of them but the few
 `guides.not_english` lists with a reason (`english.sql` stops when it would turn one down). A
-message no longer live (expired, cancelled, deleted) was read by no one, so the rule takes it only
+message no longer live (expired, cancelled) was read by no one, so the rule takes it only
 when, besides, none of its English titles, vicinities, part subjects and position names is the
-Danish one word for word (apart from names) and its NAVTEX text holds no Danish word: of the 51,115
-old messages it keeps 47,575 (`data/README.md` has the counts by domain and status).
+Danish one word for word (apart from names) and its NAVTEX text holds no Danish word: of the 50,180
+old messages it keeps 46,867 (`data/README.md` has the counts by domain and status).
 
 An e-mail address outside `example.org` on a picture (in the page, in any of its frames, or in the
 text of a PDF page) is recorded, not refused: the test title and

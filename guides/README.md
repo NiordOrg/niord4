@@ -214,7 +214,9 @@ Every screenshot is taken by the screenshot rig, `../fe/guides-shots/` (its READ
 manifests in `manifest/`: one JSON file per group of guides, one entry per picture, in document
 order. An entry names its `manual` (the guide's folder), its `chapterFile` and `line`, its `file`,
 its `caption`, what it `shows`, and how the rig takes it (`app`, `route`, `role`, `steps`, `crop`,
-`needsData`, `note`). Its `disposition` says what happens to it: `keep`, `retake` (the same picture
+`needsData`, `note`). A picture shows an invented message for every status that is not public (draft,
+verified, deleted, imported), and no journal number of a real case. Its `disposition` says what
+happens to it: `keep`, `retake` (the same picture
 again from the new system), `replace` (a new picture under a new name, in `newFile`), `new`,
 `redraw` (a diagram, to be redrawn as text), or `drop` (the picture leaves the guide: its passage
 was rewritten or removed, another entry's picture took its place, or it was redrawn as a text
