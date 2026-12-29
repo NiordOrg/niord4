@@ -31,6 +31,7 @@ import org.niord.core.message.MessageSeries;
 import org.niord.core.message.MessageQueryService;
 import org.niord.core.message.MessageSeriesService;
 import org.niord.core.message.Reference;
+import org.niord.core.promulgation.PromulgationManager;
 import org.niord.core.settings.SettingsService;
 import org.niord.model.message.MainType;
 import org.niord.model.message.Status;
@@ -96,6 +97,9 @@ class BatchMsgArchiveImportProcessorITTest extends ITTest {
     @Autowired
     FeatureService featureService;
 
+    @Autowired
+    PromulgationManager promulgationManager;
+
     @PersistenceContext
     EntityManager em;
 
@@ -113,9 +117,9 @@ class BatchMsgArchiveImportProcessorITTest extends ITTest {
         { noop.setUseParentHandlers(false); }
         @Override protected java.util.logging.Logger getLog() { return noop; }
         void wire(MessageQueryService ms, MessageSeriesService mss, SettingsService ss, AreaService as, CategoryService cs,
-                  ChartService chs, FeatureService fs, BatchData j) {
+                  ChartService chs, FeatureService fs, PromulgationManager pm, BatchData j) {
             this.messageQueryService=ms; this.messageSeriesService=mss; this.settingsService=ss; this.areaService=as;
-            this.categoryService=cs; this.chartService=chs; this.featureService=fs; this.job=j;
+            this.categoryService=cs; this.chartService=chs; this.featureService=fs; this.promulgationManager=pm; this.job=j;
         }
     }
 
@@ -123,7 +127,7 @@ class BatchMsgArchiveImportProcessorITTest extends ITTest {
     private TestableProcessor processor(BatchData job) {
         TestableProcessor p = new TestableProcessor();
         p.wire(messageQueryService, messageSeriesService, settingsService, areaService, categoryService,
-                chartService, featureService, job);
+                chartService, featureService, promulgationManager, job);
         return p;
     }
 
