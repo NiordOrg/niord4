@@ -38,6 +38,7 @@ import org.niord.core.integration.vo.NiordIntegrationVo;
 import org.niord.core.message.*;
 import org.niord.core.service.BaseService;
 import org.niord.core.settings.annotation.Setting;
+import org.niord.core.util.LimitedInputStream;
 import org.niord.core.util.WebUtils;
 import org.niord.model.message.MessageDescVo;
 import org.niord.model.message.MessageVo;
@@ -50,8 +51,11 @@ import org.springframework.transaction.NoTransactionException;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.interceptor.TransactionAspectSupport;
-import java.io.InputStream;
+import java.io.IOException;
+import java.time.Duration;
 import java.util.*;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.TimeUnit;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 
@@ -63,6 +67,20 @@ import java.util.stream.Collectors;
 public class NiordIntegrationExecutionService extends BaseService {
 
     public static final int TIMEOUT = 5; // 5 seconds
+
+    /** The most of one answer of the other server that is read: 50 MB, the largest file Niord stores */
+    static final long MAX_ANSWER_BYTES = 50L * 1024 * 1024;
+
+    /** How long one answer of the other server may take from the request to its last byte */
+    static final Duration MAX_ANSWER_TIME = Duration.ofSeconds(60);
+
+    /** How long the questions about single messages of one run may take together; the run is hourly */
+    static final Duration MAX_QUESTIONS_TIME = Duration.ofMinutes(5);
+
+    // The three limits as they apply; a test sets smaller ones
+    long maxAnswerBytes = MAX_ANSWER_BYTES;
+    Duration maxAnswerTime = MAX_ANSWER_TIME;
+    Duration maxQuestionsTime = MAX_QUESTIONS_TIME;
 
     private Logger log = org.slf4j.LoggerFactory.getLogger(NiordIntegrationExecutionService.class);
 
@@ -125,6 +143,7 @@ public class NiordIntegrationExecutionService extends BaseService {
             return;
         }
 
+        QuestionTime questionTime = new QuestionTime(maxQuestionsTime);
         try {
             // Fetch message for all source message series
             List<MessageVo> messages = onlyPublished(fetchMessages(integration), integration);
@@ -165,7 +184,7 @@ public class NiordIntegrationExecutionService extends BaseService {
                 // is cancelled here, as an answer that leaves out only some warnings would cancel it; one it cannot
                 // answer for is kept, and the run says so
                 if (importMessages.isEmpty() && !ownMessages.isEmpty()) {
-                    List<Message> withdrawn = withdrawnAtTheSource(integration, ownMessages);
+                    List<Message> withdrawn = withdrawnAtTheSource(integration, ownMessages, questionTime);
                     for (Message msg : withdrawn) {
                         messageService.updateStatus(msg.getUid(), Status.CANCELLED);
                     }
@@ -420,20 +439,31 @@ public class NiordIntegrationExecutionService extends BaseService {
      * The own copies whose source warning the other server answers as no longer published (cancelled or expired
      * there), asked for one by one by their legacy ids through the public single-message read. A copy the other server
      * cannot answer for (no such id there, any other answer) is not among them. When the other server cannot be
-     * reached at all, the rest are not asked for either: they are kept.
+     * reached at all, or the run's time for such questions is used up, the rest are not asked for either: they are
+     * kept.
      */
-    List<Message> withdrawnAtTheSource(NiordIntegrationVo integration, List<Message> ownMessages) {
+    List<Message> withdrawnAtTheSource(NiordIntegrationVo integration, List<Message> ownMessages,
+                                       QuestionTime questionTime) {
         Map<String, Status> statuses = new HashMap<>();
         List<Message> withdrawn = new ArrayList<>();
         for (Message own : ownMessages) {
             String legacyId = own.getLegacyId();
             if (!statuses.containsKey(legacyId)) {
+                if (!questionTime.left().isPositive()) {
+                    log.warn("Integration " + integration.getId() + ": the " + maxQuestionsTime.toSeconds()
+                            + " seconds a run may ask the other server for single messages are used up at message "
+                            + legacyId + "; the rest are not asked for");
+                    break;
+                }
+                long t0 = System.nanoTime();
                 try {
-                    statuses.put(legacyId, fetchSourceStatus(integration, legacyId));
+                    statuses.put(legacyId, fetchSourceStatus(integration, legacyId, questionTime.left()));
                 } catch (Exception e) {
                     log.warn("Integration " + integration.getId() + ": cannot ask the other server for message "
                             + legacyId + ": " + e.getMessage());
                     break;
+                } finally {
+                    questionTime.spend(Duration.ofNanos(System.nanoTime() - t0));
                 }
             }
             Status status = statuses.get(legacyId);
@@ -451,29 +481,85 @@ public class NiordIntegrationExecutionService extends BaseService {
      * answers a published, cancelled or expired message), or null when it answers for none (404, or any other answer
      * that is not that message).
      *
-     * @throws Exception when the other server cannot be reached, or the URL may not be fetched from
+     * @param timeLeft the time the answer may take, when that is less than {@link #MAX_ANSWER_TIME}
+     * @throws Exception when the other server cannot be reached or does not answer within the limits, or the URL may
+     *         not be fetched from
      */
-    Status fetchSourceStatus(NiordIntegrationVo integration, String messageId) throws Exception {
+    Status fetchSourceStatus(NiordIntegrationVo integration, String messageId, Duration timeLeft) throws Exception {
         NiordIntegrationUrlValidator.validateUrl(integration.getUrl());
         String url = integration.getUrl() + "/rest/public/v1/message/" + WebUtils.encodeURIComponent(messageId);
+        Answer answer = ask(url, timeLeft.compareTo(maxAnswerTime) < 0 ? timeLeft : maxAnswerTime);
+        if (answer.status() < 200 || answer.status() > 299 || answer.body() == null) {
+            return null;
+        }
+        try {
+            MessageVo message = JsonMapper.builderWithJackson2Defaults().build()
+                    .readValue(answer.body(), MessageVo.class);
+            return message != null && messageId.equals(message.getId()) ? message.getStatus() : null;
+        } catch (tools.jackson.core.JacksonException e) {
+            log.debug("Integration " + integration.getId() + ": the answer for message " + messageId
+                    + " is not a message: " + e.getMessage());
+            return null;
+        }
+    }
+
+    /** The time one run has left to ask the other server for single messages */
+    static final class QuestionTime {
+        private Duration left;
+
+        QuestionTime(Duration left) {
+            this.left = left;
+        }
+
+        Duration left() {
+            return left;
+        }
+
+        void spend(Duration time) {
+            left = left.minus(time);
+        }
+    }
+
+    /**
+     * An answer of the other server.
+     *
+     * @param status the HTTP status
+     * @param body the body of a 2xx answer, else null
+     */
+    private record Answer(int status, byte[] body) {
+    }
+
+    /**
+     * Asks the other server, and reads its answer whole, within {@link #maxAnswerBytes} and the given time. The time
+     * covers the connection, the redirects and the headers too: when it is over, the request is cut off, whatever it
+     * is waiting for. What is counted are the bytes as they are read, unpacked, not the length the server declares.
+     *
+     * @throws IOException when the other server cannot be reached or does not answer within the limits
+     */
+    private Answer ask(String url, Duration time) throws IOException {
+        HttpGet request = new HttpGet(url);
+        CompletableFuture<Void> cutOff = CompletableFuture.runAsync(request::abort,
+                CompletableFuture.delayedExecutor(time.toMillis(), TimeUnit.MILLISECONDS));
+        // Closing the response drops the connection; what is left of the answer is not read
         try (CloseableHttpClient client = newHttpClient();
-             CloseableHttpResponse response = client.execute(new HttpGet(url))) {
-            HttpEntity entity = response.getEntity();
+             CloseableHttpResponse response = client.execute(request)) {
             int status = response.getStatusLine().getStatusCode();
+            HttpEntity entity = response.getEntity();
             if (status < 200 || status > 299 || entity == null) {
-                if (entity != null) {
-                    entity.getContent().close();
-                }
-                return null;
+                return new Answer(status, null);
             }
-            try (InputStream is = entity.getContent()) {
-                MessageVo message = JsonMapper.builderWithJackson2Defaults().build().readValue(is, MessageVo.class);
-                return message != null && messageId.equals(message.getId()) ? message.getStatus() : null;
-            } catch (tools.jackson.core.JacksonException e) {
-                log.debug("Integration " + integration.getId() + ": the answer for message " + messageId
-                        + " is not a message: " + e.getMessage());
-                return null;
+            return new Answer(status, new LimitedInputStream(entity.getContent(), maxAnswerBytes).readAllBytes());
+        } catch (LimitedInputStream.LimitException e) {
+            throw new IOException("The answer from " + url + " is larger than the " + maxAnswerBytes
+                    + " bytes that are read", e);
+        } catch (IOException e) {
+            if (request.isAborted()) {
+                throw new IOException("The answer from " + url + " was not complete within " + time.toMillis()
+                        + " ms", e);
             }
+            throw e;
+        } finally {
+            cutOff.cancel(false);
         }
     }
 
@@ -521,35 +607,24 @@ public class NiordIntegrationExecutionService extends BaseService {
         String url = integration.getUrl() + "/rest/public/v1/messages?" + params;
 
         // The TLS and DNS set-up: see newHttpClient()
-        CloseableHttpClient client = newHttpClient();
-
-        try (CloseableHttpResponse response = client.execute(new HttpGet(url))) {
-            int status = response.getStatusLine().getStatusCode();
-            if (status < 200 || status > 299) {
-                try {
-                    response.getEntity().getContent().close();
-                } catch (Exception ignored) {
-                }
-                throw new Exception("Unable to execute request " + url + ", status = " + status);
-            }
-
-            HttpEntity entity = response.getEntity();
-            if (entity == null) {
-                throw new Exception("No response received from URL " + url);
-            }
-
-            try (InputStream is = entity.getContent()) {
-                List<MessageVo> result = JsonMapper.builderWithJackson2Defaults().build().readValue(is, new TypeReference<List<MessageVo>>(){});
-                log.debug("Fetching " + result.size() + " messages from URL " + url + " in " +
-                        (System.currentTimeMillis() - t0) + " ms");
-                if (stripTestDataLabels(result)) {
-                    log.info("Integration " + integration.getId() + ": the server at " + integration.getUrl()
-                            + " is not a production server, its titles carry the test-data label; the label is"
-                            + " removed from what is imported");
-                }
-                return result;
-            }
+        Answer answer = ask(url, maxAnswerTime);
+        if (answer.status() < 200 || answer.status() > 299) {
+            throw new Exception("Unable to execute request " + url + ", status = " + answer.status());
         }
+        if (answer.body() == null) {
+            throw new Exception("No response received from URL " + url);
+        }
+
+        List<MessageVo> result = JsonMapper.builderWithJackson2Defaults().build()
+                .readValue(answer.body(), new TypeReference<List<MessageVo>>(){});
+        log.debug("Fetching " + result.size() + " messages from URL " + url + " in " +
+                (System.currentTimeMillis() - t0) + " ms");
+        if (stripTestDataLabels(result)) {
+            log.info("Integration " + integration.getId() + ": the server at " + integration.getUrl()
+                    + " is not a production server, its titles carry the test-data label; the label is"
+                    + " removed from what is imported");
+        }
+        return result;
     }
 
     /**

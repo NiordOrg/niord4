@@ -1468,6 +1468,9 @@ public class PublicationSeriesRestService extends AbstractBatchableRestService {
      * the report IS the answer: an admin running a dry run is asking what would
      * happen, and a 422 with a body they have to dig out of an error handler is a
      * worse way to tell them.
+     *
+     * One dry run at a time on a server: a second one is answered 409 with a
+     * sentence, and no report, until the first has ended.
      */
     // Opens its own transaction; see the class comment on transactions.
     @Transactional(propagation = Propagation.NOT_SUPPORTED)

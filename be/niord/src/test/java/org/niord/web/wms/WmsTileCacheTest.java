@@ -567,14 +567,42 @@ class WmsTileCacheTest {
     }
 
     @Test
-    void aSweepForTheCapLeavesEmptyFoldersToTheNightlyOne() throws Exception {
+    void everySweepRemovesTheFoldersThatHaveStoodEmptyForAnHour() throws Exception {
         WmsTileCache cache = cache(200);
         Path empty = Files.createDirectories(folder.resolve("wms.example.com").resolve("0a1b2c3d").resolve("8").resolve("7"));
         Files.setLastModifiedTime(empty, FileTime.fromMillis(clock.millis() - 2 * 60 * 60 * 1000L));
 
-        cache.sweep(false);
+        cache.sweep();
 
-        assertTrue(Files.exists(empty));
+        assertFalse(Files.exists(empty));
+    }
+
+    @Test
+    void atTheBoundOfFoldersATileThatNeedsANewOneIsAnsweredButNotStored() throws Exception {
+        // A cap of 1 MB holds 64 tiles, and the cache 128 folders: 125 empty ones here, and the three above them
+        Path zoom = folder.resolve("wms.example.com").resolve("0a1b2c3d").resolve("8");
+        for (int x = 1000; x < 1125; x++) {
+            Path empty = Files.createDirectories(zoom.resolve(String.valueOf(x)));
+            Files.setLastModifiedTime(empty, FileTime.fromMillis(clock.millis()));
+        }
+        WmsTileCache cache = cache(1);
+        cache.sweep();
+        Provider provider = new Provider(png(300));
+
+        assertEquals(Source.MISS, cache.get(key(1), provider).source(), "the tile is answered with");
+        assertEquals(List.of(), filesOnDisk(), "and not stored");
+        assertFalse(Files.exists(zoom.resolve("1")), "no folder is made for it");
+
+        assertEquals(Source.MISS, cache.get(key(1000), provider).source());
+        assertEquals(List.of(zoom.resolve("1000").resolve("79.png")), filesOnDisk(),
+                "a tile whose folder exists is stored");
+
+        // Two hours on the folders have stood empty for more than an hour, and the next such tile starts a sweep
+        clock.advance(2 * 60 * 60 * 1000L);
+        assertEquals(Source.MISS, cache.get(key(2), provider).source());
+        cache.get(key(3), provider);
+        assertTrue(Files.exists(zoom.resolve("3").resolve("79.png")), "there is room again");
+        assertTrue(Files.exists(zoom.resolve("1000").resolve("79.png")), "and the stored tile is kept");
     }
 
     @Test

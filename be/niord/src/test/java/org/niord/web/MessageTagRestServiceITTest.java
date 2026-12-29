@@ -1241,4 +1241,18 @@ class MessageTagRestServiceITTest extends ITTest {
                 .then().statusCode(400)
                 .body("detail", is("A tag must have a name"));
     }
+
+    /** From 1 to 1,000 tags, whatever number is asked for */
+    @Test
+    void searchKeepsTheNumberOfTagsWithinItsLimits() {
+        String name = uniqueName("limit");
+        createTagAsUser(name + "-a", "PUBLIC", false);
+        createTagAsUser(name + "-b", "PUBLIC", false);
+
+        for (Map.Entry<Integer, Integer> asked : Map.of(-5, 1, 0, 1, 1, 1, 1001, 2, 2147483647, 2).entrySet()) {
+            given().queryParam("name", name).queryParam("limit", asked.getKey())
+                    .when().get("/rest/tags/search")
+                    .then().statusCode(200).body("size()", is(asked.getValue()));
+        }
+    }
 }

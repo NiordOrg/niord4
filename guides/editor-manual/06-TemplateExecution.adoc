@@ -98,6 +98,10 @@ A parameter may not hold text that looks like web page markup: a `<` followed by
 or `?`, as in `<b>` or `</`. The templates refuse to run, and the preview fails, until you take it
 out. A `<` before anything else, as in "< 2 m", is plain text.
 
+There are limits far above what a message needs: a text in a parameter may hold 5,000 characters, all the parameters
+of a message together 200,000, and a message may use 20 templates. Above them the templates refuse to run in the same
+way. A call sign of more than 50 characters is marked as not valid.
+
 [#template-selection-dialog]
 === Selecting Templates
 

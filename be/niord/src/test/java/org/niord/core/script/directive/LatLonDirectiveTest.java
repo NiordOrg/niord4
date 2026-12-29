@@ -260,4 +260,22 @@ public class LatLonDirectiveTest {
             // expected
         }
     }
+
+    @Test
+    public void moreThanSixDecimalsPrintAsSix() throws Exception {
+        Map<String, Object> data = data();
+        data.put("p", new LatLonDirective());
+        String six = "55 degrees 13.266000 min. North";
+        for (String decimals : new String[] {"6", "7", "2147483648", "99999999999999999999"}) {
+            Assertions.assertEquals(six,
+                    render("<@p lat=55.2211 format=\"audio\" decimals=" + decimals + "/>", data), decimals);
+            Assertions.assertEquals(six,
+                    render("<@p lat=55.2211 format=\"audio-" + decimals + "\"/>", data), decimals);
+        }
+        // Fewer are as asked for, however the number is written
+        Assertions.assertEquals("55 degrees 13.27 min. North",
+                render("<@p lat=55.2211 format=\"audio\" decimals=2/>", data));
+        Assertions.assertEquals("55 degrees 13.27 min. North",
+                render("<@p lat=55.2211 format=\"audio-0000000000002\"/>", data));
+    }
 }

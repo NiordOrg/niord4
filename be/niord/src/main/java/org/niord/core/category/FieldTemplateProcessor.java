@@ -128,7 +128,8 @@ public class FieldTemplateProcessor {
             if (StringUtils.isNotBlank(content)) {
                 content = content
                         .trim()
-                        .replaceAll("\\s+\\.", ".");
+                        // Only from the first space of a run, or a long run would be read again from each of its spaces
+                        .replaceAll("(?<!\\s)\\s+\\.", ".");
 
                 if ("text".equalsIgnoreCase(format) || "boolean".equalsIgnoreCase(format)) {
                     // Trim the text to a proper plain-text format

@@ -19,16 +19,21 @@ import ch.qos.logback.classic.Level;
 import ch.qos.logback.classic.Logger;
 import ch.qos.logback.classic.spi.ILoggingEvent;
 import ch.qos.logback.core.read.ListAppender;
+import com.sun.net.httpserver.HttpServer;
 import tools.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.Test;
 import org.niord.core.TestDataLabel;
 import org.niord.core.integration.vo.MessageSeriesMappingVo;
 import org.niord.core.integration.vo.NiordIntegrationVo;
+import org.niord.core.message.Message;
 import org.niord.model.message.MessageVo;
 import org.niord.test.http.HttpStub;
 import org.slf4j.LoggerFactory;
 
+import java.io.IOException;
 import java.lang.reflect.Field;
+import java.net.InetSocketAddress;
+import java.time.Duration;
 import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -333,5 +338,91 @@ public class NiordIntegrationExecutionServiceHttpTest {
             assertTrue(ex.getMessage().contains("user info"), ex.getMessage());
             assertEquals(0, stub.requestCount(), "the credentials must never be put on the wire");
         }
+    }
+
+    // --------------------------------------------------------------------- limits on an answer
+
+    /** An answer larger than is read ends the run with a line that says so; nothing is imported or cancelled */
+    @Test
+    public void anAnswerThatIsTooLargeEndsTheRun() throws Exception {
+        try (HttpStub stub = HttpStub.start()) {
+            stub.respondJson(messagesJson("legacy-1", "legacy-2"));
+            NiordIntegrationExecutionService svc = newService();
+            svc.maxAnswerBytes = 20;
+
+            assertRunEndsWith(svc, integrationFor(stub.baseUrl(), "dma-nw"), "larger than the 20 bytes");
+        }
+    }
+
+    /**
+     * An answer that keeps coming but is not complete in time ends the run too: each byte comes well within the
+     * read timeout, and the time is for the whole
+     */
+    @Test
+    public void anAnswerThatIsTooSlowEndsTheRun() throws Exception {
+        HttpServer slow = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+        slow.createContext("/", exchange -> {
+            try (exchange) {
+                exchange.sendResponseHeaders(200, 0);
+                for (int i = 0; i < 200; i++) {
+                    exchange.getResponseBody().write(' ');
+                    exchange.getResponseBody().flush();
+                    Thread.sleep(50);
+                }
+            } catch (IOException | InterruptedException e) {
+                // The importer has hung up
+            }
+        });
+        slow.start();
+        try {
+            NiordIntegrationExecutionService svc = newService();
+            svc.maxAnswerTime = Duration.ofMillis(300);
+
+            assertRunEndsWith(svc, integrationFor("http://127.0.0.1:" + slow.getAddress().getPort(), "dma-nw"),
+                    "not complete within 300 ms");
+        } finally {
+            slow.stop(0);
+        }
+    }
+
+    /** The run logs the one error and goes no further: the service has no other service to import or cancel with */
+    private static void assertRunEndsWith(NiordIntegrationExecutionService svc, NiordIntegrationVo vo, String reason) {
+        ListAppender<ILoggingEvent> log = capture("it");
+        try {
+            svc.processNiordIntegration(vo);
+        } finally {
+            ((Logger) LoggerFactory.getLogger("it")).detachAppender(log);
+        }
+        List<ILoggingEvent> errors = log.list.stream().filter(e -> e.getLevel() == Level.ERROR).toList();
+        assertEquals(1, errors.size());
+        assertTrue(errors.getFirst().getThrowableProxy().getMessage().contains(reason),
+                errors.getFirst().getThrowableProxy().getMessage());
+    }
+
+    /** When the run's time for asking after single messages is used up, no more are asked for, and none is cancelled */
+    @Test
+    public void withTheTimeForSingleMessagesUsedUpTheCopiesAreKept() throws Exception {
+        try (HttpStub stub = HttpStub.start()) {
+            stub.respond(req -> HttpStub.StubResponse.json("{\"id\":\"" + req.path().replaceAll(".*/", "")
+                    + "\",\"status\":\"CANCELLED\"}"));
+            NiordIntegrationExecutionService svc = newService();
+            NiordIntegrationVo vo = integrationFor(stub.baseUrl(), "dma-nw");
+            List<Message> own = List.of(copyOf("legacy-1"), copyOf("legacy-2"));
+
+            var time = new NiordIntegrationExecutionService.QuestionTime(Duration.ofSeconds(30));
+            assertEquals(own, svc.withdrawnAtTheSource(vo, own, time), "with time, each is asked for");
+            assertEquals(2, stub.requestCount());
+            assertTrue(time.left().compareTo(Duration.ofSeconds(30)) < 0, "and the time is spent");
+
+            time.spend(Duration.ofSeconds(30));
+            assertEquals(List.of(), svc.withdrawnAtTheSource(vo, own, time));
+            assertEquals(2, stub.requestCount(), "the other server is not asked again");
+        }
+    }
+
+    private static Message copyOf(String legacyId) {
+        Message message = new Message();
+        message.setLegacyId(legacyId);
+        return message;
     }
 }

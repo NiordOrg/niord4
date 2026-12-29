@@ -34,6 +34,7 @@ import org.niord.core.promulgation.vo.BaseMessagePromulgationVo;
 import org.niord.core.service.BaseService;
 import org.niord.core.web.NiordWebException;
 import org.niord.model.DataFilter;
+import org.niord.model.message.CategoryVo;
 import org.niord.model.message.MessagePartType;
 import org.niord.model.message.MessagePartVo;
 import org.slf4j.Logger;
@@ -572,6 +573,18 @@ public class TemplateExecutionService extends BaseService {
      * *******************************************
      */
 
+    /** The most characters of one key or text in the template parameters: a form field holds a line or two */
+    static final int MAX_PARAM_LENGTH = 5_000;
+
+    /** The most characters of all keys and texts in the template parameters; a chosen list value carries every language */
+    static final int MAX_PARAMS_LENGTH = 200_000;
+
+    /** The most templates executed on a message in one go; a message uses one to three */
+    static final int MAX_TEMPLATES = 20;
+
+    /** The most categories, of any type, a message to execute templates on may name */
+    static final int MAX_MESSAGE_CATEGORIES = 100;
+
     /**
      * A tag start: '&lt;' followed by a letter, '/', '!' or '?'. A '&lt;' that ends the text, or stands before a
      * placeholder's '{', is one too: a template prints one parameter after or into another (the colour of a marking
@@ -617,8 +630,96 @@ public class TemplateExecutionService extends BaseService {
     }
 
     /**
+     * Refuses (400) template parameters far longer than any form fills in: a key or a text above
+     * {@link #MAX_PARAM_LENGTH} characters, or keys and texts above {@link #MAX_PARAMS_LENGTH} together.
+     *
+     * @param params the template parameters: maps, lists and scalars as the request body was read
+     */
+    public static void refuseTooLongParams(Object params) {
+        if (addParamLengths(params, 0) > MAX_PARAMS_LENGTH) {
+            throw new NiordWebException("The template parameters may hold at most " + MAX_PARAMS_LENGTH
+                    + " characters together", 400);
+        }
+    }
+
+    /** Adds the lengths of the keys and texts in the value to the sum, walking it as containsMarkup() does */
+    private static long addParamLengths(Object value, long sum) {
+        if (value instanceof CharSequence text) {
+            if (text.length() > MAX_PARAM_LENGTH) {
+                throw new NiordWebException("A text in the template parameters may hold at most " + MAX_PARAM_LENGTH
+                        + " characters", 400);
+            }
+            return sum + text.length();
+        }
+        if (value instanceof Map<?, ?> map) {
+            for (Map.Entry<?, ?> entry : map.entrySet()) {
+                sum = addParamLengths(entry.getValue(), addParamLengths(entry.getKey(), sum));
+            }
+            return sum;
+        }
+        if (value instanceof Iterable<?> items) {
+            for (Object item : items) {
+                sum = addParamLengths(item, sum);
+            }
+            return sum;
+        }
+        if (value instanceof Object[] items) {
+            return addParamLengths(Arrays.asList(items), sum);
+        }
+        return sum;
+    }
+
+    /** A template to execute, with the parameters given for it */
+    record TemplateRun(Category template, Object params) {
+    }
+
+    /**
+     * The templates to execute, each with its parameters. The parameters are matched by position to the message's
+     * template categories, repeats included; a category named more than once then runs once, with the parameters of
+     * its first place, and the others keep theirs.
+     *
+     * @throws NiordWebException (400) when the message names more than {@link #MAX_TEMPLATES} template categories, or
+     *         more than {@link #MAX_MESSAGE_CATEGORIES} categories of any type
+     */
+    List<TemplateRun> templateRuns(Category templateCategory, SystemMessageVo message, List<?> templateParams) {
+        if (templateCategory != null) {
+            return List.of(new TemplateRun(templateCategory, paramsAt(templateParams, 0)));
+        }
+
+        // Before any look-up: how many of the categories are templates is known only after it
+        if (message.getCategories().stream().map(CategoryVo::getId).distinct().count() > MAX_MESSAGE_CATEGORIES) {
+            throw new NiordWebException("A message may have at most " + MAX_MESSAGE_CATEGORIES + " categories", 400);
+        }
+
+        Map<Integer, Category> categories = new HashMap<>();
+        Map<Integer, TemplateRun> runs = new LinkedHashMap<>();
+        int place = 0;
+        for (CategoryVo category : message.getCategories()) {
+            // Looked up once whatever the answer: computeIfAbsent would not keep that there is no such category
+            if (!categories.containsKey(category.getId())) {
+                categories.put(category.getId(), categoryService.getCategoryDetails(category.getId()));
+            }
+            Category template = categories.get(category.getId());
+            if (template != null && template.getType() == CategoryType.TEMPLATE) {
+                Object params = paramsAt(templateParams, place++);
+                runs.putIfAbsent(template.getId(), new TemplateRun(template, params));
+            }
+        }
+        if (runs.size() > MAX_TEMPLATES) {
+            throw new NiordWebException("At most " + MAX_TEMPLATES + " templates can be executed on a message", 400);
+        }
+        return List.copyOf(runs.values());
+    }
+
+    private static Object paramsAt(List<?> templateParams, int place) {
+        return templateParams != null && place < templateParams.size()
+                ? templateParams.get(place)
+                : new HashMap<>();
+    }
+
+    /**
      * Executes a message category template on the given message.
-     * If no category template is specified, all the category template of the message are used.
+     * If no category template is specified, all the category template of the message are used, each once.
      *
      * @param templateCategory the template to execute
      * @param message  the message to apply the template to
@@ -633,16 +734,9 @@ public class TemplateExecutionService extends BaseService {
         }
 
         // Either use the specified category or the ones associated with the message
-        List<Category> templateCategories =
-                templateCategory != null
-                ? Collections.singletonList(templateCategory)
-                : message.getCategories().stream()
-                    .map(c -> categoryService.getCategoryDetails(c.getId()))
-                    .filter(Objects::nonNull)
-                    .filter(c -> c.getType() == CategoryType.TEMPLATE)
-                    .collect(Collectors.toList());
+        List<TemplateRun> runs = templateRuns(templateCategory, message, templateParams);
 
-        List<MessagePartVo> detailParts = checkCreateDetailParts(message, templateCategories);
+        List<MessagePartVo> detailParts = checkCreateDetailParts(message, runs.size());
 
         long t0 = System.currentTimeMillis();
 
@@ -655,17 +749,13 @@ public class TemplateExecutionService extends BaseService {
         contextData.put("message", message);
 
         // Execute the category templates one by one
-        for (int x = 0; x < templateCategories.size(); x++) {
-            Category template = templateCategories.get(x);
+        for (int x = 0; x < runs.size(); x++) {
+            Category template = runs.get(x).template();
             MessagePartVo detailPart = detailParts.get(x);
-
-            Object params = templateParams != null && x < templateParams.size()
-                    ? templateParams.get(x)
-                    : new HashMap<>();
 
             contextData.put("template", template.toVo(SystemCategoryVo.class, DataFilter.get().defaultLanguage(app.getDefaultLanguage())));
             contextData.put("part", detailPart);
-            contextData.put("params", params);
+            contextData.put("params", runs.get(x).params());
 
             scriptExecutionService.executeScriptResources(template.getScriptResourcePaths(), contextData);
         }
@@ -688,17 +778,17 @@ public class TemplateExecutionService extends BaseService {
         // Adjust the message after executing the template
         postExecuteTemplate(message);
 
-        log.info("Executed " + templateCategories.size() + " templates on message " + message.getId()
+        log.info("Executed " + runs.size() + " templates on message " + message.getId()
                 + " in " + (System.currentTimeMillis() - t0) + " ms");
 
         return message;
     }
 
     /** Ensures that we have at least 1 message part per template category of type DETAILS **/
-    private List<MessagePartVo> checkCreateDetailParts(SystemMessageVo message, List<Category> templateCategories) {
+    private List<MessagePartVo> checkCreateDetailParts(SystemMessageVo message, int templates) {
         List<MessagePartVo> detailParts = message.partsOfType(MessagePartType.DETAILS);
-        if (detailParts.size() < templateCategories.size()) {
-            int noToAdd = templateCategories.size() - detailParts.size();
+        if (detailParts.size() < templates) {
+            int noToAdd = templates - detailParts.size();
             for (int x = 0; x < noToAdd; x++) {
                 // NB: checkCreatePart() de-dups by type and would only ever create ONE DETAILS part,
                 // so create each additional part explicitly to support multi-template execution.

@@ -19,6 +19,7 @@ package org.niord.web;
 import org.niord.core.domain.Domain;
 import org.niord.core.domain.DomainService;
 import org.niord.core.message.Message;
+import org.niord.core.message.MessageSearchParams;
 import org.niord.core.message.MessageTag;
 import org.niord.core.message.MessageTagSearchParams;
 import org.niord.core.message.MessageTagService;
@@ -75,7 +76,7 @@ public class MessageTagRestService {
         this.userService = userService;
     }
 
-    /** Returns the tags with the given IDs */
+    /** Returns the tags that match the search, from 1 to a page of any search ({@link MessageSearchParams#MAX_PAGE_SIZE}) */
     @GetMapping(value = "/search", produces = "application/json;charset=UTF-8")
     public List<MessageTagVo> searchTags(
             @RequestParam(name = "name", defaultValue = "") String name,
@@ -101,7 +102,7 @@ public class MessageTagRestService {
                 .locked(locked)
                 .sortBy(sortBy)
                 .sortOrder(sortOrder)
-                .maxSize(limit);
+                .maxSize(Math.clamp(limit, 1, MessageSearchParams.MAX_PAGE_SIZE));
         if (types != null) {
             params.types(types);
         }

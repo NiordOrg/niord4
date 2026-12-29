@@ -85,6 +85,12 @@ series:
 * imports again a message the other server has changed since it was imported, and then cancels the old copy;
 * cancels a message it imported earlier that the other server no longer publishes.
 
+The other server has 60 seconds to give its whole answer, which may be at most 50 MB. When it takes longer or sends
+more, the run ends without importing or cancelling anything, an ERROR line in the server log gives the reason, and
+Niord tries again at the next run. When the other server serves no message at all of a source series, Niord asks it
+for each imported message of the target series by its id, for at most 5 minutes in a run; a message it does not get
+to ask for stays published.
+
 Niord leaves out a message, and imports the others of the same answer, when the message:
 
 * has another status than published on the other server: a copy imported earlier is cancelled;

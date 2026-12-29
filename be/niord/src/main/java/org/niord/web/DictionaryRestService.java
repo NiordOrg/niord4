@@ -71,6 +71,9 @@ public class DictionaryRestService extends AbstractBatchableRestService {
 
     static final org.slf4j.Logger log = org.slf4j.LoggerFactory.getLogger(DictionaryRestService.class);
 
+    /** The most entries with an AtoN filter one request may ask to have matched, a page of a search elsewhere */
+    static final int MAX_ATON_FILTERS = 1000;
+
     private final DictionaryService dictionaryService;
 
     DictionaryRestService(DictionaryService dictionaryService) {
@@ -290,7 +293,8 @@ public class DictionaryRestService extends AbstractBatchableRestService {
     /**
      * Matches an AtoN against a list of dictionary entries. The entries' AtoN filters come from the request
      * body, so they are checked against the AtoN filter grammar before they are run (see AtonFilter), and
-     * the endpoint is for editors, the role of the message editor that selects list values from an AtoN.
+     * the endpoint is for editors, the role of the message editor that selects list values from an AtoN. More than
+     * {@link #MAX_ATON_FILTERS} filters are refused, and so are filters that take too long (see MatchDeadline).
      */
     @PutMapping(value = "/matches-aton",
             consumes = "application/json;charset=UTF-8",
@@ -302,8 +306,13 @@ public class DictionaryRestService extends AbstractBatchableRestService {
             throw new NiordWebException("No proper message specified", 400);
         }
 
-        if (params.getValues().stream().noneMatch(d -> StringUtils.isNotBlank(d.getAtonFilter()))) {
+        long filters = params.getValues().stream().filter(d -> StringUtils.isNotBlank(d.getAtonFilter())).count();
+        if (filters == 0) {
             return null;
+        }
+        if (filters > MAX_ATON_FILTERS) {
+            throw new NiordWebException("At most " + MAX_ATON_FILTERS + " entries with an AtoN filter can be matched"
+                    + " at a time", 400);
         }
 
         return dictionaryService.matchesAton(params.getAton(), params.getValues());

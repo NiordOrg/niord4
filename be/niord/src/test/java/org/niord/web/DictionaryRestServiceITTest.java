@@ -18,6 +18,7 @@ package org.niord.web;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.transaction.annotation.Transactional;
 import io.restassured.http.ContentType;
+import io.restassured.response.Response;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
 import org.junit.jupiter.api.AfterEach;
@@ -36,6 +37,7 @@ import java.io.InputStream;
 import java.io.InputStreamReader;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 import java.util.Properties;
@@ -683,5 +685,29 @@ class DictionaryRestServiceITTest extends ITTest {
                 .when().get("/rest/dictionaries/names")
                 .then().statusCode(200)
                 .body("$", hasItem(SEEDED_DICT));
+    }
+
+    @Test
+    void matchesAtonRefusesMoreThanAThousandFilters() {
+        Map<String, Object> aton = Map.of("tags", Map.of("seamark:type", "light_minor"));
+        Map<String, Object> plain = Map.of("key", "IT-REST-plain");
+        Map<String, Object> filtered = Map.of("key", "IT-REST-buoy",
+                "atonFilter", "aton.kv('seamark:type', 'buoy.*')");
+
+        // Entries without a filter do not count: a thousand with one are matched, here to no entry
+        List<Map<String, Object>> values = new ArrayList<>(Collections.nCopies(1000, filtered));
+        values.addAll(Collections.nCopies(10, plain));
+        matchAton(aton, values).then().statusCode(204);
+
+        values.add(filtered);
+        matchAton(aton, values).then().statusCode(400).body("detail", containsString("At most 1000 entries"));
+    }
+
+    private Response matchAton(Map<String, Object> aton, List<Map<String, Object>> values) {
+        return given().auth().oauth2(accessToken())
+                .header("NiordDomain", "niord-nw")
+                .contentType(ContentType.JSON)
+                .body(Map.of("aton", aton, "values", values))
+                .when().put("/rest/dictionaries/matches-aton");
     }
 }

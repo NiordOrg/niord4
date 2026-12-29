@@ -386,4 +386,12 @@ public class FieldTemplateProcessorTest {
         assertEquals("replace", result.get(0).getUpdate());
         assertEquals("Fyr slukket", result.get(0).getContent());
     }
+
+    /** The spaces before every full stop are removed, a long run of them too, and other runs of spaces are kept */
+    @Test
+    public void spacesBeforeAFullStopAreRemoved() {
+        FieldTemplate ft = FieldTemplate.parse("<field-template field=\"a\" format=\"html\">Light \n unlit"
+                + " ".repeat(10_000) + ". Buoy  missing . . End" + " ".repeat(10_000) + "here.</field-template>");
+        assertEquals("Light \n unlit. Buoy  missing.. End" + " ".repeat(10_000) + "here.", ft.getContent());
+    }
 }

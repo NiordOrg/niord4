@@ -569,4 +569,31 @@ class AtonRestServiceITTest extends ITTest {
                 .contentType(ContentType.JSON)
                 .body("size()", org.hamcrest.Matchers.is(0));
     }
+
+    // ------------------------------------------------------------------------------------------- //
+    // The number of AtoNs a search returns: from 1 to 1,000, whatever is asked for
+    // ------------------------------------------------------------------------------------------- //
+
+    @Test
+    void theNumberOfAtonsIsKeptWithinItsLimits() {
+        String nameToken = uniqueToken();
+        for (int i = 0; i < 2; i++) {
+            createCommittedAton(55.5, 10.5, tag(UID_KEY, "REF" + i + "-" + nameToken), tag(NAME_KEY, nameToken));
+        }
+
+        for (Map.Entry<Object, Integer> asked : Map.<Object, Integer>of(-5, 1, 0, 1, 1, 1, 1001, 2, 2147483647, 2)
+                .entrySet()) {
+            given().queryParam("name", nameToken).queryParam("maxAtonNo", asked.getKey())
+                    .when().get("/rest/atons/search-name")
+                    .then().statusCode(200).body("size()", org.hamcrest.Matchers.is(asked.getValue()));
+            given().queryParam("name", nameToken).queryParam("maxAtonNo", asked.getKey())
+                    .when().get("/rest/atons/search")
+                    .then().statusCode(200)
+                    .body("data.size()", org.hamcrest.Matchers.is(asked.getValue()))
+                    .body("total", org.hamcrest.Matchers.is(2));
+        }
+        given().queryParam("name", nameToken)
+                .when().get("/rest/atons/search")
+                .then().statusCode(200).body("data.size()", org.hamcrest.Matchers.is(2));
+    }
 }

@@ -15,12 +15,12 @@
  */
 package org.niord.web.api;
 
-import java.io.IOException;
 import java.io.StringWriter;
 import java.util.Arrays;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.stream.Collectors;
 
@@ -102,6 +102,9 @@ public class ApiRestService extends AbstractApiService {
     }
 
     private final NiordApp app;
+
+    /** The schemas last made ({@link #schemas()}); two requests that find none may both make them */
+    private volatile Schemas schemas;
 
     ApiRestService(NiordApp app) {
         this.app = app;
@@ -259,24 +262,6 @@ public class ApiRestService extends AbstractApiService {
             throw new NiordWebException("Only 'schema1.xsd' and 'schema2.xsd' allowed", 400);
         }
 
-        JAXBContext jaxbContext = JAXBContext.newInstance(MessageVo.class);
-
-        Map<String, StringWriter> result = new HashMap<>();
-        SchemaOutputResolver sor = new SchemaOutputResolver() {
-            @Override
-            public Result createOutput(String namespaceURI, String suggestedFileName) throws IOException {
-                StringWriter out = new StringWriter();
-                result.put(suggestedFileName, out);
-                StreamResult result = new StreamResult(out);
-                result.setSystemId(app.getBaseUri() + "/rest/public/v1/xsd/" + suggestedFileName);
-                return result;
-            }
-
-        };
-
-        // Generate the schemas
-        jaxbContext.generateSchema(sor);
-
         // The answer names the file. Without a Content-Disposition of its own, Spring's guard against reflected
         // file downloads adds "inline;filename=f.txt" for an .xsd path, and a browser saves the schema as f.txt.
         HttpHeaders headers = new HttpHeaders();
@@ -284,7 +269,45 @@ public class ApiRestService extends AbstractApiService {
         return ResponseEntity.ok()
                 .headers(headers)
                 .contentType(XML_UTF8)
-                .body(result.get(schemaFile).toString());
+                .body(schemas().files().get(schemaFile));
+    }
+
+    /**
+     * The schema files by name, and the base address that is written into them.
+     *
+     * @param baseUri the base address of this server they were made with
+     * @param files the texts of the files
+     */
+    private record Schemas(String baseUri, Map<String, String> files) {
+    }
+
+    /** The schemas for the server's base address now: made at the first request, and again when the address changes */
+    private Schemas schemas() throws Exception {
+        String baseUri = app.getBaseUri();
+        Schemas made = schemas;
+        if (made == null || !Objects.equals(made.baseUri(), baseUri)) {
+            made = new Schemas(baseUri, generateSchemas(baseUri));
+            schemas = made;
+        }
+        return made;
+    }
+
+    private static Map<String, String> generateSchemas(String baseUri) throws Exception {
+        Map<String, StringWriter> result = new HashMap<>();
+        JAXBContext.newInstance(MessageVo.class).generateSchema(new SchemaOutputResolver() {
+            @Override
+            public Result createOutput(String namespaceURI, String suggestedFileName) {
+                StringWriter out = new StringWriter();
+                result.put(suggestedFileName, out);
+                StreamResult result = new StreamResult(out);
+                result.setSystemId(baseUri + "/rest/public/v1/xsd/" + suggestedFileName);
+                return result;
+            }
+        });
+
+        Map<String, String> files = new HashMap<>();
+        result.forEach((name, text) -> files.put(name, text.toString()));
+        return files;
     }
 
     /**

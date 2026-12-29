@@ -21,9 +21,13 @@ import org.junit.jupiter.api.Test;
 import org.niord.test.ITTest;
 import org.niord.test.KeycloakTestTokens;
 
+import java.util.Collections;
+import java.util.List;
 import java.util.Map;
+import java.util.stream.IntStream;
 
 import static io.restassured.RestAssured.given;
+import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.greaterThanOrEqualTo;
 import static org.hamcrest.Matchers.is;
 
@@ -197,5 +201,34 @@ class TemplateExecutionRestServiceITTest extends ITTest {
                 .then().statusCode(200).contentType(ContentType.JSON)
                 .body("value", is("OUXR2"))
                 .body("isValid", is(true));
+    }
+
+    @Test
+    void validateCallSign_oneTooLongToSpellOutIsInvalid() {
+        given().contentType(ContentType.JSON).body(Map.of("value", "A".repeat(51)))
+                .when().post(VALIDATE_CALLSIGN)
+                .then().statusCode(200).contentType(ContentType.JSON)
+                .body("isValid", is(false));
+    }
+
+    // ------------------------------------------------------------------------------------------- //
+    // PUT /execute — the limits on the parameters and on the categories of the message
+    // ------------------------------------------------------------------------------------------- //
+
+    @Test
+    void execute_refusesParametersAndCategoriesAboveTheLimits() {
+        refusedExecution(List.of(), List.of(Map.of("name", "x".repeat(5001))), "at most 5000 characters");
+        refusedExecution(List.of(), Collections.nCopies(41, Map.of("name", "x".repeat(5000))),
+                "at most 200000 characters together");
+        refusedExecution(IntStream.rangeClosed(1, 101).mapToObj(id -> Map.of("id", id)).toList(), List.of(),
+                "at most 100 categories");
+    }
+
+    private void refusedExecution(List<?> categories, List<?> templateParams, String reason) {
+        as(accessToken("user")).contentType(ContentType.JSON)
+                .body(Map.of("message", Map.of("mainType", "NW", "type", "LOCAL_WARNING", "categories", categories),
+                        "templateParams", templateParams))
+                .when().put(EXECUTE)
+                .then().statusCode(400).body("detail", containsString(reason));
     }
 }

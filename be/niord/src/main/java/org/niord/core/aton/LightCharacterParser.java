@@ -54,6 +54,9 @@ public class LightCharacterParser {
 
     private static final Pattern RANGE = Pattern.compile("(\\d+(?:\\.\\d+)?)M");
 
+    /** The most characters of a call sign that is spelled out; a real one has about ten */
+    public static final int MAX_CALL_SIGN_LENGTH = 50;
+
     /** No-access constructor **/
     private LightCharacterParser() {
     }
@@ -249,11 +252,11 @@ public class LightCharacterParser {
 
     /**
      * Returns if the telephony code for the given string is valid
-     * @param text the string to validate. Valid intervals: a-z and 0-9
+     * @param text the string to validate. Valid intervals: a-z and 0-9, at most {@link #MAX_CALL_SIGN_LENGTH} long
      * @return if the telephony code for the given string is valid
      */
     public boolean telephonyCodeValid(String text) {
-        return text.chars()
+        return text.length() <= MAX_CALL_SIGN_LENGTH && text.chars()
                 .mapToObj(c -> (char)c)
                 .allMatch(c -> StringUtils.isNotBlank(getTelephonyCode(c)));
     }

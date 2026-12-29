@@ -28,6 +28,7 @@ import org.niord.core.promulgation.PromulgationTypeService;
 import org.niord.core.promulgation.vo.AudioMessagePromulgationVo;
 import org.niord.core.promulgation.vo.NavtexMessagePromulgationVo;
 import org.niord.core.promulgation.vo.PromulgationTypeVo;
+import org.niord.core.web.NiordWebException;
 import org.niord.model.message.CategoryVo;
 import org.niord.model.message.MainType;
 import org.niord.model.message.MessagePartType;
@@ -595,5 +596,55 @@ class TemplateExecutionServiceITTest extends ITTest {
         assertNull(audio.getText());
         assertTrue(new Message(result).getPromulgations().stream()
                 .noneMatch(p -> "audio".equals(p.getType().getTypeId())));
+    }
+
+    // --------------------------------------------------------------------------------------- //
+    // executeTemplate — the number of templates
+    // --------------------------------------------------------------------------------------- //
+
+    /** A message that names the categories, in the order and as often as given */
+    private SystemMessageVo messageWith(List<Integer> categoryIds) {
+        SystemMessageVo m = newMessage();
+        List<CategoryVo> cats = new ArrayList<>();
+        for (Integer id : categoryIds) {
+            CategoryVo cv = new CategoryVo();
+            cv.setId(id);
+            cats.add(cv);
+        }
+        m.setCategories(cats);
+        return m;
+    }
+
+    @Test
+    @Transactional
+    void executeTemplate_aCategoryNamedTwiceRunsOnceAndTheOthersKeepTheirParameters() throws Exception {
+        Integer a = persistTemplateCategory("IT-twice-a", FM_PATH).getId();
+        Integer b = persistTemplateCategory("IT-twice-b", FM_PATH).getId();
+
+        SystemMessageVo result = templateExecutionService.executeTemplate(null, messageWith(List.of(a, a, b)),
+                List.of(Map.of("name", "First"), Map.of("name", "Second"), Map.of("name", "Third")));
+
+        assertEquals(List.of("Light First unlit", "Light Third unlit"),
+                result.partsOfType(MessagePartType.DETAILS).stream()
+                        .map(p -> p.getDesc("en").getSubject())
+                        .toList());
+    }
+
+    @Test
+    @Transactional
+    void executeTemplate_refusesMoreTemplatesThanTheLimit() throws Exception {
+        List<Integer> ids = new ArrayList<>();
+        for (int i = 0; i <= TemplateExecutionService.MAX_TEMPLATES; i++) {
+            ids.add(persistTemplateCategory("IT-many-" + i, null).getId());
+        }
+
+        NiordWebException refused = assertThrows(NiordWebException.class,
+                () -> templateExecutionService.executeTemplate(null, messageWith(ids), null));
+        assertEquals(400, refused.getStatusCode().value());
+
+        List<Integer> most = ids.subList(0, TemplateExecutionService.MAX_TEMPLATES);
+        assertEquals(TemplateExecutionService.MAX_TEMPLATES,
+                templateExecutionService.executeTemplate(null, messageWith(most), null)
+                        .partsOfType(MessagePartType.DETAILS).size());
     }
 }

@@ -22,6 +22,7 @@ import org.springframework.boot.context.event.ApplicationReadyEvent;
 import org.apache.commons.lang3.StringUtils;
 import org.niord.core.NiordApp;
 import org.niord.core.aton.AtonFilter;
+import org.niord.core.aton.MatchDeadline;
 import org.niord.core.aton.vo.AtonNodeVo;
 import org.niord.core.bootstrap.BootstrapRun;
 import org.niord.core.defaults.DefaultTexts;
@@ -1183,17 +1184,19 @@ public class DictionaryService extends BaseService {
      */
 
     /**
-     * Returns the first dictionary list entry that matches the AtoN
+     * Returns the first dictionary list entry that matches the AtoN. The entries' filters share one deadline, and are
+     * refused (400) when they use it up.
      * @param aton the AtoN to match
      * @param values the list of dictionary values to check
      * @return the first dictionary list entry that matches the AtoN
      */
     public DictionaryEntryVo matchesAton(AtonNodeVo aton, List<DictionaryEntryVo> values) {
+        MatchDeadline deadline = MatchDeadline.start();
         return values.stream()
                 .filter(e -> StringUtils.isNotBlank(e.getAtonFilter()))
                 .filter(e -> {
                     try {
-                        return AtonFilter.getInstance(e.getAtonFilter()).matches(aton);
+                        return AtonFilter.getInstance(e.getAtonFilter()).matches(aton, deadline);
                     } catch (ScriptException e1) {
                         return false;
                     }

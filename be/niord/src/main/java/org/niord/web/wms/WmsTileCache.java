@@ -90,12 +90,16 @@ import static org.niord.core.settings.Setting.Type.Integer;
  * hundred bytes, and a volume has a fixed number of files it can hold, by default one for every 16 KB of its size,
  * so counting this way keeps the folder's share of the volume's files within its share of the bytes. A write that
  * takes the folder past the cap starts a sweep, one at a time and off the request's thread, that deletes the least
- * recently fetched tiles down to {@link #SWEEP_TO} of the cap. The first write after a start starts one too, which
+ * recently fetched tiles down to {@link #SWEEP_TO} of the cap. A folder takes one of the volume's files too, so the
+ * folders in it are bounded by twice the number of tiles the cap can hold ({@link #maxFolders()}), which only folders
+ * left empty can reach: at the bound a tile that needs a new folder is answered and not stored, and a sweep makes
+ * room, at most one each {@link #FOLDER_SWEEP_PAUSE}.
+ * The first write after a start starts one too, which
  * counts the folder; until it has, the cap waits, and no request waits for the count. Nothing is written, and no
  * folder made, while the volume has less than {@link #MIN_FREE_BYTES} free. A nightly sweep counts the folder
- * again and deletes the tiles older than {@link #MAX_STALE}, or than {@code wmsCacheDays} when that is longer, the
- * temporary files an interrupted write left, and the folders that have stood empty for an hour, so the folders of
- * tiles long gone do not use up the volume's files either.
+ * again and deletes the tiles older than {@link #MAX_STALE}, or than {@code wmsCacheDays} when that is longer. Every
+ * sweep also removes the temporary files an interrupted write left, and the folders that have stood empty for an
+ * hour.
  *
  * <p><b>Measuring it.</b> While the cache is on, one line an hour is logged at INFO ({@link #line()}): the
  * folder's size and what was answered since the line before. Its form is fixed, because the deployment's
@@ -125,6 +129,9 @@ public class WmsTileCache {
 
     /** A sweep the cap starts shrinks the folder to this share of the cap */
     static final double SWEEP_TO = 0.9;
+
+    /** The least time between two sweeps that the number of folders starts */
+    static final Duration FOLDER_SWEEP_PAUSE = Duration.ofMinutes(10);
 
     /** The failed fetches in a row that pause the provider */
     static final int FAILURES_TO_PAUSE = 3;
@@ -197,6 +204,8 @@ public class WmsTileCache {
     private final AtomicLong bytes = new AtomicLong();
     private final AtomicLong charged = new AtomicLong();
     private final AtomicLong files = new AtomicLong();
+    private final AtomicLong folders = new AtomicLong();
+    private final AtomicLong nextFolderSweep = new AtomicLong();
     private volatile boolean counted;
     private final AtomicBoolean sweeping = new AtomicBoolean();
 
@@ -255,6 +264,14 @@ public class WmsTileCache {
 
     private long capBytes() {
         return wmsCacheMaxMb == null ? 0 : Math.max(0, wmsCacheMaxMb) * 1024L * 1024;
+    }
+
+    /**
+     * The most folders in the cache's own: twice as many as the tiles that fit under the cap, so that the cap holds as
+     * many tiles as before when each lies in a folder of its own
+     */
+    private long maxFolders() {
+        return 2 * capBytes() / MIN_CHARGE;
     }
 
     private long maxAgeMillis() {
@@ -472,7 +489,15 @@ public class WmsTileCache {
                 warnFull(free);
                 return;
             }
-            Files.createDirectories(file.getParent());
+            int newFolders = missingFolders(file.getParent(), root);
+            if (newFolders > 0) {
+                if (counted && folders.get() + newFolders > maxFolders()) {
+                    startFolderSweep();
+                    return;
+                }
+                Files.createDirectories(file.getParent());
+                folders.addAndGet(newFolders);
+            }
             long replaced = sizeOf(file);
             Path temp = Files.createTempFile(file.getParent(), file.getFileName().toString() + ".", TEMP_SUFFIX);
             try {
@@ -497,6 +522,15 @@ public class WmsTileCache {
         } catch (IOException | RuntimeException e) {
             log.warn("Could not cache the sea-chart tile {}: {}", file, e.toString());
         }
+    }
+
+    /** The number of folders from the given one up to the cache's own that do not exist */
+    private static int missingFolders(Path folder, Path root) {
+        int missing = 0;
+        for (Path f = folder; !f.equals(root) && !Files.isDirectory(f); f = f.getParent()) {
+            missing++;
+        }
+        return missing;
     }
 
     /** The file's size, or -1 when there is none */
@@ -533,7 +567,7 @@ public class WmsTileCache {
         try {
             sweeper.execute(() -> {
                 try {
-                    sweep(false);
+                    sweep();
                 } catch (IOException | RuntimeException e) {
                     log.warn("Could not sweep the sea-chart tile cache {}: {}", folder(), e.toString());
                 } finally {
@@ -546,6 +580,15 @@ public class WmsTileCache {
         }
     }
 
+    /** Starts a sweep because there are too many folders, unless one was started for that a short while ago */
+    private void startFolderSweep() {
+        long now = clock.millis();
+        long next = nextFolderSweep.get();
+        if (now >= next && nextFolderSweep.compareAndSet(next, now + FOLDER_SWEEP_PAUSE.toMillis())) {
+            startSweep();
+        }
+    }
+
     /**
      * Counts the folder unless a sweep has since the start: the hourly line may come before the first write, and
      * waits for a count that is running.
@@ -554,7 +597,7 @@ public class WmsTileCache {
         if (!counted) {
             synchronized (sweepLock) {
                 if (!counted) {
-                    sweepLocked(false);
+                    sweepLocked();
                 }
             }
         }
@@ -563,24 +606,24 @@ public class WmsTileCache {
     /**
      * Counts the folder and shrinks it: deletes the temporary files an interrupted write left and the tiles past the
      * age a tile is kept ({@link #keepMillis()}), and then, when the rest is over the cap, the least recently
-     * fetched tiles down to {@link #SWEEP_TO} of the cap. The totals are set to what is left. A tile written while
-     * the sweep walks the folder may be missing from them until the next sweep.
+     * fetched tiles down to {@link #SWEEP_TO} of the cap. The folders that have stood empty for an hour are removed;
+     * those this sweep empties go at a later one. The totals are set to what is left. A tile written while the sweep
+     * walks the folder may be missing from them until the next sweep.
      *
-     * @param tidy whether the folders that have stood empty for an hour are removed too, as the nightly sweep does
      * @return the number of tiles the cap removed
      */
-    int sweep(boolean tidy) throws IOException {
+    int sweep() throws IOException {
         synchronized (sweepLock) {
-            return sweepLocked(tidy);
+            return sweepLocked();
         }
     }
 
-    private int sweepLocked(boolean tidy) throws IOException {
+    private int sweepLocked() throws IOException {
         Path root = folder();
         long now = clock.millis();
         long keep = keepMillis();
         List<SweptTile> tiles = new ArrayList<>();
-        List<Path> folders = new ArrayList<>();
+        List<Path> walked = new ArrayList<>();
         if (Files.isDirectory(root)) {
             Files.walkFileTree(root, new SimpleFileVisitor<>() {
                 @Override
@@ -612,7 +655,7 @@ public class WmsTileCache {
                 public FileVisitResult postVisitDirectory(Path folder, IOException e) {
                     // A folder comes after everything in it, so the list has the deepest folders first
                     if (!folder.equals(root)) {
-                        folders.add(folder);
+                        walked.add(folder);
                     }
                     return FileVisitResult.CONTINUE;
                 }
@@ -646,12 +689,11 @@ public class WmsTileCache {
             log.info("Sea-chart tile cache {}: over its cap of {} MB, removed the {} oldest tiles", root,
                     cap / (1024 * 1024), removed);
         }
-        if (tidy) {
-            folders.forEach(folder -> deleteIfLongEmpty(folder, now));
-        }
+        long left = walked.stream().filter(f -> !deleteIfLongEmpty(f, now)).count();
         bytes.set(size);
         charged.set(total);
         files.set(kept);
+        folders.set(left);
         counted = true;
         return removed;
     }
@@ -660,15 +702,19 @@ public class WmsTileCache {
      * Removes a folder that is empty and was last changed over an hour ago. A folder a write has just made for its
      * tile is younger than that, so no write loses its folder to a sweep; a folder this sweep has just emptied is
      * too, and goes at a later sweep.
+     *
+     * @return whether the folder was removed
      */
-    private static void deleteIfLongEmpty(Path folder, long now) {
+    private static boolean deleteIfLongEmpty(Path folder, long now) {
         try {
             if (now - Files.getLastModifiedTime(folder).toMillis() > ABANDONED_TEMP_MILLIS) {
                 Files.delete(folder);
+                return true;
             }
         } catch (IOException e) {
             // Not empty, or gone: either way it is not this sweep's to remove
         }
+        return false;
     }
 
     private record SweptTile(Path file, long size, long modified) {
@@ -690,7 +736,7 @@ public class WmsTileCache {
     void sweepNightly() {
         try {
             if (Files.isDirectory(folder())) {
-                sweep(true);
+                sweep();
             }
         } catch (IOException | RuntimeException e) {
             log.warn("Could not sweep the sea-chart tile cache: {}", e.toString());

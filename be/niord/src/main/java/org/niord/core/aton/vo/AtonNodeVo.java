@@ -19,6 +19,7 @@ import com.fasterxml.jackson.annotation.JsonProperty;
 import tools.jackson.databind.annotation.JsonDeserialize;
 import tools.jackson.databind.annotation.JsonSerialize;
 import org.apache.commons.lang3.StringUtils;
+import org.niord.core.aton.MatchDeadline;
 import org.niord.model.IJsonSerializable;
 
 import jakarta.xml.bind.annotation.XmlAttribute;
@@ -164,8 +165,13 @@ public class AtonNodeVo implements IJsonSerializable {
      * @return if the AtoN matches the given key pattern
      */
     public boolean k(String keyPattern) {
+        return k(keyPattern, MatchDeadline.start());
+    }
+
+    /** As {@link #k(String)}, within the time left of the deadline */
+    public boolean k(String keyPattern, MatchDeadline deadline) {
         return tags != null && Arrays.stream(tags)
-                .anyMatch(t -> t.getK().matches(keyPattern));
+                .anyMatch(t -> deadline.matches(t.getK(), keyPattern));
     }
 
     /**
@@ -174,8 +180,13 @@ public class AtonNodeVo implements IJsonSerializable {
      * @return if the AtoN matches the given value pattern
      */
     public boolean v(String valuePattern) {
+        return v(valuePattern, MatchDeadline.start());
+    }
+
+    /** As {@link #v(String)}, within the time left of the deadline */
+    public boolean v(String valuePattern, MatchDeadline deadline) {
         return tags != null && Arrays.stream(tags)
-                .anyMatch(t -> t.getV().matches(valuePattern));
+                .anyMatch(t -> deadline.matches(t.getV(), valuePattern));
     }
 
     /**
@@ -185,8 +196,13 @@ public class AtonNodeVo implements IJsonSerializable {
      * @return if the AtoN matches the given key-value pattern
      */
     public boolean kv(String keyPattern, String valuePattern) {
+        return kv(keyPattern, valuePattern, MatchDeadline.start());
+    }
+
+    /** As {@link #kv(String, String)}, within the time left of the deadline */
+    public boolean kv(String keyPattern, String valuePattern, MatchDeadline deadline) {
         return tags != null && Arrays.stream(tags)
-                .anyMatch(t -> t.getK().matches(keyPattern) && t.getV().matches(valuePattern));
+                .anyMatch(t -> deadline.matches(t.getK(), keyPattern) && deadline.matches(t.getV(), valuePattern));
     }
 
     /*************************/

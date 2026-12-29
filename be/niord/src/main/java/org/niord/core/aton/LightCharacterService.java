@@ -111,6 +111,7 @@ public class LightCharacterService {
      * @param language the language
      * @param code the telephony codes
      * @return the formatted telephony codes
+     * @throws IllegalArgumentException when the code is longer than {@link LightCharacterParser#MAX_CALL_SIGN_LENGTH}
      */
     public String formatTelephonyCode(
             String language,
@@ -119,6 +120,10 @@ public class LightCharacterService {
         // Sanity check
         if (StringUtils.isBlank(code)) {
             return code;
+        }
+        if (code.length() > LightCharacterParser.MAX_CALL_SIGN_LENGTH) {
+            throw new IllegalArgumentException("Longer than " + LightCharacterParser.MAX_CALL_SIGN_LENGTH
+                    + " characters");
         }
 
         String lang = app.getLanguage(language);

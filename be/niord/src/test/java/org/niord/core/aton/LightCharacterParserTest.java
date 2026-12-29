@@ -341,4 +341,10 @@ public class LightCharacterParserTest {
         // allMatch over an empty stream is vacuously true
         assertTrue(parser().telephonyCodeValid(""));
     }
+
+    @Test
+    public void telephonyCodeValidFalseAboveTheLongestCallSign() {
+        assertTrue(parser().telephonyCodeValid("A".repeat(LightCharacterParser.MAX_CALL_SIGN_LENGTH)));
+        assertFalse(parser().telephonyCodeValid("A".repeat(LightCharacterParser.MAX_CALL_SIGN_LENGTH + 1)));
+    }
 }

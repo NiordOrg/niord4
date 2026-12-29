@@ -235,7 +235,7 @@ All methods carry `@GZIP @NoCache @Produces("application/json;charset=UTF-8")` u
 | **S15** | `POST /validate` | **AD** | Dry-run validation of a series body. Persists nothing. Returns the structured error list without a 4xx. |
 | **S16** | `GET /export` | **AD** *(programmatic check, `?ticket=` allowed)* | JSON interchange export, whole-estate by default (§3.13). |
 | **S17** | `POST /upload-publication-series` | **AD** | Import the same JSON as a batch job. |
-| **S18** | `POST /import-legacy/validate` | **AD** | Dry-run the legacy `publications.json` importer. Writes nothing. |
+| **S18** | `POST /import-legacy/validate` | **AD** | Dry-run the legacy `publications.json` importer. Writes nothing. *Amended 2026-12-29:* one check runs at a time on a server; a second one is answered `409` with a sentence that says so, until the first has ended. |
 | **S19** | `POST /import-legacy` | **SA** | Run it. Fails the whole import on the first unknown filter (C4). *Amended 2026-09-25: sysadmin — the run writes into every domain at once, so no single domain's admin decides it.* |
 | **S20** | `DELETE /import-legacy` | **SA** | Undo S19: deletes every series carrying the import source, with their issues, members and descs, in every domain; `409` with every reason when an imported series has left DRAFT. Sysadmin for the same reason as S19. |
 | **S21** | `PUT /series/{seriesId}/owner` | **AD** | **New 2026-08-29 (R-xxvi).** Move the publication to another domain. `@DomainScoped` + `@VersionChecked`; body `{domainId, reason, version}`; audited `OWNER_TRANSFERRED`. Full spec in the R-xxvi amendment at the foot. |

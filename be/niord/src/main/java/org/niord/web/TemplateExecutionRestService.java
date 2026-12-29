@@ -250,6 +250,8 @@ public class TemplateExecutionRestService extends AbstractBatchableRestService {
             throw new NiordWebException("No proper message specified", 400);
         }
 
+        TemplateExecutionService.refuseTooLongParams(executeTemplate.getTemplateParams());
+
         // The parameters are printed unescaped into the templates' field templates, some of them HTML
         if (TemplateExecutionService.containsMarkup(executeTemplate.getTemplateParams())) {
             throw new NiordWebException("Template parameters may not contain markup", 400);

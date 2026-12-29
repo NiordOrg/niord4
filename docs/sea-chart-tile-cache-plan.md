@@ -164,11 +164,15 @@ The volume is shared with the Lucene index and the batch files, so the cache mus
   crosses the cap starts one sweep, off the request's thread, down to 90 %, oldest first. The first
   write after a start starts one too, which counts the folder; until the count is done the cap
   waits, and no request waits for the count.
+- A folder takes an inode too. The folders are bounded by twice the number of tiles the cap can
+  hold (25,600 at 200 MB), which only folders left empty can reach. At the bound a tile that needs
+  a new folder is answered but not stored, and a sweep starts, at most one every ten minutes.
 - A nightly job counts the folder again and deletes the tiles older than 30 days (or than
-  `wmsCacheDays` when that is longer: no tile is deleted while it is fresh), the temporary files
-  an interrupted write left, and the folders that have stood empty for an hour, so the folders of
-  tiles long gone do not use up the volume's inodes. It runs whether or not the cache is on, so a
-  cache that was switched off empties itself within a month.
+  `wmsCacheDays` when that is longer: no tile is deleted while it is fresh). It runs whether or
+  not the cache is on, so a cache that was switched off empties itself within a month.
+- Every sweep also removes the temporary files an interrupted write left, and the folders that
+  have stood empty for an hour, so the folders of tiles long gone do not use up the volume's
+  inodes.
 - Nothing is written, and no folder made, while the volume has less than 256 MB free; the tile is
   served uncached.
 
@@ -247,11 +251,11 @@ project of its own.
   pixel; 512 pixels; EPSG:4326; `NaN`; a column outside the grid; a zoom too deep; `BBOX` given
   twice in different case; the protocol's constants; the variant per provider and parameter, and
   values made up to read as two parameters.
-- `WmsTileCacheTest` (24), on a temporary folder with a clock the test sets: fresh and expired;
+- `WmsTileCacheTest` (28), on a temporary folder with a clock the test sets: fresh and expired;
   the older copy and its 30 days; the pause after three failures, the one request that tries the
   provider after it, and its end; an answer that is no tile; one fetch for two threads, and two
   misses; the sweep's order and the 16 KB a file counts for at least; the free-space guard; the
-  nightly sweep and the empty folders; a tile kept while it is fresh when `wmsCacheDays` is over
+  nightly sweep and the empty folders; the bound on the folders; a tile kept while it is fresh when `wmsCacheDays` is over
   30; the first write after a start, which leaves the count and the cap to a sweep off its thread;
   no temporary file left; the line's form.
 - `WmsProxyServletTest` (12 added): a user's tile fetched once and then answered from the cache;

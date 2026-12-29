@@ -17,6 +17,7 @@ package org.niord.web.aton;
 
 import org.niord.core.aton.*;
 import org.niord.core.aton.vo.AtonNodeVo;
+import org.niord.core.message.MessageSearchParams;
 import org.niord.core.web.NiordWebException;
 import org.niord.model.IJsonSerializable;
 import org.niord.model.search.PagedSearchResultVo;
@@ -60,6 +61,13 @@ public class AtonRestService {
                 .collect(Collectors.toList());
     }
 
+    /** The number of AtoNs a search returns at most: what was asked for, from 1 to a page of any search */
+    private static int maxRows(Integer requested) {
+        return requested == null
+                ? MessageSearchParams.MAX_PAGE_SIZE
+                : Math.clamp(requested, 1, MessageSearchParams.MAX_PAGE_SIZE);
+    }
+
     /** Returns the AtoNs within the given bounds */
     @GetMapping(value = "/search-name", produces = "application/json;charset=UTF-8")
     public List<AtonNodeVo> searchAtons(
@@ -68,7 +76,7 @@ public class AtonRestService {
     ) {
         AtonSearchParams param = new AtonSearchParams();
         param.name(name);
-        param.maxSize(maxAtonNo);
+        param.maxSize(maxRows(maxAtonNo));
 
         return atonService.search(param)
                 .map(AtonNode::toVo)
@@ -95,7 +103,7 @@ public class AtonRestService {
             .chartNumbers(charts)
             .areaIds(areas)
             .emptyOnOverflow(emptyOnOverflow);
-        param.maxSize(maxAtonNo);
+        param.maxSize(maxRows(maxAtonNo));
 
         PagedSearchResultVo<AtonNode> atons = atonService.search(param);
 
