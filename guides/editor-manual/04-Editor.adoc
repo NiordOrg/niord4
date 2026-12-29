@@ -355,7 +355,8 @@ image::EditorFieldPublishDate.png[The Dates field, 494]
 The _Dates_ field holds the dates that rule when the message is in force:
 
 * *Publish from*: when the message is published. A _Verified_ message with a publish-from date is
-  published by Niord at that time; see <<publish-message>>.
+  published by Niord at that time; see <<publish-message>>. If that fails, the message becomes a draft
+  again and Niord tells the people who worked on it.
 * *Publish to*: when the message ends. A _Published_ message is expired by Niord at that time.
 * *Follow-up date*: a date by which someone should look at the message again. You can show the
   follow-up dates in the Messages list, which marks a message whose follow-up date has passed (see
@@ -913,6 +914,15 @@ A verified message is published in one of two ways:
 * If it has a publish-from date, there is no Publish button: the panel shows "Publish:" and the
   date, and Niord publishes the message at that time. To publish it at once instead, clear its
   publish-from date and save it, verify it again, and publish it.
+
+If Niord cannot publish a message at its publish-from date, for example because the message has no
+short ID in a series whose IDs are given by hand, or because a message of another series has been
+published with the same ID meanwhile, the message is not published and becomes a draft
+again. Niord sends one mail about it to the user who created the message and the user who last changed
+it, at the e-mail addresses of their logins. Check the message, verify it again, and publish it. If it
+still fails, ask a system administrator: the cause is in the server log. When Niord is only held up,
+for example because somebody else is publishing in the same series, the message stays verified, Niord
+tries again a minute later, and no mail is sent.
 
 image::PublishConfirmDialog.png[The Confirm publication dialog, 320]
 

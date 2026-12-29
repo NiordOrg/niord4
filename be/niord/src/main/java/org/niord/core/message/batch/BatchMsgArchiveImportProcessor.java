@@ -26,6 +26,8 @@ import org.niord.core.geojson.FeatureService;
 import org.niord.core.message.Message;
 import org.niord.core.message.MessageBaseDataResolver;
 import org.niord.core.message.MessageIdMarkup;
+import org.niord.core.message.MessageKind;
+import org.niord.core.message.MessagePublishGate;
 import org.niord.core.message.MessageSeries;
 import org.niord.core.message.MessageSeriesService;
 import org.niord.core.message.MessageQueryService;
@@ -37,16 +39,20 @@ import org.niord.model.message.Status;
 
 import jakarta.inject.Inject;
 import jakarta.inject.Named;
+import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Date;
 import java.util.List;
 import java.util.logging.Level;
+import java.util.stream.Collectors;
 
 /**
  * Processes imported messages.
  * <p>
  * Unless the "preserveStatus" batch property is set, messages are always imported with the
- * status "DRAFT".
+ * status "DRAFT". With it, a message that arrives as VERIFIED or PUBLISHED and does not pass the publish checks
+ * ({@link MessagePublishGate}) is imported as a draft, which a person can put right. A message Niord made itself, such
+ * as a cancellation warning, cannot be edited: a mandatory promulgation that is off does not take its status away.
  * Also, messages may never be used to update existing messages.
  */
 @Component
@@ -77,6 +83,9 @@ public class BatchMsgArchiveImportProcessor extends AbstractItemHandler {
 
     @Inject
     PromulgationManager promulgationManager;
+
+    @Inject
+    MessagePublishGate publishGate;
 
     MessageSeries defaultMessageSeries;
 
@@ -161,6 +170,30 @@ public class BatchMsgArchiveImportProcessor extends AbstractItemHandler {
 
             // Status handling
             boolean preserveStatus = Boolean.TRUE.equals(job.getProperties().get("preserveStatus"));
+            if (preserveStatus) {
+                // A message is stored as verified or published only when a person could verify or publish it. Asked
+                // before the publish-from date is filled in below
+                MessagePublishGate.Refusal refused = publishGate.checkImported(message, message.getStatus());
+                List<MessagePublishGate.Reason> reasons = refused == null
+                        ? new ArrayList<>() : new ArrayList<>(refused.reasons());
+                if (message.getKind() != null && message.getKind() != MessageKind.WARNING) {
+                    // Nobody can edit such a message, so nobody could tick the promulgation of the draft
+                    reasons.removeIf(reason -> {
+                        boolean promulgationOff =
+                                reason.code() == MessagePublishGate.Code.MANDATORY_PROMULGATION_OFF;
+                        if (promulgationOff) {
+                            getLog().warning("Message " + origUid + ": " + reason.describe());
+                        }
+                        return promulgationOff;
+                    });
+                }
+                if (!reasons.isEmpty()) {
+                    preserveStatus = false;
+                    getLog().warning("Message " + origUid + " is imported as a draft, not as " + message.getStatus()
+                            + ": " + reasons.stream().map(MessagePublishGate.Reason::describe)
+                                    .collect(Collectors.joining("; ")));
+                }
+            }
             if (!preserveStatus) {
                 // Force "DRAFT" status
                 message.setStatus(Status.DRAFT);

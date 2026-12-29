@@ -641,6 +641,18 @@ _Default message series_.
 A promulgation channel that the domains of the message's series do not use is left out of the imported
 message, and the log of the batch job names it.
 
+With _Preserve status for messages_, a verified or published message is held to the same checks as when
+you verify or publish it yourself (<<message-statuses>>): a title, every mandatory promulgation
+channel ticked, an ID given by hand that is free, and, for a published message, no publish-from date
+in the future. A message that lacks something is imported as a draft without publish dates, and the
+log of the batch job says why. Cancelled and expired messages keep their status. So does a published
+cancellation warning without a mandatory promulgation channel, since nobody can edit it: the log names
+the channel.
+
+An import does not itself set off the mailing lists that send a mail when a message changes its status.
+A message imported as verified with a publish-from date is published by Niord at that date, or within
+a minute when the date has passed, and that publication sets off the mailing lists as any other.
+
 Click _Import_ to start. The import runs as a batch job in the background: the dialog shows the
 answer under _Result_, with a _View batch job_ link to follow the job. The link opens the batch job
 page of _Sysadmin_, so it works for system administrators only; anyone else is told _Access denied._

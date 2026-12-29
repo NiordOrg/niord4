@@ -60,6 +60,11 @@ starts "Not sent: mailing list", and names the list and either the message (a st
 (a scheduled trigger); its last error says why it failed. A scheduled trigger is tried again within the hour, and
 leaves at most one such mail a day while it keeps failing.
 
+When Niord cannot publish a message at its publish-from date, it makes the message a draft again and queues one mail
+to the users who created and last changed it, whose subject starts "Not published: message". When neither has an
+e-mail address, the mail is left in the queue with the status _Error_ and is never sent: tell the editors
+yourself. The cause of the failure is in the server log.
+
 After a restart, the server builds its text search index again, which takes some minutes on a large database. A
 scheduled trigger whose message query has a text term (`query=`) and that runs in those minutes would find only the
 messages indexed so far, so in the first half hour after the restart it waits, and is tried again every two
@@ -214,8 +219,8 @@ Some mails are not sent again:
   recipients a second time. The page says "The mail filter would keep this mail from its recipients. Open the filter
   first." A held or failed mail is sent again under the list as usual, and becomes _Sent_ or _Held_ again by the
   rule above.
-* A mailing-list trigger's failure record ("Not sent: ...", "Delayed: ...", or a status change that was given up)
-  is not a mail, and has no *Send again* button; _Send all matching again..._ leaves it out.
+* A mailing-list trigger's failure record ("Not sent: ...", "Delayed: ...", or a status change that was given up),
+  or the record of a failed publication that nobody could be told of ("Not published: ..."), is not a mail, and has no *Send again* button; _Send all matching again..._ leaves it out.
 * A mail that changed after the list was read, because it was sent again by someone else, was being sent, or was
   deleted, is left as it was. The message after the confirmation says how many mails were queued and how many were
   left.

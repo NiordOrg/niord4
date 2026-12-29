@@ -52,7 +52,11 @@ What a country may provide a bean or a file for. Each is checked against the cod
 
 A promulgation service of its own with a `MANDATORY` type adds the type's row in `onLoadSystemMessage`, as the base
 product's services do (the base class adds none): the status endpoints refuse (409, `MessagePublishGate`) a step to
-VERIFIED or PUBLISHED of a message that holds no ticked row of a `MANDATORY` type of the current domain.
+VERIFIED or PUBLISHED of a message that holds no ticked row of a `MANDATORY` type of the current domain. An archive
+import that keeps the statuses asks the same gate, with the types of the domains that hold the message's series, and
+imports a message it refuses as a draft (a cancellation warning, which nobody can edit, keeps its status when only a
+`MANDATORY` type is off); the JSON `message-import` stores drafts only; the integration with another Niord server asks
+it too, and only logs a `MANDATORY` type that is off.
 
 On a deployment that is not production (its `mode` is not `production`, in any case), the base product labels what
 it sends to the public as test data: the public API's message titles, every mail through `MailService`, every PDF

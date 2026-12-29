@@ -49,7 +49,7 @@ class NiordIntegrationOwnMessagesTest {
         MessageSearchService searchService = mock(MessageSearchService.class);
         when(searchService.searchOrFail(any())).thenThrow(new PersistenceException("the search failed"));
         NiordIntegrationExecutionService service =
-                new NiordIntegrationExecutionService(null, null, searchService, null, null, null, null);
+                new NiordIntegrationExecutionService(null, null, searchService, null, null, null, null, null);
 
         assertThrows(PersistenceException.class, () -> service.fetchOwnMessages("s"));
         verify(searchService, never()).search(any());
@@ -62,7 +62,7 @@ class NiordIntegrationOwnMessagesTest {
         result.setData(List.of(message("own", null), message("imported", "remote-1")));
         when(searchService.searchOrFail(any())).thenReturn(result);
         NiordIntegrationExecutionService service =
-                new NiordIntegrationExecutionService(null, null, searchService, null, null, null, null);
+                new NiordIntegrationExecutionService(null, null, searchService, null, null, null, null, null);
 
         List<Message> own = service.fetchOwnMessages("s");
 

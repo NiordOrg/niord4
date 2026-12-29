@@ -44,6 +44,7 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -357,6 +358,73 @@ public class MessagePublishGateTest {
         assertEquals(List.of(Code.SCHEDULED), codes(gate.check(message, Status.PUBLISHED)));
         message.setPublishDateFrom(new Date(System.currentTimeMillis() - 3_600_000L));
         assertNull(gate.check(message, Status.PUBLISHED));
+    }
+
+    /* ---------------------------------------------------------------------------------------------------------- */
+    /* A message an import or the integration stores                                                                */
+    /* ---------------------------------------------------------------------------------------------------------- */
+
+    /** A titled message about to be stored in a series of its own, which has the given active promulgation types */
+    private Message imported(PromulgationType... typesOfSeries) {
+        Message message = draft("Light unlit");
+        message.setMessageSeries(new MessageSeries("series"));
+        when(promulgationTypeService.getActivePromulgationTypesOfSeries(message.getMessageSeries(),
+                Type.LOCAL_WARNING)).thenReturn(List.of(typesOfSeries));
+        return message;
+    }
+
+    @ParameterizedTest
+    @EnumSource(value = Status.class, names = {"VERIFIED", "PUBLISHED"})
+    void anImportedMessageWithoutATitle_isRefused(Status target) {
+        Message message = imported();
+        message.getDescs().clear();
+
+        assertEquals(List.of(Code.NO_TITLE), codes(gate.checkImported(message, target, NOW)));
+    }
+
+    @Test
+    void anImportedMessageWithAPublishFromDateAhead_mayBeVerifiedAndNotPublished() {
+        Message message = imported();
+        message.setPublishDateFrom(LATER);
+
+        assertEquals(List.of(Code.SCHEDULED), codes(gate.checkImported(message, Status.PUBLISHED, NOW)));
+        assertNull(gate.checkImported(message, Status.VERIFIED, NOW));
+    }
+
+    @Test
+    void anImportedMessage_isHeldToTheMandatoryTypesOfItsOwnSeries() {
+        PromulgationType currentDomains = activeType("navtex", "NAVTEX", Requirement.MANDATORY);
+        PromulgationType ofTheSeries = new PromulgationType();
+        ofTheSeries.setTypeId("audio");
+        ofTheSeries.setName("Audio");
+        ofTheSeries.setRequirement(Requirement.MANDATORY);
+        Message message = imported(ofTheSeries);
+        promulgation(message, currentDomains, true);
+
+        Refusal refusal = gate.checkImported(message, Status.PUBLISHED, NOW);
+        assertEquals(List.of(Code.MANDATORY_PROMULGATION_OFF), codes(refusal));
+        assertEquals(List.of("Audio"), refusal.reasons().getFirst().types());
+        assertEquals("its mandatory promulgation Audio is not ticked", refusal.describeReasons());
+
+        promulgation(message, ofTheSeries, true);
+        assertNull(gate.checkImported(message, Status.PUBLISHED, NOW));
+        verify(promulgationTypeService, never()).getActivePromulgationTypes(any());
+    }
+
+    @Test
+    void anImportedMessageWithAHandGivenShortIdAnotherMessageHas_isRefused() {
+        Message message = draftWithATakenShortId(NumberSequenceType.MANUAL);
+
+        assertEquals(List.of(Code.SHORT_ID_TAKEN), codes(gate.checkImported(message, Status.PUBLISHED, NOW)));
+    }
+
+    @ParameterizedTest
+    @EnumSource(value = Status.class, names = {"VERIFIED", "PUBLISHED"}, mode = EnumSource.Mode.EXCLUDE)
+    void anImportedMessageWithAnotherStatus_isNotChecked(Status target) {
+        Message message = imported();
+        message.getDescs().clear();
+
+        assertNull(gate.checkImported(message, target, NOW));
     }
 
     /* ---------------------------------------------------------------------------------------------------------- */

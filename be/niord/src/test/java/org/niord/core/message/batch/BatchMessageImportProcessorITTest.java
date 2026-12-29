@@ -67,7 +67,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * importChart} writes join the test transaction and are rolled back, keeping the shared seed database pristine and the
  * tests independent and repeatable.
  *
- * <p>Behaviour covered: null status defaulting to {@link Status#DRAFT}; default message-series resolution from the
+ * <p>Behaviour covered: every message becoming a {@link Status#DRAFT}, whatever the file says; default message-series resolution from the
  * {@code seriesId} batch property; the failure mode when no series can be resolved; and base-data import that creates
  * a missing {@link Chart}, asserted by reloading the persisted row.
  *
@@ -172,6 +172,51 @@ class BatchMessageImportProcessorITTest extends ITTest {
 
         assertEquals(Status.DRAFT, m.getStatus(),
                 "an imported message with no status must default to DRAFT");
+    }
+
+    /** The import stores drafts only: a status in the file does not verify or publish the message. */
+    @Test
+    @Transactional
+    void aMessageTheFileGivesAnotherStatusIsStoredAsADraftWithoutPublishDates() throws Exception {
+        for (Status status : new Status[] { Status.VERIFIED, Status.PUBLISHED, Status.EXPIRED, Status.CANCELLED }) {
+            Message m = minimalNwMessage();
+            m.setStatus(status);
+            m.setPublishDateFrom(Date.from(Instant.parse("2019-06-15T12:00:00Z")));
+            m.setPublishDateTo(Date.from(Instant.parse("2019-07-15T12:00:00Z")));
+            m.createDesc("en").setTitle("Imported");
+
+            processorFor(jobWithSeriesId("dma-nw")).processMessage(m);
+            Message created = messageService.createMessage(m);
+            em.flush();
+            em.clear();
+
+            Message stored = em.find(Message.class, created.getId());
+            assertEquals(Status.DRAFT, stored.getStatus(), "from " + status);
+            assertNull(stored.getPublishDateFrom(), "from " + status);
+            assertNull(stored.getPublishDateTo(), "from " + status);
+        }
+    }
+
+    /** The short id made from the number and the publish date stays, though the date does not. */
+    @Test
+    @Transactional
+    void aPublishedMessageWithANumberKeepsTheShortIdMadeFromItsPublishDate() throws Exception {
+        MessageSeries series = new MessageSeries("it-imp-sid-" + UUID.randomUUID().toString().substring(0, 8));
+        series.setMainType(MainType.NW);
+        series.setNumberSequenceType(NumberSequenceType.YEARLY);
+        series.setShortFormat("IMP-${number-3-digits}-${year-2-digits}");
+        series = messageSeriesService.createMessageSeries(series);
+        Message m = minimalNwMessage();
+        m.setMessageSeries(series);
+        m.setStatus(Status.PUBLISHED);
+        m.setNumber(7);
+        m.setPublishDateFrom(Date.from(Instant.parse("2019-06-15T12:00:00Z")));
+
+        processorFor(jobWithSeriesId(null)).processMessage(m);
+
+        assertEquals(Status.DRAFT, m.getStatus());
+        assertEquals("IMP-007-19", m.getShortId());
+        assertNull(m.getPublishDateFrom());
     }
 
     // ------------------------------------------------------------------------------------------- //

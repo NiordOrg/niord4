@@ -27,6 +27,7 @@ import org.springframework.stereotype.Service;
 import java.util.ArrayList;
 import java.util.Date;
 import java.util.List;
+import java.util.function.Function;
 import java.util.stream.Collectors;
 
 /**
@@ -53,9 +54,13 @@ import java.util.stream.Collectors;
  * does ({@code PromulgationManager.onLoadSystemMessage}), not from the stored promulgations: the message keeps
  * only the promulgations that hold data, so a type that was never ticked has no row at all.
  * <p>
- * The gate is called by the status endpoints only, before anything changes, never by
- * {@link MessageService#updateStatus}: the scheduler, the firing exercises, the integration and the imports change
- * statuses without it.
+ * The status endpoints ask the gate before anything changes ({@link #check}). An archive import that keeps the
+ * statuses, and the integration with another Niord server, ask it before they store a message as VERIFIED or
+ * PUBLISHED ({@link #checkImported}): the same reasons, with the promulgation types of the message's own series, since
+ * neither has a current domain. The other message import, from a JSON file, stores drafts only.
+ * {@link MessageService#updateStatus} never asks it. The scheduler publishes a message the gate let become VERIFIED,
+ * and asks once more about the short id, which another series may have published meanwhile
+ * ({@link #checkPublishedShortId}). The firing exercises are Niord's own messages.
  */
 @Service
 public class MessagePublishGate {
@@ -106,11 +111,15 @@ public class MessagePublishGate {
     @JsonInclude(JsonInclude.Include.NON_NULL)
     public record Refusal(String messageId, String shortId, List<Reason> reasons) {
 
+        /** The reasons as clauses of an English sentence about the message */
+        public String describeReasons() {
+            return reasons.stream().map(Reason::describe).collect(Collectors.joining("; "));
+        }
+
         /** The refusal as an English sentence, naming the message by its short id, or its UID when it has none */
         public String describe() {
             return "Message " + StringUtils.defaultIfBlank(shortId, messageId) + " cannot be "
-                    + "given this status: " + reasons.stream().map(Reason::describe).collect(Collectors.joining("; "))
-                    + ".";
+                    + "given this status: " + describeReasons() + ".";
         }
     }
 
@@ -155,6 +164,40 @@ public class MessagePublishGate {
      * @return the refusal, or null when the change may go ahead
      */
     Refusal check(Message message, Status target, Date now) {
+        return check(message, target, now,
+                m -> promulgationTypeService.getActivePromulgationTypes(m.getType()));
+    }
+
+    /**
+     * Checks a message that is about to be stored with the given status by an import or the integration, as of now.
+     * <p>
+     * The active promulgation types are those of the domains that hold the message's series: there is no current
+     * domain. The message has its series, its type, its UID and its promulgations, and is not stored yet.
+     *
+     * @param message the message to store
+     * @param target  the status it would be stored with
+     * @return the refusal, or null when the message may be stored with the status
+     */
+    public Refusal checkImported(Message message, Status target) {
+        return checkImported(message, target, new Date());
+    }
+
+    /**
+     * Checks a message that is about to be stored with the given status by an import or the integration, as of the
+     * given instant
+     *
+     * @param message the message to store
+     * @param target  the status it would be stored with
+     * @param now     the instant a publish-from date is compared with
+     * @return the refusal, or null when the message may be stored with the status
+     */
+    Refusal checkImported(Message message, Status target, Date now) {
+        return check(message, target, now, m ->
+                promulgationTypeService.getActivePromulgationTypesOfSeries(m.getMessageSeries(), m.getType()));
+    }
+
+    private Refusal check(Message message, Status target, Date now,
+                          Function<Message, List<PromulgationType>> activeTypes) {
         if (!gates(target)) {
             return null;
         }
@@ -165,7 +208,7 @@ public class MessagePublishGate {
             reasons.add(new Reason(Code.NO_TITLE, null, null));
         }
 
-        List<String> off = promulgationTypeService.getActivePromulgationTypes(message.getType()).stream()
+        List<String> off = activeTypes.apply(message).stream()
                 .filter(type -> type.getRequirement() == Requirement.MANDATORY)
                 .filter(type -> !ticked(message, type))
                 .map(type -> StringUtils.defaultIfBlank(type.getName(), type.getTypeId()))

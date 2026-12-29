@@ -80,6 +80,8 @@ public class NiordIntegrationExecutionService extends BaseService {
 
     private final FeatureService featureService;
 
+    private final MessagePublishGate publishGate;
+
     private final MessageBaseDataResolver baseDataResolver;
 
     /**
@@ -92,7 +94,7 @@ public class NiordIntegrationExecutionService extends BaseService {
             description = "Allow the Niord integration import to fetch from private/loopback addresses.")
     volatile boolean allowPrivateHosts;
 
-    NiordIntegrationExecutionService(MessageSeriesService messageSeriesService, MessageService messageService, MessageSearchService messageSearchService, AreaService areaService, CategoryService categoryService, ChartService chartService, FeatureService featureService) {
+    NiordIntegrationExecutionService(MessageSeriesService messageSeriesService, MessageService messageService, MessageSearchService messageSearchService, AreaService areaService, CategoryService categoryService, ChartService chartService, FeatureService featureService, MessagePublishGate publishGate) {
         this.messageSeriesService = messageSeriesService;
         this.messageService = messageService;
         this.messageSearchService = messageSearchService;
@@ -100,6 +102,7 @@ public class NiordIntegrationExecutionService extends BaseService {
         this.categoryService = categoryService;
         this.chartService = chartService;
         this.featureService = featureService;
+        this.publishGate = publishGate;
         this.baseDataResolver = new MessageBaseDataResolver(areaService, categoryService, chartService);
     }
 
@@ -124,7 +127,7 @@ public class NiordIntegrationExecutionService extends BaseService {
 
         try {
             // Fetch message for all source message series
-            List<MessageVo> messages = fetchMessages(integration);
+            List<MessageVo> messages = onlyPublished(fetchMessages(integration), integration);
 
             Set<String> targetSeriesIds = integration.getMessageSeriesMappings().stream()
                     .map(MessageSeriesMappingVo::getTargetSeriesId)
@@ -229,6 +232,25 @@ public class NiordIntegrationExecutionService extends BaseService {
     }
 
     /**
+     * The messages the other server serves as published. One with another status counts as not served, here and below,
+     * so the copy that was imported earlier is cancelled.
+     */
+    private List<MessageVo> onlyPublished(List<MessageVo> messages, NiordIntegrationVo integration) {
+        List<MessageVo> published = messages.stream()
+                .filter(m -> m.getStatus() == Status.PUBLISHED)
+                .collect(Collectors.toList());
+        if (published.size() < messages.size()) {
+            log.warn("Integration " + integration.getId() + ": left out " + (messages.size() - published.size())
+                    + " message(s) the other server does not serve as PUBLISHED: " + messages.stream()
+                            .filter(m -> m.getStatus() != Status.PUBLISHED)
+                            .limit(20)
+                            .map(m -> m.getId() + " (" + m.getStatus() + ")")
+                            .collect(Collectors.joining(", ")));
+        }
+        return published;
+    }
+
+    /**
      * Fetches published messages from this Niord server for the given message series.
      * The messages should also have a defined legacyId to partake in the process.
      * A failed look-up stops the run rather than read as "no own copies", which would import every warning again.
@@ -249,11 +271,12 @@ public class NiordIntegrationExecutionService extends BaseService {
     }
 
     /**
-     * Imports the message, or skips it when this Niord refuses its content as it builds the message (a position off
+     * Imports the message, or skips it when this Niord refuses its content: as it builds the message (a position off
      * the globe: a latitude beyond 90, a coordinate that is not a number, a span over 360 degrees, which an older
-     * server without the check may serve). The refusal comes before any transactional call, so the run's transaction
-     * is not marked for rollback: one such warning is skipped, with a WARN that names it, and the rest of the run
-     * goes on. Any other failure still ends the run, as before, and so does a refusal that has marked the run's
+     * server without the check may serve), or for the checks a person's save and publication pass
+     * ({@link #checkPublishable}). The refusal comes before the message is stored, and does not mark the run's
+     * transaction for rollback: one such warning is skipped, with a WARN that names it, and the rest of the run
+     * goes on. It is tried again at the next run. Any other failure still ends the run, as before, and so does a refusal that has marked the run's
      * transaction for rollback (the rest of the run could not commit).
      *
      * @return whether the message was imported
@@ -292,9 +315,17 @@ public class NiordIntegrationExecutionService extends BaseService {
             message.setUid(null);
             message.setLegacyId(msg.getId());
 
-            if (integration.isAssignNewUids()) {
-                message.assignNewUid();
+            // The integration copies no files, so an attachment would name a file that is not here
+            if (!message.getAttachments().isEmpty()) {
+                log.warn("Integration " + integration.getId() + ": message " + msg.getId() + ": its "
+                        + message.getAttachments().size()
+                        + " attachment(s) are left out, the files are on the other server only");
+                message.getAttachments().clear();
             }
+
+            // The message gets a UID of its own, whatever the integration point says: a message without one would get
+            // it when it is saved. It is given here, before the checks that compare the message with the stored ones
+            message.assignNewUid();
 
             // Ensure that the main type and type adheres to the message series
             message.setMainType(messageSeries.getMainType());
@@ -303,6 +334,8 @@ public class NiordIntegrationExecutionService extends BaseService {
             } else if (message.getType().getMainType() != message.getMainType()) {
                 message.setType(message.getMainType().anyType());
             }
+
+            checkPublishable(message, msg.getId(), integration);
 
             if (message.getPublishDateFrom() == null) {
                 // Published messages should have a published from-date
@@ -327,17 +360,53 @@ public class NiordIntegrationExecutionService extends BaseService {
                         featureService.assignNewFeatureUids(p.getGeometry());
                     });
 
-            // Reset all attachment IDs
-            message.getAttachments().forEach(att -> att.setId(null));
-
             messageService.createMessage(message);
 
             log.info("Imported message " + message
                     + (leftOut.isEmpty() ? "" : " without " + leftOut.size() + " reference(s)"));
 
+        } catch (IllegalArgumentException e) {
+            // A refusal: importOrSkip names the message and the reason
+            throw e;
         } catch (Exception e) {
             log.error("Failed importing message: " + e, e);
             throw e;
+        }
+    }
+
+    /**
+     * Checks a message of the other server as a person's save and publication are checked, before it is stored as
+     * published: its short id and its referenced message ids hold no markup character, and the publish checks pass
+     * ({@link MessagePublishGate#checkImported}).
+     * <p>
+     * A mandatory promulgation that is not ticked is logged only: the other server's public messages carry no
+     * promulgations, and to refuse them would stop every import into a domain with a mandatory type.
+     *
+     * @param message the message, with its new UID, series and type
+     * @param sourceId the id the other server gives it
+     * @param integration the integration point
+     * @throws IllegalArgumentException when the message is refused
+     */
+    private void checkPublishable(Message message, String sourceId, NiordIntegrationVo integration) {
+        String idRefusal = MessageIdMarkup.refusal(message, null);
+        if (idRefusal != null) {
+            throw new IllegalArgumentException(idRefusal);
+        }
+
+        MessagePublishGate.Refusal refusal = publishGate.checkImported(message, Status.PUBLISHED);
+        if (refusal == null) {
+            return;
+        }
+        List<String> refused = new ArrayList<>();
+        for (MessagePublishGate.Reason reason : refusal.reasons()) {
+            if (reason.code() == MessagePublishGate.Code.MANDATORY_PROMULGATION_OFF) {
+                log.warn("Integration " + integration.getId() + ": message " + sourceId + ": " + reason.describe());
+            } else {
+                refused.add(reason.describe());
+            }
+        }
+        if (!refused.isEmpty()) {
+            throw new IllegalArgumentException(String.join("; ", refused));
         }
     }
 

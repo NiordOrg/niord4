@@ -16,11 +16,13 @@
 package org.niord.test;
 
 import jakarta.persistence.EntityManager;
+import org.apache.commons.lang3.StringUtils;
 import org.niord.core.area.Area;
 import org.niord.core.area.AreaService;
 import org.niord.core.area.AreaType;
 import org.niord.core.domain.Domain;
 import org.niord.core.domain.DomainService;
+import org.niord.core.mail.ScheduledMail;
 import org.niord.core.message.Message;
 import org.niord.core.message.MessageHistory;
 import org.niord.core.message.MessagePart;
@@ -75,6 +77,7 @@ public final class DeliveryFixtures {
     private final List<String> createdDomainIds = new ArrayList<>();
     private final List<Integer> createdScheduleIds = new ArrayList<>();
     private final List<Integer> createdAreaIds = new ArrayList<>();
+    private final List<String> removedMessageNames = new ArrayList<>();
 
     /**
      * @param context the test's application context
@@ -528,6 +531,14 @@ public final class DeliveryFixtures {
             }
         }
 
+        // The mails about the publications that failed
+        try {
+            Tx.requiringNew().run(() -> removedMessageNames.forEach(name -> failureMailsOf(name).forEach(em::remove)));
+        } catch (Exception e) {
+            System.err.println("DeliveryFixtures: mails about failed publications left behind: " + e);
+        }
+        removedMessageNames.clear();
+
         for (String domainId : createdDomainIds) {
             try {
                 Tx.requiringNew().run(() -> bean(DomainService.class).deleteDomain(domainId));
@@ -547,7 +558,20 @@ public final class DeliveryFixtures {
         createdSeriesIds.clear();
     }
 
+    /**
+     * The mails in the Mail Queue about the failed publication of the message, managed in the current transaction
+     *
+     * @param name the message's short id, or its uid when it has none
+     */
+    public List<ScheduledMail> failureMailsOf(String name) {
+        return em.createQuery("select m from ScheduledMail m where m.subject = :subject order by m.id",
+                        ScheduledMail.class)
+                .setParameter("subject", "Not published: message " + name)
+                .getResultList();
+    }
+
     private void removeWithHistory(Message m) {
+        removedMessageNames.add(StringUtils.defaultIfBlank(m.getShortId(), m.getUid()));
         em.createNamedQuery("MessageHistory.findByMessageId", MessageHistory.class)
                 .setParameter("messageId", m.getId()).getResultList().forEach(em::remove);
         em.remove(m);

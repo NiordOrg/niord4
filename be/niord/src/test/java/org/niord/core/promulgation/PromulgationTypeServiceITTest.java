@@ -23,6 +23,8 @@ import jakarta.persistence.PersistenceException;
 import org.junit.jupiter.api.Test;
 import org.niord.core.domain.DomainLookupService;
 import org.niord.core.promulgation.vo.PromulgationTypeVo;
+import org.niord.core.message.MessageSeries;
+import org.niord.model.message.Type;
 import org.niord.test.ITTest;
 
 import java.util.List;
@@ -263,5 +265,33 @@ class PromulgationTypeServiceITTest extends ITTest {
 
         promulgationTypeService.getPromulgationType("navtex").setActive(false);
         assertFalse(promulgationTypeService.isActiveForMessageSeries("navtex", "dma-nw"), "an inactive type");
+    }
+
+    // ------------------------------------------------------------------------------------------- //
+    // getActivePromulgationTypesOfSeries
+    // ------------------------------------------------------------------------------------------- //
+
+    private List<String> activeTypesOf(String seriesId, Type messageType) {
+        return promulgationTypeService.getActivePromulgationTypesOfSeries(new MessageSeries(seriesId), messageType)
+                .stream().map(PromulgationType::getTypeId).toList();
+    }
+
+    /** The types are those of the domains that hold the series, each once and in priority order, without a current domain */
+    @Test
+    @Transactional
+    void theActiveTypesOfASeriesAreThoseOfItsOwnDomains() {
+        PromulgationType audio = promulgationTypeService.getPromulgationType("audio");
+        audio.getDomains().add(domainLookupService.findByDomainId("niord-nm"));
+
+        assertTrue(activeTypesOf("dma-nw", Type.COASTAL_WARNING).containsAll(List.of("navtex", "audio")));
+        assertEquals(List.of("audio"), activeTypesOf("dma-nm", Type.PERMANENT_NOTICE), "navtex is another domain's");
+        assertEquals(List.of(), activeTypesOf("it-no-such-series", null));
+
+        audio.getMessageTypes().add(Type.TEMPORARY_NOTICE);
+        assertEquals(List.of(), activeTypesOf("dma-nm", Type.PERMANENT_NOTICE), "a type of other messages");
+        assertEquals(List.of("audio"), activeTypesOf("dma-nm", null), "whatever the message type");
+
+        audio.setActive(false);
+        assertEquals(List.of(), activeTypesOf("dma-nm", null), "an inactive type");
     }
 }

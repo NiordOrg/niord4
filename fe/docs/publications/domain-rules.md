@@ -514,7 +514,9 @@ imported one, which is never amended — is corrected by withdrawing it and crea
 publishing a replacement for the same period. The withdrawn row stays in the archive beside it.
 
 Reactivate is a plain confirm and asks for no reason: it restores the state the issue was already
-published in, re-resolving, re-freezing and re-capping nothing.
+published in, re-resolving, re-freezing and re-capping nothing. In a series whose issues tile it is refused
+(`ISSUE_INTERVAL_OVERLAP`) while another published issue covers any part of the period: the replacement is
+retired first. An edition may be put back beside the issues it supersedes.
 
 ### Delete
 

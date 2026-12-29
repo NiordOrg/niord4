@@ -113,6 +113,10 @@ from their own pages, where you first see what they would change (see <<script-r
 <<dictionaries,Dictionaries>>), the settings import only from the <<settings,Settings>> page, and scripts only
 through *Execute JavaScript…*. A new deployment gets its first data from its bootstrap, not from a batch set.
 
+The _message-import_ job stores every message as a draft, whatever status its file gives. A message the file gives
+another status than draft loses its publish dates too, and the job's log names it. To bring messages in with their
+statuses, use _msg-archive-import_ with the property `preserveStatus`, which holds them to the publish checks.
+
 [#execute-javascript]
 === Execute JavaScript
 

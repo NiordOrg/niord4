@@ -43,7 +43,8 @@ import java.util.List;
 /**
  * Processes imported messages.
  * <p>
- * Messages are always imported with the status "DRAFT" and may never be used to update existing messages.
+ * Messages are always imported with the status "DRAFT", whatever status the file gives, so that a person verifies and
+ * publishes them. They may never be used to update existing messages.
  */
 @Component
 @org.springframework.context.annotation.Scope("prototype")
@@ -93,9 +94,8 @@ public class BatchMessageImportProcessor extends AbstractItemHandler {
     /** Processes the message to ensure that related base data is created and valid */
     protected Message processMessage(Message message) throws Exception {
         try {
-            if (message.getStatus() == null) {
-                message.setStatus(Status.DRAFT);
-            }
+            Status fileStatus = message.getStatus();
+            message.setStatus(Status.DRAFT);
 
             // The short id and the referenced message ids of the file hold no markup character
             String refusal = MessageIdMarkup.refusal(message, null);
@@ -110,6 +110,15 @@ public class BatchMessageImportProcessor extends AbstractItemHandler {
 
             if (message.getNumber() != null && StringUtils.isBlank(message.getShortId())) {
                 messageSeriesService.updateMessageIdsFromMessageSeries(message, false);
+            }
+
+            // A message the file gives another status loses its publish dates too, once the short id is made from them:
+            // with a date that has passed, Niord would publish it as soon as somebody verified it
+            if (fileStatus != null && fileStatus != Status.DRAFT) {
+                message.setPublishDateFrom(null);
+                message.setPublishDateTo(null);
+                getLog().warning("Message " + StringUtils.defaultIfBlank(message.getShortId(), message.getUid())
+                        + " is imported as a draft without publish dates, not as " + fileStatus);
             }
 
             // Make sure areas are created

@@ -71,7 +71,7 @@ public class NiordIntegrationExecutionServiceHttpTest {
     /** Builds the service with a real SLF4J logger, and allows the loopback stub, so it can run without CDI. */
     private static NiordIntegrationExecutionService newService() throws Exception {
         NiordIntegrationExecutionService svc =
-                new NiordIntegrationExecutionService(null, null, null, null, null, null, null);
+                new NiordIntegrationExecutionService(null, null, null, null, null, null, null, null);
         set(svc, "log", LoggerFactory.getLogger("it"));
         // The stub necessarily binds loopback, which the importer blocks unless this @Setting is on
         set(svc, "allowPrivateHosts", true);

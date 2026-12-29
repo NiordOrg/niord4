@@ -356,7 +356,9 @@ Each is pinned (or noted) by a test that asserts the **actual** current behavior
   surface it either: `NiordIntegrationService.processNiordIntegration` catches every failure of the run, the fetch
   from the other server included (`:178-185`), so the call answers 204 and the page says "Integration pull started"
   when nothing was fetched (found by the user guides' writers, 2026-11-11; `guides/sysadmin-manual/13-Integration.adoc`
-  says so as it is).
+  says so as it is). Since 2026-12-29 a message the publish checks refuse (no title, a publish-from date in the
+  future, a short id that is taken or holds a markup character) no longer ends the run: it is skipped with a WARN,
+  as one with an invalid position is.
 - **Why it looks wrong:** a failed reconciliation that "looks successful" (no error surfaced, schedule
   advanced) hides a stale, safety-relevant message from operators; and one bad message should not be able to
   discard the other messages' valid updates computed in the same run.

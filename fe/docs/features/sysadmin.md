@@ -520,7 +520,7 @@ border.
   recipients); the sender job sends it within a minute or two under the mail filter in force then.
   A row offers it (the paper-plane button before the envelope) for a `HELD`, `SENT` or `ERROR` mail
   with attempts; a `PENDING` mail is on its way, and an `ERROR` mail with no attempt is a mailing-list
-  trigger's failure record, never a mail (`canSendAgain` in `send-again.ts`). The toolbar's _Send all
+  trigger's failure record or the record of a failed timed publication nobody could be told of, never a mail (`canSendAgain` in `send-again.ts`). The toolbar's _Send all
   matching again…_ shows only while the status filter is _Held_ or _Error_: it reads the search
   again with the committed filter as one page of 500 (`SEND_AGAIN_MAX`), sends nothing and says so
   when more match, leaves the records (and any sent mail: those go one at a time) out, and says so

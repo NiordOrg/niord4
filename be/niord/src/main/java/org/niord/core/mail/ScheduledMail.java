@@ -267,7 +267,8 @@ public class ScheduledMail extends BaseEntity<Integer> {
 
     /**
      * Whether this row is a record of a failure, not a mail: status ERROR with no attempt. Only
-     * {@code MailingListExecutionService.saveFailureRecord} makes such a row ("Not sent: ...", "Delayed: ..."), and it
+     * {@code MailingListExecutionService.saveFailureRecord} ("Not sent: ...", "Delayed: ...") and
+     * {@code PublicationFailureNotice} ("Not published: ...", when nobody can be told) make such a row, and it
      * is never sent, nor sent again. This is the one rule for it; the administration app's mail details
      * ({@code mail-details-dialog.ts}) tells a record by the same rule.
      *

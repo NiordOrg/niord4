@@ -27,19 +27,25 @@ import org.niord.core.chart.ChartService;
 import org.niord.core.geojson.FeatureService;
 import org.niord.core.message.Attachment;
 import org.niord.core.message.Message;
+import org.niord.core.message.MessageKind;
+import org.niord.core.message.MessagePublishGate;
 import org.niord.core.message.MessageSeries;
 import org.niord.core.message.MessageQueryService;
 import org.niord.core.message.MessageSeriesService;
 import org.niord.core.message.Reference;
+import org.niord.core.promulgation.NavtexMessagePromulgation;
 import org.niord.core.promulgation.PromulgationManager;
+import org.niord.core.promulgation.PromulgationType;
 import org.niord.core.settings.SettingsService;
 import org.niord.model.message.MainType;
 import org.niord.model.message.Status;
 import org.niord.model.message.Type;
 import org.niord.test.ITTest;
 
+import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Date;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
@@ -100,6 +106,9 @@ class BatchMsgArchiveImportProcessorITTest extends ITTest {
     @Autowired
     PromulgationManager promulgationManager;
 
+    @Autowired
+    MessagePublishGate publishGate;
+
     @PersistenceContext
     EntityManager em;
 
@@ -113,13 +122,17 @@ class BatchMsgArchiveImportProcessorITTest extends ITTest {
      * logger so no log file is opened during the test.
      */
     static class TestableProcessor extends BatchMsgArchiveImportProcessor {
-        private final java.util.logging.Logger noop = java.util.logging.Logger.getLogger("it-proc-arch");
-        { noop.setUseParentHandlers(false); }
-        @Override protected java.util.logging.Logger getLog() { return noop; }
+        /** The warnings of the job log, as text */
+        final List<String> warnings = new ArrayList<>();
+        @Override protected java.util.logging.Logger getLog() {
+            return new java.util.logging.Logger("it-proc-arch-log", null) {
+                @Override public void warning(String msg) { warnings.add(msg); }
+            };
+        }
         void wire(MessageQueryService ms, MessageSeriesService mss, SettingsService ss, AreaService as, CategoryService cs,
-                  ChartService chs, FeatureService fs, PromulgationManager pm, BatchData j) {
+                  ChartService chs, FeatureService fs, PromulgationManager pm, MessagePublishGate pg, BatchData j) {
             this.messageQueryService=ms; this.messageSeriesService=mss; this.settingsService=ss; this.areaService=as;
-            this.categoryService=cs; this.chartService=chs; this.featureService=fs; this.promulgationManager=pm; this.job=j;
+            this.categoryService=cs; this.chartService=chs; this.featureService=fs; this.promulgationManager=pm; this.publishGate=pg; this.job=j;
         }
     }
 
@@ -127,7 +140,7 @@ class BatchMsgArchiveImportProcessorITTest extends ITTest {
     private TestableProcessor processor(BatchData job) {
         TestableProcessor p = new TestableProcessor();
         p.wire(messageQueryService, messageSeriesService, settingsService, areaService, categoryService,
-                chartService, featureService, promulgationManager, job);
+                chartService, featureService, promulgationManager, publishGate, job);
         return p;
     }
 
@@ -200,7 +213,7 @@ class BatchMsgArchiveImportProcessorITTest extends ITTest {
     @Test
     @Transactional
     void preserveStatusStampsPublishFromForPublicStatus() throws Exception {
-        Message m = importMessage(UUID.randomUUID().toString(), Type.LOCAL_WARNING, Status.PUBLISHED);
+        Message m = publishable();
         m.setPublishDateFrom(null);
 
         BatchData job = job(false, false, true, false, "dma-nw", Set.of("dma-nw"));
@@ -213,6 +226,105 @@ class BatchMsgArchiveImportProcessorITTest extends ITTest {
         // PUBLISHED messages keep an open-ended validity, so no publish-to date is stamped.
         assertNull(out.getPublishDateTo(),
                 "a PUBLISHED (vs cancelled/expired) message must not be stamped with a publish-to date");
+    }
+
+    // ------------------------------------------------------------------------------------------- //
+    // The publish checks of a message that would keep its status
+    // ------------------------------------------------------------------------------------------- //
+
+    /** A published import message on dma-nw that lacks nothing */
+    private Message publishable() {
+        Message m = importMessage(UUID.randomUUID().toString(), Type.LOCAL_WARNING, Status.PUBLISHED);
+        m.createDesc("en").setTitle("IT archive import");
+        return m;
+    }
+
+    /** Imports the message with "preserve status"; it arrives as a draft, and the job log says why */
+    private void assertBecomesDraft(Message m, String reason) throws Exception {
+        String uid = m.getUid();
+        Status from = m.getStatus();
+        TestableProcessor processor = processor(job(false, false, true, false, "dma-nw", Set.of("dma-nw")));
+
+        Message out = processor.processMessage(m);
+
+        assertEquals(Status.DRAFT, out.getStatus());
+        assertNull(out.getPublishDateFrom(), "a draft of an import has no publish dates");
+        assertNull(out.getPublishDateTo());
+        assertEquals(1, processor.warnings.size(), processor.warnings.toString());
+        assertTrue(processor.warnings.get(0).startsWith("Message " + uid + " is imported as a draft, not as " + from),
+                processor.warnings.toString());
+        assertTrue(processor.warnings.get(0).contains(reason), processor.warnings.toString());
+    }
+
+    @Test
+    @Transactional
+    void aPublishedMessageWithoutATitleBecomesADraft() throws Exception {
+        Message m = publishable();
+        m.getDesc("en").setTitle(" ");
+        m.setPublishDateFrom(new Date(0L));
+
+        assertBecomesDraft(m, "it has no title");
+    }
+
+    @Test
+    @Transactional
+    void aVerifiedMessageWithoutATitleBecomesADraft() throws Exception {
+        assertBecomesDraft(importMessage(UUID.randomUUID().toString(), Type.LOCAL_WARNING, Status.VERIFIED),
+                "it has no title");
+    }
+
+    @Test
+    @Transactional
+    void aPublishedMessageWithAPublishFromDateAheadBecomesADraft() throws Exception {
+        Message m = publishable();
+        m.setPublishDateFrom(new Date(System.currentTimeMillis() + 3_600_000L));
+
+        assertBecomesDraft(m, "it is scheduled for publication at");
+    }
+
+    @Test
+    @Transactional
+    void aPublishedMessageWithAMandatoryPromulgationOffBecomesADraft() throws Exception {
+        PromulgationType navtex = em.createNamedQuery("PromulgationType.findByTypeId", PromulgationType.class)
+                .setParameter("typeId", "navtex").getSingleResult();
+        navtex.setRequirement(PromulgationType.Requirement.MANDATORY);
+
+        assertBecomesDraft(publishable(), "its mandatory promulgation NAVTEX is not ticked");
+
+        Message ticked = publishable();
+        NavtexMessagePromulgation promulgation = new NavtexMessagePromulgation();
+        promulgation.setType(navtex);
+        promulgation.setPromulgate(true);
+        ticked.addPromulgation(promulgation);
+        BatchData job = job(false, false, true, false, "dma-nw", Set.of("dma-nw"));
+        assertEquals(Status.PUBLISHED, processor(job).processMessage(ticked).getStatus());
+    }
+
+    /**
+     * Niord publishes a cancellation warning itself, without promulgations, and nobody can edit it: a mandatory
+     * promulgation that is off is in the job log, and the message keeps its status. It still needs a title.
+     */
+    @Test
+    @Transactional
+    void aPublishedCancellationWarningKeepsItsStatusWithAMandatoryPromulgationOff() throws Exception {
+        em.createNamedQuery("PromulgationType.findByTypeId", PromulgationType.class)
+                .setParameter("typeId", "navtex").getSingleResult()
+                .setRequirement(PromulgationType.Requirement.MANDATORY);
+        Message m = publishable();
+        m.setKind(MessageKind.CANCELLATION);
+        TestableProcessor processor = processor(job(false, false, true, false, "dma-nw", Set.of("dma-nw")));
+
+        Message out = processor.processMessage(m);
+
+        assertEquals(Status.PUBLISHED, out.getStatus());
+        assertNotNull(out.getPublishDateFrom());
+        assertEquals(List.of("Message " + m.getUid() + ": its mandatory promulgation NAVTEX is not ticked"),
+                processor.warnings);
+
+        Message untitled = importMessage(UUID.randomUUID().toString(), Type.LOCAL_WARNING, Status.PUBLISHED);
+        untitled.setKind(MessageKind.CANCELLATION);
+        assertEquals(Status.DRAFT, processor(job(false, false, true, false, "dma-nw", Set.of("dma-nw")))
+                .processMessage(untitled).getStatus());
     }
 
     // ------------------------------------------------------------------------------------------- //
@@ -341,7 +453,7 @@ class BatchMsgArchiveImportProcessorITTest extends ITTest {
     @Test
     @Transactional
     void refusesAKeptShortIdWithAMarkupCharacter() {
-        Message m = importMessage(UUID.randomUUID().toString(), Type.LOCAL_WARNING, Status.PUBLISHED);
+        Message m = publishable();
         m.setShortId("NW-001-26<b>");
 
         // preserveStatus keeps the archive's short id, so it is checked
