@@ -1020,17 +1020,25 @@
       "alsoAt": [],
       "kind": "read",
       "guard": "PermitAll",
-      "codeCheck": "none-found",
-      "codeCheckEvidence": ["not followed: Area, Category, DataFilter, Domain, KeycloakIntegrationService, MessageSeries"],
+      "codeCheck": "found",
+      "codeCheckEvidence": [
+        "isCallerInRole(SYSADMIN) in DomainRestService.getAllDomains",
+        "not followed: Area, Category, DataFilter, Domain, KeycloakIntegrationService, MessageSeries"
+      ],
       "params": ["lang", "inactive", "keycloakState"],
       "rules": [],
       "realmRole": null,
-      "answers": {},
+      "answers": {
+        "anonymous": "ok",
+        "user": "ok",
+        "admin": "ok",
+        "sysadmin": "ok"
+      },
       "case": "ReferenceDataSweepGroup#getAllDomains",
       "coveredBy": null,
       "expect": {"rows": ["sweep-reference-data-domain"]},
       "expectedLog": [],
-      "knownFault": [{"code": "DOMAIN1", "cell": "sweep", "log": "Failed loading Keycloak states for domains"}],
+      "knownFault": [],
       "exempt": null,
       "reviewed": true
     },

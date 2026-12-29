@@ -121,7 +121,8 @@ and three capability flags — **Publish** (promulgate by default), **AtoNs** an
 **Keycloak coupling.** Creating a domain silently auto-provisions the matching Keycloak client,
 best-effort: if provisioning fails the domain is still created and the failure is not surfaced.
 `inKeycloak` is tri-state — `true` means the client exists, `false` means it is missing, `null`
-means the backend could not reach Keycloak at all; false and null are treated alike. The edit
+means the backend could not reach Keycloak at all, or did not ask it: it looks the state up for a
+SYSADMIN's request only, and the list export is not one. False and null are treated alike. The edit
 drawer's Keycloak status row (edit mode only) is the retry path: its **Create in Keycloak** button
 posts a void provisioning call, so the new state can only be learned by refetching the list — which
 is what a successful provision does, updating the row in place while the drawer stays open. The

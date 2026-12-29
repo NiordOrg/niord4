@@ -24,6 +24,8 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.niord.core.defaults.DefaultTexts;
 import org.niord.core.defaults.DefaultsLedger;
+import org.niord.core.dictionary.DictionaryService;
+import org.niord.core.dictionary.vo.DictionaryEntryDescVo;
 import org.niord.core.script.ScriptResource;
 import org.niord.test.ITTest;
 import org.niord.test.KeycloakTestTokens;
@@ -90,6 +92,9 @@ class DictionaryRestServiceITTest extends ITTest {
 
     @Autowired
     DefaultsLedger ledger;
+
+    @Autowired
+    DictionaryService dictionaryService;
 
     @PersistenceContext
     EntityManager em;
@@ -249,6 +254,43 @@ class DictionaryRestServiceITTest extends ITTest {
         return descs == null ? List.of() : (List<Map<String, Object>>) descs;
     }
 
+    /** Each read sorts its own language first, and the cached dictionary, which every request shares, keeps its order */
+    @Test
+    void getDictionaryEntriesSortsEachReadApartFromTheCachedDictionary() {
+        String key = "IT-REST-order-" + System.nanoTime();
+        given().auth().oauth2(accessToken())
+                .contentType(ContentType.JSON)
+                .body(Map.of("key", key, "descs", List.of(
+                        Map.of("lang", "en", "value", "Text"),
+                        Map.of("lang", "da", "value", "Tekst"))))
+                .when().post("/rest/dictionaries/dictionary/" + SEEDED_DICT)
+                .then().statusCode(200);
+        createdKeys.add(key);
+
+        List<String> cached = cachedLanguages(key);
+        assertEquals(2, cached.size(), "the cached entry holds both translations: " + cached);
+
+        for (String lang : List.of("en", "da", "en")) {
+            List<Map<String, Object>> entries = given()
+                    .queryParam("lang", lang)
+                    .when().get("/rest/dictionaries/dictionary/" + SEEDED_DICT + "/entries")
+                    .then().statusCode(200)
+                    .extract().jsonPath().getList("$");
+            Map<String, Object> entry = entries.stream()
+                    .filter(e -> key.equals(e.get("key"))).findFirst().orElseThrow();
+            assertEquals(lang, descs(entry).get(0).get("lang"), "the language asked for is first");
+            assertEquals(2, descs(entry).size(), "both translations are sent");
+            assertEquals(cached, cachedLanguages(key), "the read in " + lang + " left the cached order as it was");
+        }
+    }
+
+    /** The languages of the key's translations in the cached dictionary, in its order */
+    private List<String> cachedLanguages(String key) {
+        return dictionaryService.getCachedDictionary(SEEDED_DICT).getEntries().get(key).getDescs().stream()
+                .map(DictionaryEntryDescVo::getLang)
+                .toList();
+    }
+
     @Test
     void exportDictionaryAsPropertyFileReturnsKeyValueText() {
         // The exported property file lists "key = value" lines for the requested language.
@@ -300,6 +342,14 @@ class DictionaryRestServiceITTest extends ITTest {
                 .then().statusCode(200)
                 .body("size()", is(1))
                 .body("[0].name", is(SEEDED_DICT));
+    }
+
+    @Test
+    void exportDictionaryAsJsonExportsEachNamedDictionaryOnceInTheOrderAsked() {
+        given()
+                .when().get("/rest/dictionaries/dictionary/message,web,message.json")
+                .then().statusCode(200)
+                .body("name", is(List.of("message", "web")));
     }
 
     // ------------------------------------------------------------------------------------------- //

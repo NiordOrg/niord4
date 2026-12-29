@@ -18,6 +18,7 @@ package org.niord.core.dictionary.vo;
 import org.niord.model.IJsonSerializable;
 import org.niord.model.ILocalizable;
 
+import java.util.ArrayList;
 import java.util.List;
 
 /**
@@ -38,6 +39,21 @@ public class DictionaryEntryVo implements ILocalizable<DictionaryEntryDescVo>, I
         desc.setLang(lang);
         checkCreateDescs().add(desc);
         return desc;
+    }
+
+    /**
+     * Returns a copy of this entry with a list of its own, so the copy's translations can be sorted while the list
+     * of this entry, which a cached dictionary shares between requests, stays as it is. The translations themselves,
+     * their {@code asAdded} mark included, are the same objects.
+     * @return the copy
+     */
+    public DictionaryEntryVo copyWithOwnDescs() {
+        DictionaryEntryVo copy = new DictionaryEntryVo();
+        copy.setId(id);
+        copy.setKey(key);
+        copy.setAtonFilter(atonFilter);
+        copy.setDescs(descs == null ? null : new ArrayList<>(descs));
+        return copy;
     }
 
     /*************************/

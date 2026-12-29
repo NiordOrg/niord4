@@ -96,7 +96,8 @@ public class DictionaryRestService extends AbstractBatchableRestService {
     /**
      * Returns the dictionary entries with the given name. A translation whose value still equals what start-up
      * added or adopted carries {@code asAdded: true}, so the administration app lets its own text win
-     * (docs/code-data-config-plan.md §4.5).
+     * (docs/code-data-config-plan.md §4.5). The language's translation is sorted first in a copy: the cached
+     * dictionary is shared between requests, and a read leaves it as it is.
      */
     @GetMapping(value = "/dictionary/{name}/entries", produces = "application/json;charset=UTF-8")
     public List<DictionaryEntryVo> getDictionaryEntries(
@@ -110,6 +111,7 @@ public class DictionaryRestService extends AbstractBatchableRestService {
                 .getEntries()
                 .values()
                 .stream()
+                .map(DictionaryEntryVo::copyWithOwnDescs)
                 .sorted(Comparator.comparing(e -> e.getKey().toLowerCase()))
                 .collect(Collectors.toList());
 
@@ -142,11 +144,13 @@ public class DictionaryRestService extends AbstractBatchableRestService {
         return result.toString();
     }
 
-    /** Exports the dictionaries with the comma-separated names as a JSON file */
+    /** Exports the dictionaries with the comma-separated names as a JSON file, each once, in the order first named */
     @GetMapping(value = "/dictionary/{names}.json", produces = "application/json;charset=UTF-8")
     public List<ExportedDictionaryVo> exportDictionary(@PathVariable("names") String names) {
 
         return Arrays.stream(names.split(","))
+                .map(String::trim)
+                .distinct()
                 .map(name -> dictionaryService.getCachedDictionary(name))
                 .filter(Objects::nonNull)
                 .map(ExportedDictionaryVo::new)

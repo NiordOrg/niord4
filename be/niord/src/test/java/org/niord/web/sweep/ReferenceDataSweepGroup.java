@@ -44,9 +44,10 @@ import java.util.concurrent.Callable;
  * {@code AreaRestService}, {@code CategoryRestService}, {@code ChartRestService}, {@code DictionaryRestService},
  * {@code DomainRestService} and {@code MessageSeriesRestService}.
  *
- * <p>None of them has a code check: their role cells are the annotation's (one anonymous call each for the
+ * <p>One has a code check, {@code GET /rest/domains/all}, which refuses nobody and looks up the Keycloak state for a
+ * sysadmin only. The others have none: their role cells are the annotation's (one anonymous call each for the
  * {@code @RolesAllowed} ones, every tier in the full run), and the sweep runs as the least privileged identity the
- * annotation admits. The ten entries the generator marked {@code found} call {@code requireByPrimaryKey} or
+ * annotation admits. The ten other entries marked {@code found} call {@code requireByPrimaryKey} or
  * {@code MessageSeriesService.requireSeriesAndYear}, input checks (404 or 400 for an unknown id or a year out of
  * range), not rules: the table says so in their notes.
  *
@@ -1389,7 +1390,7 @@ class ReferenceDataSweepGroup implements SweepGroup {
                 // The cells ask without the Keycloak state, which the suite's Keycloak cannot give (no admin API)
                 .of((ctx, row) -> allDomains())
                 .sweep((ctx, as) -> {
-                    // As the sign-in page and the public site ask: anonymous, with the Keycloak state (DOMAIN1)
+                    // As a caller who names no keycloakState asks
                     SweepResponse all = ctx.ok(as, SweepRequest.get("/rest/domains/all"));
                     ctx.expectRows(all, "domainId", DOMAIN);
                     ctx.checkEquals("Sweep domain", all.json().getString("find { it.domainId == '" + DOMAIN + "' }.name"),
@@ -1404,6 +1405,10 @@ class ReferenceDataSweepGroup implements SweepGroup {
                                     "the fixture domain is in Keycloak", states);
                             ctx.checkEquals(false, states.json().get("find { it.domainId == 'niord-nw' }.inKeycloak"),
                                     "niord-nw is not in this Keycloak", states);
+                            // The same request from an admin: the state is for a sysadmin only
+                            SweepResponse admin = ctx.ok("admin", SweepRequest.get("/rest/domains/all"));
+                            ctx.check(admin.json().get("find { it.domainId == '" + DOMAIN + "' }.inKeycloak") == null,
+                                    "an admin gets no Keycloak state", admin);
                             return null;
                         });
                     }

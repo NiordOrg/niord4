@@ -187,9 +187,10 @@ public class AtonTileRestService {
 
         } catch (Exception e) {
             log.error(String.format("Error generating tile z=%d, x=%d, y=%d. Error=%s", z, x, y, e));
+            // The cause is in the log only: it can name the server's folders
             return ResponseEntity
                     .status(HttpStatus.INTERNAL_SERVER_ERROR)
-                    .body(String.format("Error generating tile z=%d, x=%d, y=%d. Error=%s", z, x, y, e));
+                    .body(String.format("Error generating tile z=%d, x=%d, y=%d", z, x, y));
 
         }
     }

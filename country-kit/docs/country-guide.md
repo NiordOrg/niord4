@@ -220,10 +220,6 @@ holds only `@AGENTS.md` ([Who reads what](README.md#who-reads-what)).
 
 ### Log lines that are harmless
 
-- Until fixed, `.local-run/backend.log` holds, twice per request,
-  `ERROR … DomainService : Failed loading Keycloak states for domains` with an
-  `IllegalStateException` stack trace, `User not authenticated`, when the sign-in page or the public
-  site reads the domains without a sign-in.
 - On the public site's first load in the development server, the console warns of a missing
   translation for `SITE_TITLE`, while the tab's title is right.
 

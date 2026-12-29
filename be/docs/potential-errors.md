@@ -435,7 +435,7 @@ suffixed `_documentsBug` / `_documentsBehavior` where practical._
     `UNIQUE(name, user_id)` and the parameter type's `UNIQUE(name)` are the same since their checks ignore case:
     the code refuses or replaces a case twin, the database would accept one.
   - **Folded look-ups without an index to serve them.** `Message.findByShortId` (`lower(shortId)`),
-    `Message.findByMessageId` (`lower(uid)` and `lower(shortId)`) and `Message.findByReference`
+    `Message.findIdsByMessageIds` (`lower(uid)` and `lower(shortId)`) and `Message.findIdsByReferences`
     (`lower(ref.messageId)`) read the whole message or reference table each time: the existing indexes on those
     columns are plain btrees, which `lower()` cannot use.
   - **Accents differ between the index back ends.** Lucene, the default, removes the accents of a fixed list of 44
@@ -1068,20 +1068,6 @@ Found by the inventory behind `docs/code-data-config-plan.md` (2026-10-19/20).
 - **Severity:** Low — local runs only. Fix: English as the default locale, only the base product's and the sample's
   clients and groups; GL's client moves to `niord-gl`'s own local set-up.
 
-## DOMAIN1. An anonymous `GET /rest/domains/all` logs ERROR twice with a stack trace while answering correctly
-
-- **Location:** `org.niord.core.domain.DomainService`, loading the Keycloak states of the domains it returns
-  (`/rest/domains/all` is anonymous: the administration app's sign-in page and the public site read it).
-- **Description:** the request answers with the domains, but the backend log holds, twice per request,
-  `ERROR … DomainService : Failed loading Keycloak states for domains` followed by the full
-  `java.lang.IllegalStateException: User not authenticated` stack trace. A fresh country's log shows it on the
-  administration app's first page, before anyone signs in.
-- **Why it looks wrong:** an anonymous read of public data is the normal case for this endpoint, not an error; at
-  ERROR level with a stack trace it drowns a log that an operator reads for real failures.
-- **Exposed by:** the person route of the kit move's route re-run (2026-11-02, `docs/fe-country-split-plan.md`
-  §5), `curl -s http://localhost:4200/rest/domains/all` against a local country.
-- **Severity:** Low — log noise only. Fix: skip the Keycloak states, or log at DEBUG, when no user is authenticated.
-
 ## K8S2. The chart cannot pin a setting whose value is a secret
 
 - **Location:** `be/k8s/helm/niord/templates/app/deployment.yaml` (the app container's environment) and
@@ -1411,7 +1397,7 @@ new (F1, F2), every endpoint called once per role (D1, D2a, D2b) and the three b
   reads NW-353-26); in `niord_test` 7,942 references hold a short id and 2 a uid. The uid is the documented and
   tested choice (`docs/s124-cancellation-plan.md` 127, `MessageCancellationWarningTest` 136), but neither gives a
   reason, and every reader of a reference also takes a short id: `S124Service` 280 and `S124DatasetService` 278
-  resolve it through `messageService.resolveMessage`, and the named query `Message.findByMessageId` matches uid or
+  resolve it through `messageService.resolveMessage`, and the named query `Message.findIdsByMessageIds` matches uid or
   short id. `bootstrap/templates/tmpl/navtex.ftl` 22 would print the uid in a NAVTEX cancellation line too; no NAVTEX
   text is generated for a cancellation warning, so that is latent.
 - **Why it looks wrong:** the References line shows an internal id where every other reference shows the warning's

@@ -733,7 +733,7 @@ class MessageServiceITTest extends ITTest {
     void findByShortIdIsCaseInsensitive() throws Exception {
         // PG1: Message.findByShortId now compares lower(msg.shortId) = lower(:shortId). Under MySQL's
         // default _ai_ci collation the match was implicitly case-insensitive; PostgreSQL's '=' is
-        // case-sensitive, so the query lowers both sides explicitly (like Message.findByMessageId).
+        // case-sensitive, so the query lowers both sides explicitly (like Message.findIdsByMessageIds).
         Message created = createDraftNw("Short id case-insensitive");
         String uid = created.getUid();
         messageService.updateStatus(uid, Status.VERIFIED);

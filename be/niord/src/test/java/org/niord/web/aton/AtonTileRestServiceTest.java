@@ -16,17 +16,58 @@
 package org.niord.web.aton;
 
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+import org.niord.core.aton.AtonService;
+import org.niord.core.repo.RepoCache;
 import org.niord.core.util.GlobalMercator;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
+import org.springframework.mock.web.MockHttpServletRequest;
+import org.springframework.mock.web.MockHttpServletResponse;
 
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.List;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 
 /**
  * The tile range {@link AtonTileRestService} serves: zoom 0 to {@link AtonTileRestService#MAX_ZOOM},
  * and at zoom z the columns and rows 0 to 2^z - 1. The handler refuses everything else before it
  * searches, caches or writes anything; {@code AtonTileRestServiceITTest} covers that on the wire.
+ * And the answer when a tile cannot be written: it names the tile, and the cause stays in the log.
  */
 class AtonTileRestServiceTest {
+
+    @Test
+    void aTileThatCannotBeWrittenAnswersWithTheTileAndNotTheFolder(@TempDir Path home) throws Exception {
+        // A file where the tile folder should be: no tile can be written below it
+        Files.createFile(home.resolve(AtonTileRestService.TILE_CACHE_FOLDER));
+        AtonService oneAton = mock(AtonService.class);
+        when(oneAton.searchPositions(any())).thenReturn(List.of(new double[]{10, 55}));
+        RepoCache cacheInHome = new RepoCache() {
+            @Override
+            public Path home() {
+                return home;
+            }
+        };
+        AtonBlankTileCache blankTiles = new AtonBlankTileCache();
+        blankTiles.initCacheContainer();
+        try {
+            ResponseEntity<?> answer = new AtonTileRestService(oneAton, blankTiles, cacheInHome)
+                    .streamTile(0, 0, 0, new MockHttpServletRequest(), new MockHttpServletResponse());
+
+            assertEquals(HttpStatus.INTERNAL_SERVER_ERROR, answer.getStatusCode());
+            assertEquals("Error generating tile z=0, x=0, y=0", answer.getBody());
+        } finally {
+            blankTiles.destroyCacheContainer();
+        }
+    }
 
     @Test
     void theSingleTileOfZoomZeroIsServed() {
