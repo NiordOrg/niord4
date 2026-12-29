@@ -381,6 +381,17 @@ public class MessageSearchService extends BaseService {
             criteriaHelper.in(msgRoot.get("messageSeries").get("seriesId"), param.getSeriesIds());
         }
 
+        // Whatever the search names (a tag, a publication, a series, nothing), a message that is not public is given
+        // from the reader's own message series only. A left join: a public message without a series stays
+        if (param.getNonPublicSeriesIds() != null) {
+            Predicate readable = msgRoot.get("status").in(MessageVisibility.PUBLIC_STATUSES);
+            if (!param.getNonPublicSeriesIds().isEmpty()) {
+                Join<Message, MessageSeries> ownSeries = msgRoot.join("messageSeries", JoinType.LEFT);
+                readable = builder.or(readable, ownSeries.get("seriesId").in(param.getNonPublicSeriesIds()));
+            }
+            criteriaHelper.add(readable);
+        }
+
         // Filter by area, join over...
         if (!param.getAreaIds().isEmpty()) {
             Join<Message, Area> areas = msgRoot.join("areas", JoinType.LEFT);

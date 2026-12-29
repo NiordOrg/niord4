@@ -719,13 +719,13 @@
   {
     "manual": "admin-manual", "chapterFile": "05-Publications.adoc", "line": 770, "file": "PublicationPublicPeriodDialog.png",
     "caption": "Public Period", "inline": false,
-    "shows": "The 'Public period' dialog with Public from and Public until",
+    "shows": "The 'Public period' dialog with Public from, the text below it on what the date decides, and Public until",
     "kind": "dialog", "disposition": "new", "app": "admin",
     "route": "/admin/publications/one-off/navigation-through-danish-waters", "role": "admin",
     "steps": "One-off page: click 'Edit public period'; never 'Save'",
     "crop": "the dialog",
     "needsData": "a published one-off",
-    "note": "A start in the future is allowed and shows the 'Scheduled' hint."
+    "note": "A start in the future is allowed and shows the 'Scheduled' hint. To be taken again: the text below Public from is new."
   },
   {
     "manual": "admin-manual", "chapterFile": "05-Publications.adoc", "line": 784, "file": "PublicationAvailabilityField.png",

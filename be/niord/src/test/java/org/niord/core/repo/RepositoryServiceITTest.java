@@ -832,7 +832,7 @@ class RepositoryServiceITTest extends ITTest {
     /** The service over the container's store, with the given totals above what the temporary rows take now */
     private RepositoryService withRoom(long uploadBytes, long copyBytes) {
         long now = store.temporaryBytes();
-        return new RepositoryService(store, cache, null, thumbnails, null, null,
+        return new RepositoryService(store, cache, null, thumbnails, null, null, null,
                 DataSize.ofBytes(now + uploadBytes), DataSize.ofBytes(now + copyBytes));
     }
 

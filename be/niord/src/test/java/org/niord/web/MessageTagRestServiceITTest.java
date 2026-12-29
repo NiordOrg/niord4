@@ -723,19 +723,20 @@ class MessageTagRestServiceITTest extends ITTest {
     }
 
     @Test
-    void addMessagesWithDraftInPublicTagSucceedsCrossDomain() throws Exception {
+    void addMessagesWithDraftInPublicTagIsRefusedCrossDomain() throws Exception {
         String draftUid = createCommittedNwMessage(Status.DRAFT);
 
-        // The draft's own domain places it in a PUBLIC tag, making it viewable by everyone...
+        // The draft's own domain places it in a PUBLIC tag, which shares the list with every domain...
         String publicTagId = createTagAsUser(uniqueName("public-member"), "PUBLIC", false);
         addMessages(NW_DOMAIN, publicTagId, List.of(draftUid))
                 .then().statusCode(200);
 
-        // ...so a user of another domain may group it as well (viewing-access rule 3).
+        // ...but the draft stays its own domain's: a user of another domain puts it into no further tag.
         String otherDomainTagId = createTagInDomain(uniqueName("public-member-cross"), "PRIVATE", NM_DOMAIN);
         addMessages(NM_DOMAIN, otherDomainTagId, List.of(draftUid))
-                .then().statusCode(200)
-                .body("messageCount", is(1));
+                .then().statusCode(403);
+        assertTagMessageCount(otherDomainTagId, 0);
+        assertTagMessageCount(publicTagId, 1);
     }
 
     @Test

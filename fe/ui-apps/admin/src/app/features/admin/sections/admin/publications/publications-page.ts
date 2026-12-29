@@ -14,6 +14,7 @@ import { ActivatedRoute, Router } from '@angular/router';
 import { TranslocoPipe, TranslocoService, translateSignal } from '@jsverse/transloco';
 import { map, of } from 'rxjs';
 
+import { TicketedDownloadService } from '../../../../../core/auth/services/ticketed-download.service';
 import { ApiUrlResolver } from '../../../../../core/config/absolute-api-url';
 import { DomainFacade } from '../../../../../core/domain/facades/domain.facade';
 import { LanguageService } from '../../../../../core/main-shell/services/language.service';
@@ -76,6 +77,7 @@ import { PublicationReasonDialog } from './reason-dialog';
 import { SeriesDetail } from './series-detail';
 import { PublicationTransferTargets } from './transfer-owner';
 import { PublicationTransferDialog, type TransferOwnerDecision } from './transfer-owner-dialog';
+import { opensWithTicket } from './unreleased-document';
 
 /**
  * An address, shortened to the two parts that identify the document.
@@ -173,6 +175,7 @@ export class PublicationsPage {
   private readonly importDialog = viewChild.required(JsonImportDialog);
   private readonly oneOffApi = inject(OneOffApiService);
   private readonly apiUrls = inject(ApiUrlResolver);
+  private readonly downloads = inject(TicketedDownloadService);
   private readonly domainFacade = inject(DomainFacade);
   private readonly transferTargets = inject(PublicationTransferTargets);
 
@@ -865,6 +868,16 @@ export class PublicationsPage {
    */
   protected oneOffAddress(publication: OneOffPublication): string {
     return this.apiUrls.absoluteApiUrl(this.inReadersLanguage(publication.links));
+  }
+
+  /** Whether the row's document is one that is not released, so its address needs a sign-in. */
+  protected oneOffOpensWithTicket(publication: OneOffPublication): boolean {
+    return opensWithTicket(publication.issueStatus, this.inReadersLanguage(publication.links));
+  }
+
+  /** Open the document of an issue that is not released: in a new tab, as this user. */
+  protected openUnreleased(address: string): void {
+    void this.downloads.openTicketed(address, 'user');
   }
 
   /** Whether the thing behind the row is an address of its own, for the glyph. */

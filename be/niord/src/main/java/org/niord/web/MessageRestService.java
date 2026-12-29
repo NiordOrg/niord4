@@ -74,7 +74,6 @@ import java.util.*;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 
-import static org.niord.core.message.vo.MessageTagVo.MessageTagType.PUBLIC;
 import static org.niord.model.message.Status.*;
 
 /**
@@ -130,7 +129,9 @@ public class MessageRestService  {
 
     private final MessagePublishGate publishGate;
 
-    MessageRestService(FileTypes fileTypes, NiordApp app, RepositoryService repositoryService, MessageService messageService, MessageSearchService messageSearchService, MessageQueryService messageQueryService, DomainService domainService, UserService userService, FeatureService featureService, GeometryFormatService geometryFormatService, EditorFieldsService editorFieldsService, PublicationService publicationService, PublicationResolver publicationResolver, PromulgationManager promulgationManager, MessagePublishGate publishGate) {
+    private final MessageVisibility messageVisibility;
+
+    MessageRestService(FileTypes fileTypes, NiordApp app, RepositoryService repositoryService, MessageService messageService, MessageSearchService messageSearchService, MessageQueryService messageQueryService, DomainService domainService, UserService userService, FeatureService featureService, GeometryFormatService geometryFormatService, EditorFieldsService editorFieldsService, PublicationService publicationService, PublicationResolver publicationResolver, PromulgationManager promulgationManager, MessagePublishGate publishGate, MessageVisibility messageVisibility) {
         this.fileTypes = fileTypes;
         this.app = app;
         this.repositoryService = repositoryService;
@@ -146,6 +147,7 @@ public class MessageRestService  {
         this.publicationResolver = publicationResolver;
         this.promulgationManager = promulgationManager;
         this.publishGate = publishGate;
+        this.messageVisibility = messageVisibility;
     }
 
     /***************************
@@ -225,42 +227,22 @@ public class MessageRestService  {
     }
 
     /**
-     * Checks that the user has viewing access to the given message. The message must adhere to one of the following
-     * criteria:
+     * Checks that the user has viewing access to the given message ({@link MessageVisibility}). The message must
+     * adhere to one of the following criteria:
      * <ul>
      *     <li>The message is published, cancelled or expired.</li>
      *     <li>The current domain of the user matches the message series of the message, and the caller
      *         holds the user role.</li>
-     *     <li>The message is associated with a public tag, and the caller holds the user role.</li>
      * </ul>
+     * A public tag the message lies in gives no access: it shares a list, not the drafts in it.
      *
      * Throws a 403 response code error if no access.
      * @param message the message
      */
     private void checkMessageViewingAccess(Message message) {
-        // 1) Always grant access if the message is published, cancelled or expired
-        if (message.getStatus().isPublic()) {
-            return;
+        if (!messageVisibility.mayRead(message)) {
+            throw new NiordWebException(403);
         }
-
-        // 2) Grant access if the current domain of the user matches the message series of the message
-        Domain domain = domainService.currentDomain();
-        if (domain != null && domain.containsMessageSeries(message.getMessageSeries())
-                && userService.isCallerInRole(Roles.USER)) {
-            return;
-        }
-
-        // 3) Grant access if the message is associated with a public tag - to a USER only. A PUBLIC tag
-        //    shares a message with the staff of every domain; it does not publish it, and any USER may
-        //    create one. A caller without the user role (anonymous, or a role-less ticket) therefore only
-        //    ever sees the public statuses of rule 1 - the floor the message search applies (SECAUD-6).
-        if (userService.isCallerInRole(Roles.USER)
-                && message.getTags().stream().anyMatch(t -> t.getType() == PUBLIC)) {
-            return;
-        }
-
-        // No access
-        throw new NiordWebException(403);
     }
 
     /** Short-cut function that returns if the user has message viewing access **/
@@ -285,7 +267,8 @@ public class MessageRestService  {
      * Returns the message with the given message id, which may be either a UID,
      * or a short ID of a message.
      *
-     * If no message exists with the given ID, null is returned.
+     * If no message exists with the given ID, null is returned. A reference to a message the caller may not read
+     * is left out; {@link #getSystemMessage}, which the editor loads and saves, keeps every one.
      *
      * @param messageId the message ID
      * @param language the language of the returned data
@@ -308,7 +291,9 @@ public class MessageRestService  {
         DataFilter filter = Message.MESSAGE_DETAILS_FILTER
                 .lang(language)
                 .user(userService.userResolver());
-        return message.toVo(MessageVo.class, filter);
+        MessageVo messageVo = message.toVo(MessageVo.class, filter);
+        messageVisibility.dropHiddenReferences(List.of(messageVo), messageVisibility.ownSeriesIds());
+        return messageVo;
     }
 
     /**
@@ -451,6 +436,9 @@ public class MessageRestService  {
         // Create a system model version of the message - copy all repository resource to new temp folder
         SystemMessageVo editMessage = toSystemMessage(message, true);
 
+        // The copy takes along the references the caller may read
+        messageVisibility.dropHiddenReferences(List.of(editMessage), messageVisibility.ownSeriesIds());
+
         // Optionally, add a reference to the original message (before resetting IDs, etc)
         if (referenceType != null) {
             if (editMessage.getReferences() == null) {
@@ -544,10 +532,12 @@ public class MessageRestService  {
 
         // Return the result
         // Filter the messages by access (exclude - do not throw exception)
-        return referencedMessages.stream()
+        List<MessageVo> result = referencedMessages.stream()
                 .filter(msg -> messageViewingAccess(msg))
                 .map(msg -> msg.toVo(MessageVo.class, filter))
                 .collect(Collectors.toList());
+        messageVisibility.dropHiddenReferences(result, messageVisibility.ownSeriesIds());
+        return result;
     }
 
     /**
@@ -1108,6 +1098,11 @@ public class MessageRestService  {
         Set<String> messageSeries = domain.getMessageSeries().stream()
                 .map(MessageSeries::getSeriesId)
                 .collect(Collectors.toSet());
+
+        // A domain without message series has nothing to sort, and to the search no series means every series
+        if (messageSeries.isEmpty()) {
+            return;
+        }
 
         MessageSearchParams params = new MessageSearchParams();
         params.statuses(Collections.singleton(Status.PUBLISHED))

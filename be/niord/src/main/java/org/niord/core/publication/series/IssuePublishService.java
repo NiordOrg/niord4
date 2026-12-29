@@ -21,6 +21,7 @@ import jakarta.inject.Inject;
 import jakarta.persistence.LockModeType;
 import org.springframework.transaction.annotation.Transactional;
 import org.niord.core.message.Message;
+import org.niord.core.message.MessageVisibility;
 import org.niord.core.publication.series.criteria.IssueCriteriaVo;
 import org.niord.core.publication.series.resolve.GapDetection;
 import org.niord.core.publication.series.resolve.Interval;
@@ -148,6 +149,9 @@ public class IssuePublishService extends BaseService {
 
     @Inject
     IssueMemberListService memberList;
+
+    @Inject
+    MessageVisibility messageVisibility;
 
     /**
      * What the caller asked for.
@@ -988,6 +992,7 @@ public class IssuePublishService extends BaseService {
                     renderGroups(ordered, sourceByUid, sourceIssueIds, desc.getLang()), separatePageIds));
         }
 
+        dropHiddenReferences(requests);
         List<IssueRenderService.Rendered> documents = renderService.renderAll(requests);
 
         List<IssuePreviewService.Preview> out = new ArrayList<>();
@@ -1124,6 +1129,7 @@ public class IssuePublishService extends BaseService {
         // written -- so a release that could not draw its English document has not
         // left a Danish one behind on the public repository for the rollback to
         // fail to remove.
+        dropHiddenReferences(requests);
         List<IssueRenderService.Rendered> documents = renderService.renderAll(requests);
 
         for (int i = 0; i < documents.size(); i++) {
@@ -1160,6 +1166,15 @@ public class IssuePublishService extends BaseService {
                     notPrinted.size(), String.join(", ", notPrinted));
         }
         return notPrinted;
+    }
+
+    /**
+     * A document is read by the public, so its messages name only references to messages that are public, whoever
+     * releases it; a preview shows the document as the release would print it. Once for all languages.
+     */
+    private void dropHiddenReferences(List<IssueRenderService.RenderRequest> requests) {
+        messageVisibility.dropHiddenReferences(
+                requests.stream().flatMap(r -> r.orderedMessages().stream()).toList(), Set.of());
     }
 
     /**

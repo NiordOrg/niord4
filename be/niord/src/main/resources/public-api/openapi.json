@@ -630,7 +630,7 @@
           },
           "references": {
             "type": "array",
-            "description": "The references to other messages.",
+            "description": "The references to other messages. Only references to messages that are public (published, cancelled or expired), or that Niord does not hold, such as those from before Niord, are given.",
             "items": {
               "$ref": "#/components/schemas/Reference"
             }

@@ -710,7 +710,8 @@ asserted; the paths below are the parts that could not be reasonably exercised i
   `MessageReportRestServiceITTest`: on empty lists (anonymous `%PDF`, signed-in HTML,
   the `public` report, the 403 for another one) and on one public message the test commits and removes
   (anonymous `%PDF`, the 403 for another report, a signed-in caller's named report), and on a draft in a
-  PUBLIC tag (a 403 for an anonymous caller, the `%PDF` for the user role of another domain). The shipped list
+  PUBLIC tag (a 403 for an anonymous caller and for the user role of another domain, the `%PDF` for the user role
+  of its own). The shipped list
   template is rendered as text, in two zones and with and without its front page, by
   `FmTemplateBuilderTimeZoneTest`.
 - **What would make the rest testable:** a committed message-list fixture, so a list of published messages

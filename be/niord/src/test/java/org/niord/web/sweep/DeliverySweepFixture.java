@@ -176,8 +176,11 @@ final class DeliverySweepFixture {
     private void mailingList(SweepContext ctx) {
         SweepResponse found = ctx.send("admin", mailingList(LIST));
         if (found.status() == 404) {
-            ctx.ok("sysadmin", SweepRequest.post("/rest/mailing-lists/mailing-list").json(listBody(LIST,
-                    List.of(reportTrigger()))));
+            // Active, since the reports of a list that is switched off are not listed. It has no recipients, so a
+            // scheduled run of it at its time of day mails nobody
+            Map<String, Object> list = new LinkedHashMap<>(listBody(LIST, List.of(reportTrigger())));
+            list.put("active", true);
+            ctx.ok("sysadmin", SweepRequest.post("/rest/mailing-lists/mailing-list").json(list));
         } else {
             ctx.expectOk(found);
         }

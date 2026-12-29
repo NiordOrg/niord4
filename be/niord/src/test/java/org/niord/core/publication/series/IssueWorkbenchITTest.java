@@ -20,7 +20,9 @@ import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
 import org.hibernate.Session;
 import org.hibernate.stat.Statistics;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
+import org.niord.core.domain.Domain;
 import org.niord.core.message.Message;
 import org.niord.core.message.MessageHistory;
 import org.niord.core.message.MessageSeries;
@@ -30,6 +32,7 @@ import org.niord.core.publication.TestIds;
 import org.niord.core.publication.series.IssueResolutionService.IssueResolution;
 import org.niord.core.publication.series.criteria.IssueCriteriaVo;
 import org.niord.core.publication.series.criteria.MessageSeriesCriterionVo;
+import org.niord.core.publication.series.resolve.CriteriaMissVo;
 import org.niord.core.publication.series.resolve.TimeRelation;
 import org.niord.core.publication.series.vo.IssueMemberVo;
 import org.niord.core.publication.series.vo.IssueOmissionsVo;
@@ -40,6 +43,8 @@ import org.niord.core.publication.series.vo.PublishCheckRowVo;
 import org.niord.core.publication.series.vo.PublishChecklistVo;
 import org.niord.core.publication.series.vo.SourceIssueVo;
 import org.niord.core.publication.vo.MessagePublication;
+import org.niord.core.user.Roles;
+import org.niord.core.user.TicketService;
 import org.niord.core.user.User;
 import org.niord.model.message.MainType;
 import org.niord.model.message.Status;
@@ -108,6 +113,9 @@ public class IssueWorkbenchITTest extends ITTest {
     @Autowired
     IssuePreviewService previews;
 
+    @Autowired
+    TicketService ticketService;
+
     @PersistenceContext
     EntityManager em;
 
@@ -120,6 +128,26 @@ public class IssueWorkbenchITTest extends ITTest {
     // ------------------------------------------------------------------ fixtures
 
     private String messageSeriesId;
+
+    @AfterEach
+    void nobodyIsSignedIn() {
+        ticketService.removeTicketForCurrentThread();
+    }
+
+    /** Reads as a user of a domain that holds the message series, or that does not. */
+    private void readAsAUserOf(boolean theMessagesDomain) {
+        Domain domain = em.createQuery("SELECT d FROM Domain d WHERE d.domainId = :id", Domain.class)
+                .setParameter("id", theMessagesDomain ? "niord-nm" : "niord-nw").getSingleResult();
+        if (theMessagesDomain) {
+            domain.getMessageSeries().add(em.createQuery(
+                            "SELECT ms FROM MessageSeries ms WHERE ms.seriesId = :id", MessageSeries.class)
+                    .setParameter("id", messageSeriesId).getSingleResult());
+        }
+        User reader = new User();
+        reader.setUsername("it-workbench-reader");
+        assertTrue(ticketService.resolveTicketForCurrentThread(
+                ticketService.createTicket(domain, reader, Roles.USER)));
+    }
 
     private PublicationSeries series() {
         PublicationCategory c = new PublicationCategory();
@@ -585,6 +613,8 @@ public class IssueWorkbenchITTest extends ITTest {
         em.flush();
 
         IssueResolution resolved = resolutions.forIssue(i, new Date());
+        readAsAUserOf(true);
+        em.flush();
         assertEquals(2, resolved.resolution().misses().size(),
                 "the fixture did not drop the two candidates this test is about");
 
@@ -597,9 +627,12 @@ public class IssueWorkbenchITTest extends ITTest {
             omissions = resolver.omissions(resolved.resolution().misses(), "en");
             long filling = stats.getQueryExecutionCount() - before;
 
-            assertEquals(1L, filling,
-                    "filling the omission rows' names ran " + filling + " queries. It is ONE read "
-                            + "over the capped uids -- short id and title together; anything more is a "
+            // Three: the reader's domain, which of the rows that reader may read, and the names. None of
+            // them is a lookup per row.
+            assertEquals(3L, filling,
+                    "filling the omission rows ran " + filling + " queries. It is ONE read of which rows "
+                            + "the reader may see, with the reader's domain before it, and ONE over the "
+                            + "capped uids -- short id and title together; anything more is a "
                             + "lookup per row, and the sample is fifty rows on a path that fires while "
                             + "somebody is typing");
         } finally {
@@ -670,6 +703,7 @@ public class IssueWorkbenchITTest extends ITTest {
         for (int n = 0; n < dropped; n++) {
             message("NM-D" + n, Status.DRAFT);
         }
+        readAsAUserOf(true);
         em.flush();
 
         IssueWorkbenchVo vo = workbench.forIssue(i, "da", true);
@@ -679,6 +713,45 @@ public class IssueWorkbenchITTest extends ITTest {
         assertEquals(IssueOmissionsVo.PROBE_SAMPLE, vo.getOmissions().getMisses().size(),
                 "the omissions panel shipped every miss; it is a sample, not a page");
         assertEquals(1, vo.getMembers().size(), "the dropped candidates became members");
+    }
+
+    /**
+     * The rows name messages, and one that is not public is its own domain's to
+     * read: another domain's draft is counted and not named, and neither does it
+     * take a place of the fifty from a row that can be shown.
+     */
+    @Test
+    @Transactional
+    public void theOmissionRowsNameOnlyMessagesTheReaderMayRead() {
+        PublicationSeries s = series();
+        PublicationIssue i = lifecycle.create(s, OPENS, IntervalBoundSource.STAMPED, user());
+        message("NM-001", Status.PUBLISHED);
+        List<CriteriaMissVo> misses = new ArrayList<>();
+        for (int n = 0; n <= IssueOmissionsVo.PROBE_SAMPLE; n++) {
+            message("NM-D" + n, Status.DRAFT);
+        }
+        em.flush();
+        misses.addAll(resolutions.forIssue(i, new Date()).resolution().misses());
+        int drafts = misses.size();
+        // A public message the criteria left out, last in the list
+        Message published = message("NM-002", Status.PUBLISHED);
+        em.flush();
+        CriteriaMissVo draft = misses.getFirst();
+        misses.add(new CriteriaMissVo(published.getUid(), draft.messageId(), draft.title(), draft.code(),
+                draft.detail()));
+
+        readAsAUserOf(false);
+        IssueOmissionsVo elsewhere = resolver.omissions(misses, "da");
+        assertEquals(List.of(published.getUid()),
+                elsewhere.getMisses().stream().map(CriteriaMissVo::messageUid).toList());
+        assertEquals(drafts + 1, elsewhere.getMissCount(), "the count is of everything that was left out");
+        assertTrue(workbench.forIssue(i, "da", true).getOmissions().getMisses().isEmpty(),
+                "the issue's screen shows the same");
+
+        readAsAUserOf(true);
+        IssueOmissionsVo own = resolver.omissions(misses, "da");
+        assertEquals(IssueOmissionsVo.PROBE_SAMPLE, own.getMisses().size(), "the own domain reads its drafts");
+        assertEquals(drafts + 1, own.getMissCount());
     }
 
     /**

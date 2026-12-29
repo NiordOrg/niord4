@@ -119,6 +119,7 @@ import { PublishDialog } from './publish-dialog';
 import { PublicationReasonDialog } from './reason-dialog';
 import { SeriesCriteriaEditor } from './series-criteria-editor';
 import { ownerVerdict, seriesWritable } from './series-rules';
+import { opensWithTicket } from './unreleased-document';
 import { LanguageFlag } from '../../../../../shared/components/language-flag/language-flag';
 
 /** Which curation question the one reason dialog is currently asking. */
@@ -2364,7 +2365,8 @@ export class IssueDetail {
    * link followed or copied verbatim reaches the wrong one.
    */
   protected readonly documentRows = computed(() => {
-    const descs = this.facade.issue()?.descs ?? [];
+    const issue = this.facade.issue();
+    const descs = issue?.descs ?? [];
     return this.language.modelLanguages.map((lang) => {
       const desc = descs.find((d) => d.lang === lang.value);
       return {
@@ -2373,6 +2375,7 @@ export class IssueDetail {
         name: desc?.name,
         fileName: desc?.fileName,
         href: desc?.href === undefined ? undefined : this.apiUrls.absoluteApiUrl(desc.href),
+        ticketed: opensWithTicket(issue?.status, desc?.href),
         link: desc?.link,
         uploaded: desc?.fileSource === 'UPLOADED',
         sticky: desc?.fileSourceSticky === true,
@@ -2382,6 +2385,11 @@ export class IssueDetail {
       };
     });
   });
+
+  /** Open the document of an issue that is not released: in a new tab, as this user. */
+  protected openUnreleased(address: string): void {
+    void this.downloads.openTicketed(address, 'user');
+  }
 
   /**
    * The sentence the document card shows instead of its rows, while the files

@@ -35,6 +35,7 @@ import org.niord.core.message.MessageSearchParams;
 import org.niord.core.message.MessageSearchService;
 import org.niord.core.message.MessageSeriesService;
 import org.niord.core.message.MessageTokenExpander;
+import org.niord.core.message.MessageVisibility;
 import org.niord.core.message.vo.SystemMessageVo;
 import org.niord.core.model.BaseEntity;
 import org.niord.core.model.DescEntity;
@@ -45,6 +46,7 @@ import org.niord.core.service.BaseService;
 import org.niord.core.user.Contact;
 import org.niord.core.user.User;
 import org.niord.core.util.TimeUtils;
+import org.niord.model.message.Status;
 import org.niord.model.search.PagedSearchResultVo;
 import org.slf4j.Logger;
 
@@ -116,7 +118,9 @@ public class MailingListExecutionService extends BaseService {
 
     private final IndexIncompleteNotice indexIncompleteNotice;
 
-    MailingListExecutionService(NiordApp app, MessageSearchService messageSearchService, MessageLuceneIndex messageLuceneIndex, MessageQueryService messageQueryService, FmTemplateService templateService, JsResourceService javaScriptService, DictionaryService dictionaryService, MessageSeriesService messageSeriesService, MailingListStatusChangeOutbox statusChangeOutbox, IndexIncompleteNotice indexIncompleteNotice) {
+    private final MessageVisibility messageVisibility;
+
+    MailingListExecutionService(NiordApp app, MessageSearchService messageSearchService, MessageLuceneIndex messageLuceneIndex, MessageQueryService messageQueryService, FmTemplateService templateService, JsResourceService javaScriptService, DictionaryService dictionaryService, MessageSeriesService messageSeriesService, MailingListStatusChangeOutbox statusChangeOutbox, IndexIncompleteNotice indexIncompleteNotice, MessageVisibility messageVisibility) {
         this.app = app;
         this.messageSearchService = messageSearchService;
         this.messageLuceneIndex = messageLuceneIndex;
@@ -127,6 +131,7 @@ public class MailingListExecutionService extends BaseService {
         this.messageSeriesService = messageSeriesService;
         this.statusChangeOutbox = statusChangeOutbox;
         this.indexIncompleteNotice = indexIncompleteNotice;
+        this.messageVisibility = messageVisibility;
     }
 
     /***************************************/
@@ -620,7 +625,7 @@ public class MailingListExecutionService extends BaseService {
 
     /**
      * Returns the list of mailing list reports, i.e. the scheduled triggers that can
-     * be executed by end-users as reports.
+     * be executed by end-users as reports. Those of a mailing list that is switched off are left out.
      *
      * @param lang the language
      * @return the list of mailing list reports
@@ -636,7 +641,13 @@ public class MailingListExecutionService extends BaseService {
 
     /**
      * Executes the given mailing list report, i.e. the scheduled triggers that can
-     * be executed by end-users as reports.
+     * be executed by end-users as reports. One of a mailing list that is switched off is refused.
+     * <p>
+     * The report is the caller's: a message that is not public is in it only when the trigger's query asks for its
+     * status and the message belongs to the caller's own domain ({@link MessageVisibility}). A query that names no
+     * status gives published messages. The references of a message leave out those to a message the caller may not
+     * read. A scheduled run of the same trigger mails what its query finds, since a system administrator chose the
+     * query and the receivers.
      * <p>
      * A free-text search answered while the index was still being filled after a start may miss messages; the
      * report is still made, with a line at its top that says so ({@link IndexIncompleteNotice}). A scheduled run
@@ -649,13 +660,19 @@ public class MailingListExecutionService extends BaseService {
     public String executeMailingListReport(Integer triggerId, String lang) throws Exception {
 
         MailingListTrigger trigger = getByPrimaryKey(MailingListTrigger.class, triggerId);
-        if (trigger == null || trigger.getType() != TriggerType.SCHEDULED || trigger.getPublicReport() != Boolean.TRUE) {
+        if (trigger == null || trigger.getType() != TriggerType.SCHEDULED || trigger.getPublicReport() != Boolean.TRUE
+                || !trigger.getMailingList().isActive()) {
             throw new IllegalArgumentException("Trigger " + triggerId + " cannot be used as a public report");
         }
 
         // Perform the message search
         MessageSearchParams params = MessageSearchParams.instantiate(null, trigger.getMessageQuery());
         params.maxSize(Integer.MAX_VALUE);
+        if (params.getStatuses().isEmpty()) {
+            params.statuses(Status.PUBLISHED);
+        }
+        Set<String> ownSeriesIds = messageVisibility.ownSeriesIds();
+        params.nonPublicSeriesIds(ownSeriesIds);
         PagedSearchResultVo<Message> messageResult = messageSearchService.searchOrFail(params);
 
         // Make sure that the language is defined for the trigger
@@ -672,7 +689,8 @@ public class MailingListExecutionService extends BaseService {
         String html = executeScriptResources(
                 trigger,
                 messageResult.getData(),
-                lang);
+                lang,
+                ownSeriesIds);
         return FmTemplateService.withTopNotice(html, indexIncompleteNotice.forResult(messageResult, lang));
     }
 
@@ -832,6 +850,23 @@ public class MailingListExecutionService extends BaseService {
      * @return the resulting html generated in the templates
      */
     public String executeScriptResources(MailingListTrigger trigger, List<Message> messages, String language) throws Exception {
+        return executeScriptResources(trigger, messages, language, null);
+    }
+
+    /**
+     * Executes the script resources, as {@link #executeScriptResources(MailingListTrigger, List, String)} does, for
+     * a reader: the scripts and the template get the messages without the references to a message the reader may not
+     * read ({@link MessageVisibility#dropHiddenReferences}).
+     *
+     * @param trigger the mailing list trigger to execute
+     * @param messages  the messages to apply the template to
+     * @param language the language of the template execution
+     * @param readerSeriesIds the message series whose messages the reader reads in every status, or null when the
+     *                        result is a mail to the receivers of the trigger, which keeps every reference
+     * @return the resulting html generated in the templates
+     */
+    private String executeScriptResources(MailingListTrigger trigger, List<Message> messages, String language,
+                                          Set<String> readerSeriesIds) throws Exception {
 
         // Sanity check
         if (trigger.getScriptResourcePaths().isEmpty()) {
@@ -846,6 +881,9 @@ public class MailingListExecutionService extends BaseService {
                 .map(m -> m.toVo(SystemMessageVo.class, Message.MESSAGE_DETAILS_AND_PROMULGATIONS_FILTER))
                 .map(m -> MailHtml.cleanMessage(m, baseUri))
                 .collect(Collectors.toList());
+        if (readerSeriesIds != null) {
+            messageVisibility.dropHiddenReferences(msgs, readerSeriesIds);
+        }
         msgs.forEach(m -> m.sort(language));
 
         // Create context data to use with Freemarker templates and JavaScript updates

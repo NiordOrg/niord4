@@ -437,7 +437,7 @@
       "codeCheckEvidence": [
         "status 401/403 in MailingListRestService.executeMailingListReport",
         "isCallerInRole(USER) in MailingListRestService.executeMailingListReport",
-        "not followed: DescEntity, FmTemplateService, JsResourceService, MailHtml, MailingListTrigger, Message, MessageSearchParams, MessageSearchService, NiordApp, ScriptResource"
+        "not followed: DescEntity, FmTemplateService, IndexIncompleteNotice, JsResourceService, MailHtml, MailingList, MailingListTrigger, Message, MessageSearchParams, MessageSearchService, MessageVisibility, NiordApp, ScriptResource"
       ],
       "params": ["triggerId", "lang"],
       "rules": ["ticket"],

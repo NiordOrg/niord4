@@ -2,6 +2,7 @@ import { Component, computed, inject, signal } from '@angular/core';
 import { ActivatedRoute, Router } from '@angular/router';
 import { TranslocoPipe, TranslocoService, translateSignal } from '@jsverse/transloco';
 
+import { TicketedDownloadService } from '../../../../../core/auth/services/ticketed-download.service';
 import { ApiUrlResolver } from '../../../../../core/config/absolute-api-url';
 import { DomainFacade } from '../../../../../core/domain/facades/domain.facade';
 import { LanguageService } from '../../../../../core/main-shell/services/language.service';
@@ -40,6 +41,7 @@ import { PublicationReasonDialog } from './reason-dialog';
 import { ownerVerdict, seriesWritable } from './series-rules';
 import { PublicationTransferTargets } from './transfer-owner';
 import { PublicationTransferDialog, type TransferOwnerDecision } from './transfer-owner-dialog';
+import { opensWithTicket } from './unreleased-document';
 
 /** The keys that say where a publication may be cited FROM, as one sentence. */
 const AVAILABILITY_FROM_PREFIX = 'admin.publications.availability.from.';
@@ -113,6 +115,7 @@ export class OneOffDetail {
   private readonly confirm = inject(ConfirmService);
   private readonly transloco = inject(TranslocoService);
   private readonly apiUrls = inject(ApiUrlResolver);
+  private readonly downloads = inject(TicketedDownloadService);
 
   /**
    * The publication this page is about, from the URL.
@@ -311,7 +314,8 @@ export class OneOffDetail {
    * it is — an external link belongs to whoever hosts it.
    */
   protected readonly documentRows = computed(() => {
-    const descs = this.facade.issue()?.descs ?? [];
+    const issue = this.facade.issue();
+    const descs = issue?.descs ?? [];
     const addresses = new Map(
       (this.facade.publication()?.links ?? []).map((link) => [link.lang, link.value ?? undefined]),
     );
@@ -321,10 +325,16 @@ export class OneOffDetail {
         lang: desc.lang,
         fileName: desc.fileName,
         href: href === undefined ? undefined : this.apiUrls.absoluteApiUrl(href),
+        ticketed: opensWithTicket(issue?.status, href),
         link: desc.link === undefined ? undefined : this.apiUrls.absoluteApiUrl(desc.link),
       };
     });
   });
+
+  /** Open the document of an issue that is not released: in a new tab, as this user. */
+  protected openUnreleased(address: string): void {
+    void this.downloads.openTicketed(address, 'user');
+  }
 
   protected readonly hasFile = computed(() => this.documentRows().some((row) => !!row.href));
 

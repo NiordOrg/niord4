@@ -1449,6 +1449,32 @@ class PublicationIssuesSweepGroup implements SweepGroup {
     // The document writes: upload, clear, link
     // ------------------------------------------------------------------------------------------- //
 
+    /** The files of an open issue are its own domain's: to anybody else they answer as missing, and list as none */
+    private static void checkUnreleasedDocument(SweepContext ctx, String path) {
+        SweepRequest file = SweepRequest.get("/rest/repo/file/{*file}").var("file", path)
+                .note("the document of an open issue");
+        ctx.ok("user", file);
+        ctx.ok("ticket(user:user)", file);
+        for (String outside : List.of("anonymous", "anonymous+header", "userOtherDomain", "ticket(user)")) {
+            SweepResponse missing = ctx.send(outside, file);
+            ctx.check(missing.status() == 404 && missing.text().equals("File not found"),
+                    "an open issue's document answers 404 \"File not found\" to " + outside, missing);
+            SweepResponse thumb = ctx.send(outside, SweepRequest.get("/rest/repo/thumb/{*file}").var("file", path)
+                    .note("the thumbnail of an open issue's document"));
+            ctx.check(thumb.status() == 404, "and so does its thumbnail", thumb);
+        }
+        SweepRequest list = SweepRequest.get("/rest/repo/list/{*folder}")
+                .var("folder", path.substring(0, path.lastIndexOf('/'))).note("the folder of an open issue");
+        SweepResponse own = ctx.ok("user", list);
+        ctx.check(!own.json().getList("name").isEmpty(), "the folder lists its document to its domain", own);
+        SweepResponse none = ctx.ok("anonymous", list);
+        ctx.checkEquals(List.of(), none.json().getList("name"), "the files the folder lists to anybody", none);
+        // A user of another domain, who holds the role there
+        SweepResponse other = ctx.send("sysadmin", SweepRequest.get("/rest/repo/file/{*file}").var("file", path)
+                .domain(OTHER_DOMAIN).note("the document of an open issue of another domain"));
+        ctx.check(other.status() == 404, "an open issue's document is missing to a user of another domain", other);
+    }
+
     private void documentCases(SweepCases cases) {
         cases.add("uploadFile", SweepCase
                 .of((ctx, row) -> upload(issueOf(ctx, row, FILED), "da", ctx.name("refused") + ".pdf",
@@ -1470,6 +1496,7 @@ class PublicationIssuesSweepGroup implements SweepGroup {
                         SweepResponse document = ctx.ok("admin", SweepRequest.get("/rest/repo/file/{*file}")
                                 .var("file", path));
                         ctx.checkEquals(fileName + " bytes", document.text(), "the stored document's bytes", document);
+                        checkUnreleasedDocument(ctx, path);
                         ctx.check(actions(ctx.ok("admin", audit(publicId))).contains("FILE_UPLOADED"),
                                 "the trail records the upload", read);
                     } finally {

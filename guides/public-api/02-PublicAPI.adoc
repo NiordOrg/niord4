@@ -331,6 +331,10 @@ The messages come in the order the first domain named keeps its messages in, whi
 order of the area tree. The search lists only messages written by an editor; a message the system
 made by itself is left out.
 
+The `references` of a message name only messages that are public (published, cancelled or expired),
+and messages Niord does not hold, such as those from before Niord. A reference to a message that is
+not published yet is given once that message is published. This goes for a single message too.
+
 The search takes no free text and does not use the server's text index, so its answer is complete
 in the minutes after a restart of the server too, when that index is being built again.
 

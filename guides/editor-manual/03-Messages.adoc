@@ -276,7 +276,9 @@ _Deleted_. _All_ picks every status and _Reset_ none.
 
 When you are logged in with a role in the current domain, the _Tag_ and _Publication_ filters are
 an exception: with either of them on and no status picked, the list holds the messages of the tag
-or the publication in every status, drafts and deleted messages included.
+or the publication in every status, drafts and deleted messages included. That goes for the messages
+of the current domain; of another domain's messages, only the published, cancelled and expired ones
+are listed.
 
 Every status is offered when you are logged in with a role in the current domain. Without logging
 in, in a domain where you hold no role, or with the _Domain_ filter set to another domain, only the
@@ -490,6 +492,10 @@ report outside its schedule.
 _Report..._ opens the dialog _Execute Mailing List Report_, which lists the reports that may be run
 on demand, with their schedules. Click _Execute_ next to a report to see its result below the list.
 To print the result, or keep it open, click _Open in new window_.
+
+A report holds published messages, unless it is set up to ask for other statuses. Of the messages
+that are not public, such as drafts, it shows you only those of the current domain. The reports of a
+mailing list that is not active are not listed.
 
 [#e-mail-selection-action]
 ==== E-mail Selection Action
@@ -796,7 +802,8 @@ A tag is one of three kinds:
 
 * A _private_ tag is yours: only you see it and use it.
 * A _domain_ tag belongs to a domain and is shared by everyone who works in that domain.
-* A _public_ tag is shared by every domain.
+* A _public_ tag is shared by every domain. A draft in it is seen in its own domain only: users of
+  other domains see it in the tag once it is published.
 
 A tag can have an expiry date; within an hour after it, Niord deletes the tag, but not its
 messages. A tag can also be _locked_: no messages can be added to a locked tag or removed from it,

@@ -177,6 +177,7 @@ public class ApiRestService extends AbstractApiService {
         List<MessageVo> messages = searchResult
                 .map(m -> toMessageVo(m, language, externalize, labelTestData))
                 .getData();
+        dropHiddenReferences(messages);
 
         // Depending on the dateFormat param, either use UNIX epoch or ISO-8601
         ObjectMapper om = objectMapperForDateFormat(dateFormat);
@@ -225,6 +226,7 @@ public class ApiRestService extends AbstractApiService {
 
             // Convert message to value objects and externalize message links, if requested
             MessageVo result = toMessageVo(message, language, externalize, app.isNonProduction());
+            dropHiddenReferences(List.of(result));
 
             // Depending on the dateFormat param, either use UNIX epoch or ISO-8601
             ObjectMapper om = objectMapperForDateFormat(dateFormat);

@@ -21,6 +21,8 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import org.apache.commons.lang3.StringUtils;
 import org.niord.core.NiordApp;
+import org.niord.core.publication.series.UnreleasedDocuments;
+import org.niord.core.publication.series.UnreleasedDocuments.Access;
 import org.niord.core.TestDataLabel;
 import org.niord.core.settings.annotation.Setting;
 import org.niord.core.user.Roles;
@@ -31,6 +33,7 @@ import org.slf4j.Logger;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.core.io.FileSystemResource;
 import org.springframework.core.io.Resource;
+import org.springframework.http.CacheControl;
 import org.springframework.http.ContentDisposition;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
@@ -82,10 +85,13 @@ import static org.niord.core.settings.Setting.Type;
  * <p>
  * The repository is public in as much as everybody can download every file under the served roots
  * ({@code messages/}, {@code publications/}, {@code temp/}; the archive of superseded publication editions,
- * {@code archive/}, answers like a missing file). Registered users with the "editor" role can upload files to a
- * sub-root of the repository, the temp root, and only there: both upload endpoints are confined to it. A temp
- * row expires a day after it was made and the hourly sweep deletes it. Files reach the committed folders only
- * when a message or publication is saved, through {@link #updateRepoFolderFromTempEditFolder}.
+ * {@code archive/}, answers like a missing file), except the files of a publication issue that is not released yet,
+ * which only a user of the issue's domain is given ({@link UnreleasedDocuments}).
+ * <p>
+ * Registered users with the "editor" role can upload files to a sub-root of the repository, the temp root, and only
+ * there: both upload endpoints are confined to it. A temp row expires a day after it was made and the hourly sweep
+ * deletes it. Files reach the committed folders only when a message or publication is saved, through
+ * {@link #updateRepoFolderFromTempEditFolder}.
  * <p>
  * Every path a request names is normalised through {@link #resolveInRepo} or {@link #validateTempRepoPath},
  * which collapse {@code .} and {@code ..} and refuse a path that leaves the repository (respectively the temp
@@ -124,6 +130,8 @@ public class RepositoryService {
 
     private final TestDataPdfStamp testDataStamp;
 
+    private final UnreleasedDocuments unreleasedDocuments;
+
     /** The size of all temporary files together above which an upload is refused */
     private final DataSize tempUploadLimit;
 
@@ -131,7 +139,7 @@ public class RepositoryService {
     private final DataSize tempCopyLimit;
 
     RepositoryService(RepoStore store, RepoCache cache, FileTypes fileTypes, ThumbnailService thumbnailService,
-                      NiordApp app, TestDataPdfStamp testDataStamp,
+                      NiordApp app, TestDataPdfStamp testDataStamp, UnreleasedDocuments unreleasedDocuments,
                       @Value("${niord.repo.temp-upload-limit}") DataSize tempUploadLimit,
                       @Value("${niord.repo.temp-copy-limit}") DataSize tempCopyLimit) {
         this.store = store;
@@ -140,6 +148,7 @@ public class RepositoryService {
         this.thumbnailService = thumbnailService;
         this.app = app;
         this.testDataStamp = testDataStamp;
+        this.unreleasedDocuments = unreleasedDocuments;
         this.tempUploadLimit = tempUploadLimit;
         this.tempCopyLimit = tempCopyLimit;
     }
@@ -166,15 +175,14 @@ public class RepositoryService {
         String path = WebUtils.trimLeadingSlash(filePath);
         Optional<RepoFileInfo> file = servedFile(path);
 
-        // A path outside the repository, or outside the served roots, answers exactly like a missing file
-        if (file.isEmpty()) {
+        // A path outside the repository, or outside the served roots, answers exactly like a missing file, and so does
+        // the document of an unreleased issue to a caller from outside its domain: asked before the ETag is compared
+        Access access = file.map(f -> unreleasedDocuments.accessTo(f.path())).orElse(Access.HIDDEN);
+        if (file.isEmpty() || access == Access.HIDDEN) {
             log.warn("Failed streaming file: " + StringUtils.abbreviate(path, MAX_LOGGED_PATH));
             return fileNotFound();
         }
         RepoFileInfo info = file.get();
-
-        // Set expiry to cacheTimeout minutes
-        Date expirationDate = new Date(System.currentTimeMillis() + 1000L * 60L * cacheTimeout);
 
         // FileTypes.getContentType returns null for an unknown extension; JAX-RS defaulted such a file to
         // application/octet-stream, so reproduce that (MediaType.parseMediaType(null) would otherwise throw).
@@ -184,7 +192,7 @@ public class RepositoryService {
         // a PDF by its name, or by its first bytes where the name does not say what the file is. Such a file keeps the
         // headers and the download name its own name gives it; only its bytes are the copy's.
         if (app.isNonProduction() && (isPdf(mediaType) || testDataStamp.looksLikePdf(info))) {
-            return streamTestDataCopy(info, mediaType, expirationDate, request, response);
+            return streamTestDataCopy(info, mediaType, access, request, response);
         }
 
         // Check for an ETag match — a WEAK validator of the form W/"<updatedMillis>_<size>", matching
@@ -192,15 +200,13 @@ public class RepositoryService {
         // The 304 carries the same security headers as the 200, since a cache replaces the stored ones with them.
         String etag = info.etag();
         if (new ServletWebRequest(request, response).checkNotModified(etag)) {
-            // ETag match -> checkNotModified already set 304 + the ETag header; add the Expires header.
+            // ETag match -> checkNotModified already set 304 + the ETag header; add the caching headers.
             log.trace("File unchanged. Return code 304");
-            HttpHeaders headers = fileSecurityHeaders(mediaType, info.name());
-            headers.setExpires(expirationDate.getTime());
+            HttpHeaders headers = fileHeaders(mediaType, info.name(), access);
             return ResponseEntity.status(HttpStatus.NOT_MODIFIED).headers(headers).build();
         }
 
-        HttpHeaders headers = fileSecurityHeaders(mediaType, info.name());
-        headers.setExpires(expirationDate.getTime());
+        HttpHeaders headers = fileHeaders(mediaType, info.name(), access);
         if ("HEAD".equals(request.getMethod())) {
             // The headers alone: Spring would run this handler for a HEAD and drop the body, after reading it all
             return ResponseEntity.ok()
@@ -219,12 +225,31 @@ public class RepositoryService {
     }
 
     /**
+     * The headers of a served file: the security headers, and how long it may be kept. A public file is kept for the
+     * cache timeout; the document of an unreleased issue is kept by nobody, since it is this caller's alone.
+     */
+    private HttpHeaders fileHeaders(MediaType mediaType, String fileName, Access access) {
+        HttpHeaders headers = fileSecurityHeaders(mediaType, fileName);
+        setCaching(headers, access == Access.PUBLIC ? Duration.ofMinutes(cacheTimeout) : null);
+        return headers;
+    }
+
+    /** Sets the time an answer expires; without one, the answer is not to be stored */
+    private static void setCaching(HttpHeaders headers, Duration expiry) {
+        if (expiry != null) {
+            headers.setExpires(System.currentTimeMillis() + expiry.toMillis());
+        } else {
+            headers.setCacheControl(CacheControl.noStore());
+        }
+    }
+
+    /**
      * Streams the copy of a stored PDF that carries the test-data mark ({@link TestDataPdfStamp}), as a file of the
      * cache tree: its length, a {@code HEAD} and a {@code Range} request come from the copy. The download keeps the
      * row's name; the ETag is the copy's own ({@link TestDataPdfStamp#etag}), which is never the row's. A PDF that
      * cannot carry the mark is refused ({@link #testDataRefusal()}).
      */
-    private ResponseEntity<?> streamTestDataCopy(RepoFileInfo info, MediaType mediaType, Date expirationDate,
+    private ResponseEntity<?> streamTestDataCopy(RepoFileInfo info, MediaType mediaType, Access access,
                                                  HttpServletRequest request, HttpServletResponse response)
             throws IOException {
         Optional<Path> stamped = testDataStamp.stamped(info);
@@ -233,8 +258,7 @@ public class RepositoryService {
         }
         Path copy = stamped.get();
         String etag = TestDataPdfStamp.etag(copy);
-        HttpHeaders headers = fileSecurityHeaders(mediaType, info.name());
-        headers.setExpires(expirationDate.getTime());
+        HttpHeaders headers = fileHeaders(mediaType, info.name(), access);
         if (new ServletWebRequest(request, response).checkNotModified(etag)) {
             return ResponseEntity.status(HttpStatus.NOT_MODIFIED).headers(headers).build();
         }
@@ -406,8 +430,10 @@ public class RepositoryService {
         IconSize iconSize = IconSize.getIconSize(size);
         Optional<RepoFileInfo> file = servedFile(path);
 
-        // A path outside the repository answers exactly like a missing file
-        if (file.isEmpty()) {
+        // A path outside the repository answers exactly like a missing file, and so does the document of an unreleased
+        // issue to a caller from outside its domain
+        Access access = file.map(f -> unreleasedDocuments.accessTo(f.path())).orElse(Access.HIDDEN);
+        if (file.isEmpty() || access == Access.HIDDEN) {
             log.warn("Failed streaming file: " + StringUtils.abbreviate(path, MAX_LOGGED_PATH));
             return fileNotFound();
         }
@@ -415,7 +441,8 @@ public class RepositoryService {
         // An image's thumbnail is a cached file on the volume, made on a miss, and is served from there
         Path thumbFile = thumbnailService.getThumbnail(file.get(), iconSize);
         if (thumbFile != null) {
-            return cachedFile(thumbFile, request, response);
+            return cachedFile(thumbFile, access == Access.PUBLIC ? Duration.ofMinutes(cacheTimeout) : null,
+                    request, response);
         }
 
         // Fall back to file type icons: getIcon returns a root-relative path ("/img/..."); JAX-RS prepended "../"
@@ -443,7 +470,7 @@ public class RepositoryService {
         return cachedFile(file, Duration.ofMinutes(cacheTimeout), request, response);
     }
 
-    /** As {@link #cachedFile(Path, HttpServletRequest, HttpServletResponse)}, with the given expiry */
+    /** As {@link #cachedFile(Path, HttpServletRequest, HttpServletResponse)}, with the given expiry; null: not to be stored */
     public ResponseEntity<?> cachedFile(Path file, Duration expiry, HttpServletRequest request, HttpServletResponse response)
             throws IOException {
         if (!Files.isRegularFile(file)) {
@@ -456,9 +483,8 @@ public class RepositoryService {
         // current one from one URL, both with the message's time, and a tag with the name as text would need quoting
         String etag = "W/\"" + Files.getLastModifiedTime(file).toMillis() + "_" + size + "_"
                 + Integer.toHexString(name.hashCode()) + "\"";
-        Date expirationDate = new Date(System.currentTimeMillis() + expiry.toMillis());
         HttpHeaders headers = fileSecurityHeaders(mediaType, name);
-        headers.setExpires(expirationDate.getTime());
+        setCaching(headers, expiry);
         if (new ServletWebRequest(request, response).checkNotModified(etag)) {
             return ResponseEntity.status(HttpStatus.NOT_MODIFIED).headers(headers).build();
         }
@@ -493,6 +519,10 @@ public class RepositoryService {
         if (!RepoPaths.isServed(folder)) {
             // Nothing is ever written outside the served roots, so such a folder lists empty, as any folder
             // without files does
+            return result;
+        }
+        if (unreleasedDocuments.accessTo(folder) == Access.HIDDEN) {
+            // The folder of an unreleased issue lists empty to a caller from outside its domain
             return result;
         }
         // Filter out hidden files, thumbnails and map images

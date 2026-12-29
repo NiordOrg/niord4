@@ -106,6 +106,10 @@ public class MessageSearchParams extends PagedSearchParamsVo {
     Set<MainType> mainTypes = new HashSet<>();
     Set<MessageKind> kinds = new HashSet<>();
     Set<String> seriesIds = new HashSet<>();
+    // The message series whose messages the search may give in every status; of any other series it gives the
+    // public ones only. Empty: public messages only. Null: no such limit, for the server's own searches. Set by
+    // whoever answers a caller (MessageVisibility); never read from the request parameters.
+    Set<String> nonPublicSeriesIds;
     Set<String> areaIds = new HashSet<>();
     Set<String> categoryIds = new HashSet<>();
     Set<String> chartNumbers = new HashSet<>();
@@ -539,6 +543,19 @@ public class MessageSearchParams extends PagedSearchParamsVo {
 
     public MessageSearchParams seriesIds(Set<String> seriesIds) {
         this.seriesIds = toSet(seriesIds);
+        return this;
+    }
+
+    public Set<String> getNonPublicSeriesIds() {
+        return nonPublicSeriesIds;
+    }
+
+    /**
+     * Limits the messages that are not public to those of the given message series.
+     * @param nonPublicSeriesIds the message series ids; empty for public messages only, null for no limit
+     */
+    public MessageSearchParams nonPublicSeriesIds(Set<String> nonPublicSeriesIds) {
+        this.nonPublicSeriesIds = nonPublicSeriesIds == null ? null : new HashSet<>(nonPublicSeriesIds);
         return this;
     }
 

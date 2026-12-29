@@ -544,7 +544,8 @@ Click _Left out by the criteria_ to see the messages that the criteria considere
 each with the reason: _Published before the period started_, _Published after the cut-off_, _Not
 in force at the cut-off_, _Not published_, _Does not match the criteria_ or _No publication date_.
 When the list is long, it shows the most recent and says so. Click a message to open it. A message
-left out wrongly can be added by hand (see <<publication-curation>>).
+left out wrongly can be added by hand (see <<publication-curation>>). A message of another domain
+that is not public, such as a draft, is counted but not listed.
 
 [#publication-issue-edit]
 ==== Editing the Period and Edition
@@ -601,6 +602,9 @@ administrator. A report that leaves messages out on purpose, such as a list of t
 preliminary notices, is not stopped; the messages it leaves out are named under the new preview.
 * For a series of uploaded files, _Upload file…_ adds the file, and _Clear file_ removes it
   again.
+* A file uploaded to an open issue already has the address it will keep, so you can copy it. Until
+  the issue is published, the file opens only for users of the series' own domain who are logged in;
+  to everybody else it does not exist yet.
 * For a series of links, type the address in _Link_ and click _Save link_.
 
 [#publication-curation]
@@ -813,13 +817,16 @@ page, which opens when you click its name in the one-offs table:
 image::PublicationOneOffPage.png[A One-off Publication, 800]
 
 * *Document* shows the file or the link, with _Upload file…_ or _Replace file…_, and the
-  citation a message will show.
+  citation a message will show. Until the publication is published, its file opens only for users of
+  the publication's own domain who are logged in; the copied address works for others from then on.
 * *On the public site* says whether, and when, the publication is listed on the public site, with
   its status, its public period and its category. _Publish_ releases a draft publication;
   _Withdraw from the public site_ takes it off the site (with a reason), and _Publish again_ puts it
   back. Messages that cite the publication keep working either way.
 * _Edit public period_ sets when the publication is on the public site. A start in the future is
-  allowed: the publication is prepared now and appears on the day. A publication with no end stays
+  allowed: the publication is prepared now and appears on the day. The start only decides when the
+  public site lists the publication: the file itself is public as soon as the publication is
+  published, so do not publish a document that must not be read yet. A publication with no end stays
   on the site until somebody ends the period.
 +
 image::PublicationPublicPeriodDialog.png[Public Period, 380]

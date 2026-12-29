@@ -89,6 +89,7 @@ import java.util.Date;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.Function;
 
 /**
  * The series resource.
@@ -823,9 +824,10 @@ public class PublicationSeriesRestService extends AbstractBatchableRestService {
         // Named, not listed by key. The panel exists to let an admin recognise what
         // the document being typed selects, and a column of uuids answers that with
         // something nobody can read or cite. Filled for the whole sample in one
-        // query, by the same rule that names the omissions beside it.
+        // query, by the same rule that names the omissions beside it. It names only messages
+        // the reader may read; `total` counts them all, and `truncated` says that some are not shown.
         List<NamedMessageVo> sample = naming.namedList(
-                resolution.members().stream().limit(PROBE_SAMPLE).toList(), lang);
+                memberResolver.readableSample(List.copyOf(resolution.members()), Function.identity()), lang);
 
         Map<String, Object> out = new LinkedHashMap<>();
         out.put("source", "PROBE");
@@ -856,16 +858,6 @@ public class PublicationSeriesRestService extends AbstractBatchableRestService {
     public record ResolvePreviewRequest(IssueCriteriaVo criteria, Long intervalFrom, Long cutoff,
                                         String timeRelation, Boolean aliveAtCutoff) {
     }
-
-    /**
-     * The contract's probe cap: a sample, not a page.
-     *
-     * Read from core rather than declared here, because the issue workbench's
-     * omissions panel caps the same misses of the same document. Two constants
-     * would show a reader fifty rows on one screen and a different fifty on the
-     * other, with only the counts beside them to say they disagree.
-     */
-    private static final int PROBE_SAMPLE = IssueOmissionsVo.PROBE_SAMPLE;
 
     /**
      * An enum from a client token, or a catalogued 400.

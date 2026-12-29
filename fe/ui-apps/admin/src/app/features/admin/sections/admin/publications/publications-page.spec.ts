@@ -7,6 +7,7 @@ import { ActivatedRoute, Router, convertToParamMap } from '@angular/router';
 import { BehaviorSubject } from 'rxjs';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
+import { TicketedDownloadService } from '../../../../../core/auth/services/ticketed-download.service';
 import { APP_CONFIG } from '../../../../../core/config/app-config.token';
 import { DomainFacade } from '../../../../../core/domain/facades/domain.facade';
 import type { Domain } from '../../../../../core/domain/models/domain.model';
@@ -97,6 +98,9 @@ function oneOff(published: boolean, over: OneOffOverrides = {}): OneOffPublicati
     },
   } as unknown as OneOffPublication;
 }
+
+/** Where a document that needs a sign-in is opened. */
+const downloads = { openTicketed: vi.fn(() => Promise.resolve()) };
 
 /**
  * ONE facade mock, reused.
@@ -265,6 +269,7 @@ async function setup(options: SetupOptions = {}) {
   TestBed.configureTestingModule({
     providers: [
       { provide: APP_CONFIG, useValue: { apiBaseUrl: '/rest', appName: 'Niord', helpUrls: {} } },
+      { provide: TicketedDownloadService, useValue: downloads },
       provideHttpClient(),
       provideHttpClientTesting(),
       provideTestTransloco(),
@@ -1948,6 +1953,46 @@ describe('PublicationsPage — the one-off row', () => {
     // The NAME is what is read; the address is where it points.
     expect(link?.textContent?.trim()).toBe('fyrliste-2026.pdf');
     expect(element.querySelector('tbody app-copy-link-button')).not.toBeNull();
+  });
+
+  /** The file of a publication being prepared is this domain's alone, so it opens with a ticket. */
+  it('opens the file of a publication that is not published with a ticket', async () => {
+    const { element } = await setup({
+      oneOffs: [
+        oneOff(false, {
+          issueStatus: 'OPEN',
+          links: [{ lang: 'en', value: '/rest/repo/file/publications/a/8e/fyrliste-2026.pdf' }],
+        }),
+      ],
+    });
+
+    expect(element.querySelector('tbody a[href*="/rest/repo/"]')).toBeNull();
+    expect(element.querySelector('tbody app-copy-link-button')).not.toBeNull();
+    const open = element.querySelector<HTMLButtonElement>(
+      '[data-testid="one-off-row-document-open"]',
+    );
+    expect(open?.textContent?.trim()).toBe('fyrliste-2026.pdf');
+    open?.click();
+    expect(downloads.openTicketed).toHaveBeenCalledWith(
+      `${document.location.origin}/rest/repo/file/publications/a/8e/fyrliste-2026.pdf`,
+      'user',
+    );
+  });
+
+  /** An external link is somebody else's document: a plain link, published or not. */
+  it('links an external document plainly while the publication is not published', async () => {
+    const { element } = await setup({
+      oneOffs: [
+        oneOff(false, {
+          issueStatus: 'OPEN',
+          series: { contentMode: 'EXTERNAL_LINK' },
+          links: [{ lang: 'en', value: 'https://example.test/havnelods' }],
+        }),
+      ],
+    });
+
+    expect(element.querySelector('tbody a[href="https://example.test/havnelods"]')).not.toBeNull();
+    expect(element.querySelector('[data-testid="one-off-row-document-open"]')).toBeNull();
   });
 
   /**

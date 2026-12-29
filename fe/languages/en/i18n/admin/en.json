@@ -2908,6 +2908,7 @@
           "title": "Public period",
           "intro": "When the publication is on the public site. A start still to come is allowed: the publication is prepared now and appears on the day.",
           "from": "Public from",
+          "fromNotEmbargo": "This date only decides when the public site lists the publication. The file itself is public as soon as the publication is published.",
           "to": "Public until",
           "clearFrom": "Clear the start",
           "clearTo": "Clear the end",

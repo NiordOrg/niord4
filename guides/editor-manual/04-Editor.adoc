@@ -344,7 +344,9 @@ Click *Add reference* to add a row. In each row:
 
 Drag a row by its handle to change the order, and click the bin to remove it. In the closed row,
 click a reference to read the message it points to. Readers of the message see the references as
-links.
+links. A reference to a message that is not public, such as a draft, is shown to users of that
+message's own domain only; everybody else sees it once that message is published. A PDF that Niord
+makes for a publication leaves such a reference out.
 
 When you publish a message whose references cancel, repeat or update other messages, Niord offers
 to cancel those messages (<<publish-message>>).

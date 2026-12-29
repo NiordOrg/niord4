@@ -26,6 +26,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.apache.commons.lang3.StringUtils;
 import org.niord.core.NiordApp;
+import org.niord.core.domain.DomainLookupService;
 import org.niord.core.mail.ScheduledMail;
 import org.niord.core.mailinglist.vo.MailingListReportVo;
 import org.niord.core.message.Message;
@@ -35,9 +36,18 @@ import org.niord.core.message.MessagePart;
 import org.niord.core.message.MessageSeries;
 import org.niord.core.message.MessagePartDesc;
 import org.niord.core.message.MessageService;
+import org.niord.core.message.MessageTag;
+import org.niord.core.message.MessageTagService;
+import org.niord.core.message.Reference;
+import org.niord.core.message.vo.MessageTagVo.MessageTagType;
 import org.niord.core.script.ScriptResourceService;
 import org.niord.core.user.Contact;
+import org.niord.core.user.Roles;
+import org.niord.core.user.TicketService;
+import org.niord.core.user.User;
 import org.niord.model.message.MessagePartType;
+import org.niord.model.message.ReferenceType;
+import org.niord.model.message.Status;
 import org.niord.model.message.Type;
 import org.niord.test.ITTest;
 import org.niord.test.ScriptResourceFixtures;
@@ -116,6 +126,15 @@ class MailingListExecutionServiceITTest extends ITTest {
 
     @Autowired
     MessageLuceneIndex messageLuceneIndex;
+
+    @Autowired
+    MessageTagService messageTagService;
+
+    @Autowired
+    TicketService ticketService;
+
+    @Autowired
+    DomainLookupService domainLookupService;
 
     @PersistenceContext
     EntityManager em;
@@ -1025,6 +1044,122 @@ class MailingListExecutionServiceITTest extends ITTest {
         java.lang.reflect.Field field = MessageLuceneIndex.class.getDeclaredField("allMessagesIndexed");
         field.setAccessible(true);
         field.setBoolean(index, complete);
+    }
+
+    /** The report of a public scheduled trigger over the query, as a user of the domain. */
+    private String reportAsAUserOf(String domainId, String messageQuery) throws Exception {
+        MailingList ml = persistActiveMailingList();
+        MailingListTrigger trigger = persistTrigger(ml, TriggerType.SCHEDULED);
+        addDesc(trigger, "Report subj");
+        addItTemplate(trigger);
+        trigger.setPublicReport(Boolean.TRUE);
+        trigger.setMessageQuery(messageQuery);
+        em.flush();
+        User reader = new User();
+        reader.setUsername("it-report-reader");
+        assertTrue(ticketService.resolveTicketForCurrentThread(ticketService.createTicket(
+                domainLookupService.findByDomainId(domainId), reader, Roles.USER)));
+        try {
+            return executionService.executeMailingListReport(trigger.getId(), "en");
+        } finally {
+            ticketService.removeTicketForCurrentThread();
+        }
+    }
+
+    @Test
+    @Transactional
+    void aReportOverDraftsGivesTheDraftsOfTheReadersOwnDomainOnly() throws Exception {
+        MessageTag tag = new MessageTag();
+        tag.checkAssignTagId();
+        tag.setName("IT-report-" + System.nanoTime());
+        tag.setType(MessageTagType.PUBLIC);
+        em.persist(tag);
+        em.flush();
+        messageTagService.addMessageToTag(tag.getTagId(),
+                List.of(createRenderableMessage("Report draft " + System.nanoTime()).getUid()));
+        em.flush();
+        String drafts = "tag=" + tag.getTagId() + "&status=DRAFT";
+
+        assertTrue(reportAsAUserOf("niord-nw", drafts).contains("count=1"), "the own domain's draft");
+        assertTrue(reportAsAUserOf("niord-nm", drafts).contains("count=0"), "and none of another domain's");
+        assertTrue(reportAsAUserOf("niord-nw", "tag=" + tag.getTagId()).contains("count=0"),
+                "a query that names no status asks for published messages");
+
+        // A scheduled run mails what the query finds: a system administrator chose it and its receivers
+        MailingList ml = persistActiveMailingList();
+        addContactRecipient(ml, "Rcpt", "rcpt-" + System.nanoTime() + "@example.com");
+        MailingListTrigger trigger = persistTrigger(ml, TriggerType.SCHEDULED);
+        addDesc(trigger, "Scheduled subj");
+        addItTemplate(trigger);
+        trigger.setMessageQuery(drafts);
+        em.flush();
+        List<ScheduledMail> mails = executionService.executeScheduledTrigger(trigger, false);
+        assertEquals(1, mails.size());
+        assertTrue(mails.getFirst().getHtmlContents().contains("count=1"));
+    }
+
+    @Test
+    @Transactional
+    void aReportNamesNoReferenceToADraftOfAnotherDomain() throws Exception {
+        String draftUid = createRenderableMessage("Referenced draft " + System.nanoTime()).getUid();
+        String unknownId = "IT-OLD-" + System.nanoTime();
+        Message published = createRenderableMessage("Referring " + System.nanoTime());
+        for (String messageId : List.of(draftUid, unknownId)) {
+            Reference reference = new Reference();
+            reference.setMessageId(messageId);
+            reference.setType(ReferenceType.REFERENCE);
+            published.addReference(reference);
+        }
+        published.setStatus(Status.PUBLISHED);
+        MessageTag tag = new MessageTag();
+        tag.checkAssignTagId();
+        tag.setName("IT-report-references-" + System.nanoTime());
+        tag.setType(MessageTagType.PUBLIC);
+        em.persist(tag);
+        em.flush();
+        messageTagService.addMessageToTag(tag.getTagId(), List.of(published.getUid()));
+        em.flush();
+        String query = "tag=" + tag.getTagId() + "&status=PUBLISHED";
+
+        String own = reportAsAUserOf("niord-nw", query);
+        assertTrue(own.contains("reference=" + draftUid), "a user of the draft's domain gets the reference: " + own);
+        assertTrue(own.contains("reference=" + unknownId));
+
+        String other = reportAsAUserOf("niord-nm", query);
+        assertTrue(other.contains("count=1"), "the published message is in the report of every domain: " + other);
+        assertFalse(other.contains(draftUid), "without the reference to a draft of another domain: " + other);
+        assertTrue(other.contains("reference=" + unknownId), "an id Niord does not know stays: " + other);
+        assertEquals(2, published.getReferences().size(), "the stored message keeps both");
+
+        // The mail of a scheduled run keeps every reference
+        MailingList ml = persistActiveMailingList();
+        addContactRecipient(ml, "Rcpt", "rcpt-" + System.nanoTime() + "@example.com");
+        MailingListTrigger trigger = persistTrigger(ml, TriggerType.SCHEDULED);
+        addDesc(trigger, "Scheduled subj");
+        addItTemplate(trigger);
+        trigger.setMessageQuery(query);
+        em.flush();
+        List<ScheduledMail> mails = executionService.executeScheduledTrigger(trigger, false);
+        assertEquals(1, mails.size());
+        assertTrue(mails.getFirst().getHtmlContents().contains("reference=" + draftUid));
+    }
+
+    @Test
+    @Transactional
+    void aReportOfAMailingListThatIsSwitchedOffIsNeitherListedNorMade() {
+        MailingList ml = persistActiveMailingList();
+        MailingListTrigger trigger = persistTrigger(ml, TriggerType.SCHEDULED);
+        addDesc(trigger, "Report subj");
+        addItTemplate(trigger);
+        trigger.setPublicReport(Boolean.TRUE);
+        trigger.setMessageQuery("messageSeries=__none__&status=PUBLISHED");
+        ml.setActive(false);
+        em.flush();
+
+        assertTrue(executionService.getMailingListReports("en").stream()
+                .noneMatch(r -> r.getId().equals(trigger.getId())));
+        assertThrows(IllegalArgumentException.class,
+                () -> executionService.executeMailingListReport(trigger.getId(), "en"));
     }
 
     @Test

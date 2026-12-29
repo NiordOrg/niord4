@@ -307,12 +307,14 @@ public class MessageService extends BaseService {
      * @param maxGroupCount the max number of matching message IDs to return.
      * @param includeText whether to include the search text as a match
      * @param includeDeleted whether to include deleted messages in the result
-     * @param publicOnly whether to match only publicly visible messages ({@link Status#isPublic()}):
-     *                   set for a caller that may not see drafts, and then overrides includeDeleted
+     * @param ownSeriesIds the message series whose messages the caller reads in every status
+     *                     ({@link MessageVisibility#ownSeriesIds()}); of any other series only a publicly visible
+     *                     message ({@link Status#isPublic()}) is matched, so an empty set matches public messages
+     *                     only and overrides includeDeleted
      * @return the search result
      */
     public List<MessageIdMatch> searchMessageIds(String lang, String txt, int maxGroupCount, boolean includeText,
-                                                 boolean includeDeleted, boolean publicOnly) {
+                                                 boolean includeDeleted, Set<String> ownSeriesIds) {
         List<MessageIdMatch> result = new ArrayList<>();
         if (StringUtils.isBlank(txt)) {
             return result;
@@ -323,26 +325,29 @@ public class MessageService extends BaseService {
             result.add(new MessageIdMatch(txt, TEXT, null));
         }
 
-        // Check for a matching UID. A match carries the title and status, so a caller limited to
-        // public messages only learns of a uid that belongs to one.
+        // Check for a matching UID. A match carries the title and status, so a caller only learns of a
+        // uid that belongs to a message the caller may read.
         Message message = messageQueryService.findByUid(txt);
-        if (message != null && (!publicOnly || (message.getStatus() != null && message.getStatus().isPublic()))) {
+        if (message != null && ((message.getStatus() != null && message.getStatus().isPublic())
+                || (message.getMessageSeries() != null
+                        && ownSeriesIds.contains(message.getMessageSeries().getSeriesId())))) {
             result.add(new MessageIdMatch(txt, UID, message, lang));
         }
 
         // Search shortIds. The text is data, not a pattern: its LIKE wildcards are escaped, so a
         // lone "%" or "_" matches only a short id that contains that character.
-        String searchShortIdSql = "select distinct m from Message m where lower(m.shortId) like lower(:term) escape '!' ";
-        if (publicOnly) {
-            searchShortIdSql += "and m.status in (:publicStatuses) ";
-        } else if (!includeDeleted) {
-            searchShortIdSql += "and m.status != 'DELETED' ";
+        String searchShortIdSql = "select distinct m from Message m left join m.messageSeries s "
+                + "where lower(m.shortId) like lower(:term) escape '!' and (m.status in (:publicStatuses) ";
+        if (!ownSeriesIds.isEmpty()) {
+            searchShortIdSql += "or (s.seriesId in (:ownSeriesIds)"
+                    + (includeDeleted ? "" : " and m.status != 'DELETED'") + ")";
         }
+        searchShortIdSql += ")";
         TypedQuery<Message> shortIdQuery = em.createQuery(searchShortIdSql, Message.class)
-                .setParameter("term", "%" + TextUtils.escapeLike(txt) + "%");
-        if (publicOnly) {
-            shortIdQuery.setParameter("publicStatuses",
-                    Arrays.stream(Status.values()).filter(Status::isPublic).toList());
+                .setParameter("term", "%" + TextUtils.escapeLike(txt) + "%")
+                .setParameter("publicStatuses", MessageVisibility.PUBLIC_STATUSES);
+        if (!ownSeriesIds.isEmpty()) {
+            shortIdQuery.setParameter("ownSeriesIds", ownSeriesIds);
         }
         shortIdQuery
                 .setMaxResults(maxGroupCount)

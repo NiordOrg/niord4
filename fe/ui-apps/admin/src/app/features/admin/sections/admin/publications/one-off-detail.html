@@ -159,13 +159,24 @@
                   <!-- The name keeps its own box on every width and wraps inside
                        it, so a long file name never pushes the copy action off
                        the row; from sm up there is room to truncate instead. -->
-                  <a
-                    class="min-w-0 flex-1 break-words font-semibold text-primary hover:underline sm:truncate"
-                    [href]="row.href"
-                    target="_blank"
-                    rel="noopener"
-                    >{{ row.fileName ?? row.href }}</a
-                  >
+                  @if (row.ticketed) {
+                    <button
+                      type="button"
+                      class="link-button is-subtle min-w-0 flex-1 text-left break-words font-semibold sm:truncate"
+                      data-testid="one-off-document-open"
+                      (click)="openUnreleased(row.href)"
+                    >
+                      {{ row.fileName ?? row.href }}
+                    </button>
+                  } @else {
+                    <a
+                      class="min-w-0 flex-1 break-words font-semibold text-primary hover:underline sm:truncate"
+                      [href]="row.href"
+                      target="_blank"
+                      rel="noopener"
+                      >{{ row.fileName ?? row.href }}</a
+                    >
+                  }
                   @if (uploadedAt(); as at) {
                     <!-- The one item that takes a line of its own on a narrow
                          screen, and the last one, so the copy action stays

@@ -6,6 +6,7 @@ import { By } from '@angular/platform-browser';
 import { ActivatedRoute, Router } from '@angular/router';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
+import { TicketedDownloadService } from '../../../../../core/auth/services/ticketed-download.service';
 import { APP_CONFIG } from '../../../../../core/config/app-config.token';
 import { DomainFacade } from '../../../../../core/domain/facades/domain.facade';
 import type { Domain } from '../../../../../core/domain/models/domain.model';
@@ -132,6 +133,9 @@ const transferTargets = signal<readonly Domain[]>([]);
 
 const navigate = vi.fn(() => Promise.resolve(true));
 
+/** Where a document that needs a sign-in is opened. */
+const downloads = { openTicketed: vi.fn(() => Promise.resolve()) };
+
 /**
  * Everything the page fetches, answered.
  *
@@ -238,6 +242,7 @@ async function setup(
   editableDomains.set(options.editable ?? availableDomains());
   transferTargets.set([]);
   navigate.mockClear();
+  downloads.openTicketed.mockClear();
   selectSessionDomain.mockClear();
   TestBed.configureTestingModule({
     imports: [OneOffDetail],
@@ -247,6 +252,7 @@ async function setup(
       provideHttpClient(),
       provideHttpClientTesting(),
       { provide: APP_CONFIG, useValue: { apiBaseUrl: BASE, languages: ['en'] } },
+      { provide: TicketedDownloadService, useValue: downloads },
       { provide: DiscardConfirmService, useValue: { confirmDiscard: () => Promise.resolve(true) } },
       {
         provide: DomainFacade,
@@ -470,6 +476,24 @@ describe('OneOffDetail', () => {
     expect(footnote).toBeDefined();
     expect(footnote?.textContent).toContain('admin.publications.oneOff.detail.citation');
     expect(footnote?.className).toContain('flex-wrap');
+  });
+
+  /** Before the release the file is this domain's alone, so the name opens it with a ticket. */
+  it('opens the document with a ticket until the publication is published', async () => {
+    const { element } = await setup({
+      publication: { ...PUBLICATION, issueStatus: 'OPEN' },
+      issue: { ...ISSUE, status: 'OPEN' } as unknown as PublicationIssue,
+    });
+
+    expect(element.querySelector('a[href*="/rest/repo/file/"]')).toBeNull();
+    expect(element.querySelector('app-copy-link-button')).not.toBeNull();
+    const open = element.querySelector<HTMLButtonElement>('[data-testid="one-off-document-open"]');
+    expect(open?.textContent?.trim()).toBe('ntdw-feb-2017.pdf');
+    open?.click();
+    expect(downloads.openTicketed).toHaveBeenCalledWith(
+      `${ORIGIN}/rest/repo/file/ntdw-feb-2017.pdf`,
+      'user',
+    );
   });
 
   /**

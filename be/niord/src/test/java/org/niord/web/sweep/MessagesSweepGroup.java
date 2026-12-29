@@ -756,14 +756,18 @@ class MessagesSweepGroup implements SweepGroup {
                 .sweep((ctx, as) -> {
                     ctx.ok(as, SweepRequest.get("/rest/messages/message/{messageId}")
                             .var("messageId", ctx.row(PUBLISHED)));
-                    // A draft in a PUBLIC tag is shared with the users of every domain, and with no one without
-                    // the user role: the niord-nm draft, put into niord-nm's PUBLIC tag for the purpose
+                    // A PUBLIC tag shares its list, not the drafts in it: the niord-nm draft, put into niord-nm's
+                    // PUBLIC tag for the purpose, is read in niord-nm only
                     SweepRequest readNm = SweepRequest.get("/rest/messages/message/{messageId}")
                             .var("messageId", ctx.row(DRAFT_NM));
                     ctx.ok("sysadmin", SweepRequest.put("/rest/tags/tag/{tagId}/add-messages")
                             .var("tagId", ctx.row(TAG_PUBLIC_NM)).json(List.of(ctx.row(DRAFT_NM))).domain(NM));
                     try {
-                        ctx.expectRows(ctx.ok("user", readNm), null, DRAFT_NM);
+                        ctx.expectRows(ctx.ok("sysadmin", SweepRequest.get("/rest/messages/message/{messageId}")
+                                .var("messageId", ctx.row(DRAFT_NM)).domain(NM)), null, DRAFT_NM);
+                        ctx.call("user", SweepRequest.get("/rest/messages/message/{messageId}")
+                                        .var("messageId", ctx.row(DRAFT_NM)).note("another domain's draft in a PUBLIC tag"),
+                                Cell.status(403, null));
                         ctx.call(as.name(), readNm.note("a draft in a PUBLIC tag, anonymous"), Cell.status(403, null));
                         ctx.call("ticket(user)", SweepRequest.get("/rest/messages/message/{messageId}")
                                         .var("messageId", ctx.row(DRAFT_NM)).note("a draft in a PUBLIC tag, role-less ticket"),

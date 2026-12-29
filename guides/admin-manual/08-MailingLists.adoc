@@ -167,7 +167,10 @@ image::MailingListScheduledTrigger.png["A scheduled trigger, unfolded", 502]
 | When ticked, the trigger can also be run as a report from the action menu of the _Messages_
   page, without sending any mail; see the
   link:../editor-manual/manual.html#report-action[Report Action] section of the User Manual for
-  Editors.
+  Editors. Every user with a role in a domain can run it, while the mailing list is active. When the
+  message query names no status, the report holds published messages. When it asks for messages that
+  are not public, such as drafts, each user sees those of the user's own domain only. The mails that
+  are sent on the schedule are not limited in this way.
 |===
 
 [#status-change-triggers]

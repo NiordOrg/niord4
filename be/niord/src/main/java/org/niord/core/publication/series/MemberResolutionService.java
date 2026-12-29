@@ -36,6 +36,7 @@ import org.niord.core.message.Message;
 import org.niord.core.message.MessageHistory;
 import org.niord.core.message.MessageKind;
 import org.niord.core.message.MessageSeries;
+import org.niord.core.message.MessageVisibility;
 import org.niord.core.publication.MessageNaming;
 import org.niord.core.publication.series.resolve.CriteriaMissCode;
 import org.niord.core.publication.series.resolve.CriteriaMissVo;
@@ -63,6 +64,7 @@ import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.function.Function;
@@ -145,6 +147,9 @@ public class MemberResolutionService extends BaseService {
 
     @Inject
     MessageNaming naming;
+
+    @Inject
+    MessageVisibility messageVisibility;
 
     /**
      * What a resolution produced: every decision, the members, and the diagnostics.
@@ -392,10 +397,42 @@ public class MemberResolutionService extends BaseService {
      * -- keeps a null there. The uid is the identity and is always present.
      */
     public IssueOmissionsVo omissions(List<CriteriaMissVo> misses, String lang) {
-        IssueOmissionsVo vo = IssueOmissionsVo.of(misses);
+        // The count is of all that was left out; the rows name only messages the reader may read
+        IssueOmissionsVo vo = IssueOmissionsVo.of(readableSample(misses, CriteriaMissVo::messageUid));
+        vo.setMissCount(misses.size());
         vo.setMisses(withMessageIdsAndTitles(vo.getMisses(), lang));
         return vo;
     }
+
+    /**
+     * The sample of a list that is shown to a reader: the first {@link IssueOmissionsVo#PROBE_SAMPLE} rows whose
+     * message the reader may read ({@link MessageVisibility}). A row names a message by its short id and title, and
+     * one that is not public is its own domain's to read; so the sample can be shorter than the list although the
+     * list is not longer than the cap, and the count beside it is taken from the list.
+     *
+     * The rows are looked up a thousand at a time until the sample is full, which is one query but for a list that
+     * begins with a thousand rows of hidden messages.
+     *
+     * @param rows the whole list, in its order
+     * @param uid the uid of a row's message
+     */
+    public <T> List<T> readableSample(List<T> rows, Function<T, String> uid) {
+        List<T> sample = new ArrayList<>();
+        for (int from = 0; from < rows.size() && sample.size() < IssueOmissionsVo.PROBE_SAMPLE;
+                from += READABLE_CHUNK) {
+            List<T> chunk = rows.subList(from, Math.min(from + READABLE_CHUNK, rows.size()));
+            Set<String> readable = messageVisibility.readableUids(
+                    chunk.stream().map(uid).filter(Objects::nonNull).toList());
+            chunk.stream()
+                    .filter(row -> readable.contains(uid.apply(row)))
+                    .limit(IssueOmissionsVo.PROBE_SAMPLE - sample.size())
+                    .forEach(sample::add);
+        }
+        return sample;
+    }
+
+    /** How many rows are looked up at a time for {@link #readableSample} */
+    private static final int READABLE_CHUNK = 1000;
 
     /**
      * The same rows, carrying the names a reader recognises. One query.

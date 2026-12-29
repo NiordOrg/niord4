@@ -216,7 +216,8 @@
         "assertWritable in PublicationDomainGuard.assertWritable",
         "currentDomain() in PublicationDomainGuard.assertWritable",
         "requireReason in IssuePublishService.amend",
-        "not followed: CompilationResolver, DataFilter, Domain, DomainService, EffectiveCriteria, EffectiveReport, IssueArchiveService, IssueAuditService, IssueFileNaming, IssueLifecycleService, IssueMember, IssueMemberListService, IssueMessageLoader, IssueOrdering, IssueOverride, IssuePublishService, IssueRenderService, MainType, MemberResolutionService, MembershipPredicate, MembershipRegime, Message, PageOrientation, PageSize, PrintedNumbering, PublicationIssue, PublicationIssueDesc, PublicationSeries, PublicationTxRunner, RepoPaths, RepoStore, ResolutionWarningCode, ResolvedCriteria, Status, Type, VersionedEntity, WebUtils"
+        "requireBareFileName in IssuePublishService.writeFiles",
+        "not followed: CompilationResolver, DataFilter, Domain, DomainService, EffectiveCriteria, EffectiveReport, IssueArchiveService, IssueAuditService, IssueFileNaming, IssueLifecycleService, IssueMember, IssueMemberListService, IssueMessageLoader, IssueOrdering, IssueOverride, IssuePublishService, IssueRenderService, MainType, MemberResolutionService, MembershipPredicate, MembershipRegime, Message, MessageVisibility, PageOrientation, PageSize, PrintedNumbering, PublicationIssue, PublicationIssueDesc, PublicationSeries, PublicationSeriesDesc, PublicationTxRunner, RepoPaths, RepoStore, ResolutionWarningCode, ResolvedCriteria, Status, Type, VersionedEntity, WebUtils"
       ],
       "params": ["publicId"],
       "rules": ["domain"],
@@ -599,7 +600,8 @@
         "assertWritable in PublicationIssueRestService.generatePreview",
         "assertWritable in PublicationDomainGuard.assertWritable",
         "currentDomain() in PublicationDomainGuard.assertWritable",
-        "not followed: CompilationResolver, CutoffDefault, DataFilter, Domain, DomainService, EffectiveCriteria, EffectiveReport, IssueFileNaming, IssueMemberListService, IssueMessageLoader, IssueOrdering, IssueOverride, IssuePreviewService, IssueRenderService, MemberResolutionService, MembershipRegime, Message, PageOrientation, PageSize, PrintedNumbering, PublicationIssue, PublicationIssueDesc, PublicationSeries"
+        "requireBareFileName in IssuePublishService.preview",
+        "not followed: CompilationResolver, CutoffDefault, DataFilter, Domain, DomainService, EffectiveCriteria, EffectiveReport, IssueFileNaming, IssueMemberListService, IssueMessageLoader, IssueOrdering, IssueOverride, IssuePreviewService, IssueRenderService, MemberResolutionService, MembershipRegime, Message, MessageVisibility, PageOrientation, PageSize, PrintedNumbering, PublicationIssue, PublicationIssueDesc, PublicationSeries, PublicationSeriesDesc, WebUtils"
       ],
       "params": ["publicId"],
       "rules": ["domain"],
@@ -653,7 +655,8 @@
         "currentUser() in PublicationIssueRestService.publish",
         "assertWritable in PublicationDomainGuard.assertWritable",
         "currentDomain() in PublicationDomainGuard.assertWritable",
-        "not followed: CompilationResolver, DataFilter, Domain, DomainService, EffectiveCriteria, EffectiveReport, GapDetection, IssueArchiveService, IssueAuditService, IssueFileNaming, IssueMember, IssueMemberListService, IssueMessageLoader, IssueOrdering, IssueOverride, IssuePublishService, IssueRenderService, IssueShape, MainType, MemberResolutionService, MembershipPredicate, MembershipRegime, Message, PageOrientation, PageSize, PrintedNumbering, PublicationIssue, PublicationIssueDesc, PublicationSeries, PublicationTxRunner, PublishChecklistService, RepoPaths, RepoStore, ResolutionWarningCode, ResolvedCriteria, SeriesCadence, Status, TimeRelation, Type, VersionedEntity, WebUtils"
+        "requireBareFileName in IssuePublishService.writeFiles",
+        "not followed: CompilationResolver, DataFilter, Domain, DomainService, EffectiveCriteria, EffectiveReport, GapDetection, IssueArchiveService, IssueAuditService, IssueFileNaming, IssueMember, IssueMemberListService, IssueMessageLoader, IssueOrdering, IssueOverride, IssuePublishService, IssueRenderService, IssueShape, MainType, MemberResolutionService, MembershipPredicate, MembershipRegime, Message, MessageVisibility, PageOrientation, PageSize, PrintedNumbering, PublicationIssue, PublicationIssueDesc, PublicationSeries, PublicationSeriesDesc, PublicationTxRunner, PublishChecklistService, RepoPaths, RepoStore, ResolutionWarningCode, ResolvedCriteria, SeriesCadence, Status, TimeRelation, Type, VersionedEntity, WebUtils"
       ],
       "params": ["publicId"],
       "rules": ["domain"],

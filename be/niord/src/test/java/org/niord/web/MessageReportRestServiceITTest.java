@@ -483,13 +483,18 @@ class MessageReportRestServiceITTest extends ITTest {
     }
 
     @Test
-    void messagePdf_ofADraftInAPublicTagStillServesStaffOfAnotherDomain() {
-        // niord-nm does not own the dma-nw series; the user role there and the PUBLIC tag let the
-        // caller print the draft all the same
+    void messagePdf_ofADraftInAPublicTagIsPrintedInItsOwnDomainOnly() {
+        // niord-nm does not hold the dma-nw series: the PUBLIC tag the draft lies in gives its users no access
         String uid = createCommittedDraftInPublicTag();
 
-        byte[] body = given().auth().oauth2(accessToken())
+        given().auth().oauth2(accessToken())
                 .header("NiordDomain", "niord-nm")
+                .queryParam("lang", "en")
+                .when().get("/rest/message-reports/message/" + uid + ".pdf")
+                .then().statusCode(403);
+
+        byte[] body = given().auth().oauth2(accessToken())
+                .header("NiordDomain", "niord-nw")
                 .queryParam("lang", "en")
                 .when().get("/rest/message-reports/message/" + uid + ".pdf")
                 .then().statusCode(200).contentType("application/pdf")

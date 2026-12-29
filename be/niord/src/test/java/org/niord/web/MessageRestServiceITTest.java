@@ -43,6 +43,8 @@ import java.util.ArrayList;
 import java.util.Date;
 import java.util.List;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static io.restassured.RestAssured.given;
 import static org.hamcrest.Matchers.greaterThanOrEqualTo;
 import static org.hamcrest.Matchers.is;
@@ -454,6 +456,27 @@ class MessageRestServiceITTest extends ITTest {
                 .then().statusCode(greaterThanOrEqualTo(200)).statusCode(lessThan(300));
     }
 
+    /** The base domain of the test data has no message series: there is nothing to sort, in any domain */
+    @Test
+    void recomputeAreaSortOrderInADomainWithoutMessageSeriesChangesNoMessage() {
+        String uid = createCommittedPublished("IT sort order, other domain");
+        Tx.requiringNew().run(() -> messageQueryService.findByUid(uid).setAreaSortOrder(-4711.5));
+
+        given().auth().oauth2(accessToken())
+                .header("NiordDomain", "niord-client-master")
+                .when().put("/rest/messages/recompute-area-sort-order")
+                .then().statusCode(204);
+
+        assertEquals(-4711.5, Tx.requiringNew().call(() -> messageQueryService.findByUid(uid).getAreaSortOrder()));
+
+        // Control: in the message's own domain it is computed again
+        given().auth().oauth2(accessToken())
+                .header("NiordDomain", "niord-nw")
+                .when().put("/rest/messages/recompute-area-sort-order")
+                .then().statusCode(204);
+        assertNotEquals(-4711.5, Tx.requiringNew().call(() -> messageQueryService.findByUid(uid).getAreaSortOrder()));
+    }
+
     @Test
     void changeAreaSortOrderWithMissingFieldsReturns400() {
         // EDITOR endpoint; a body without before/after ids triggers the explicit 400 in the resource.
@@ -521,7 +544,7 @@ class MessageRestServiceITTest extends ITTest {
         String uid = createCommittedDraft("IT draft public-tag anonymous");
         putInCommittedPublicTag(uid);
 
-        // A PUBLIC tag shares a draft with staff; it does not publish it. Without the user role only the
+        // A PUBLIC tag shares a list; it does not publish the drafts in it. Without the user role only the
         // public statuses are readable, tag or no tag.
         // FAILS on the pre-fix code (any PUBLIC tag opened the draft to everyone: 200).
         given()
@@ -536,18 +559,21 @@ class MessageRestServiceITTest extends ITTest {
     }
 
     @Test
-    void getDraftInPublicTagAsUserOfAnotherDomainReturnsIt() {
+    void getDraftInPublicTagAsUserOfAnotherDomainIsForbidden() {
         String uid = createCommittedDraft("IT draft public-tag cross-domain");
         putInCommittedPublicTag(uid);
 
-        // niord-nm does not own the dma-nw series, but the caller holds the user role there, so the
-        // PUBLIC tag still shares the draft across domains (viewing-access rule 3).
+        // niord-nm does not hold the dma-nw series. A PUBLIC tag shares its list with every domain, but a draft in
+        // it is read in its own domain only, though the caller has the user role in both.
         given().auth().oauth2(accessToken())
                 .header("NiordDomain", "niord-nm")
                 .when().get("/rest/messages/message/" + uid)
+                .then().statusCode(403);
+        given().auth().oauth2(accessToken())
+                .header("NiordDomain", "niord-nw")
+                .when().get("/rest/messages/message/" + uid)
                 .then().statusCode(200)
-                .body("id", is(uid))
-                .body("status", is("DRAFT"));
+                .body("id", is(uid));
     }
 
     // ------------------------------------------------------------------------------------------- //

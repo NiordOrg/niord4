@@ -513,14 +513,26 @@
                             bytes actually are.
                           -->
                           @if (address !== '') {
-                            <a
-                              class="truncate"
-                              [href]="address"
-                              [title]="label"
-                              target="_blank"
-                              rel="noopener"
-                              >{{ label }}</a
-                            >
+                            @if (oneOffOpensWithTicket(publication)) {
+                              <button
+                                type="button"
+                                class="link-button is-subtle truncate text-left"
+                                [title]="label"
+                                data-testid="one-off-row-document-open"
+                                (click)="openUnreleased(address)"
+                              >
+                                {{ label }}
+                              </button>
+                            } @else {
+                              <a
+                                class="truncate"
+                                [href]="address"
+                                [title]="label"
+                                target="_blank"
+                                rel="noopener"
+                                >{{ label }}</a
+                              >
+                            }
                             <app-copy-link-button [url]="address" />
                           } @else {
                             <!--
