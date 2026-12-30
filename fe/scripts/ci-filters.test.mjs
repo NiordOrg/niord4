@@ -317,6 +317,25 @@ describe('the CI filters', () => {
     }
   });
 
+  it("runs the guard tests on a change to the code scanner's workflow or configuration", () => {
+    // scripts/code-scanning.test.mjs is the only check that the configuration leaves out nothing
+    // but tests and one query, so a change to these two files alone must run it.
+    const fePush = pushPaths(FE_CI);
+    const frontend = [
+      new RegExp(grepRule(FE_DETECT, 'relevant')),
+      new RegExp(shellRule('ADMIN_RULE')),
+    ];
+    for (const file of ['.github/codeql/codeql-config.yml', '.github/workflows/codeql.yml']) {
+      assert.ok(fs.existsSync(path.join(ROOT, file)), `${file} is a file`);
+      assert.ok(pushTakes(fePush, file), `fe-ci.yml's push paths take ${file}`);
+      for (const rule of frontend) assert.ok(rule.test(file), `${rule.source} takes ${file}`);
+    }
+    for (const file of ['.github/workflows/another.yml', '.github/maintainers']) {
+      assert.ok(!pushTakes(fePush, file), `fe-ci.yml's push paths take ${file}`);
+      for (const rule of frontend) assert.ok(!rule.test(file), `${rule.source} takes ${file}`);
+    }
+  });
+
   it("runs the guard tests on a change to the backend's Maven options and the poms they follow", () => {
     // scripts/maven-config.test.mjs is the only check that every repository has its filter file
     // and that a wrong checksum is refused, so a backend change to these files alone must run it.

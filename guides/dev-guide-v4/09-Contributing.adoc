@@ -31,7 +31,8 @@ in the repository's `AGENTS.md` (section _Working here_), `README.md` (section _
 === Continuous integration
 
 The workflows are in `.github/workflows/` at the root of the repository; GitHub reads them nowhere
-else. The checking workflows run on every pull request, into any branch, drafts included. On a
+else. The checking workflows run on every pull request, into any branch, drafts included, except
+`codeql.yml`, which the table describes. On a
 pull request, each workflow first looks at which files the change touches and skips the work that
 does not concern it. On a push to `main`, a workflow starts only when the push touches the paths it
 watches, and `guides.yml` never runs on a push: it runs on pull requests that touch the
@@ -58,6 +59,12 @@ not tested a second time; a job that has no such green run behind it runs again.
 
 |`guides.yml`
 |This site: a change under `guides/` is built and its links are checked.
+
+|`codeql.yml`
+|The source code, read by GitHub's code scanning. It runs on pull requests into `main`, on every push
+ to `main` and once a week, whatever the change touches. An alert in product code is repaired, or
+ dismissed on GitHub with its reason; the repository's `README.md` (section _Code scanning_) says what
+ the scan leaves out.
 
 |`publish.yml`
 |After the checks of a push to `main` passed: the publication of the version.

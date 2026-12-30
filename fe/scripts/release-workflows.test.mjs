@@ -29,6 +29,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { describe, it } from 'node:test';
 import { fileURLToPath } from 'node:url';
+import yaml from 'js-yaml';
 import { appKeys, readRequestLog, startGitHubStubWorker } from './github-api-stub.mjs';
 import { runBash, stepEnv, stepRun } from './workflow-step.mjs';
 
@@ -79,7 +80,8 @@ function pollAnswers(polls) {
  * `publishRuns` the publish runs not yet finished, `<id> <name>` per line (null: the list fails).
  * `tip` is main's commit when the gate looks for a released later commit, `history` the commits
  * from this one to it, `<sha> <first parent>` per line, and `tags` the version tags,
- * `<sha> <ref>` per line (null: that answer fails).
+ * `<sha> <ref>` per line (null: that answer fails). `onMain` is how main compares to this commit
+ * at the start of the gate: `identical` or `ahead` when main contains it.
  */
 function gateGh({
   runs = {},
@@ -91,6 +93,7 @@ function gateGh({
   tip = SHA,
   history = '',
   tags = '',
+  onMain = 'identical',
 } = {}) {
   const unreadable = { err: 'gh: Bad Gateway (HTTP 502)\n', exit: 1 };
   const readable = (out) => (out === null ? unreadable : { out });
@@ -108,7 +111,7 @@ function gateGh({
       ...readable(history),
     },
     { match: `api --paginate repos/${REPO}/git/matching-refs/tags/v4.0. *`, ...readable(tags) },
-    { match: `api repos/${REPO}/compare/${SHA}...${MAIN} *`, out: 'identical\n' },
+    { match: `api repos/${REPO}/compare/${SHA}...${MAIN} *`, out: `${onMain}\n` },
     { match: `api repos/${REPO}/compare/${ANCESTOR}...${SHA} *`, out: 'ahead\n' },
     { match: `api repos/${REPO}/compare/${SHA}...${LATER} *`, out: 'ahead\n' },
     { match: `api repos/${REPO}/compare/${SHA}...${EARLIER} *`, out: 'behind\n' },
@@ -509,6 +512,57 @@ describe('publish.yml: the gate', () => {
     assert.equal(result.status, 1, show(result));
     assert.match(result.stdout, /Break-glass publishes only from main \(got refs\/heads\/x\)/);
     assert.deepEqual(result.calls, []);
+  });
+
+  for (const [what, env] of [
+    ['a pull request', { TRIGGER_EVENT: 'pull_request' }],
+    ['another repository', { TRIGGER_REPO: 'someone/niord4' }],
+    ['another branch', { TRIGGER_BRANCH: 'feature/x' }],
+  ])
+    it(`skips a CI run of ${what}, naming no commit to build`, () => {
+      const result = gate({ env });
+      assert.equal(result.status, 0, show(result));
+      assert.equal(result.outputs.publish, 'false', show(result));
+      assert.equal(result.outputs.sha, undefined, show(result));
+      assert.match(result.stdout, /Only a push to main is published\./);
+    });
+
+  it('fails, naming no commit to build, when main does not contain the commit', () => {
+    for (const env of [{}, BREAK_GLASS])
+      for (const onMain of ['diverged', 'behind']) {
+        const result = gate({ onMain, env });
+        assert.equal(result.status, 1, show(result));
+        assert.notEqual(result.outputs.publish, 'true');
+        assert.equal(result.outputs.sha, undefined, show(result));
+        assert.match(result.stdout, /::error::Commit \S+ is not on main /);
+      }
+  });
+
+  it('comes before every other job, each of which checks out only the commit it names', () => {
+    // .github/codeql/codeql-config.yml relies on this: what the jobs build is what the gate let
+    // through.
+    const { gate: first, ...jobs } = yaml.load(PUBLISH).jobs;
+    assert.equal(first.needs, undefined);
+    assert.ok(!first.steps.some((step) => step.uses), 'the gate checks nothing out');
+    const condition = "needs.gate.outputs.publish == 'true'";
+    const conditional = Object.keys(jobs).filter((name) => jobs[name].if === condition);
+    assert.ok(conditional.includes('build'), conditional.join(', '));
+    for (const [name, job] of Object.entries(jobs)) {
+      const needs = [job.needs].flat();
+      assert.ok(needs.includes('gate'), `${name} needs the gate`);
+      // Without an `if:` a job is skipped when a job it needs was
+      if (!conditional.includes(name)) {
+        assert.equal(job.if, undefined, `${name}'s condition`);
+        assert.ok(
+          needs.some((need) => conditional.includes(need)),
+          `${name} needs a job that runs only when the gate says so`,
+        );
+      }
+      for (const step of job.steps.filter(({ uses }) => uses?.startsWith('actions/checkout@'))) {
+        assert.equal(step.with.ref, '${{ needs.gate.outputs.sha }}', `${name}'s checkout`);
+        assert.equal(step.with.repository, undefined, `${name}'s checkout`);
+      }
+    }
   });
 
   it('publishes a break-glass dispatch by a maintainer from main, and starts Backend CI', () => {

@@ -1,0 +1,84 @@
+name: CodeQL
+
+# GitHub's code scanning: CodeQL reads the source and reports what looks like a flaw as an alert
+# under the repository's Security tab, and on the pull request that brings it.
+#
+#   Analyze (<language>)   one job a language: actions (the workflows), java-kotlin (the backend),
+#                          javascript-typescript (the two applications, the country kit, the
+#                          scripts and the guides' build tools), python (the few scripts)
+#
+# GitHub adds the check `CodeQL` itself, with the result. None of these checks is one the ruleset on
+# main requires.
+#
+# What is left out of the scan is in .github/codeql/codeql-config.yml and nowhere else: test files
+# and one query, each with its reason. Everything else is what GitHub's default setup of CodeQL
+# does: the same languages, the default query suite, no build. The default setup takes no
+# configuration file, which is why this workflow exists. The two exclude each other: while the
+# default setup is switched on in the repository's settings, GitHub rejects the results this
+# workflow uploads (README.md, Code scanning, has the order of a switch).
+#
+# No build: CodeQL reads Java without one (`build-mode: none`), which GitHub's default setup also
+# uses for a repository without Kotlin. The repository has no Kotlin, which this mode would skip.
+#
+# ---------------------------------------------------------------------------------------------
+# When it runs
+# ---------------------------------------------------------------------------------------------
+# On every pull request into main, on every push to main (the state a pull request's alerts are
+# compared with) and once a week, since the queries change while the code does not. Not path-filtered:
+# a filter would leave a commit of main without the results its pull requests are compared with.
+# publish.yml does not wait for it.
+#
+# The actions are GitHub's own, by major tag like every action here; for CodeQL that is also what
+# GitHub recommends, since the tag brings the current queries.
+on:
+  pull_request:
+    branches: [ main ]
+  push:
+    branches: [ main ]
+  schedule:
+    # Mondays, 04:37 UTC
+    - cron: '37 4 * * 1'
+
+# A newer push to the same pull request cancels its in-flight run; a run on main or on the schedule
+# gets a group of its own (its run id) and is never cancelled.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: read
+
+jobs:
+  analyze:
+    name: Analyze (${{ matrix.language }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    permissions:
+      contents: read
+      security-events: write   # upload the results
+    strategy:
+      # One language's failure does not hide another's results
+      fail-fast: false
+      matrix:
+        language: [ actions, java-kotlin, javascript-typescript, python ]
+    steps:
+      # The whole tree but the guides' pictures (be-ci.yml's header, What a job checks out).
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            /*
+            !/guides/**/images/
+          sparse-checkout-cone-mode: false
+
+      - name: Set up CodeQL
+        uses: github/codeql-action/init@v4
+        with:
+          languages: ${{ matrix.language }}
+          build-mode: none
+          config-file: ./.github/codeql/codeql-config.yml
+
+      - name: Analyse and upload the results
+        uses: github/codeql-action/analyze@v4
+        with:
+          category: /language:${{ matrix.language }}
