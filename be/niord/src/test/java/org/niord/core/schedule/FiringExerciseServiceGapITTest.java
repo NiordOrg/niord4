@@ -250,7 +250,8 @@ class FiringExerciseServiceGapITTest extends ITTest {
 
         // ...but nothing was minted, because the firing service cancels via updateStatus, not cancelMessage.
         Long minted = Tx.requiringNew().call(() -> em.createQuery("select count(m) from Message m join m.references r "
-                        + "where m.kind = :kind and r.messageId = :uid", Long.class)
+                        + "where m.kind = :kind and r.messageId in "
+                        + "(select coalesce(s.shortId, s.uid) from Message s where s.uid = :uid)", Long.class)
                 .setParameter("kind", MessageKind.CANCELLATION)
                 .setParameter("uid", exerciseUid)
                 .getSingleResult());

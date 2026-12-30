@@ -13,4 +13,6 @@ export interface HierarchicalEntity {
   readonly descs?: readonly HierarchicalEntityDesc[];
   readonly children?: readonly HierarchicalEntity[];
   readonly active?: boolean;
+  /** False for an entry a domain's tree holds only because it offers one below it: not to be picked. */
+  readonly offered?: boolean;
 }

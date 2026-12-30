@@ -209,17 +209,29 @@ public class CategoryRestService extends AbstractBatchableRestService {
                 .collect(Collectors.toList());
     }
 
-    /** Returns all categories via a list of hierarchical root categories */
+    /**
+     * Returns the categories via a list of hierarchical root categories: every one of them, or those of a domain.
+     *
+     * @param lang  the language
+     * @param domain  if defined, the tree offers what the search finds for the domain. A parent the search does not find
+     *                stays when a category below it is offered, with {@code offered} false
+     * @return the root categories with their children
+     */
     @GetMapping(value = "/category-roots", produces = "application/json;charset=UTF-8")
-    public List<SystemCategoryVo> getCategoryRoots(@RequestParam(name = "lang", required = false) String lang) {
+    public List<SystemCategoryVo> getCategoryRoots(
+            @RequestParam(name = "lang", required = false) String lang,
+            @RequestParam(name = "domain", required = false) String domain) {
 
         DataFilter filter = DataFilter.get().defaultLanguage(app.getDefaultLanguage())
                 .lang(lang)
                 .fields(DataFilter.CHILDREN);
 
-        return categoryService.getCategoryTree().stream()
+        List<SystemCategoryVo> roots = categoryService.getCategoryTree().stream()
                 .map(c -> c.toVo(SystemCategoryVo.class, filter))
                 .collect(Collectors.toList());
+        return StringUtils.isBlank(domain)
+                ? roots
+                : SystemCategoryVo.offeredTree(roots, categoryService.getOfferedCategoryIds(domain));
     }
 
     /** Returns all categories via a list of hierarchical root categories */

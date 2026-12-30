@@ -26,6 +26,11 @@ export interface ForeignLanguage {
   readonly name: string;
 }
 
+/** Whether HTML shows nothing: no character, and no element that is seen without one. */
+function isBlankHtml(html: string | undefined): boolean {
+  return (html ?? '').replace(/<(?!(img|hr|table)\b)[^>]*>|&nbsp;|\s/gi, '') === '';
+}
+
 @Component({
   selector: 'app-message-details-renderer',
   templateUrl: './message-details-renderer.html',
@@ -90,7 +95,10 @@ export class MessageDetailsRenderer {
   );
 
   readonly references = computed(() => this.message().references ?? []);
-  readonly parts = computed(() => this.message().parts ?? []);
+  /** The parts with a subject or a text to show; a blank part would leave its label standing alone. */
+  readonly parts = computed(() =>
+    (this.message().parts ?? []).filter((part) => this.hasText(part)),
+  );
   readonly charts = computed(() => this.message().charts ?? []);
   readonly allAttachments = computed(() => this.message().attachments ?? []);
 
@@ -132,6 +140,11 @@ export class MessageDetailsRenderer {
   readonly attachmentsToggleLabel = computed(() =>
     this.showAttachments() ? this.hideAttachmentsLabel() : this.showAttachmentsLabel(),
   );
+
+  private hasText(part: MessagePart): boolean {
+    const desc = this.descriptionService.getDescription(part.descs, this.language());
+    return (!part.hideSubject && !!desc?.subject) || !isBlankHtml(desc?.details);
+  }
 
   partTypeLabel(part: MessagePart): string {
     const type = part.type?.toLowerCase();

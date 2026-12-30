@@ -37,7 +37,8 @@ export interface SerializerContext {
   readonly mapExtent: MapExtent | undefined;
   readonly isMap: boolean;
   readonly searchPublicMessages: boolean;
-  readonly isAuthenticated: boolean;
+  /** The backend's user role in the session domain, without which it ignores `username` and `comments`. */
+  readonly hasDomainUserRole: boolean;
 }
 
 export interface DeserializerContext {
@@ -146,9 +147,9 @@ export function toQuery(params: MessagesFilterParams, ctx: SerializerContext): s
     }
   }
 
-  // User — outbound gate: requires authenticated, enabled, non-empty username
+  // User — outbound gate: requires the domain's user role, enabled, non-empty username
   if (
-    ctx.isAuthenticated &&
+    ctx.hasDomainUserRole &&
     params.enabled.user &&
     params.user.username &&
     params.user.username.length > 0
@@ -159,12 +160,9 @@ export function toQuery(params: MessagesFilterParams, ctx: SerializerContext): s
     }
   }
 
-  // Comments — apply mask: not authenticated → strip OWN/OWN_UNACK to omitted
-  if (params.enabled.comments && params.comments.value.length > 0) {
-    const masked = effectiveCommentsForOutbound(params.comments.value, ctx.isAuthenticated);
-    if (masked.length > 0) {
-      out.push(['comments', masked]);
-    }
+  // Comments — outbound gate: requires the domain's user role
+  if (ctx.hasDomainUserRole && params.enabled.comments && params.comments.value.length > 0) {
+    out.push(['comments', params.comments.value]);
   }
 
   // Reference
@@ -237,19 +235,6 @@ export function toQuery(params: MessagesFilterParams, ctx: SerializerContext): s
   return out
     .map(([key, value]) => `${encodeURIComponent(key)}=${encodeURIComponent(value)}`)
     .join('&');
-}
-
-function effectiveCommentsForOutbound(
-  value: CommentsValue,
-  isAuthenticated: boolean,
-): CommentsValue {
-  if (isAuthenticated) {
-    return value;
-  }
-  if (value === 'OWN' || value === 'OWN_UNACK') {
-    return '';
-  }
-  return value;
 }
 
 function parseSearchParams(input: string | URLSearchParams): URLSearchParams {
@@ -410,7 +395,7 @@ export function fromQuery(
     }
   }
 
-  // Comments — accept OWN/OWN_UNACK even when not authenticated; mask happens at outbound
+  // Comments — accepted whoever asks; the gate is at outbound
   const commentsRaw = params.get('comments');
   if (commentsRaw !== null && KNOWN_COMMENTS_VALUES.has(commentsRaw as CommentsValue)) {
     slices.comments = { value: commentsRaw as CommentsValue };

@@ -1205,7 +1205,7 @@ outside the repository.
 The fix stage of 2026-11-13 fixed every entry of the hunt that is no longer listed: each fix came with a regression
 test, most of them the entry's `_documentsBug` pin turned round, and git history keeps the entries it removed. The
 entries still listed are of three kinds: those the fix stage left on purpose, each saying why and what is
-recommended, for the owner to decide (MAILLIST1, SERIES7, SCRIPT10, API3, SETTINGS-7, MSG6); the part of
+recommended, for the owner to decide (MAILLIST1, SERIES7, SCRIPT10, API3, SETTINGS-7); the part of
 an entry the fix stage fixed only in part (DOMAIN2); and, under a line of their own at the end
 of the section, the faults the fix stage met on its way and did not fix. Paths are under `niord/src/main/java/`
 unless they say otherwise.
@@ -1311,37 +1311,6 @@ unless they say otherwise.
 system: a duty officer's scenarios in a browser on the local rig (tracks E1 to E4), the old system held against the
 new (F1, F2), every endpoint called once per role (D1, D2a, D2b) and the three backends' logs read after the wave
 (the soak track).
-
-## MSG6. A cancellation warning's reference names the cancelled warning by its uid, where every other reference shows a short id
-
-- **Location:** `org/niord/core/message/MessageService.java` `composeCancellationWarning` (880:
-  `reference.setMessageId(source.getUid())`; the title at 885 uses `defaultIfBlank(source.getShortId(),
-  source.getUid())`); the readers that print the stored id as it is: `bootstrap/templates/messages/message-support.ftl`
-  355-359 (the PDF and the details), `MessageMapper.java` 235 (the public `MessageVo`), and the admin app's
-  `fe/ui-apps/admin/src/app/features/messages/components/message-reference-type/message-reference-type.html` 3.
-- **Description:** NW-355-26, the cancellation warning of NW-354-26, reads "References
-  8aa22d57-7858-4f6e-ad9e-30c54b4f0305 - (cancelled)." in its PDF, in the admin app's status page and preview, and
-  as `references[0].messageId` in the public API. A reference an editor adds by hand stores the short id (NW-354-26's
-  reads NW-353-26); in `niord_test` 7,942 references hold a short id and 2 a uid. The uid is the documented and
-  tested choice (`docs/s124-cancellation-plan.md` 127, `MessageCancellationWarningTest` 136), but neither gives a
-  reason, and every reader of a reference also takes a short id: `S124Service` 280 and `S124DatasetService` 278
-  resolve it through `messageService.resolveMessage`, and the named query `Message.findIdsByMessageIds` matches uid or
-  short id. `bootstrap/templates/tmpl/navtex.ftl` 22 would print the uid in a NAVTEX cancellation line too; no NAVTEX
-  text is generated for a cancellation warning, so that is latent.
-- **Why it looks wrong:** the References line shows an internal id where every other reference shows the warning's
-  number. Nothing is lost: the title just above it reads "Cancellation of NW-354-26", and since 2026-11-13 the
-  mailing-list mail of a cancellation warning prints that title too.
-- **Exposed by:** the error hunt of 2026-11-12, wave 3, track E1, a duty officer's scenario in a browser on the
-  local rig: after cancelling NW-354-26, an anonymous GET of `/rest/message-reports/message/NW-355-26.pdf?lang=en`
-  and of `/rest/public/v1/message/NW-355-26?lang=en` showed the uid, and the Reference rows of NW-355-26 and
-  NW-354-26 held the uid and NW-353-26. The pinned test asserts the uid.
-- **Severity:** Low — cosmetic and inconsistent, no information lost. Fix: store
-  `StringUtils.defaultIfBlank(source.getShortId(), source.getUid())` as the reference's `messageId`, as the title
-  does, and change the plan document's field table and `MessageCancellationWarningTest` with it; or resolve the id to
-  a short id where it is rendered.
-- **Left by the fix stage (2026-11-13):** the uid is the documented choice, and about ten test classes find minted
-  warnings by it; recommended: keep the uid, or, if the owner wants the short id shown, store it for new
-  cancellation warnings in one change with the plan document and those tests.
 
 ## DOMAIN2. The backend drops or keeps unknown references without a word
 

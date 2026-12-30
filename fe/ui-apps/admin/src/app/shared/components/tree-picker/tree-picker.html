@@ -34,6 +34,7 @@
         [isExpandable]="node.children.length > 0"
         [cdkTreeNodeTypeaheadLabel]="node.label"
         [attr.aria-checked]="isChecked(node)"
+        [attr.aria-disabled]="canToggle(node) ? null : true"
         (activation)="onToggleCheckbox(node)"
       >
         <div class="tree-row row-interactive">
@@ -59,6 +60,7 @@
             type="checkbox"
             class="tree-row-check"
             [checked]="isChecked(node)"
+            [disabled]="!canToggle(node)"
             [attr.aria-label]="node.label"
             (change)="onToggleCheckbox(node)"
           />
@@ -69,6 +71,7 @@
             type="button"
             tabindex="-1"
             class="tree-row-main"
+            [disabled]="!canToggle(node)"
             (click)="onToggleCheckbox(node)"
           >
             <app-icon name="lucideFolder" class="tree-row-folder" />

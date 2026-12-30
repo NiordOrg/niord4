@@ -212,6 +212,8 @@ export interface CategoryRef {
   readonly parent?: CategoryRef;
   /** Populated by /api/categories/category-roots (the tree-browser dialog). */
   readonly children?: readonly CategoryRef[];
+  /** False in a domain's tree for an entry that is there only for one below it. */
+  readonly offered?: boolean;
 }
 
 export interface Message {

@@ -194,7 +194,8 @@ public abstract class SecomITTest extends ITTest {
         if (rows.isEmpty()) {
             return;
         }
-        em.createQuery("select cw from Message cw join cw.references r where cw.kind = :kind and r.messageId = :uid",
+        em.createQuery("select cw from Message cw join cw.references r where cw.kind = :kind and r.messageId in "
+                + "(select coalesce(s.shortId, s.uid) from Message s where s.uid = :uid)",
                         Message.class)
                 .setParameter("kind", MessageKind.CANCELLATION)
                 .setParameter("uid", uid)

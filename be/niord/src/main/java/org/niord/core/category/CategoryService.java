@@ -222,6 +222,18 @@ public class CategoryService extends TreeBaseService<Category> {
         return getTree(Category.class, "Category.findCategoriesWithDescs");
     }
 
+    /**
+     * Returns the IDs of the categories offered in a domain: those {@link #searchCategories} finds for it
+     *
+     * @param domain the domain ID
+     * @return the IDs of the categories offered in the domain
+     */
+    public Set<Integer> getOfferedCategoryIds(String domain) {
+        return searchCategories(new CategorySearchParams().domain(domain)).stream()
+                .map(Category::getId)
+                .collect(Collectors.toSet());
+    }
+
     /** {@inheritDoc} **/
     @Override
     public List<Category> getRootEntities() {

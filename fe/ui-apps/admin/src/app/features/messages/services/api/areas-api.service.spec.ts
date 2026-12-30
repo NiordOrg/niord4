@@ -27,6 +27,22 @@ function setup() {
   };
 }
 
+describe('AreasApiService.getRoots', () => {
+  it('asks for the tree of a domain, or for the whole tree without one', () => {
+    const { api, httpTesting } = setup();
+    api.getRoots({ domainId: 'niord-nw' }).subscribe();
+    const ofDomain = httpTesting.expectOne((r) => r.url === `${API_BASE}/areas/area-roots`);
+    expect(ofDomain.request.params.get('domain')).toBe('niord-nw');
+    ofDomain.flush([]);
+
+    api.getRoots().subscribe();
+    const whole = httpTesting.expectOne((r) => r.url === `${API_BASE}/areas/area-roots`);
+    expect(whole.request.params.has('domain')).toBe(false);
+    whole.flush([]);
+    httpTesting.verify();
+  });
+});
+
 describe('AreasApiService.getByIds', () => {
   let s: ReturnType<typeof setup>;
   beforeEach(() => {

@@ -43,4 +43,17 @@ describe('CategoriesApiService', () => {
     service.getTemplateDetails([3, 5]).subscribe();
     httpTesting.expectOne((r) => r.url === '/rest/categories/search/3,5').flush([]);
   });
+
+  it('getRoots asks for the tree of a domain, or for the whole tree without one', () => {
+    const { service, httpTesting } = setup();
+    service.getRoots({ domainId: 'niord-nw' }).subscribe();
+    const ofDomain = httpTesting.expectOne((r) => r.url === '/rest/categories/category-roots');
+    expect(ofDomain.request.params.get('domain')).toBe('niord-nw');
+    ofDomain.flush([]);
+
+    service.getRoots().subscribe();
+    const whole = httpTesting.expectOne((r) => r.url === '/rest/categories/category-roots');
+    expect(whole.request.params.has('domain')).toBe(false);
+    whole.flush([]);
+  });
 });

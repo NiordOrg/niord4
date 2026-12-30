@@ -142,17 +142,29 @@ public class AreaRestService extends AbstractBatchableRestService {
                 .collect(Collectors.toList());
     }
 
-    /** Returns all areas via a list of hierarchical root areas */
+    /**
+     * Returns the areas via a list of hierarchical root areas: every one of them, or those of a domain.
+     *
+     * @param lang  the language
+     * @param domain  if defined, the tree offers what the search finds for the domain. A parent the search does not find
+     *                stays when an area below it is offered, with {@code offered} false
+     * @return the root areas with their children
+     */
     @GetMapping(value = "/area-roots", produces = "application/json;charset=UTF-8")
-    public List<SystemAreaVo> getAreaRoots(@RequestParam(name = "lang", required = false) String lang) {
+    public List<SystemAreaVo> getAreaRoots(
+            @RequestParam(name = "lang", required = false) String lang,
+            @RequestParam(name = "domain", required = false) String domain) {
 
         DataFilter filter = DataFilter.get().defaultLanguage(app.getDefaultLanguage())
                 .lang(lang)
                 .fields(DataFilter.CHILDREN, DataFilter.DETAILS);
 
-        return areaService.getAreaTree().stream()
+        List<SystemAreaVo> roots = areaService.getAreaTree().stream()
                 .map(a -> a.toVo(SystemAreaVo.class, filter))
                 .collect(Collectors.toList());
+        return StringUtils.isBlank(domain)
+                ? roots
+                : SystemAreaVo.offeredTree(roots, areaService.getOfferedAreaIds(domain));
     }
 
     /**

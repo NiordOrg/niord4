@@ -150,20 +150,22 @@ to recognise and skip the echo of its own navigation.
 
 Two independent masks, with deliberately different semantics.
 
-| Filter                   | When the viewer is browsing publicly                                                                                                                                                         |
-| ------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `status`                 | `effectiveStatusFilter` and the serializer strip anything outside `PUBLISHED_MESSAGE_STATUSES` (`PUBLISHED`, `EXPIRED`, `CANCELLED`). The user's checkbox selections survive in the UI.      |
-| `comments` OWN/OWN_UNACK | Accepted inbound, kept in the UI, masked to nothing outbound while logged out — logging back in restores the choice.                                                                         |
-| `user`                   | The opposite: the whole filter is hidden from the menu, inbound `username` parameters are discarded entirely, and logging out clears the slice. A session-less "my messages" has no meaning. |
+| Filter     | When the viewer is browsing publicly                                                                                                                                                    |
+| ---------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `status`   | `effectiveStatusFilter` and the serializer strip anything outside `PUBLISHED_MESSAGE_STATUSES` (`PUBLISHED`, `EXPIRED`, `CANCELLED`). The user's checkbox selections survive in the UI. |
+| `comments` | Offered, shown, counted and sent only with the domain role below. Accepted inbound and kept in the state without it, so the choice applies once the role is there.                      |
+| `user`     | As `comments`, but inbound `username` parameters are discarded entirely while logged out, and logging out clears the slice. A session-less "my messages" has no meaning.                |
 
 "Browsing publicly" is `DomainFacade.searchPublicMessages()`: true when the viewer lacks the backend's
 `user` role in the session domain (`AuthFacade.hasDomainUserRole`: the client role on the session
 domain or on the base client; signed in alone is not enough) **or** when the chosen search domain
 differs from the session domain.
 
-The `user` filter itself is offered to every signed-in account, but its field searches the user
-directory (`GET /rest/users/search`, role `user`) only with the domain role: without it the search
-is disabled, a restored user name is shown as it is, and **Me** still sets the account's own user.
+The `user` and `comments` filters need that same `user` role in the session domain, because the backend
+ignores both for everybody else: `MessagesFilterFacade.enabled()` answers false for them without it,
+so the menu, the panels, the count and the request leave them out together. Their values are left out,
+not erased: at start-up the address is read before the role is known, and an editor's bookmark would
+lose them. While the role is missing, a change of another filter writes the address without them.
 
 Frontend gating is affordance only. The backend re-validates every call — see
 [../backend-api-notes.md](../backend-api-notes.md) for the search endpoint's own defaults and traps.
@@ -173,9 +175,17 @@ Frontend gating is affordance only. The backend re-validates every call — see
 The search domain (the `domain` filter, falling back to the session domain) decides what the filter can
 offer: the NW/NM switch appears only when the domain has series of both main types, a per-type checkbox
 appears only when some series supports that type, and the area / category / series pickers are narrowed
-to that domain. With no domain resolved at all, everything is permissive. The domain also supplies the
+to that domain, by typing and in the tree alike. With no domain resolved at all, everything is permissive. The domain also supplies the
 default sort — its `messageSortOrder`, falling back to `AREA ASC` when the domain configures none or an
 unparseable value — which is why `sortBy`/`sortOrder` are omitted from the URL when they match it.
+
+The area and category fields (`TreeEntityField`, also in the editor) ask for their tree with the same
+`domain` as their search: `GET /areas/area-roots` and `GET /categories/category-roots` then hold what
+that search finds, and a parent it does not find only as the way to an entry below, marked
+`offered: false` and not tickable. Without a `domain`, as the administration pages and the domain editor
+ask, the trees are whole. The tree picker reports only the chosen entries its tree holds, so the field
+puts back the others: a message keeps a category that is inactive or belongs to another domain when
+another one is ticked. The price is that no list can be filtered by such a category from the tree.
 
 The Type filter also offers a _Cancellation warnings_ chip beside the NW types: it lists the
 cancellation warnings Niord published when warnings were cancelled (`kind=CANCELLATION`), one kind at

@@ -35,7 +35,7 @@ import { categoryName, fetchHydratedTemplates, isPerPosition } from './template-
  * linked example message. Confirming emits the checked templates (hydrated with their
  * `stdTemplateFields` / `templateParams`) — the execution view reconciles them into its ordered set.
  *
- * All data is backend-driven: `GET /categories/category-roots` (tree), `GET
+ * All data is backend-driven: `GET /categories/category-roots` (tree, domain-scoped), `GET
  * /categories/search?type=TEMPLATE` (list, domain-scoped), `getTemplateDetails` (hydration) and
  * `GET /messages/message/{id}` (example).
  *
@@ -70,7 +70,8 @@ export class TemplateSelectionDrawer {
   protected readonly lang = computed<string>(() => this.language.selectedLanguage());
 
   protected readonly roots = signal<readonly CategoryRef[]>([]);
-  private rootsLoaded = false;
+  /** The domain `roots` was read for, or null when it is to be read. */
+  private rootsDomain: string | undefined | null = null;
 
   /** The selected parent-category filter (undefined = all templates). */
   protected readonly ancestorId = signal<number | undefined>(undefined);
@@ -140,20 +141,21 @@ export class TemplateSelectionDrawer {
   }
 
   private loadRoots(): void {
-    if (this.rootsLoaded) {
+    const domainId = this.domain.sessionDomain()?.domainId;
+    if (this.rootsDomain === domainId) {
       return;
     }
-    this.rootsLoaded = true;
+    this.rootsDomain = domainId;
     this.rootsFailed.set(false);
     this.categoriesApi
-      .getRoots({ language: this.lang() })
+      .getRoots({ domainId, language: this.lang() })
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe({
         // Only parent categories (type CATEGORY) drive the ancestor filter — the TEMPLATE leaves
         // live in the checklist, not the tree.
         next: (roots) => this.roots.set(pruneToCategories(roots)),
         error: () => {
-          this.rootsLoaded = false; // read again by the retry or the next open
+          this.rootsDomain = null; // read again by the retry or the next open
           this.rootsFailed.set(true);
         },
       });

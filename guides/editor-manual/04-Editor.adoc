@@ -382,8 +382,10 @@ published messages.
 The _Areas_ field places the message in one or more areas. Administrators keep the areas in a tree
 (see link:../admin-manual/manual.html#areas[Areas]): the firing area "EK D 371 Marstal Bugt", for
 example, lies in "The Baltic Sea", which lies in "Denmark". Type in the field to search the areas,
-or click the magnifier to pick from the tree. The title of the message names the area together
-with the areas above it.
+or click the magnifier to pick from the tree. Both offer the active areas of the current domain; an area
+shown in the tree only because it holds one of them cannot be ticked. An area the message already has
+stays until you remove it, also when it is no longer offered. The title of the message names the area
+together with the areas above it.
 
 Below the areas:
 
@@ -402,7 +404,8 @@ image::EditorFieldCategories.png[The Categories field of a navigational warning,
 The _Categories_ field gives the message one or more categories, such as "Light unlit". System
 administrators keep the categories in a tree (see
 link:../sysadmin-manual/manual.html#categories[Categories]). Type to search, or click the magnifier
-to pick from the tree.
+to pick from the tree. Both offer the active categories of the current domain, in the same way as the
+<<areas-editor-field,areas>>, and a category the message already has stays until you remove it.
 
 Some categories are _message templates_. When the message has one, *Run template…* opens the
 template with the message filled in, so you can let the template write the message again; see
@@ -983,7 +986,7 @@ once publishes a _cancellation warning_ in the same series:
 * Its title is "Cancellation of" followed by the ID of the cancelled warning, such as "Cancellation
   of NW-012-26".
 * It has the cancelled warning's areas, categories and charts, no parts, and one reference: a
-  _(cancelled)_ reference to the cancelled warning.
+  _(cancelled)_ reference to the cancelled warning, by its ID.
 * It has no publish-to date, so it stays in force until it is cancelled in turn.
 
 You cannot turn this off. The dialog says when one will be published, and the cancellation warning

@@ -891,6 +891,12 @@
   .tree-row-main:focus {
     outline: none;
   }
+  /* An entry shown only as the way to one below it: it can be opened, not picked. */
+  .tree-row-check:disabled,
+  .tree-row-main:disabled {
+    cursor: default;
+    color: var(--niord-fg-muted);
+  }
   .tree-row-folder {
     flex: none;
     color: var(--niord-fg-muted);

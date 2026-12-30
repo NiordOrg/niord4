@@ -280,8 +280,16 @@ class ReferenceDataSweepGroup implements SweepGroup {
 
         cases.add("getAreaRoots", SweepCase
                 .of((ctx, row) -> SweepRequest.get("/rest/areas/area-roots").query("lang", "en"))
-                .variants((ctx, as) -> ctx.expectRows(ctx.ok(as, SweepRequest.get("/rest/areas/area-roots")
-                        .query("lang", "da")), null, AREA_ROOT + "-da", AREA_CHILD + "-da")));
+                .variants((ctx, as) -> {
+                    ctx.expectRows(ctx.ok(as, SweepRequest.get("/rest/areas/area-roots")
+                            .query("lang", "da")), null, AREA_ROOT + "-da", AREA_CHILD + "-da");
+                    // The domain names the child: the tree offers it, and keeps the root as the way to it
+                    SweepResponse inDomain = ctx.ok(as, SweepRequest.get("/rest/areas/area-roots")
+                            .query("lang", "en").query("domain", DOMAIN));
+                    ctx.expectRows(inDomain, null, AREA_ROOT, AREA_CHILD);
+                    ctx.checkEquals(List.of(false), inDomain.json().getList("offered"),
+                            "the domain's tree has one root, which it does not offer", inDomain);
+                }));
 
         cases.add("getArea", SweepCase
                 .of((ctx, row) -> getArea(ctx.row(row == null ? AREA_CHILD : row)))
@@ -627,8 +635,16 @@ class ReferenceDataSweepGroup implements SweepGroup {
 
         cases.add("getCategoryRoots", SweepCase
                 .of((ctx, row) -> SweepRequest.get("/rest/categories/category-roots").query("lang", "en"))
-                .variants((ctx, as) -> ctx.expectRows(ctx.ok(as, SweepRequest.get("/rest/categories/category-roots")
-                        .query("lang", "da")), null, CATEGORY_ROOT + "-da", CATEGORY_CHILD + "-da")));
+                .variants((ctx, as) -> {
+                    ctx.expectRows(ctx.ok(as, SweepRequest.get("/rest/categories/category-roots")
+                            .query("lang", "da")), null, CATEGORY_ROOT + "-da", CATEGORY_CHILD + "-da");
+                    // The domain names the child: the tree offers it, and keeps the root as the way to it
+                    SweepResponse inDomain = ctx.ok(as, SweepRequest.get("/rest/categories/category-roots")
+                            .query("lang", "en").query("domain", DOMAIN));
+                    ctx.expectRows(inDomain, null, CATEGORY_ROOT, CATEGORY_CHILD);
+                    ctx.checkEquals(List.of(false), inDomain.json().getList("offered"),
+                            "the domain's tree has one root, which it does not offer", inDomain);
+                }));
 
         cases.add("exportCategories", SweepCase
                 .of((ctx, row) -> SweepRequest.get("/rest/categories/export"))
