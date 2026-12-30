@@ -41,6 +41,12 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
  * Unit tests for {@link ProblemInstanceWebConfig}: a problem description names the path of the request in
  * {@code instance}, whichever way it was made. {@code ApiRestServiceITTest} pins the same on the public API of the
  * running application.
+ *
+ * <p>The controller and the advice below are inner classes, not static ones. Scans of {@code org.niord} take only
+ * classes that stand on their own, and they read the test classes too: so the guards over every handler
+ * ({@code RestControllerSecurityAnnotationTest}, also in a country build, and {@code EndpointTableCompletenessTest})
+ * do not take the controller for one of the application, and no integration test's application registers either. The
+ * context is handed the instances and uses them all the same.
  */
 class ProblemInstanceWebConfigTest {
 
@@ -51,8 +57,11 @@ class ProblemInstanceWebConfigTest {
     void setUp() {
         context = new AnnotationConfigWebApplicationContext();
         context.setServletContext(new MockServletContext());
-        context.register(Mvc.class, ProblemInstanceWebConfig.class, RestExceptionStatusAdvice.class,
-                SpringsProblems.class, Failing.class);
+        context.register(Mvc.class, ProblemInstanceWebConfig.class, RestExceptionStatusAdvice.class);
+        context.addBeanFactoryPostProcessor(beans -> {
+            beans.registerSingleton("springsProblems", new SpringsProblems());
+            beans.registerSingleton("failing", new Failing());
+        });
         context.refresh();
         mvc = MockMvcBuilders.webAppContextSetup(context).build();
     }
@@ -97,11 +106,11 @@ class ProblemInstanceWebConfigTest {
 
     /** What {@code spring.mvc.problemdetails.enabled} registers in the application */
     @RestControllerAdvice
-    static class SpringsProblems extends ResponseEntityExceptionHandler {
+    class SpringsProblems extends ResponseEntityExceptionHandler {
     }
 
     @RestController
-    static class Failing {
+    class Failing {
 
         @GetMapping("/thrown")
         String thrown() {
