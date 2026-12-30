@@ -1263,6 +1263,7 @@ public class MessageRestService  {
     @PostMapping(value = "/format-message-geometry",
             consumes = "application/json;charset=UTF-8",
             produces = "text/html;charset=UTF-8")
+    @RolesAllowed(Roles.USER)
     public String formatGeometry(
             @RequestParam(name = "lang", defaultValue = "en") String language,
             @RequestParam(name = "template", defaultValue = "numbered-list") String template,
@@ -1289,14 +1290,45 @@ public class MessageRestService  {
         }
     }
 
+    /** The longest geometry text that is parsed: some eight thousand positions, one on each line */
+    static final int MAX_GEOMETRY_TEXT_LENGTH = 500_000;
+
+    /** The longest line of a geometry text: a position, or a type, with its names in every language */
+    static final int MAX_GEOMETRY_LINE_LENGTH = 2_000;
+
+    /**
+     * Refuses a geometry text longer than {@link #MAX_GEOMETRY_TEXT_LENGTH} characters, or with a line longer than
+     * {@link #MAX_GEOMETRY_LINE_LENGTH}.
+     *
+     * @param text the geometry text, may be null
+     * @throws NiordWebException 400 when the text or a line of it is too long
+     */
+    static void checkGeometryText(String text) {
+        if (text == null) {
+            return;
+        }
+        if (text.length() > MAX_GEOMETRY_TEXT_LENGTH) {
+            throw new NiordWebException("The geometry text is longer than " + MAX_GEOMETRY_TEXT_LENGTH
+                    + " characters", 400);
+        }
+        if (text.lines().anyMatch(line -> line.length() > MAX_GEOMETRY_LINE_LENGTH)) {
+            throw new NiordWebException("A line of the geometry text is longer than " + MAX_GEOMETRY_LINE_LENGTH
+                    + " characters", 400);
+        }
+    }
+
     /**
      * Converts a plain-text geometry representation into a GeoJSON representation.
-     * Returns null if the parsing fails.
+     * Returns null if the parsing fails. A text above the lengths of {@link #checkGeometryText} is refused with 400.
      */
     @PostMapping(value = "/parse-geometry",
             consumes = "application/json;charset=UTF-8",
             produces = "application/json;charset=UTF-8")
+    @RolesAllowed(Roles.USER)
     public FeatureCollectionVo parsePlainTextGeometry(@RequestBody PlainTextGeometryParam param) throws Exception {
+        // Before the try, whose catch-all would turn the refusal into an empty answer
+        checkGeometryText(param.getGeometryText());
+
         try {
             PlainTextConverter converter = PlainTextConverter.newInstance(app.getLanguages());
             return converter.fromPlainText(param.getGeometryText());
@@ -1312,6 +1344,7 @@ public class MessageRestService  {
     @PostMapping(value = "/format-geometry",
             consumes = "application/json;charset=UTF-8",
             produces = "plain/text;charset=UTF-8")
+    @RolesAllowed(Roles.USER)
     public String formatGeometryAsPlainText(
             @RequestParam(name = "lang", defaultValue = "en") String language,
             @RequestBody GeoJsonVo geoJson) throws Exception {
@@ -1332,12 +1365,16 @@ public class MessageRestService  {
 
     /**
      * Converts an UTM text representation into a GeoJSON representation.
-     * Returns null if the parsing fails.
+     * Returns null if the parsing fails. A text above the lengths of {@link #checkGeometryText} is refused with 400.
      */
     @PostMapping(value = "/parse-utm",
             consumes = "application/json;charset=UTF-8",
             produces = "application/json;charset=UTF-8")
+    @RolesAllowed(Roles.USER)
     public FeatureCollectionVo parseUtmGeometry(@RequestBody PlainTextGeometryParam param) throws Exception {
+        // Before the try, whose catch-all would turn the refusal into an empty answer
+        checkGeometryText(param.getGeometryText());
+
         try {
             PlainTextConverter converter = PlainTextConverter.newInstance(app.getLanguages());
             return converter.fromUtmText(param.getGeometryText());

@@ -16,7 +16,6 @@
 
 package org.niord.web.publication;
 
-import jakarta.annotation.security.PermitAll;
 import jakarta.annotation.security.RolesAllowed;
 import org.niord.core.user.Roles;
 import org.springframework.transaction.annotation.Transactional;
@@ -72,21 +71,19 @@ public class PublicationCategoryRestService extends org.niord.core.batch.Abstrac
         this.categoryService = categoryService;
     }
 
-    /** The bound an anonymous read falls back to when none is given. */
+    /** The bound a read falls back to when none is given. */
     public static final int DEFAULT_LIMIT = 1000;
 
     /** C1. Everything, for a picker. */
     @GetMapping(value = "/all", produces = MediaType.APPLICATION_JSON_VALUE)
-    @PermitAll
+    @RolesAllowed(Roles.USER)
     public List<Map<String, Object>> all(@RequestParam(name = "lang", required = false) String lang,
                                          @RequestParam(name = "limit", defaultValue = "1000") int limit) {
-        // The limit is a real bound, not a page, and it is ALWAYS applied. This
-        // endpoint is anonymous and externally consumed -- the admin "Export…"
-        // link is a bare href with no role and no ticket -- so an absent or zero
-        // limit meaning "everything" hands anybody an unbounded read of the
-        // table. The default is the one the shipped contract carries; the
-        // parameter name is that contract too, and the asymmetry with
-        // /publications/all's maxSize is deliberate and must not be "fixed".
+        // The limit is a real bound, not a page, and it is ALWAYS applied: an
+        // absent or zero limit never means "everything". The default is the one
+        // the shipped contract carries; the parameter name is that contract too,
+        // and the asymmetry with /publications/all's maxSize is deliberate and
+        // must not be "fixed".
         List<Map<String, Object>> out = new ArrayList<>();
         for (PublicationCategory c : categoryService.listByPriority(limit > 0 ? limit : DEFAULT_LIMIT)) {
             out.add(toMap(c, lang));
@@ -96,7 +93,7 @@ public class PublicationCategoryRestService extends org.niord.core.batch.Abstrac
 
     /** C3. One category. */
     @GetMapping(value = "/publication-category/{categoryId}", produces = MediaType.APPLICATION_JSON_VALUE)
-    @PermitAll
+    @RolesAllowed(Roles.USER)
     public Map<String, Object> get(@PathVariable("categoryId") String categoryId,
                                    @RequestParam(name = "lang", required = false) String lang) {
         return toMap(categoryService.requireByCategoryId(categoryId), lang);

@@ -113,14 +113,13 @@ public class MessageTagRestService {
 
     /** Returns the tags which contain the message with the given ID */
     @GetMapping(value = "/message/{messageUid}", produces = "application/json;charset=UTF-8")
+    @RolesAllowed(Roles.USER)
     public List<MessageTagVo> findTagsByMessageId(
             @PathVariable("messageUid") String messageUid,
             @RequestParam(name = "locked", required = false) Boolean locked
     ) {
-        boolean domainTags = mayViewDomainTags();
         return messageTagService.findTagsByMessageId(messageUid).stream()
                 .filter(m -> locked == null || m.isLocked() == locked)
-                .filter(t -> domainTags || t.getType() != DOMAIN)
                 .map(MessageTag::toVo)
                 .collect(Collectors.toList());
     }

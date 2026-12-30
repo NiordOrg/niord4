@@ -57,6 +57,9 @@ public class LightCharacterParser {
     /** The most characters of a call sign that is spelled out; a real one has about ten */
     public static final int MAX_CALL_SIGN_LENGTH = 50;
 
+    /** The most characters of a light characteristic that is parsed; a real one has a few dozen */
+    public static final int MAX_LIGHT_CHARACTER_LENGTH = 200;
+
     /** No-access constructor **/
     private LightCharacterParser() {
     }
@@ -96,10 +99,14 @@ public class LightCharacterParser {
      * Parses the light characteristic string into a light model
      * @param lightCharacter the light characteristic
      * @return the light model
+     * @throws Exception when it is blank, longer than {@link #MAX_LIGHT_CHARACTER_LENGTH} or not a light characteristic
      */
     public LightCharacterModel parse(String lightCharacter) throws Exception {
         if (StringUtils.isBlank(lightCharacter)) {
             throw new Exception("Blank light character");
+        }
+        if (lightCharacter.length() > MAX_LIGHT_CHARACTER_LENGTH) {
+            throw new Exception("Light character longer than " + MAX_LIGHT_CHARACTER_LENGTH + " characters");
         }
 
         // Normalize the light character

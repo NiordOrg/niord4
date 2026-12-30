@@ -16,7 +16,7 @@ import { ModelLanguageSelection } from '../../../services/model-language-selecti
 interface PageInternals {
   isTemplateNode: (category: CategoryRef) => boolean;
   addDisabled: () => boolean;
-  cogItems: () => { separator?: boolean }[];
+  cogItems: () => { label?: string; separator?: boolean; command?: () => void }[];
   liveType: { set: (value: unknown) => void };
   selectedNode: { set: (value: CategoryRef | undefined) => void };
   deleteSelected: () => void;
@@ -39,6 +39,7 @@ function setup(apiFailure?: HttpErrorResponse) {
     refresh: () => undefined,
   };
   const notifications = { success: vi.fn(), error: vi.fn() };
+  const openTicketed = vi.fn(() => Promise.resolve());
   TestBed.configureTestingModule({
     providers: [
       provideTestTransloco(),
@@ -51,7 +52,7 @@ function setup(apiFailure?: HttpErrorResponse) {
           moveCategory: () => throwError(() => apiFailure),
         },
       },
-      { provide: TicketedDownloadService, useValue: { openPublic: () => undefined } },
+      { provide: TicketedDownloadService, useValue: { openTicketed } },
       { provide: NotificationService, useValue: notifications },
     ],
   });
@@ -71,6 +72,7 @@ function setup(apiFailure?: HttpErrorResponse) {
   return {
     page: fixture.componentInstance as unknown as PageInternals,
     notifications,
+    openTicketed,
     accept: () => confirm.active()!.accept(),
   };
 }
@@ -99,6 +101,14 @@ describe('CategoriesPage', () => {
     // 3 actions + 1 separator.
     expect(items.filter((i) => !i.separator)).toHaveLength(3);
     expect(items.filter((i) => i.separator)).toHaveLength(1);
+  });
+
+  it('Export opens the categories with a ticket of the user role', () => {
+    const { page, openTicketed } = setup();
+
+    page.cogItems()[0].command!();
+
+    expect(openTicketed).toHaveBeenCalledExactlyOnceWith('/rest/categories/export', 'user');
   });
 
   describe('a failed delete or move', () => {

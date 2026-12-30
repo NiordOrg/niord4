@@ -100,7 +100,10 @@ export class ChartsPage {
   private readonly importLabel = translateSignal('admin.charts.menu.import');
 
   protected readonly cogItems = computed<MenuItem[]>(() => [
-    { label: this.exportLabel(), command: () => this.downloads.openPublic(this.api.exportUrl()) },
+    {
+      label: this.exportLabel(),
+      command: () => this.downloads.openTicketed(this.api.exportUrl(), 'user'),
+    },
     { label: this.importLabel(), command: () => this.importDialog().open() },
   ]);
 

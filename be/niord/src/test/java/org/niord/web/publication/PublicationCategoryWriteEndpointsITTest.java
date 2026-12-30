@@ -40,9 +40,9 @@ import static org.junit.jupiter.api.Assertions.fail;
 
 /**
  * The four writes of {@code PublicationCategoryRestService} over HTTP, each read back: create, update, delete and the
- * JSON upload, and the anonymous reads the public site and the series form use.
+ * JSON upload, and the reads the series form uses.
  *
- * <p>A category is created with a name and a description in both languages, read back anonymously and in SQL,
+ * <p>A category is created with a name and a description in both languages, read back and in SQL,
  * updated (a renamed language, a removed one, a changed priority and publish flag), and the read-back saved unchanged
  * with the row count unchanged. Sorting is the priority, read through {@code /all}. A category a series belongs to is
  * refused deletion with a coded 409 and stays readable. The upload imports an exported list back. Every write is also
@@ -66,7 +66,7 @@ class PublicationCategoryWriteEndpointsITTest extends PublicationHttpFixture {
 
         Map<String, Object> created = object(as("admin").body(body).post(BASE + "/publication-category"));
         assertSame(body, created, "the create's answer");
-        assertSame(body, read(id), "the anonymous read after the create");
+        assertSame(body, read(id), "the read after the create");
         assertEquals(2, descRows(id), "one desc row per language after the create");
         assertEquals(List.of(7, true), columns(id), "priority and publish in the table after the create");
 
@@ -74,7 +74,7 @@ class PublicationCategoryWriteEndpointsITTest extends PublicationHttpFixture {
         Map<String, Object> update = category(id, 3, false, desc("da", "Danske publikationer", null));
         Map<String, Object> updated = object(as("admin").body(update).put(BASE + "/publication-category/" + id));
         assertSame(update, updated, "the update's answer");
-        assertSame(update, read(id), "the anonymous read after the update");
+        assertSame(update, read(id), "the read after the update");
         assertEquals(1, descRows(id), "the removed language's row is gone");
         assertEquals(List.of(3, false), columns(id), "priority and publish in the table after the update");
 
@@ -93,7 +93,7 @@ class PublicationCategoryWriteEndpointsITTest extends PublicationHttpFixture {
         assertEquals(2, descRows(id), "an unchanged save adds and removes no desc row");
 
         as("admin").delete(BASE + "/publication-category/" + id).then().statusCode(204);
-        refusedWith(anonymous().get(BASE + "/publication-category/" + id), 404, "CATEGORY_NOT_FOUND",
+        refusedWith(as("user").get(BASE + "/publication-category/" + id), 404, "CATEGORY_NOT_FOUND",
                 "the read of a deleted category");
         assertEquals(0, descRows(id), "the deleted category's desc rows are gone");
     }
@@ -321,7 +321,7 @@ class PublicationCategoryWriteEndpointsITTest extends PublicationHttpFixture {
     }
 
     // ------------------------------------------------------------------------------------------- //
-    // Export and import: the list read anonymously, uploaded back
+    // Export and import: the list read, uploaded back
     // ------------------------------------------------------------------------------------------- //
 
     @Test
@@ -332,7 +332,7 @@ class PublicationCategoryWriteEndpointsITTest extends PublicationHttpFixture {
                 desc("da", "Eksporteret", "Beskrivelse da"), desc("en", "Exported", "Description en"));
         as("admin").body(body).post(BASE + "/publication-category").then().statusCode(200);
 
-        List<Map<String, Object>> export = array(anonymous().get(BASE + "/all"));
+        List<Map<String, Object>> export = array(as("user").get(BASE + "/all"));
         Map<String, Object> exported = export.stream().filter(c -> id.equals(c.get("categoryId"))).findFirst()
                 .orElseThrow(() -> new AssertionError("the export lists the category"));
         assertSame(body, exported, "the exported row");
@@ -347,7 +347,7 @@ class PublicationCategoryWriteEndpointsITTest extends PublicationHttpFixture {
         assertTrue(answer.startsWith("Started batch job"), "the upload started the import: " + answer);
 
         Map<String, Object> imported = await(() -> {
-            Response r = anonymous().get(BASE + "/publication-category/" + id);
+            Response r = as("user").get(BASE + "/publication-category/" + id);
             return r.statusCode() == 200 ? r.jsonPath().getMap("") : null;
         }, "the imported category");
         assertSame(body, imported, "the category imported from its own export");
@@ -390,9 +390,9 @@ class PublicationCategoryWriteEndpointsITTest extends PublicationHttpFixture {
         assertEquals(2, descRows(id), "the changed language is updated in place");
     }
 
-    /** The category's row in the anonymous list the export is made from. */
+    /** The category's row in the list the export is made from. */
     private Map<String, Object> exportedRow(String id) {
-        return array(anonymous().get(BASE + "/all")).stream().filter(c -> id.equals(c.get("categoryId")))
+        return array(as("user").get(BASE + "/all")).stream().filter(c -> id.equals(c.get("categoryId")))
                 .findFirst().orElseThrow(() -> new AssertionError("the export lists the category " + id));
     }
 
@@ -443,7 +443,7 @@ class PublicationCategoryWriteEndpointsITTest extends PublicationHttpFixture {
                 .post(BASE + "/upload-publication-categories"), 401, "an anonymous upload");
 
         assertEquals(before, read(id), "the category is as it was");
-        refusedWith(anonymous().get(BASE + "/publication-category/" + other), 404, "CATEGORY_NOT_FOUND",
+        refusedWith(as("user").get(BASE + "/publication-category/" + other), 404, "CATEGORY_NOT_FOUND",
                 "nothing was created");
     }
 
@@ -469,15 +469,15 @@ class PublicationCategoryWriteEndpointsITTest extends PublicationHttpFixture {
         return d;
     }
 
-    /** The category as the anonymous read answers it, every language. */
+    /** The category as a user reads it, every language. */
     private Map<String, Object> read(String id) {
-        return object(anonymous().get(BASE + "/publication-category/" + id));
+        return object(as("user").get(BASE + "/publication-category/" + id));
     }
 
     /** The two categories in the order {@code /all} lists them. */
     private List<String> orderOf(String a, String b) {
         List<String> out = new ArrayList<>();
-        for (Map<String, Object> c : array(anonymous().get(BASE + "/all?lang=en"))) {
+        for (Map<String, Object> c : array(as("user").get(BASE + "/all?lang=en"))) {
             Object categoryId = c.get("categoryId");
             if (a.equals(categoryId) || b.equals(categoryId)) {
                 out.add((String) categoryId);

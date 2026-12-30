@@ -194,7 +194,21 @@ describe('MessageDetailsMenu permission visibility', () => {
     expect(ls).not.toContain('menu.action.edit');
   });
 
-  it('signed in without a role in the session domain: no tag items, Print stays', async () => {
+  it('a guest opening the menu sends no tags request', async () => {
+    const { fixture, comp, httpMock } = setup({
+      isLoggedIn: false,
+      isEditor: false,
+      canEditSeries: false,
+    });
+    (comp as unknown as { onOpened: () => void }).onOpened();
+    fixture.detectChanges();
+    await settle();
+
+    httpMock.expectNone((r) => r.url === TAG_FETCH_URL);
+    expect(labels(comp)).toContain('messages.detailsMenu.print');
+  });
+
+  it('signed in without a role in the session domain: no tags request or tag items, Print stays', async () => {
     const { fixture, comp, httpMock } = setup(
       { isLoggedIn: true, isEditor: false, canEditSeries: false, domainUserRole: false },
       { lastTag: mkTag('last', 'Last') },
@@ -202,8 +216,7 @@ describe('MessageDetailsMenu permission visibility', () => {
     (comp as unknown as { onOpened: () => void }).onOpened();
     fixture.detectChanges();
     await settle();
-    flushTagFetch(httpMock, [mkTag('t1', 'Alpha')]);
-    await settle();
+    httpMock.expectNone((r) => r.url === TAG_FETCH_URL);
 
     const ls = labels(comp);
     expect(ls).toContain('messages.detailsMenu.print');

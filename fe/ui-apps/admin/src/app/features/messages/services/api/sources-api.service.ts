@@ -44,7 +44,7 @@ const fromVo = (vo: SourceVo): Source => ({
  * - the LIST fetch carries `?lang=` (backend filters descs to one language
  *   and sorts by that language's name);
  * - the DETAILS fetch must NOT carry `lang` (it returns all-language descs);
- * - the export URL is the bare PermitAll list endpoint, no lang, no ticket;
+ * - the export URL is the bare list endpoint, no lang, opened with a `user` ticket;
  * - the PUT path id must equal the body id or the backend 400s.
  *
  * `/sources/all` returns every source (active AND inactive) and each carries the
@@ -86,7 +86,7 @@ export class SourcesApiService {
     return this.http.delete(`${this.apiBaseUrl}/sources/source/${id}`);
   }
 
-  /** Public all-language JSON export (PermitAll — open directly, never ticketed). */
+  /** Bare all-language JSON export URL — `TicketedDownloadService.openTicketed(.., 'user')`. */
   exportUrl(): string {
     return `${this.apiBaseUrl}/sources/all`;
   }

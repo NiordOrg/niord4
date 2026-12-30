@@ -56,8 +56,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * {@link KeycloakTestTokens}) and the tag-visibility rules enforced by
  * {@code MessageTagService.validateAccess}.
  *
- * <p>The read endpoints ({@code /search}, {@code /message/{uid}}, {@code /tag/{ids}}) are
- * {@code @PermitAll}; the create/update/delete/temp-tag/message-membership endpoints require the
+ * <p>The read endpoints {@code /search} and {@code /tag/{ids}} are {@code @PermitAll}, {@code /message/{uid}}
+ * requires the {@code user} role; the create/update/delete/temp-tag/message-membership endpoints require the
  * {@code user} role; {@code /unlock-tag/{id}} requires {@code admin}. The bare testuser token carries
  * no base role (its {@code user} is on {@code niord-nw}'s client), so the USER endpoints reject it (403)
  * until a {@code NiordDomain} header lets the augmentor grant that domain's roles; the sysadmin token's
@@ -1046,8 +1046,7 @@ class MessageTagRestServiceITTest extends ITTest {
                 .body("size()", is(0));
         given().header("NiordDomain", NW_DOMAIN)
                 .when().get("/rest/tags/message/" + tag.messageUid())
-                .then().statusCode(200)
-                .body("tagId", not(hasItem(tag.tagId())));
+                .then().statusCode(401);
     }
 
     @Test

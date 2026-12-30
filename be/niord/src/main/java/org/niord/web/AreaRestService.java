@@ -25,6 +25,7 @@ import org.niord.core.area.vo.SystemAreaVo;
 import org.niord.core.batch.AbstractBatchableRestService;
 import org.niord.core.geojson.JtsConverter;
 import org.niord.core.user.Roles;
+import org.niord.core.user.UserService;
 import org.niord.model.DataFilter;
 import org.niord.model.IJsonSerializable;
 import org.niord.model.geojson.FeatureCollectionVo;
@@ -64,9 +65,12 @@ public class AreaRestService extends AbstractBatchableRestService {
 
     private final AreaService areaService;
 
-    AreaRestService(NiordApp app, AreaService areaService) {
+    private final UserService userService;
+
+    AreaRestService(NiordApp app, AreaService areaService, UserService userService) {
         this.app = app;
         this.areaService = areaService;
+        this.userService = userService;
     }
 
     /**
@@ -149,9 +153,20 @@ public class AreaRestService extends AbstractBatchableRestService {
                 .collect(Collectors.toList());
     }
 
-    /** Returns all areas via a list of hierarchical root areas including geometries */
+    /**
+     * Returns all areas via a list of hierarchical root areas including geometries: the areas export.
+     * <p>
+     * The export is opened as a link, which carries no token but a ticket asked for with the role, so the role is
+     * checked here and not by an annotation.
+     */
     @GetMapping(value = "/all", produces = "application/json;charset=UTF-8")
+    @PermitAll // User role enforced programmatically
     public List<SystemAreaVo> getAll() {
+
+        // The role of the signed-in user, or of the ticket a link carries
+        if (!userService.isCallerInRole(Roles.USER)) {
+            throw new NiordWebException(403);
+        }
 
         DataFilter filter = DataFilter.get().defaultLanguage(app.getDefaultLanguage())
                 .fields(DataFilter.CHILDREN, DataFilter.GEOMETRY, DataFilter.DETAILS);
@@ -163,6 +178,7 @@ public class AreaRestService extends AbstractBatchableRestService {
 
     /** Returns the area with the given ID */
     @GetMapping(value = "/area/{areaId}", produces = "application/json;charset=UTF-8")
+    @RolesAllowed(Roles.USER)
     public SystemAreaVo getArea(
             @PathVariable("areaId") Integer areaId,
             @RequestParam(name = "parent", defaultValue = "false") boolean includeParents

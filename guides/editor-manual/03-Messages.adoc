@@ -438,9 +438,8 @@ Which actions the menu holds depends on your role and on whether you have select
 
 * Everyone can print the list, select all messages, compare two selected messages and sort the
   list.
-* When you are logged in, you can also export the messages the filter has found.
-* When you are logged in with a role in the current domain, you can also print and export the
-  selection, run a report, tag messages and manage tags.
+* When you are logged in with a role in the current domain, you can also export the messages the
+  filter has found, print and export the selection, run a report, tag messages and manage tags.
 * Editors can also mail the selection, change the status of the selected messages and sort the
   messages of an area.
 * Administrators can also import messages.
@@ -611,7 +610,8 @@ _Export..._ downloads the messages the filter has found as a zip archive. The ar
 messages, a page that shows them, and the files attached to them, such as the pictures of a Notice
 to Mariners. It can be read back into Niord with the <<import-action,Import Action>>. An archive holds at
 most 1,000 messages: when the filter has found more, Niord says so as the download starts, and the archive
-holds the first 1,000 in the order of the list.
+holds the first 1,000 in the order of the list. The server makes a few archives at a time: when it answers that
+too many are being made, go back and export again a little later.
 
 On a test system (see <<test-system,Test System>>), the PDF files in the archive carry the test-data marks, and a
 PDF that cannot be marked, because it is password-protected or damaged, is left out of the archive. So is a PDF

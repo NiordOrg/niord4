@@ -1,7 +1,7 @@
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { APP_CONFIG } from '../../../../../core/config/app-config.token';
 import { TicketedDownloadService } from '../../../../../core/auth/services/ticketed-download.service';
@@ -13,10 +13,12 @@ interface PageInternals {
   search: () => string;
   filtered: () => readonly { descs: readonly { name: string }[] }[];
   onSearch: (value: string) => void;
+  cogItems: () => { label?: string; command?: () => void }[];
   pager: { first: () => number; setFirst: (first: number) => void };
 }
 
 function setup() {
+  const openTicketed = vi.fn(() => Promise.resolve());
   TestBed.configureTestingModule({
     providers: [
       { provide: APP_CONFIG, useValue: { apiBaseUrl: '/rest', appName: 'Niord', helpUrls: {} } },
@@ -27,7 +29,7 @@ function setup() {
         provide: NotificationService,
         useValue: { success: () => undefined, error: () => undefined },
       },
-      { provide: TicketedDownloadService, useValue: { openPublic: () => undefined } },
+      { provide: TicketedDownloadService, useValue: { openTicketed } },
     ],
   });
   const fixture = TestBed.createComponent(SourcesPage);
@@ -36,6 +38,7 @@ function setup() {
     fixture,
     page: fixture.componentInstance as unknown as PageInternals,
     httpTesting: TestBed.inject(HttpTestingController),
+    openTicketed,
   };
 }
 
@@ -66,6 +69,15 @@ describe('SourcesPage', () => {
 
     page.onSearch('');
     expect(page.filtered().length).toBe(3);
+  });
+
+  it('Export opens the sources with a ticket of the user role', () => {
+    const { page, httpTesting, openTicketed } = setup();
+    httpTesting.expectOne('/rest/sources/all?lang=en').flush([]);
+
+    page.cogItems()[0].command!();
+
+    expect(openTicketed).toHaveBeenCalledExactlyOnceWith('/rest/sources/all', 'user');
   });
 
   it('every filter change resets paging to the first page', () => {

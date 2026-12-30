@@ -434,10 +434,7 @@ class MessagesSweepGroup implements SweepGroup {
                 .sweep((ctx, as) -> {
                     SweepRequest read = SweepRequest.get("/rest/tags/message/{messageUid}")
                             .var("messageUid", ctx.row(DRAFT));
-                    SweepResponse anonymous = ctx.ok(as, read);
-                    absent(ctx, anonymous, TAG_PRIVATE_USER, "anonymous does not see the user's PRIVATE tag");
-                    absent(ctx, anonymous, TAG_DOMAIN, "anonymous does not see the DOMAIN tag");
-                    ctx.expectRows(ctx.ok("user", read), null, TAG_PRIVATE_USER, TAG_DOMAIN);
+                    ctx.expectRows(ctx.ok(as, read), null, TAG_PRIVATE_USER, TAG_DOMAIN);
                     SweepResponse editor = ctx.ok("editor", read);
                     ctx.expectRows(editor, null, TAG_DOMAIN);
                     absent(ctx, editor, TAG_PRIVATE_USER, "the editor does not see the user's PRIVATE tag");
@@ -1427,22 +1424,15 @@ class MessagesSweepGroup implements SweepGroup {
 
         cases.add("generateZipArchiveForSearch", SweepCase
                 .of((ctx, row) -> draftAndPublished(ctx, SweepRequest.get("/rest/message-io/export.zip")))
+                .as("user")
                 .sweep((ctx, as) -> {
-                    SweepResponse anonymous = ctx.ok(as, draftAndPublished(ctx,
-                            SweepRequest.get("/rest/message-io/export.zip")));
-                    String json = messagesJson(ctx, anonymous);
-                    ctx.check(SweepEngine.holdsName(json, PUBLISHED), "the anonymous export holds the published "
-                            + "message", anonymous);
-                    ctx.check(!SweepEngine.holdsName(json, DRAFT), "the anonymous export leaves out the draft",
-                            anonymous);
-                    SweepResponse ticket = ctx.ok("ticket(user:user)", draftAndPublished(ctx,
-                            SweepRequest.get("/rest/message-io/export.zip")));
-                    ctx.check(SweepEngine.holdsName(messagesJson(ctx, ticket), DRAFT),
-                            "the export with a ticket of the user role holds the draft", ticket);
-                    SweepResponse roleless = ctx.ok("ticket(user)", draftAndPublished(ctx,
-                            SweepRequest.get("/rest/message-io/export.zip")));
-                    ctx.check(!SweepEngine.holdsName(messagesJson(ctx, roleless), DRAFT),
-                            "the export with a ticket of no role leaves out the draft", roleless);
+                    for (String identity : List.of(as.name(), "ticket(user:user)")) {
+                        SweepResponse export = ctx.ok(identity, draftAndPublished(ctx,
+                                SweepRequest.get("/rest/message-io/export.zip")));
+                        String json = messagesJson(ctx, export);
+                        ctx.check(SweepEngine.holdsName(json, PUBLISHED) && SweepEngine.holdsName(json, DRAFT),
+                                "the export of " + identity + " holds the published message and the draft", export);
+                    }
                 }));
 
         cases.add("importMessages", SweepCase
@@ -2047,7 +2037,7 @@ class MessagesSweepGroup implements SweepGroup {
                 contents.add(ctx.ok("anonymous", repoFile(path)).text());
             }
             ctx.checkEquals(List.of("first", "second"), contents, "the uploaded files' contents", uploaded);
-            SweepResponse listed = ctx.ok("anonymous", SweepRequest.get("/rest/repo/list/{*folder}")
+            SweepResponse listed = ctx.ok(as, SweepRequest.get("/rest/repo/list/{*folder}")
                     .var("folder", folder));
             ctx.checkEquals(Set.of("sweep-messages-upload 2.txt", "sweep-messages-upload.txt"),
                     new HashSet<>(listed.json().getList("name")), "the files the folder lists", listed);

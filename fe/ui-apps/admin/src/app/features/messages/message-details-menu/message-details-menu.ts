@@ -96,7 +96,8 @@ export class MessageDetailsMenu {
       // 0 = never opened; suppress the fetch until the menu first opens. Each open bumps the tick,
       // which recomputes this request into a fresh object and forces a refetch — so the "Remove
       // from…" rows always reflect tag mutations made on other surfaces (bulk add, last-tag, etc.).
-      if (this.openTick() === 0) return undefined;
+      // The tags are read with the backend's user role, as the tag items are offered: no request without it.
+      if (this.openTick() === 0 || !this.canTag()) return undefined;
       return {
         url: `${this.apiBaseUrl}/tags/message/${encodeURIComponent(this.messageId())}`,
         params: { locked: 'false' },

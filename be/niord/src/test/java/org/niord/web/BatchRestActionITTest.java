@@ -68,10 +68,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  *       check ({@code throw new NiordWebException(403)}). An authenticated {@code editor} or {@code admin} is
  *       rejected with {@code 403} — proving the check rejects an authenticated non-sysadmin, a code path
  *       distinct from both the anonymous {@code 403} and the sysadmin {@code 404} already covered.</li>
- *   <li>{@code /status} is {@code @PermitAll} but returns an <em>empty</em> {@code BatchStatusVo} to any
- *       non-admin caller. The existing suite covers only an anonymous caller; here an <em>authenticated</em>
- *       {@code editor} (role-less for {@code admin}) also gets {@code runningExecutions == 0} and an empty
- *       {@code types} list — the {@code !isCallerInRole(admin)} branch for an authenticated identity.</li>
+ *   <li>{@code /status} rejects an authenticated {@code editor} with {@code 403}: only an admin polls it.</li>
  *   <li>{@code /execute-batch-set} as a sysadmin refuses a batch set that names a job outside the allow-list
  *       ({@code BatchSetService.BATCH_SET_JOBS}), here the dictionary import, whose own page shows a preview: the
  *       answer names the refusal, nothing is scheduled, and no {@code dictionary-import} job starts.</li>
@@ -290,20 +287,13 @@ class BatchRestActionITTest extends ITTest {
     }
 
     // ------------------------------------------------------------------------------------------- //
-    // /status — @PermitAll, but returns an empty BatchStatusVo to a non-admin (here an AUTHENTICATED one)
+    // /status — @RolesAllowed(admin)
     // ------------------------------------------------------------------------------------------- //
 
     @Test
-    void statusAsAuthenticatedEditorReturnsEmptyEnvelope() {
-        // /status is @PermitAll; its body returns a fresh empty BatchStatusVo whenever the caller is not an
-        // admin, so the 10-second front-end poll does not require admin auth. The existing suite asserts this
-        // only for an anonymous caller; this pins the same empty-envelope contract for an AUTHENTICATED
-        // non-admin (editor) — exercising the !isCallerInRole(admin) branch for a real identity, not just for
-        // the unauthenticated case. The empty result also means no JBeret runtime call is made.
+    void statusAsAuthenticatedEditorIsForbidden() {
         given().auth().oauth2(editorToken())
                 .when().get("/rest/batch/status")
-                .then().statusCode(200)
-                .body("runningExecutions", is(0))
-                .body("types.size()", is(0));
+                .then().statusCode(403);
     }
 }

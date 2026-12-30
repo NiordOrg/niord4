@@ -33,6 +33,7 @@ import org.niord.core.category.CategoryType;
 import org.niord.core.category.vo.SystemCategoryVo;
 import org.niord.core.domain.vo.DomainVo;
 import org.niord.core.user.Roles;
+import org.niord.core.user.UserService;
 import org.niord.model.DataFilter;
 import org.niord.model.IJsonSerializable;
 import org.niord.model.message.CategoryDescVo;
@@ -73,9 +74,12 @@ public class CategoryRestService extends AbstractBatchableRestService {
 
     private final CategoryService categoryService;
 
-    CategoryRestService(NiordApp app, CategoryService categoryService) {
+    private final UserService userService;
+
+    CategoryRestService(NiordApp app, CategoryService categoryService, UserService userService) {
         this.app = app;
         this.categoryService = categoryService;
+        this.userService = userService;
     }
 
     /**
@@ -220,6 +224,7 @@ public class CategoryRestService extends AbstractBatchableRestService {
 
     /** Returns all categories via a list of hierarchical root categories */
     @GetMapping(value = "/all", produces = "application/json;charset=UTF-8")
+    @RolesAllowed(Roles.USER)
     public List<SystemCategoryVo> getAll() {
 
         DataFilter filter = DataFilter.get().defaultLanguage(app.getDefaultLanguage())
@@ -230,9 +235,21 @@ public class CategoryRestService extends AbstractBatchableRestService {
                 .collect(Collectors.toList());
     }
 
-    /** Returns all categories via a list of hierarchical root categories. Prunes the data for export purposes */
+    /**
+     * Returns all categories via a list of hierarchical root categories. Prunes the data for export purposes.
+     * <p>
+     * The export is opened as a link, which carries no token but a ticket asked for with the role, so the role is
+     * checked here and not by an annotation.
+     */
     @GetMapping(value = "/export", produces = "application/json;charset=UTF-8")
+    @PermitAll // User role enforced programmatically
     public List<SystemCategoryVo> exportCategories() {
+
+        // The role of the signed-in user, or of the ticket a link carries
+        if (!userService.isCallerInRole(Roles.USER)) {
+            throw new NiordWebException(403);
+        }
+
         return getAll().stream()
                 .map(this::exportVersion)
                 .collect(Collectors.toList());
@@ -255,6 +272,7 @@ public class CategoryRestService extends AbstractBatchableRestService {
 
     /** Returns the category with the given ID */
     @GetMapping(value = "/category/{categoryId}", produces = "application/json;charset=UTF-8")
+    @RolesAllowed(Roles.USER)
     public SystemCategoryVo getCategory(
             @PathVariable("categoryId") Integer categoryId,
             @RequestParam(name = "parent", defaultValue = "false") boolean includeParents

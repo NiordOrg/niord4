@@ -347,39 +347,24 @@ public class PublicationRestService {
     }
 
     /**
-     * Returns all publications up to the given limit.
-     * <p>
-     * The legacy rows only. A caller outside the signed-in tier reads the PUBLIC tier (see
-     * {@link #toPublicTier}), without the rows an issue has taken over and within the page-size ceiling
-     * (see {@link #publicTierMaxSize}); a signed-in user keeps every row.
+     * Returns all publications up to the given limit: every legacy row, whatever its status, type and category,
+     * so the list is an administrator's. No page of the applications reads it.
      */
     @GetMapping(value = "/all", produces = "application/json;charset=UTF-8")
+    @RolesAllowed(Roles.ADMIN)
     public List<PublicationVo> getAllPublications(
             @RequestParam(name = "lang", required = false) String lang,
             @RequestParam(name = "maxSize", defaultValue = "1000") int maxSize) {
 
         PublicationSearchParams params = new PublicationSearchParams()
                 .language(lang);
+        params.maxSize(maxSize).page(0);
 
         DataFilter dataFilter = DataFilter.get().defaultLanguage(app.getDefaultLanguage()).lang(lang);
 
-        if (!isPublicTier()) {
-            params.maxSize(maxSize).page(0);
-            return publicationService.searchPublications(params)
-                    .map(p -> p.toVo(PublicationVo.class, dataFilter))
-                    .getData();
-        }
-
-        // Fetched unpaged and cut after the taken-over rows are dropped, so the limit counts
-        // what is returned rather than what was dropped.
-        toPublicTier(params);
-        Set<String> takenOver = publicationSearchAdapter.legacyIdsTakenOver();
         return publicationService.searchPublications(params)
                 .map(p -> p.toVo(PublicationVo.class, dataFilter))
-                .getData().stream()
-                .filter(vo -> vo.getPublicationId() == null || !takenOver.contains(vo.getPublicationId()))
-                .limit(publicTierMaxSize(maxSize))
-                .collect(Collectors.toList());
+                .getData();
     }
 
     /**

@@ -177,7 +177,8 @@ export class DictionariesPage {
   protected readonly cogItems = computed<MenuItem[]>(() => [
     {
       label: this.exportLabel(),
-      command: () => this.downloads.openPublic(this.api.exportUrl(this.facade.currentName())),
+      command: () =>
+        this.downloads.openTicketed(this.api.exportUrl(this.facade.currentName()), 'sysadmin'),
     },
     { label: this.importLabel(), command: () => this.importDialog().open() },
   ]);

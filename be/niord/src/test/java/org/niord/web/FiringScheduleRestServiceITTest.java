@@ -63,7 +63,7 @@ import static org.niord.test.DeliveryFixtures.futureDay;
  * {@code /rest/firing-schedules} endpoints, with the emphasis on authorization.
  *
  * <p>The resource class is annotated {@code @PermitAll}, but individual methods narrow access:
- * the list of the schedules ({@code /all}) inherits {@code @PermitAll} and needs no token; the firing periods are
+ * the list of the schedules ({@code /all}) requires the {@code user} role; the firing periods are
  * read, saved and run by an editor in the domain that owns the firing schedule; the firing-schedule {@code POST}/{@code PUT}/{@code DELETE} methods require the
  * {@code sysadmin} role, and {@code generate-firing-area-messages} requires {@code admin}. Role-based cases use a real Keycloak
  * token (see {@link KeycloakTestTokens}); the negative-security cases need no token and expect 401.
@@ -139,13 +139,13 @@ class FiringScheduleRestServiceITTest extends ITTest {
     }
 
     // ------------------------------------------------------------------------------------------- //
-    // Unauthenticated reads (@PermitAll inherited from the class)
+    // Reads
     // ------------------------------------------------------------------------------------------- //
 
     @Test
-    void getAllFiringSchedulesIsPermitAllAndReturnsJsonArray() {
-        // @PermitAll: no token required. With no seeded schedules the array is empty (size >= 0).
-        given()
+    void getAllFiringSchedulesReturnsJsonArray() {
+        // With no seeded schedules the array is empty (size >= 0).
+        given().auth().oauth2(accessToken("user")).header("NiordDomain", "niord-nw")
                 .when().get("/rest/firing-schedules/all")
                 .then().statusCode(200)
                 .contentType(ContentType.JSON)
@@ -287,8 +287,8 @@ class FiringScheduleRestServiceITTest extends ITTest {
                 .extract().path("id");
         createdScheduleIds.add(id);
 
-        // The new schedule is now visible through the @PermitAll list read.
-        given()
+        // The new schedule is now visible through the list read.
+        given().auth().oauth2(accessToken("user")).header("NiordDomain", "niord-nw")
                 .when().get("/rest/firing-schedules/all")
                 .then().statusCode(200)
                 .body("findAll { it.id == " + id + " }.size()", is(1));
@@ -299,7 +299,7 @@ class FiringScheduleRestServiceITTest extends ITTest {
                 .then().statusCode(204);
 
         // It is gone from the list read.
-        given()
+        given().auth().oauth2(accessToken("user")).header("NiordDomain", "niord-nw")
                 .when().get("/rest/firing-schedules/all")
                 .then().statusCode(200)
                 .body("findAll { it.id == " + id + " }.size()", is(0));
@@ -794,7 +794,7 @@ class FiringScheduleRestServiceITTest extends ITTest {
     }
 
     private int scheduleCount() {
-        return given().when().get("/rest/firing-schedules/all").then().statusCode(200)
+        return given().auth().oauth2(accessToken("user")).header("NiordDomain", "niord-nw").when().get("/rest/firing-schedules/all").then().statusCode(200)
                 .extract().jsonPath().getList("").size();
     }
 
@@ -842,7 +842,7 @@ class FiringScheduleRestServiceITTest extends ITTest {
                 .then().statusCode(409)
                 .body("detail", containsString("The domain " + SEED_FA_DOMAIN_ID + " already has a firing schedule"));
 
-        given().when().get("/rest/firing-schedules/all").then().statusCode(200)
+        given().auth().oauth2(accessToken("user")).header("NiordDomain", "niord-nw").when().get("/rest/firing-schedules/all").then().statusCode(200)
                 .body("findAll { it.domain.domainId == '" + SEED_FA_DOMAIN_ID + "' }.size()", is(1));
     }
 
@@ -889,7 +889,7 @@ class FiringScheduleRestServiceITTest extends ITTest {
                     .when().put("/rest/firing-schedules/firing-schedule/" + id)
                     .then().statusCode(400).body("detail", containsString("The schedule days must be 1 or more"));
         }
-        given().when().get("/rest/firing-schedules/all").then().statusCode(200)
+        given().auth().oauth2(accessToken("user")).header("NiordDomain", "niord-nw").when().get("/rest/firing-schedules/all").then().statusCode(200)
                 .body("find { it.id == " + id + " }.scheduleDays", nullValue());
 
         given().auth().oauth2(accessToken()).contentType(ContentType.JSON).body(scheduleBody(id, 1))

@@ -130,7 +130,7 @@ class UnreleasedDocumentITTest extends PublicationHttpFixture {
         }
         assertTrue(List.of(200, 302).contains(caller(null, null).get(THUMB + path).statusCode()),
                 "the thumbnail answers with the picture or with its icon");
-        assertTrue(listed(caller(null, null)).contains(FILE_NAME));
+        assertTrue(listed(caller(accessToken(), OTHER_DOMAIN)).contains(FILE_NAME));
     }
 
     private List<String> listed(RequestSpecification caller) {
@@ -160,9 +160,10 @@ class UnreleasedDocumentITTest extends PublicationHttpFixture {
         for (RequestSpecification caller : outsiders()) {
             assertEquals(404, caller.get(THUMB + path).statusCode());
         }
-        for (RequestSpecification caller : outsiders()) {
-            assertEquals(List.of(), listed(caller));
-        }
+        // The listing asks for the editor role before it looks at the folder
+        assertEquals(401, caller(null, null).get(LIST + folder).statusCode());
+        assertEquals(401, caller(null, DOMAIN).get(LIST + folder).statusCode());
+        assertEquals(List.of(), listed(caller(accessToken(), OTHER_DOMAIN)));
     }
 
     @Test
@@ -179,7 +180,7 @@ class UnreleasedDocumentITTest extends PublicationHttpFixture {
         assertEquals("no-store", unchanged.header("Cache-Control"));
 
         assertEquals("no-store", caller(accessToken("user"), DOMAIN).get(THUMB + path).header("Cache-Control"));
-        assertTrue(listed(caller(accessToken("user"), DOMAIN)).contains(FILE_NAME));
+        assertTrue(listed(caller(accessToken("editor"), DOMAIN)).contains(FILE_NAME));
     }
 
     /** The administration app opens the document in a tab of its own, which a ticket signs in */

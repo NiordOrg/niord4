@@ -91,6 +91,7 @@ public class FiringScheduleRestService {
      * @return all firing schedules
      */
     @GetMapping(value = "/all", produces = "application/json;charset=UTF-8")
+    @RolesAllowed(Roles.USER)
     public List<FiringScheduleVo> getFiringSchedules() {
         return firingScheduleService.getFiringSchedules().stream()
                 .map(FiringSchedule::toVo)

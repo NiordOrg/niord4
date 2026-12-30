@@ -398,7 +398,7 @@ class DeliverySweepGroup implements SweepGroup {
 
     private static void readScheduleBack(SweepContext ctx, int id, String targetDomain, String targetSeries,
                                          boolean active, int days) {
-        SweepResponse all = ctx.ok("anonymous", SweepRequest.get("/rest/firing-schedules/all"));
+        SweepResponse all = ctx.ok("user", SweepRequest.get("/rest/firing-schedules/all"));
         String at = "find { it.id == " + id + " }";
         JsonPath json = all.json();
         ctx.checkEquals(SCHEDULE_DOMAIN, json.getString(at + ".domain.domainId"), "the schedule's domain", all);
@@ -410,7 +410,7 @@ class DeliverySweepGroup implements SweepGroup {
 
     private static void removeScheduleAndReadGone(SweepContext ctx, SweepIdentity as, int id) {
         ctx.ok(as, SweepRequest.delete("/rest/firing-schedules/firing-schedule/{id}").var("id", id));
-        SweepResponse all = ctx.ok("anonymous", SweepRequest.get("/rest/firing-schedules/all")
+        SweepResponse all = ctx.ok("user", SweepRequest.get("/rest/firing-schedules/all")
                 .note("read after the delete"));
         ctx.check(all.json().getList("findAll { it.id == " + id + " }").isEmpty(), "the schedule " + id
                 + " is gone", all);
@@ -667,6 +667,7 @@ class DeliverySweepGroup implements SweepGroup {
 
         cases.add("exportParamTypes", SweepCase
                 .of((ctx, row) -> SweepRequest.get("/rest/templates/parameter-types/export"))
+                .as("sysadmin")
                 .sweep((ctx, as) -> {
                     SweepResponse export = ctx.ok(as, SweepRequest.get("/rest/templates/parameter-types/export"));
                     ctx.check(export.json().get("find { it.name == '" + PARAM_TYPE + "' }.id") == null,
@@ -707,7 +708,7 @@ class DeliverySweepGroup implements SweepGroup {
                     try {
                         // A value by the key of a dictionary entry a seed list type uses: the update resolves it
                         // by key and makes no entry (an unknown key would be dropped)
-                        SweepResponse all = ctx.ok("anonymous", SweepRequest.get("/rest/templates/parameter-types"));
+                        SweepResponse all = ctx.ok("user", SweepRequest.get("/rest/templates/parameter-types"));
                         String key = all.json().getString("find { it.type == 'LIST' && it.values }.values[0].key");
                         if (key == null) {
                             ctx.fail(all, "a list parameter type of the seed has a value");
@@ -746,7 +747,7 @@ class DeliverySweepGroup implements SweepGroup {
                     String file = ctx.jobs().upload(ctx, as.name(), SweepRequest.post("/rest/templates/upload-param-types"),
                             "[{\"type\":\"LIST\",\"name\":\"" + name + "\",\"values\":[]}]");
                     ctx.jobs().awaitClean(ctx, "param-type-import", file);
-                    SweepResponse all = ctx.ok("anonymous", SweepRequest.get("/rest/templates/parameter-types"));
+                    SweepResponse all = ctx.ok("user", SweepRequest.get("/rest/templates/parameter-types"));
                     Integer id = all.json().get("find { it.name == '" + name + "' }.id");
                     if (id == null) {
                         ctx.fail(all, "the uploaded parameter type " + name + " is listed after its job completed");
@@ -849,7 +850,7 @@ class DeliverySweepGroup implements SweepGroup {
     }
 
     private static void readParamTypeBack(SweepContext ctx, int id, String name, List<String> valueKeys) {
-        SweepResponse read = ctx.ok("anonymous", paramType(id));
+        SweepResponse read = ctx.ok("user", paramType(id));
         if (!read.is2xx()) {
             return;
         }
@@ -861,7 +862,7 @@ class DeliverySweepGroup implements SweepGroup {
 
     private static void removeParamTypeAndReadGone(SweepContext ctx, SweepIdentity as, int id) {
         ctx.ok(as, SweepRequest.delete("/rest/templates/parameter-type/{id}").var("id", id));
-        ctx.call("anonymous", paramType(id).note("read after the delete"),
+        ctx.call("user", paramType(id).note("read after the delete"),
                 Cell.status(404, "No such parameter type: " + id));
     }
 }

@@ -287,18 +287,18 @@ class WebAppITTest extends ITTest {
      */
     @Test
     void aRedirectToAnIconNamesNoHost() {
-        Response aton = given().header("X-Forwarded-Host", "other.example.org").header("X-Forwarded-Proto", "https")
+        Response aton = given().auth().oauth2(accessToken("editor")).header("X-Forwarded-Host", "other.example.org").header("X-Forwarded-Proto", "https")
                 .redirects().follow(false).when().get("/rest/aton-icon/overview");
         assertEquals(307, aton.statusCode());
         assertEquals("/img/aton/aton.png", aton.header("Location"));
 
-        Response batch = given().header("X-Forwarded-Host", "other.example.org").header("X-Forwarded-Proto", "https")
+        Response batch = given().auth().oauth2(accessToken()).header("X-Forwarded-Host", "other.example.org").header("X-Forwarded-Proto", "https")
                 .redirects().follow(false).when().get("/rest/batch/instance/987654321/thumbnail.png");
         assertEquals(307, batch.statusCode());
         assertEquals("/img/filetypes/generic-32_32.png", batch.header("Location"));
 
         // Followed, the redirect ends at the icon on the host that was asked
-        Response followed = given().when().get("/rest/aton-icon/overview");
+        Response followed = given().auth().oauth2(accessToken("editor")).when().get("/rest/aton-icon/overview");
         assertEquals(200, followed.statusCode());
         assertTrue(followed.contentType().startsWith("image/png"), "was " + followed.contentType());
     }

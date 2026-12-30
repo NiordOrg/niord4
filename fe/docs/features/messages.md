@@ -421,7 +421,7 @@ reports), so a signed-in account without it is not offered what would be refused
 | Select all                                                    | always                                             |
 | Clear selection                                               | selection > 0                                      |
 | Compare                                                       | exactly 2 selected                                 |
-| Export results                                                | logged in                                          |
+| Export results                                                | domain role                                        |
 | Export selection                                              | domain role **and** selection > 0                  |
 | Import                                                        | `admin` or `sysadmin`                              |
 | Update status                                                 | `editor` **and** selection > 0                     |
@@ -497,11 +497,12 @@ request (`TICKETED_REQUEST`, see [platform.md](../platform.md#token-refresh-and-
 navigation sends, no bearer and no domain header; kept by nothing) and saves the answer as a download,
 so a print the backend cannot make leaves the page as it was and says so in a toast
 (`messages.print.errorDocument`) instead of replacing the application with the backend's error document.
-Tickets are never cached. The print dialog and the export ask for a `user`-role ticket when the user
+Tickets are never cached. The print dialog asks for a `user`-role ticket when the user
 holds that role in the session domain (`AuthFacade.hasDomainUserRole`): a ticket with no role names
-the user but grants none, so the backend would leave the non-public messages out of a printed or
-exported list and refuse the PDF of a single draft with 403. A guest, or a signed-in user with no role
-in the session domain, asks with no role and gets the public messages. Actions that must act on "the current selection" server-side first bundle the
+the user but grants none, so the backend would leave the non-public messages out of a printed
+list and refuse the PDF of a single draft with 403. A guest, or a signed-in user with no role
+in the session domain, asks with no role and gets the public messages. The export is offered only to a
+user with a role in the session domain, and always asks for a `user`-role ticket. Actions that must act on "the current selection" server-side first bundle the
 ids into a short-lived temporary message tag and pass its id — the selection ids are never posted
 directly. See [../backend-api-notes.md](../backend-api-notes.md) for the ticket and temp-tag endpoints.
 

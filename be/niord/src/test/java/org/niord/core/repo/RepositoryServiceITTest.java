@@ -21,10 +21,13 @@ import org.springframework.mock.web.MockMultipartHttpServletRequest;
 import org.springframework.util.unit.DataSize;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
+import org.niord.core.user.Roles;
 import org.niord.core.util.WebUtils;
 import org.niord.core.web.NiordWebException;
 import org.niord.test.ITTest;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.security.authentication.TestingAuthenticationToken;
+import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.context.request.ServletRequestAttributes;
@@ -68,9 +71,9 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * against the {@link ITTest} infrastructure.
  *
  * <p>The repository's files are rows of the store, so these tests exercise the string path API
- * ({@code getRepoUri}, {@code getNewTempDir}, {@code validateTempRepoPath}, {@code resolveInRepo},
- * {@code updateRepoFolderFromTempEditFolder}, {@code createTempEditRepoFolder}), the anonymous read handlers
- * ({@code streamFile}, {@code getThumbnail}, {@code listFiles}) called directly, so their own path containment
+ * ({@code getRepoUri}, {@code newTempDir}, {@code validateTempRepoPath}, {@code resolveInRepo},
+ * {@code updateRepoFolderFromTempEditFolder}, {@code createTempEditRepoFolder}), the read handlers
+ * ({@code streamFile}, {@code getThumbnail}, {@code listFiles}, which asks for the editor role) called directly, so their own path containment
  * is tested without the HTTP firewall in front of them, the hourly sweep, and the store's own operations: the
  * upsert, the whole-row read, the folder copy and the overlapping saves the upsert exists for.
  *
@@ -100,6 +103,7 @@ class RepositoryServiceITTest extends ITTest {
 
     @AfterEach
     void cleanUp() {
+        SecurityContextHolder.clearContext();
         for (String folder : createdFolders) {
             try {
                 store.deleteFolder(folder);
@@ -172,12 +176,12 @@ class RepositoryServiceITTest extends ITTest {
     }
 
     // ------------------------------------------------------------------------------------------- //
-    // getNewTempDir
+    // newTempDir
     // ------------------------------------------------------------------------------------------- //
 
     @Test
-    void getNewTempDirReturnsUuidDirectoryUnderTemp() {
-        RepoFileVo dir = repo.getNewTempDir();
+    void newTempDirReturnsUuidDirectoryUnderTemp() {
+        RepoFileVo dir = RepositoryService.newTempDir();
 
         assertNotNull(dir.getName(), "a new temp dir must carry a name");
         assertFalse(dir.getName().trim().isEmpty(), "the name (a UUID) must not be blank");
@@ -189,9 +193,9 @@ class RepositoryServiceITTest extends ITTest {
     }
 
     @Test
-    void getNewTempDirReturnsDistinctNamesOnEachCall() {
-        RepoFileVo a = repo.getNewTempDir();
-        RepoFileVo b = repo.getNewTempDir();
+    void newTempDirReturnsDistinctNamesOnEachCall() {
+        RepoFileVo a = RepositoryService.newTempDir();
+        RepoFileVo b = RepositoryService.newTempDir();
         assertNotEquals(a.getName(), b.getName(),
                 "each call must mint a fresh unique directory name");
     }
@@ -325,8 +329,15 @@ class RepositoryServiceITTest extends ITTest {
         assertEquals("File not found", response.getBody(), "the 404 body must not echo the requested path");
     }
 
+    /** Signs an editor in on this thread; {@link #cleanUp()} signs it out */
+    private static void asEditor() {
+        SecurityContextHolder.getContext().setAuthentication(
+                new TestingAuthenticationToken("it-editor", null, Roles.EDITOR));
+    }
+
     @Test
     void listFilesRefusesAFolderOutsideTheRepositoryOrTheServedRoots() {
+        asEditor();
         NiordWebException escape = assertThrows(NiordWebException.class, () -> repo.listFiles("/.."),
                 "the folder holding the repository root must not be listed");
         assertEquals(404, escape.getStatusCode().value());
@@ -344,6 +355,7 @@ class RepositoryServiceITTest extends ITTest {
     /** Every row is an upload, named like a thumbnail or a map image or not; the custom map thumbnail is not listed */
     @Test
     void listFilesListsTheUploadsDirectlyInAFolder() {
+        asEditor();
         String folder = track("messages/it-list-" + System.nanoTime());
         store.write(folder + "/chart.pdf", bytes("pdf"), now());
         store.write(folder + "/chart_thumb_64.pdf", bytes("thumb"), now());
@@ -882,7 +894,7 @@ class RepositoryServiceITTest extends ITTest {
 
     @Test
     void anUploadAboveTheTotalOfTheTemporaryFilesIsRefusedAndWritesNothing() throws Exception {
-        String edit = track(repo.getNewTempDir().getPath());
+        String edit = track(RepositoryService.newTempDir().getPath());
         RepositoryService service = withRoom(10, 10);
 
         service.uploadFile("/" + edit + "/1", upload("a.txt", "b.txt"));
@@ -895,7 +907,7 @@ class RepositoryServiceITTest extends ITTest {
 
     @Test
     void anUploadAboveTheNumberOfFilesOfItsEditFolderIsRefusedWhole() throws Exception {
-        String edit = track(repo.getNewTempDir().getPath());
+        String edit = track(RepositoryService.newTempDir().getPath());
         // The files copied in for a copy of a message count, whatever revision they are of
         for (int i = 0; i < RepositoryService.MAX_EDIT_FOLDER_FILES - 1; i++) {
             store.write(edit + "/" + i % 3 + "/old-" + i + ".txt", bytes("x"), now());
@@ -906,12 +918,12 @@ class RepositoryServiceITTest extends ITTest {
 
         repo.uploadRows(edit + "/3", upload("a.txt"));
         assertRefused(413, () -> repo.uploadRows(edit + "/3", upload("b.txt")));
-        repo.uploadRows(track(repo.getNewTempDir().getPath()) + "/3", upload("b.txt"));
+        repo.uploadRows(track(RepositoryService.newTempDir().getPath()) + "/3", upload("b.txt"));
     }
 
     @Test
     void anUploadAboveTheSizeOfItsEditFolderIsRefused() {
-        String edit = track(repo.getNewTempDir().getPath());
+        String edit = track(RepositoryService.newTempDir().getPath());
         RepositoryService service = withRoom(1L << 40, 1L << 40);
         store.write(edit + "/1/a.txt", bytes("12345"), now());
 

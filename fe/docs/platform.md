@@ -303,7 +303,7 @@ the token on the request when the domain header is added.
 Downloads that leave the app (PDF renders, ZIP/JSON exports, anything opened in a new tab) cannot
 carry a bearer header, so they go through a short-lived single-use ticket: `AuthTicketService`
 fetches one per download (never cached) and `TicketedDownloadService` is the one home for the
-pattern, with `openPublic(url)` as the explicit no-ticket mode. The ticket semantics — what `?role=`
+pattern, with `openPublic(url)` as the explicit no-ticket mode for an endpoint that asks for no role. The ticket semantics — what `?role=`
 does and what its absence means — and the root-relative file addresses that must go through
 `ApiUrlResolver` are in [backend-api-notes.md](./backend-api-notes.md) → _One-time tickets_.
 

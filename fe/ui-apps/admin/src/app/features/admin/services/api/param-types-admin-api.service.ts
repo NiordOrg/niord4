@@ -83,7 +83,7 @@ export class ParamTypesAdminApiService {
     return this.http.delete(`${this.apiBaseUrl}/templates/parameter-type/${id}`);
   }
 
-  /** Public JSON export (no ticket) — opened via `TicketedDownloadService.openPublic`. */
+  /** Bare JSON export URL — `TicketedDownloadService.openTicketed(.., 'sysadmin')` appends `?ticket=`. */
   exportUrl(): string {
     return `${this.apiBaseUrl}/templates/parameter-types/export`;
   }

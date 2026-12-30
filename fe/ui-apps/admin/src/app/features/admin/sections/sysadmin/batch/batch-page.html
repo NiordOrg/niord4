@@ -85,7 +85,7 @@
                               class="link-button inline-flex items-center gap-1 text-sm"
                               (click)="download(row.instance)"
                             >
-                              <img [src]="thumbnailUrl(row.instance)" alt="" class="h-4 w-4" />
+                              <app-batch-file-icon [instanceId]="row.instance.instanceId" />
                               {{ row.instance.fileName }}
                             </button>
                           }

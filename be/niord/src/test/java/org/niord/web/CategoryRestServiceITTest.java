@@ -39,13 +39,13 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 
 /**
  * Integration tests for {@link CategoryRestService}: the HTTP contract of the {@code /rest/categories}
- * endpoints, including authorization. Reads ({@code GET search}, {@code all}, {@code category-roots},
- * {@code category/{id}}, {@code export}) are {@code @PermitAll}; the AtoN-filtering {@code PUT search}
+ * endpoints, including authorization. The reads {@code all}, {@code category/{id}} and
+ * {@code export} require the {@code user} role, {@code GET search} and {@code category-roots} are open; the AtoN-filtering {@code PUT search}
  * requires the {@code editor} role and takes at most {@link CategoryRestService#MAX_SEARCH_ATONS} AtoNs;
  * all writes (create/update/delete, move-category, change-sort-order, recompute-tree-sort-order,
  * upload-categories) require the {@code sysadmin} role, exercised with a real Keycloak token.
  *
- * <p>Reads and negative-security cases need no token. Positive role-based cases create data that is
+ * <p>The negative-security cases need no token. Positive role-based cases create data that is
  * committed (HTTP requests run in the server's own transaction, which {@code @Transactional} cannot
  * roll back), so created categories are tracked and deleted in {@link #cleanup()} using unique
  * {@code IT-REST-} names that never occur in the seed data.
@@ -98,7 +98,7 @@ class CategoryRestServiceITTest extends ITTest {
     }
 
     // ------------------------------------------------------------------------------------------- //
-    // Unauthenticated reads (@PermitAll)
+    // Reads
     // ------------------------------------------------------------------------------------------- //
 
     @Test
@@ -113,7 +113,7 @@ class CategoryRestServiceITTest extends ITTest {
 
     @Test
     void getAllReturnsNonEmptyTree() {
-        given()
+        given().auth().oauth2(accessToken("user")).header("NiordDomain", "niord-nw")
                 .when().get("/rest/categories/all")
                 .then().statusCode(200)
                 .body("size()", greaterThan(0));
@@ -123,7 +123,7 @@ class CategoryRestServiceITTest extends ITTest {
     void exportPrunesIdsFromCategories() {
         // The export endpoint nulls out the ids of every (recursively nested) category, while
         // keeping the descriptions. RestAssured maps a missing/null JSON field to a Java null.
-        given()
+        given().auth().oauth2(accessToken("user")).header("NiordDomain", "niord-nw")
                 .when().get("/rest/categories/export")
                 .then().statusCode(200)
                 .body("size()", greaterThan(0))
@@ -136,7 +136,7 @@ class CategoryRestServiceITTest extends ITTest {
         int rootId = given().queryParam("lang", "en").when().get("/rest/categories/category-roots")
                 .then().statusCode(200).extract().path("[0].id");
 
-        given()
+        given().auth().oauth2(accessToken("user")).header("NiordDomain", "niord-nw")
                 .when().get("/rest/categories/category/" + rootId)
                 .then().statusCode(200)
                 .body("id", is(rootId));
@@ -309,7 +309,7 @@ class CategoryRestServiceITTest extends ITTest {
     void createCategoryAsAdminPersistsAndIsReadable() {
         int id = createCategoryAsAdmin("IT-REST-Create");
 
-        given()
+        given().auth().oauth2(accessToken("user")).header("NiordDomain", "niord-nw")
                 .when().get("/rest/categories/category/" + id)
                 .then().statusCode(200)
                 .body("id", is(id))
@@ -323,7 +323,7 @@ class CategoryRestServiceITTest extends ITTest {
 
         // CR1: GET /rest/categories/category/{id}?parent=true now honours the param and serializes the
         // parent, mirroring AreaRestService.getArea. The default (no param) still omits it (below).
-        given()
+        given().auth().oauth2(accessToken("user")).header("NiordDomain", "niord-nw")
                 .queryParam("parent", true)
                 .when().get("/rest/categories/category/" + child)
                 .then().statusCode(200)
@@ -331,7 +331,7 @@ class CategoryRestServiceITTest extends ITTest {
                 .body("parent.id", is(parent));
 
         // Default request (no parent param) omits the parent — additive change, default unchanged.
-        given()
+        given().auth().oauth2(accessToken("user")).header("NiordDomain", "niord-nw")
                 .when().get("/rest/categories/category/" + child)
                 .then().statusCode(200)
                 .body("id", is(child))
@@ -349,7 +349,7 @@ class CategoryRestServiceITTest extends ITTest {
                 .then().statusCode(200)
                 .body("descs[0].name", is("IT-REST-Upd-Renamed"));
 
-        given()
+        given().auth().oauth2(accessToken("user")).header("NiordDomain", "niord-nw")
                 .when().get("/rest/categories/category/" + id)
                 .then().statusCode(200)
                 .body("descs[0].name", is("IT-REST-Upd-Renamed"));
@@ -413,7 +413,7 @@ class CategoryRestServiceITTest extends ITTest {
 
         // CR1: verify the reparenting via GET /rest/categories/category/{id}?parent=true, which now
         // serializes the (new) parent.
-        given()
+        given().auth().oauth2(accessToken("user")).header("NiordDomain", "niord-nw")
                 .queryParam("parent", true)
                 .when().get("/rest/categories/category/" + child)
                 .then().statusCode(200)
@@ -444,7 +444,7 @@ class CategoryRestServiceITTest extends ITTest {
 
     /** Reads back the stored sibling sort order of a category. */
     private double siblingSortOrderOf(int id) {
-        Number sortOrder = given()
+        Number sortOrder = given().auth().oauth2(accessToken("user")).header("NiordDomain", "niord-nw")
                 .when().get("/rest/categories/category/" + id)
                 .then().statusCode(200)
                 .extract().path("siblingSortOrder");
@@ -473,7 +473,7 @@ class CategoryRestServiceITTest extends ITTest {
         renameCategoryWithoutOrderAsAdmin(child, "IT-REST-Keep-Renamed");
 
         assertEquals(42.5, siblingSortOrderOf(child), 0.0, "a name-only save must keep the stored order");
-        given()
+        given().auth().oauth2(accessToken("user")).header("NiordDomain", "niord-nw")
                 .when().get("/rest/categories/category/" + child)
                 .then().statusCode(200)
                 .body("descs[0].name", is("IT-REST-Keep-Renamed"));

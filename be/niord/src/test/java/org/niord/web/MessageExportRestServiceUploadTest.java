@@ -78,7 +78,7 @@ class MessageExportRestServiceUploadTest {
         BatchService batchService = mock(BatchService.class);
         MessageExportRestService service = new MessageExportRestService(
                 mock(MessageSearchRestService.class), mock(MessageExportService.class), domainService,
-                mock(MessageTagService.class), mock(UserService.class));
+                mock(MessageTagService.class), mock(UserService.class), 1);
         ReflectionTestUtils.setField(service, "batchService", batchService);
 
         MockMultipartHttpServletRequest request = new MockMultipartHttpServletRequest();
@@ -113,7 +113,7 @@ class MessageExportRestServiceUploadTest {
             BatchService batchService = mock(BatchService.class);
             MessageExportRestService service = new MessageExportRestService(
                     mock(MessageSearchRestService.class), mock(MessageExportService.class), mock(DomainService.class),
-                    mock(MessageTagService.class), userService);
+                    mock(MessageTagService.class), userService, 1);
             ReflectionTestUtils.setField(service, "batchService", batchService);
 
             for (boolean createBaseData : new boolean[] { true, false }) {
@@ -149,7 +149,7 @@ class MessageExportRestServiceUploadTest {
         BatchService batchService = mock(BatchService.class);
         MessageExportRestService service = new MessageExportRestService(
                 mock(MessageSearchRestService.class), mock(MessageExportService.class), mock(DomainService.class),
-                mock(MessageTagService.class), mock(UserService.class));
+                mock(MessageTagService.class), mock(UserService.class), 1);
         ReflectionTestUtils.setField(service, "batchService", batchService);
         MockMultipartHttpServletRequest request = new MockMultipartHttpServletRequest();
         request.addFile(new MockMultipartFile("file", "many.zip", "application/zip", bytes.toByteArray()));

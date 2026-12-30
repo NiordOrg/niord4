@@ -101,6 +101,7 @@ public class TemplateExecutionRestService extends AbstractBatchableRestService {
      * @return the parameter types
      */
     @GetMapping(value = "/parameter-types", produces = "application/json;charset=UTF-8")
+    @RolesAllowed(Roles.USER)
     public List<ParamTypeVo> getParamTypes(@RequestParam(name = "lang", required = false) String lang) {
 
         DataFilter filter = DataFilter.get().defaultLanguage(app.getDefaultLanguage()).lang(lang);
@@ -116,11 +117,19 @@ public class TemplateExecutionRestService extends AbstractBatchableRestService {
      *     <li>Resets all IDs to make them suitable for export/import</li>
      *     <li>Removes standard parameter types, as these are code</li>
      * </ul>
+     * The export is opened as a link, which carries no token but a ticket asked for with the role, so the role is
+     * checked here and not by an annotation.
      *
      * @return the parameter types
      */
     @GetMapping(value = "/parameter-types/export", produces = "application/json;charset=UTF-8")
+    @PermitAll // Sysadmin role enforced programmatically
     public List<ParamTypeVo> exportParamTypes() {
+
+        // The role of the signed-in user, or of the ticket a link carries
+        if (!userService.isCallerInRole(Roles.SYSADMIN)) {
+            throw new NiordWebException(403);
+        }
 
         List<ParamTypeVo> result = getParamTypes(null);
 
@@ -156,6 +165,7 @@ public class TemplateExecutionRestService extends AbstractBatchableRestService {
 
     /** Returns the parameter type with the given id */
     @GetMapping(value = "/parameter-type/{id}", produces = "application/json;charset=UTF-8")
+    @RolesAllowed(Roles.USER)
     public ParamTypeVo getParamType(
             @PathVariable("id") Integer id,
             @RequestParam(name = "lang", required = false) String lang) {
@@ -316,6 +326,7 @@ public class TemplateExecutionRestService extends AbstractBatchableRestService {
     @PostMapping(value = "/validate-light-character",
             consumes = "application/json;charset=UTF-8",
             produces = "application/json;charset=UTF-8")
+    @RolesAllowed(Roles.EDITOR)
     public NgRemoveValidateResponse validateLightCharacter(@RequestBody NgRemoveValidateParam param) throws Exception {
         NgRemoveValidateResponse response = new NgRemoveValidateResponse();
         response.setValue(param.getValue());
@@ -332,6 +343,7 @@ public class TemplateExecutionRestService extends AbstractBatchableRestService {
     @PostMapping(value = "/validate-call-sign",
             consumes = "application/json;charset=UTF-8",
             produces = "application/json;charset=UTF-8")
+    @RolesAllowed(Roles.EDITOR)
     public NgRemoveValidateResponse validateCallSign(@RequestBody NgRemoveValidateParam param) throws Exception {
         if (param == null || param.getValue() == null) {
             throw new NiordWebException("No value to validate", 400);

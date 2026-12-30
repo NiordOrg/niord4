@@ -88,9 +88,6 @@ public class BatchMsgArchiveImportReader extends AbstractItemHandler {
     int messageNo = 0;
 
     @Inject
-    RepositoryService repositoryService;
-
-    @Inject
     RepoStore store;
 
     /** The temp folder the archive was extracted to, whose rows close() deletes */
@@ -121,7 +118,7 @@ public class BatchMsgArchiveImportReader extends AbstractItemHandler {
         // Default implementation reads the messages from a message.json batch file
         Path path = batchService.getBatchJobDataFile(jobContext.getInstanceId());
         // Into temp rows of the store, which close() deletes when the job ends
-        tempArchiveRepoPath = repositoryService.getNewTempDir().getPath();
+        tempArchiveRepoPath = RepositoryService.newTempDir().getPath();
         return readArchive(path, tempArchiveRepoPath, store);
     }
 

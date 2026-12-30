@@ -89,7 +89,10 @@ export class AreasPage extends HierarchicalAdminPage<AreaRef, AreaEditorModel> {
 
   protected readonly cogItems = computed<MenuItem[]>(() => {
     const items: MenuItem[] = [
-      { label: this.exportLabel(), command: () => this.downloads.openPublic(this.api.exportUrl()) },
+      {
+        label: this.exportLabel(),
+        command: () => this.downloads.openTicketed(this.api.exportUrl(), 'user'),
+      },
       { label: this.importLabel(), command: () => this.importDialog().open() },
       { separator: true },
       { label: this.reindexAreasLabel(), command: () => this.recomputeAreas() },

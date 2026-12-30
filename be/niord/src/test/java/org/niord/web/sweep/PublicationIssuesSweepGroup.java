@@ -1465,10 +1465,12 @@ class PublicationIssuesSweepGroup implements SweepGroup {
         }
         SweepRequest list = SweepRequest.get("/rest/repo/list/{*folder}")
                 .var("folder", path.substring(0, path.lastIndexOf('/'))).note("the folder of an open issue");
-        SweepResponse own = ctx.ok("user", list);
+        SweepResponse own = ctx.ok("editor", list);
         ctx.check(!own.json().getList("name").isEmpty(), "the folder lists its document to its domain", own);
-        SweepResponse none = ctx.ok("anonymous", list);
-        ctx.checkEquals(List.of(), none.json().getList("name"), "the files the folder lists to anybody", none);
+        SweepResponse none = ctx.ok("sysadmin", SweepRequest.get("/rest/repo/list/{*folder}")
+                .var("folder", path.substring(0, path.lastIndexOf('/'))).domain(OTHER_DOMAIN)
+                .note("the folder of an open issue of another domain"));
+        ctx.checkEquals(List.of(), none.json().getList("name"), "the files the folder lists to another domain", none);
         // A user of another domain, who holds the role there
         SweepResponse other = ctx.send("sysadmin", SweepRequest.get("/rest/repo/file/{*file}").var("file", path)
                 .domain(OTHER_DOMAIN).note("the document of an open issue of another domain"));

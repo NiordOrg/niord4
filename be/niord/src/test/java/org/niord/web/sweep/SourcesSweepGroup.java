@@ -28,10 +28,10 @@ import java.util.Set;
  * ({@code endpoints/sources.json}), end to end. The other groups copy its shape.
  *
  * <p>The fixture is two sources made through the API as admin, an active one with an English and a Danish
- * description and an inactive one; the reads assert they hold them. The four handlers carry no code check, so their
- * role cells are the annotation's: one anonymous call each for the three {@code @RolesAllowed(ADMIN)} writes and the
- * upload (expected 401), and the sweep as the least privileged identity the annotation admits (anonymous for the
- * reads, admin for the writes). The writes make a row of their own, read it back field by field, remove it and read
+ * description and an inactive one; the reads assert they hold them. The list of all sources is also opened as
+ * a link with a ticket, so its handler checks the role and its cells are written out. The other handlers carry no
+ * code check, so their role cells are the annotation's: one anonymous call each (expected 401), and the sweep as the
+ * least privileged identity the annotation admits (user for the reads, admin for the writes). The writes make a row of their own, read it back field by field, remove it and read
  * it gone; the upload's job is awaited to COMPLETED and its log read. The full run adds the probes (unknown and
  * malformed ids, empty and nameless bodies, a mismatched id, empty and broken files) and the variants (the inactive
  * filter, the Danish name, the limit, the alias path of the create).
@@ -82,7 +82,7 @@ class SourcesSweepGroup implements SweepGroup {
 
     /** The id of the source of the English name (active or not), or null */
     static Integer idOf(SweepContext ctx, String name) {
-        SweepResponse found = ctx.ok("anonymous", SweepRequest.get("/rest/sources/search")
+        SweepResponse found = ctx.ok("user", SweepRequest.get("/rest/sources/search")
                 .query("lang", "en").query("name", name).query("inactive", true));
         return found.json().get("find { it.descs.find { d -> d.lang == 'en' }.name == '" + name + "' }.id");
     }
@@ -107,7 +107,7 @@ class SourcesSweepGroup implements SweepGroup {
             Object id = ctx.row(row);
             ctx.send("admin", SweepRequest.delete("/rest/sources/source/{id}").var("id", id));
             // The delete's status is not enough: read the row gone
-            SweepResponse read = ctx.send("anonymous", get(id).note("read after the tear-down's delete"));
+            SweepResponse read = ctx.send("user", get(id).note("read after the tear-down's delete"));
             if (!SweepEngine.matches(Cell.status(404, "No such source: " + id), read)) {
                 left.add(row + " (id " + id + ", read after the delete: " + read.status() + ")");
             }
@@ -169,10 +169,12 @@ class SourcesSweepGroup implements SweepGroup {
 
         cases.add("getAllSources", SweepCase
                 .of((ctx, row) -> SweepRequest.get("/rest/sources/all").query("lang", "en"))
+                .as("user")
                 .variants((ctx, as) -> {
-                    // A public read answers the same in another domain, and for a token with no header at all
-                    ctx.expectRows(ctx.ok(as, SweepRequest.get("/rest/sources/all").domain("niord-nm")), null, ACTIVE);
-                    ctx.expectRows(ctx.ok("user", SweepRequest.get("/rest/sources/all").domain(null)), null, ACTIVE);
+                    // The list is the same in every domain, for a caller with the role there
+                    ctx.expectRows(ctx.ok("sysadmin", SweepRequest.get("/rest/sources/all").domain("niord-nm")), null,
+                            ACTIVE);
+                    ctx.expectRows(ctx.ok("sysadmin", SweepRequest.get("/rest/sources/all").domain(null)), null, ACTIVE);
                     SweepResponse limited = ctx.ok(as, SweepRequest.get("/rest/sources/all").query("limit", 1));
                     ctx.checkEquals(1, limited.json().getList("$").size(), "the number of sources with limit=1",
                             limited);
@@ -260,7 +262,7 @@ class SourcesSweepGroup implements SweepGroup {
                         return;
                     }
                     try {
-                        SweepResponse read = ctx.ok("anonymous", get(id));
+                        SweepResponse read = ctx.ok("user", get(id));
                         ctx.checkEquals("UPL", read.json().getString("descs.find { it.lang == 'en' }.abbreviation"),
                                 "the uploaded source's English abbreviation", read);
                     } finally {
@@ -318,10 +320,10 @@ class SourcesSweepGroup implements SweepGroup {
         }
     }
 
-    /** Reads the source back as anonymous and checks every field the write sent */
+    /** Reads the source back as a user and checks every field the write sent */
     private static void readBack(SweepContext ctx, int id, boolean active, String enName, String enAbbreviation,
                                  String daName, String daAbbreviation) {
-        SweepResponse read = ctx.ok("anonymous", get(id));
+        SweepResponse read = ctx.ok("user", get(id));
         if (!read.is2xx()) {
             return;
         }
@@ -340,6 +342,6 @@ class SourcesSweepGroup implements SweepGroup {
     /** Removes the source as the identity and reads it gone */
     private static void removeAndReadGone(SweepContext ctx, SweepIdentity as, int id) {
         ctx.ok(as, SweepRequest.delete("/rest/sources/source/{id}").var("id", id));
-        ctx.call("anonymous", get(id).note("read after the delete"), Cell.status(404, "No such source: " + id));
+        ctx.call("user", get(id).note("read after the delete"), Cell.status(404, "No such source: " + id));
     }
 }

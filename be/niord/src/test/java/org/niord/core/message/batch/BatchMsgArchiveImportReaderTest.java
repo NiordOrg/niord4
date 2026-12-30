@@ -66,7 +66,7 @@ class BatchMsgArchiveImportReaderTest {
         return zip;
     }
 
-    /** The temp folder an archive is extracted to, as RepositoryService.getNewTempDir names one */
+    /** The temp folder an archive is extracted to, as RepositoryService.newTempDir names one */
     private static final String TEMP = "temp/f823b7d5-9559-4a76-b3a3-6d32f2bf55f2";
 
     /** A store that records every write as path -> content; the extraction writes rows, never files */
@@ -146,7 +146,7 @@ class BatchMsgArchiveImportReaderTest {
 
     // ------------------------------------------------------------------ toExtractedMessages
 
-    /** The repository path of an extracted archive's folder, as RepositoryService.getNewTempDir names it */
+    /** The repository path of an extracted archive's folder, as RepositoryService.newTempDir names it */
     private static final String ARCHIVE_FOLDER = "temp/0b7e2c1a-archive";
 
     private static SystemMessageVo message(String repoPath) {

@@ -307,7 +307,7 @@ class DeliveryFaultRestITTest extends ITTest {
         appender.start();
         logger.addAppender(appender);
         try {
-            given().contentType(ContentType.JSON)
+            given().auth().oauth2(accessToken("user")).header("NiordDomain", "niord-nw").contentType(ContentType.JSON)
                     .queryParam("template", name)
                     .body("{\"type\":\"FeatureCollection\",\"features\":[{\"type\":\"Feature\",\"properties\":{},"
                             + "\"geometry\":{\"type\":\"Point\",\"coordinates\":[10.5,56.0]}}]}")

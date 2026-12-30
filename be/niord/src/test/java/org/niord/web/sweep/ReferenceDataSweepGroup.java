@@ -44,8 +44,9 @@ import java.util.concurrent.Callable;
  * {@code AreaRestService}, {@code CategoryRestService}, {@code ChartRestService}, {@code DictionaryRestService},
  * {@code DomainRestService} and {@code MessageSeriesRestService}.
  *
- * <p>One has a code check, {@code GET /rest/domains/all}, which refuses nobody and looks up the Keycloak state for a
- * sysadmin only. The others have none: their role cells are the annotation's (one anonymous call each for the
+ * <p>Five have a code check: {@code GET /rest/domains/all}, which refuses nobody and looks up the Keycloak state for
+ * a sysadmin only, and the four exports opened as a link with a ticket (areas, categories, charts, dictionaries),
+ * whose cells are written out. The others have none: their role cells are the annotation's (one anonymous call each for the
  * {@code @RolesAllowed} ones, every tier in the full run), and the sweep runs as the least privileged identity the
  * annotation admits. The ten other entries marked {@code found} call {@code requireByPrimaryKey} or
  * {@code MessageSeriesService.requireSeriesAndYear}, input checks (404 or 400 for an unknown id or a year out of
@@ -173,7 +174,7 @@ class ReferenceDataSweepGroup implements SweepGroup {
             ctx.send(area ? "admin" : "sysadmin", area ? deleteArea(id) : deleteCategory(id));
             for (String row : List.of(root, child)) {
                 if (ctx.hasRow(row)) {
-                    SweepResponse read = ctx.send("anonymous", (area ? getArea(ctx.row(row)) : getCategory(ctx.row(row)))
+                    SweepResponse read = ctx.send("user", (area ? getArea(ctx.row(row)) : getCategory(ctx.row(row)))
                             .note("read after the tear-down's delete"));
                     if (!read.is2xx() || read.body().length > 0) {
                         left.add(row + " (id " + ctx.row(row) + ", read after the delete: " + read.status() + ")");
@@ -274,7 +275,8 @@ class ReferenceDataSweepGroup implements SweepGroup {
 
     private void areaCases(SweepCases cases) {
         cases.add("getAllAreas", SweepCase
-                .of((ctx, row) -> SweepRequest.get("/rest/areas/all")));
+                .of((ctx, row) -> SweepRequest.get("/rest/areas/all"))
+                .as("user"));
 
         cases.add("getAreaRoots", SweepCase
                 .of((ctx, row) -> SweepRequest.get("/rest/areas/area-roots").query("lang", "en"))
@@ -455,7 +457,7 @@ class ReferenceDataSweepGroup implements SweepGroup {
                         int b = createArea(ctx, as, ctx.name("move-b-" + ctx.unique()), ctx.row(AREA_ROOT), 6);
                         SweepResponse moved = ctx.ok(as, moveArea(b, a));
                         ctx.checkEquals("true", moved.text().trim(), "the answer of the move", moved);
-                        SweepResponse read = ctx.ok("anonymous", getArea(b).query("parent", true));
+                        SweepResponse read = ctx.ok("user", getArea(b).query("parent", true));
                         ctx.checkEquals(a, read.json().getInt("parent.id"), "the moved area's parent", read);
                         ctx.checkEquals(ctx.row(AREA_ROOT), read.json().getInt("parent.parent.id"),
                                 "the moved area's grandparent", read);
@@ -483,8 +485,8 @@ class ReferenceDataSweepGroup implements SweepGroup {
                         SweepResponse changed = ctx.ok(as, SweepRequest.put("/rest/areas/change-sort-order")
                                 .json(Map.of("areaId", second, "moveUp", true)));
                         ctx.checkEquals("true", changed.text().trim(), "the answer of the change", changed);
-                        double a = ctx.ok("anonymous", getArea(first)).json().getDouble("siblingSortOrder");
-                        SweepResponse read = ctx.ok("anonymous", getArea(second));
+                        double a = ctx.ok("user", getArea(first)).json().getDouble("siblingSortOrder");
+                        SweepResponse read = ctx.ok("user", getArea(second));
                         ctx.check(read.json().getDouble("siblingSortOrder") < a,
                                 "the area moved up sorts before its sibling (" + a + ")", read);
                     } finally {
@@ -521,7 +523,7 @@ class ReferenceDataSweepGroup implements SweepGroup {
                         Integer childId = areaId(ctx, child);
                         ctx.check(childId != null, "the uploaded child " + child + " is found", null);
                         if (childId != null) {
-                            SweepResponse read = ctx.ok("anonymous", getArea(childId).query("parent", true));
+                            SweepResponse read = ctx.ok("user", getArea(childId).query("parent", true));
                             ctx.checkEquals(rootId, read.json().getInt("parent.id"), "the uploaded child's parent", read);
                             ctx.checkEquals("COUNTRY", read.json().getString("type"), "the uploaded child's type", read);
                             ctx.checkEquals(child + "-da", read.json().getString("descs.find { it.lang == 'da' }.name"),
@@ -565,10 +567,10 @@ class ReferenceDataSweepGroup implements SweepGroup {
         return body;
     }
 
-    /** Reads the area back as anonymous (with its parent) and checks every field the write sent */
+    /** Reads the area back as a user (with its parent) and checks every field the write sent */
     @SuppressWarnings("unchecked")
     private static void readBackArea(SweepContext ctx, int id, Map<String, Object> sent) {
-        SweepResponse read = ctx.ok("anonymous", getArea(id).query("parent", true));
+        SweepResponse read = ctx.ok("user", getArea(id).query("parent", true));
         if (!read.is2xx()) {
             return;
         }
@@ -611,7 +613,7 @@ class ReferenceDataSweepGroup implements SweepGroup {
     private static void removeAreaAndReadGone(SweepContext ctx, SweepIdentity as, Object id) {
         SweepResponse removed = ctx.ok(as, deleteArea(id));
         ctx.checkEquals("true", removed.text().trim(), "the answer of the delete", removed);
-        SweepResponse read = ctx.ok("anonymous", getArea(id).note("read after the delete"));
+        SweepResponse read = ctx.ok("user", getArea(id).note("read after the delete"));
         ctx.checkEquals(0, read.body().length, "the size of the answer for the deleted area", read);
     }
 
@@ -630,6 +632,7 @@ class ReferenceDataSweepGroup implements SweepGroup {
 
         cases.add("exportCategories", SweepCase
                 .of((ctx, row) -> SweepRequest.get("/rest/categories/export"))
+                .as("user")
                 .variants((ctx, as) -> {
                     SweepResponse exported = ctx.ok(as, SweepRequest.get("/rest/categories/export"));
                     ctx.check(exported.json().get("find { it.descs.find { d -> d.name == '" + CATEGORY_ROOT
@@ -769,7 +772,7 @@ class ReferenceDataSweepGroup implements SweepGroup {
                         int b = createCategory(ctx, as, ctx.name("move-b-" + ctx.unique()), ctx.row(CATEGORY_ROOT), 6);
                         SweepResponse moved = ctx.ok(as, moveCategory(b, a));
                         ctx.checkEquals("true", moved.text().trim(), "the answer of the move", moved);
-                        SweepResponse read = ctx.ok("anonymous", getCategory(b).query("parent", true));
+                        SweepResponse read = ctx.ok("user", getCategory(b).query("parent", true));
                         ctx.checkEquals(a, read.json().getInt("parent.id"), "the moved category's parent", read);
                     } finally {
                         removeCategoryAndReadGone(ctx, as, a);
@@ -794,8 +797,8 @@ class ReferenceDataSweepGroup implements SweepGroup {
                         SweepResponse changed = ctx.ok(as, SweepRequest.put("/rest/categories/change-sort-order")
                                 .json(Map.of("categoryId", second, "moveUp", true)));
                         ctx.checkEquals("true", changed.text().trim(), "the answer of the change", changed);
-                        double a = ctx.ok("anonymous", getCategory(first)).json().getDouble("siblingSortOrder");
-                        SweepResponse read = ctx.ok("anonymous", getCategory(second));
+                        double a = ctx.ok("user", getCategory(first)).json().getDouble("siblingSortOrder");
+                        SweepResponse read = ctx.ok("user", getCategory(second));
                         ctx.check(read.json().getDouble("siblingSortOrder") < a,
                                 "the category moved up sorts before its sibling (" + a + ")", read);
                     } finally {
@@ -833,7 +836,7 @@ class ReferenceDataSweepGroup implements SweepGroup {
                         Integer childId = categoryId(ctx, child);
                         ctx.check(childId != null, "the uploaded child " + child + " is found", null);
                         if (childId != null) {
-                            SweepResponse read = ctx.ok("anonymous", getCategory(childId).query("parent", true));
+                            SweepResponse read = ctx.ok("user", getCategory(childId).query("parent", true));
                             ctx.checkEquals(rootId, read.json().getInt("parent.id"), "the uploaded child's parent", read);
                             ctx.checkEquals(child + "-da", read.json().getString("descs.find { it.lang == 'da' }.name"),
                                     "the uploaded child's Danish name", read);
@@ -882,7 +885,7 @@ class ReferenceDataSweepGroup implements SweepGroup {
 
     @SuppressWarnings("unchecked")
     private static void readBackCategory(SweepContext ctx, int id, Map<String, Object> sent) {
-        SweepResponse read = ctx.ok("anonymous", getCategory(id).query("parent", true));
+        SweepResponse read = ctx.ok("user", getCategory(id).query("parent", true));
         if (!read.is2xx()) {
             return;
         }
@@ -930,7 +933,7 @@ class ReferenceDataSweepGroup implements SweepGroup {
     private static void removeCategoryAndReadGone(SweepContext ctx, SweepIdentity as, Object id) {
         SweepResponse removed = ctx.ok(as, deleteCategory(id));
         ctx.checkEquals("true", removed.text().trim(), "the answer of the delete", removed);
-        SweepResponse read = ctx.ok("anonymous", getCategory(id).note("read after the delete"));
+        SweepResponse read = ctx.ok("user", getCategory(id).note("read after the delete"));
         ctx.checkEquals(0, read.body().length, "the size of the answer for the deleted category", read);
     }
 
@@ -974,6 +977,7 @@ class ReferenceDataSweepGroup implements SweepGroup {
 
         cases.add("getAllCharts", SweepCase
                 .of((ctx, row) -> SweepRequest.get("/rest/charts/all"))
+                .as("user")
                 .variants((ctx, as) -> {
                     SweepResponse limited = ctx.ok(as, SweepRequest.get("/rest/charts/all").query("limit", 1));
                     ctx.checkEquals(1, limited.json().getList("$").size(), "the number of charts with limit=1", limited);
@@ -1169,6 +1173,7 @@ class ReferenceDataSweepGroup implements SweepGroup {
 
         cases.add("exportDictionary", SweepCase
                 .of((ctx, row) -> SweepRequest.get("/rest/dictionaries/dictionary/{names}.json").var("names", DICTIONARY))
+                .as("sysadmin")
                 .probes((ctx, as) -> {
                     SweepResponse unknown = ctx.ok(as, SweepRequest.get("/rest/dictionaries/dictionary/{names}.json")
                             .var("names", ctx.name("nodictionary")).note("unknown-name probe"));
@@ -1689,7 +1694,7 @@ class ReferenceDataSweepGroup implements SweepGroup {
                     SweepResponse set = ctx.ok(as, SweepRequest.put("/rest/message-series/series/{seriesIds}/number/{year}")
                             .var("seriesIds", SERIES).var("year", WRITE_YEAR).json(11));
                     ctx.checkEquals("11", set.text().trim(), "the answer of the write", set);
-                    SweepResponse read = ctx.ok("anonymous", number(SERIES, WRITE_YEAR));
+                    SweepResponse read = ctx.ok("sysadmin", number(SERIES, WRITE_YEAR));
                     ctx.checkEquals("11", read.text().trim(), "the next number read back", read);
                 })
                 .probes((ctx, as) -> {

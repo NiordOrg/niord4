@@ -29,6 +29,7 @@ interface PageInternals {
   showExtended: () => boolean;
   extendedOverride: { set: (value: boolean | undefined) => void };
   onSearch: (value: string) => void;
+  cogItems: () => { label?: string; command?: () => void }[];
   copyEntry: (entry: DictionaryEntry) => void;
   editorModel: () => { mode: string; entry: DictionaryEntry } | undefined;
   pager: { first: () => number; setFirst: (first: number) => void };
@@ -42,6 +43,7 @@ interface SetupOptions {
 }
 
 function setup(entries: unknown[], options: SetupOptions = {}) {
+  const openTicketed = vi.fn(() => Promise.resolve());
   TestBed.configureTestingModule({
     providers: [
       {
@@ -61,7 +63,7 @@ function setup(entries: unknown[], options: SetupOptions = {}) {
         provide: NotificationService,
         useValue: { success: () => undefined, error: () => undefined },
       },
-      { provide: TicketedDownloadService, useValue: { openPublic: () => undefined } },
+      { provide: TicketedDownloadService, useValue: { openTicketed } },
       // The live-translation push has its own spec; stub it so page tests don't flush its fetches.
       {
         provide: TranslationRefreshService,
@@ -80,7 +82,12 @@ function setup(entries: unknown[], options: SetupOptions = {}) {
   }
   httpTesting.expectOne('/rest/dictionaries/dictionary/web/entries').flush(entries);
   fixture.detectChanges();
-  return { fixture, page: fixture.componentInstance as unknown as PageInternals, httpTesting };
+  return {
+    fixture,
+    page: fixture.componentInstance as unknown as PageInternals,
+    httpTesting,
+    openTicketed,
+  };
 }
 
 describe('DictionariesPage', () => {
@@ -92,6 +99,17 @@ describe('DictionariesPage', () => {
       { key: 'b', descs: [{ lang: 'en', value: 'w' }] },
     ]);
     expect(page.showExtended()).toBe(true);
+  });
+
+  it('Export opens the chosen dictionary with a ticket of the sysadmin role', () => {
+    const { page, openTicketed } = setup([]);
+
+    page.cogItems()[0].command!();
+
+    expect(openTicketed).toHaveBeenCalledExactlyOnceWith(
+      '/rest/dictionaries/dictionary/web.json',
+      'sysadmin',
+    );
   });
 
   it('guesses extended off when no desc carries a longValue; the user can override', () => {

@@ -38,10 +38,10 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * Integration tests for {@link AreaRestService}: the HTTP contract of the area endpoints, including
- * authorization. Reads are {@code @PermitAll}; writes require {@code admin}/{@code editor} roles,
- * exercised with a real Keycloak token (see {@link KeycloakTestTokens}).
+ * authorization. The reads require the {@code user} role ({@code /search} is open), the writes
+ * {@code admin}/{@code editor}, exercised with a real Keycloak token (see {@link KeycloakTestTokens}).
  *
- * <p>Reads and negative-security cases need no token. Positive role-based cases create data that is
+ * <p>The negative-security cases need no token. Positive role-based cases create data that is
  * committed (HTTP requests run in the server's own transaction, which {@code @Transactional} cannot
  * roll back), so created areas are tracked and deleted in {@link #cleanup()} using unique {@code
  * IT-REST-} names that never occur in the seed data.
@@ -110,7 +110,7 @@ class AreaRestServiceITTest extends ITTest {
     }
 
     // ------------------------------------------------------------------------------------------- //
-    // Unauthenticated reads (@PermitAll)
+    // Reads
     // ------------------------------------------------------------------------------------------- //
 
     @Test
@@ -125,7 +125,7 @@ class AreaRestServiceITTest extends ITTest {
 
     @Test
     void getAllReturnsNonEmptyTree() {
-        given()
+        given().auth().oauth2(accessToken("user")).header("NiordDomain", "niord-nw")
                 .when().get("/rest/areas/all")
                 .then().statusCode(200)
                 .body("size()", greaterThan(0));
@@ -136,7 +136,7 @@ class AreaRestServiceITTest extends ITTest {
         int rootId = given().queryParam("lang", "en").when().get("/rest/areas/area-roots")
                 .then().statusCode(200).extract().path("[0].id");
 
-        given()
+        given().auth().oauth2(accessToken("user")).header("NiordDomain", "niord-nw")
                 .when().get("/rest/areas/area/" + rootId)
                 .then().statusCode(200)
                 .body("id", is(rootId));
@@ -242,7 +242,7 @@ class AreaRestServiceITTest extends ITTest {
     void createAreaAsAdminPersistsAndIsReadable() {
         int id = createAreaAsAdmin("IT-REST-Create");
 
-        given()
+        given().auth().oauth2(accessToken("user")).header("NiordDomain", "niord-nw")
                 .when().get("/rest/areas/area/" + id)
                 .then().statusCode(200)
                 .body("id", is(id))
@@ -260,7 +260,7 @@ class AreaRestServiceITTest extends ITTest {
                 .then().statusCode(200)
                 .body("descs[0].name", is("IT-REST-Upd-Renamed"));
 
-        given()
+        given().auth().oauth2(accessToken("user")).header("NiordDomain", "niord-nw")
                 .when().get("/rest/areas/area/" + id)
                 .then().statusCode(200)
                 .body("descs[0].name", is("IT-REST-Upd-Renamed"));
@@ -302,7 +302,7 @@ class AreaRestServiceITTest extends ITTest {
                 .extract().asString().trim();
         assertEquals("true", body);
 
-        given()
+        given().auth().oauth2(accessToken("user")).header("NiordDomain", "niord-nw")
                 .queryParam("parent", true)
                 .when().get("/rest/areas/area/" + child)
                 .then().statusCode(200)
@@ -362,7 +362,7 @@ class AreaRestServiceITTest extends ITTest {
         renameAreaWithoutOrderAsAdmin(child, "IT-REST-Keep-Renamed");
 
         assertEquals(42.5, siblingSortOrderAsAdmin(child), 0.0, "a name-only save must keep the stored order");
-        given()
+        given().auth().oauth2(accessToken("user")).header("NiordDomain", "niord-nw")
                 .when().get("/rest/areas/area/" + child)
                 .then().statusCode(200)
                 .body("descs[0].name", is("IT-REST-Keep-Renamed"));

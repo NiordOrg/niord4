@@ -77,7 +77,10 @@ export class CategoriesPage extends HierarchicalAdminPage<CategoryRef, CategoryE
   private readonly reindexLabel = translateSignal('admin.categories.menu.reindex');
 
   protected readonly cogItems = computed<MenuItem[]>(() => [
-    { label: this.exportLabel(), command: () => this.downloads.openPublic(this.api.exportUrl()) },
+    {
+      label: this.exportLabel(),
+      command: () => this.downloads.openTicketed(this.api.exportUrl(), 'user'),
+    },
     { label: this.importLabel(), command: () => this.importDialog().open() },
     { separator: true },
     { label: this.reindexLabel(), command: () => this.recompute() },

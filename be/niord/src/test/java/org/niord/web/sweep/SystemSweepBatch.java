@@ -90,25 +90,9 @@ final class SystemSweepBatch {
                 .of((ctx, row) -> SweepRequest.get("/rest/batch/status"))
                 .as("admin")
                 .sweep((ctx, as) -> {
-                    // An admin sees every job type; anyone else the empty status, never a refusal
-                    SweepResponse admin = ctx.ok(as, SweepRequest.get("/rest/batch/status"));
-                    if (admin.is2xx()) {
-                        ctx.check(admin.json().getList("types.name").contains(SCRIPT_EXECUTOR),
-                                "an admin's status names the job type " + SCRIPT_EXECUTOR, admin);
-                    }
-                    for (String identity : List.of("anonymous", "user", "editor", "adminElsewhere",
-                            "userOtherDomain")) {
-                        SweepResponse narrowed = ctx.ok(identity, SweepRequest.get("/rest/batch/status"));
-                        if (narrowed.is2xx()) {
-                            ctx.checkEquals(List.of(), narrowed.json().getList("types"),
-                                    "the job types " + identity + " sees", narrowed);
-                        }
-                    }
-                    SweepResponse ticket = ctx.ok("ticket(admin:admin)", SweepRequest.get("/rest/batch/status"));
-                    if (ticket.is2xx()) {
-                        ctx.check(!ticket.json().getList("types").isEmpty(),
-                                "an admin ticket's status names the job types", ticket);
-                    }
+                    SweepResponse status = ctx.ok(as, SweepRequest.get("/rest/batch/status"));
+                    ctx.check(status.json().getList("types.name").contains(SCRIPT_EXECUTOR),
+                            "the status names the job type " + SCRIPT_EXECUTOR, status);
                 }));
 
         cases.add("downloadBatchDataFile", SweepCase

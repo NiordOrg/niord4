@@ -41,8 +41,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * {@link org.niord.web.aton.AtonIconRestService} ({@code /rest/aton-icon}) and
  * {@link org.niord.web.aton.AtonTileRestService} ({@code /rest/aton-tiles}).
  *
- * <p>Neither service is role-protected: both are {@code @PermitAll}. So all requests below run without
- * an auth token — the absence of a 401 is itself part of the behaviour under test.
+ * <p>Both services require the {@code editor} role: the AtoN editor is their only caller.
  *
  * <p>The tile service writes into the repository file-system rooted at {@code niord.home}, which the
  * integration tests point at a temp dir, so tile generation works. Generated artefacts live inside
@@ -86,7 +85,7 @@ class AtonImageRestServiceITTest extends ITTest {
         // A valid north-cardinal buoy, mirroring the tags built in AtonTest.createAtonNode().
         Map<String, Object> aton = buoyCardinalAton();
 
-        Response resp = given()
+        Response resp = given().auth().oauth2(accessToken("editor"))
                 .contentType(ContentType.JSON)
                 .body(aton)
                 .queryParam("width", 100)
@@ -119,7 +118,7 @@ class AtonImageRestServiceITTest extends ITTest {
         Map<String, Object> aton = baseAton();
         aton.put("tags", tags);
 
-        Response resp = given()
+        Response resp = given().auth().oauth2(accessToken("editor"))
                 .contentType(ContentType.JSON)
                 .body(aton)
                 .queryParam("width", 100)
@@ -142,7 +141,7 @@ class AtonImageRestServiceITTest extends ITTest {
         // query params must still yield a valid SVG document with a 200 status.
         Map<String, Object> aton = buoyCardinalAton();
 
-        Response resp = given()
+        Response resp = given().auth().oauth2(accessToken("editor"))
                 .contentType(ContentType.JSON)
                 .body(aton)
                 .when().post("/rest/aton-icon/svg")
@@ -164,7 +163,7 @@ class AtonImageRestServiceITTest extends ITTest {
     void overviewWithoutTypeRedirectsToStaticAtonPng() {
         // No seamark:type param -> StringUtils.isBlank(type) true -> temporaryRedirect to the static
         // /img/aton/aton.png. Disable redirect-following so we can assert the 307 and the Location.
-        String location = given()
+        String location = given().auth().oauth2(accessToken("editor"))
                 .redirects().follow(false)
                 .when().get("/rest/aton-icon/overview")
                 .then().statusCode(307)
@@ -181,7 +180,7 @@ class AtonImageRestServiceITTest extends ITTest {
         // such file was written for this request.
         String character = "it-" + UUID.randomUUID();
 
-        Response resp = given()
+        Response resp = given().auth().oauth2(accessToken("editor"))
                 .redirects().follow(false)
                 .queryParam("seamark:type", "light")
                 .queryParam("seamark:light:colour", "red")
@@ -207,7 +206,7 @@ class AtonImageRestServiceITTest extends ITTest {
 
     @Test
     void emptyTileReturnsBlank256x256Png() throws Exception {
-        byte[] png = given()
+        byte[] png = given().auth().oauth2(accessToken("editor"))
                 .when().get(BLANK_TILE)
                 .then().statusCode(200)
                 .contentType("image/png")
@@ -221,13 +220,13 @@ class AtonImageRestServiceITTest extends ITTest {
     @Test
     void repeatedRequestOfBlankTileStillReturns256x256Png() throws Exception {
         // First request populates the blank-tile cache (AtonBlankTileCache) for this tile path.
-        given().when().get(BLANK_TILE)
+        given().auth().oauth2(accessToken("editor")).when().get(BLANK_TILE)
                 .then().statusCode(200)
                 .contentType("image/png");
 
         // The second request takes the blankTileCache.containsKey(...) branch and streams the blank
         // tile again. It must still be a valid 256x256 PNG with a 200 status and image/png type.
-        byte[] png = given()
+        byte[] png = given().auth().oauth2(accessToken("editor"))
                 .when().get(BLANK_TILE)
                 .then().statusCode(200)
                 .contentType("image/png")
@@ -242,7 +241,7 @@ class AtonImageRestServiceITTest extends ITTest {
     void distinctEmptyTileAlsoReturnsBlank256x256Png() throws Exception {
         // A second, distinct empty tile (different x/y) exercises a fresh, un-cached tile path and
         // must independently resolve to a valid 256x256 blank PNG.
-        byte[] png = given()
+        byte[] png = given().auth().oauth2(accessToken("editor"))
                 .when().get("/rest/aton-tiles/2/1/0.png")
                 .then().statusCode(200)
                 .contentType("image/png")

@@ -35,12 +35,12 @@ import static org.hamcrest.Matchers.notNullValue;
 
 /**
  * Integration tests for {@link SourceRestService}: the HTTP contract of the {@code /rest/sources}
- * endpoints, including authorization. The GET reads ({@code /search}, {@code /search/{ids}},
- * {@code /all}, {@code /source/{id}}) are {@code @PermitAll}; the {@code POST}/{@code PUT}/{@code DELETE}
+ * endpoints, including authorization. The GET reads require the {@code user}
+ * role; the {@code POST}/{@code PUT}/{@code DELETE}
  * source endpoints and {@code upload-sources} require the {@code admin} role, exercised with a real
  * Keycloak token (see {@link KeycloakTestTokens}).
  *
- * <p>Reads and the negative-security cases need no token. Positive role-based cases create data that is
+ * <p>The negative-security cases need no token. Positive role-based cases create data that is
  * committed (HTTP requests run in the server's own transaction, which {@code @Transactional} cannot
  * roll back), so created sources are tracked and deleted in {@link #cleanup()} using unique
  * {@code IT-REST-} names that never occur in the seed data.
@@ -68,7 +68,7 @@ class SourceRestServiceITTest extends ITTest {
      * where the generated ids changed but the business data did not.
      */
     private int resolveSeedSourceIdByEnName(String enName) {
-        return given()
+        return given().auth().oauth2(accessToken("user")).header("NiordDomain", "niord-nw")
                 .queryParam("lang", "en")
                 .queryParam("name", enName)
                 .when().get("/rest/sources/search")
@@ -106,12 +106,12 @@ class SourceRestServiceITTest extends ITTest {
     }
 
     // ------------------------------------------------------------------------------------------- //
-    // Unauthenticated reads (@PermitAll)
+    // Reads
     // ------------------------------------------------------------------------------------------- //
 
     @Test
-    void getAllReturnsSeededSourcesWithoutToken() {
-        given()
+    void getAllReturnsSeededSources() {
+        given().auth().oauth2(accessToken("user")).header("NiordDomain", "niord-nw")
                 .queryParam("lang", "en")
                 .when().get("/rest/sources/all")
                 .then().statusCode(200)
@@ -121,7 +121,7 @@ class SourceRestServiceITTest extends ITTest {
 
     @Test
     void getAllRespectsLimit() {
-        given()
+        given().auth().oauth2(accessToken("user")).header("NiordDomain", "niord-nw")
                 .queryParam("lang", "en")
                 .queryParam("limit", 3)
                 .when().get("/rest/sources/all")
@@ -133,7 +133,7 @@ class SourceRestServiceITTest extends ITTest {
     void getSourceByIdReturnsSeededSource() {
         int dmiId = resolveSeedSourceIdByEnName(SEED_SOURCE_DMI_EN_NAME);
 
-        given()
+        given().auth().oauth2(accessToken("user")).header("NiordDomain", "niord-nw")
                 .when().get("/rest/sources/source/" + dmiId)
                 .then().statusCode(200)
                 .body("id", is(dmiId))
@@ -144,7 +144,7 @@ class SourceRestServiceITTest extends ITTest {
     void searchByNameMatchesSeededSource() {
         int dmiId = resolveSeedSourceIdByEnName(SEED_SOURCE_DMI_EN_NAME);
 
-        given()
+        given().auth().oauth2(accessToken("user")).header("NiordDomain", "niord-nw")
                 .queryParam("lang", "en")
                 .queryParam("name", "Meteorological")
                 .when().get("/rest/sources/search")
@@ -155,7 +155,7 @@ class SourceRestServiceITTest extends ITTest {
 
     @Test
     void searchByNameWithNoMatchReturnsEmptyList() {
-        given()
+        given().auth().oauth2(accessToken("user")).header("NiordDomain", "niord-nw")
                 .queryParam("lang", "en")
                 .queryParam("name", "IT-REST-NoSuchSourceXYZ")
                 .when().get("/rest/sources/search")
@@ -183,7 +183,7 @@ class SourceRestServiceITTest extends ITTest {
         createdSourceIds.add(id);
 
         // The default (inactive=false) search must not return the inactive source.
-        given()
+        given().auth().oauth2(accessToken("user")).header("NiordDomain", "niord-nw")
                 .queryParam("lang", "en")
                 .queryParam("name", "IT-REST-InactiveSearch")
                 .when().get("/rest/sources/search")
@@ -191,7 +191,7 @@ class SourceRestServiceITTest extends ITTest {
                 .body("findAll { it.id == " + id + " }.size()", is(0));
 
         // ...but including inactive sources surfaces it again.
-        given()
+        given().auth().oauth2(accessToken("user")).header("NiordDomain", "niord-nw")
                 .queryParam("lang", "en")
                 .queryParam("name", "IT-REST-InactiveSearch")
                 .queryParam("inactive", true)
@@ -205,7 +205,7 @@ class SourceRestServiceITTest extends ITTest {
         int dmiId = resolveSeedSourceIdByEnName(SEED_SOURCE_DMI_EN_NAME);
         int dmaId = resolveSeedSourceIdByEnName(SEED_SOURCE_DMA_EN_NAME);
 
-        given()
+        given().auth().oauth2(accessToken("user")).header("NiordDomain", "niord-nw")
                 .when().get("/rest/sources/search/" + dmiId + "," + dmaId)
                 .then().statusCode(200)
                 .body("size()", is(2))
@@ -254,7 +254,7 @@ class SourceRestServiceITTest extends ITTest {
     void createSourceAsAdminPersistsAndIsReadable() {
         int id = createSourceAsAdmin("IT-REST-Create", "ITRC");
 
-        given()
+        given().auth().oauth2(accessToken("user")).header("NiordDomain", "niord-nw")
                 .when().get("/rest/sources/source/" + id)
                 .then().statusCode(200)
                 .body("id", is(id))
@@ -284,7 +284,7 @@ class SourceRestServiceITTest extends ITTest {
                 .then().statusCode(200);
 
         // The update took effect: the renamed name/abbreviation are now persisted.
-        given()
+        given().auth().oauth2(accessToken("user")).header("NiordDomain", "niord-nw")
                 .when().get("/rest/sources/source/" + id)
                 .then().statusCode(200)
                 .body("descs.find { it.lang == 'en' }.name", is("IT-REST-Upd-Renamed"))
@@ -307,7 +307,7 @@ class SourceRestServiceITTest extends ITTest {
                 .then().statusCode(200);
 
         // The deactivation took effect: the source is no longer active.
-        given()
+        given().auth().oauth2(accessToken("user")).header("NiordDomain", "niord-nw")
                 .when().get("/rest/sources/source/" + id)
                 .then().statusCode(200)
                 .body("active", is(false));
@@ -336,7 +336,7 @@ class SourceRestServiceITTest extends ITTest {
                 .then().statusCode(204);
 
         // No longer surfaced by the by-ids read.
-        given()
+        given().auth().oauth2(accessToken("user")).header("NiordDomain", "niord-nw")
                 .when().get("/rest/sources/search/" + id)
                 .then().statusCode(200)
                 .body("size()", is(0));
@@ -349,7 +349,7 @@ class SourceRestServiceITTest extends ITTest {
     void createSourceRoundTripsViaSearchByName() {
         int id = createSourceAsAdmin("IT-REST-Searchable", "ITRSE");
 
-        given()
+        given().auth().oauth2(accessToken("user")).header("NiordDomain", "niord-nw")
                 .queryParam("lang", "en")
                 .queryParam("name", "IT-REST-Searchable")
                 .when().get("/rest/sources/search")

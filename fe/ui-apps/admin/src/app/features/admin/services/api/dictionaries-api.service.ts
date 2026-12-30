@@ -280,7 +280,7 @@ export class DictionariesApiService {
       .pipe(map(keyUsersFromVo));
   }
 
-  /** Public per-dictionary JSON export — PermitAll, opened directly, name encoded. */
+  /** Bare per-dictionary JSON export URL, name encoded — opened with a `sysadmin` ticket. */
   exportUrl(name: string): string {
     return `${this.apiBaseUrl}/dictionaries/dictionary/${encodeURIComponent(name)}.json`;
   }

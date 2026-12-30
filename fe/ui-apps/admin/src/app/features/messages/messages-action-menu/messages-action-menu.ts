@@ -136,9 +136,8 @@ export class MessagesActionMenu {
   );
 
   readonly items = computed<MenuItem[]>(() => {
-    const isLoggedIn = this.auth.isAuthenticated();
     // The backend's `user` role in the session domain (a client role there or on the base
-    // client). The selection's print and export, the reports, the tag actions and the tag
+    // client). The selection's print, the export, the reports, the tag actions and the tag
     // manager all reach endpoints that ask for it; a signed-in account without it would be
     // offered each of them only to be refused with 403.
     const hasDomainRole = this.auth.hasDomainUserRole();
@@ -219,11 +218,10 @@ export class MessagesActionMenu {
       );
     }
 
-    if (isLoggedIn) {
+    if (hasDomainRole) {
       items.push({ separator: true });
       items.push(this.actionItem(this.t.export(), 'lucideUpload', () => this.runExport()));
-      // The selection is exported through a temporary tag, which asks for the domain role.
-      if (hasDomainRole && sel > 0) {
+      if (sel > 0) {
         items.push(
           this.actionItem(this.t.exportSelection(), 'lucideUpload', () =>
             this.runExportSelection(),

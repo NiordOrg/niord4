@@ -23,6 +23,7 @@ import org.niord.core.chart.ChartService;
 import org.niord.core.chart.vo.SystemChartVo;
 import org.niord.core.geojson.JtsConverter;
 import org.niord.core.user.Roles;
+import org.niord.core.user.UserService;
 import org.niord.model.geojson.FeatureCollectionVo;
 import org.niord.model.geojson.GeometryVo;
 import org.slf4j.Logger;
@@ -64,9 +65,12 @@ public class ChartRestService extends AbstractBatchableRestService {
 
     private final ChartMapper chartMapper;
 
-    ChartRestService(ChartService chartService, ChartMapper chartMapper) {
+    private final UserService userService;
+
+    ChartRestService(ChartService chartService, ChartMapper chartMapper, UserService userService) {
         this.chartService = chartService;
         this.chartMapper = chartMapper;
+        this.userService = userService;
     }
 
     /** Returns the charts with the given comma-separated chart numbers */
@@ -89,9 +93,21 @@ public class ChartRestService extends AbstractBatchableRestService {
                 .collect(Collectors.toList());
     }
 
-    /** Returns all charts up to the given limit */
+    /**
+     * Returns all charts up to the given limit: the list of the Charts page and its export.
+     * <p>
+     * The export is opened as a link, which carries no token but a ticket asked for with the role, so the role is
+     * checked here and not by an annotation.
+     */
     @GetMapping(value = "/all", produces = "application/json;charset=UTF-8")
+    @PermitAll // User role enforced programmatically
     public List<SystemChartVo> getAllCharts(@RequestParam(name = "limit", defaultValue = "1000") int limit) {
+
+        // The role of the signed-in user, or of the ticket a link carries
+        if (!userService.isCallerInRole(Roles.USER)) {
+            throw new NiordWebException(403);
+        }
+
         return chartService.getCharts().stream()
                 .limit(limit)
                 .map(c -> c.toVo(SystemChartVo.class))

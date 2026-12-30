@@ -75,12 +75,11 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * {@code /rest/publications} endpoints.
  *
  * <p><b>Authorization model under test.</b> The class is annotated {@code @PermitAll}, so by default
- * every method is open to anonymous callers. The read endpoints {@code /search}, {@code /all} and
+ * every method is open to anonymous callers. The read endpoints {@code /search} and
  * {@code /publication/{ids}} keep that class default and require no authentication, but a caller
- * who is not a signed-in user of a domain reads the <em>public tier</em> of {@code /search} and
- * {@code /all}: ACTIVE publications of main type PUBLICATION in a publishing category, whatever the
+ * who is not a signed-in user of a domain reads the <em>public tier</em> of {@code /search}: ACTIVE publications of main type PUBLICATION in a publishing category, whatever the
  * request asks for. A {@code user} token with the {@code NiordDomain} header keeps the unfiltered
- * lists. Two reads tighten the gate with method-level {@code @RolesAllowed}: {@code /search-details}
+ * list. Three reads tighten the gate with method-level {@code @RolesAllowed}: {@code /all}, {@code /search-details}
  * and {@code /editable-publication/{id}} require {@code ADMIN}. One read, {@code /export}, stays
  * {@code @PermitAll} but enforces {@code ADMIN} <em>programmatically</em> inside the handler via
  * {@code userService.isCallerInRole(ADMIN)}. Because {@code @PermitAll} lets even an anonymous caller
@@ -100,7 +99,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * the publishing category {@code dk-dma-publications}, others in the non-publishing categories
  * {@code dk-external-publications} and {@code dk-dma-internal-publications}, and two
  * {@code TEMPLATE}s. The seed regenerates publication UUIDs on every rebuild, so ids are resolved
- * at runtime: a public one from the anonymous {@code /all}, the status, main type and category of
+ * at runtime: a public one from the anonymous {@code /search}, the status, main type and category of
  * every row from the admin {@code /export}. An unknown id on {@code /publication/<ids>} returns an
  * empty list (the lookup splits on commas and silently drops misses).
  *
@@ -131,16 +130,16 @@ class PublicationRestServiceITTest extends ITTest {
     /**
      * The publicationId of a seeded publication (status ACTIVE, mainType PUBLICATION). The seed's
      * publication UUIDs are regenerated on every rebuild, so we resolve a real one at runtime from the
-     * anonymous {@code /all} endpoint instead of hard-coding a UUID that drifts across regenerations.
+     * anonymous {@code /search} endpoint instead of hard-coding a UUID that drifts across regenerations.
      */
     private String seededId;
 
     @BeforeEach
     void resolveSeededPublicationId() {
-        seededId = given().when().get(ALL)
+        seededId = given().when().get(SEARCH)
                 .then().statusCode(200).contentType(ContentType.JSON)
-                .body("size()", greaterThanOrEqualTo(1))
-                .extract().path("[0].publicationId");
+                .body("data.size()", greaterThanOrEqualTo(1))
+                .extract().path("data[0].publicationId");
     }
 
     /** A request carrying the given bearer token and the {@code NiordDomain} header (full role chain). */
@@ -337,37 +336,24 @@ class PublicationRestServiceITTest extends ITTest {
     }
 
     // ------------------------------------------------------------------------------------------- //
-    // GET /all — @PermitAll. Anonymous reads the public tier; a signed-in user reads every row.
+    // GET /all — @RolesAllowed(ADMIN), with every row.
     // ------------------------------------------------------------------------------------------- //
 
     @Test
-    void all_anonymousReturnsSeededPublications() {
-        given().when().get(ALL)
-                .then().statusCode(200).contentType(ContentType.JSON)
-                .body("size()", greaterThanOrEqualTo(1));
+    void all_isRefusedBelowAdmin() {
+        given().when().get(ALL).then().statusCode(401);
+        as(accessToken("editor")).when().get(ALL).then().statusCode(403);
     }
 
-    /**
-     * Anonymous /all holds only the public tier -- no template, no internal-category row, no draft --
-     * while a signed-in user's /all still holds all of them.
-     */
     @Test
-    void all_anonymousReadsOnlyThePublicTierAndAUserReadsEverything() {
+    void all_adminReadsEverything() {
         String draft = createDraftInAPublishingCategory();
         Set<String> outside = idsOutsideThePublicTier();
 
-        List<Map<String, Object>> anonymous = given().when().get(ALL)
-                .then().statusCode(200).extract().jsonPath().getList("$");
-        assertAllInAPublishingCategory(anonymous);
-        Set<String> leaked = ids(anonymous);
-        leaked.retainAll(outside);
-        assertTrue(leaked.isEmpty(), "anonymous /all served rows outside the public tier: " + leaked);
-
-        Set<String> signedIn = ids(as(accessToken("user")).when().get(ALL)
+        Set<String> all = ids(as(accessToken("admin")).when().get(ALL)
                 .then().statusCode(200).extract().jsonPath().getList("$"));
-        assertTrue(signedIn.containsAll(outside),
-                "a signed-in user's /all lost rows outside the public tier; it is meant to be unchanged");
-        assertTrue(signedIn.contains(draft));
+        assertTrue(all.containsAll(outside), "/all holds the rows outside the public tier too");
+        assertTrue(all.contains(draft));
     }
 
     // ------------------------------------------------------------------------------------------- //

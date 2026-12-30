@@ -456,7 +456,7 @@ class PublicationsSweepGroup implements SweepGroup {
                 }));
 
         cases.add("categoryUpdate", SweepCase
-                .of((ctx, row) -> SweepRequest.put(C_ONE).var("categoryId", CATEGORY).json(ctx.ok("anonymous",
+                .of((ctx, row) -> SweepRequest.put(C_ONE).var("categoryId", CATEGORY).json(ctx.ok("user",
                         SweepRequest.get(C_ONE).var("categoryId", CATEGORY)).json().getMap("")))
                 .sweep((ctx, as) -> {
                     String id = ctx.name("category-update-" + ctx.unique());
@@ -469,7 +469,7 @@ class PublicationsSweepGroup implements SweepGroup {
                         changed.put("descs", new ArrayList<>(List.of(Map.of("lang", "en", "name", id + "-renamed",
                                 "description", "Renamed by the sweep"))));
                         ctx.ok(as, SweepRequest.put(C_ONE).var("categoryId", id).json(changed));
-                        checkCategory(ctx, changed, ctx.ok("anonymous", SweepRequest.get(C_ONE)
+                        checkCategory(ctx, changed, ctx.ok("user", SweepRequest.get(C_ONE)
                                 .var("categoryId", id)), "the category read after the update");
                     } finally {
                         ctx.check(removeCategory(ctx, id), "the category " + id + " is gone after its removal",
@@ -496,7 +496,7 @@ class PublicationsSweepGroup implements SweepGroup {
                         return;
                     }
                     ctx.ok(as, SweepRequest.delete(C_ONE).var("categoryId", id));
-                    refusedWith(ctx, "anonymous", SweepRequest.get(C_ONE).var("categoryId", id)
+                    refusedWith(ctx, "user", SweepRequest.get(C_ONE).var("categoryId", id)
                             .note("read after the delete"), 404, "CATEGORY_NOT_FOUND");
                 })
                 .probes((ctx, as) -> {
@@ -516,7 +516,7 @@ class PublicationsSweepGroup implements SweepGroup {
                             JSON.writeValueAsString(List.of(body)));
                     ctx.jobs().awaitClean(ctx, "publication-category-import", file);
                     try {
-                        checkCategory(ctx, body, ctx.ok("anonymous", SweepRequest.get(C_ONE).var("categoryId", id)),
+                        checkCategory(ctx, body, ctx.ok("user", SweepRequest.get(C_ONE).var("categoryId", id)),
                                 "the uploaded category");
                     } finally {
                         ctx.check(removeCategory(ctx, id), "the category " + id + " is gone after its removal",
@@ -557,7 +557,7 @@ class PublicationsSweepGroup implements SweepGroup {
             return;
         }
         try {
-            checkCategory(ctx, body, ctx.ok("anonymous", SweepRequest.get(C_ONE).var("categoryId", id)),
+            checkCategory(ctx, body, ctx.ok("user", SweepRequest.get(C_ONE).var("categoryId", id)),
                     "the category read after the create");
         } finally {
             ctx.check(removeCategory(ctx, id), "the category " + id + " is gone after its removal", null);
@@ -1199,9 +1199,9 @@ class PublicationsSweepGroup implements SweepGroup {
         cases.add("publicationsAll", SweepCase
                 .of((ctx, row) -> SweepRequest.get(P_ALL).query("lang", "en"))
                 .sweep((ctx, as) -> {
-                    SweepResponse anonymous = ctx.ok(as, SweepRequest.get(P_ALL).query("lang", "en"));
-                    absent(ctx, anonymous, PUBLICATION_DRAFT, "the public tier leaves out a DRAFT publication");
-                    ctx.expectRows(ctx.ok("user", SweepRequest.get(P_ALL)), null, PUBLICATION, PUBLICATION_DRAFT);
+                    // An administrator's list: every status
+                    ctx.expectRows(ctx.ok(as, SweepRequest.get(P_ALL).query("lang", "en")), null, PUBLICATION,
+                            PUBLICATION_DRAFT);
                 })
                 .probes((ctx, as) -> ctx.call(as.name(), SweepRequest.get(P_ALL).query("maxSize", "many")
                         .note("malformed maxSize"), Cell.status(400, "Failed to convert 'maxSize' with value: 'many'"))));

@@ -137,7 +137,7 @@ Every row was opened and read.
 |---|---|---|
 | `/rest/publication-series` | `org.niord.web.PublicationSeriesRestService` | **new** |
 | `/rest/publication-issues` | `org.niord.web.PublicationIssueRestService` | **new** |
-| `/rest/publication-categories` | `org.niord.web.PublicationCategoryRestService` | **existing, extended** — not forked, because a documented anonymous export link points at `/all` and must keep working at the same address |
+| `/rest/publication-categories` | `org.niord.web.PublicationCategoryRestService` | **existing, extended** — not forked: the category list keeps its address |
 | `/rest/public/v1/publications`, `/rest/public/v1/publication/{publicationId}` | `org.niord.web.api.ApiRestService` | **existing, re-sourced** (§8) |
 | `/rest/publications`, `/rest/publications/publication/{ids}` | `org.niord.web.PublicationRestService` | **existing, reads only** since 2026-12-29 (§9.2) |
 
@@ -169,7 +169,7 @@ C9's tiers map onto the repo's existing structural split, not onto field-level r
 
 | Tier | Gate | Class served | Reaches |
 |---|---|---|---|
-| **ANONYMOUS** | class-level `@PermitAll`, no `@RolesAllowed` | `PublicationVo` (frozen legacy shape) | **No enumeration in `/rest/publication-series` or `/rest/publication-issues`.** Only the public adapter (§8), PUBLISHED issues only. **Two inherited exceptions**, both by-explicit-id or documented-link: `GET /publication-categories/all` stays anonymous, and **I28 `GET /publication-issues/by-ids` stays anonymous** — it hydrates ids the caller already holds, ignores `status` and `category.publish`, and silently omits unknown ids (§9.3, P4). Hydrating a held id is not enumeration; **I27 `GET /picker` is not anonymous** (§2.2). |
+| **ANONYMOUS** | class-level `@PermitAll`, no `@RolesAllowed` | `PublicationVo` (frozen legacy shape) | **No enumeration in `/rest/publication-series` or `/rest/publication-issues`.** Only the public adapter (§8), PUBLISHED issues only. **One exception:** **I28 `GET /publication-issues/by-ids` stays anonymous** — it hydrates ids the caller already holds, ignores `status` and `category.publish`, and silently omits unknown ids (§9.3, P4). Hydrating a held id is not enumeration; **I27 `GET /picker` is not anonymous** (§2.2). |
 | **EDITOR** | `@RolesAllowed(Roles.USER)` — the composite means every editor, admin and sysadmin passes (`Roles.java:21-27`) | `PublicationSeriesVo`, `PublicationIssueVo`, `IssueMemberListVo`, `IssueMembershipVo`, `PublicationIssuePickerVo` | Series list + one series; issue list + one issue; an issue's resolved member list **with criteria why-lines**; "which issue(s) does this message belong to / would it land in"; the picker (I27). Read-only. |
 | **ADMIN** | `@RolesAllowed(Roles.ADMIN)` | `SystemPublicationSeriesVo`, `SystemPublicationIssueVo`, `SystemIssueMemberListVo`, `IssueAuditEntryVo`, `IssuePreviewVo`, `SystemPublicationCategoryVo` | Everything else: all writes, criteria JSON, print/report settings, repo and archive paths, automation, patterns, audit, preview, import/export, the resolver probe, and **override author + reason**. |
 | **CURATOR** | `@RolesAllowed(Permissions.PUBLICATION_CURATE)` | — | The three override endpoints only (C1), specified as actions in §4.11 — plus an I17 amend whose body carries a `curation` delta (§4.4; *superseded 2026-11-21*: no amend body carries one, and I17 is an admin action). **Superseded 2026-11-21:** there is no curator tier and no `publication-curate` role; the curation endpoints are **ADMIN**, and an administrator of the domain that owns the series curates (the 2026-11-21 amendment). |
@@ -289,15 +289,15 @@ Categories are **not re-modelled** — 15 of the 17 ledger rows are PRESERVED. T
 
 | # | Verb + path | Tier | Change |
 |---|---|---|---|
-| **C1** | `GET /all?lang=&limit=` | **A** | **Unchanged, including the parameter name `limit`** (verified `PublicationCategoryRestService.java:66` — `@QueryParam("limit") @DefaultValue("1000")`). Note the asymmetry with `/publications/all`, which uses `maxSize` (`PublicationRestService.java:188`). The asymmetry is ugly and is the shipped external contract; do not "fix" it. |
+| **C1** | `GET /all?lang=&limit=` | **E** | **Unchanged but for the tier (2026-12-30: signed-in users only), including the parameter name `limit`** (verified `PublicationCategoryRestService.java:66` — `@QueryParam("limit") @DefaultValue("1000")`). Note the asymmetry with `/publications/all`, which uses `maxSize` (`PublicationRestService.java:188`). The asymmetry is ugly and is the shipped external contract; do not "fix" it. |
 | **C2** | `GET /search` | **AD** | **New.** Paged, adds `usage` counts. |
-| **C3** | `GET /publication-category/{categoryId}` | **A** | **Fix:** returns **404** for an unknown id. Today `findByCategoryId` returns `null` and `.toVo(...)` is called on it unguarded (`PublicationCategoryRestService.java:81-84`) → a 500. |
+| **C3** | `GET /publication-category/{categoryId}` | **E** | **Fix:** returns **404** for an unknown id. Today `findByCategoryId` returns `null` and `.toVo(...)` is called on it unguarded (`PublicationCategoryRestService.java:81-84`) → a 500. |
 | **C4** | `POST /publication-category/` | **AD** | Entity default `priority` becomes **100** (data model §3.4, and §9.1's altered-table row, which owns the ratification). **Not an OQ of this contract** — the earlier "ratification is OQ-8" pointed at the preview-URL question and was simply the wrong number; the decision is the data model's, and this row must not re-open it under a second identifier. |
 | **C5** | `PUT /publication-category/{categoryId}` | **AD** | Unchanged 400 on path/body mismatch; `categoryId` **immutable after create**. |
 | **C6** | `DELETE /publication-category/{categoryId}` | **AD** | **Fix:** pre-flight count → **409 `CATEGORY_IN_USE`** naming the number of series and legacy publications still referencing it. Today only the DB FK stops it, surfacing as an opaque transaction error. |
 | **C7** | `POST /upload-publication-categories` | **AD** | Unchanged. Upsert by `categoryId`. |
 
-**Two things that must not change.** C1 and C3 stay anonymous: the admin "Export…" menu item is a literal anonymous `<a href="/rest/publication-categories/all">` with no ticket and no role, and external consumers read categories anonymously. Tightening either silently breaks the documented export path.
+**C1 and C3 ask for the `user` role.** Their callers are pages of a signed-in person: the series form, the series list and the categories page, whose export is made from the response it has read. The public site and the public API do not read them.
 
 **Closing CAT-004 requires no schema change.** `PublicationCategoryDesc.description` already exists as `VARCHAR(255)` and `descDefined()` already counts it. The gap is *visibility*: it must be carried on both VOs (it already is) **and rendered** on the new categories page. That, plus showing `categoryId` in the list — legacy hides the interchange key behind the edit form — is the whole fix.
 
@@ -1499,7 +1499,7 @@ The last row applies to a legacy row as well: an ACTIVE publication in a categor
 | Endpoint | Why |
 |---|---|
 | `GET /rest/publications/search`, `/all`, `/publication/{ids}`, `/editable-publication/{id}`, `/export` | The legacy `Publication` table is **not dropped**: the public union reads it, the citation resolvability floor reads it, and the legacy JSON export contract points at it. **Reads only since 2026-12-29:** the create, save, delete, status, release, report, file-upload and import addresses of the legacy model and its two template reads are removed, because an imported issue serves its files from the legacy publication's folder. `/editable-publication/{id}` answers the stored row without an `editRepoPath`. The rows come in by the `publication-import` batch job. |
-| `GET /rest/publication-categories/all` | Anonymous, `limit` param, documented export link. |
+| `GET /rest/publication-categories/all` | `Roles.USER` *(2026-12-30; anonymous before)*, `limit` param. |
 | `POST /rest/messages/extract-message-publication`, `POST /rest/messages/update-message-publications` (`MessageRestService.java:878-923`, both `@RolesAllowed(Roles.EDITOR)`) | **Unchanged signature.** The new model must provide `PublicationResolver.findByPublicId(String)` returning something convertible to `SystemPublicationVo` carrying `publicationId`, `messagePublication`, and per-language `link` + `messagePublicationFormat` — because that is exactly what `PublicationUtils` reads. Both endpoints return `null` for an unknown id, which the frontend treats as "not embedded in this message"; **preserve that silent branch**. |
 | `report.pdf`, `export.zip`, `message-mail/send` | All call `MessageSearchParams.instantiate(...)` and delegate to site 1, so they inherit the re-point for free. Do not re-plumb them. They keep serving **interactive** print and export unchanged; what changes is that **publication rendering no longer goes through `report.pdf`** — publish, amend and preview call the in-process renderer directly (§4.3 step 10a), so no publication flow depends on this endpoint, its query string, its admin ticket or its `maxSize(1000)`. |
 
@@ -1704,7 +1704,7 @@ Ordered by what they block. **OQ-1 through OQ-4 must be answered before code is 
 
 | Surface | Change |
 |---|---|
-| **Tier matrix** (asserted by `PublicationTierMatrixTest`) | **Editor** (`Roles.USER`): S1 `/publication-series/search` (ACTIVE only, honours `lang`, lean VO — no patterns), S3, S5, S14 `/name-tokens`, I3 `/issue/{publicId}`, I6 `/by-message`, I27 `/picker`, I29 `/recent`. **Curator** (`{publication-curate, admin}`): I4 `/editable-issue`, I10 `/members`, I11 `/audit`, `GET /overrides`, I12/I13/I14 (*superseded 2026-11-21*: admin, no curator tier). **Anonymous**, exactly three on the new resources: `/publication-categories/all`, `/publication-categories/publication-category/{id}`, I28 `/by-ids`. **Admin**: everything else, including `/upload-series` (was sysadmin — R-xiv). **Sysadmin** *(2026-09-25)*: S19 `POST /import-legacy` and S20 `DELETE /import-legacy`, which reach every domain at once; the dry run S18 and `/import-check` stay admin. **X-4**: `GET /publications/publication/{ids}` stays anonymous and resolves at `Audience.INTERNAL`, unchanged and recorded; *since 2026-09-25* an anonymous caller is not handed the link or file name of an OPEN issue or a DRAFT/RECORDING legacy row there. The legacy `/publications/search-details` is admin *(2026-09-25)*. The editor tier cannot reach override author/reason, criteria, repo/file/archive paths, the report/print or automation columns (asserted on a real conversion). |
+| **Tier matrix** (asserted by `PublicationTierMatrixTest`) | **Editor** (`Roles.USER`): S1 `/publication-series/search` (ACTIVE only, honours `lang`, lean VO — no patterns), S3, S5, S14 `/name-tokens`, I3 `/issue/{publicId}`, I6 `/by-message`, I27 `/picker`, I29 `/recent`. **Curator** (`{publication-curate, admin}`): I4 `/editable-issue`, I10 `/members`, I11 `/audit`, `GET /overrides`, I12/I13/I14 (*superseded 2026-11-21*: admin, no curator tier). **Anonymous**, exactly one on the new resources: I28 `/by-ids` (*since 2026-12-30* `/publication-categories/all` and `/publication-categories/publication-category/{id}` are `Roles.USER`). **Admin**: everything else, including `/upload-series` (was sysadmin — R-xiv). **Sysadmin** *(2026-09-25)*: S19 `POST /import-legacy` and S20 `DELETE /import-legacy`, which reach every domain at once; the dry run S18 and `/import-check` stay admin. **X-4**: `GET /publications/publication/{ids}` stays anonymous and resolves at `Audience.INTERNAL`, unchanged and recorded; *since 2026-09-25* an anonymous caller is not handed the link or file name of an OPEN issue or a DRAFT/RECORDING legacy row there. The legacy `/publications/search-details` is admin *(2026-09-25)*. The editor tier cannot reach override author/reason, criteria, repo/file/archive paths, the report/print or automation columns (asserted on a real conversion). |
 | Error mapping | One base `PublicationException` (code + fieldErrors) that every mapped refusal extends; the mapper is `ExceptionMapper<PublicationException>` — a legacy bare `WebApplicationException(4xx)` and an unmatched route keep their status (they were becoming 500s). A new refusal type must extend the base or it is not mapped. |
 | `?publication=` resolution (§9.1) | A RETIRED issue resolves to its frozen members for the PUBLIC audience too (only OPEN is refused); the single public read stays PUBLISHED-only and applies the `category.publish` gate on the issue branch exactly as on the legacy branch (a PUBLISHED issue in a non-publishing category is the indistinguishable 404). |
 | `/publications/search`, `/search-details` (§8.8) | The union is ordered once and then paged: `page`/`maxSize` advance the result and `total` is the union count (issues were prepended to every page and `total` was issues + one legacy page). |
@@ -2114,3 +2114,15 @@ the finished document is compared with the members the template wrote.*
 
 **What does not change.** No endpoint, no path, no tier, no stored data. A member without a title, a subject and
 details has no text to look for and is in neither list.
+
+## Amendments — 2026-12-30 (staff reads ask for a sign-in)
+
+*A read that only pages of the administration app use asks for the role those pages ask for.*
+
+| Surface | Change |
+|---|---|
+| **C1** `GET /publication-categories/all`, **C3** `GET /publication-categories/publication-category/{categoryId}` | `@RolesAllowed(Roles.USER)`; anonymous before. |
+| `GET /rest/publications/all` | `@RolesAllowed(Roles.ADMIN)`, with every row; anonymous before, with the public tier. |
+
+**What does not change.** `GET /rest/publications/search`, `/publication/{ids}` and I28 `/by-ids` stay anonymous, and
+so does the public API.

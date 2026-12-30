@@ -145,6 +145,10 @@ niord:
   # are not counted. At least 1.
   reports:
     anonymous-pdf-concurrency: 3
+  # The message archives (/rest/message-io/export.zip: up to 1000 messages with their files) made at once; a
+  # further request is answered 503 until one of them is done. At least 1.
+  message-export:
+    concurrency: 3
   # The files being edited (uploaded attachments, and the files copied when an editor copies a message)
   # are rows of the database that live for a day. Together they may take this much of the database's volume:
   # above temp-upload-limit an upload is answered 413; above temp-copy-limit, the higher of the two, a

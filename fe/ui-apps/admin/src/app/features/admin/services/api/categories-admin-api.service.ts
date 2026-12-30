@@ -105,7 +105,7 @@ export class CategoriesAdminApiService {
     });
   }
 
-  /** The pruned export (ids stripped, domains reduced) — not `/categories/all`. */
+  /** The pruned export (ids stripped, domains reduced) — not `/categories/all`; opened with a `user` ticket. */
   exportUrl(): string {
     return `${this.apiBaseUrl}/categories/export`;
   }

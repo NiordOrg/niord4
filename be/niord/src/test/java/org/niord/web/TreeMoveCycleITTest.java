@@ -93,8 +93,10 @@ class TreeMoveCycleITTest extends RoundTripSupport {
         move(tree, b, c).statusCode(400);
 
         assertEquals(before, parentsAndLineages(tree, a, b, c), "the parents and lineages after the refused moves");
-        given().when().get(tree.base() + "/" + tree.body() + "/" + a + "?parent=true").then().statusCode(200);
-        given().when().get(tree.base() + "/" + tree.body() + "/" + c + "?parent=true").then().statusCode(200);
+        given().auth().oauth2(accessToken("user")).header("NiordDomain", "niord-nw")
+                .when().get(tree.base() + "/" + tree.body() + "/" + a + "?parent=true").then().statusCode(200);
+        given().auth().oauth2(accessToken("user")).header("NiordDomain", "niord-nw")
+                .when().get(tree.base() + "/" + tree.body() + "/" + c + "?parent=true").then().statusCode(200);
         given().when().get(tree.base() + "/search/" + b).then().statusCode(200);
     }
 

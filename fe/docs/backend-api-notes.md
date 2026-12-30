@@ -175,7 +175,9 @@ the domain the download is for selected.
 `AuthTicketService` deliberately does **no caching** — one fetch per download. `TicketedDownloadService`
 is the only home for the pattern: `openTicketed(url, role?)` appends `?ticket=`/`&ticket=` and opens a
 new tab, and `openPublic(url)` is the explicit no-ticket mode for anonymous endpoints (adding a ticket
-there would misrepresent the endpoint's auth contract). Both live in `ui-apps/admin/src/app/core/auth/services/`.
+there would misrepresent the endpoint's auth contract); the domains export is the one left. The exports
+of areas, charts, sources and categories ask for a `user` ticket, those of dictionaries and parameter
+types for a `sysadmin` one; without the role each answers 403. Both methods live in `ui-apps/admin/src/app/core/auth/services/`.
 
 ---
 
@@ -214,24 +216,24 @@ The workhorse read, and the one that lies most quietly.
 - **Callers without an identity get plain-word free text.** For a request with no token and no ticket,
   `query=` is matched as literal words (no wildcards, regular expressions, phrases or `AND`/`OR`/`NOT`)
   and cut to 256 characters, and `username`, `userType` and `comments` are ignored. A ticketed request
-  (the print and export) keeps all three and the full query syntax, because the ticket names the user.
+  (a print) keeps all three and the full query syntax, because the ticket names the user.
 - The URL contract for filters — key order, repeated keys, which slices are emitted when — is owned by
   `messages-filter-params.serializer.ts` alone. See [features/messages.md](features/messages.md).
 
 **Two meanings of "anonymous", on purpose.** The backend tells a guest from a known caller by one of
-two tests, and a ticket without roles passes the first and not the second. The print and the export
-therefore ask for a `user` ticket whenever the user holds that role in the session domain, and a
-ticket with no role only for a guest or a signed-in user with no role there:
+two tests, and a ticket without roles passes the first and not the second. The print therefore asks
+for a `user` ticket whenever the user holds that role in the session domain, and for a ticket with no
+role only for a guest or a signed-in user with no role there. The export always asks for a `user`
+ticket, since it takes that role:
 
 - **Identity:** the request names a user (`userService.currentUser() != null`), through a token or a
   ticket, with or without roles. It decides the `username`, `userType` and `comments` filters and the
-  plain-word free text above, the tier a `publication=` filter resolves at, the details a message
-  export carries (promulgations, the unacknowledged-comment count).
+  plain-word free text above, and the tier a `publication=` filter resolves at.
 - **Role:** the caller holds the `user` role in the domain it names
   (`userService.isCallerInRole(USER)`; the `NiordDomain` header adds only the roles the token holds
   there, and a ticket carries only the roles it was asked for with). It decides the status floor
   (non-public statuses reach a user of the searched domain only), the public-only matching of
-  `search-message-ids`, the public tier of `/publications/search` and `/publications/all`, and whether
+  `search-message-ids`, the public tier of `/publications/search`, and whether
   `/publications/publication/{ids}` and `/publication-issues/by-ids` withhold the link of an
   unreleased document. For a print it decides (`userService.isStaffCaller()`) the report list, which
   report a PDF may name, the print parameters (`debug`, `param:<name>`, map thumbnails) and the
@@ -329,6 +331,10 @@ list and the rendered HTML never comes back. See `MessagesApiService.publication
   and 415).
 - `POST /messages/format-message-geometry?lang=&template=&format=` answers **`text/html`**, so JSON
   parsing must be disabled.
+- The four geometry conversions (`parse-geometry`, `parse-utm`, `format-geometry` and
+  `format-message-geometry`) take the `user` role. The two that parse refuse a text of more than
+  500,000 characters, or with a line of more than 2,000, with **400**; a text they cannot read is still
+  an empty **204**.
 
 ### The public API's `externalize` parameter — `/public/v1/*`
 
@@ -470,7 +476,8 @@ message language), and template/category details are fetched once per configured
 `POST /templates/validate-light-character` and `…/validate-call-sign` answer with **`isValid`**, not
 `valid` — the bean is named after its accessor. Reading the wrong key yields `undefined` for every
 answer, which is indistinguishable from "invalid", so correct input would be rejected. The adapter
-normalises it once.
+normalises it once. Both take the `editor` role, and a light character of more than 200 characters is
+not valid. `GET /templates/parameter-types` takes the `user` role.
 
 ---
 
@@ -555,7 +562,12 @@ tag when present. See `ui-apps/admin/src/app/features/messages/services/message-
 
 `GET /message-io/export.zip?lang=&ticket=` plus either `tag=<tempTagId>` (selection) or the filter
 query string (current search). The ZIP is an attachment, so the export navigates the current tab
-rather than opening one.
+rather than opening one. It takes the `user` role: a ticket without it, and a caller without a ticket,
+get **403**.
+
+The backend makes `niord.message-export.concurrency` archives at a time (3 by default). A further export
+is answered **503** at once with `Retry-After: 10`, before anything is searched; the same request a
+moment later can succeed.
 
 The matching import is `POST /message-io/import` — multipart with **two** parts, the archive under
 `file` and the import options as a JSON `data` part, answering a plain-text status line that must be
@@ -668,7 +680,8 @@ is whatever was serialised, including a parsed object for a `json` setting. No s
 
 Dictionary entries are the runtime override layer for UI text.
 
-- **Reads are anonymous**, which is what lets the override fetch resolve before login and before the
+- **The entries are read anonymously** (`GET /dictionaries/dictionary/{name}/entries`; the names, a whole
+  dictionary and the exports take `sysadmin`), which is what lets the override fetch resolve before login and before the
   domain is known. The editing screen lives in the sysadmin area.
 - **Only two dictionaries reach the frontend**: `web` and `message`. `pdf` and `mail` are rendered
   server-side, and `template` is the value pool for LIST parameter types — none of them are UI text.

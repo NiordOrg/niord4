@@ -19,12 +19,14 @@ interface PageInternals {
   editorModel: () => ParamTypeEditorModel | undefined;
   editParamType: (paramType: ParamType) => void;
   copyParamType: (paramType: ParamType) => void;
+  cogItems: () => { label?: string; command?: () => void }[];
 }
 
 const STANDARD: ParamType = { id: 1, type: 'STANDARD', name: 'text' };
 const LIST: ParamType = { id: 2, type: 'LIST', name: 'sea_state', values: [] };
 
 function setup(rows: readonly ParamType[] = [STANDARD, LIST]) {
+  const openTicketed = vi.fn(() => Promise.resolve());
   TestBed.configureTestingModule({
     providers: [
       provideTestTransloco(),
@@ -36,7 +38,7 @@ function setup(rows: readonly ParamType[] = [STANDARD, LIST]) {
         provide: NotificationService,
         useValue: { error: vi.fn(), success: vi.fn(), info: vi.fn(), warn: vi.fn() },
       },
-      { provide: TicketedDownloadService, useValue: { openPublic: vi.fn() } },
+      { provide: TicketedDownloadService, useValue: { openTicketed } },
     ],
   });
   const uiLanguage = TestBed.inject(LanguageService);
@@ -57,10 +59,22 @@ function setup(rows: readonly ParamType[] = [STANDARD, LIST]) {
     page: fixture.componentInstance as unknown as PageInternals,
     httpTesting,
     uiLanguage,
+    openTicketed,
   };
 }
 
 describe('ParamTypesPage', () => {
+  it('Export opens the parameter types with a ticket of the sysadmin role', () => {
+    const { page, openTicketed } = setup();
+
+    page.cogItems()[0].command!();
+
+    expect(openTicketed).toHaveBeenCalledExactlyOnceWith(
+      '/rest/templates/parameter-types/export',
+      'sysadmin',
+    );
+  });
+
   it('shows KL values and nested parameter names while the UI and source rows stay unchanged', () => {
     const rows: ParamType[] = [
       {

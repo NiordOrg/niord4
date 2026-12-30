@@ -29,6 +29,7 @@ import org.niord.core.dictionary.vo.DictionaryKeyUsersVo;
 import org.niord.core.dictionary.vo.DictionaryVo;
 import org.niord.core.dictionary.vo.ExportedDictionaryVo;
 import org.niord.core.user.Roles;
+import org.niord.core.user.UserService;
 import org.niord.core.util.JsonUtils;
 import org.niord.core.util.WebUtils;
 import org.niord.model.DataFilter;
@@ -76,12 +77,16 @@ public class DictionaryRestService extends AbstractBatchableRestService {
 
     private final DictionaryService dictionaryService;
 
-    DictionaryRestService(DictionaryService dictionaryService) {
+    private final UserService userService;
+
+    DictionaryRestService(DictionaryService dictionaryService, UserService userService) {
         this.dictionaryService = dictionaryService;
+        this.userService = userService;
     }
 
     /** Returns the dictionaries with the given name */
     @GetMapping(value = "/names", produces = "application/json;charset=UTF-8")
+    @RolesAllowed(Roles.SYSADMIN)
     public List<String> getDictionaryNames() {
         return dictionaryService.getDictionaryNames();
     }
@@ -93,6 +98,7 @@ public class DictionaryRestService extends AbstractBatchableRestService {
     // constraint "/dictionary/web_en.properties" would match this 1-variable mapping (name="web_en.properties")
     // instead of the 2-variable .properties export — JAX-RS preferred the more-literal pattern.
     @GetMapping(value = "/dictionary/{name:[^.]+}", produces = "application/json;charset=UTF-8")
+    @RolesAllowed(Roles.SYSADMIN)
     public DictionaryVo getDictionary(@PathVariable("name") String name) {
         return dictionaryService.getCachedDictionary(name);
     }
@@ -127,6 +133,7 @@ public class DictionaryRestService extends AbstractBatchableRestService {
 
     /** Exports the dictionary as a text file */
     @GetMapping(value = "/dictionary/{name}_{lang}.properties", produces = "text/plain;charset=UTF-8")
+    @RolesAllowed(Roles.SYSADMIN)
     public String getDictionaryEntriesAsPropertyFile(@PathVariable("name") String name, @PathVariable("lang") String lang) {
         DictionaryVo dict = dictionaryService.getCachedDictionary(name);
         if (dict == null) {
@@ -148,9 +155,20 @@ public class DictionaryRestService extends AbstractBatchableRestService {
         return result.toString();
     }
 
-    /** Exports the dictionaries with the comma-separated names as a JSON file, each once, in the order first named */
+    /**
+     * Exports the dictionaries with the comma-separated names as a JSON file, each once, in the order first named.
+     * <p>
+     * The export is opened as a link, which carries no token but a ticket asked for with the role, so the role is
+     * checked here and not by an annotation.
+     */
     @GetMapping(value = "/dictionary/{names}.json", produces = "application/json;charset=UTF-8")
+    @PermitAll // Sysadmin role enforced programmatically
     public List<ExportedDictionaryVo> exportDictionary(@PathVariable("names") String names) {
+
+        // The role of the signed-in user, or of the ticket a link carries
+        if (!userService.isCallerInRole(Roles.SYSADMIN)) {
+            throw new NiordWebException(403);
+        }
 
         return Arrays.stream(names.split(","))
                 .map(String::trim)

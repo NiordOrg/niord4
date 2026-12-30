@@ -58,9 +58,8 @@ import static org.junit.jupiter.api.Assertions.fail;
  *
  * <p>Authorization summary under test:
  * <ul>
- *   <li>{@code /job-names} and {@code /status} are {@code @PermitAll}; {@code /status} additionally returns an
- *       <em>empty</em> result for non-admin callers (so the 10-second polling front-end does not flood the log
- *       with auth failures).</li>
+ *   <li>{@code /job-names} is {@code @RolesAllowed(sysadmin)} and {@code /status} {@code @RolesAllowed(admin)} →
+ *       401 without a token.</li>
  *   <li>{@code /execution/{id}/stop|restart|abandon}, {@code /{jobName}/instances} and the {@code /logs}
  *       endpoints are {@code @RolesAllowed(sysadmin)} → 401 without a token (the admin 403s are in
  *       {@code BatchRestActionITTest}).</li>
@@ -95,26 +94,22 @@ class BatchRestServiceITTest extends ITTest {
     EntityManager em;
 
     // ------------------------------------------------------------------------------------------- //
-    // @PermitAll reads
+    // Reads
     // ------------------------------------------------------------------------------------------- //
 
     @Test
-    void jobNamesIsReadableAnonymously() {
-        given()
+    void jobNamesIsReadBySysadmin() {
+        given().auth().oauth2(accessToken())
                 .when().get("/rest/batch/job-names")
                 .then().statusCode(200)
                 .body("size()", greaterThanOrEqualTo(0));
     }
 
     @Test
-    void statusIsReadableAnonymouslyButReturnsEmptyForNonAdmin() {
-        // @PermitAll, but a non-admin caller gets an empty BatchStatusVo (no running executions, no types)
-        // so the frequent polling does not require admin auth.
+    void statusWithoutTokenIsUnauthorized() {
         given()
                 .when().get("/rest/batch/status")
-                .then().statusCode(200)
-                .body("runningExecutions", is(0))
-                .body("types.size()", is(0));
+                .then().statusCode(401);
     }
 
     @Test

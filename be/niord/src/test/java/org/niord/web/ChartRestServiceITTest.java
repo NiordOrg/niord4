@@ -38,14 +38,14 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 
 /**
  * Integration tests for {@link ChartRestService}: the HTTP contract of the {@code /rest/charts}
- * endpoints, including authorization. The read endpoints ({@code /search}, {@code /search/{nrs}},
- * {@code /all}) are {@code @PermitAll}; chart create/update/delete require the {@code admin} role and
+ * endpoints, including authorization. The reads {@code /search} and {@code /search/{nrs}} are
+ * open and {@code /all} requires the {@code user} role; chart create/update/delete require the {@code admin} role and
  * {@code /intersecting-charts} requires the {@code editor} role. Role-based cases are exercised with a
  * real Keycloak token (see {@link org.niord.test.KeycloakTestTokens}). The cached sysadmin token already carries the
  * {@code editor}, {@code admin} and {@code sysadmin} roles from {@code niord-client-master}, so it
  * satisfies every protected endpoint on this resource without a {@code NiordDomain} header.
  *
- * <p>Reads and the unauthenticated negative-security cases need no token. Positive role-based cases
+ * <p>The negative-security cases need no token. Positive role-based cases
  * create data that is committed (HTTP requests run in the server's own transaction, which
  * {@code @Transactional} cannot roll back), so created charts are tracked by chart number and
  * deleted in {@link #cleanup()} using a unique {@code IT-REST-} prefix that never occurs in the seed
@@ -91,12 +91,12 @@ class ChartRestServiceITTest extends ITTest {
     }
 
     // ------------------------------------------------------------------------------------------- //
-    // Unauthenticated reads (@PermitAll)
+    // Reads
     // ------------------------------------------------------------------------------------------- //
 
     @Test
-    void getAllReturnsSeededChartsWithoutToken() {
-        given()
+    void getAllReturnsSeededCharts() {
+        given().auth().oauth2(accessToken("user")).header("NiordDomain", "niord-nw")
                 .when().get("/rest/charts/all")
                 .then().statusCode(200)
                 .body("size()", greaterThan(0))
@@ -107,7 +107,7 @@ class ChartRestServiceITTest extends ITTest {
     @Test
     void getAllRespectsLimitQueryParam() {
         // The full list has several seeded charts; limit=1 must trim the response to a single entry.
-        given()
+        given().auth().oauth2(accessToken("user")).header("NiordDomain", "niord-nw")
                 .queryParam("limit", 1)
                 .when().get("/rest/charts/all")
                 .then().statusCode(200)

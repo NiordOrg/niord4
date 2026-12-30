@@ -27,9 +27,9 @@ function setup() {
 describe('TicketedDownloadService', () => {
   it('openPublic opens the URL directly in a new tab — no ticket round-trip', () => {
     const { service, httpTesting, open } = setup();
-    service.openPublic('/rest/sources/all');
+    service.openPublic('/rest/domains/all');
     httpTesting.expectNone('/rest/tickets/ticket');
-    expect(open).toHaveBeenCalledWith('/rest/sources/all', '_blank', 'noopener');
+    expect(open).toHaveBeenCalledWith('/rest/domains/all', '_blank', 'noopener');
   });
 
   it('openTicketed fetches a role-scoped ticket and appends ?ticket=', async () => {

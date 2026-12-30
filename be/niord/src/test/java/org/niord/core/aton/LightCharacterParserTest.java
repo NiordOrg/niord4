@@ -43,6 +43,16 @@ import static org.junit.jupiter.api.Assertions.*;
  */
 public class LightCharacterParserTest {
 
+    @Test
+    public void aTextLongerThanTheMostCharactersIsRefusedBeforeItIsParsed() {
+        String longest = "Fl W 10s" + " ".repeat(LightCharacterParser.MAX_LIGHT_CHARACTER_LENGTH - 8);
+        assertDoesNotThrow(() -> LightCharacterParser.getInstance().parse(longest));
+
+        Exception refused = assertThrows(Exception.class,
+                () -> LightCharacterParser.getInstance().parse(longest + " "));
+        assertEquals("Light character longer than 200 characters", refused.getMessage());
+    }
+
     private LightCharacterParser parser() {
         return LightCharacterParser.getInstance();
     }

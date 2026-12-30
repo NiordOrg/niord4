@@ -110,7 +110,7 @@ public class BatchRestService {
      * @return the job names
      */
     @GetMapping(value = "/job-names", produces = "application/json;charset=UTF-8")
-    @PermitAll
+    @RolesAllowed(Roles.SYSADMIN)
     public List<String> getJobNames() {
         return batchService.getJobNames();
     }
@@ -170,18 +170,11 @@ public class BatchRestService {
     /**
      * Returns the status of the batch job system
      *
-     * NB: Since this gets called every 10 seconds, adding a @RolesAllowed(Roles.ADMIN) has
-     * the potential of filling up the server log.
-     * Instead, we allow all to call the endpoint, but return an empty result for non-admin users.
-     *
      * @return the status of the batch job system
      */
     @GetMapping(value = "/status", produces = "application/json;charset=UTF-8")
-    @PermitAll
+    @RolesAllowed(Roles.ADMIN)
     public BatchStatusVo getStatus() {
-        if (!userService.isCallerInRole(Roles.ADMIN)) {
-            return new BatchStatusVo();
-        }
         return batchService.getStatus();
     }
 
@@ -246,7 +239,7 @@ public class BatchRestService {
      * @return the thumbnail to use for the given batch job instance
      */
     @GetMapping("/instance/{instanceId}/thumbnail.png")
-    @PermitAll
+    @RolesAllowed(Roles.SYSADMIN)
     public ResponseEntity<Void> getBatchDataFileThumbnail(
             @PathVariable("instanceId") long instanceId,
             @RequestParam(name = "size", defaultValue = "32") int size) throws IOException, URISyntaxException {

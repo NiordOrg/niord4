@@ -396,7 +396,7 @@ Background: [`features/messages.md`](features/messages.md).
   hygiene (the old app sent `lang` to some of these too).
 - **A failed message export replaces the application with the server's answer.** The export still navigates the
   application's tab to `export.zip` (`features/messages/services/message-export.service.ts` 76-90, the
-  `navigator`), so when the server cannot make the archive (a refusal, a fault) the browser shows its problem-detail
+  `navigator`), so when the server cannot make the archive (a refusal, a fault, or the 503 while other archives are being made) the browser shows its problem-detail
   answer in place of the application. A print is fetched instead and reports its failure in the toast "The
   document could not be generated." (`message-print.service.ts`, since 2026-11-27); fetching the archive the same
   way, saved under the name the server gives it, closes it. Read in the code; Low.
@@ -449,7 +449,7 @@ Background: [`map-portrayal.md`](map-portrayal.md).
   can re-add a feature the newer pass already drew.
 - The S-124 approximate-position adornment is fully built and dormant: nothing upstream produces a positional
   quality flag, so the style branch can never be reached. It needs a backend field, not frontend work.
-- `GET /rest/aton-icon/overview` is anonymous and nothing calls it: neither application draws AtoN (section
+- `GET /rest/aton-icon/overview` (editor role) is called by nothing: neither application draws AtoN (section
   3). Since the security fixes of September 2026 it renders its PNG in memory on every request, one request at
   a time, instead of writing a file per combination of values into the repository. Remove the endpoint, or
   give it a small bounded cache of rendered images.
@@ -677,7 +677,7 @@ Background: [`features/admin.md`](features/admin.md), [`features/sysadmin.md`](f
 - Under the dev server the backend's static files 404: the Batch jobs page's file icons
   (`img/filetypes/generic-32_32.png`), an attachment's icon in the editor and the message details, and the
   stylesheet of a mail or report the application shows (`/css/templates/mail.css`). The icons are
-  `/rest/batch/instance/{id}/thumbnail.png` (`ui-apps/admin/src/app/features/admin/services/api/batch-api.service.ts`)
+  `/rest/batch/instance/{id}/thumbnail.png` (`ui-apps/admin/src/app/features/admin/sections/sysadmin/batch/batch-file-icon.ts`)
   and `/rest/repo/thumb/…`, which the backend answers with a redirect to `/img/filetypes/…`, an address without a
   host (`BatchRestService.getBatchDataFileThumbnail`, `RepositoryService.getThumbnail`); the
   map image's placeholder, `/rest/message-map-image/{id}.png`, is not affected, since it answers itself with no

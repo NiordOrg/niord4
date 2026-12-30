@@ -10,7 +10,6 @@ import { APP_CONFIG } from '../../../core/config/app-config.token';
 import { LanguageService } from '../../../core/main-shell/services/language.service';
 import { NotificationService } from '../../../core/notifications/notification.service';
 import type { MessageTag } from '../../../shared/models/message-tag.model';
-import { provideFakeAuthFacade } from '../../../shared/testing/fake-auth';
 import { TagsApiService } from './api/tags-api.service';
 import { MESSAGE_EXPORT_LIMIT, MessageExportService } from './message-export.service';
 
@@ -18,7 +17,7 @@ function tag(): MessageTag {
   return { tagId: 'temp-1', name: 'temp-1', type: 'PRIVATE', messageCount: 0, locked: false };
 }
 
-function setup(opts: { tempTagError?: boolean; domainUserRole?: boolean } = {}) {
+function setup(opts: { tempTagError?: boolean } = {}) {
   const navigate = vi.fn();
   class TestMessageExportService extends MessageExportService {
     override readonly navigator = { navigate };
@@ -33,7 +32,6 @@ function setup(opts: { tempTagError?: boolean; domainUserRole?: boolean } = {}) 
     providers: [
       { provide: APP_CONFIG, useValue: { apiBaseUrl: '/rest', appName: 'Niord', helpUrls: {} } },
       { provide: MessageExportService, useClass: TestMessageExportService },
-      provideFakeAuthFacade({ isAuthenticated: true, domainUserRole: opts.domainUserRole ?? true }),
       { provide: AuthTicketService, useValue: { fetch } },
       { provide: TagsApiService, useValue: { createTempMessageTag } },
       { provide: LanguageService, useValue: { selectedLanguage: () => 'en' } },
@@ -75,19 +73,11 @@ describe('MessageExportService', () => {
     expect(url).not.toContain('status=');
   });
 
-  it('asks for a user ticket when the user holds the user role in the session domain', () => {
-    const { service, fetch } = setup({ domainUserRole: true });
+  it('asks for a ticket of the user role, for a search and for a selection', () => {
+    const { service, fetch } = setup();
     service.export({ filterParams: '' }).subscribe();
     service.exportSelection(['m1']).subscribe();
     expect(fetch.mock.calls).toEqual([['user'], ['user']]);
-  });
-
-  it('asks for a ticket without a role for a signed-in user with no role in the session domain', () => {
-    const { service, fetch, navigate } = setup({ domainUserRole: false });
-    service.export({ filterParams: '' }).subscribe();
-    expect(fetch).toHaveBeenCalledTimes(1);
-    expect(fetch.mock.calls[0]?.[0]).toBeUndefined();
-    expect(navigate).toHaveBeenCalledTimes(1);
   });
 
   it('a search that holds more than the archive takes says so with the download, until closed', () => {

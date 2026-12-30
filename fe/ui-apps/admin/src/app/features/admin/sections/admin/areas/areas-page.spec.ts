@@ -28,6 +28,7 @@ function setup() {
   const recomputeTreeSortOrder = vi.fn(() => of(null));
   const recomputeAreaSortOrder = vi.fn(() => of(null));
   const notifications = { success: vi.fn(), error: vi.fn() };
+  const openTicketed = vi.fn(() => Promise.resolve());
   TestBed.configureTestingModule({
     providers: [
       provideTestTransloco(),
@@ -41,7 +42,7 @@ function setup() {
       },
       { provide: MessagesAreaSortApiService, useValue: { recomputeAreaSortOrder } },
       { provide: DomainFacade, useValue: { capabilities: () => ({ firingSchedule: false }) } },
-      { provide: TicketedDownloadService, useValue: { openPublic: () => undefined } },
+      { provide: TicketedDownloadService, useValue: { openTicketed } },
       { provide: NotificationService, useValue: notifications },
     ],
   });
@@ -67,10 +68,25 @@ function setup() {
     item!.command!();
   }
 
-  return { runCog, confirm, recomputeTreeSortOrder, recomputeAreaSortOrder, notifications };
+  return {
+    runCog,
+    confirm,
+    recomputeTreeSortOrder,
+    recomputeAreaSortOrder,
+    notifications,
+    openTicketed,
+  };
 }
 
 describe('AreasPage cog menu', () => {
+  it('"Export" opens the areas with a ticket of the user role', () => {
+    const { runCog, openTicketed } = setup();
+
+    runCog('admin.areas.menu.export');
+
+    expect(openTicketed).toHaveBeenCalledExactlyOnceWith('/rest/areas/export', 'user');
+  });
+
   it('"Re-index published messages" asks first, with a destructive confirm, and runs nothing yet', () => {
     const { runCog, confirm, recomputeAreaSortOrder } = setup();
 

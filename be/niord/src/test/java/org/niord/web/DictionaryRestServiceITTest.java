@@ -60,7 +60,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * endpoints, including the authorization matrix exercised against a real Keycloak token (see
  * {@link KeycloakTestTokens}).
  *
- * <p>The read endpoints (names/dictionary/entries/exports) are {@code @PermitAll}; entry create/update/delete
+ * <p>The entries are open ({@code @PermitAll}), the other reads (names, dictionary, exports) require
+ * {@code sysadmin}; entry create/update/delete
  * and the dictionary upload require {@code sysadmin}, and so does {@code key-users}, which the delete confirmation
  * reads — dictionaries are shared by every domain, so an admin, whose role is granted per domain, is refused with
  * 403 (checked for the upload and key-users);
@@ -145,12 +146,12 @@ class DictionaryRestServiceITTest extends ITTest {
     }
 
     // ------------------------------------------------------------------------------------------- //
-    // Unauthenticated reads (@PermitAll)
+    // Reads
     // ------------------------------------------------------------------------------------------- //
 
     @Test
     void getNamesReturnsSeededDictionaries() {
-        given()
+        given().auth().oauth2(accessToken())
                 .when().get("/rest/dictionaries/names")
                 .then().statusCode(200)
                 .body("size()", greaterThan(0))
@@ -160,7 +161,7 @@ class DictionaryRestServiceITTest extends ITTest {
 
     @Test
     void getDictionaryReturnsNamedDictionaryWithEntries() {
-        given()
+        given().auth().oauth2(accessToken())
                 .when().get("/rest/dictionaries/dictionary/" + SEEDED_DICT)
                 .then().statusCode(200)
                 .body("name", is(SEEDED_DICT))
@@ -296,7 +297,7 @@ class DictionaryRestServiceITTest extends ITTest {
     @Test
     void exportDictionaryAsPropertyFileReturnsKeyValueText() {
         // The exported property file lists "key = value" lines for the requested language.
-        String body = given()
+        String body = given().auth().oauth2(accessToken())
                 .when().get("/rest/dictionaries/dictionary/" + SEEDED_DICT + "_en.properties")
                 .then().statusCode(200)
                 .contentType(containsString("text/plain"))
@@ -308,7 +309,7 @@ class DictionaryRestServiceITTest extends ITTest {
 
     @Test
     void exportDictionaryAsJsonReturnsNamedDictionary() {
-        given()
+        given().auth().oauth2(accessToken())
                 .when().get("/rest/dictionaries/dictionary/" + SEEDED_DICT + ".json")
                 .then().statusCode(200)
                 .body("size()", is(1))
@@ -322,7 +323,7 @@ class DictionaryRestServiceITTest extends ITTest {
      */
     @Test
     void exportDictionaryAsJsonCarriesNoAsAddedAndLeavesTheCacheAsItIs() {
-        String body = given()
+        String body = given().auth().oauth2(accessToken())
                 .when().get("/rest/dictionaries/dictionary/" + SEEDED_DICT + ".json")
                 .then().statusCode(200)
                 .extract().asString();
@@ -339,7 +340,7 @@ class DictionaryRestServiceITTest extends ITTest {
     @Test
     void exportDictionaryAsJsonSkipsUnknownNames() {
         // Unknown dictionary names are filtered out, so only the seeded one remains.
-        given()
+        given().auth().oauth2(accessToken())
                 .when().get("/rest/dictionaries/dictionary/" + SEEDED_DICT + ",IT-REST-no-such-dict.json")
                 .then().statusCode(200)
                 .body("size()", is(1))
@@ -348,7 +349,7 @@ class DictionaryRestServiceITTest extends ITTest {
 
     @Test
     void exportDictionaryAsJsonExportsEachNamedDictionaryOnceInTheOrderAsked() {
-        given()
+        given().auth().oauth2(accessToken())
                 .when().get("/rest/dictionaries/dictionary/message,web,message.json")
                 .then().statusCode(200)
                 .body("name", is(List.of("message", "web")));
@@ -464,7 +465,7 @@ class DictionaryRestServiceITTest extends ITTest {
         createEntryAsSysadmin(key, "IT-REST Created");
 
         // The new entry must be visible via the (cache-invalidating) read endpoint.
-        given()
+        given().auth().oauth2(accessToken())
                 .when().get("/rest/dictionaries/dictionary/" + SEEDED_DICT)
                 .then().statusCode(200)
                 .body("entries.'" + key + "'.key", is(key))
@@ -490,7 +491,7 @@ class DictionaryRestServiceITTest extends ITTest {
         createdKeys.add(key);
 
         // Side-effect: the created entry is readable, with its key, language and value intact.
-        given()
+        given().auth().oauth2(accessToken())
                 .when().get("/rest/dictionaries/dictionary/" + SEEDED_DICT)
                 .then().statusCode(200)
                 .body("entries.'" + key + "'.key", is(key))
@@ -513,7 +514,7 @@ class DictionaryRestServiceITTest extends ITTest {
                 .body("descs[0].value", is("After"));
 
         // Side-effect: the persisted/cached value reflects the update.
-        given()
+        given().auth().oauth2(accessToken())
                 .when().get("/rest/dictionaries/dictionary/" + SEEDED_DICT)
                 .then().statusCode(200)
                 .body("entries.'" + key + "'.descs[0].value", is("After"));
@@ -547,7 +548,7 @@ class DictionaryRestServiceITTest extends ITTest {
         assertEquals("true", body);
 
         // Side-effect: the deleted entry is no longer present in the dictionary.
-        given()
+        given().auth().oauth2(accessToken())
                 .when().get("/rest/dictionaries/dictionary/" + SEEDED_DICT)
                 .then().statusCode(200)
                 .body("entries.'" + key + "'", is(nullValue()));
@@ -681,7 +682,7 @@ class DictionaryRestServiceITTest extends ITTest {
                 .then().statusCode(204);
 
         // The server still answers
-        given()
+        given().auth().oauth2(accessToken())
                 .when().get("/rest/dictionaries/names")
                 .then().statusCode(200)
                 .body("$", hasItem(SEEDED_DICT));

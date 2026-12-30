@@ -125,8 +125,8 @@ const JAVASCRIPT_SCRIPT_NAME = 'javascript.js';
  * only `runningExecutions`) and the Batch Jobs page (which also reads the
  * per-type counts) — the `types[]` surface was added ADDITIVELY, so the badge
  * keeps working unchanged. The instance/action/log/execute methods back the
- * full monitoring page. The download + thumbnail endpoints are reached by URL
- * (ticketed anchor / `<img>`), not through this service.
+ * full monitoring page. The download endpoint is reached by URL (ticketed
+ * anchor), not through this service.
  */
 @Injectable({ providedIn: 'root' })
 export class BatchApiService {
@@ -218,9 +218,11 @@ export class BatchApiService {
     return `${this.apiBaseUrl}/batch/instance/${instanceId}/download/${path}`;
   }
 
-  /** Instance thumbnail URL (PermitAll image endpoint). */
-  thumbnailUrl(instanceId: number): string {
-    return `${this.apiBaseUrl}/batch/instance/${instanceId}/thumbnail.png`;
+  /** The icon of an instance's data file (the server redirects to the file type's icon). */
+  getThumbnail(instanceId: number): Observable<Blob> {
+    return this.http.get(`${this.apiBaseUrl}/batch/instance/${instanceId}/thumbnail.png`, {
+      responseType: 'blob',
+    });
   }
 
   /** Batch-set ZIP upload endpoint — handed to the shared JSON-import dialog. */

@@ -161,7 +161,7 @@ final class PublicationsSweepFixture {
     }
 
     private static String findOrCreateCategory(SweepContext ctx) {
-        SweepResponse found = ctx.send("anonymous", SweepRequest.get(C_ONE).var("categoryId", CATEGORY)
+        SweepResponse found = ctx.send("user", SweepRequest.get(C_ONE).var("categoryId", CATEGORY)
                 .note("the fixture looks its category up"));
         if (found.status() != 200) {
             ctx.ok("admin", SweepRequest.post(C_CREATE).json(categoryBody(CATEGORY, 900, true)));
@@ -473,7 +473,7 @@ final class PublicationsSweepFixture {
     static boolean removeCategory(SweepContext ctx, String categoryId) {
         ctx.send("admin", SweepRequest.delete(C_ONE).var("categoryId", categoryId)
                 .note("the removal of a sweep category"));
-        SweepResponse after = ctx.send("anonymous", SweepRequest.get(C_ONE).var("categoryId", categoryId)
+        SweepResponse after = ctx.send("user", SweepRequest.get(C_ONE).var("categoryId", categoryId)
                 .note("read after the removal"));
         return after.status() == 404 && "CATEGORY_NOT_FOUND".equals(codeOf(after));
     }
@@ -534,7 +534,7 @@ final class PublicationsSweepFixture {
                 left.add("a tag a case left: " + tag.get("name") + " (removed by the tear-down)");
             }
         }
-        for (String categoryId : strays(ctx.ok("anonymous", SweepRequest.get(C_ALL)).json()
+        for (String categoryId : strays(ctx.ok("user", SweepRequest.get(C_ALL)).json()
                 .getList("categoryId", String.class), known)) {
             removeCategory(ctx, categoryId);
             left.add("a category a case left: " + categoryId + " (removed by the tear-down)");

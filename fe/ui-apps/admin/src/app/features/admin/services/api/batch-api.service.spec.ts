@@ -139,9 +139,8 @@ describe('BatchApiService', () => {
     );
   });
 
-  it('thumbnailUrl + uploadBatchSetUrl build the expected endpoints', () => {
+  it('uploadBatchSetUrl builds the expected endpoint', () => {
     const { service } = setup();
-    expect(service.thumbnailUrl(6)).toBe('/rest/batch/instance/6/thumbnail.png');
     expect(service.uploadBatchSetUrl()).toBe('/rest/batch/execute-batch-set');
   });
 });

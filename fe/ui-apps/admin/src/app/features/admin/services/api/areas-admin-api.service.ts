@@ -44,7 +44,7 @@ export interface AdminArea {
  * - select fetches the ancestor chain (`?parent=true`) which drives the message-sorting inheritance;
  * - `move-area` re-parents (null `parentId` = root); `change-sort-order` reorders siblings;
  *   `recompute-tree-sort-order` re-indexes the whole tree; all are `@RolesAllowed(ADMIN)`;
- * - export is the bare PermitAll `GET /areas/all`; import posts to `upload-areas`;
+ * - export is the bare `GET /areas/all`, opened with a `user` ticket; import posts to `upload-areas`;
  * - firing-area generation lives on `/firing-schedules` but is triggered from the Areas page.
  */
 @Injectable({ providedIn: 'root' })

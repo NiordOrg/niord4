@@ -204,7 +204,7 @@ final class DeliverySweepFixture {
     }
 
     private void paramType(SweepContext ctx) {
-        Integer id = ctx.ok("anonymous", SweepRequest.get("/rest/templates/parameter-types")).json()
+        Integer id = ctx.ok("user", SweepRequest.get("/rest/templates/parameter-types")).json()
                 .get("find { it.name == '" + PARAM_TYPE + "' }.id");
         if (id == null) {
             id = ctx.ok("sysadmin", SweepRequest.post("/rest/templates/parameter-type")
@@ -237,7 +237,7 @@ final class DeliverySweepFixture {
     }
 
     private static Integer firingScheduleId(SweepContext ctx) {
-        return ctx.ok("anonymous", SweepRequest.get("/rest/firing-schedules/all")).json()
+        return ctx.ok("user", SweepRequest.get("/rest/firing-schedules/all")).json()
                 .get("find { it.domain.domainId == '" + FIRING_DOMAIN + "' }.id");
     }
 
@@ -258,7 +258,7 @@ final class DeliverySweepFixture {
     }
 
     private void aton(SweepContext ctx) {
-        Integer id = ctx.ok("anonymous", SweepRequest.get("/rest/atons/aton/{atonUids}").var("atonUids", ATON))
+        Integer id = ctx.ok("editor", SweepRequest.get("/rest/atons/aton/{atonUids}").var("atonUids", ATON))
                 .json().get("[0].id");
         if (id == null) {
             AtonNodeVo vo = new AtonNodeVo();
@@ -362,7 +362,7 @@ final class DeliverySweepFixture {
         if (ctx.hasRow(PARAM_TYPE)) {
             Object id = ctx.row(PARAM_TYPE);
             ctx.send("sysadmin", SweepRequest.delete("/rest/templates/parameter-type/{id}").var("id", id));
-            SweepResponse read = ctx.send("anonymous", DeliverySweepGroup.paramType(id).note("read after the tear-down"));
+            SweepResponse read = ctx.send("user", DeliverySweepGroup.paramType(id).note("read after the tear-down"));
             if (!SweepEngine.matches(Cell.status(404, "No such parameter type: " + id), read)) {
                 left.add(PARAM_TYPE + " (id " + id + ", read after the delete: " + read.status() + ")");
             }
@@ -403,7 +403,7 @@ final class DeliverySweepFixture {
                     em.remove(node);
                 }
             });
-            SweepResponse read = ctx.send("anonymous", SweepRequest.get("/rest/atons/aton/{atonUids}")
+            SweepResponse read = ctx.send("editor", SweepRequest.get("/rest/atons/aton/{atonUids}")
                     .var("atonUids", ATON).note("read after the tear-down"));
             if (!read.json().getList("$").isEmpty()) {
                 left.add(ATON + " (id " + id + ")");

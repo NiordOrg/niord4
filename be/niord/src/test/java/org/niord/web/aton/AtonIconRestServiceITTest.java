@@ -43,11 +43,8 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
  * Integration tests for {@link AtonIconRestService}: the HTTP contract of the {@code /rest/aton-icon}
  * endpoints, which render Aid-to-Navigation (AtoN) icons.
  *
- * <p><b>Authorization model under test.</b> {@code AtonIconRestService} is {@code @PermitAll}, so both
- * endpoints ({@code POST /svg} and {@code GET /overview}) are fully anonymous: an unauthenticated caller
- * reaches the handler and receives a normal {@code 2xx}/{@code 3xx} response, never a {@code 401} or
- * {@code 403}. No {@code NiordDomain} header and no bearer token are required, so these tests issue bare
- * {@code given()} requests.
+ * <p><b>Authorization model under test.</b> Both endpoints ({@code POST /svg} and {@code GET /overview}) require
+ * the {@code editor} role: the editors of the administration application are their callers.
  *
  * <p><b>Behavior oracle — {@code POST /svg}.</b> Consumes {@code application/json} (an
  * {@code AtonNodeVo}) and produces {@code image/svg+xml}; it renders the AtoN as inline SVG and returns
@@ -109,12 +106,12 @@ class AtonIconRestServiceITTest extends ITTest {
     }
 
     // ------------------------------------------------------------------------------------------- //
-    // POST /svg — anonymous, Consumes JSON, Produces image/svg+xml. Returns 200 + an SVG document.
+    // POST /svg — EDITOR, Consumes JSON, Produces image/svg+xml. Returns 200 + an SVG document.
     // ------------------------------------------------------------------------------------------- //
 
     @Test
-    void svg_anonymousRendersSvgDocumentWith200() {
-        Response response = given()
+    void svg_rendersSvgDocumentWith200() {
+        Response response = given().auth().oauth2(accessToken("editor"))
                 .contentType(ContentType.JSON)
                 .body(cardinalBuoyBody())
                 .when()
@@ -130,7 +127,7 @@ class AtonIconRestServiceITTest extends ITTest {
     @Test
     void svg_honoursWidthHeightScaleQueryParamsWith200() {
         // Overriding the rendering geometry must still produce a valid SVG document.
-        Response response = given()
+        Response response = given().auth().oauth2(accessToken("editor"))
                 .contentType(ContentType.JSON)
                 .queryParam("width", 120)
                 .queryParam("height", 120)
@@ -148,7 +145,7 @@ class AtonIconRestServiceITTest extends ITTest {
 
     @Test
     void svg_rendersAtTheLargestAllowedSize() {
-        given()
+        given().auth().oauth2(accessToken("editor"))
                 .contentType(ContentType.JSON)
                 .queryParam("width", AtonIconRestService.MAX_SVG_SIZE)
                 .queryParam("height", AtonIconRestService.MAX_SVG_SIZE)
@@ -168,7 +165,7 @@ class AtonIconRestServiceITTest extends ITTest {
                 { AtonIconRestService.MAX_SVG_SIZE + 1, 100 }, { 100, AtonIconRestService.MAX_SVG_SIZE + 1 }
         };
         for (int[] size : sizes) {
-            given()
+            given().auth().oauth2(accessToken("editor"))
                     .contentType(ContentType.JSON)
                     .queryParam("width", size[0])
                     .queryParam("height", size[1])
@@ -183,7 +180,7 @@ class AtonIconRestServiceITTest extends ITTest {
     @Test
     void svg_refusesAScaleOutsideTheAllowedRange() {
         for (String scale : new String[] { "0", "-0.4", "NaN", "Infinity", "10.5" }) {
-            given()
+            given().auth().oauth2(accessToken("editor"))
                     .contentType(ContentType.JSON)
                     .queryParam("scale", scale)
                     .body(cardinalBuoyBody())
@@ -195,13 +192,13 @@ class AtonIconRestServiceITTest extends ITTest {
     }
 
     // ------------------------------------------------------------------------------------------- //
-    // GET /overview — anonymous. Without a type: a 307 redirect (follow(false) keeps the Location
+    // GET /overview — EDITOR. Without a type: a 307 redirect (follow(false) keeps the Location
     // observable). With a type: the PNG itself, rendered in memory, nothing written to the repository.
     // ------------------------------------------------------------------------------------------- //
 
     @Test
     void overview_withoutTypeRedirectsToStaticPlaceholderPng() {
-        given()
+        given().auth().oauth2(accessToken("editor"))
                 .redirects().follow(false)
                 .when()
                 .get(OVERVIEW)
@@ -217,7 +214,7 @@ class AtonIconRestServiceITTest extends ITTest {
         // named after it, so its absence shows that nothing was written for this request.
         String colour = "it-" + UUID.randomUUID();
 
-        Response response = given()
+        Response response = given().auth().oauth2(accessToken("editor"))
                 .redirects().follow(false)
                 .queryParam("seamark:type", "light_minor")
                 .queryParam("seamark:light:colour", colour)
@@ -242,7 +239,7 @@ class AtonIconRestServiceITTest extends ITTest {
         // one is only rendered.
         String run = "it-" + UUID.randomUUID();
         for (int i = 0; i < 5; i++) {
-            given()
+            given().auth().oauth2(accessToken("editor"))
                     .queryParam("seamark:type", "buoy_cardinal")
                     .queryParam("seamark:buoy_cardinal:category", "north")
                     .queryParam("seamark:topmark:shape", run + "-" + i)
@@ -260,7 +257,7 @@ class AtonIconRestServiceITTest extends ITTest {
         // SECAUD-10 held a crafted ".." value inside the icon folder with a path check. The icon is no
         // longer written anywhere, so such a value is only a tag value of the rendered AtoN: the answer
         // is a PNG, and no icon file appears where the ".." would have led (the repository root).
-        byte[] body = given()
+        byte[] body = given().auth().oauth2(accessToken("editor"))
                 .redirects().follow(false)
                 .queryParam("seamark:type", "..")
                 .when()

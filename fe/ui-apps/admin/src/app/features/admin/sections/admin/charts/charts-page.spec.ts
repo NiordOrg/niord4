@@ -31,7 +31,7 @@ interface PageInternals {
 }
 
 function setup() {
-  const openPublic = vi.fn();
+  const openTicketed = vi.fn(() => Promise.resolve());
   TestBed.configureTestingModule({
     providers: [
       { provide: APP_CONFIG, useValue: { apiBaseUrl: '/rest', appName: 'Niord', helpUrls: {} } },
@@ -46,7 +46,7 @@ function setup() {
         provide: NotificationService,
         useValue: { success: () => undefined, error: () => undefined },
       },
-      { provide: TicketedDownloadService, useValue: { openPublic } },
+      { provide: TicketedDownloadService, useValue: { openTicketed } },
     ],
   });
   const fixture = TestBed.createComponent(ChartsPage);
@@ -55,7 +55,7 @@ function setup() {
     fixture,
     page: fixture.componentInstance as unknown as PageInternals,
     httpTesting: TestBed.inject(HttpTestingController),
-    openPublic,
+    openTicketed,
   };
 }
 
@@ -123,14 +123,14 @@ describe('ChartsPage', () => {
     expect(model?.chart.geometry).toBeUndefined();
   });
 
-  it('Export opens the PUBLIC list URL directly — no ticket', () => {
-    const { fixture, page, httpTesting, openPublic } = setup();
+  it('Export opens the charts with a ticket of the user role', () => {
+    const { fixture, page, httpTesting, openTicketed } = setup();
     httpTesting.expectOne('/rest/charts/all').flush([]);
     fixture.detectChanges();
 
     const exportItem = page.cogItems()[0];
     exportItem.command();
-    expect(openPublic).toHaveBeenCalledWith('/rest/charts/all');
+    expect(openTicketed).toHaveBeenCalledExactlyOnceWith('/rest/charts/all', 'user');
   });
 
   it('shows the empty state on an empty catalog', () => {

@@ -19,6 +19,7 @@ import org.apache.commons.io.IOUtils;
 import org.niord.core.aton.AtonSearchParams;
 import org.niord.core.aton.AtonService;
 import org.niord.core.repo.RepoCache;
+import org.niord.core.user.Roles;
 import org.niord.core.util.GlobalMercator;
 import org.niord.core.util.GraphicsUtils;
 import org.niord.core.web.NiordWebException;
@@ -37,6 +38,7 @@ import org.springframework.web.context.request.ServletWebRequest;
 
 import javax.imageio.ImageIO;
 import jakarta.annotation.security.PermitAll;
+import jakarta.annotation.security.RolesAllowed;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.scheduling.annotation.Scheduled;
@@ -118,6 +120,7 @@ public class AtonTileRestService {
      * keeps the pixel arithmetic of {@link GlobalMercator} inside the int range.
      */
     @GetMapping("/{z}/{x}/{y}.png")
+    @RolesAllowed(Roles.EDITOR)
     public ResponseEntity<?> streamTile(@PathVariable("z") int z, @PathVariable("x") int x, @PathVariable("y") int y,
                                         HttpServletRequest request, HttpServletResponse response) throws IOException {
 

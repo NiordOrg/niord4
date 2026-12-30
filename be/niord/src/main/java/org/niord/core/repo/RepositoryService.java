@@ -500,6 +500,7 @@ public class RepositoryService {
      * @return the list of files in the folder specified by the path
      */
     @GetMapping(value = "/list/{*folder}", produces = "application/json;charset=UTF-8")
+    @RolesAllowed(Roles.EDITOR)
     public List<RepoFileVo> listFiles(@PathVariable("folder") String folderPath) {
 
         final String path = WebUtils.trimLeadingSlash(folderPath);
@@ -693,7 +694,18 @@ public class RepositoryService {
      * @return a new unique "temp" directory
      */
     @GetMapping(value = "/new-temp-dir", produces = "application/json;charset=UTF-8")
+    @RolesAllowed(Roles.EDITOR)
     public RepoFileVo getNewTempDir() {
+        return newTempDir();
+    }
+
+    /**
+     * As {@link #getNewTempDir()}, for the server's own code: a batch job has no signed-in user to hold the role
+     * the endpoint asks for.
+     *
+     * @return a new unique "temp" directory
+     */
+    public static RepoFileVo newTempDir() {
 
         // Construct a unique directory name
         String name = UUID.randomUUID().toString();// test "f823b7d5-9559-4a76-b3a3-6d32f2bf55f2";
@@ -801,7 +813,7 @@ public class RepositoryService {
      */
     public void createTempEditRepoFolder(IRepoBackedVo vo, boolean copyToTemp) {
 
-        String editRepoPath = getNewTempDir().getPath();
+        String editRepoPath = newTempDir().getPath();
         vo.setEditRepoPath(editRepoPath);
 
         if (copyToTemp) {

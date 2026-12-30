@@ -45,6 +45,24 @@
         "ui-apps/info/src/app/shared/components/message-features-layer/message-features-layer.ts"
       ],
       "summary": "A message that cannot be drawn does not take the others off the map"
+    },
+    {
+      "version": "4.0.400",
+      "files": [
+        "ui-apps/admin/src/app/features/admin/sections/admin/areas/areas-page.ts",
+        "ui-apps/admin/src/app/features/admin/sections/admin/charts/charts-page.ts",
+        "ui-apps/admin/src/app/features/admin/sections/admin/sources/sources-page.ts",
+        "ui-apps/admin/src/app/features/admin/sections/sysadmin/batch/batch-page.html",
+        "ui-apps/admin/src/app/features/admin/sections/sysadmin/batch/batch-page.ts",
+        "ui-apps/admin/src/app/features/admin/sections/sysadmin/categories/categories-page.ts",
+        "ui-apps/admin/src/app/features/admin/sections/sysadmin/dictionaries/dictionaries-page.ts",
+        "ui-apps/admin/src/app/features/admin/sections/sysadmin/param-types/param-types-page.ts",
+        "ui-apps/admin/src/app/features/admin/services/api/batch-api.service.ts",
+        "ui-apps/admin/src/app/features/messages/message-details-menu/message-details-menu.ts",
+        "ui-apps/admin/src/app/features/messages/messages-action-menu/messages-action-menu.ts",
+        "ui-apps/admin/src/app/features/messages/services/message-export.service.ts"
+      ],
+      "summary": "An export or a picture that only staff pages use is asked for with the caller's sign-in"
     }
   ]
 }
