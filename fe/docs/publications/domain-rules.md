@@ -138,7 +138,8 @@ ready. **The membership rule reads the cut-off and the content period, never the
 
 `publishedAt` is always the instant the release action ran, never the chosen cut-off — a back-dated
 release that reported itself published at its cut-off would hide exactly the lateness the pair exists to
-show.
+show. The exception is an issue carried over from the previous system without a known release: it carries
+its public start, which may lie in the future.
 
 ### Default, and choosing
 

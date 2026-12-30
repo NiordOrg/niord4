@@ -2132,7 +2132,7 @@ so does the public API.
 
 | Item | Amendment |
 |---|---|
-| **1 · `OneOffVo.publishedAt`** | The one-off list and the detail carry the moment of the release (epoch ms, or `null` while the issue is OPEN). Read-only: a value sent on a save is ignored. A release made now starts the public period at that moment or just before it, so a client whose clock trails the server's can tell it from a start set by hand for a later day. |
+| **1 · `OneOffVo.publishedAt`** | The one-off list and the detail carry the moment of the release (epoch ms, or `null` while the issue is OPEN). Read-only: a value sent on a save is ignored. A release made now starts the public period at that moment or just before it, so a client whose clock trails the server's can tell it from a start set by hand for a later day. For a publication carried over from the previous system without a known release, the value is its public start, which may lie in the future: a client must not take the value as a moment that has passed. |
 | **2 · S12, the draft's warnings** | A series that selects no messages (uploaded files, links or references) gets **`NO_PERIOD_START`**: its issues have no period start, and one that is given is not kept. `IN_FORCE_HAS_NO_LOWER_BOUND` is raised only for a series that lists what is in force at the cut-off; before, both kinds got it. |
 | **3 · I21, the audit** | The `PREVIEW_GENERATED` entry names the person who asked for the preview (`actorKind` `USER`). Entries written before keep `SYSTEM`. |
 

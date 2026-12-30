@@ -102,7 +102,9 @@ export interface OneOffPublication {
   /**
    * Epoch ms, by the server's clock. When the publication was released.
    *
-   * `null` while it is a draft. Read-only: the server ignores a value sent back.
+   * For one carried over from the previous system it can be the public start,
+   * which may still be to come. `null` while it is a draft. Read-only: the server
+   * ignores a value sent back.
    */
   readonly publishedAt?: number | null;
 }

@@ -68,9 +68,9 @@ export interface PublicationVisibilityFacts {
   /**
    * Epoch ms, by the server's clock. When it was released.
    *
-   * It has happened, so it counts as now where the screen's own clock has not
-   * reached it: that clock moves once a minute and may trail the server's, and a
-   * publication released a moment ago would otherwise read as scheduled.
+   * For a publication carried over from the previous system it can be the public
+   * start instead, which may still be to come. {@link publicClock} tells the two
+   * apart.
    */
   readonly publishedAt?: number | null;
   /**
@@ -206,11 +206,26 @@ export function publicationVisibility(
 }
 
 /**
- * The clock a released publication's period is read against: the screen's own,
- * but never earlier than the release.
+ * How far ahead of the screen's clock a release still counts as one that has
+ * happened: the minute between two ticks, and a PC clock a few minutes behind
+ * the server's.
+ */
+export const RELEASE_AHEAD_ALLOWANCE_MS = 5 * 60_000;
+
+/**
+ * The clock a released publication's period is read against.
+ *
+ * The screen's own, or the release where that is slightly later: the screen's
+ * clock moves once a minute and may trail the server's, and a publication
+ * released a moment ago would otherwise read as scheduled. A release further
+ * ahead than the allowance has not happened. It is the public start of a
+ * publication carried over from the previous system, and the screen's clock
+ * alone decides.
  */
 export function publicClock(now: number, publishedAt: number | null | undefined): number {
-  return Math.max(now, publishedAt ?? 0);
+  return publishedAt != null && publishedAt - now <= RELEASE_AHEAD_ALLOWANCE_MS
+    ? Math.max(now, publishedAt)
+    : now;
 }
 
 /**

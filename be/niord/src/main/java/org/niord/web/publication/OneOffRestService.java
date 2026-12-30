@@ -301,6 +301,9 @@ public class OneOffRestService {
          *
          * A release made now starts the public period at this instant or a moment before it, so a screen whose own
          * clock trails the server's can tell such a start from one set by hand for a later day.
+         *
+         * It is not always a moment that has passed. A publication carried over from the previous system without a
+         * known release carries its public start here, which may lie in the future.
          */
         public Long publishedAt;
         /** Per language, for an EXTERNAL_LINK publication. */

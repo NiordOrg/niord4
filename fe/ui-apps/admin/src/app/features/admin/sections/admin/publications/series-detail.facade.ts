@@ -392,7 +392,7 @@ export class SeriesDetailFacade {
    * bare read is not a dependency, so the card froze at whatever the answer was
    * when the page opened — and this is a screen an operator leaves open across
    * the release it is watching for. An issue released a moment ago is read
-   * against the release where that is the later: see {@link publicClock}.
+   * against the release where that is slightly later: see {@link publicClock}.
    *
    * The end bound is inclusive, matching the adapter's `publicTo >= :from`
    * exactly. The imported archive carries verbatim legacy windows whose end
