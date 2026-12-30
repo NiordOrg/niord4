@@ -101,6 +101,8 @@ name: Frontend CI
 # on main, since the source zip carries the public site). publish.yml and retract-version.yml are
 # in this filter and in Detect's rule because the guard tests run their bash
 # (fe/scripts/release-workflows.test.mjs); a change to publish.yml runs Backend CI as well.
+# codeql.yml and .github/codeql/ are in both too: the guard tests hold the code scanner's
+# configuration to a fixed list (fe/scripts/code-scanning.test.mjs).
 # The backend's endpoint table (be/niord/src/test/resources/endpoints/) is in both for the same
 # reason: the guard tests and the administration app's specs hold every HTTP call and every
 # role-gated item to it (fe/scripts/endpoint-roles.test.mjs), so a change to the table alone can
@@ -160,7 +162,9 @@ on:
       - 'be/niord/pom.xml'
       - 'be/.mvn/**'
       - '.github/scripts/**'
+      - '.github/codeql/**'
       - '.github/workflows/be-ci.yml'
+      - '.github/workflows/codeql.yml'
       - '.github/workflows/fe-ci.yml'
       - '.github/workflows/publish.yml'
       - '.github/workflows/retract-version.yml'
@@ -254,10 +258,12 @@ jobs:
             # the guard tests and the specs hold the frontend's calls and role gates to
             # (fe/scripts/endpoint-roles.test.mjs), the two poms and be/.mvn/, which they hold to
             # each other (fe/scripts/maven-config.test.mjs), and .github/scripts/ and be-ci.yml, whose
-            # reuse lookups the guard tests run (fe/scripts/ci-reuse.test.mjs).
+            # reuse lookups the guard tests run (fe/scripts/ci-reuse.test.mjs), and the code scanner's
+            # workflow and configuration, which they hold to a fixed list
+            # (fe/scripts/code-scanning.test.mjs).
             # A here-string, not `echo | grep -q`: under pipefail that pipe reads FALSE for a large
             # PR (grep exits on its first match, echo takes SIGPIPE past the 64 KiB pipe buffer).
-            if grep -qE '^(fe/|country-kit/|be/niord/src/test/resources/endpoints/|be/pom\.xml$|be/niord/pom\.xml$|be/\.mvn/|\.github/scripts/|\.github/workflows/(be-ci|fe-ci|publish|retract-version)\.yml$)' <<< "$relevant"; then
+            if grep -qE '^(fe/|country-kit/|be/niord/src/test/resources/endpoints/|be/pom\.xml$|be/niord/pom\.xml$|be/\.mvn/|\.github/scripts/|\.github/codeql/|\.github/workflows/(be-ci|codeql|fe-ci|publish|retract-version)\.yml$)' <<< "$relevant"; then
               frontend=true
             else
               frontend=false
