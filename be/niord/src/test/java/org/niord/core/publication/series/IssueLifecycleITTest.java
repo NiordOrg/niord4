@@ -69,6 +69,9 @@ public class IssueLifecycleITTest extends ITTest {
     @Autowired
     IssueDeleteService deleteService;
 
+    @Autowired
+    IssueEditService editService;
+
     @PersistenceContext
     EntityManager em;
 
@@ -308,6 +311,113 @@ public class IssueLifecycleITTest extends ITTest {
         assertEquals("2", fresh.getEdition());
         assertEquals(predecessor.getId(), fresh.getSupersedes().getId());
         assertEquals(1L, openSuccessors(predecessor));
+    }
+
+    /**
+     * A new edition in a series without a fixed frequency is called what the issue before it is called, and
+     * publishing it keeps that name.
+     *
+     * Both kinds of name an issue can have of its own: one typed by hand, and one that has no mark for it (an issue
+     * carried over from the previous system). Without a name pattern both used to become the series' name.
+     */
+    @Test
+    @Transactional
+    public void aNewEditionWithoutAFrequencyKeepsTheEarlierName() {
+        for (boolean typed : List.of(true, false)) {
+            PublicationIssue predecessor = publishedUnscheduled("Harbour guide", typed, null);
+            PublicationIssue edition = lifecycle.newEdition(predecessor, null, user());
+            em.flush();
+
+            assertEquals("Harbour guide", nameOf(edition), "the new edition's name, typed: " + typed);
+            assertNull(edition.getIntervalFrom(), "no period is carried over");
+            assertNull(edition.getIntervalTo(), "and no cut-off");
+
+            publish(edition, new Date(1_700_000_000_000L + 86_400_000L));
+            assertEquals("Harbour guide", nameOf(em.find(PublicationIssue.class, edition.getId())),
+                    "the name after publishing, typed: " + typed);
+        }
+    }
+
+    /**
+     * A name the series' pattern made is made again for the new edition; only a typed one is carried over it.
+     *
+     * Until the publish gives it a cut-off there is nothing to make the name from, and the edition is called what the
+     * issue before it is called, also after an edit that makes the names again.
+     */
+    @Test
+    @Transactional
+    public void aNewEditionFollowsTheNamePatternUnlessTheNameWasTyped() {
+        for (boolean typed : List.of(true, false)) {
+            PublicationIssue predecessor = publishedUnscheduled(typed ? "Harbour guide" : null, typed,
+                    "Guide ${year}, no. ${edition}");
+            String earlier = typed ? "Harbour guide" : "Guide 2023, no. 1";
+            assertEquals(earlier, nameOf(predecessor), "the earlier issue's name");
+            PublicationIssue edition = lifecycle.newEdition(predecessor, null, user());
+            em.flush();
+            assertEquals(earlier, nameOf(edition), "before publishing, typed: " + typed);
+            assertEquals(typed, edition.getDescs().get(0).isNameOverridden(), "the typed-by-hand mark");
+
+            editService.update(edition, new IssueEditService.IssueEdit(null, null, null, null, null, false, "5"),
+                    user());
+            assertEquals(earlier, nameOf(edition), "after its edition was changed, typed: " + typed);
+
+            publish(edition, new Date(1_700_000_000_000L + 86_400_000L));
+            assertEquals(typed ? "Harbour guide" : "Guide 2023, no. 5",
+                    nameOf(em.find(PublicationIssue.class, edition.getId())), "published, typed: " + typed);
+        }
+    }
+
+    /** An issue that is called what its series is called hands on no name of its own: the series can be renamed. */
+    @Test
+    @Transactional
+    public void aNewEditionOfAnIssueNamedAsItsSeriesFollowsTheSeries() {
+        PublicationIssue predecessor = publishedUnscheduled(null, false, null);
+        PublicationIssue edition = lifecycle.newEdition(predecessor, null, user());
+
+        assertEquals("Test series", nameOf(edition));
+        assertFalse(edition.getDescs().get(0).isNameOverridden(), "no name was typed");
+    }
+
+    /** With a frequency the new edition covers a period of its own, and the earlier period's name is not its name. */
+    @Test
+    @Transactional
+    public void aNewEditionWithAFrequencyIsNotNamedAfterTheEarlierPeriod() {
+        PublicationIssue predecessor = publishedInForceIssue();
+        rename(predecessor, "Week 46", true);
+        PublicationIssue edition = lifecycle.newEdition(predecessor, null, user());
+
+        assertEquals("Test series", nameOf(edition));
+    }
+
+    /** A published issue of a series of references without a frequency, under a name of its own or the one it was given. */
+    private PublicationIssue publishedUnscheduled(String name, boolean typed, String pattern) {
+        PublicationSeries s = series(null);
+        s.setKind(SeriesKind.UNSCHEDULED);
+        s.setContentMode(ContentMode.NONE);
+        s.setCriteria(null);
+        s.setAliveAtCutoff(null);
+        s.setReportId(null);
+        s.setCadence(SeriesCadence.NONE);
+        s.setNumberingScheme(NumberingScheme.NONE);
+        s.getDescs().get(0).setNameSuggestionPattern(pattern);
+        PublicationIssue first = lifecycle.create(s, null, null, user());
+        em.flush();
+        publish(first, new Date(1_700_000_000_000L));
+        first = em.find(PublicationIssue.class, first.getId());
+        if (name != null) {
+            rename(first, name, typed);
+        }
+        return first;
+    }
+
+    private void rename(PublicationIssue issue, String name, boolean typed) {
+        issue.getDescs().get(0).setName(name);
+        issue.getDescs().get(0).setNameOverridden(typed);
+        em.flush();
+    }
+
+    private static String nameOf(PublicationIssue issue) {
+        return issue.getDescs().get(0).getName();
     }
 
     /** A published first edition of an in-force series, managed in this transaction. */

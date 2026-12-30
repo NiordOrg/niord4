@@ -153,6 +153,9 @@ public class IssuePublishService extends BaseService {
     @Inject
     MessageVisibility messageVisibility;
 
+    @Inject
+    PublicationSeriesService seriesService;
+
     /**
      * What the caller asked for.
      *
@@ -319,6 +322,13 @@ public class IssuePublishService extends BaseService {
         Date stamp = request.explicitStamp() != null ? request.explicitStamp() : new Date();
         PublishChecklistService.Checklist rail = checklist.compute(issue, stamp, false);
         refuseBlockingRows(issue, series, rail, stamp);
+
+        // --- 1c. ACTIVATE a one-off that is still a draft ------------------
+        // The rail has let it through, so it meets the activation rules. A one-off
+        // has no screen that activates it: its release is what does.
+        if (series.isOneOff() && series.getStatus() == SeriesStatus.DRAFT) {
+            seriesService.transition(series, SeriesStatus.ACTIVE, null, request.actor());
+        }
 
         // --- 2. STAMP, before resolving -----------------------------------
         issue.setCutoffStampedAt(stamp);
@@ -1793,8 +1803,8 @@ public class IssuePublishService extends BaseService {
         }
 
         // The same shaping a hand-created issue gets, from the same helper: the
-        // nominal close one cadence period on, the numbers that close derives, and
-        // the per-language names. Without it the successor an admin finds every
+        // nominal close one cadence period on, the edition, the numbers that close
+        // derives, and the per-language names. Without it the successor an admin finds every
         // week has no effective cut-off, sorts below every dated issue in its own
         // series, and the gap detector proposes a MISSING row for the very period
         // it covers.
@@ -1858,6 +1868,11 @@ public class IssuePublishService extends BaseService {
                     if (issue.getStatus() != IssueStatus.OPEN) {
                         throw new IssueLifecycleService.TransitionRefusedException("ISSUE_NOT_OPEN",
                                 "only an open issue can be published; this one is " + issue.getStatus());
+                    }
+                    if (series.isOneOff()) {
+                        List<SeriesValidator.FieldError> errors = seriesService.activationErrorsOf(series);
+                        throw new IssueLifecycleService.TransitionRefusedException("SERIES_INVALID",
+                                errors.size() + " rule(s) fail: " + errors, errors);
                     }
                     throw new IssueLifecycleService.TransitionRefusedException("SERIES_NOT_ACTIVE",
                             "'" + series.getSeriesId() + "' is " + series.getStatus()

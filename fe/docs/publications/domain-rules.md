@@ -496,6 +496,13 @@ A successor edition **links at create and hands over the window at publish**: cr
 supersede link and audits it; the predecessor's window is closed by the publish that takes over. Capping
 at create would leave the download site with no current edition while the replacement is still open.
 
+**It keeps the earlier issue's name**, per language, in a series without a cadence. A typed name is copied
+with its typed-by-hand mark. A name without the mark is copied and marked where the series has no name
+pattern and the name is not the series' own. With a pattern, the edition has the earlier name, unmarked, while
+it has no cut-off, and publishing names it from the pattern. The period stays empty and the cut-off is
+stamped at the publish. In a series with a cadence, which only an API call can reach, no name is carried
+over: that edition covers a period of its own.
+
 **One open successor at a time**: while an edition superseding the issue is OPEN, New edition answers with
 that edition rather than making another.
 
@@ -545,7 +552,7 @@ is validated against.
 
 ## Numbering and naming
 
-Every issue carries `week`, `weekTo`, `year` and `edition` **derived from its cut-off**, whether or not the
+Every issue carries `week`, `weekTo` and `year` **derived from its cut-off**, whether or not the
 publication is numbered by any of them — an annual edition closes in some ISO week too, and that number
 names nothing about the publication and must never reach a screen.
 
@@ -629,9 +636,19 @@ in the publish dialog: a name changed without the document that carries it is a 
 the file. The edit panel keeps the edition, the period and the criteria; the publish dialog keeps the
 instant and the warnings.
 
-`edition` belongs to **every** publication, and **nothing derives it**: an issue that records no edition
-records none, and the server expands `${edition}` from the stored value, so an empty one expands to
-nothing. The `1` is a **display default only** — what a form shows where the box is empty. A screen that
+`edition` belongs to **every** publication, and the server **gives every new issue one**, whether it is made
+by hand or opened by a publish (`IssueShape.nextEdition`; the draft proposes the same number):
+
+- `1`, for every numbering scheme but the running edition number.
+- With the running edition number (`EDITION_SEQUENCE`), the number of the issue before it by cut-off plus one,
+  never restarting. A withdrawn issue counts; a deleted one gives its number back. Where the issue before it
+  has no numeric edition, it is the highest number in the series plus one, or `1`. An issue created afterwards
+  for a missing period therefore gets the number its successor already has, and the admin corrects it.
+- _New edition_ takes the superseded issue's number plus one, in every scheme.
+
+An older or imported issue that records no edition records none, and the server expands `${edition}` from the
+stored value, so an empty one expands to nothing. There the `1` a form shows is a **display default only**.
+A screen that
 quietly supplied that `1` as a value would compute a name the server would never write and then mark the
 issue tailored for differing from it. An admin may change the edition on an open issue, and every report
 prints it when it is not the first.
@@ -796,6 +813,9 @@ every dashboard group so it is never listed twice.
 
 - **Status is the issue's status, relabelled**: `OPEN → Draft`, `PUBLISHED → Published`,
   `RETIRED → Withdrawn`.
+- **A one-off is created as a draft, of every type**, and published on its own page. While it is a draft its
+  series is `DRAFT` as well: publishing it activates the series, under the activation rules, and a rule that
+  fails refuses the publish. A draft series of any other kind is activated on its own page first.
 - **The public period has both ends hand-set** and editable on the one-off. A future start is allowed, so a
   one-off can be prepared and go public on a set day; publish never overwrites a prepared window.
 - A one-off can carry any content mode, criteria and a report — three of the one-offs in the archive carry

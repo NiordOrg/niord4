@@ -71,6 +71,9 @@ public class IssueDraftService extends BaseService {
     IssueLifecycleService lifecycle;
 
     @Inject
+    IssueShape shape;
+
+    @Inject
     org.niord.core.publication.series.criteria.DomainSeriesExpander domains;
 
     // ------------------------------------------------------------------ warnings
@@ -239,7 +242,7 @@ public class IssueDraftService extends BaseService {
         // shaping, so the form and the row it produced disagreed about the one
         // decision the form was asking about.
         IssueNaming.Numbers numbers = to == null ? null
-                : IssueNaming.derive(to, spanStart, zone, nextEdition(),
+                : IssueNaming.derive(to, spanStart, zone, shape.nextEdition(series, null, to),
                         IssueShape.yearBasisOf(series));
 
         IssueDraftVo vo = new IssueDraftVo();
@@ -478,26 +481,6 @@ public class IssueDraftService extends BaseService {
             return IssueNaming.expand(pattern, numbers);
         }
         return null;
-    }
-
-    /**
-     * The edition the draft proposes: the first, because a draft is a FRESH
-     * PERIOD.
-     *
-     * THE SAME VALUE THE CREATE WRITES, from the same constant, and that is the
-     * whole point of it living in one place. The draft used to propose the
-     * highest recorded edition plus one, which is the answer to a different
-     * question -- and on the two series where somebody once typed a YEAR into the
-     * edition box it proposed 2026 for a period's first issue, then the create
-     * stored nothing at all, so the number on the form and the number in the
-     * database were never the same number.
-     *
-     * A SECOND edition of a period is not this question. It comes from the
-     * new-edition action, which counts from the predecessor it supersedes --
-     * {@link IssueShape#editionAfter}.
-     */
-    private static Integer nextEdition() {
-        return IssueShape.FIRST_EDITION;
     }
 
     /**

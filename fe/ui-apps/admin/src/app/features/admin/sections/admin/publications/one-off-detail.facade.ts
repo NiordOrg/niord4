@@ -22,7 +22,15 @@ import {
   type PublicationIssue,
 } from '../../../services/api/publication-series-api.service';
 import { DomainFacade } from '../../../../../core/domain/facades/domain.facade';
-import { publicationErrorKey, refusedAsBehind, seriesNotFound } from './publication-errors';
+import {
+  publicationErrorCode,
+  publicationErrorKey,
+  publicationFieldErrors,
+  refusedAsBehind,
+  SERIES_INVALID,
+  seriesNotFound,
+  type PublicationFieldError,
+} from './publication-errors';
 import { ownerVerdict } from './series-rules';
 
 interface OneOffDetailState {
@@ -151,6 +159,10 @@ export class OneOffDetailFacade {
   private readonly failure = signal<string | undefined>(undefined);
   readonly errorKey = computed(() => this.failure());
 
+  /** The rules a refused write named: a release asks what a draft was allowed to leave out. */
+  private readonly rules = signal<readonly PublicationFieldError[]>([]);
+  readonly failedRules = this.rules.asReadonly();
+
   /**
    * The server's instant of the last release made from this page, epoch ms.
    *
@@ -164,7 +176,7 @@ export class OneOffDetailFacade {
   readonly releasedAt = this.lastRelease.asReadonly();
 
   load(seriesId: string): void {
-    this.failure.set(undefined);
+    this.clearFailure();
     if (seriesId !== this.seriesId()) {
       this.lastRelease.set(undefined);
     }
@@ -172,8 +184,13 @@ export class OneOffDetailFacade {
   }
 
   refresh(): void {
-    this.failure.set(undefined);
+    this.clearFailure();
     this.refreshTick.update((tick) => tick + 1);
+  }
+
+  private clearFailure(): void {
+    this.failure.set(undefined);
+    this.rules.set([]);
   }
 
   /**
@@ -333,10 +350,14 @@ export class OneOffDetailFacade {
    * screen: an out-of-date revision is answered with a sentence that says the
    * publication was read again, and work already running with one that says to
    * wait for it to finish.
+   *
+   * A refusal by the publication's rules is a save's code, and its shared sentence
+   * says a save failed. Nothing is saved from this page, so the action's own
+   * sentence is said instead, with the rules beside it.
    */
   private run(call: Observable<unknown>, fallbackKey: string, onDone?: () => void): void {
     this.busy.set(true);
-    this.failure.set(undefined);
+    this.clearFailure();
     call.subscribe({
       next: () => {
         this.busy.set(false);
@@ -345,7 +366,9 @@ export class OneOffDetailFacade {
       },
       error: (response: unknown) => {
         this.busy.set(false);
-        this.failure.set(publicationErrorKey(response, fallbackKey));
+        const byRules = publicationErrorCode(response) === SERIES_INVALID;
+        this.failure.set(byRules ? fallbackKey : publicationErrorKey(response, fallbackKey));
+        this.rules.set(byRules ? publicationFieldErrors(response) : []);
         if (refusedAsBehind(response)) {
           this.refreshTick.update((tick) => tick + 1);
         }

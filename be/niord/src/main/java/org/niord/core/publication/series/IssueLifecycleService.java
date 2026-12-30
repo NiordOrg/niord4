@@ -350,6 +350,8 @@ public class IssueLifecycleService extends BaseService {
         // actually carries, and newIssue derived them against the first.
         edition.setEdition(IssueShape.editionAfter(predecessor));
         shape.renumber(edition, series);
+        // After the names are made, which would otherwise replace the ones carried over.
+        shape.keepNamesOf(predecessor, edition, series);
         em.persist(edition);
 
         // The LINK is made here, in the same transaction as the issue, so it can
@@ -411,13 +413,6 @@ public class IssueLifecycleService extends BaseService {
         issue.setIntervalFromSource(source);
         issue.setIntervalTo(intervalTo);
         issue.setIntervalToSource(toSource);
-        // The first edition of the period, before the names are derived: a
-        // file-name pattern that names the edition expands against this, and an
-        // issue born with no edition published as "…-v-2027.pdf" -- an empty
-        // substitution, which is not an unresolved token and so was refused by
-        // nothing. The new-edition action overwrites it with the next number.
-        issue.setEdition(IssueShape.FIRST_EDITION_TEXT);
-
         // One desc row per CONFIGURED language, from the moment of create.
         //
         // Creating them lazily on first write leaves an issue in a state where a
@@ -428,8 +423,8 @@ public class IssueLifecycleService extends BaseService {
             issue.createDesc(lang);
         }
 
-        // The nominal close, the numbers and the per-language names, all from the
-        // one derivation the draft answers with. The name is SUGGESTED, not final:
+        // The nominal close, the edition, the numbers and the per-language names, all
+        // from the one derivation the draft answers with. The name is SUGGESTED, not final:
         // it renders the period the issue closes in, the real cut-off arrives at
         // publish, and an admin may type over it before then.
         shape.apply(issue, series, new Date());

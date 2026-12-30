@@ -29,6 +29,7 @@ import java.util.Map;
 
 import static io.restassured.RestAssured.given;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -170,13 +171,7 @@ class OneOffRoundTripITTest extends PublicationHttpFixture {
         assertNull(created.get("publishedAt"), "and so without a time of release");
         String publicId = (String) created.get("issuePublicId");
 
-        for (String lang : List.of("da", "en")) {
-            int v = intOf(object(as("admin").get(ISSUES + "/editable-issue/" + publicId)), "version");
-            given().auth().oauth2(accessToken("admin")).header("NiordDomain", DOMAIN)
-                    .multiPart("file", "fyrliste-" + lang + ".pdf", ("bytes " + lang).getBytes(StandardCharsets.UTF_8),
-                            "application/pdf")
-                    .post(ISSUES + "/issue/" + publicId + "/file/" + lang + "?version=" + v).then().statusCode(200);
-        }
+        uploadBothFiles(publicId);
         Map<String, Object> ready = read(seriesId);
         assertEquals(Boolean.TRUE, ready.get("publishable"), "publishable once both files are in");
         assertEquals(List.of("fyrliste-da.pdf", "fyrliste-en.pdf"),
@@ -199,6 +194,101 @@ class OneOffRoundTripITTest extends PublicationHttpFixture {
         assertEquals(0, count("SELECT count(*) FROM public.\"PublicationIssueDesc\" d JOIN public.\"PublicationIssue\" i"
                 + " ON i.id = d.entity_id WHERE i.\"publicId\" = :p AND d.link IS NOT NULL", "p", publicId),
                 "no explicit link stored by the save");
+    }
+
+    // ------------------------------------------------------------------------------------------- //
+    // A one-off created as a draft
+    // ------------------------------------------------------------------------------------------- //
+
+    /** A one-off that is complete from the start waits all the same when it is created as a draft, until its release. */
+    @Test
+    void aCompleteOneOffCreatedAsADraftWaitsForItsRelease() {
+        List<Map<String, Object>> drafts = List.of(
+                oneOff("IT draft link " + TestIds.suffix(), "EXTERNAL_LINK", false,
+                        link("da", "https://example.org/da.pdf"), link("en", "https://example.org/en.pdf")),
+                oneOff("IT draft reference " + TestIds.suffix(), "NONE", false));
+        for (Map<String, Object> body : drafts) {
+            String mode = (String) mapOf(body, "series").get("contentMode");
+            Map<String, Object> created = object(as("admin").body(body).post(BASE));
+            String seriesId = track((String) mapOf(created, "series").get("seriesId"));
+            String publicId = (String) created.get("issuePublicId");
+            assertEquals("OPEN", created.get("issueStatus"), mode + ": not released by the create");
+            assertNull(created.get("publishedAt"), mode + ": and so without a time of release");
+            assertEquals(Boolean.TRUE, created.get("publishable"), mode + ": complete, so it can be released");
+            assertFalse(publiclyListed(publicId), mode + ": a draft is not on the public list");
+
+            Map<String, Object> checklist = object(as("admin").get(ISSUES + "/issue/" + publicId + "/publish-checklist"));
+            assertEquals(Boolean.TRUE, checklist.get("canPublish"), mode + ": the checklist: " + checklist);
+            assertEquals("DRAFT", mapOf(read(seriesId), "series").get("status"), mode + ": reading changes nothing");
+
+            object(as("admin").body(Map.of("version", created.get("issueVersion")))
+                    .put(ISSUES + "/issue/" + publicId + "/publish"));
+            Map<String, Object> live = read(seriesId);
+            assertEquals("PUBLISHED", live.get("issueStatus"), mode + ": released");
+            assertEquals("ACTIVE", mapOf(live, "series").get("status"), mode + ": the release activates it");
+            assertEquals(Boolean.TRUE, live.get("active"), mode + ": live");
+            assertTrue(publiclyListed(publicId), mode + ": and on the public list");
+            assertEquals(1, count("SELECT count(*) FROM public.\"IssueAuditEntry\" a JOIN public.\"PublicationSeries\" s"
+                    + " ON s.id = a.series_id WHERE s.\"seriesId\" = :s AND a.action = 'SERIES_ACTIVATED'",
+                    "s", seriesId), mode + ": the activation is in the trail");
+        }
+    }
+
+    /** An uploaded one-off created as a draft takes its files while it is a draft, and still waits for its release. */
+    @Test
+    void anUploadedDraftTakesItsFilesAndWaitsForItsRelease() {
+        Map<String, Object> created = object(as("admin").body(oneOff("IT draft uploaded " + TestIds.suffix(),
+                "UPLOADED_FILE", false)).post(BASE));
+        String seriesId = track((String) mapOf(created, "series").get("seriesId"));
+        String publicId = (String) created.get("issuePublicId");
+        assertEquals("DRAFT", mapOf(created, "series").get("status"), "a draft");
+        assertEquals(Boolean.FALSE, created.get("publishable"), "waiting for its file");
+
+        uploadBothFiles(publicId);
+        Map<String, Object> ready = read(seriesId);
+        assertEquals(Boolean.TRUE, ready.get("publishable"), "publishable once both files are in");
+        assertEquals("OPEN", ready.get("issueStatus"), "the files do not release it");
+        assertEquals("DRAFT", mapOf(ready, "series").get("status"), "nor activate it");
+        assertFalse(publiclyListed(publicId), "and it is not on the public list");
+
+        object(as("admin").body(Map.of("version", ready.get("issueVersion")))
+                .put(ISSUES + "/issue/" + publicId + "/publish"));
+        Map<String, Object> live = read(seriesId);
+        assertEquals("PUBLISHED", live.get("issueStatus"), "released");
+        assertEquals("ACTIVE", mapOf(live, "series").get("status"), "and activated");
+        assertEquals(Boolean.TRUE, live.get("active"), "live");
+        assertTrue(publiclyListed(publicId), "and on the public list");
+    }
+
+    /** The release of a draft asks the rules an activation asks, and a refusal names them and changes nothing. */
+    @Test
+    void aDraftThatBreaksAnActivationRuleIsNotReleased() {
+        Map<String, Object> body = oneOff("IT draft citable " + TestIds.suffix(), "NONE", false);
+        mapOf(body, "series").put("messagePublication", "EXTERNAL");
+        Map<String, Object> created = object(as("admin").body(body).post(BASE));
+        String seriesId = track((String) mapOf(created, "series").get("seriesId"));
+        String publicId = (String) created.get("issuePublicId");
+
+        assertEquals(Boolean.FALSE, object(as("admin").get(ISSUES + "/issue/" + publicId + "/publish-checklist"))
+                .get("canPublish"), "a citable one-off without a reference format");
+        Response refusal = as("admin").body(Map.of("version", created.get("issueVersion")))
+                .put(ISSUES + "/issue/" + publicId + "/publish");
+        refusedWith(refusal, 400, "SERIES_INVALID", "its release");
+        assertTrue(refusal.jsonPath().getList("fieldErrors.rule").contains("S-13"), refusal.asString());
+
+        Map<String, Object> after = read(seriesId);
+        assertEquals("OPEN", after.get("issueStatus"), "still a draft");
+        assertEquals("DRAFT", mapOf(after, "series").get("status"), "and not activated");
+
+        // The format added, it goes out
+        for (Map<String, Object> d : listOf(mapOf(after, "series"), "descs")) {
+            d.put("messageReferenceFormat", "IT (" + d.get("lang") + ")");
+        }
+        Map<String, Object> saved = object(as("admin").body(after).put(BASE + "/" + seriesId));
+        assertEquals("OPEN", saved.get("issueStatus"), "a save of a draft leaves it a draft");
+        object(as("admin").body(Map.of("version", saved.get("issueVersion")))
+                .put(ISSUES + "/issue/" + publicId + "/publish"));
+        assertEquals("PUBLISHED", read(seriesId).get("issueStatus"), "released");
     }
 
     // ------------------------------------------------------------------------------------------- //
@@ -403,6 +493,21 @@ class OneOffRoundTripITTest extends PublicationHttpFixture {
     // ------------------------------------------------------------------------------------------- //
     // Helpers
     // ------------------------------------------------------------------------------------------- //
+
+    private void uploadBothFiles(String publicId) {
+        for (String lang : List.of("da", "en")) {
+            int v = intOf(object(as("admin").get(ISSUES + "/editable-issue/" + publicId)), "version");
+            given().auth().oauth2(accessToken("admin")).header("NiordDomain", DOMAIN)
+                    .multiPart("file", "fyrliste-" + lang + ".pdf", ("bytes " + lang).getBytes(StandardCharsets.UTF_8),
+                            "application/pdf")
+                    .post(ISSUES + "/issue/" + publicId + "/file/" + lang + "?version=" + v).then().statusCode(200);
+        }
+    }
+
+    private boolean publiclyListed(String publicId) {
+        return array(anonymous().get("/rest/public/v1/publications?lang=en")).stream()
+                .anyMatch(p -> publicId.equals(p.get("publicationId")));
+    }
 
     private String createLinkOneOff() {
         Map<String, Object> created = object(as("admin").body(oneOff("IT link " + TestIds.suffix(), "EXTERNAL_LINK",

@@ -290,10 +290,11 @@ export class OneOffEditor {
    * the public site as a side effect. Withdrawing and publishing again are things
    * done TO a publication, on its own page, where the reason can be recorded.
    *
-   * A NEW publication starts live: an admin writing a document down means it to
-   * be citable, and this is the one place the flag is deliberately `true`.
+   * A NEW publication is a draft of every type, so it asks for none either: a
+   * link or a reference is complete from the start, and asking for more would put
+   * it on the public site at once. Publishing is an action on its own page.
    */
-  private readonly carriedTransition = signal(true);
+  private readonly carriedTransition = signal(false);
 
   /**
    * The instant the criteria preview runs against.
@@ -650,8 +651,10 @@ export class OneOffEditor {
     const saving = this.saving();
     const invalid = this.form().invalid();
     const reserved = this.reservedParamKeys().length;
-    // A publication cannot be made live without something to publish.
-    const unrenderable = this.reportMissing() && this.carriedTransition();
+    // A generated publication without a report has nothing to publish: a new one is
+    // not created without it, and a live one is not saved without it.
+    const live = this.carriedTransition();
+    const unrenderable = this.reportMissing() && (!this.isEdit() || live);
     // The same owner-equality guard the series editor applies, and for the same
     // reason: the server refuses a write aimed at another desk's publication, so
     // the button declines rather than the request. Every read is unconditional
@@ -765,7 +768,7 @@ export class OneOffEditor {
       this.reportParams.set([]);
       this.links.set({});
       this.fileNames.set({});
-      this.carriedTransition.set(true);
+      this.carriedTransition.set(false);
       this.availableDomainIds.set([]);
       this.previewCutoff.set(Date.now());
       this.baseline.set(this.snapshot());
@@ -1028,7 +1031,8 @@ export class OneOffEditor {
 
     const request: OneOffRequest = {
       series,
-      // Carried back as it stands, never changed from here: taking a publication
+      // A draft for a new publication. For any other it is carried back as it
+      // stands, never changed from here: taking a publication
       // off the public list retires the issue behind it and has to record why,
       // and that is the row menu's and the publication page's action.
       active: this.carriedTransition(),
@@ -1060,7 +1064,7 @@ export class OneOffEditor {
         // rather than off the status, which is absent from a server that does
         // not report it and would then report every save as a draft.
         if (
-          this.carriedTransition() &&
+          model.mode === 'add' &&
           !result.publishable &&
           result.series.contentMode === 'UPLOADED_FILE'
         ) {

@@ -343,7 +343,10 @@ image::PublicationSeriesFrequency.png[Series Settings: Frequency & Naming, 502]
 
 | Numbering
 | How the issues are numbered: _Not numbered_, _Week/year (ISO week)_, _Year and edition_,
-  _Month/year_ or _Running edition number_.
+  _Month/year_ or _Running edition number_. With _Running edition number_, Niord gives each new
+  issue the number after the previous issue's; the count never starts again. To begin at another
+  number than 1, change the _Edition_ of the first issue before you publish it. With any other
+  choice, a new issue is edition 1.
 
 | New issue is created
 | Shown, not chosen. A series with a frequency opens its next issue itself as soon as the current
@@ -553,7 +556,9 @@ that is not public, such as a draft, is counted but not listed.
 ==== Editing the Period and Edition
 
 Click _Edit_ to change the issue's _Edition_ (usually 1; raise it when the same period goes out
-more than once), its _Period start_ and its _Planned cut-off_. The issue's name is changed with
+more than once), its _Period start_ and its _Planned cut-off_. A running edition number is counted by
+Niord, but an issue you create afterwards for a missing period gets the number the next issue already
+has, so correct it. The issue's name is changed with
 _Tailor issue_ (see <<publication-tailor>>), together with its file name and numbering. Moving the
 start changes which messages fall in the period; moving the planned cut-off changes the name the
 series suggests and what the planned view shows. What actually goes out is decided by the cut-off
@@ -753,9 +758,12 @@ _Publication actions_ the other actions:
   previous system cannot be amended: its messages and document are a historical record.
 +
 image::PublicationAmendDialog.png[Amend Issue, 340]
-* *New edition* creates a new, open issue for the same period, linked to this one. This issue stays
-  the current one on the public site until the new edition is published. It is not offered on a
-  series that opens its next issue by itself, nor on a one-off publication.
+* *New edition* creates a new, open issue linked to this one, with the next edition number and
+  this issue's name. If the series has a name suggestion pattern, the pattern names the new edition
+  when it is published, unless this issue's name was typed by hand. Its content period is empty: the
+  cut-off is set when you publish it. This issue stays the current one on the public site until
+  then. _New edition_ is not offered on a series that opens its next issue by itself, nor on a
+  one-off publication.
 * *Withdraw* takes the issue off the public list, with a reason. Its file and links stay, so the
   messages that cite it keep working. A withdrawn issue offers *Reinstate*, which puts it back on
   the public list with the public period it had. In a series whose issues follow each other period
@@ -821,8 +829,9 @@ Fill in:
   _Reference format_).
 
 _Check rules_ checks the publication without saving it, as for a series. Click _Create as draft_.
-The file of an uploaded publication is added after this first save, on the publication's own
-page, which opens when you click its name in the one-offs table:
+Every type is created as a draft, which is not on the public site. The file of an uploaded
+publication is added after this first save, and the publication is published, on the publication's
+own page, which opens when you click its name in the one-offs table:
 
 image::PublicationOneOffPage.png[A One-off Publication, 800]
 
@@ -830,7 +839,8 @@ image::PublicationOneOffPage.png[A One-off Publication, 800]
   citation a message will show. Until the publication is published, its file opens only for users of
   the publication's own domain who are logged in; the copied address works for others from then on.
 * *On the public site* says whether, and when, the publication is listed on the public site, with
-  its status, its public period and its category. _Publish_ releases a draft publication;
+  its status, its public period and its category. _Publish_ releases a draft publication once its
+  files or links are in place, and names the rules that fail if something else is missing;
   _Withdraw from the public site_ takes it off the site (with a reason), and _Publish again_ puts it
   back. Messages that cite the publication keep working either way.
 * _Edit public period_ sets when the publication is on the public site. A start in the future is

@@ -113,7 +113,8 @@ public class PublicationSeriesService extends BaseService {
     /**
      * The activation rules (S-1..S-20 and C-4, with this installation's operands)
      * for a series held outside a transaction, for the same reason and the same
-     * caller as danglingOperandsOf: the import of a row over an ACTIVE series.
+     * caller as danglingOperandsOf: the import of a row over an ACTIVE series. The
+     * release of a one-off that is still a draft asks them too, since it activates it.
      */
     public List<SeriesValidator.FieldError> activationErrorsOf(PublicationSeries series) {
         return SeriesValidator.validateForActivation(series, null, operands);

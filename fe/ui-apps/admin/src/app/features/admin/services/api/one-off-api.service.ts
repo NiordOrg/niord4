@@ -127,8 +127,9 @@ export interface OneOffRequest {
    * by comparing it with the publication's current standing — so what it means
    * depends on the state it arrives at, not on the value alone.
    *
-   * `true` on a create is the one deliberate value: it activates the series and
-   * publishes its issue. An ordinary save carries whatever changes nothing, so
+   * `true` on a create activates the series and publishes its issue at once, and
+   * no screen sends it: a new publication is a draft, released through its issue's
+   * own publish endpoint. An ordinary save carries whatever changes nothing, so
    * that a rename stays a rename; the status transitions are taken on the
    * issue's own retire and reactivate endpoints, where they are version-checked
    * against the issue and refuse rather than quietly doing nothing.

@@ -24,6 +24,7 @@ import org.niord.core.service.BaseService;
 
 import java.util.Date;
 import java.util.List;
+import java.util.Objects;
 
 /**
  * The shape a new issue is born with, and the shape a published one settles into.
@@ -54,7 +55,7 @@ import java.util.List;
 public class IssueShape extends BaseService {
 
     /**
-     * Gives a newly built issue its nominal close, its numbers and its names.
+     * Gives a newly built issue its nominal close, its edition, its numbers and its names.
      *
      * Called with the issue still detached, before it is persisted, so a refusal
      * further along leaves nothing behind. Everything it reads about the series'
@@ -67,6 +68,9 @@ public class IssueShape extends BaseService {
      */
     public void apply(PublicationIssue issue, PublicationSeries series, Date now) {
         shapeInterval(issue, series, now);
+        // After the close, which says which issue comes before this one, and before
+        // the names, which may print the edition.
+        issue.setEdition(String.valueOf(nextEdition(series, issue, issue.effectiveCutoff())));
         number(issue, series, false);
     }
 
@@ -325,8 +329,12 @@ public class IssueShape extends BaseService {
             if (desc.isNameOverridden() || renamedByHand) {
                 continue;
             }
-            String suggested = IssueLifecycleService.suggestName(series, desc.getLang(), numbers,
-                    PrintedNumbering.labelsOf(issue));
+            // A new edition with no cut-off has nothing to render its pattern from yet.
+            String suggested = numbers == null ? patternedNameBefore(issue, series, desc.getLang()) : null;
+            if (suggested == null) {
+                suggested = IssueLifecycleService.suggestName(series, desc.getLang(), numbers,
+                        PrintedNumbering.labelsOf(issue));
+            }
             if (suggested != null && !suggested.isBlank()) {
                 desc.setName(suggested);
             }
@@ -338,17 +346,17 @@ public class IssueShape extends BaseService {
     /**
      * The edition a FRESH period's issue carries.
      *
-     * ONE for every series, because the first issue of a period IS its first
-     * edition -- and a period that has only ever had one edition should say so
-     * rather than say nothing. The column was write-once at import: 1,048 of the
+     * ONE for every series that is not numbered by a running edition number, because
+     * the first issue of a period IS its first edition -- and a period that has only
+     * ever had one edition should say so rather than say nothing. The column was
+     * write-once at import: 1,048 of the
      * 1,077 archived rows carry it because the previous system defaulted it on
      * every create, while every issue created here was born with no edition at
      * all. A publication whose file-name pattern names the edition then published
      * as "EfS-A-v-2027.pdf": the token expanded to the empty string, which is not
      * an unresolved token, so nothing refused it.
      *
-     * The draft proposes this and the create writes it, from here, so the number
-     * on the form is the number that lands.
+     * {@link #nextEdition} is what the draft proposes and every new issue is given.
      */
     public static final Integer FIRST_EDITION = 1;
 
@@ -372,6 +380,41 @@ public class IssueShape extends BaseService {
         return String.valueOf(previous == null ? FIRST_EDITION + 1 : previous + 1);
     }
 
+    /**
+     * The edition a fresh period's issue is given: the first, or the next running number.
+     *
+     * ONLY A SERIES NUMBERED BY A RUNNING EDITION NUMBER COUNTS. On any other series
+     * the number says how many times ONE period went out, so counting on from the
+     * issue before would answer a different question: a year somebody typed in the
+     * edition box would make the next period's first issue its 2027th edition.
+     *
+     * It counts from the issue before this one by cut-off, whatever became of that
+     * issue: a withdrawn one was published under its number. Where there is no such
+     * issue, or its edition is not a number, it goes on from the highest number in
+     * the series, and starts at one where there is none.
+     *
+     * The draft asks this too, so the number on the form is the number that lands.
+     *
+     * @param issue  the issue being shaped, or null for a draft, which has none
+     * @param cutoff where the issue's period closes, or null where nothing says
+     */
+    public Integer nextEdition(PublicationSeries series, PublicationIssue issue, Date cutoff) {
+        if (series == null || series.getNumberingScheme() != NumberingScheme.EDITION_SEQUENCE) {
+            return FIRST_EDITION;
+        }
+        PublicationIssue previous = cutoff == null
+                ? newestDated(series, issue) : newestDatedBefore(series, issue, cutoff);
+        Integer counted = previous == null ? null : editionOf(previous);
+        if (counted == null) {
+            counted = siblings(series, issue).stream()
+                    .map(IssueShape::editionOf)
+                    .filter(Objects::nonNull)
+                    .max(Integer::compare)
+                    .orElse(null);
+        }
+        return counted == null ? FIRST_EDITION : counted + 1;
+    }
+
     /** The edition as a number, where somebody wrote one. Free text otherwise. */
     public static Integer editionOf(PublicationIssue issue) {
         String edition = issue.getEdition();
@@ -383,6 +426,76 @@ public class IssueShape extends BaseService {
         } catch (NumberFormatException e) {
             return null;
         }
+    }
+
+    /**
+     * Gives a new edition the name of the issue it supersedes, in a series without a fixed frequency.
+     *
+     * Such an edition is the same document again: there is no period of its own for a
+     * name to render, and without this it was called what the series is called. A
+     * series WITH a frequency is left alone, because there the edition covers a
+     * period of its own and the earlier period's name would be wrong on it.
+     *
+     * PER LANGUAGE, and two kinds of name are carried over. One an admin typed is
+     * copied with its mark. One without a mark is copied where the series has no name
+     * pattern, and is then marked as well: publishing makes every unmarked name again,
+     * and without a pattern what it makes is the series' name. A name that is the
+     * series' own is nothing to carry over. A name the series' PATTERN made is not
+     * this method's: {@link #patternedNameBefore} lends it until the publish.
+     *
+     * Run after {@link #renumber}, which writes over every name that has no mark.
+     */
+    public void keepNamesOf(PublicationIssue predecessor, PublicationIssue edition, PublicationSeries series) {
+        if (series == null || !isUnscheduled(series)) {
+            return;
+        }
+        for (PublicationIssueDesc desc : edition.getDescs()) {
+            PublicationIssueDesc earlier = namedDesc(predecessor, desc.getLang());
+            if (earlier == null) {
+                continue;
+            }
+            if (earlier.isNameOverridden() || (!hasNamePattern(series, desc.getLang())
+                    && !earlier.getName().equals(desc.getName()))) {
+                desc.setName(earlier.getName());
+                desc.setNameOverridden(true);
+            }
+        }
+    }
+
+    /**
+     * What an edition without a cut-off is called where the series has a name pattern: what the issue it
+     * supersedes is called.
+     *
+     * Asked each time the names are made, so an edit of the open edition keeps the
+     * name too, and never marked, so the publish, which has a cut-off, renders the
+     * pattern. A name somebody typed is not lent here: {@link #keepNamesOf} copied it
+     * with its mark, and an admin who takes the mark off again wants the series' name.
+     *
+     * @return the name, or null where there is none to lend
+     */
+    private static String patternedNameBefore(PublicationIssue issue, PublicationSeries series, String lang) {
+        if (issue.getSupersedes() == null || !isUnscheduled(series) || !hasNamePattern(series, lang)) {
+            return null;
+        }
+        PublicationIssueDesc earlier = namedDesc(issue.getSupersedes(), lang);
+        return earlier == null || earlier.isNameOverridden() ? null : earlier.getName();
+    }
+
+    private static boolean isUnscheduled(PublicationSeries series) {
+        return series.getCadence() == null || series.getCadence() == SeriesCadence.NONE;
+    }
+
+    private static boolean hasNamePattern(PublicationSeries series, String lang) {
+        return series.getDescs().stream()
+                .anyMatch(d -> lang.equals(d.getLang()) && d.getNameSuggestionPattern() != null
+                        && !d.getNameSuggestionPattern().isBlank());
+    }
+
+    /** The issue's row in this language, or null where it has none or the row has no name. */
+    private static PublicationIssueDesc namedDesc(PublicationIssue issue, String lang) {
+        return issue.getDescs().stream()
+                .filter(d -> lang.equals(d.getLang()) && d.getName() != null && !d.getName().isBlank())
+                .findFirst().orElse(null);
     }
 
     private boolean wasRenamedByHand(PublicationIssue issue) {
@@ -498,7 +611,7 @@ public class IssueShape extends BaseService {
                 .getResultList()
                 .stream()
                 .filter(other -> other != issue
-                        && (issue.getId() == null || !issue.getId().equals(other.getId())))
+                        && (issue == null || issue.getId() == null || !issue.getId().equals(other.getId())))
                 .toList();
     }
 }

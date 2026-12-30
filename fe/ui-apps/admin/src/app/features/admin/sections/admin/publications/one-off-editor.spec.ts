@@ -555,22 +555,29 @@ describe('OneOffEditor', () => {
   });
 
   /**
-   * A NEW publication is meant to go out.
+   * "Create as draft" makes a draft, whatever the type.
    *
-   * The one place the transition flag is deliberately `true`: an admin writing a
-   * document down means it to be citable, and the create endpoint activates the
-   * series and publishes its issue on the strength of it. A publication that
-   * still needs its bytes comes back unpublishable instead, which the toast says.
+   * A link or a reference is complete from the start, so asking the create
+   * endpoint for more than a draft would put it on the public site at once.
+   * Publishing is a step of its own, on the publication's page. A publication
+   * that still needs its file says so.
    */
-  it('asks the create endpoint to publish the new publication', async () => {
+  it.each([
+    ['UPLOADED_FILE', false, 'savedNeedsFile'],
+    ['EXTERNAL_LINK', true, 'saved'],
+    ['NONE', true, 'saved'],
+  ])('creates a draft of the type %s', async (contentMode, publishable, toast) => {
     const { fixture, httpTesting } = await setup({ mode: 'add' });
     const editor = fixture.componentInstance as unknown as EditorInternals & {
       setName: (event: { lang: string; value: string }) => void;
       setField: (key: string, value: unknown) => void;
     };
+    const notifications = TestBed.inject(NotificationService);
+    const said = [vi.spyOn(notifications, 'info'), vi.spyOn(notifications, 'success')];
 
     editor.setName({ lang: 'en', value: 'Charter of the port' });
     editor.setField('categoryId', 'dk-dma-internal-publications');
+    editor.setField('contentMode', contentMode);
     await fixture.whenStable();
 
     // A new publication is created rather than saved, so the button says so.
@@ -579,10 +586,37 @@ describe('OneOffEditor', () => {
 
     const request = httpTesting.expectOne(`${BASE}/one-off-publications/`);
     expect(request.request.method).toBe('POST');
-    expect(request.request.body.active).toBe(true);
+    expect(request.request.body.active).toBe(false);
     expect(request.request.body.reason).toBeUndefined();
-    request.flush({ ...EXISTING, publishable: false });
+    request.flush({
+      ...EXISTING,
+      series: { ...LINKED_SERIES, contentMode },
+      issueStatus: 'OPEN',
+      publishable,
+    });
     await fixture.whenStable();
+    expect(said.flatMap((spy) => spy.mock.calls.map((call) => call[0]))).toEqual([
+      `admin.publications.oneOff.toast.${toast}`,
+    ]);
+  });
+
+  /** A generated publication renders with its report, so a new one is not created without. */
+  it('does not create a generated publication without a report', async () => {
+    const { fixture } = await setup({ mode: 'add' });
+    const editor = fixture.componentInstance as unknown as EditorInternals & {
+      setName: (event: { lang: string; value: string }) => void;
+      setField: (key: string, value: unknown) => void;
+    };
+
+    editor.setName({ lang: 'en', value: 'Charter of the port' });
+    editor.setField('categoryId', 'dk-dma-internal-publications');
+    editor.setField('contentMode', 'GENERATED_FROM_QUERY');
+    await fixture.whenStable();
+    expect(editor.canSave()).toBe(false);
+
+    editor.setField('reportId', 'nm-report');
+    await fixture.whenStable();
+    expect(editor.canSave()).toBe(true);
   });
 
   /**
