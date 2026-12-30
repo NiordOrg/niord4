@@ -64,7 +64,8 @@ interface FormatParams {
  * on any selection/template/format change; with no feature selected the endpoint
  * is NOT called and the preview stays blank. The layout + format round-trip
  * through `localStorage['formatLocationSettings']` (with the `'list' →
- * 'numbered-list'` rewrite on read). Insert emits the preview HTML and closes.
+ * 'numbered-list'` rewrite on read). Insert emits the preview HTML and closes; it
+ * is disabled while there is nothing to insert.
  *
  * A read-only map (`InsertLocationsMapLayer`) shows the message's features and
  * marks the selected ones, so a feature can be picked by position as well as by
@@ -219,12 +220,7 @@ interface FormatParams {
         <button type="button" class="btn-tertiary" (click)="visible.set(false)">
           {{ 'term.cancel' | transloco }}
         </button>
-        <button
-          type="button"
-          class="btn-primary"
-          [disabled]="selectedFeatures().size === 0"
-          (click)="insert()"
-        >
+        <button type="button" class="btn-primary" [disabled]="!insertableHtml()" (click)="insert()">
           {{ 'editor.dialog.locations.insert' | transloco }}
         </button>
       </ng-template>
@@ -293,6 +289,17 @@ export class InsertLocationsDialog {
     defaultValue: '',
   });
 
+  /**
+   * The fragment Insert hands over. Blank when nothing is selected, while the preview is loading,
+   * after it failed (value() THROWS in the error state, hence the guard), and when the layout gives
+   * nothing for the selection: a from-to table of an odd number of positions.
+   */
+  protected readonly insertableHtml = computed(() =>
+    this.previewResource.hasValue()
+      ? this.normalizeTemplateWhitespace(this.previewResource.value())
+      : '',
+  );
+
   protected onOpened(): void {
     const parts = this.parts();
     const index = Math.min(Math.max(0, this.partIndex()), Math.max(0, parts.length - 1));
@@ -337,9 +344,7 @@ export class InsertLocationsDialog {
 
   protected insert(): void {
     writeFormatLocationSettings({ template: this.template(), format: this.format() });
-    // value() THROWS in the resource error state — guard so a failed render inserts nothing.
-    const html = this.previewResource.hasValue() ? this.previewResource.value() : '';
-    this.insertContent.emit(this.normalizeTemplateWhitespace(html));
+    this.insertContent.emit(this.insertableHtml());
     this.visible.set(false);
   }
 

@@ -254,6 +254,39 @@ class FeatureServiceGapITTest extends ITTest {
 
     @Test
     @Transactional
+    void updateFeatureCollectionStoresTheFeaturesInTheOrderSent() throws Exception {
+        FeatureCollection created = featureService.createFeatureCollection(newCollection(
+                newFeature(56.0, 10.0, "IT-1"), newFeature(57.0, 11.0, "IT-2"), newFeature(58.0, 12.0, "IT-3")));
+        em.flush();
+
+        Integer collId = created.getId();
+        String collUid = created.getUid();
+        List<String> uids = created.getFeatures().stream().map(Feature::getUid).toList();
+        em.clear();
+
+        // The same three features in another order, with a new one between them.
+        FeatureCollection template = new FeatureCollection();
+        template.setUid(collUid);
+        for (int i : new int[]{2, -1, 0, 1}) {
+            Feature feature = newFeature(55.0 + i, 9.0 + i, i < 0 ? "IT-New" : "IT-" + (i + 1));
+            if (i >= 0) {
+                feature.setUid(uids.get(i));
+            }
+            template.getFeatures().add(feature);
+        }
+
+        featureService.updateFeatureCollection(template);
+        em.flush();
+        em.clear();
+
+        FeatureCollection reloaded = em.find(FeatureCollection.class, collId);
+        assertEquals(List.of("IT-3", "IT-New", "IT-1", "IT-2"),
+                reloaded.getFeatures().stream().map(f -> f.getProperties().get("name")).toList(),
+                "the features must be read back in the order the update sent them");
+    }
+
+    @Test
+    @Transactional
     void updateFeatureCollectionDropsOmittedFeatures() throws Exception {
         // Persist a collection with two features.
         FeatureCollection created = featureService.createFeatureCollection(

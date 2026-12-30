@@ -93,7 +93,15 @@ export class OlEditorLayer {
   readonly featuresChanged = output<readonly OlFeature[]>();
   readonly selectionChanged = output<readonly string[]>();
 
-  private readonly source = new VectorSource({ wrapX: false });
+  /**
+   * Backed by a `Collection`, so that `getFeatures()` answers in the order the features were added.
+   * With its spatial index alone a source lists them by where they lie on the map and puts a moved
+   * one last, and the order of the features is the order in which a message numbers its positions.
+   */
+  private readonly source = new VectorSource({
+    wrapX: false,
+    features: new Collection<OlFeature>(),
+  });
   private layer: VectorLayer | undefined;
 
   // Interaction handles, built once when the map first appears.

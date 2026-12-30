@@ -619,17 +619,15 @@ export class GeometryEditor {
   }
 
   /**
-   * Geometry ops — swap the affected features in the layer (remove originals + add results);
-   * the resulting `featuresChanged` emits flow through `onFeaturesChanged`, which re-derives the
-   * trees and recomputes buffers. New features are unselected.
+   * Geometry ops — swap the affected features in the layer, the result taking the place of the
+   * original in the order (of the first selected one for a merge). New features are unselected.
    */
   protected onMerge(): void {
     const layer = this.editorLayer();
     const selected = this.selectedFeatures();
     const merged = mergeFeatures(selected);
     if (!layer || !merged) return;
-    layer.removeFeatures(selected.map((feature) => this.featureId(feature)));
-    layer.addFeatures([merged]);
+    this.replaceFeatures(layer, selected, [merged]);
   }
 
   protected onSplit(): void {
@@ -638,8 +636,7 @@ export class GeometryEditor {
     for (const feature of this.selectedFeatures()) {
       const parts = splitFeature(feature);
       if (!parts) continue; // a Point is left untouched
-      layer.removeFeatures([this.featureId(feature)]);
-      layer.addFeatures(parts);
+      this.replaceFeatures(layer, [feature], parts);
     }
   }
 
@@ -649,8 +646,34 @@ export class GeometryEditor {
     if (!layer || selected.length !== 1) return;
     const converted = convertFeature(selected[0], toType);
     if (!converted) return;
-    layer.removeFeatures([this.featureId(selected[0])]);
-    layer.addFeatures([converted]);
+    this.replaceFeatures(layer, selected, [converted]);
+  }
+
+  /**
+   * Removes `originals` and adds `results` where the first original was. The `featuresChanged`
+   * emits of the two steps flow through `onFeaturesChanged`, which re-derives the trees and
+   * recomputes buffers, but leave the results last; `reorderFeatures` emits nothing, so the working
+   * model is put in the same order here. All synchronous, so it records one undo step.
+   */
+  private replaceFeatures(
+    layer: OlEditorLayer,
+    originals: readonly OlFeature[],
+    results: readonly OlFeature[],
+  ): void {
+    const before = this.features();
+    const first = before.findIndex((feature) => originals.includes(feature));
+    // An affected area split together with its parent went with the parent: its parts go last.
+    const place = first < 0 ? before.length : first;
+    layer.removeFeatures(originals.map((feature) => this.featureId(feature)));
+    layer.addFeatures(results);
+
+    // Whatever the swap took away (the originals, a buffer that lost its parents) stays away.
+    const present = new Set(this.features());
+    const ordered = [...before.slice(0, place), ...results, ...before.slice(place)].filter(
+      (feature) => present.has(feature),
+    );
+    this.features.set(ordered);
+    layer.reorderFeatures(ordered.map((feature) => this.featureId(feature)));
   }
 
   /**

@@ -214,7 +214,8 @@ image::PositionEditorAffectedArea.png[An affected area with three buoys as its c
 
 Makes one feature of two or more selected features. Points become a MultiPoint, lines a
 MultiLineString and areas a MultiPolygon; a mix of types becomes a GeometryCollection. The names
-of the features and of their positions are kept; a restriction is not.
+of the features and of their positions are kept; a restriction is not. The new feature takes the
+place of the first of the selected features in the Positions panel.
 
 [#split-geometries-action]
 ==== Split geometries
@@ -225,7 +226,8 @@ Makes separate features of each selected feature that is not a single point:
 * a MultiPoint, MultiLineString or MultiPolygon becomes its points, lines or areas;
 * a GeometryCollection becomes its geometries.
 
-The names of the positions are kept; the name of the feature that was split is not.
+The names of the positions are kept; the name of the feature that was split is not. The new
+features take the place of the one that was split in the Positions panel.
 
 [#convert-action]
 ==== Convert
@@ -235,6 +237,8 @@ With one feature selected, *Convert* changes its type, keeping its positions and
 * [[convert-to-linestring-action]]*To line* makes a line of a MultiPoint or of an area's outline;
 * [[convert-to-polygon-action]]*To area* makes an area of a MultiPoint or a line;
 * [[convert-to-multipoint-action]]*To points* makes a MultiPoint of a line or an area.
+
+The converted feature keeps its place in the Positions panel.
 
 [[subtract-geometries-action]]*Merge geometries* keeps the areas it joins as they are, side by side
 in one feature. Niord has no action that unites areas into one outline, subtracts one area from
@@ -267,7 +271,8 @@ The Positions panel lists the features, each on a card. image:PositionEditorColl
 again. A card has, from left to right:
 
 * the handle (*Reorder geometry*): drag a card up or down to change the order of the features.
-  The order is the order in which the message numbers its positions;
+  The order is the order in which the message numbers its positions. Moving or changing a feature
+  keeps its place in the list, and a new feature is added last;
 * the tick box (*Select geometry*), which adds the feature to the selection or takes it out;
 * the feature's name, or its geometry type in words (such as _Line_ or _Area_) when it has no
   name in the language you work in: click it to select the feature alone;
