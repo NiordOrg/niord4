@@ -71,6 +71,12 @@
       </div>
     </app-card>
 
+    @if (valuesNotKept()) {
+      <div class="message message-info mb-4" role="note" data-testid="template-values-not-kept">
+        <app-icon name="lucideInfo" class="message-icon" />
+        <span>{{ 'editor.template.valuesNotKept' | transloco }}</span>
+      </div>
+    }
     @if (templates().length > 0) {
       <app-template-execute-fields
         [templates]="templates()"
@@ -146,7 +152,7 @@
 <!-- Selection drawer (always mounted so its slide-out animation runs on close). -->
 <app-template-selection-drawer
   [visible]="drawerOpen()"
-  [preselectedIds]="selectedIds()"
+  [preselected]="templates()"
   (confirmed)="onDrawerConfirm($event)"
   (closed)="drawerOpen.set(false)"
 />

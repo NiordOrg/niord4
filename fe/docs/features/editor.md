@@ -713,6 +713,12 @@ shared execute route has no consume-ordering coupling:
 - `TemplateExecutionSeedStore` carries the seed **into** the execution view, plus the return URL.
 - `TemplateMessageStore` carries the finished result **out**, into the `/editor/edit` route.
 
+A third, `TemplateValuesStore`, holds the value records of the **last** Execute and the id of the
+message they made. A message does not carry its parameter values and the server does not keep them,
+so this is the only way "Run template…" can open with them. The view gives a position back only the
+values typed for the same place, never by its number, and says so in a line when the message has a
+description and some values are not known (`valuesNotKept`).
+
 The editor lays a result from `TemplateMessageStore` over a fresh server blank but keeps the result's
 own id: a never-saved message or copy has a repository path, and attachment and image paths, made
 from that id, and the create request refuses an attachment outside the folder of the id it sends.
@@ -725,7 +731,8 @@ chips, with Change and reorder), a Base fields card, and one parameter card per 
 Right column: the live preview, which flips to a drawer at the same 1080 px breakpoint as the edit
 form. Template selection is a right **drawer** (category filter, searchable checklist, and an example
 panel rendering the hovered template's linked example message), reopenable via Change; it opens
-automatically when nothing is chosen. There is deliberately no numbered-step breadcrumb.
+automatically when nothing is chosen. A ticked template stays chosen while a search or a category
+hides it. There is deliberately no numbered-step breadcrumb.
 
 The execution form renders **exactly** the standard fields and parameters the selected templates
 declare — no more, no less. A standard field shows when **any** selected template declares it.
@@ -760,7 +767,7 @@ categories **is** the execution order. Each value record is
 template's part geometry (one entry per non-buffer, non-`affected` feature, so a `positionList`
 parameter can repeat over it). Each derived position carries its geometry in the **nested
 coordinates** shape the template scripts iterate, built by `serializeReadableCoordinates` in
-`components/template-execution/template-execute-fields.ts` — never raw GeoJSON; the wire shape is
+`components/template-execution/template-position-rows.util.ts` — never raw GeoJSON; the wire shape is
 in [backend API notes](../backend-api-notes.md) → _Templates_.
 
 Execute is held back while a `mandatory` parameter is empty (`missingMandatory` in
@@ -771,6 +778,9 @@ children are checked one level down, and only when the composite is itself manda
 children has a value; a mandatory composite with no mandatory child needs one child filled. The
 preview keeps running, and the backend checks nothing: a direct `PUT /templates/execute` runs with
 the parameter empty.
+
+A result that lost the description of a part whose template writes from positions, and had none, is
+refused: a notice says so, and neither the message nor the page changes.
 
 Execute is a whole-message replace, never a field merge: the rendered result overwrites the working
 message. A saved result is applied straight to the facade and lands back on its own edit URL; a new

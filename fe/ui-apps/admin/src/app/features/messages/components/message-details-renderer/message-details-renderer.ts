@@ -31,7 +31,7 @@ export interface ForeignLanguage {
  * read from the parsed document, which runs no script and fetches nothing, and not by cutting tags
  * out of the string, which a tag written inside another would survive.
  */
-function isBlankHtml(html: string | undefined): boolean {
+export function isBlankHtml(html: string | undefined): boolean {
   if (!html) {
     return true;
   }
