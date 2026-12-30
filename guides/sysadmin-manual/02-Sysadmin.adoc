@@ -115,8 +115,8 @@ changed. Of a mailing list's receivers it holds those that were added and remove
 names of the changed fields, not their values. The same goes for a contact's name and language. A password is never
 in a record, neither a user's nor the value of a "Password" setting: the record says only that it changed. A change
 made by an import is recorded with the person who started the import. For an import of a batch set (see
-<<batch-sets,Batch Sets>>) that is the person who uploaded the set, and the record holds no domain. A save that changes
-nothing is not recorded.
+<<batch-sets,Batch Sets>>) that is the person who uploaded the set, and the domain that person worked in. A save that
+changes nothing is not recorded.
 
 A record keeps the login and the e-mail address it names, also after the user or the contact is deleted. Changes made
 before Niord began to record them have no record.
