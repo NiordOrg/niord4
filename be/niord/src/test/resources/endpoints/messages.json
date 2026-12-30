@@ -1257,7 +1257,7 @@
       "alsoAt": [],
       "kind": "globalIdempotent",
       "guard": "RolesAllowed(ADMIN)",
-      "codeCheck": "none-found",
+      "codeCheck": "found",
       "codeCheckEvidence": [
         "status 401/403 in MessageRestService.reindexPublishedMessageAreaSorting",
         "currentDomain() in MessageRestService.reindexPublishedMessageAreaSorting",
@@ -1268,7 +1268,7 @@
       "params": [],
       "rules": [],
       "realmRole": null,
-      "answers": {"editor": {"status": 403, "detail": null}},
+      "answers": {"anonymous": {"status": 401, "detail": null}, "editor": {"status": 403, "detail": null}},
       "case": "MessagesSweepGroup#reindexPublishedMessageAreaSorting",
       "coveredBy": null,
       "expect": null,
