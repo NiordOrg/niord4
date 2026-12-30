@@ -10,7 +10,7 @@ import { MessageAttachmentPreviewDialog } from '../message-attachment-preview-di
   imports: [MessageAttachment, MessageAttachmentPreviewDialog],
 })
 export class MessageAttachmentList {
-  readonly attachments = input.required<MessageAttachmentModel[]>();
+  readonly attachments = input.required<readonly MessageAttachmentModel[]>();
   /** Explicit-only caption language, passed through to each attachment (positional when unset). */
   readonly language = input<string>();
 

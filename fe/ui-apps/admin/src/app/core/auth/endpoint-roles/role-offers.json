@@ -389,6 +389,7 @@
     "ui-apps/admin/src/app/features/editor/components/editor-action-menu/editor-action-menu.ts": "Not yet rendered: the editor shell's menu, gated by isEditor through EditorFacade, whose message state the spec would have to build.",
     "ui-apps/admin/src/app/features/editor/components/editor-field-row/editor-field-row.ts": "Not yet rendered: a field opens for editing only for isEditor; the editor's writes are RolesAllowed(EDITOR).",
     "ui-apps/admin/src/app/features/editor/components/manage-optional-fields/manage-optional-fields.ts": "Not yet rendered: isEditor-gated, no endpoint of its own (it changes the form).",
+    "ui-apps/admin/src/app/features/editor/components/recently-edited-drafts/recently-edited-drafts.ts": "Reads the user's own drafts (GET /rest/messages/recently-edited-drafts, RolesAllowed(USER)) only with the domain user role; no item: a list, held by recently-edited-drafts.spec.ts.",
     "ui-apps/admin/src/app/features/editor/components/status-action-panel/status-action-panel.ts": "Not yet rendered: the status actions for isEditor (PUT /rest/messages/message/{messageId}/status, RolesAllowed(EDITOR)).",
     "ui-apps/admin/src/app/features/editor/components/status-flow/status-flow.ts": "Not yet rendered: the status flow for isEditor, the same calls as the status action panel.",
     "ui-apps/admin/src/app/features/editor/services/editor-facade.ts": "Defines isEditor and isAdmin for the editor's components.",

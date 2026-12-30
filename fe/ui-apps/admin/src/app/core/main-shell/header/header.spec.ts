@@ -259,6 +259,19 @@ describe('Header — deployment badge (nonProduction / mode / production)', () =
     expect(badge?.textContent?.trim()).toBe('STAGING');
   });
 
+  // The test environment lays nothing out: what holds a long label on the page is that its row spans
+  // the logo and centres safely, which starts a wider label at the row's left edge.
+  it('centres the badge under the logo without letting a long label off the page', async () => {
+    const { fixture } = setup({ mode: 'development' });
+    fixture.autoDetectChanges();
+    await fixture.whenStable();
+    const badge = fixture.nativeElement.querySelector('header span[aria-label]') as HTMLElement;
+    const row = badge.parentElement as HTMLElement;
+    expect(row.classList).toContain('justify-center-safe');
+    expect(row.classList).toContain('inset-x-0');
+    expect(row.classList).toContain('pointer-events-none');
+  });
+
   it("renders no badge element when the backend reports nonProduction=false, even for mode 'test'", async () => {
     const { fixture } = setup({ mode: 'test', nonProduction: false });
     fixture.autoDetectChanges();

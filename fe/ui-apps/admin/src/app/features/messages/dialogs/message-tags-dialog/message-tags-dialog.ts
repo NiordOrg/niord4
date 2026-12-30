@@ -28,6 +28,7 @@ import {
   TagsApiService,
 } from '../../services/api/tags-api.service';
 import { LastTagSelectionService } from '../../services/last-tag-selection.service';
+import { MessageTagActionsService } from '../../services/message-tag-actions.service';
 import { MessageTagsDialogService } from './message-tags-dialog.service';
 
 /** Sentinel row id for the inline "new tag" draft prepended to the table. */
@@ -80,6 +81,7 @@ export class MessageTagsDialog {
   private readonly notifications = inject(NotificationService);
   private readonly transloco = inject(TranslocoService);
   private readonly lastTag = inject(LastTagSelectionService);
+  private readonly tagActions = inject(MessageTagActionsService);
   private readonly dateFormatter = inject(MessageDateFormatterService);
 
   protected readonly newRowId = NEW_ROW_ID;
@@ -372,6 +374,7 @@ export class MessageTagsDialog {
             if (this.lastTag.getLastSelection()()?.tagId === tag.tagId) {
               this.lastTag.clearLastSelection();
             }
+            this.tagActions.tagDeleted(tag.tagId);
             this.tagsResource.reload();
           },
           error: () => this.notifications.error('messages.tags.dialog.error'),
@@ -382,7 +385,10 @@ export class MessageTagsDialog {
 
   protected clearTagMessages(tag: MessageTag): void {
     this.api.clearMessageTagMessages(tag.tagId).subscribe({
-      next: () => this.tagsResource.reload(),
+      next: () => {
+        this.tagActions.tagContentsChanged([tag.tagId]);
+        this.tagsResource.reload();
+      },
       error: () => this.notifications.error('messages.tags.dialog.error'),
     });
   }

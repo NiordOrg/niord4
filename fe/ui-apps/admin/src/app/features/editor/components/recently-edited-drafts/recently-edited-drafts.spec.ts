@@ -10,6 +10,7 @@ import { LanguageService } from '../../../../core/main-shell/services/language.s
 import type { Message } from '../../../messages/models/message.model';
 import { MessageDetailsDialogService } from '../../../messages/services/message-details-dialog.service';
 import { provideFakeMessageEditShortcut } from '../../../messages/testing/fake-message-edit-shortcut';
+import { provideFakeAuthFacade } from '../../../../shared/testing/fake-auth';
 import { provideTestTransloco } from '../../../../shared/testing/transloco-testing';
 import { RecentlyEditedDrafts } from './recently-edited-drafts';
 
@@ -21,13 +22,14 @@ const DRAFTS = [
   { id: 'uuid-2', descs: [{ title: 'Second draft' }] },
 ] as unknown as Message[];
 
-function setup(editKeyHeld = false) {
+function setup(editKeyHeld = false, domainUserRole = true) {
   const navigate = vi.fn();
   const dialog = { open: vi.fn(), close: vi.fn() };
 
   TestBed.configureTestingModule({
     providers: [
       provideTestTransloco(),
+      provideFakeAuthFacade({ isAuthenticated: true, domainUserRole }),
       provideHttpClient(),
       provideHttpClientTesting(),
       { provide: APP_CONFIG, useValue: { apiBaseUrl: '/rest', appName: 'Niord', helpUrls: {} } },
@@ -110,6 +112,18 @@ describe('RecentlyEditedDrafts', () => {
 
     expect(navigate).toHaveBeenCalledWith(['/editor/edit', 'uuid-1']);
     expect(dialog.open).not.toHaveBeenCalled();
+  });
+
+  it('asks for no drafts, and shows no error, without a role in the session domain', async () => {
+    const { fixture } = setup(false, false);
+    TestBed.tick();
+    TestBed.inject(HttpTestingController).expectNone((r) =>
+      r.url.endsWith('/messages/recently-edited-drafts'),
+    );
+    await fixture.whenStable();
+
+    expect(fixture.nativeElement.querySelector('app-card')).toBeNull();
+    expect(fixture.nativeElement.querySelector('[role="alert"]')).toBeNull();
   });
 
   it('renders nothing when there are no drafts', async () => {

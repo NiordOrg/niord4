@@ -248,11 +248,11 @@ export class MessageListFacade {
     this.retry$.next();
   }
 
-  /** Force a refetch of the current search (e.g. after a bulk status update). */
+  /**
+   * Force a refetch of the current search from its first page (e.g. after a bulk status update). A
+   * read still running is replaced: it may have been answered before the change that asks for this.
+   */
   refresh(): void {
-    if (this._loading()) {
-      return;
-    }
     this.refresh$.next();
   }
 

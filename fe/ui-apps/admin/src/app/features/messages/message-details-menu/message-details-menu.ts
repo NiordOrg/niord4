@@ -129,7 +129,9 @@ export class MessageDetailsMenu {
       command: () =>
         this.tagActions.removeMessagesFromTag([this.messageId()], tag).subscribe({
           next: (result) => {
-            if (result) this.tagsResource.reload();
+            if (!result) return;
+            this.tagsResource.reload();
+            this.tagActions.tagContentsChanged([result.tagId]);
           },
         }),
     })),
@@ -180,7 +182,9 @@ export class MessageDetailsMenu {
           command: () =>
             this.tagActions.addMessagesToLastSelectedTag([this.messageId()]).subscribe({
               next: (tag) => {
-                if (tag) this.tagsResource.reload();
+                if (!tag) return;
+                this.tagsResource.reload();
+                this.tagActions.tagContentsChanged([tag.tagId]);
               },
             }),
         });

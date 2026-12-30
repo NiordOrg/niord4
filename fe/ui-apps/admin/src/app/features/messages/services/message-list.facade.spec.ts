@@ -363,6 +363,24 @@ describe('MessageListFacade', () => {
     });
   });
 
+  it('refresh during a running read replaces it, so a change made meanwhile is not missed', () => {
+    const { facade, filter, api, currentSubjects, emitNext } = setup();
+    filter.requestParams.set('tag=x');
+    TestBed.tick();
+    flushDebounce();
+    expect(facade.loading()).toBe(true);
+
+    facade.refresh();
+    expect(api.searchMessages).toHaveBeenCalledTimes(2);
+    // The answer of the read before the change no longer counts.
+    currentSubjects[0].next({ data: makeMessages(['m-1', 'm-2']), total: 2 });
+    expect(facade.messages()).toEqual([]);
+
+    emitNext({ data: makeMessages(['m-2']), total: 1 });
+    expect(facade.messages().map((m) => m.id)).toEqual(['m-2']);
+    expect(facade.loading()).toBe(false);
+  });
+
   it('calls refreshSnapshotsFromSearchResults once per successful search', () => {
     const { filter, selection, emitNext } = setup();
 

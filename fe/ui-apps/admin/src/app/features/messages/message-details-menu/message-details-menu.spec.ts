@@ -60,6 +60,7 @@ function setup(inputs: ScenarioInputs, optsOrTags: SetupOptions | MessageTag[] =
     addMessagesToTag,
     removeMessagesFromTag,
     addMessagesToLastSelectedTag,
+    tagContentsChanged: vi.fn(),
   } as unknown as MessageTagActionsService;
 
   const lastTagSignal = signal<MessageTag | undefined>(opts.lastTag);

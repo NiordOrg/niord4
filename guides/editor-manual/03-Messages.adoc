@@ -294,6 +294,10 @@ messages of the tags you pick. Type part of a tag's name in _Search tags_ and pi
 click image:TagButton.png[Browse all tags, 16], _Browse all tags_, to choose from a list of the tags
 (see <<tag-picker>>).
 
+When you add messages to a tag the list is filtered by, or take them out of it, the list follows: at
+once, or when you close the tag picker if that is where you made the change. If the tag is deleted in
+the tag manager, it is also taken out of the filter.
+
 [#publication-filter]
 ==== Publication Filter
 

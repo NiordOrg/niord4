@@ -74,6 +74,7 @@ function setup(opts: SetupOptions = {}) {
   const tagActions = {
     addMessagesToTag,
     removeMessagesFromTag,
+    tagContentsChanged: vi.fn(),
   } as unknown as MessageTagActionsService;
 
   const saveLastSelection = vi.fn();
