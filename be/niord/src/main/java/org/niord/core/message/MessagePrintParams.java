@@ -100,7 +100,12 @@ public class MessagePrintParams extends PagedSearchParamsVo {
     }
 
     /**
-     * Returns a valid PDF file name "Content-Disposition" header
+     * Returns a valid PDF file name "Content-Disposition" header.
+     * <p>
+     * The PDF is sent {@code inline}: the public site opens it in a new tab, where it is read, printed or saved.
+     * As an {@code attachment} it would be downloaded and the tab closed. The administration app is not
+     * affected: it fetches the PDF as data and saves it itself, under the file name given here.
+     *
      * @param defaultName the default name to use if no file name has been set
      * @return a valid PDF file name "Content-Disposition" header
      */
@@ -110,7 +115,7 @@ public class MessagePrintParams extends PagedSearchParamsVo {
             name += ".pdf";
         }
 
-        return "attachment; filename=\"" + WebUtils.encodeURIComponent(name) + "\"";
+        return "inline; filename=\"" + WebUtils.encodeURIComponent(name) + "\"";
     }
 
     /**

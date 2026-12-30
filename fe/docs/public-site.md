@@ -149,7 +149,8 @@ under `ui-apps/info/`; `scripts/`, `styles/` and the shared folders are the work
   deployment's repository, and is left as it was written. The dev server proxies `/rest` and
   `/wms` — see `proxy.conf.mjs`.
 - **Printing is the backend's PDF.** Both print buttons open a `/rest/message-reports/…` address
-  in a tab of its own: `report.pdf` for the filtered list and `message/<id>.pdf` for one message,
+  in a tab of its own, which shows the document because the backend sends it with
+  `Content-Disposition: inline`: `report.pdf` for the filtered list and `message/<id>.pdf` for one message,
   both anonymous, both composed in `features/messages/message-pdf-url.ts`. The list names the
   backend's `public` report, the standard layout without the front page the editors' prints open
   with, and the backend dates both in the zone of the domain the messages come from. That endpoint
