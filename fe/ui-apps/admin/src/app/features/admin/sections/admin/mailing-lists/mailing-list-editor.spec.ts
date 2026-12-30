@@ -147,6 +147,35 @@ describe('MailingListEditor', () => {
     req.flush({});
   });
 
+  it('a list whose form cannot be built never shows, or saves over, the list opened before', () => {
+    const { fixture, host } = setup();
+    const descs = [{ lang: 'en', name: 'NM', description: '' }];
+    host.model.set({ mode: 'edit', mailingList: { mailingListId: 'nm', active: true, descs } });
+    fixture.detectChanges();
+    host.model.set(undefined);
+    fixture.detectChanges();
+
+    const unreadable = {
+      mode: 'edit',
+      mailingList: { mailingListId: 'broken', active: true, descs, triggers: [null] },
+    } as unknown as MailingListEditorModel;
+    host.model.set(unreadable);
+    expect(() => fixture.detectChanges()).toThrow();
+    // The second press of the pencil: the drawer itself opens this time.
+    host.model.set({ ...unreadable });
+    try {
+      fixture.detectChanges();
+    } catch {
+      // The form still cannot be built.
+    }
+
+    const internals = editorOf(fixture);
+    expect(document.querySelector('#mailing-list-id')).toBeNull();
+    internals.form.descs[0].name().value.set('Changed');
+    expect(internals.saveDisabled()).toBe(true);
+    internals.save(); // afterEach verifies that nothing was sent
+  });
+
   it('expanding a loaded trigger does NOT mark the form dirty (expanded is UI-only)', () => {
     const { fixture, host } = setup();
     host.model.set({

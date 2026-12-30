@@ -315,6 +315,8 @@ loads the details and clears the id so the save creates rather than overwrites.
   deleting shifts it. A status-change trigger needs a test message (remembered in the browser
   across sessions); the produced mails list in a table and the selected body renders in a sandboxed
   iframe, never as injected HTML.
+- A trigger may be saved without script resources, and a status-change trigger without a status. The
+  server leaves the empty collections out of its answer, and the API service reads them as empty.
 - Expanding or collapsing a card never marks the form dirty.
 
 **Recipients.** The count on each row opens the recipients drawer, which is available to plain

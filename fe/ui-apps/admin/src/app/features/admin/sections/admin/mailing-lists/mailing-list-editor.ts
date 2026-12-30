@@ -115,9 +115,20 @@ export class MailingListEditor {
     });
   }
 
+  /** The model the form was last built from. */
+  private readonly builtModel = signal<MailingListEditorModel | undefined>(undefined);
+  /**
+   * Whether the form holds the list that is open. When a list's form cannot be built, the form still
+   * holds the list opened before: it is then neither shown nor saved.
+   */
+  protected readonly formReady = computed(() => {
+    const model = this.model();
+    return model !== undefined && model === this.builtModel();
+  });
+
   private readonly baselineJson = signal('');
   protected readonly changed = computed(
-    () => this.normalizeForCompare(this.formModel()) !== this.baselineJson(),
+    () => this.formReady() && this.normalizeForCompare(this.formModel()) !== this.baselineJson(),
   );
   protected readonly saveDisabled = computed(
     () => !this.changed() || this.form().invalid() || this.firstNameMissing() || this.saving(),
@@ -142,12 +153,13 @@ export class MailingListEditor {
       if (model) {
         // untracked: rebuild only when the drawer (re)opens — a mid-edit language switch must not
         // wipe unsaved input.
-        untracked(() => this.rebuildForm(model.mailingList));
+        untracked(() => this.rebuildForm(model));
       }
     });
   }
 
-  private rebuildForm(mailingList: MailingList): void {
+  private rebuildForm(model: MailingListEditorModel): void {
+    const mailingList = model.mailingList;
     const langs = this.languageSettings.modelLanguages.map((language) => language.value);
     const padded = padAndOrderDescs(
       mailingList.descs,
@@ -165,6 +177,7 @@ export class MailingListEditor {
     this.baselineJson.set(this.normalizeForCompare(next));
     this.form().reset();
     this.saving.set(false);
+    this.builtModel.set(model);
   }
 
   protected addTrigger(): void {
@@ -232,7 +245,12 @@ export class MailingListEditor {
     if (!model || this.saveDisabled()) {
       return;
     }
-    const mailingList = this.buildWorkingList();
+    const workingList = this.buildWorkingList();
+    // An update is addressed by the opened list's own id, never by what the form holds.
+    const mailingList =
+      model.mode === 'add'
+        ? workingList
+        : { ...workingList, mailingListId: model.mailingList.mailingListId };
     const request =
       model.mode === 'add' ? this.api.create(mailingList) : this.api.update(mailingList);
     this.saving.set(true);

@@ -1,6 +1,6 @@
 import { HttpErrorResponse } from '@angular/common/http';
 import { TestBed } from '@angular/core/testing';
-import { throwError } from 'rxjs';
+import { Subject, throwError } from 'rxjs';
 import { describe, expect, it, vi } from 'vitest';
 
 import { TicketedDownloadService } from '../../../../../core/auth/services/ticketed-download.service';
@@ -8,9 +8,13 @@ import { NotificationService } from '../../../../../core/notifications/notificat
 import { ConfirmService } from '../../../../../shared/services/confirm.service';
 import { provideTestTransloco } from '../../../../../shared/testing/transloco-testing';
 import type { CategoryRef } from '../../../../messages/models/message.model';
-import { CategoriesAdminApiService } from '../../../services/api/categories-admin-api.service';
+import {
+  type AdminCategory,
+  CategoriesAdminApiService,
+} from '../../../services/api/categories-admin-api.service';
 import { CategoriesPage } from './categories-page';
 import { CategoriesFacade } from './categories.facade';
+import type { CategoryEditorModel } from './category-editor';
 import { ModelLanguageSelection } from '../../../services/model-language-selection';
 
 interface PageInternals {
@@ -19,6 +23,9 @@ interface PageInternals {
   cogItems: () => { label?: string; separator?: boolean; command?: () => void }[];
   liveType: { set: (value: unknown) => void };
   selectedNode: { set: (value: CategoryRef | undefined) => void };
+  editorModel: () => CategoryEditorModel | undefined;
+  select: (node: CategoryRef) => void;
+  add: () => void;
   deleteSelected: () => void;
   onMoveRefused: () => void;
   onNodeMoved: (move: { movedId: number; targetParentId: number | null }) => void;
@@ -39,6 +46,8 @@ function setup(apiFailure?: HttpErrorResponse) {
     error: () => false,
     refresh: () => undefined,
   };
+  /** The answers of the category reads, by id: a test sends each when it wants it to arrive. */
+  const answers = new Map<number, Subject<AdminCategory>>();
   const notifications = { success: vi.fn(), error: vi.fn() };
   const openTicketed = vi.fn(() => Promise.resolve());
   TestBed.configureTestingModule({
@@ -49,6 +58,11 @@ function setup(apiFailure?: HttpErrorResponse) {
         useValue: {
           exportUrl: () => '/rest/categories/export',
           uploadUrl: () => '/x',
+          getCategory: (id: number) => {
+            const answer = new Subject<AdminCategory>();
+            answers.set(id, answer);
+            return answer;
+          },
           delete: () => throwError(() => apiFailure),
           moveCategory: () => throwError(() => apiFailure),
         },
@@ -73,6 +87,7 @@ function setup(apiFailure?: HttpErrorResponse) {
   return {
     page: fixture.componentInstance as unknown as PageInternals,
     notifications,
+    answers,
     openTicketed,
     accept: () => confirm.active()!.accept(),
   };
@@ -118,6 +133,54 @@ describe('CategoriesPage', () => {
     expect(notifications.error).toHaveBeenCalledExactlyOnceWith(
       'admin.categories.toast.moveUnderItself',
     );
+  });
+
+  describe('a category that has not loaded yet', () => {
+    const node = (id: number, type = 'CATEGORY') => ({ id, type, descs: [] }) as CategoryRef;
+    const full = (id: number): AdminCategory => ({ id, active: true, descs: [] });
+
+    it('a new sub-category stays when the answer for its parent arrives late', () => {
+      const { page, answers } = setup();
+      page.select(node(7));
+      page.add();
+      answers.get(7)!.next(full(7));
+
+      expect(page.editorModel()?.mode).toBe('add');
+      expect(page.editorModel()?.category.id).toBeUndefined();
+      expect(page.editorModel()?.category.parent?.id).toBe(7);
+    });
+
+    it('of two quick clicks the last one is edited, whichever answer comes last', () => {
+      const { page, answers } = setup();
+      page.select(node(1));
+      page.select(node(2));
+      answers.get(2)!.next(full(2));
+      answers.get(1)!.next(full(1));
+
+      expect(page.editorModel()?.category.id).toBe(2);
+    });
+
+    it('the category edited before is not left in the editor, also when the load fails', () => {
+      const { page, answers, notifications } = setup();
+      page.select(node(1));
+      answers.get(1)!.next(full(1));
+      page.select(node(2));
+      expect(page.editorModel()).toBeUndefined();
+
+      answers.get(2)!.error(failure(500));
+      expect(page.editorModel()).toBeUndefined();
+      expect(notifications.error).toHaveBeenCalledExactlyOnceWith(
+        'admin.categories.toast.loadError',
+      );
+    });
+
+    it('Add follows the type of the category that was clicked', () => {
+      const { page } = setup();
+      page.select(node(1, 'TEMPLATE'));
+      expect(page.addDisabled()).toBe(true);
+      page.select(node(2));
+      expect(page.addDisabled()).toBe(false);
+    });
   });
 
   describe('a failed delete or move', () => {

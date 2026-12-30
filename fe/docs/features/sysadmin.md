@@ -410,7 +410,7 @@ re-parent, toolbar move up/down, an inline editor with an unsaved-changes guard)
 A category has a type, `CATEGORY` or `TEMPLATE`, and the radio stays editable after creation.
 **A template is a category** — there is no separate template entity. TEMPLATE nodes carry a tree
 badge, and **Add is disabled while the open editor is a TEMPLATE** (you cannot start a new category
-while authoring a template).
+while authoring a template), from the click on a TEMPLATE node on, before its editor has loaded.
 
 When the type is `TEMPLATE` a five-part authoring block appears:
 

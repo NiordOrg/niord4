@@ -320,6 +320,11 @@ Call `hierarchicalTreeState(...)` from a facade **field initialiser**, not from 
 closure has to capture the subclass's already-initialised API field. Reuse the scaffold for any
 future hierarchical CRUD tree.
 
+The base owns the read of the clicked node: a page supplies `fetchEditModel` and never sets
+`editorModel` from an answer itself. Selecting a node empties the editor at once, and another
+selection, New, or clearing the selection ends a read still in flight, so a late answer cannot put
+another entry in the form than the one on screen.
+
 **Naming.** Section pages live under `features/admin/sections/<admin|sysadmin>/<path>/`, with
 shared machinery at the admin module root. View components are named by role —
 `<entity>-editor`, `<entity>-details`, `<entity>-picker` — never by presentation mechanism, so a
