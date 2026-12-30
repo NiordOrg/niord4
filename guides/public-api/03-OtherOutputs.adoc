@@ -84,6 +84,10 @@ same page for a reader):
   in the path may not hold `..` or an encoded dot, slash, backslash, percent sign, semicolon or
   null character.
 
+Both PDFs are sent to be shown in the browser and carry a file name to save them under
+(`Content-Disposition: inline; filename="messages.pdf"` for a list), so a link to one opens the
+document rather than downloading it.
+
 [#map-image]
 === A map of a message
 `/rest/message-map-image/{id}.png` returns a small map of the geometry of a message as a PNG

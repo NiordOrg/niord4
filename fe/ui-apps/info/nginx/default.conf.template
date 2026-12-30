@@ -331,7 +331,7 @@ server {
     #
     # Rendering a list runs a search and a FreeMarker pass over up to a thousand messages and
     # streams the result, which takes seconds on a full country; the ten seconds every other
-    # proxied location allows would cut the download off mid-file, so these two say 180.
+    # proxied location allows would cut the document off mid-file, so these two say 180.
     #
     # Each refuses a query it was not written for; the two maps at the top say what that is.
     # `return` is the one directive that is safe inside an `if` in a location.
@@ -345,7 +345,7 @@ server {
     # published or is no longer, or the report does not exist), a 400, a 500 (an error while it was
     # made), and the 502 and 504 of a backend that does not answer. This host's own 403 for a query
     # or a method it does not serve gets the same page, with the same status. A success passes as
-    # it came.
+    # it came, `Content-Disposition: inline` included, so that the tab shows it.
     location = /rest/message-reports/report.pdf {
         limit_except GET HEAD { deny all; }
         if ($niord_list_pdf_query_ok = 0) {

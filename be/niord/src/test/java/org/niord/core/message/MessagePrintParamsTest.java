@@ -149,7 +149,7 @@ public class MessagePrintParamsTest {
     public void fileNameHeaderUsesDefaultNameWhenFileNameUnset() {
         MessagePrintParams p = new MessagePrintParams();
 
-        assertEquals("attachment; filename=\"report.pdf\"", p.getFileNameHeader("report"));
+        assertEquals("inline; filename=\"report.pdf\"", p.getFileNameHeader("report"));
     }
 
     @Test
@@ -157,14 +157,14 @@ public class MessagePrintParamsTest {
         MessagePrintParams p = new MessagePrintParams().fileName("   ");
 
         // StringUtils.defaultIfBlank falls back to the default name for blank file names.
-        assertEquals("attachment; filename=\"report.pdf\"", p.getFileNameHeader("report"));
+        assertEquals("inline; filename=\"report.pdf\"", p.getFileNameHeader("report"));
     }
 
     @Test
     public void fileNameHeaderAppendsPdfSuffixWhenMissing() {
         MessagePrintParams p = new MessagePrintParams().fileName("invoice");
 
-        assertEquals("attachment; filename=\"invoice.pdf\"", p.getFileNameHeader("ignored"));
+        assertEquals("inline; filename=\"invoice.pdf\"", p.getFileNameHeader("ignored"));
     }
 
     @Test
@@ -174,7 +174,7 @@ public class MessagePrintParamsTest {
         String header = p.getFileNameHeader("ignored");
         // No double ".pdf" should be appended; the original casing is preserved.
         assertTrue(header.contains("myfile.PDF"), "header should keep the original name: " + header);
-        assertEquals("attachment; filename=\"myfile.PDF\"", header);
+        assertEquals("inline; filename=\"myfile.PDF\"", header);
     }
 
     @Test
@@ -182,7 +182,7 @@ public class MessagePrintParamsTest {
         MessagePrintParams p = new MessagePrintParams().fileName("my report");
 
         // The space is encoded by WebUtils.encodeURIComponent (-> %20) and ".pdf" is appended.
-        assertEquals("attachment; filename=\"my%20report.pdf\"", p.getFileNameHeader("ignored"));
+        assertEquals("inline; filename=\"my%20report.pdf\"", p.getFileNameHeader("ignored"));
     }
 
     // ------------------------------------------------------------------

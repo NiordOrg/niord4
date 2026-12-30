@@ -229,7 +229,8 @@ class MessageReportRestServiceTest {
         render(response);
 
         assertEquals("application/pdf", contentType(response));
-        assertTrue(response.getHeaders().getFirst("Content-Disposition").startsWith("attachment"));
+        // Shown in the tab the public site opens it in, and named for the reader who saves it from there
+        assertEquals("inline; filename=\"message-m1.pdf\"", response.getHeaders().getFirst("Content-Disposition"));
         // Only the debug HTML is sandboxed: a browser's PDF viewer does not open a sandboxed document
         assertNull(response.getHeaders().getFirst("Content-Security-Policy"));
         verify(builder).process(eq(ProcessFormat.PDF), any());
@@ -403,6 +404,8 @@ class MessageReportRestServiceTest {
         render(response);
 
         assertEquals("application/pdf", contentType(response));
+        // Shown in the tab the public site opens it in, and named for the reader who saves it from there
+        assertEquals("inline; filename=\"messages.pdf\"", response.getHeaders().getFirst("Content-Disposition"));
         verify(builder).process(eq(ProcessFormat.PDF), any());
         verify(builder).data("searchCriteria", "Query: &#39;&lt;h1&gt;AREA CLOSED&lt;/h1&gt;&#39;");
         verify(builder, never()).data(argThat((Map<String, Object> data) -> data.containsKey("searchCriteria")));
