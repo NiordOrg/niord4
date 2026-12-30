@@ -3,12 +3,12 @@
   "note": "The files each base product version changed for a security fix (fe-country-split-plan §4.11 rules 3 and 6), carried in the source zip with the kit. Each fix is { version, files, summary }, the files relative to fe/. A country override whose basedOn names a file a fix changed fails set-up with a SECURITY message, before the ordinary basedOn mismatch, until the country has merged the fix into its copy and recorded the fixed fingerprints with node setup.mjs --accept-override <file>. A fix is added in the pull request that makes it; an entry is never removed.",
   "fixes": [
     {
-      "version": "4.0.400",
+      "version": "4.0.288",
       "files": ["ui-apps/info/src/app/app.config.ts"],
       "summary": "The teaser's address always shows the teaser"
     },
     {
-      "version": "4.0.400",
+      "version": "4.0.288",
       "files": [
         "ui-apps/admin/src/app/app.config.ts",
         "ui-apps/info/src/app/provide-niord-info.ts"
@@ -16,7 +16,7 @@
       "summary": "A value is put into a translated text once, and a placeholder inside it is not read as a text"
     },
     {
-      "version": "4.0.400",
+      "version": "4.0.288",
       "files": [
         "ui-apps/admin/src/app/features/admin/services/api/batch-api.service.ts",
         "ui-apps/admin/src/app/features/editor/util/attachment-repo.util.ts",
@@ -29,7 +29,7 @@
       "summary": "A value in the path of a request is always one segment of that path"
     },
     {
-      "version": "4.0.400",
+      "version": "4.0.288",
       "files": [
         "ui-apps/admin/src/app/features/editor/components/insert-locations-dialog/insert-locations-dialog.ts",
         "ui-apps/admin/src/app/features/editor/components/insert-time-dialog/insert-time-dialog.ts"
@@ -37,7 +37,7 @@
       "summary": "The previews of the two insert dialogs show their text through the message-HTML sanitiser"
     },
     {
-      "version": "4.0.400",
+      "version": "4.0.288",
       "files": [
         "ui-apps/admin/src/app/features/messages/components/map-layers/ol-message-list-layer.ts",
         "ui-apps/admin/src/app/shared/services/geometry-conversion.service.ts",
@@ -47,7 +47,7 @@
       "summary": "A message that cannot be drawn does not take the others off the map"
     },
     {
-      "version": "4.0.400",
+      "version": "4.0.288",
       "files": [
         "ui-apps/admin/src/app/features/admin/sections/admin/areas/areas-page.ts",
         "ui-apps/admin/src/app/features/admin/sections/admin/charts/charts-page.ts",
