@@ -27,6 +27,7 @@ import org.niord.test.KeycloakTestTokens;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 
 import static io.restassured.RestAssured.given;
@@ -250,6 +251,28 @@ class MailingListRecipientMutationITTest extends ITTest {
                 .then().statusCode(200)
                 .body("selectedRecipients.email", not(hasItem(u.email)))
                 .body("availableRecipients.email", hasItem(u.email));
+    }
+
+    /** Keycloak's list has every user name in small letters, while Niord's record may hold it as it was typed */
+    @Test
+    void updateStatus_findsTheRecipientWhateverTheLetterCaseOfTheUserName() {
+        String list = createList();
+        UserRef u = firstAvailableUser(list);
+        UserRef inOtherCase = new UserRef(u.username.toUpperCase(Locale.ROOT), u.email);
+
+        as(admin()).contentType(ContentType.JSON).body(userStatus(u, true))
+                .when().put(MAILING_LIST + list + "/update-status")
+                .then().statusCode(200).body(is("true"));
+        as(admin()).contentType(ContentType.JSON).body(userStatus(inOtherCase, true))
+                .when().put(MAILING_LIST + list + "/update-status")
+                .then().statusCode(200).body(is("false"));
+        as(admin()).contentType(ContentType.JSON).body(userStatus(inOtherCase, false))
+                .when().put(MAILING_LIST + list + "/update-status")
+                .then().statusCode(200).body(is("true"));
+
+        as(admin()).when().get(MAILING_LIST + list + "/users")
+                .then().statusCode(200)
+                .body("selectedRecipients.size()", is(0));
     }
 
     @Test

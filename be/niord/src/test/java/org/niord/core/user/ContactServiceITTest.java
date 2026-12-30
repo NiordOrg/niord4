@@ -20,6 +20,8 @@ import org.springframework.beans.factory.annotation.Autowired;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.niord.core.mailinglist.MailingList;
 import org.niord.model.search.PagedSearchResultVo;
 import org.niord.test.ITTest;
@@ -457,6 +459,25 @@ class ContactServiceITTest extends ITTest {
     // ------------------------------------------------------------------------------------------- //
     // searchContacts
     // ------------------------------------------------------------------------------------------- //
+
+    /** The characters that are wildcards in the database's LIKE, and its escape character, are found as typed */
+    @ParameterizedTest
+    @CsvSource({
+            "'literal%', 'literal%mark@example.com'",
+            "'literal_', 'literal_mark@example.com'",
+            "'literal!', 'literal!mark@example.com'",
+            "'LITERAL_M', 'literal_mark@example.com'"})
+    @Transactional
+    void searchContacts_findsWildcardCharactersAsTyped(String term, String expected) {
+        for (String mark : List.of("%", "_", "!", "-")) {
+            contactService.createContact(newContact("literal" + mark + "mark@example.com", null, "en"));
+        }
+
+        PagedSearchResultVo<Contact> result = contactService.searchContacts(params().name(term));
+
+        assertEquals(List.of(expected), result.getData().stream().map(Contact::getEmail).toList());
+        assertEquals(1, result.getTotal());
+    }
 
     @Test
     @Transactional

@@ -26,6 +26,7 @@ import org.niord.core.changes.ChangeRecordService;
 import org.niord.core.domain.Domain;
 import org.niord.core.keycloak.KeycloakAdminException;
 import org.niord.core.keycloak.KeycloakIntegrationService;
+import org.niord.core.keycloak.KeycloakPasswordException;
 import org.niord.core.service.BaseService;
 import org.niord.core.user.vo.GroupVo;
 import org.niord.core.user.vo.UserVo;
@@ -260,13 +261,21 @@ public class UserService extends BaseService {
             // Under MySQL's case-insensitive collation the mismatched upper-casing happened to match; on
             // PostgreSQL's case-sensitive IN it matched nothing, silently breaking findByUsernames.
             usernames = usernames.stream()
-                    .map(String::toLowerCase)
+                    .map(UserService::usernameKey)
                     .collect(Collectors.toSet());
             return em.createNamedQuery("User.findByUsernames", User.class)
                     .setParameter("usernames", usernames)
                     .getResultList();
         }
         return Collections.emptyList();
+    }
+
+    /**
+     * The key a user name is looked up by in a map: Keycloak keeps every user name in small letters, while Niord's own
+     * record holds the name as it was typed until the user signs in
+     */
+    private static String usernameKey(String username) {
+        return username.toLowerCase(Locale.ROOT);
     }
 
     /**
@@ -318,9 +327,19 @@ public class UserService extends BaseService {
     /**
      * Adds the user to Keycloak and the local Niord DB
      * @param user the template user to add
+     * @throws NiordWebException 409 when the user name or the e-mail address is in use, 400 when Keycloak does not
+     *         accept a value, 403 when it refuses, and 502 when it fails or cannot be reached
      */
-    public UserVo addKeycloakUser(UserVo user) throws Exception {
-        keycloakIntegrationService.addKeycloakUser(user);
+    public UserVo addKeycloakUser(UserVo user) {
+        try {
+            keycloakIntegrationService.addKeycloakUser(user);
+        } catch (KeycloakPasswordException e) {
+            NiordWebException failure = passwordChangeFailed("so the user has none", e);
+            throw new NiordWebException("The user is added, but " + failure.getReason() + ". Edit the user to set one",
+                    failure.getStatusCode().value());
+        } catch (Exception e) {
+            throw userChangeFailed("add the user", "so no user is added", user, e);
+        }
         return syncKeycloakUserWithNiord(user).toVo();
     }
 
@@ -331,14 +350,22 @@ public class UserService extends BaseService {
      * @param domains every domain, the inactive ones included
      * @param user the template user to update
      * @throws NiordWebException 403 when the account holds a role above the caller's own; 400 when the user name is
-     *         not the account's (upper and lower case aside)
+     *         not the account's (upper and lower case aside); and as {@link #addKeycloakUser}
      */
-    public UserVo updateKeycloakUser(Collection<Domain> domains, UserVo user) throws Exception {
+    public UserVo updateKeycloakUser(Collection<Domain> domains, UserVo user) {
         String action = "change the user";
         String outcome = "so the user is unchanged";
         checkUserChange(action, outcome, domains, user.getKeycloakId());
         user.setUsername(accountUsername(action, outcome, user));
-        keycloakIntegrationService.updateKeycloakUser(user);
+        try {
+            keycloakIntegrationService.updateKeycloakUser(user);
+        } catch (KeycloakPasswordException e) {
+            NiordWebException failure = passwordChangeFailed("so the password is unchanged", e);
+            throw new NiordWebException("Any other change is saved in Keycloak, but " + failure.getReason(),
+                    failure.getStatusCode().value());
+        } catch (Exception e) {
+            throw userChangeFailed(action, outcome, user, e);
+        }
         return syncKeycloakUserWithNiord(user).toVo();
     }
 
@@ -416,11 +443,11 @@ public class UserService extends BaseService {
                     .map(UserVo::getUsername)
                     .collect(Collectors.toSet());
             Map<String, User> userMap = findByUsernames(usernames).stream()
-                    .collect(Collectors.toMap(User::getUsername, Function.identity()));
+                    .collect(Collectors.toMap(u -> usernameKey(u.getUsername()), Function.identity()));
 
             users.stream()
-                .filter(u -> userMap.containsKey(u.getUsername()))
-                .forEach(u -> u.setLanguage(userMap.get(u.getUsername()).getLanguage()));
+                .filter(u -> userMap.containsKey(usernameKey(u.getUsername())))
+                .forEach(u -> u.setLanguage(userMap.get(usernameKey(u.getUsername())).getLanguage()));
 
             return users;
         } catch (Exception e) {
@@ -697,6 +724,68 @@ public class UserService extends BaseService {
      */
     static NiordWebException groupChangeFailed(String action, Exception e) {
         return keycloakChangeFailed(action, "so the user's groups are unchanged", "user or group", e);
+    }
+
+    /**
+     * The answer to a user that Keycloak did not create or change: 409 when the user name or the e-mail address is in
+     * use, 400 when Keycloak does not accept a value, and otherwise as {@link #keycloakChangeFailed}
+     */
+    private static NiordWebException userChangeFailed(String action, String outcome, UserVo user, Exception e) {
+        if (e instanceof KeycloakAdminException kc && kc.getStatus() == 409) {
+            log.warn("Keycloak did not " + action + ": " + e.getMessage());
+            return new NiordWebException(valueInUse(kc, user) + " is already in use, " + outcome, 409);
+        }
+        return notAccepted(action, "user", outcome, e);
+    }
+
+    /** The answer to a password Keycloak did not set, once the account itself was created or changed */
+    private static NiordWebException passwordChangeFailed(String outcome, KeycloakPasswordException e) {
+        return notAccepted("set the password", "password", outcome, e.getCause());
+    }
+
+    /** 400 with Keycloak's reason when it does not accept a value, and otherwise as {@link #keycloakChangeFailed} */
+    private static NiordWebException notAccepted(String action, String subject, String outcome, Exception e) {
+        if (e instanceof KeycloakAdminException kc && kc.getStatus() == 400) {
+            log.warn("Keycloak did not " + action + ": " + e.getMessage());
+            String values = kc.getRefusals().stream()
+                    .map(r -> FIELD_NAMES.getOrDefault(StringUtils.defaultString(r.field()),
+                            StringUtils.defaultString(r.field(), subject)) + inWords(r.reason()))
+                    .collect(Collectors.joining(" and the "));
+            return new NiordWebException("Keycloak does not accept the " + StringUtils.defaultIfEmpty(values, subject)
+                    + ", " + outcome, 400);
+        }
+        return keycloakChangeFailed(action, outcome, "user", e);
+    }
+
+    /** Keycloak's names of the fields of a user, as the sentences name them */
+    private static final Map<String, String> FIELD_NAMES = Map.of("username", "user name", "email", "e-mail address",
+            "firstName", "first name", "lastName", "last name");
+
+    /**
+     * Keycloak's reason in brackets, or nothing without one. The reason is a sentence, or a message key that is read as
+     * words: "error-invalid-email" is "invalid email".
+     */
+    private static String inWords(String reason) {
+        if (StringUtils.isBlank(reason)) {
+            return "";
+        }
+        String words = reason.matches("error-[a-z0-9-]+")
+                ? reason.substring("error-".length()).replace('-', ' ')
+                : StringUtils.stripEnd(reason, ". ");
+        return " (" + words + ")";
+    }
+
+    /** Which value of the user Keycloak says another account has: it names the user name, the address or both */
+    private static String valueInUse(KeycloakAdminException e, UserVo user) {
+        String reason = e.getRefusals().stream().map(KeycloakAdminException.Refusal::reason)
+                .filter(Objects::nonNull).collect(Collectors.joining(" ")).toLowerCase(Locale.ROOT);
+        String username = "user name '" + user.getUsername() + "'";
+        String email = "e-mail address '" + user.getEmail() + "'";
+        if (StringUtils.isBlank(user.getEmail()) || (reason.contains("username") && !reason.contains("email"))) {
+            return "The " + username;
+        }
+        return reason.contains("email") && !reason.contains("username")
+                ? "The " + email : "The " + username + " or the " + email;
     }
 
     /**

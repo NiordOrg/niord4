@@ -51,8 +51,9 @@ image::UserDetailsPanel.png[The User details tab of the Edit User drawer, 512]
 | Description
 
 | Username
-| The name the user signs in with. It is required and must be unique. It is set when you add the
-  user and cannot be changed here afterwards (it can in Keycloak, with *Keycloak…*).
+| The name the user signs in with. It is required and must be unique. Keycloak keeps it in small
+  letters, however you type it. It is set when you add the user and cannot be changed here
+  afterwards (it can in Keycloak, with *Keycloak…*).
 
 | E-mail
 | The user's e-mail address. It is required and must be unique.
@@ -72,12 +73,28 @@ image::UserDetailsPanel.png[The User details tab of the Edit User drawer, 512]
 | Required actions
 | What Keycloak asks the user to do at the next sign-in: *Update Profile* (check the name and
   e-mail address), *Update Password* (choose a new password, useful after you gave a first one)
-  and *Verify Email* (confirm the e-mail address). They are sent to Keycloak when the user is added
-  only; ticking them when you change a user has no effect.
+  and *Verify Email* (confirm the e-mail address). With *Update Password*, the first password you
+  gave is used once, to sign in and choose a new one; without it, the first password stays the
+  user's password. The actions are sent to Keycloak when the user is added only; ticking them when
+  you change a user has no effect.
 |===
 
 *Save* saves the user and closes the drawer; it can be clicked once you have changed something and
 the user has a username and a valid e-mail address. *Cancel* closes the drawer without saving.
+
+When Keycloak refuses the user, nothing is saved. The drawer stays open, and Niord says why: the
+username or the e-mail address is already in use (it says which), or Keycloak does not accept a
+value, such as a username with a space in it. Correct the value and click *Save* again.
+
+When Keycloak refuses only the password, for example because it is too short, the other fields are
+already saved, and Niord says so; only the preferred language is not. The drawer stays open:
+
+* When you were adding a user, the user now exists, without a password. Click *Cancel*, reload the
+  page to see the user in the list, click *Edit user*, give another password and choose the
+  preferred language again.
+* When you were changing a user, the user keeps the old password. Type another one, or empty the
+  field to keep the old one, and click *Save* again; this also saves the preferred language. If you
+  click *Cancel* instead, reload the page to see in the list what was saved.
 
 An administrator of one domain manages the users of all domains, but only up to the administrator's
 own roles. When a user holds a role above your own, in any domain, Niord refuses to save the user, to
@@ -158,7 +175,8 @@ image::ContactsPanel.png[The Contacts tab of the Users & Contacts page, 800]
 
 The list shows each contact's *E-mail*, *Name* and preferred language (*Lang*), 20 at a time, with
 a line below it that says how many contacts match, and a pager. To find a contact, type in *Filter
-contacts*: the text is looked for in the names and e-mail addresses when you stop typing.
+contacts*: the text is looked for, as you typed it but in any case, in the names and e-mail
+addresses when you stop typing.
 
 [#adding-or-editing-a-contact]
 ==== Adding or Editing a Contact

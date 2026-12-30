@@ -301,14 +301,14 @@ public class MailingListRestService extends AbstractBatchableRestService  {
        boolean updated = false;
        if (status.getUser() != null) {
            boolean isUser = mailingList.getUsers() != null && mailingList.getUsers().stream()
-                   .anyMatch(u -> Objects.equals(u.getUsername(), status.getUser().getUsername()));
+                   .anyMatch(u -> isSameUser(u, status.getUser()));
            if (status.isRecipient() && !isUser) {
                log.info("Add user " + status.getUser().getUsername() + " to mailing list " + mailingListId);
                mailingList.checkCreateUsers().add(status.getUser());
                updated = true;
            } else if (!status.isRecipient() && isUser) {
                log.info("Remove user " + status.getUser().getUsername() + " from mailing list " + mailingListId);
-               updated = mailingList.getUsers().removeIf(u -> Objects.equals(u.getUsername(), status.getUser().getUsername()));
+               updated = mailingList.getUsers().removeIf(u -> isSameUser(u, status.getUser()));
            }
        } else if (status.getContact() != null) {
            boolean isContact = mailingList.getContacts() != null && mailingList.getContacts().stream()
@@ -334,6 +334,14 @@ public class MailingListRestService extends AbstractBatchableRestService  {
 
         // No updates
         return false;
+    }
+
+    /**
+     * Whether the two are the same user. The user names are compared ignoring case: Keycloak, whose users the page
+     * shows, keeps them in small letters, while Niord's own record may hold one as it was typed.
+     */
+    private static boolean isSameUser(UserVo a, UserVo b) {
+        return a.getUsername() != null && a.getUsername().equalsIgnoreCase(b.getUsername());
     }
 
     /***************************************/
