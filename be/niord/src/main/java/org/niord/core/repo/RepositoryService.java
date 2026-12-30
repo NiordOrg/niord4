@@ -613,10 +613,14 @@ public class RepositoryService {
                 if (fileName == null) {
                     throw new NiordWebException("An uploaded file has no usable file name", 400);
                 }
-                // The first free name, decided by the database: two uploads of one name at once get two names
+                // The first free name. A taken one is passed over by a look-up, as the write sends the whole file; the
+                // write still decides, so two uploads of one name at once get two names
                 RepoFileInfo written = null;
                 for (int x = 1; written == null; x++) {
                     String destPath = RepoPaths.join(folder, x == 1 ? fileName : numberedName(fileName, x));
+                    if (store.exists(destPath)) {
+                        continue;
+                    }
                     try (InputStream in = file.getInputStream()) {
                         written = store.writeNew(destPath, in, file.getSize(), now).orElse(null);
                     }
@@ -661,26 +665,6 @@ public class RepositoryService {
             throw new NiordWebException("There is no room for the upload: the files being edited take up the space the"
                     + " server has for them. It is freed as they expire, a day after they were uploaded", 413);
         }
-    }
-
-    /**
-     * Returns a unique path for a file name in the given folder.
-     * If the given file name is not unique, a new is constructed by adding a number to the file name
-     * @param folder the folder
-     * @param name the file name
-     * @return the path of the new, unique file
-     */
-    public String getUniquePath(String folder, String name) {
-        String path = RepoPaths.join(folder, name);
-        if (store.exists(path)) {
-            for (int x = 2; true; x++) {
-                path = RepoPaths.join(folder, numberedName(name, x));
-                if (!store.exists(path)) {
-                    break;
-                }
-            }
-        }
-        return path;
     }
 
     /** The name a file takes when its name is taken: {@code <base> <n>.<ext>} */
