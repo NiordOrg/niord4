@@ -211,7 +211,7 @@
         "currentDomain() in MessageTagService.findTags",
         "currentUser() in MessageTagService.findTags",
         "currentDomain() in MessageTagService.belongsToAnotherDomain",
-        "currentUser() in BatchService.initBatchData",
+        "currentUser() in BatchService.startBatchJobWithDataFile",
         "currentDomain() in BatchService.initBatchData",
         "not followed: BatchData, CurrentUserContext, Domain, DomainService, KeycloakIntegrationService, MessageTag, SequenceService, User, UserService, WebUtils, ZipUtils"
       ],
@@ -617,7 +617,7 @@
       "guard": "RolesAllowed(SYSADMIN)",
       "codeCheck": "none-found",
       "codeCheckEvidence": [
-        "currentUser() in BatchService.initBatchData",
+        "currentUser() in BatchService.startBatchJobWithDataFile",
         "currentDomain() in BatchService.initBatchData",
         "not followed: BatchData, DomainService, SequenceService, UserService, WebUtils"
       ],

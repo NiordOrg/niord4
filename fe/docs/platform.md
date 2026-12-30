@@ -697,8 +697,9 @@ Playwright is deliberately excluded: it needs a live backend and a real identity
 ([testing.md](./testing.md)).
 
 `npm ci` relies on the relaxed peer resolution configured in `.npmrc`: the `@tiptap` packages are
-at two versions, whose peer ranges strict resolution refuses (the file says which). Drop that file
-once they are at one version.
+at two versions, whose peer ranges strict resolution refuses (the file says which). Drop that setting
+once they are at one version. The file's other setting, the seven days a new version waits, is
+described in [README.md](../README.md#requirements).
 
 ### Dev servers: cross-origin or proxied
 

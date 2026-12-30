@@ -207,6 +207,12 @@ The installation:
 19. **Key stores must not reach a repository.** SECOM brings real key stores into the
     folders people work in. Before the first one is made: ignore lines for key stores and
     key files, and a secret scan over the whole tree, in every repository that takes part.
+20. **A lasting home for the libraries from outside.** The SECOM library
+    (`secom-v2-core-jakarta`) comes from GRAD's own Maven repository, and three jars come from
+    JitPack: the S-124 and S-100 bindings (`s124-2_0_1-xml-bindings`,
+    `s100-5_2_0-xml-bindings`) and `josm-seachart` (`pom.xml`, `.mvn/rrf/`). They are part of
+    every build, with SECOM on or off, and a build without a cache needs both hosts. Decide
+    where they are kept for good, and have GRAD confirm the checksum of the SECOM library.
 
 ## Rehearsing locally (OrbStack k8s, committed test PKI)
 

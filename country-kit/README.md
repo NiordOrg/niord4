@@ -1103,7 +1103,9 @@ or `… was withdrawn already`; dispatching again is safe, since a digest listed
 The marker keeps the reason as given, and it is the record: every consumer's next set-up fails on a
 pin that names it, with the date and the reason, until the consumer moves the pin
 (`node setup.mjs --update-pins`, to the home's next pack or back to the last good one), and
-`--update-pins` refuses a withdrawn tag named to it, with the same reason. Each withdrawal leaves
+`--update-pins` refuses a withdrawn tag named to it, with the same reason. An image that is already
+running keeps the pack, and the consumer's next build is where the withdrawal shows: tell the people
+who keep the countries that use the pack before you withdraw it. Each withdrawal leaves
 the previous `:withdrawn` manifest as an untagged version of the package: harmless, and the owner
 may delete it on the package's page. The
 withdrawal's validate job runs set-up to obtain the verified client, so it needs set-up green on
@@ -1182,7 +1184,8 @@ the other fails.
 After each change to `package.json`, make the lock with `node setup.mjs --update-country-lock`. It
 copies the merged manifest, the base product's lockfile and `.npmrc` into `.niord/country-lock/`,
 runs `npm install --package-lock-only --ignore-scripts --no-audit --no-fund` there (the registry is
-needed) and writes `country/package-lock.json` with `packages[""]` and exactly the entries the
+needed; npm's waiting time in that `.npmrc` holds here too, so it resolves no version published less
+than seven days ago) and writes `country/package-lock.json` with `packages[""]` and exactly the entries the
 country adds to the base product's tree — a lock made by npm alone would hoist shared packages at its
 own versions. Set-up merges both into the generated `package.json` and lockfile. Every set-up fails:
 
@@ -1639,7 +1642,12 @@ makes the two names itself, `<REGISTRY>/<HARBOR_PROJECT>/<repository>-info:<vers
 and must be `4.0.<base>.<run number>`; compares the two image archives with the hashes their jobs
 gave as outputs; loads them and refuses an archive that holds anything but the one image expected of
 it; and only then logs in to the workflow's `REGISTRY` with the repository's Harbor robot, pushes
-the two, writes their digests in the run's summary and logs out. Every run block of the jobs starts
+the two, writes their digests in the run's summary and logs out. Before it pushes, it asks the
+registry for both tags: an image that is there with the same content is not pushed again, so
+_Re-run failed jobs_ finishes a push that stopped half-way, also in a registry whose release tags
+cannot be overwritten. When a tag is there with other content, as after _Re-run all jobs_, which
+builds the images anew under the same version, or when the registry does not say, it pushes neither
+and says so: start a new run, which gets a new version. Every run block of the jobs starts
 `set -euo pipefail`. The CSP, the other security headers, the proxy allow-list and the query maps
 are the base product's and never parameters: a feature that needs another backend path or CSP source
 is a base product change.
@@ -1971,12 +1979,13 @@ For the workflows `init` writes, the country then sets `REGISTRY` and `HARBOR_PR
 `image.yml`'s `env:` (`init` filled `MODULE`, the `artifactId` of its deployable, the jar's name) —
 the frontend job fails while `REGISTRY` or `HARBOR_PROJECT` is empty, the backend job while `MODULE`
 is, and no later job runs then — and creates the `harbor` environment, restricted to `main`, with
-the secrets `HARBOR_ROBOT_USER` and `HARBOR_ROBOT_PASSWORD`. In CI the build jobs read GitHub
-Packages with the workflow's own token, bound to the frontend job's `Set up the workspace` and to
-the backend job's `Set up the workspace`, `Build the jar` and `Fetch the image tools`, and nowhere
-else. `ci.yml` takes `workflow_dispatch:` in its `on:`, on a line of its own, since the Base bump
-workflow dispatches it ([The base bump workflow](#the-base-bump-workflow)); that workflow needs no
-secret.
+the secrets `HARBOR_ROBOT_USER` and `HARBOR_ROBOT_PASSWORD`: a Harbor robot account that may pull as
+well as push on the two image repositories, since the push job reads both tags before it pushes. In
+CI the build jobs read GitHub Packages with the workflow's own token, bound to the frontend job's
+`Set up the workspace` and to the backend job's `Set up the workspace`, `Build the jar` and `Fetch
+the image tools`, and nowhere else. `ci.yml` takes `workflow_dispatch:` in its `on:`, on a line of
+its own, since the Base bump workflow dispatches it ([The base bump
+workflow](#the-base-bump-workflow)); that workflow needs no secret.
 
 **A pin by hand.** A bump made without the Base bump workflow, before that workflow is on `main`,
 pins on the bump branch. There `be/pom.xml`'s `<parent>` already names the new version, so the
@@ -2448,8 +2457,9 @@ country](#starting-a-country--init)) and a base bump are checked against, which 
 cannot rewrite — and it carries both zips as assets; the base product's own Frontend CI reads the
 source zip for the upgrade test with no token beyond its own. The run summary shows the same lines.
 
-A version the base product retracts (`.github/workflows/retract-version.yml`: the packages, the
-release and the tag) keeps building where it is pinned: a country's Maven cache and its unpacked
+A version the base product retracts (the packages, the release and the tag, deleted by hand: an owner
+of the organisation deletes the packages with their own sign-in, and no workflow or token does it)
+keeps building where it is pinned: a country's Maven cache and its unpacked
 `.niord/base/` and the root's `.niord/kit/` still hold the two packages, and their hashes still match
 the pins, as the country's backend keeps
 building against the same version from its cache. Retracting stops new fetches only, so a country

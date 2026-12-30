@@ -1045,8 +1045,10 @@ template, the upgrade report lists it under To look at, as a merge into
   comment above it says what it must do.
 - **push**, in the `harbor` environment and on `main` only: it takes the two finished images,
   compares each with the SHA-256 its job gave, checks its name and version, and only then logs in
-  and pushes both. It runs nothing the other jobs made, and while the placeholder stands it pushes
-  nothing.
+  and pushes both. An image the registry has already with the same content is skipped, so _Re-run
+  failed jobs_ finishes a push that stopped half-way; a tag that is there with other content stops
+  the job, and a new run makes a new version. It runs nothing the other jobs made, and while the
+  placeholder stands it pushes nothing.
 
 Set `REGISTRY` and `HARBOR_PROJECT` in its `env`; `init` filled `MODULE` with your pom's
 artifactId. While one is empty, the job that needs it fails with a message. It runs on demand; add

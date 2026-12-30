@@ -1277,7 +1277,9 @@ country — hence split tokens, hash pins and, later, attestations.
      name them; `retract` exists, main only, without `NIORD_DELETE_TOKEN`, so a run gets past `authorise` and
      the `retract` job's first step refuses it whole, before anything is deleted (since 2026-11-21; until then
      its Packages step failed for want of a token and the release and the tag still went); the machine user,
-     its two tokens and the steps' names are still to come.
+     its publishing token and the steps' names are still to come. No delete token is made (the owner,
+     2026-12-30): a version is withdrawn by hand, as _Withdrawing a published version_ in the development guide
+     (`guides/dev-guide-v4/08-ReleasesImagesDeployment.adoc`) says, and `retract-version.yml` goes on refusing.
    - **As built.** `publish.yml` starts after Backend CI, Frontend CI and Info CI,
      and its gate requires each that ran for the commit to have succeeded (one its path filter skipped counts as
      not run), because the zip carries the public site's sources: a merge confined to the public site

@@ -86,6 +86,8 @@ All endpoints are below the path `/rest/public/v1` of a system, for example
 * The answers are JSON in UTF-8, written as the link:../model/model.html#json-conventions[message
   model] describes: a field without a value is left out, and dates are numbers unless the request
   asks for text (see the `dateFormat` parameter below).
+* HTML in an answer, such as the `details` of a message part, is given as it is stored: a client
+  that shows it in a page should clean it first.
 * A list endpoint returns every match in one answer. There is no paging.
 * A script in a web page on any site can read the API in the browser: the API allows requests
   from every origin (CORS, Cross-Origin Resource Sharing). See

@@ -72,14 +72,15 @@ no new data after the backup, and stands.
   owner kept the token a repository secret until the country split; the token has since moved to that
   environment. `retract-version.yml`'s `retract` job names a `retract` environment and reads `NIORD_DELETE_TOKEN`
   from it, and its `authorise` job refuses every run while that environment is missing or allows another branch
-  than main. `retract` exists, main only, but holds no `NIORD_DELETE_TOKEN` yet (read 2026-11-21): a maintainer's
+  than main. `retract` exists, main only, and holds no `NIORD_DELETE_TOKEN` (read 2026-11-21): a maintainer's
   run from main passes `authorise`, and the `retract` job's first step refuses it whole, before anything is
-  deleted, while the token is missing (since 2026-11-21; until then the Packages step failed and the steps after
-  it still deleted the release and the tag), so no version can be retracted until the token is there. Still to
-  come: a NiordOrg machine user with admin on `NiordOrg/niord`; its classic tokens, `write:packages` as `NIORD_PUBLISH_TOKEN` in `publish` (its login
-  as the variable `NIORD_PUBLISH_USER`) and `delete:packages` + `read:packages` as `NIORD_DELETE_TOKEN` in
-  `retract`, main only; the six deploy steps moved to those names; then the old token revoked, and both new
-  tokens rotated yearly ([fe-country-split-plan](../../docs/fe-country-split-plan.md) §4.11 rule 1).
+  deleted (since 2026-11-21; until then the Packages step failed and the steps after it still deleted the release
+  and the tag). That stays so: no delete token is made (the owner, 2026-12-30), and a version is withdrawn by
+  hand, as _Withdrawing a published version_ in the
+  [development guide](../../guides/dev-guide-v4/08-ReleasesImagesDeployment.adoc) says. Still to
+  come: a NiordOrg machine user with admin on `NiordOrg/niord`; its classic token, `write:packages` as
+  `NIORD_PUBLISH_TOKEN` in `publish` (its login as the variable `NIORD_PUBLISH_USER`); the six deploy steps moved
+  to those names; then the old token revoked, and the new one rotated yearly ([fe-country-split-plan](../../docs/fe-country-split-plan.md) §4.11 rule 1).
 - **A secret-scanning alert to expect on the test key.** `fe/scripts/info-container-test.mjs` carries a PEM
   private key: the key of a self-signed certificate nothing trusts, which the container test's untrusted-https
   case needs, and the file says so beside it. The repository is public since 2026-11-17 and no alert stands on

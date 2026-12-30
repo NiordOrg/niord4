@@ -1243,7 +1243,7 @@ describe('init', () => {
       else
         assert.doesNotMatch(
           step.run,
-          /\b(?:npm|npx|node|mvnw?|unzip|bash|source)\b|(?<!\.)\b(?:sh|tar) |\.sh\b|\.\/|docker (?:run|build)|country-kit/,
+          /\b(?:npm|npx|node|mvnw?|unzip|bash|source)\b|(?<!\.)\b(?:sh|tar) |\.sh\b|\.\/|docker (?:run\b|build\b|buildx (?!imagetools inspect ))|country-kit/,
           step.name,
         );
     }
@@ -1590,34 +1590,90 @@ describe('init', () => {
         assert.match(result.stdout, /::error::app-image\.tar does not hold exactly/);
       });
 
-    it('logs in to the registry of the workflow and pushes the two names, their digests in the summary', () => {
-      const digest = `sha256:${'d'.repeat(64)}`;
-      const result = runBash(step('Push the two images'), {
-        env: {
-          REGISTRY: 'reg.example',
-          INFO_IMAGE: INFO,
-          APP_IMAGE: APP,
-          HARBOR_ROBOT_USER: 'robot',
-          HARBOR_ROBOT_PASSWORD: 'test',
-        },
-        fakes: {
-          docker: [
-            { match: 'image inspect *', out: `reg.example/any@${digest}\n` },
-            { match: '*', out: '' },
-          ],
-        },
+    describe('the push', () => {
+      const PUSHED = `sha256:${'d'.repeat(64)}`;
+      const ID = { [INFO]: `sha256:${'1'.repeat(64)}`, [APP]: `sha256:${'2'.repeat(64)}` };
+      const manifest = (config) => JSON.stringify({ schemaVersion: 2, config: { digest: config } });
+      const digestOf = (text) => `sha256:${sha256(text)}`;
+
+      /** The step's run; `registry` holds the manifest under each tag, or how it is not given. */
+      const push = (registry = {}, ids = ID) =>
+        runBash(step('Push the two images'), {
+          env: {
+            REGISTRY: 'reg.example',
+            INFO_IMAGE: INFO,
+            APP_IMAGE: APP,
+            HARBOR_ROBOT_USER: 'robot',
+            HARBOR_ROBOT_PASSWORD: 'test',
+          },
+          fakes: {
+            docker: [
+              ...[INFO, APP].flatMap((image) => [
+                {
+                  match: `buildx imagetools inspect --raw ${image}`,
+                  ...(typeof registry[image] === 'string'
+                    ? { out: registry[image] }
+                    : (registry[image] ?? { err: `ERROR: ${image}: not found\n`, exit: 1 })),
+                },
+                { match: `image inspect --format {{.Id}} ${image}`, out: `${ids[image]}\n` },
+              ]),
+              { match: 'image inspect *RepoDigests*', out: `reg.example/any@${PUSHED}\n` },
+              { match: 'login *', out: '' },
+              { match: 'push *', out: '' },
+            ],
+          },
+        });
+      const pushes = (result) => result.calls.filter((call) => call.startsWith('docker push'));
+      const row = (image, digest) => `| \`${image}\` | \`${digest}\` |`;
+
+      it('logs in to the registry of the workflow and pushes the two names, their digests in the summary', () => {
+        const result = push();
+        assert.equal(result.status, 0, `${result.stdout}${result.stderr}`);
+        assert.equal(result.calls[0], 'docker login reg.example -u robot --password-stdin');
+        assert.deepEqual(pushes(result), [`docker push ${INFO}`, `docker push ${APP}`]);
+        for (const image of [INFO, APP])
+          assert.ok(result.summary.includes(row(image, PUSHED)), result.summary);
       });
-      assert.equal(result.status, 0, `${result.stdout}${result.stderr}`);
-      assert.deepEqual(
-        result.calls.filter((call) => !call.startsWith('docker image inspect')),
-        [
-          'docker login reg.example -u robot --password-stdin',
-          `docker push ${INFO}`,
-          `docker push ${APP}`,
-        ],
-      );
-      for (const image of [INFO, APP])
-        assert.ok(result.summary.includes(`| \`${image}\` | \`${digest}\` |`), result.summary);
+
+      it('skips an image the registry has with the same content, and pushes the other', () => {
+        const there = manifest(ID[INFO]);
+        const result = push({ [INFO]: there });
+        assert.equal(result.status, 0, `${result.stdout}${result.stderr}`);
+        assert.deepEqual(pushes(result), [`docker push ${APP}`]);
+        assert.match(result.stdout, /with the same content: not pushed again/);
+        assert.ok(result.summary.includes(row(INFO, digestOf(there))), result.summary);
+        assert.ok(result.summary.includes(row(APP, PUSHED)), result.summary);
+      });
+
+      it('knows the same content where docker calls an image by its manifest, and pushes nothing twice', () => {
+        const there = manifest(`sha256:${'3'.repeat(64)}`);
+        const result = push(
+          { [INFO]: there, [APP]: there },
+          { [INFO]: digestOf(there), [APP]: digestOf(there) },
+        );
+        assert.equal(result.status, 0, `${result.stdout}${result.stderr}`);
+        assert.deepEqual(pushes(result), []);
+      });
+
+      it('pushes neither when the registry has one of the tags with other content', () => {
+        const result = push({ [APP]: manifest(`sha256:${'4'.repeat(64)}`) });
+        assert.equal(result.status, 1, `${result.stdout}${result.stderr}`);
+        assert.deepEqual(pushes(result), []);
+        assert.ok(
+          result.stdout.includes(`::error::The registry has ${APP} with other content`),
+          result.stdout,
+        );
+      });
+
+      it('pushes neither when the registry does not say whether it has a tag', () => {
+        const result = push({
+          [APP]: { err: 'ERROR: unexpected status from HEAD request: 403 Forbidden\n', exit: 1 },
+        });
+        assert.equal(result.status, 1, `${result.stdout}${result.stderr}`);
+        assert.deepEqual(pushes(result), []);
+        assert.match(result.stdout, /::error::The registry does not say whether it has/);
+        assert.match(result.stderr, /403 Forbidden/);
+      });
     });
   });
 

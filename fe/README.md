@@ -47,6 +47,13 @@ No component library is installed, and none is to be added — see
 - npm 11 (`packageManager` in `package.json`). `.npmrc` sets `legacy-peer-deps=true` because the
   `@tiptap` packages are at two versions, whose peer ranges strict resolution refuses (the file
   says which) — `npm ci` needs no extra flags.
+- New versions wait seven days. `.npmrc` sets `min-release-age=7` (days; npm 11.10 or later reads
+  it), so `npm install` and `npm update` resolve no version published less than seven days ago, as a
+  country's own packages wait; `npm ci` installs what the lockfile names and does not wait. A
+  security fix is taken at once by hand: `npm update <package> --min-release-age=0` (or `npm install`
+  with the same flag), after which the diff of `package-lock.json` is read, since the flag lifts the
+  wait for everything that command resolves. Never change the setting for it. When an alert is open
+  and no pull request of Dependabot comes, the fix may be younger than seven days: take it this way.
 - npm overrides (`overrides` in `package.json`). A patched version of a transitive package goes
   into the lock with `npm update <package>` when every dependant's range allows it; an override is
   only for a package some dependant pins below the fix, and each one is listed here with the

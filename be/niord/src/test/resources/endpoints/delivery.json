@@ -756,7 +756,7 @@
       "guard": "RolesAllowed(SYSADMIN)",
       "codeCheck": "none-found",
       "codeCheckEvidence": [
-        "currentUser() in BatchService.initBatchData",
+        "currentUser() in BatchService.startBatchJobWithDataFile",
         "currentDomain() in BatchService.initBatchData",
         "not followed: BatchData, DomainService, SequenceService, UserService, WebUtils"
       ],
@@ -1362,7 +1362,7 @@
       "guard": "RolesAllowed(SYSADMIN)",
       "codeCheck": "none-found",
       "codeCheckEvidence": [
-        "currentUser() in BatchService.initBatchData",
+        "currentUser() in BatchService.startBatchJobWithDataFile",
         "currentDomain() in BatchService.initBatchData",
         "not followed: BatchData, DomainService, SequenceService, UserService, WebUtils"
       ],
@@ -1657,7 +1657,7 @@
       "guard": "RolesAllowed(SYSADMIN)",
       "codeCheck": "none-found",
       "codeCheckEvidence": [
-        "currentUser() in BatchService.initBatchData",
+        "currentUser() in BatchService.startBatchJobWithDataFile",
         "currentDomain() in BatchService.initBatchData",
         "not followed: BatchData, DomainService, SequenceService, UserService, WebUtils"
       ],

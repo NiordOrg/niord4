@@ -356,9 +356,11 @@ init wrote your workflows ([The pipelines in detail](country-guide-in-depth.md#t
 
 Before the first image push, verified at the deploy step: a Harbor robot account as
 `HARBOR_ROBOT_USER` and `HARBOR_ROBOT_PASSWORD` on your repository's `harbor` environment, which
-allows `main` only; the image repositories `niord/niord-app-<cc>` and `niord-<cc>-info`, with tag
-immutability asked of the registry's host; and your administration bundle's image step in place of
-the placeholder in the `app-image` job. Until that step is written, nothing is pushed.
+allows `main` only; the image repositories `niord/niord-app-<cc>` and `niord-<cc>-info`, on both of
+which the robot may pull as well as push (the push job reads the two tags first, and pushes nothing
+when the registry refuses the read), with tag immutability asked of the registry's host; and your
+administration bundle's image step in place of the placeholder in the `app-image` job. Until that
+step is written, nothing is pushed.
 
 ### Staging
 

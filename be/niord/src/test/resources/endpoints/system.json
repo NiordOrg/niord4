@@ -63,7 +63,10 @@
       "kind": "global",
       "guard": "RolesAllowed(SYSADMIN)",
       "codeCheck": "none-found",
-      "codeCheckEvidence": ["not followed: BatchService, BatchSetService, JsonUtils, MdcContext, ZipUtils"],
+      "codeCheckEvidence": [
+        "currentUser() in BatchSetService.executeBatchSet",
+        "not followed: BatchService, BatchSetService, JsonUtils, MdcContext, UserService, ZipUtils"
+      ],
       "params": [],
       "rules": [],
       "realmRole": null,
@@ -86,7 +89,7 @@
       "codeCheck": "none-found",
       "codeCheckEvidence": [
         "currentUser() in BatchRestService.executeJavaScript",
-        "currentUser() in BatchService.initBatchData",
+        "currentUser() in BatchService.startBatchJobWithDataFile",
         "currentDomain() in BatchService.initBatchData",
         "not followed: BatchData, DomainService, SequenceService, UserService, WebUtils"
       ],
@@ -246,7 +249,11 @@
       "params": ["instanceId", "size"],
       "rules": [],
       "realmRole": null,
-      "answers": {"anonymous": {"status": 401, "detail": null}, "admin": {"status": 403, "detail": null}, "sysadmin": {"status": 307, "detail": null}},
+      "answers": {
+        "anonymous": {"status": 401, "detail": null},
+        "admin": {"status": 403, "detail": null},
+        "sysadmin": {"status": 307, "detail": null}
+      },
       "case": "SystemSweepGroup#getBatchDataFileThumbnail",
       "coveredBy": null,
       "expect": null,
@@ -285,7 +292,7 @@
       "codeCheck": "none-found",
       "codeCheckEvidence": [
         "currentUser() in BatchRestService.repoImport",
-        "currentUser() in BatchService.initBatchData",
+        "currentUser() in BatchService.startBatchJobWithJsonData",
         "currentDomain() in BatchService.initBatchData",
         "not followed: BatchData, DomainService, JsonUtils, RepoCache, SequenceService, UserService, WebUtils"
       ],
@@ -756,7 +763,7 @@
       "guard": "RolesAllowed(SYSADMIN)",
       "codeCheck": "none-found",
       "codeCheckEvidence": [
-        "currentUser() in BatchService.initBatchData",
+        "currentUser() in BatchService.startBatchJobWithDataFile",
         "currentDomain() in BatchService.initBatchData",
         "not followed: BatchData, DomainService, JsonUtils, SequenceService, UserService, WebUtils"
       ],
@@ -1263,7 +1270,7 @@
       "guard": "RolesAllowed(SYSADMIN)",
       "codeCheck": "none-found",
       "codeCheckEvidence": [
-        "currentUser() in BatchService.initBatchData",
+        "currentUser() in BatchService.startBatchJobWithDataFile",
         "currentDomain() in BatchService.initBatchData",
         "not followed: BatchData, DomainService, SequenceService, UserService, WebUtils"
       ],

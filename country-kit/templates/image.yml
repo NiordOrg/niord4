@@ -31,7 +31,8 @@ name: Image
 # own (the comment above it says what it must do); until then nothing is pushed.
 #
 # Secrets: the Harbor robot of this repository as HARBOR_ROBOT_USER / HARBOR_ROBOT_PASSWORD on the
-# `harbor` environment, whose deployment-branch policy allows main only.
+# `harbor` environment, whose deployment-branch policy allows main only. The robot may pull as well
+# as push on the two image repositories: the push job reads both tags before it pushes.
 
 on:
   workflow_dispatch:
@@ -333,7 +334,9 @@ jobs:
           }
           load info-image.tar "$INFO_IMAGE"
           load app-image.tar "$APP_IMAGE"
-      # The only step that holds the robot's login, which goes to REGISTRY.
+      # The only step that holds the robot's login, which goes to REGISTRY. A re-run of a push that
+      # stopped half-way (Re-run failed jobs: the same two archives, the same version) skips the image
+      # the registry has already and pushes the other.
       - name: Push the two images
         env:
           INFO_IMAGE: ${{ steps.names.outputs.info }}
@@ -344,12 +347,45 @@ jobs:
           set -euo pipefail
           printf '%s' "$HARBOR_ROBOT_PASSWORD" | docker login "$REGISTRY" -u "$HARBOR_ROBOT_USER" --password-stdin
           printf '%s\n' '| Image | Digest |' '|---|---|' >> "$GITHUB_STEP_SUMMARY"
-          for image in "$INFO_IMAGE" "$APP_IMAGE"; do
-            docker push "$image"
-            digest="$(docker image inspect --format '{{ index .RepoDigests 0 }}' "$image")"
-            echo "$image ${digest#*@}"
-            printf '| `%s` | `%s` |\n' "$image" "${digest#*@}" >> "$GITHUB_STEP_SUMMARY"
-          done
+          # look_up <image>: sets `held` to the digest the registry has under the image's tag, or to
+          # nothing when it has none. The same content is a manifest that is the loaded image's own or
+          # names its configuration (docker calls an image by one or the other). Anything else under
+          # the tag stops the step, and so does an answer that is not a plain "not found".
+          look_up() {
+            local id manifest="$RUNNER_TEMP/manifest.json" error="$RUNNER_TEMP/manifest.err"
+            held=''
+            if ! docker buildx imagetools inspect --raw "$1" > "$manifest" 2> "$error"; then
+              if grep -qxF "ERROR: $1: not found" "$error"; then return 0; fi
+              cat "$error" >&2
+              echo "::error::The registry does not say whether it has $1: nothing is pushed"
+              exit 1
+            fi
+            held="sha256:$(sha256sum "$manifest" | cut -d' ' -f1)"
+            id="$(docker image inspect --format '{{.Id}}' "$1")"
+            if [ "$id" != "$held" ] && [ "$id" != "$(jq -r '.config.digest // ""' "$manifest")" ]; then
+              echo "::error::The registry has $1 with other content ($held): nothing is pushed. A pushed tag is never overwritten; start a new run of this workflow, which makes a new version."
+              exit 1
+            fi
+          }
+          # Both are looked up before either is pushed.
+          look_up "$INFO_IMAGE"
+          info_held="$held"
+          look_up "$APP_IMAGE"
+          app_held="$held"
+          push() {
+            local image="$1" digest="$2"
+            if [ -n "$digest" ]; then
+              echo "$image is in the registry already, with the same content: not pushed again"
+            else
+              docker push "$image"
+              digest="$(docker image inspect --format '{{ index .RepoDigests 0 }}' "$image")"
+              digest="${digest#*@}"
+            fi
+            echo "$image $digest"
+            printf '| `%s` | `%s` |\n' "$image" "$digest" >> "$GITHUB_STEP_SUMMARY"
+          }
+          push "$INFO_IMAGE" "$info_held"
+          push "$APP_IMAGE" "$app_held"
       - name: Log out
         if: always()
         run: |
