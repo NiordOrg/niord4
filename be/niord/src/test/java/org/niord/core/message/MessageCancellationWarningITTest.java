@@ -182,7 +182,8 @@ class MessageCancellationWarningITTest extends ITTest {
     /** In-transaction: the CANCELLATION-kind messages referencing the given message (uses the active tx) */
     private List<Message> mintedInTx(String uid) {
         return em.createQuery("select m from Message m join m.references r "
-                        + "where m.kind = :kind and r.messageId = :uid", Message.class)
+                        + "where m.kind = :kind and r.messageId in "
+                        + "(select coalesce(s.shortId, s.uid) from Message s where s.uid = :uid)", Message.class)
                 .setParameter("kind", MessageKind.CANCELLATION)
                 .setParameter("uid", uid)
                 .getResultList();
@@ -192,7 +193,8 @@ class MessageCancellationWarningITTest extends ITTest {
     private List<String> cancellationWarningUidsFor(String uid) {
         return Tx.requiringNew().call(() ->
                 em.createQuery("select m.uid from Message m join m.references r "
-                                + "where m.kind = :kind and r.messageId = :uid", String.class)
+                                + "where m.kind = :kind and r.messageId in "
+                                + "(select coalesce(s.shortId, s.uid) from Message s where s.uid = :uid)", String.class)
                         .setParameter("kind", MessageKind.CANCELLATION)
                         .setParameter("uid", uid)
                         .getResultList());
@@ -265,9 +267,9 @@ class MessageCancellationWarningITTest extends ITTest {
             assertEquals(Boolean.TRUE, c.getOriginalInformation());
             assertFalse(c.isAutoTitle());
 
-            // One CANCELLATION reference pointing at the source by UID
+            // One CANCELLATION reference pointing at the source by its short ID, as its title names it
             assertEquals(1, c.getReferences().size());
-            assertEquals(uid, c.getReferences().get(0).getMessageId());
+            assertEquals(sourceShortId, c.getReferences().get(0).getMessageId());
             assertEquals(ReferenceType.CANCELLATION, c.getReferences().get(0).getType());
 
             // Explicit titles for both app languages, resolved from the message dictionary

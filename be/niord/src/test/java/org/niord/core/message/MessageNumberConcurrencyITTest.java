@@ -164,7 +164,8 @@ class MessageNumberConcurrencyITTest extends ITTest {
     /** The number of the committed cancellation warning that cancels the message */
     private Integer cancellationWarningNumber(String uid) {
         return Tx.requiringNew().call(() -> em.createQuery("select m.number from Message m join m.references r "
-                        + "where m.kind = :kind and r.messageId = :uid", Integer.class)
+                        + "where m.kind = :kind and r.messageId in "
+                        + "(select coalesce(s.shortId, s.uid) from Message s where s.uid = :uid)", Integer.class)
                 .setParameter("kind", MessageKind.CANCELLATION)
                 .setParameter("uid", uid)
                 .getSingleResult());

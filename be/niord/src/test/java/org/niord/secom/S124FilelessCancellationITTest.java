@@ -215,7 +215,8 @@ class S124FilelessCancellationITTest extends SecomITTest {
         messageService.cancelMessage(published.getUid());
 
         Message minted = em.createQuery("select m from Message m join m.references r "
-                        + "where m.kind = :kind and r.messageId = :uid", Message.class)
+                        + "where m.kind = :kind and r.messageId in "
+                        + "(select coalesce(s.shortId, s.uid) from Message s where s.uid = :uid)", Message.class)
                 .setParameter("kind", MessageKind.CANCELLATION)
                 .setParameter("uid", published.getUid())
                 .getResultStream().findFirst().orElse(null);

@@ -130,10 +130,10 @@ public class MessageCancellationWarningTest {
         assertEquals(source.getCharts(), cancellation.getCharts());
         assertNotSame(source.getCharts(), cancellation.getCharts());
 
-        // A single CANCELLATION reference points at the source by its (stable) UID
+        // A single CANCELLATION reference names the source by its short ID, as the title does
         assertEquals(1, cancellation.getReferences().size());
         Reference reference = cancellation.getReferences().get(0);
-        assertEquals(source.getUid(), reference.getMessageId());
+        assertEquals("NW-014-17", reference.getMessageId());
         assertEquals(ReferenceType.CANCELLATION, reference.getType());
 
         // Explicit titles for every app language, resolved from the message dictionary
@@ -163,13 +163,14 @@ public class MessageCancellationWarningTest {
     }
 
     @Test
-    public void composedTitleFallsBackToTheUidWhenTheShortIdIsMissing() {
+    public void composedTitleAndReferenceFallBackToTheUidWhenTheShortIdIsMissing() {
         Message source = cancelledNw();
         source.setShortId(null);
 
         Message cancellation = messageService.composeCancellationWarning(source);
 
         assertEquals("Cancellation of " + source.getUid(), cancellation.getDesc("en").getTitle());
+        assertEquals(source.getUid(), cancellation.getReferences().get(0).getMessageId());
     }
 
     // ------------------------------------------------------------------------------------------- //
