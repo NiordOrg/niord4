@@ -3,6 +3,7 @@ import { httpResource } from '@angular/common/http';
 import { Router } from '@angular/router';
 import { TranslocoPipe } from '@jsverse/transloco';
 
+import { AuthFacade } from '../../../../core/auth/facades/auth.facade';
 import { APP_CONFIG } from '../../../../core/config/app-config.token';
 import { Card } from '../../../../shared/components/card/card';
 import { ErrorBanner } from '../../../../shared/components/error-banner/error-banner';
@@ -68,6 +69,7 @@ import { MessageEditShortcutService } from '../../../messages/services/message-e
   host: { class: 'contents' },
 })
 export class RecentlyEditedDrafts {
+  private readonly auth = inject(AuthFacade);
   private readonly language = inject(LanguageService);
   private readonly router = inject(Router);
   private readonly detailsDialog = inject(MessageDetailsDialogService);
@@ -78,12 +80,16 @@ export class RecentlyEditedDrafts {
   private readonly apiBaseUrl = inject(APP_CONFIG).apiBaseUrl;
 
   // A failed fetch leaves the resource in its error state (value() throws): the list is read via
-  // hasValue(), and the template shows the failure in its place.
+  // hasValue(), and the template shows the failure in its place. The endpoint asks for the user role
+  // in the session domain, while the start page opens for anyone signed in: no request without it.
   protected readonly resource = httpResource<readonly Message[]>(
-    () => ({
-      url: `${this.apiBaseUrl}/messages/recently-edited-drafts`,
-      params: { lang: this.language.selectedLanguage(), maxMessageNo: '20' },
-    }),
+    () =>
+      this.auth.hasDomainUserRole()
+        ? {
+            url: `${this.apiBaseUrl}/messages/recently-edited-drafts`,
+            params: { lang: this.language.selectedLanguage(), maxMessageNo: '20' },
+          }
+        : undefined,
     { defaultValue: [] },
   );
 

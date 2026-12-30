@@ -9,8 +9,8 @@ import { Card } from '../../../../shared/components/card/card';
 import { ErrorBanner } from '../../../../shared/components/error-banner/error-banner';
 import { JsonDiffPane } from '../../../../shared/components/json-diff-pane/json-diff-pane';
 import { ProgressBar } from '../../../../shared/components/progress-bar/progress-bar';
-import { MessageAttachment } from '../../../messages/components/message-attachment/message-attachment';
-import type { MessageAttachment as MessageAttachmentModel } from '../../../messages/models/message.model';
+import { MessageAttachmentList } from '../../../messages/components/message-attachment-list/message-attachment-list';
+import type { MessageAttachment } from '../../../messages/models/message.model';
 import type { MessageHistory } from '../../../messages/models/message-history.model';
 import { Icon } from '../../../../shared/icons/icon';
 import { EditorViewHeader } from '../../components/editor-view-header/editor-view-header';
@@ -32,7 +32,7 @@ import { EditorFacade } from '../../services/editor-facade';
     EditorViewHeader,
     RevisionTable,
     JsonDiffPane,
-    MessageAttachment,
+    MessageAttachmentList,
     ProgressBar,
   ],
   template: `
@@ -125,10 +125,8 @@ import { EditorFacade } from '../../services/editor-facade';
               </section>
 
               @if (attachments(); as atts) {
-                <section class="flex flex-wrap gap-2">
-                  @for (att of atts; track $index) {
-                    <app-message-attachment [attachment]="att" [size]="32" />
-                  }
+                <section>
+                  <app-message-attachment-list [attachments]="atts" />
                 </section>
               }
             </div>
@@ -203,13 +201,13 @@ export class EditorHistoryPage {
    * renders the container with nothing inside) — and stays hidden when the field is absent
    * or the snapshot fails to parse (the attachments list stays undefined in those cases).
    */
-  protected readonly attachments = computed<readonly MessageAttachmentModel[] | undefined>(() => {
+  protected readonly attachments = computed<readonly MessageAttachment[] | undefined>(() => {
     const selected = this.selected();
     if (selected.length !== 1) {
       return undefined;
     }
     try {
-      const parsed = JSON.parse(selected[0].snapshot) as { attachments?: MessageAttachmentModel[] };
+      const parsed = JSON.parse(selected[0].snapshot) as { attachments?: MessageAttachment[] };
       return Array.isArray(parsed.attachments) ? parsed.attachments : undefined;
     } catch {
       return undefined;

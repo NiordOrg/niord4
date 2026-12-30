@@ -195,3 +195,20 @@ describe('EditorHistoryPage single-revision attachment extraction (audit C4)', (
     expect(view.attachments()).toBeUndefined();
   });
 });
+
+describe('EditorHistoryPage attachments of a revision', () => {
+  it('a click on an attachment opens its preview', () => {
+    const view = setup();
+    const fixture = lastFixture!;
+    view.toggle(
+      hist(1, '{"attachments":[{"fileName":"chart.png","type":"image/png","path":"a/chart.png"}]}'),
+    );
+    fixture.detectChanges();
+    const host = fixture.nativeElement as HTMLElement;
+    expect(host.querySelector('app-message-attachment-preview-dialog')).toBeNull();
+
+    host.querySelector<HTMLButtonElement>('app-message-attachment button')?.click();
+    fixture.detectChanges();
+    expect(host.querySelector('app-message-attachment-preview-dialog')).not.toBeNull();
+  });
+});

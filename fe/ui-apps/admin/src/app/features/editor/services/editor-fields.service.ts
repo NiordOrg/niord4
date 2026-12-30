@@ -90,6 +90,7 @@ const FLAT_FIELD_IDS = [
   'source',
   'prohibition',
   'signals',
+  'promulgation',
   'layout',
 ] as const;
 

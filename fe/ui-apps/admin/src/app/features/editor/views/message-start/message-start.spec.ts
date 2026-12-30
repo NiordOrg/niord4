@@ -47,6 +47,7 @@ function setup(scenario: Scenario): {
 } {
   const auth = {
     hasRole: (role: string) => signal(role === 'editor' ? scenario.isEditor : false),
+    hasDomainUserRole: signal(true),
   };
   const domain = {
     supportsMainType: (mainType: MainType) => signal(scenario.supports.includes(mainType)),

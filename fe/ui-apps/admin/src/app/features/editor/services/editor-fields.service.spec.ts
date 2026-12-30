@@ -129,11 +129,13 @@ describe('EditorFieldsService', () => {
 
       service.expandAll();
       expect(service.isExpanded('type')).toBe(true);
+      expect(service.isExpanded('promulgation')).toBe(true);
       expect(service.isExpanded('description', 0)).toBe(true);
       expect(service.isExpanded('description', 1)).toBe(true);
 
       service.collapseAll();
       expect(service.isExpanded('type')).toBe(false);
+      expect(service.isExpanded('promulgation')).toBe(false);
       expect(service.isExpanded('description', 0)).toBe(false);
       expect(service.isExpanded('description', 1)).toBe(false);
     });

@@ -1078,8 +1078,8 @@ saved them ("System" for a change Niord made itself, such as publishing at the p
 and the *Status* the message had. The newest version is at the top. The first saved version is
 number 1, and each later one gets the next number.
 
-Tick a version to see the message's data as it was saved then, and the attachments it had. Tick a
-second version to compare the two: the data is shown with what was _Added_, _Changed_ and
+Tick a version to see the message's data as it was saved then, and the attachments it had; click an
+attachment to open it. Tick a second version to compare the two: the data is shown with what was _Added_, _Changed_ and
 _Removed_ in their own colours. You can tick at most two versions; untick one to choose another.
 
 [#editor-actions]
