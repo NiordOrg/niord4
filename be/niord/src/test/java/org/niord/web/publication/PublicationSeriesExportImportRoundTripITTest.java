@@ -18,6 +18,7 @@ package org.niord.web.publication;
 
 import io.restassured.response.Response;
 import jakarta.batch.operations.JobOperator;
+import jakarta.batch.operations.NoSuchJobException;
 import jakarta.batch.runtime.BatchStatus;
 import jakarta.batch.runtime.JobExecution;
 import jakarta.batch.runtime.JobInstance;
@@ -30,8 +31,10 @@ import org.niord.test.BatchJobs;
 import org.springframework.beans.factory.annotation.Autowired;
 import tools.jackson.databind.json.JsonMapper;
 
+import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -39,8 +42,12 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.TreeSet;
+import java.util.stream.Collectors;
+import java.util.zip.ZipEntry;
+import java.util.zip.ZipOutputStream;
 
 import static io.restassured.RestAssured.given;
+import static org.awaitility.Awaitility.await;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -213,6 +220,50 @@ class PublicationSeriesExportImportRoundTripITTest extends PublicationHttpFixtur
         assertEquals(BatchStatus.COMPLETED, lastImport(), "the job completes, skipping the row");
         Map<String, Object> after = object(as("admin").get(BASE + "/editable-series/" + seriesId));
         assertEquals(sharingSorted(before), sharingSorted(after), "a row from another desk does not change the series");
+    }
+
+    /**
+     * The series import of a batch set runs in the domain the set was uploaded from, as an import from the page does:
+     * a series of that domain is imported, and one of another domain is skipped with its line in the log.
+     */
+    @Test
+    void aBatchSetImportsTheSeriesOfTheDomainItWasUploadedFrom() throws Exception {
+        String own = track(TestIds.series());
+        String other = track(TestIds.series());
+        Map<String, Object> elsewhere = querySeries(other);
+        elsewhere.put("domainId", OTHER_DOMAIN);
+        JsonMapper mapper = JsonMapper.builder().build();
+        ByteArrayOutputStream set = new ByteArrayOutputStream();
+        try (ZipOutputStream zip = new ZipOutputStream(set)) {
+            zip.putNextEntry(new ZipEntry("batch-set.json"));
+            zip.write(mapper.writeValueAsBytes(List.of(Map.of("jobName", IMPORT_JOB, "fileName", "series.json"))));
+            zip.putNextEntry(new ZipEntry("series.json"));
+            zip.write(mapper.writeValueAsBytes(List.of(querySeries(own), elsewhere)));
+        }
+        Set<Long> before = seriesImports();
+
+        given().auth().oauth2(accessToken("sysadmin")).header("NiordDomain", DOMAIN)
+                .multiPart("file", "batch-set.zip", set.toByteArray(), "application/zip")
+                .post("/rest/batch/execute-batch-set").then().statusCode(200);
+
+        // The set's job starts on a timer, after the answer
+        await().atMost(Duration.ofSeconds(60)).until(() -> !before.containsAll(seriesImports()));
+        assertEquals(BatchStatus.COMPLETED, lastImport(), "the import job completes");
+        String log = importLog();
+        assertEquals(List.of(own), exported(own, other).stream().map(s -> (String) s.get("seriesId")).toList(),
+                "the series of the uploader's domain is imported, and only that: " + log);
+        assertTrue(log.contains("Skipping series " + other) && log.contains("'" + OTHER_DOMAIN + "'"),
+                "the log names the skipped series and its domain: " + log);
+    }
+
+    /** The ids of the series imports the batch engine knows; none when it has run none yet */
+    private Set<Long> seriesImports() {
+        try {
+            return jobOperator.getJobInstances(IMPORT_JOB, 0, 1000).stream().map(JobInstance::getInstanceId)
+                    .collect(Collectors.toSet());
+        } catch (NoSuchJobException e) {
+            return Set.of();
+        }
     }
 
     // ------------------------------------------------------------------------------------------- //

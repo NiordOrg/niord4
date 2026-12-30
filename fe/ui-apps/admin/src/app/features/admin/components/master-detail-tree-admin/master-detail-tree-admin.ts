@@ -80,5 +80,7 @@ export class MasterDetailTreeAdmin<T extends HierarchicalEntity = HierarchicalEn
   readonly moveDown = output<void>();
   readonly deleteRequested = output<void>();
   readonly nodeMoved = output<EntityTreeMove>();
+  /** A node was dropped on one of its own descendants. */
+  readonly moveRefused = output<void>();
   readonly retry = output<void>();
 }

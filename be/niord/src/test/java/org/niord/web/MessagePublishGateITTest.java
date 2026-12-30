@@ -430,6 +430,46 @@ class MessagePublishGateITTest extends ITTest {
         assertEquals(Status.VERIFIED, statusOf(verified));
     }
 
+    /**
+     * A message without a short id in a series numbered by hand (dma-fa has no short format) is refused VERIFIED, and
+     * PUBLISHED when it was verified before; the bulk change names each such message, and nothing changes.
+     */
+    @Test
+    void aMessageWithoutAShortIdInASeriesNumberedByHandIsRefusedVerifiedAndPublished() {
+        String draft = notice("dma-fa", null, Status.DRAFT);
+        String verified = notice("dma-fa", null, Status.VERIFIED);
+        int history = historyCount(verified);
+
+        putFaStatus(draft, "VERIFIED").statusCode(409)
+                .body("detail", containsString("it has no ID"))
+                .body("refusals.messageId", contains(draft))
+                .body("refusals[0].reasons.code", contains("SHORT_ID_MISSING"));
+        putFaStatus(verified, "PUBLISHED").statusCode(409)
+                .body("refusals[0].reasons.code", contains("SHORT_ID_MISSING"));
+        faRequest("put", "update-statuses", List.of(Map.of("messageId", draft, "status", "VERIFIED"),
+                Map.of("messageId", verified, "status", "PUBLISHED"))).statusCode(409)
+                .body("refusals.messageId", contains(draft, verified))
+                .body("refusals.reasons.flatten().code", contains("SHORT_ID_MISSING", "SHORT_ID_MISSING"));
+
+        assertEquals(Status.DRAFT, statusOf(draft));
+        assertEquals(Status.VERIFIED, statusOf(verified));
+        assertEquals(history, historyCount(verified), "no history entry of a refused change");
+    }
+
+    /** A series with a short format makes the short id from the number: the message is verified and published */
+    @Test
+    void aMessageWithANumberInASeriesThatMakesTheShortIdFromItPasses() {
+        String uid = notice("dma-nm-almanac", null, Status.DRAFT);
+        almanacRequest("message/" + uid + "/status", "VERIFIED").statusCode(409)
+                .body("refusals[0].reasons.code", contains("SHORT_ID_MISSING"));
+
+        Tx.requiringNew().run(() -> messageQueryService.findByUid(uid).setNumber(98703));
+        almanacRequest("message/" + uid + "/status", "VERIFIED").statusCode(200);
+        almanacRequest("message/" + uid + "/status", "PUBLISHED").statusCode(200);
+
+        assertEquals("A/98703 2001", shortIdOf(uid));
+    }
+
     @Test
     void aShortIdOfTheSameSeriesOrOfADraftElsewherePasses() {
         String shortId = "IT-GATE-" + System.nanoTime();

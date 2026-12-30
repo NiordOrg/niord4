@@ -855,7 +855,8 @@ public class MessageRestService  {
      * The request is one transaction, rolled back for any exception: a refused transition answers 409 and
      * changes nothing. VERIFIED and PUBLISHED are held to the editor's own Verify and Publish (MSG10): a message
      * without a title, with a MANDATORY promulgation not ticked, with a hand-given short id that a public message of
-     * another series has, or (for PUBLISHED) with a publish-from date still ahead is refused with 409, whose
+     * another series has, without a short id in a series numbered by hand, or (for PUBLISHED) with a publish-from date
+     * still ahead is refused with 409, whose
      * ProblemDetail property {@code refusals} gives the reasons ({@link MessagePublishGate}), and nothing is changed.
      * When a message is published with {@code cancelReferencedMessages}, the
      * publication and the cancellation of every published message it cancels, repeats or updates are one act: a

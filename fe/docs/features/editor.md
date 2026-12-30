@@ -384,9 +384,10 @@ DRAFT ──▶ VERIFIED ──▶ PUBLISHED ──▶ CANCELLED
   └──┬── DELETED ──┘ (from DRAFT or VERIFIED)
 ```
 
-- **Verify and Publish share one validation gate** (`canPublish`): a type, a message series, at
-  least one non-empty title in some language, and every `MANDATORY`-requirement promulgation set to
-  promulgate. The failure toast lists exactly what is missing.
+- **Verify and Publish share one validation gate** (`canPublish`): a type, a message series, an ID
+  where the series is numbered by hand (or the number its ID is made from), at least one non-empty
+  title in some language, and every `MANDATORY`-requirement promulgation set to promulgate. The
+  failure toast lists exactly what is missing.
 - **Un-verify** (`VERIFIED → DRAFT`) is exposed only by the preview stepper's clickable Draft node;
   the Status panel has no such button.
 - **Cascade-cancel:** publishing offers to also cancel the `PUBLISHED` messages this one references
@@ -395,10 +396,12 @@ DRAFT ──▶ VERIFIED ──▶ PUBLISHED ──▶ CANCELLED
   sends a single `cancelReferencedMessages` flag and the backend performs the cancellations. The
   publish and the cancellations are one transaction: a referenced message the current domain cannot
   change answers 409 before anything changes, and a failed cancellation rolls the publish back.
-- **A refused change** (409, e.g. a transition another officer's change made invalid, or one made
-  in another tab) reloads the message, so the panel shows its status as it is now, and toasts the
-  backend's reason (`editor.status.error.refusedReloaded`); any other failure keeps the action's own
-  toast and the message as it is.
+- **A refused change** toasts the backend's reason, which `refusalReason` (`shared/api/`) reads off
+  any 4xx but a 401 for every status change, here and in the bulk dialog. A 409 (e.g. a transition
+  another officer's change made invalid, or one made in another tab) also reloads the message, so the
+  panel shows its status as it is now (`editor.status.error.refusedReloaded`); any other refusal
+  (`editor.status.error.refused`) keeps the message as it is. Any other failure keeps the action's
+  own toast and the message as it is.
 - **One status change at a time:** while a change is on its way to the backend, every status action
   is disabled (`MessageStatusService.busy`) and a change asked for then is ignored, so a second
   confirm cannot send it again.

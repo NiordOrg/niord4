@@ -191,7 +191,8 @@ Toolbar and tree:
   its detail has not arrived, so a new area can never be parented against a stale record.
 - **Move up / down** reorder siblings and are enabled only while editing an existing area with no
   unsaved changes. Re-parenting is drag-only: dropping on a node moves the area under it, dropping
-  on empty space moves it to the root, and a confirm names the target parent or the root.
+  on empty space moves it to the root, and a confirm names the target parent or the root. A drop on
+  one of the node's own descendants asks and sends nothing, and a toast says why.
 - Every mutation refetches the tree — the server is the authority on the resulting order.
 
 Cog actions:

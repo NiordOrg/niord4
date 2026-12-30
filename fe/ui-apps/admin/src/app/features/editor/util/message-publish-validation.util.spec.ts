@@ -61,6 +61,32 @@ describe('canPublish', () => {
     expect(result.missingPromulgations).toEqual(['NAVTEX']);
   });
 
+  describe('the ID of a series numbered by hand', () => {
+    const typed = { seriesId: 's', numberSequenceType: 'MANUAL' };
+    const formatted = { ...typed, shortFormat: 'A/${number}' };
+
+    it('flags a missing or blank ID where the editor types the whole ID', () => {
+      expect(canPublish({ ...base, messageSeries: typed }).missingFieldKeys).toEqual([
+        'editor.field.shortId',
+      ]);
+      expect(canPublish({ ...base, messageSeries: typed, shortId: ' ' }).ok).toBe(false);
+      expect(canPublish({ ...base, messageSeries: typed, shortId: 'B-1' }).ok).toBe(true);
+    });
+
+    it('flags a missing number where the ID is made from it', () => {
+      expect(canPublish({ ...base, messageSeries: formatted }).missingFieldKeys).toEqual([
+        'editor.field.number',
+      ]);
+      expect(canPublish({ ...base, messageSeries: formatted, number: 7 }).ok).toBe(true);
+      expect(canPublish({ ...base, messageSeries: formatted, shortId: 'A/7' }).ok).toBe(true);
+    });
+
+    it.each(['YEARLY', 'CONTINUOUS', 'NONE'])('asks for no ID in a %s series', (type) => {
+      const messageSeries = { seriesId: 's', numberSequenceType: type };
+      expect(canPublish({ ...base, messageSeries }).ok).toBe(true);
+    });
+  });
+
   it('is ok when there are no promulgations at all', () => {
     expect(canPublish({ ...base, promulgations: [] }).ok).toBe(true);
   });

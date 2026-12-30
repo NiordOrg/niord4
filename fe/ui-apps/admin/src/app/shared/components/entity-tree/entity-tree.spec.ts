@@ -1,6 +1,6 @@
 import { TestBed } from '@angular/core/testing';
 import { TranslocoService } from '@jsverse/transloco';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { EntityTree } from './entity-tree';
 import type { HierarchicalEntity } from './hierarchical-entity.model';
@@ -313,5 +313,73 @@ describe('EntityTree search over a rendered nested tree', () => {
       'Sweden',
       'Göteborg',
     ]);
+  });
+});
+
+describe('EntityTree drag', () => {
+  type Drop = (node: EntityTreeNode, event: unknown) => void;
+
+  /** Root 1 > 2 > 3, and root 4, with the two outputs recorded. */
+  function setupDrag() {
+    const { fixture, comp } = setup([
+      mk(1, 'Root', true, [mk(2, 'Child', true, [mk(3, 'Grandchild')])]),
+      mk(4, 'Other'),
+    ]);
+    const moved = vi.fn();
+    const refused = vi.fn();
+    comp.nodeMoved.subscribe(moved);
+    comp.moveRefused.subscribe(refused);
+    /** Releases `node` over the row of `targetKey`; null is the empty space of the tree. */
+    const drop = (node: EntityTreeNode, targetKey: string | null, distance = 40): void => {
+      const row =
+        targetKey === null
+          ? null
+          : (fixture.nativeElement as HTMLElement).querySelector(`[data-node-key="${targetKey}"]`);
+      document.elementFromPoint = () => row;
+      (comp as unknown as { onDragEnded: Drop }).onDragEnded(node, {
+        source: { reset: vi.fn() },
+        distance: { x: 0, y: distance },
+        event: new MouseEvent('mouseup', { clientX: 10, clientY: 10 }),
+      });
+    };
+    return { comp, drop, moved, refused };
+  }
+
+  const elementFromPoint = document.elementFromPoint;
+  afterEach(() => {
+    document.elementFromPoint = elementFromPoint;
+  });
+
+  it.each(['2', '3'])('a drop on its own descendant %s is refused, not moved', (key) => {
+    const { comp, drop, moved, refused } = setupDrag();
+    drop(nodes(comp)[0], key);
+    expect(refused).toHaveBeenCalledTimes(1);
+    expect(moved).not.toHaveBeenCalled();
+  });
+
+  it('a row made while a search hid its children still knows them', () => {
+    const { comp, drop, moved, refused } = setupDrag();
+    drop({ ...nodes(comp)[0], children: [] }, '3');
+    expect(refused).toHaveBeenCalledTimes(1);
+    expect(moved).not.toHaveBeenCalled();
+  });
+
+  it('a drop on the row itself, or a tiny drag, does nothing', () => {
+    const { comp, drop, moved, refused } = setupDrag();
+    drop(nodes(comp)[0], '1');
+    drop(nodes(comp)[0], '2', 2);
+    expect(refused).not.toHaveBeenCalled();
+    expect(moved).not.toHaveBeenCalled();
+  });
+
+  it('a drop on another row or on empty space asks for the move', () => {
+    const { comp, drop, moved, refused } = setupDrag();
+    drop(nodes(comp)[0], '4');
+    drop(nodes(comp)[0].children[0], null);
+    expect(moved.mock.calls).toEqual([
+      [{ movedId: 1, targetParentId: 4 }],
+      [{ movedId: 2, targetParentId: null }],
+    ]);
+    expect(refused).not.toHaveBeenCalled();
   });
 });

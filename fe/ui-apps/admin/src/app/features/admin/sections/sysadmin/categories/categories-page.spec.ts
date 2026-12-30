@@ -20,6 +20,7 @@ interface PageInternals {
   liveType: { set: (value: unknown) => void };
   selectedNode: { set: (value: CategoryRef | undefined) => void };
   deleteSelected: () => void;
+  onMoveRefused: () => void;
   onNodeMoved: (move: { movedId: number; targetParentId: number | null }) => void;
 }
 
@@ -109,6 +110,14 @@ describe('CategoriesPage', () => {
     page.cogItems()[0].command!();
 
     expect(openTicketed).toHaveBeenCalledExactlyOnceWith('/rest/categories/export', 'user');
+  });
+
+  it('a category dropped on its own sub-category says why it was not moved', () => {
+    const { page, notifications } = setup();
+    page.onMoveRefused();
+    expect(notifications.error).toHaveBeenCalledExactlyOnceWith(
+      'admin.categories.toast.moveUnderItself',
+    );
   });
 
   describe('a failed delete or move', () => {
