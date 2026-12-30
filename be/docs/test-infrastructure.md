@@ -126,15 +126,16 @@ mvn -pl niord verify
 # A single integration test
 mvn -pl niord -Dit.test=TestInfrastructureITTest verify
 
-# Integration tests only: Failsafe runs, Surefire selects no test (-DskipTests would skip both)
+# Integration tests only: Failsafe runs, Surefire selects no test
 ./test-it --its-only
 ./test-it --its-only -pl niord -Dit.test=TestInfrastructureITTest
 ```
 
 `--its-only` is `test-it`'s own flag, not Maven's: the script takes it off the arguments and appends
 `-Dtest=_none_ -Dsurefire.failIfNoSpecifiedTests=false` to the Maven call, so Surefire selects no test
-and accepts that while Failsafe (which selects by `it.test` and reads neither) runs as usual. Surefire
-has no skip of its own — `-DskipTests` skips Failsafe too, and `test-it` refuses it — and the pair given
+and accepts that while Failsafe (which selects by `it.test` and reads neither) runs as usual. `-DskipTests`
+skips the unit tests alone too, since Failsafe 3.6 (the version Spring Boot 4.2 brings) no longer reads it: a
+build that is to run no test passes `-DskipTests -DskipITs`. `test-it` refuses both flags, and the pair given
 by hand is the right spelling for one class but not for a whole suite: a `-Dtest=` on the command line
 lowers `test-it`'s floor of 50 executed integration tests to one, as a narrowed run should, whereas the
 flag appends the pair after the floor is read and keeps it at 50. The pom is untouched, so the country
@@ -147,7 +148,7 @@ Testcontainers images in the background while Maven compiles, the names read fro
 > **Module-scoped runs resolve reactor siblings from the local repository.** `-pl niord-app`
 > (without `-am`) takes the `niord-base` jar from `~/.m2`, **not** from the
 > working tree. After changing `niord/` sources, either add `-am` (`mvn -pl niord-app -am verify`)
-> or refresh the installed artifact once with `mvn -pl niord-app -am install -DskipTests`. A stale
+> or refresh the installed artifact once with `mvn -pl niord-app -am install -DskipTests -DskipITs`. A stale
 > jar typically fails fast at context startup with a confusing, seemingly unrelated error — e.g. an
 > unresolvable `@Value` placeholder for a property that no longer exists anywhere in the sources.
 

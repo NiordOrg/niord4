@@ -933,7 +933,16 @@ describe('the untouched init and its backend', () => {
     assert.deepEqual(record.mavens, [
       {
         be: BE,
-        args: ['-B', '-ntp', `-Drevision=${VERSION}`, '-pl', 'niord', 'install', '-DskipTests'],
+        args: [
+          '-B',
+          '-ntp',
+          `-Drevision=${VERSION}`,
+          '-pl',
+          'niord',
+          'install',
+          '-DskipTests',
+          '-DskipITs',
+        ],
         env: undefined,
       },
       { be: yyBe, args: ['-B', '-ntp', 'verify'], env: h.backendEnv },

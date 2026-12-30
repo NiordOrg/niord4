@@ -611,8 +611,8 @@ Operators also notice:
   uses the in-cluster http address and is not affected.
 - **The log** masks the values of password settings and the WMS token, and logs ticket issuance at DEBUG.
 - **The WMS proxy** forwards only the standard GetMap parameters.
-- **Jackson** is pinned at 3.1.7 and 2.21.7 in `be/pom.xml`, above what Spring Boot manages; remove the
-  override once Boot manages those releases or later ones.
+- **Jackson** comes in the releases Spring Boot manages. `be/pom.xml` pinned 3.1.7 and 2.21.7 above them until
+  Spring Boot 4.2.1, which manages later ones; `JacksonPatchLevelTest` fails if an affected release comes back.
 - **Dependabot** opens security-update pull requests only, one grouped pull request per ecosystem
   (Maven, npm, GitHub Actions; the SECOM test client's Maven updates in one of their own), and no
   version updates (`.github/dependabot.yml`). For Maven that covers the libraries with a version in a

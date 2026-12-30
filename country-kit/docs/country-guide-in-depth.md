@@ -62,10 +62,11 @@ say what each part is for. Why each part is there:
 - **The `github` repository** is here, not in the parent, because Maven resolves the parent with
   the child's repositories. Maven Central stands before it, so the registry is not asked for what
   Central has.
-- **The properties:** `artemis.version`, because the Spring Boot BOM's older Artemis fails to start
-  on Java 25; `testcontainers-keycloak.version`, because nothing manages that library and without
-  its version the pom fails `validate`; and `maven.deploy.skip`, since a country ships an image,
-  never a jar.
+- **The properties:** `testcontainers-keycloak.version`, because nothing manages that library and
+  without its version the pom fails `validate`; and `maven.deploy.skip`, since a country ships an
+  image, never a jar. A library Spring Boot manages, such as the message broker Artemis, gets no
+  version property here: your deployable would then run another version than the one the base product
+  was tested with.
 - **The dependencies** that name no version take it from Spring Boot's dependency management,
   which `niord-parent` inherits. `niord-base` is the library. Its test-jar is the base product's
   country checks, the country build group ([The backend build](#the-backend-build)). A test-jar

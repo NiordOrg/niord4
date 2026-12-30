@@ -323,10 +323,10 @@ class CountryContractGuardTest {
 
     @Test
     void springBootsJwtDecoderIsAccepted() throws ReflectiveOperationException {
-        // Spring Boot declares the decoder in a nested class of OAuth2ResourceServerJwtConfiguration
-        Class<?> nested = Class.forName(CountryContractGuard.JWT_DECODER_CONFIGURATION + "$JwtDecoderConfiguration");
+        // By name, as the guard knows it: Spring Boot's class is not public
+        Class<?> configuration = Class.forName(CountryContractGuard.JWT_DECODER_CONFIGURATION);
         DefaultListableBeanFactory beanFactory = new DefaultListableBeanFactory();
-        beanFactory.registerBeanDefinition("jwtDecoderByIssuerUri", decoder(decoderMethod(nested)));
+        beanFactory.registerBeanDefinition("jwtDecoderByIssuerUri", decoder(decoderMethod(configuration)));
         assertEquals(List.of(), CountryContractGuard.checkBeanDefinitions(beanFactory));
 
         // The same definition made by a country's method is refused, so the bean was found
