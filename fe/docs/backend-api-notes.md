@@ -161,7 +161,8 @@ reads, a toast for mutation failures — lives in [coding-standards.md](coding-s
 The browser cannot attach a bearer token to a plain navigation, so the backend mints short-lived,
 **single-use** tickets: `GET /tickets/ticket` returns one as `text/plain`, with an optional
 `?role=` narrowing. Tickets expire in about a minute and are consumed on first use, so a URL carrying
-one is not shareable.
+one is not shareable. The backend reads the ticket from the address alone, wherever it stands in the
+query: a `ticket` field in a request body is ignored.
 
 A ticket carries exactly the roles named by its `role` parameters, and the backend refuses a role the
 caller does not hold when asking (**401** without credentials, **403** otherwise). A ticket asked for

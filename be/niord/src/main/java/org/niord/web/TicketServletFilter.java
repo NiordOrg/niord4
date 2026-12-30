@@ -27,11 +27,19 @@ import jakarta.servlet.ServletRequest;
 import jakarta.servlet.ServletResponse;
 import jakarta.servlet.annotation.WebFilter;
 import jakarta.servlet.http.HttpServletRequest;
+import org.springframework.web.util.UriComponentsBuilder;
+
 import java.io.IOException;
+import java.net.URLDecoder;
+import java.nio.charset.StandardCharsets;
 
 /**
- * If a request contains a "ticket" parameter, attempt to set the current ticket data (domain, user, roles)
- * in a tread local
+ * If the address of a request carries a "ticket" parameter, attempt to set the current ticket data (domain, user,
+ * roles) in a thread local.
+ *
+ * <p>The ticket is read from the query string and nowhere else: a ticket belongs to a link the browser opens. The
+ * filter runs before the sign-in is checked, and asking the request for a parameter would make the server take in
+ * a form or multipart body to look for it there.
  */
 @WebFilter(urlPatterns={"/rest/*"})
 public class TicketServletFilter implements Filter {
@@ -62,9 +70,9 @@ public class TicketServletFilter implements Filter {
     @Override
     public void doFilter(ServletRequest req, ServletResponse res, FilterChain chain) throws IOException, ServletException {
 
-        boolean ticketResolved = ticketService.resolveTicketForCurrentThread(req.getParameter(TICKET_PARAM));
+        HttpServletRequest request = (HttpServletRequest)req;
+        boolean ticketResolved = ticketService.resolveTicketForCurrentThread(ticketOf(request.getQueryString()));
         if (ticketResolved) {
-            HttpServletRequest request = (HttpServletRequest)req;
             // DEBUG, as ticket issuance is: anyone can mint and redeem a ticket, so one line per
             // ticket at INFO would let request volume alone drive log volume.
             log.debug("Ticket resolved for request {}", request.getRequestURI());
@@ -77,6 +85,31 @@ public class TicketServletFilter implements Filter {
             if (ticketResolved) {
                 ticketService.removeTicketForCurrentThread();
             }
+        }
+    }
+
+    /**
+     * The value of the first "ticket" parameter of a query string, its name and value URL-decoded as any parameter's
+     * @param queryString the query string as the client sent it, or null when the address has none
+     * @return the ticket, or null when the query names none or its value cannot be decoded
+     */
+    static String ticketOf(String queryString) {
+        if (queryString == null) {
+            return null;
+        }
+        return UriComponentsBuilder.newInstance().query(queryString).build().getQueryParams().entrySet().stream()
+                .filter(param -> TICKET_PARAM.equals(decode(param.getKey())))
+                .findFirst()
+                .map(param -> decode(param.getValue().getFirst()))
+                .orElse(null);
+    }
+
+    /** URL-decodes a name or value of the query; null when there is none or it is not valid URL encoding */
+    private static String decode(String encoded) {
+        try {
+            return encoded == null ? null : URLDecoder.decode(encoded, StandardCharsets.UTF_8);
+        } catch (IllegalArgumentException e) {
+            return null;
         }
     }
 }

@@ -14,7 +14,11 @@ spring:
     # command): Spring Boot's own 1 MB a part and 10 MB a request were below a publication PDF of a few
     # megabytes. 50 MB is the body limit of the chart's proxy, so the two refuse the same uploads; a
     # deployment that needs more raises both here and at its proxy.
+    # The parts are taken in when the handler asks for them, not before it is called: the roles are checked on the
+    # handler, so an upload from a caller who may not make it is answered without its body being read and stored. A handler
+    # that also binds a @RequestParam has the body taken in first all the same, to look for the parameter there.
     multipart:
+      resolve-lazily: true
       max-file-size: 50MB
       max-request-size: 50MB
   mvc:

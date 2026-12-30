@@ -280,6 +280,9 @@ public class WebUtils {
      * @return the extracted parameters' map
      */
     public static Map<String, Object> getMultipartFormParams(MultipartHttpServletRequest request) throws IOException, ServletException {
+        // The parts are taken in on first use (niord-core-defaults.yml). Asked through Spring first, a body over the
+        // limit is Spring's MaxUploadSizeExceededException, answered with 413; getParts() throws the container's own.
+        request.getMultiFileMap();
         final Map<String, List<String>> grouped = new LinkedHashMap<>();
         for (Part part : request.getParts()) {
             // A null submitted file name identifies a plain form field (not an uploaded file).

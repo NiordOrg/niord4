@@ -76,6 +76,18 @@ class TicketServletFilterITTest extends ITTest {
     }
 
     @Test
+    void theTicketIsReadFirstLastOrBetweenOtherParameters() {
+        for (String query : new String[] {
+                "ticket={ticket}&role=editor",
+                "role=editor&ticket={ticket}",
+                "role=editor&ticket={ticket}&lang=en"}) {
+            given()
+                    .when().get("/rest/tickets/ticket?" + query, issueTicket("editor"))
+                    .then().statusCode(200);
+        }
+    }
+
+    @Test
     void ticketGrantsOnlyTheRolesItWasIssuedFor() {
         // 403, not 401: the ticket resolved (so the caller is not anonymous) but carries no 'sysadmin'.
         String ticket = issueTicket("editor");

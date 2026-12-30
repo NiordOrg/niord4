@@ -131,7 +131,7 @@ public class TicketService extends BaseCache<String, TicketService.TicketData> {
 
     /**
      * May be called, e.g. from a servlet filter to set the
-     * ticket for the current thread based on a "ticket" request parameter.
+     * ticket for the current thread based on the "ticket" parameter of the request's address.
      * <p>
      * Must be followed up with a call to call to removeTicketForCurrentThread()
      * @param ticket the ticket
