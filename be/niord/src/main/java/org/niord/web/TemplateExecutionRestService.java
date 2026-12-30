@@ -17,6 +17,7 @@ package org.niord.web;
 
 import org.niord.core.NiordApp;
 
+import freemarker.template.TemplateNotFoundException;
 import jakarta.annotation.security.PermitAll;
 import jakarta.annotation.security.RolesAllowed;
 import org.apache.commons.lang3.StringUtils;
@@ -249,7 +250,10 @@ public class TemplateExecutionRestService extends AbstractBatchableRestService {
      * *******************************************
      */
 
-    /** Executes a message template category on the given message ID */
+    /**
+     * Executes a message template category on the given message ID. A template path that names no template is refused
+     * with a 400 that names it, as a script path that names no script is.
+     */
     @PutMapping(value = "/execute",
             consumes = "application/json;charset=UTF-8",
             produces = "application/json;charset=UTF-8")
@@ -277,8 +281,13 @@ public class TemplateExecutionRestService extends AbstractBatchableRestService {
             }
         }
 
-        return templateExecutionService.executeTemplate(
-                resolveCategory(executeTemplate), message, executeTemplate.getTemplateParams());
+        try {
+            return templateExecutionService.executeTemplate(
+                    resolveCategory(executeTemplate), message, executeTemplate.getTemplateParams());
+        } catch (TemplateNotFoundException e) {
+            throw new NiordWebException("There is no template " + e.getTemplateName()
+                    + ". Correct the path, or add the template under Script Resources.", 400);
+        }
     }
 
     /**

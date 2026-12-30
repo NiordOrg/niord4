@@ -178,6 +178,8 @@ link:../editor-manual/manual.html#template-selection-dialog[Template Selection] 
 *Test…* runs the template, as it stands in the editor and before you save it, on the example message, and
 shows the message it generates in the _Template Result_ dialog, one button per language when the deployment has
 more than one. Nothing is saved. The example message must belong to a message series of your current domain.
+When a script resource path of the template names no script resource, the test is refused and the message
+names the path: correct it, or add the script resource (see <<script-resources,Script Resources>>).
 
 *Test…* gives the template no parameters: the text a template writes from its parameters, such as the name of
 the light buoy in "Light buoy unlit", stays empty in the result. The picture shows the result of the "Wreck"

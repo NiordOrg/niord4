@@ -16,11 +16,13 @@
 
 package org.niord.web;
 
+import freemarker.template.TemplateNotFoundException;
 import jakarta.annotation.security.PermitAll;
 import jakarta.annotation.security.RolesAllowed;
 import org.apache.commons.lang3.StringUtils;
 import org.niord.core.batch.AbstractBatchableRestService;
 import org.niord.core.mail.IMailable;
+import org.niord.core.mail.ScheduledMail;
 import org.niord.core.mail.vo.ScheduledMailVo;
 import org.niord.core.mailinglist.*;
 import org.niord.core.mailinglist.vo.MailingListReportVo;
@@ -391,7 +393,9 @@ public class MailingListRestService extends AbstractBatchableRestService  {
     /***************************************/
 
     /**
-     * Tests executing a mailing list trigger and return the resulting emails, but do NOT send the mails
+     * Tests executing a mailing list trigger and return the resulting emails, but do NOT send the mails.
+     * A status-change trigger is refused without a message (400) and with one that does not exist (404), and a trigger
+     * whose template does not exist is refused with a 400 that names it.
      * @param mailingListVo the mailing list
      * @param triggerIndex the trigger index
      * @param messageId the ID of the message to use with status-change triggers
@@ -431,16 +435,27 @@ public class MailingListRestService extends AbstractBatchableRestService  {
             mailingList.getContacts().addAll(orig.getContacts());
         }
 
+        Message message = null;
         if (trigger.getType() == TriggerType.STATUS_CHANGE) {
-            Message message = messageService.resolveMessage(messageId);
+            if (StringUtils.isBlank(messageId)) {
+                throw new NiordWebException("The test of a status-change trigger needs a message", 400);
+            }
+            message = messageService.resolveMessage(messageId);
+            if (message == null) {
+                throw new NiordWebException("No such message: " + messageId, 404);
+            }
+        }
 
-            return mailingListExecutionService.executeStatusChangeTrigger(trigger, message, false).stream()
+        try {
+            List<ScheduledMail> mails = trigger.getType() == TriggerType.STATUS_CHANGE
+                    ? mailingListExecutionService.executeStatusChangeTrigger(trigger, message, false)
+                    : mailingListExecutionService.executeScheduledTrigger(trigger, false);
+            return mails.stream()
                     .map(m -> m.toVo(DataFilter.get().fields(DataFilter.DETAILS)))
                     .collect(Collectors.toList());
-        } else {
-            return mailingListExecutionService.executeScheduledTrigger(trigger, false).stream()
-                    .map(m -> m.toVo(DataFilter.get().fields(DataFilter.DETAILS)))
-                    .collect(Collectors.toList());
+        } catch (TemplateNotFoundException e) {
+            throw new NiordWebException("There is no template " + e.getTemplateName()
+                    + ". Correct the path, or add the template under Script Resources.", 400);
         }
     }
 

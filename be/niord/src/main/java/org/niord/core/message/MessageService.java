@@ -839,7 +839,7 @@ public class MessageService extends BaseService {
         // Check that a valid status transition is requested
         if (!getValidStatusTransitions(prevStatus).contains(status)) {
             throw new IllegalStateException("Invalid status transition " + prevStatus + " -> " + status
-                    + " for message " + statusLabel(message));
+                    + " for message " + statusLabel(message) + ".");
         }
 
         // Register who last updated he message

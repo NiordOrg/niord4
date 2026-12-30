@@ -93,7 +93,9 @@ The extent is part of the chart: it is saved with *Save Chart*, like the other f
 
 Click the bin, *Delete chart*, on a chart's row, and confirm with _Delete Chart?_. A chart that is
 given to a message, in any status, cannot be deleted: Niord says _Error deleting chart_ and keeps
-it. Make such a chart inactive instead, so it can no longer be given to new messages.
+it. How many messages use the chart is in the server's answer to the delete, which the page does not
+show. Make such a chart inactive instead, so it can no longer be given to new messages, or take it
+off the messages first.
 
 [#importing-and-exporting-charts]
 === Importing and Exporting Charts

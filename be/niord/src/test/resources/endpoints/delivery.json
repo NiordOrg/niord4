@@ -1237,7 +1237,7 @@
       "coveredBy": null,
       "expect": null,
       "expectedLog": [],
-      "knownFault": [{"code": "PROM8", "cell": "variants", "answer": 500, "log": "violates foreign key constraint"}],
+      "knownFault": [],
       "exempt": null,
       "reviewed": true
     },

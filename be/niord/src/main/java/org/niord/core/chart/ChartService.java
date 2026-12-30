@@ -23,6 +23,7 @@ import org.locationtech.jts.geom.Geometry;
 import org.niord.core.db.CriteriaHelper;
 import org.niord.core.db.SpatialIntersectsPredicate;
 import org.niord.core.service.BaseService;
+import org.niord.core.web.NiordWebException;
 import org.slf4j.Logger;
 
 import jakarta.persistence.NonUniqueResultException;
@@ -223,18 +224,37 @@ public class ChartService extends BaseService {
     }
 
     /**
-     * Deletes the chart
+     * Deletes the chart. A chart that messages have, in any status, is refused with a 409 that says how many: the
+     * foreign key to a chart is NO ACTION, so without the check the delete fails at the flush and answers 500 with no
+     * reason.
      * @param chartNumber the id of the chart to delete
+     * @return if the chart was deleted
      */
     @Transactional
     public boolean deleteChart(String chartNumber) {
 
         Chart chart = findByChartNumber(chartNumber);
         if (chart != null) {
+            refuseDeleteOfChartInUse(chart);
             remove(chart);
             return true;
         }
         return false;
+    }
+
+    /**
+     * Refuses the delete of a chart that messages have
+     * @param chart the chart to delete
+     */
+    private void refuseDeleteOfChartInUse(Chart chart) {
+        long messages = em.createQuery("SELECT count(m) FROM Message m JOIN m.charts c WHERE c = :chart", Long.class)
+                .setParameter("chart", chart)
+                .getSingleResult();
+        if (messages > 0) {
+            throw new NiordWebException("The chart is in use: " + messages
+                    + (messages == 1 ? " message" : " messages")
+                    + ". Make it inactive instead, or take it out of use first.", 409);
+        }
     }
 
     /**

@@ -585,8 +585,8 @@ persistence / authorization behaviour by integration tests. Real jobs are now ru
   on a background thread, with no handle to await or assert. The synchronous paths are asserted in
   `BatchSetServiceITTest`: the manifest parsing (empty / missing / invalid `batch-set.json`), the allow-list
   (`BATCH_SET_JOBS`: a manifest naming the script-resource, dictionary or settings import or `script-executor`
-  is refused whole and schedules nothing) and the scheduling line of an allowed item; `BatchRestActionITTest`
-  asserts the refusal through `/execute-batch-set`, and that no `dictionary-import` job starts.
+  is refused whole and schedules nothing), the refusal of a set that names a file the archive does not hold and the
+  scheduling line of an allowed item; `BatchRestActionITTest` asserts the refusal through `/execute-batch-set`, and that no `dictionary-import` job starts.
 - **Covered:** the `Timer` dispatch of an allowed item. `MessageArchiveImportRoundTripITTest` posts a batch set naming
   `msg-archive-import` with a `delay` of 0 to `/rest/batch/execute-batch-set`, asserts the answer names the scheduled
   job, and waits for the job by its data file's name through `GET /rest/batch/{job}/instances`; the imported messages
