@@ -26,9 +26,17 @@ export interface ForeignLanguage {
   readonly name: string;
 }
 
-/** Whether HTML shows nothing: no character, and no element that is seen without one. */
+/**
+ * Whether HTML shows nothing: no character, and no element that is seen without one. The text is
+ * read from the parsed document, which runs no script and fetches nothing, and not by cutting tags
+ * out of the string, which a tag written inside another would survive.
+ */
 function isBlankHtml(html: string | undefined): boolean {
-  return (html ?? '').replace(/<(?!(img|hr|table)\b)[^>]*>|&nbsp;|\s/gi, '') === '';
+  if (!html) {
+    return true;
+  }
+  const body = new DOMParser().parseFromString(html, 'text/html').body;
+  return (body.textContent ?? '').trim() === '' && body.querySelector('img, hr, table') === null;
 }
 
 @Component({

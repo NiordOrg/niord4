@@ -313,6 +313,22 @@ describe('MessageDetailsRenderer', () => {
       expect(labels([{ type: 'DETAILS', hideSubject: true, descs: [] }])).toEqual([]);
       expect(labels([part('DETAILS', '')])).toEqual([]);
       expect(labels([part('DETAILS', '<p>&nbsp;</p>')])).toEqual([]);
+      expect(labels([part('DETAILS', '<p><br></p>\n<p> <span></span></p>')])).toEqual([]);
+    });
+
+    it('keeps a part whose text is only a picture, a rule or a table', () => {
+      expect(labels([part('DETAILS', '<p><img src="chart.png"></p>')])).toEqual([
+        'msg.field.details',
+      ]);
+      expect(labels([part('DETAILS', '<hr>')])).toEqual(['msg.field.details']);
+      expect(labels([part('DETAILS', '<table><tr><td></td></tr></table>')])).toEqual([
+        'msg.field.details',
+      ]);
+    });
+
+    it('reads the text of a part from the parsed document, not from the tags cut out of it', () => {
+      expect(labels([part('DETAILS', '<<b></b>p>')])).toEqual(['msg.field.details']);
+      expect(labels([part('DETAILS', '<p title=">">&nbsp;</p>')])).toEqual([]);
     });
 
     it('labels the first part that has a text when a blank one of its type stands before it', () => {
