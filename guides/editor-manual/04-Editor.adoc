@@ -597,13 +597,18 @@ image::TextEditorToolLocationDialog.png[The Format Message Locations dialog, 500
   description, or by its type in words (such as _Point_ or _Area_) when it has none there. The
   map shows them. Only the positions that make sense in a text are listed: for an area with a
   hole, only its outer edge. An affected area drawn around a position is left out.
-* *Layout*: _List (numbered)_, _List (bullet)_, _Table_, _From-to Table_ or _Text_.
+* *Layout*: _List (numbered)_, _List (bullet)_, _Table_, _From-to Table_ or _Text_. A from-to table
+  sets the first half of the positions beside the second half, so it needs an even number of
+  positions; with an odd number the result is empty.
 * The list below the layouts sets the format of the coordinates: _3 Decimals_, _2 Decimals_,
   _1 Decimal_, _Seconds_ or _Navtex_.
 * *Result*: a preview of what will be inserted.
 
-Click *Insert* to insert the result at the cursor. Niord remembers your layout and format for the
-next time.
+Click *Insert* to insert the result at the cursor. The button can be used once there is a result to
+insert. Niord remembers your layout and format for the next time.
+
+The inserted positions are ordinary text: when you change the positions of the part afterwards, the
+text stays as it is. Delete the old positions from the text and insert them again.
 
 [#insert-time]
 ===== image:TextEditorToolTime.png[Insert time, 16] Insert Time

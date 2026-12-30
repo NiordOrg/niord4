@@ -177,6 +177,35 @@ describe('RichTextEditor', () => {
     expect(host.changes()[0]).toContain('more');
   });
 
+  it.each([
+    [
+      'a position list whose last position has no name',
+      '<table class="position-table"><tr><td class="pos-index">1)</td><td class="pos-col">55 N</td>' +
+        '<td>Buoy</td></tr><tr><td class="pos-index">2)</td><td class="pos-col">56 N</td>' +
+        '<td></td></tr></table>',
+      ['1)', '55 N', 'Buoy', '2)', '56 N', ''],
+    ],
+    [
+      'a from-to table whose last position has no name',
+      '<table class="position-table"><tr><td>1)</td><td>55 N</td><td>3)</td><td>57 N</td>' +
+        '<td>Buoy</td></tr><tr><td>2)</td><td>56 N</td><td>4)</td><td>58 N</td><td> </td></tr></table>',
+      ['1)', '55 N', '3)', '57 N', 'Buoy', '2)', '56 N', '4)', '58 N', ''],
+    ],
+    [
+      'a table whose last header cell is empty',
+      '<table><tr><th>Name</th><th></th></tr></table>',
+      ['Name', ''],
+    ],
+  ])('inserts %s with all its cells', async (_case, html, cells) => {
+    const { fixture, host, surface } = await setupValueHost((h) => h.value.set('<p>Seed</p>'));
+
+    rteOf(fixture).insertContentAtCursor(html);
+    await fixture.whenStable();
+
+    expect(Array.from(surface.querySelectorAll('td, th')).map((c) => c.textContent)).toEqual(cells);
+    expect(host.changes().at(-1)).toContain('<table');
+  });
+
   it('table class picker emits the exact class string', async () => {
     const { fixture, host } = await setupValueHost();
 

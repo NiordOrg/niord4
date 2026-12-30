@@ -9,7 +9,7 @@ import { LineString, Point } from 'ol/geom';
 import DragAndDrop, { DragAndDropEvent } from 'ol/interaction/DragAndDrop';
 import Modify, { ModifyEvent } from 'ol/interaction/Modify';
 import Translate, { TranslateEvent } from 'ol/interaction/Translate';
-import { fromLonLat, get as getProjection } from 'ol/proj';
+import { fromLonLat, get as getProjection, toLonLat } from 'ol/proj';
 import { describe, expect, it } from 'vitest';
 
 import { APP_CONFIG } from '../../../core/config/app-config.token';
@@ -41,6 +41,13 @@ interface EditorHandle {
   drawMode: DrawModeSignal;
   drawModes(): readonly string[];
   onReorderFeatures(event: { previousIndex: number; currentIndex: number }): void;
+  onDeleteFeature(feature: unknown): void;
+  onTreeEdited(): void;
+  onMerge(): void;
+  onSplit(): void;
+  onConvert(toType: string): void;
+  undo(): void;
+  redo(): void;
 }
 
 const pointFc = {
@@ -325,5 +332,232 @@ describe('GeometryEditor (a geometry off the globe)', () => {
     const coordinates = committedCoordinates(fixture, view) as number[][][];
     expect(coordinates[1][0][0]).toBeCloseTo(-170, 6);
     expect(coordinates[1][1][0]).toBeCloseTo(-160, 6);
+  });
+});
+
+// The order of the features is the order in which the message numbers its positions, so only a drag
+// of a card may change it. The map's own index lists a moved feature last, and orders more than nine
+// features by where they lie, so these tests use enough features, spread out, to notice.
+describe('GeometryEditor (the order of the features)', () => {
+  const NAME = 'name:en';
+
+  /** `P01`, `P02`, ...: the names of `count` points. */
+  function names(count: number): string[] {
+    return Array.from({ length: count }, (_, i) => `P${String(i + 1).padStart(2, '0')}`);
+  }
+
+  /** Spreads the points over the map, so that their order in the list is not their order in space. */
+  function place(index: number): [number, number] {
+    return [((index * 7) % 15) - 5, 50 + ((index * 5) % 11)];
+  }
+
+  function featureCollection(
+    ...features: { name: string; geometry: { type: string; coordinates: unknown } }[]
+  ): GeometryFeatureCollection {
+    return {
+      type: 'FeatureCollection',
+      features: features.map(({ name, geometry }) => ({
+        type: 'Feature',
+        properties: { [NAME]: name },
+        geometry,
+      })),
+    } as unknown as GeometryFeatureCollection;
+  }
+
+  function points(count: number) {
+    return names(count).map((name, i) => ({
+      name,
+      geometry: { type: 'Point', coordinates: place(i) as unknown },
+    }));
+  }
+
+  function newPoint(name: string, index: number): Feature {
+    const feature = new Feature(new Point(fromLonLat(place(index))));
+    feature.set(NAME, name);
+    return feature;
+  }
+
+  function open(collection: GeometryFeatureCollection) {
+    const { fixture, view } = setup(collection);
+    const layer = fixture.debugElement.query(By.directive(OlEditorLayer))
+      .componentInstance as OlEditorLayer;
+    const map = (layer as unknown as { shell: { map(): OlMap | undefined } }).shell.map();
+    if (!map) throw new Error('the editor rendered no map');
+    const byName = (name: string): Feature => {
+      const found = (view.features() as Feature[]).find((f) => f.get(NAME) === name);
+      if (!found) throw new Error(`no feature named ${name}`);
+      return found;
+    };
+    return {
+      fixture,
+      view,
+      layer,
+      byName,
+      shown: () => (view.features() as Feature[]).map((f) => f.get(NAME) as string | undefined),
+      types: () => (view.features() as Feature[]).map((f) => f.getGeometry()?.getType()),
+      select: (...wanted: string[]) =>
+        layer.selectFeatures(wanted.map((name) => String(byName(name).getId()))),
+      drag: (name: string, to: [number, number]) => {
+        const feature = byName(name);
+        (feature.getGeometry() as Point).setCoordinates(fromLonLat(to));
+        const translate = map
+          .getInteractions()
+          .getArray()
+          .find((i) => i instanceof Translate);
+        translate?.dispatchEvent(
+          new TranslateEvent(
+            'translateend',
+            new Collection([feature]),
+            [1, 1],
+            [0, 0],
+            undefined as never,
+          ),
+        );
+      },
+    };
+  }
+
+  function committedNames({ fixture, view }: ReturnType<typeof open>) {
+    const emitted: GeometryFeatureCollection[] = [];
+    fixture.componentInstance.geometryChange.subscribe((g) => emitted.push(g));
+    view.commit();
+    expect(emitted).toHaveLength(1);
+    return emitted[0].features.map((f) => (f.properties as Record<string, unknown> | null)?.[NAME]);
+  }
+
+  /** Lets the queued history snapshot of an edit be taken. */
+  const settle = () => Promise.resolve();
+
+  it('keeps the order of fourteen positions when the last is deleted', () => {
+    const editor = open(featureCollection(...points(14)));
+
+    editor.view.onDeleteFeature(editor.byName('P14'));
+
+    expect(editor.shown()).toEqual(names(13));
+    expect(committedNames(editor)).toEqual(names(13));
+  });
+
+  it('keeps the place of a position that is dragged on the map', () => {
+    const editor = open(featureCollection(...points(3)));
+
+    editor.drag('P01', [20, 60]);
+
+    expect(editor.shown()).toEqual(names(3));
+    expect(committedNames(editor)).toEqual(names(3));
+  });
+
+  it('keeps the place of a position whose coordinate is typed, at the next map edit', () => {
+    const editor = open(featureCollection(...points(3)));
+
+    (editor.byName('P02').getGeometry() as Point).setCoordinates(fromLonLat([20, 60]));
+    editor.view.onTreeEdited();
+    editor.view.onDeleteFeature(editor.byName('P01'));
+
+    expect(editor.shown()).toEqual(['P02', 'P03']);
+  });
+
+  it('lists a new position last', () => {
+    const editor = open(featureCollection(...points(9)));
+
+    editor.layer.addFeatures([newPoint('new', 9)]);
+
+    expect(editor.shown()).toEqual([...names(9), 'new']);
+  });
+
+  it('lists several positions added at once after the ones already there, in their own order', () => {
+    const editor = open(featureCollection(...points(2)));
+
+    editor.layer.addFeatures(['A', 'B', 'C', 'D'].map((name, i) => newPoint(name, i + 2)));
+
+    expect(editor.shown()).toEqual([...names(2), 'A', 'B', 'C', 'D']);
+  });
+
+  it('keeps the order the user gave the cards through a later map edit', () => {
+    const editor = open(featureCollection(...points(14)));
+
+    editor.view.onReorderFeatures({ previousIndex: 0, currentIndex: 13 });
+    editor.layer.addFeatures([newPoint('new', 14)]);
+
+    expect(editor.shown()).toEqual([...names(14).slice(1), 'P01', 'new']);
+  });
+
+  it('keeps the order through undo and a later map edit', async () => {
+    const editor = open(featureCollection(...points(14)));
+    editor.view.onDeleteFeature(editor.byName('P01'));
+    await settle();
+
+    editor.view.undo();
+    expect(editor.shown()).toEqual(names(14));
+    editor.layer.addFeatures([newPoint('new', 14)]);
+
+    expect(editor.shown()).toEqual([...names(14), 'new']);
+  });
+
+  const line = (name: string, at: number) => ({
+    name,
+    geometry: {
+      type: 'LineString',
+      coordinates: [
+        [at, 55],
+        [at + 1, 56],
+        [at + 2, 55],
+      ] as unknown,
+    },
+  });
+
+  it('puts a converted feature where the original was', () => {
+    const [first, , third] = points(3);
+    const editor = open(featureCollection(first, line('L', 3), third));
+
+    editor.select('L');
+    editor.view.onConvert('Polygon');
+
+    expect(editor.types()).toEqual(['Point', 'Polygon', 'Point']);
+    expect(editor.shown()).toEqual(['P01', 'L', 'P03']);
+    expect(committedNames(editor)).toEqual(['P01', 'L', 'P03']);
+  });
+
+  it('puts the parts of each split feature where that feature was', () => {
+    const [first, , third] = points(3);
+    const editor = open(featureCollection(line('L', 3), first, line('M', 8), third));
+
+    editor.select('L', 'M');
+    editor.view.onSplit();
+
+    expect(editor.shown()).toEqual([
+      ...[undefined, undefined, undefined, 'P01'],
+      ...[undefined, undefined, undefined, 'P03'],
+    ]);
+    const longitudes = (editor.view.features() as Feature[]).map((f) =>
+      Math.round(toLonLat((f.getGeometry() as Point).getCoordinates())[0]),
+    );
+    expect(longitudes.slice(0, 3)).toEqual([3, 4, 5]);
+    expect(longitudes.slice(4, 7)).toEqual([8, 9, 10]);
+  });
+
+  it('puts a merged feature where the first of the selected ones was', () => {
+    const editor = open(featureCollection(...points(5)));
+
+    editor.select('P04', 'P02');
+    editor.view.onMerge();
+
+    expect(editor.types()).toEqual(['Point', 'MultiPoint', 'Point', 'Point']);
+    const shown = editor.shown();
+    expect([shown[0], shown[2], shown[3]]).toEqual(['P01', 'P03', 'P05']);
+  });
+
+  it('keeps the place of a converted feature at the next map edit, and undoes it in one step', async () => {
+    const [first, , third] = points(3);
+    const editor = open(featureCollection(first, line('L', 3), third));
+    editor.select('L');
+    editor.view.onConvert('Polygon');
+    await settle();
+
+    editor.view.undo();
+    expect(editor.types()).toEqual(['Point', 'LineString', 'Point']);
+    editor.view.redo();
+    editor.layer.addFeatures([newPoint('new', 5)]);
+
+    expect(editor.shown()).toEqual(['P01', 'L', 'P03', 'new']);
   });
 });

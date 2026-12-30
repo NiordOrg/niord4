@@ -1,7 +1,7 @@
 import { Component, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { TranslocoService } from '@jsverse/transloco';
-import { of } from 'rxjs';
+import { of, Subject, throwError } from 'rxjs';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { APP_CONFIG } from '../../../../core/config/app-config.token';
@@ -201,6 +201,55 @@ describe('InsertLocationsDialog', () => {
     await fixture.whenStable();
 
     expect(fixture.componentInstance.inserted()).toBe('<rendered/>');
+  });
+
+  it('keeps Insert disabled until the preview is there', async () => {
+    const fixture = await setup(messageWith(point({ 'name:en': 'Alpha' })));
+    const answer = new Subject<string>();
+    format.mockReturnValue(answer);
+    fixture.componentInstance.visible.set(true);
+    await vi.waitFor(() => expect(format).toHaveBeenCalled());
+    fixture.detectChanges();
+    expect(insertButton().disabled).toBe(true);
+
+    answer.next('<p>55 N</p>');
+    answer.complete();
+    await fixture.whenStable();
+    expect(insertButton().disabled).toBe(false);
+  });
+
+  it('disables Insert again while a changed layout is rendered', async () => {
+    const fixture = await setup(messageWith(point({ 'name:en': 'Alpha' })));
+    fixture.componentInstance.visible.set(true);
+    await fixture.whenStable();
+    expect(insertButton().disabled).toBe(false);
+
+    format.mockClear();
+    format.mockReturnValue(new Subject<string>());
+    templateRadios()[2].click();
+    await vi.waitFor(() => expect(format).toHaveBeenCalled());
+    fixture.detectChanges();
+
+    expect(insertButton().disabled).toBe(true);
+  });
+
+  it('keeps Insert disabled when the preview failed', async () => {
+    const fixture = await setup(messageWith(point({ 'name:en': 'Alpha' })));
+    format.mockReturnValue(throwError(() => new Error('no render')));
+    fixture.componentInstance.visible.set(true);
+    await fixture.whenStable();
+
+    expect(q('.dialog-body .text-danger')).not.toBeNull();
+    expect(insertButton().disabled).toBe(true);
+  });
+
+  it('keeps Insert disabled when the layout gives nothing for the selected positions', async () => {
+    const fixture = await setup(messageWith(point({ 'name:en': 'Alpha' })));
+    format.mockReturnValue(of('\n\n  \n'));
+    fixture.componentInstance.visible.set(true);
+    await fixture.whenStable();
+
+    expect(insertButton().disabled).toBe(true);
   });
 
   it('mounts the interactive picker map when open with features', async () => {
