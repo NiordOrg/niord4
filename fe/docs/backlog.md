@@ -318,11 +318,6 @@ Background: [`features/messages.md`](features/messages.md).
   messages are offered on a PUBLIC tag that belongs to another domain; the backend refuses each of them from
   any domain but the tag's own with 403, and the user sees a generic error. Hiding or disabling them needs the
   tag's domain, which `MessageTagVo` does not carry.
-- **A toast raised while a dialog is open is drawn partly under the dialog.** Seen on 2026-11-16 in the bulk status
-  dialog: when the backend refuses a row, the toast "No status was changed ..." sits half behind the dialog's modal
-  layer. Nothing is lost there, because the refused row carries its reason, but any toast shown while a dialog stays
-  open is covered the same way. Needed: the toast layer above the shared dialog's modal layer (or in the browser's
-  top layer).
 - No image or video in the attachment surfaces binds an `(error)` handler: a deleted or unreadable file renders as
   a broken image, in the thumbnail strip, the inline rendering and the preview dialog alike.
 - The preview dialog opens with an empty frame and no loading feedback, and a non-previewable file shows neither

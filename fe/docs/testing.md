@@ -430,6 +430,11 @@ The spec records what is deliberately _not_ automated: vertex modify, shift-dele
 translate and file drop need canvas-pixel precision that is flaky headless, so they are manual, with
 the delete logic covered deterministically by the `remove-interaction` unit spec.
 
+[`ui-apps/admin/e2e/notices.spec.ts`](../ui-apps/admin/e2e/notices.spec.ts) needs the dev server but
+neither a backend nor a login: it makes up the session and answers every `/rest` request itself. It
+checks that a notice lies above an open drawer or dialog, which the unit tests' DOM cannot show. Run
+it in the three engines with `npx playwright test e2e/notices.spec.ts --browser=all`.
+
 ## What CI runs, and what it does not
 
 The two workflows and their steps are listed in [platform.md](./platform.md) — one owner per fact.

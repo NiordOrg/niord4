@@ -171,9 +171,13 @@ another glyph (an edit surface takes `lucidePencil`). A trigger with a visible l
 
 Mount exactly one `<app-toast>` at the app shell. It attaches a single persistent top-right CDK
 overlay and renders `NotificationService.messages()` inside it — the container stays put and only
-rows come and go. Each toast is `role="alert"` inside an `aria-live="polite"` stack. Auto-dismiss
-timing belongs to the store, not the component. When to toast at all is an error-handling rule —
-see [`coding-standards.md`](./coding-standards.md).
+rows come and go. Each new toast lifts the container above the drawers and dialogs open at that
+moment: the CDK shows every overlay as a popover in the browser's top layer, where the order of
+showing decides and `z-index` does nothing. While a drawer or dialog is open the stack starts below
+its header, so the close button stays free; it takes no clicks outside the toasts and never takes the
+focus. Each toast is `role="alert"` inside an `aria-live="polite"` stack. Auto-dismiss timing
+belongs to the store, not the component. When to toast at all is an error-handling rule — see
+[`coding-standards.md`](./coding-standards.md).
 
 ## Shared component catalogue
 
