@@ -17,7 +17,8 @@ parameter in <<common-parameters,Common parameters>>). A client fetches them wit
 === A message as PDF
 `/rest/message-reports/message/{messageId}.pdf` returns one message as a PDF document, laid out
 with the system's standard report. The message is named by its id or its short id, and the
-parameter `lang` (for example `lang=en`) chooses the language. Only a public message can be
+parameter `lang` (for example `lang=en`) chooses the language, of the captions of its pictures too; a
+caption that does not exist in that language is printed in another. Only a public message can be
 fetched; for any other id the answer is an error.
 
 The public site's print button in a message's window opens this address.
