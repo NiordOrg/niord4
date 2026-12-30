@@ -690,8 +690,9 @@ below-attachments → Source.
   the product's own list and, of the inline declarations, `text-align` and a capped `padding-left`;
   a text it cannot read is shown as its words. Never call `bypassSecurityTrustHtml` in a component.
 - A row whose follow-up date has passed gets the `.row-attention` red left rail plus a hover title
-  (`RowAttentionDirective`) in the table, details and selected views — no row wash, the date text
-  itself is deliberately not recoloured, and selection outranks the rail. Grid cards carry no such cue.
+  (`RowAttentionDirective`) in the table and details views — no row wash, the date text itself is
+  deliberately not recoloured, and selection outranks the rail. In the selected view every row is
+  selected, so only the hover title shows there. Grid cards carry no such cue.
 
 ## Hold-E edit shortcut
 

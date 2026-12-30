@@ -147,34 +147,29 @@
 
   /* --------------------------------------------------------
      SELECTION
-     Applied to table rows in the user's selection set.
+     A row the user has picked: table rows, and rows of other elements
+     (the entity tree's are divs).
 
-     Plain table view (rows with NO .details-row card): the original
-     full-accent fill + white text. The colour rules are scoped
-     `:not(:has(.details-row))` so ONLY this view gets the fill —
-     keeping the message-list table exactly as it was.
+     A calm accent-soft wash and an inset accent rail along the left edge,
+     with normal (dark) text — not a heavy accent fill. The wash keeps the
+     row's own text colours readable, so no white-on-accent descendant
+     overrides are needed. In the details and selected views the card inside
+     the row gets an accent frame as well. (The grid view shows selection via
+     the enlarged accent star only — see `.selection-star-overlay`.)
 
-     Details / selected views (rows that DO contain a .details-row
-     card): no fill — the row keeps the normal background and shows
-     selection as a full-accent FRAME around the card. The frame is a
-     box-shadow on .details-row, NOT the <tr>/<td>: under the table's
-     border-collapse:separate, box-shadow doesn't paint on table
-     rows/cells, but does on the inner card div. (The grid view shows
-     selection via the enlarged accent star only — see
-     `.selection-star-overlay`.)
+     A rail — this one and `.row-attention`'s — is a box-shadow, and on a
+     table row it is drawn on the row's FIRST CELL, never on the <tr>:
+     WebKit (Safari) paints no shadow on a table row, though it reports the
+     computed style. Chromium and Firefox paint both alike.
 
-     Reads --niord-accent(-hover) so the country swap flips it too.
+     Reads --niord-accent so the country swap flips it too.
      -------------------------------------------------------- */
-  /* Selection: a calm accent-soft wash + an inset left accent rail, with normal
-     (dark) text — not a heavy accent fill. The wash keeps the row's own text
-     colours readable, so no white-on-accent descendant overrides are needed.
-     (The rail is an inset box-shadow; under the message table's
-     border-collapse:separate box-shadow doesn't paint on the <tr>/<td>, so the
-     wash carries the cue for plain rows — the details view shows the rail on its
-     inner card div.) */
   .row-selected {
     background: var(--niord-accent-soft);
     color: var(--niord-fg);
+  }
+  .row-selected:not(tr),
+  tr.row-selected > :first-child {
     box-shadow: inset 3px 0 0 var(--niord-accent);
   }
   .row-interactive.row-selected:hover {
@@ -193,7 +188,8 @@
      Selection still outranks attention outright rather than relying on source order, so a
      row the user has just picked reads as selected — its rail switches to the accent, and
      the hover title continues to explain why the row was flagged. */
-  .row-attention:not(.row-selected) {
+  .row-attention:not(.row-selected, tr),
+  tr.row-attention:not(.row-selected) > :first-child {
     box-shadow: inset 3px 0 0 var(--niord-attention-rail);
   }
 
