@@ -19,6 +19,7 @@ package org.niord.core.integration;
 import org.springframework.transaction.annotation.Transactional;
 import org.niord.test.Tx;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.ApplicationContext;
 import org.springframework.test.util.AopTestUtils;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
@@ -34,11 +35,14 @@ import org.niord.core.message.MessagePart;
 import org.niord.core.message.MessagePartDesc;
 import org.niord.core.message.MessageSeries;
 import org.niord.core.message.MessageService;
+import org.niord.core.message.vo.SystemMessageSeriesVo.NumberSequenceType;
+import org.niord.core.promulgation.PromulgationType;
 import org.niord.core.util.UidUtils;
 import org.niord.model.message.MainType;
 import org.niord.model.message.MessagePartType;
 import org.niord.model.message.Status;
 import org.niord.model.message.Type;
+import org.niord.test.DeliveryFixtures;
 import org.niord.test.ITTest;
 import org.niord.test.http.HttpStub;
 
@@ -101,6 +105,9 @@ class NiordIntegrationImportITTest extends ITTest {
 
     @Autowired
     MessageService messageService;
+
+    @Autowired
+    ApplicationContext context;
 
     @PersistenceContext
     EntityManager em;
@@ -605,6 +612,172 @@ class NiordIntegrationImportITTest extends ITTest {
                     areasEmpty[0] = em.find(Message.class, importedId).getAreas().isEmpty());
             assertTrue(areasEmpty[0],
                     "an unresolvable area must be dropped when createBaseData is false");
+        }
+    }
+
+    // ------------------------------------------------------------------------------------------- //
+    // The checks of a save and of a publication
+    // ------------------------------------------------------------------------------------------- //
+
+    /** A message of the other server that is imported when nothing of it is changed */
+    private String goodMessageJson(String id, String sourceSeries) {
+        return remoteMessageJson(id, sourceSeries, MainType.NW, Type.COASTAL_WARNING,
+                System.currentTimeMillis() - 60_000L, System.currentTimeMillis() - 60_000L);
+    }
+
+    /** The JSON with the text replaced, which it must hold */
+    private static String with(String json, String text, String replacement) {
+        assertTrue(json.contains(text), json);
+        return json.replace(text, replacement);
+    }
+
+    private List<Status> statusesOf(String legacyId) {
+        return reloadByLegacyId(legacyId).stream().map(Message::getStatus).toList();
+    }
+
+    /** Each refused message is left out alone, and the others of the same answer are imported */
+    @Test
+    void messagesThatDoNotPassTheChecksAreLeftOutAndTheOthersAreImported() throws Exception {
+        try (HttpStub stub = HttpStub.start()) {
+            String src = uniqueSourceSeries();
+            String noTitle = uniqueLegacyId();
+            String ahead = uniqueLegacyId();
+            String markupInShortId = uniqueLegacyId();
+            String markupInReference = uniqueLegacyId();
+            String good = uniqueLegacyId();
+            stub.respondJson("[" + String.join(",",
+                    with(goodMessageJson(noTitle, src), "\"title\":\"remote title\"", "\"title\":\" \""),
+                    remoteMessageJson(ahead, src, MainType.NW, Type.COASTAL_WARNING, System.currentTimeMillis(),
+                            System.currentTimeMillis() + 3_600_000L),
+                    with(goodMessageJson(markupInShortId, src), "\"mainType\":\"NW\",\"type\"",
+                            "\"shortId\":\"NW-1 <b>\",\"mainType\":\"NW\",\"type\""),
+                    with(goodMessageJson(markupInReference, src), "\"parts\":",
+                            "\"references\":[{\"messageId\":\"NW-1 <b>\",\"type\":\"REFERENCE\"}],\"parts\":"),
+                    goodMessageJson(good, src)) + "]");
+
+            executionService.processNiordIntegration(integration(stub.baseUrl(), src));
+
+            assertEquals(List.of(), statusesOf(noTitle), "a message without a title");
+            assertEquals(List.of(), statusesOf(ahead), "a message with a publish-from date ahead");
+            assertEquals(List.of(), statusesOf(markupInShortId), "a short id with a markup character");
+            assertEquals(List.of(), statusesOf(markupInReference), "a reference with a markup character");
+            assertEquals(List.of(Status.PUBLISHED), statusesOf(good), "the message after them");
+        }
+    }
+
+    /** What the other server does not serve as published is not stored, and its earlier copy is withdrawn */
+    @Test
+    void aMessageServedWithAnotherStatusIsNotStoredAndItsEarlierCopyIsCancelled() throws Exception {
+        try (HttpStub stub = HttpStub.start()) {
+            String src = uniqueSourceSeries();
+            String draft = uniqueLegacyId();
+            String cancelled = uniqueLegacyId();
+            String good = uniqueLegacyId();
+            commitLocalPublished(cancelled, new Date(0L));
+            stub.respondJson("[" + String.join(",",
+                    with(goodMessageJson(draft, src), "\"PUBLISHED\"", "\"DRAFT\""),
+                    with(goodMessageJson(cancelled, src), "\"PUBLISHED\"", "\"CANCELLED\""),
+                    goodMessageJson(good, src)) + "]");
+
+            executionService.processNiordIntegration(integration(stub.baseUrl(), src));
+
+            assertEquals(List.of(), statusesOf(draft));
+            assertEquals(List.of(Status.CANCELLED), statusesOf(cancelled), "the copy is cancelled, and no other is made");
+            assertEquals(List.of(Status.PUBLISHED), statusesOf(good));
+        }
+    }
+
+    /** An update that is refused leaves the published copy as it is */
+    @Test
+    void aRefusedUpdateKeepsTheEarlierCopyPublished() throws Exception {
+        try (HttpStub stub = HttpStub.start()) {
+            String src = uniqueSourceSeries();
+            String id = uniqueLegacyId();
+            Integer copy = commitLocalPublished(id, new Date(0L));
+            stub.respondJson("[" + with(goodMessageJson(id, src), "\"title\":\"remote title\"", "\"title\":\"\"") + "]");
+
+            executionService.processNiordIntegration(integration(stub.baseUrl(), src));
+
+            assertEquals(List.of(Status.PUBLISHED), statusesOf(id), "no new copy");
+            assertEquals(Status.PUBLISHED, reloadById(copy).getStatus());
+        }
+    }
+
+    /** The files of an attachment stay on the other server, so the message is stored without it */
+    @Test
+    void aMessageWithAnAttachmentIsStoredWithoutIt() throws Exception {
+        try (HttpStub stub = HttpStub.start()) {
+            String src = uniqueSourceSeries();
+            String id = uniqueLegacyId();
+            String folder = UidUtils.uidToHashedFolderPath(Message.MESSAGE_REPO_FOLDER, id);
+            stub.respondJson("[" + with(goodMessageJson(id, src), "\"parts\":",
+                    "\"attachments\":[{\"type\":\"image/png\",\"fileName\":\"chart.png\",\"path\":\"" + folder
+                            + "/1/chart.png\"}],\"parts\":") + "]");
+
+            executionService.processNiordIntegration(integration(stub.baseUrl(), src));
+
+            assertEquals(List.of(Status.PUBLISHED), statusesOf(id));
+            Integer stored = reloadByLegacyId(id).get(0).getId();
+            assertEquals(0, Tx.requiringNew().call(() -> em.find(Message.class, stored).getAttachments().size()));
+        }
+    }
+
+    /** The other server's messages carry no promulgations: a mandatory one here does not stop them */
+    @Test
+    void aMandatoryPromulgationDoesNotStopTheImport() throws Exception {
+        PromulgationType.Requirement before = navtexRequirement(PromulgationType.Requirement.MANDATORY);
+        try (HttpStub stub = HttpStub.start()) {
+            String src = uniqueSourceSeries();
+            String id = uniqueLegacyId();
+            stub.respondJson("[" + goodMessageJson(id, src) + "]");
+
+            executionService.processNiordIntegration(integration(stub.baseUrl(), src));
+
+            assertEquals(List.of(Status.PUBLISHED), statusesOf(id));
+        } finally {
+            navtexRequirement(before);
+        }
+    }
+
+    /** Commits the requirement of the seeded navtex type, and returns the one it had */
+    private PromulgationType.Requirement navtexRequirement(PromulgationType.Requirement requirement) {
+        return Tx.requiringNew().call(() -> {
+            PromulgationType navtex = em.createNamedQuery("PromulgationType.findByTypeId", PromulgationType.class)
+                    .setParameter("typeId", "navtex").getSingleResult();
+            PromulgationType.Requirement before = navtex.getRequirement();
+            navtex.setRequirement(requirement);
+            return before;
+        });
+    }
+
+    /** In a series that does not number itself, a short id a public message of another series has is not used again */
+    @Test
+    void aShortIdAPublicMessageOfAnotherSeriesHasIsNotTaken() throws Exception {
+        DeliveryFixtures fixtures = new DeliveryFixtures(context, em);
+        try (HttpStub stub = HttpStub.start()) {
+            String n = DeliveryFixtures.uniq();
+            String other = fixtures.createSeries("it-int-o-" + n, MainType.NW, NumberSequenceType.NONE, null);
+            String target = fixtures.createSeries("it-int-t-" + n, MainType.NW, NumberSequenceType.NONE, null);
+            String stored = fixtures.published(other, "IT int " + n, null);
+            Tx.requiringNew().run(() -> em.createNamedQuery("Message.findByUid", Message.class)
+                    .setParameter("uid", stored).getSingleResult().setShortId("IT-" + n));
+            String src = uniqueSourceSeries();
+            String taken = uniqueLegacyId();
+            String free = uniqueLegacyId();
+            stub.respondJson("[" + String.join(",",
+                    with(goodMessageJson(taken, src), "\"mainType\":\"NW\",\"type\"",
+                            "\"shortId\":\"IT-" + n + "\",\"mainType\":\"NW\",\"type\""),
+                    with(goodMessageJson(free, src), "\"mainType\":\"NW\",\"type\"",
+                            "\"shortId\":\"IT-" + n + "-2\",\"mainType\":\"NW\",\"type\"")) + "]");
+            NiordIntegrationVo vo = integration(stub.baseUrl(), src);
+            vo.getMessageSeriesMappings().get(0).setTargetSeriesId(target);
+
+            executionService.processNiordIntegration(vo);
+
+            assertEquals(List.of(), statusesOf(taken));
+            assertEquals(List.of(Status.PUBLISHED), statusesOf(free));
+        } finally {
+            fixtures.removeAll();
         }
     }
 

@@ -5,8 +5,8 @@
 # scrub.sql replaces from niord_test, read-only, into shell variables, so they never leave the container and are never
 # written to disk or printed. It then fails (exit 1) when niord_guides still holds
 #   - a staff word in a tag name or a saved filter's name or parameters (case as written, letter boundaries),
-#   - staff initials in a title or subject of a never-public message,
-#   - a never-public message whose title or subject is only staff words, "test", "diverse" and the country name,
+#   - staff initials in a title or subject of a message without a publish date (scrub.sql deletes every message that is
+#     not public; check.sql checks that),
 #   - the private contact's text in any message part, or its words in the notice's search row,
 #   - a person's address (scrub.sql's g_person_mail: the users' addresses and the comment recipients', not the
 #     functional mailboxes, and the private mailbox) in any text, JSON or search column of any table of the copy,
@@ -135,7 +135,7 @@ SELECT 'MessageFilter.name, parameters: a staff word',
        (SELECT count(DISTINCT f.id) FROM public."MessageFilter" f
         JOIN sw ON concat_ws(' ', f.name, f.parameters) ~ ('(^|[^[:alpha:]])' || sw.w || '([^[:alpha:]]|$)'))
 UNION ALL
-SELECT 'never-public title or subject: staff initials',
+SELECT 'a title or subject without a publish date: staff initials',
        (SELECT count(*) FROM (
             SELECT d.title AS t FROM public."Message" m JOIN public."MessageDesc" d ON d.entity_id = m.id
             WHERE m."publishDateFrom" IS NULL
@@ -145,20 +145,6 @@ SELECT 'never-public title or subject: staff initials',
             WHERE m."publishDateFrom" IS NULL) x
         WHERE EXISTS (SELECT 1 FROM sw WHERE sw.kind = 'initials'
                       AND x.t ~ ('(^|[^[:alpha:]])' || sw.w || '([^[:alpha:]]|$)')))
-UNION ALL
-SELECT 'never-public test message named after a colleague',
-       (WITH np AS (SELECT id FROM public."Message"
-                    WHERE "publishDateFrom" IS NULL AND status IN ('DRAFT', 'VERIFIED', 'DELETED')),
-        txt AS (SELECT np.id, d.title AS t FROM np JOIN public."MessageDesc" d ON d.entity_id = np.id
-                UNION ALL
-                SELECT np.id, pd.subject FROM np JOIN public."MessagePart" p ON p.message_id = np.id
-                JOIN public."MessagePartDesc" pd ON pd.entity_id = p.id),
-        tok AS (SELECT txt.id, txt.t, lower(x) AS x
-                FROM txt, regexp_split_to_table(coalesce(txt.t, ''), '[^[:alpha:]]+') x WHERE x <> ''),
-        hit AS (SELECT id FROM tok GROUP BY id, t
-                HAVING bool_and(x IN ('test', 'diverse', 'danmark', 'denmark') OR x IN (SELECT lower(w) FROM sw))
-                   AND bool_or(x IN (SELECT lower(w) FROM sw)))
-        SELECT count(DISTINCT id) FROM hit)
 UNION ALL
 SELECT 'the private contact: in a message part, or in its search row',
        (SELECT count(*) FROM public."MessagePartDesc" pd JOIN ct ON position(upper(ct.t) IN upper(pd.details)) > 0)

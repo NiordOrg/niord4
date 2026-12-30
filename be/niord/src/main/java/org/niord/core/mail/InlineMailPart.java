@@ -46,8 +46,16 @@ public class InlineMailPart implements Serializable {
 	 * @return a data-handler for this part
 	 */
 	public DataHandler getDataHandler(Cache<URL, CachedUrlData> cache) throws MessagingException {
+		return new DataHandler(getDataSource(cache));
+	}
+
+	/**
+	 * Returns the data source of this part
+	 * @return the data source of this part
+	 */
+	CachedUrlDataSource getDataSource(Cache<URL, CachedUrlData> cache) throws MessagingException {
 		try {
-			return new DataHandler(new CachedUrlDataSource(new URL(url), cache));
+			return new CachedUrlDataSource(new URL(url), cache);
 		} catch (MalformedURLException ex) {
 			throw new MessagingException("Invalid url " + url);
 		}

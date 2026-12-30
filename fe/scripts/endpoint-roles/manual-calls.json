@@ -17,6 +17,45 @@
       "reason": "An input: each page binds its API service's uploadUrl(), which the extractor reports as a POST of its own (member <Service>.uploadUrl)."
     },
     {
+      "file": "ui-apps/admin/src/app/features/admin/sections/admin/publications/issue-detail.ts",
+      "expression": "address",
+      "reason": "openUnreleased(address) opens the document of an issue that is not released: the address the server reported, which opensWithTicket (unreleased-document.ts) found to be a repository file.",
+      "calls": [
+        {
+          "verb": "GET",
+          "path": "/rest/repo/file/{}",
+          "params": [],
+          "ticketRoles": ["user"]
+        }
+      ]
+    },
+    {
+      "file": "ui-apps/admin/src/app/features/admin/sections/admin/publications/one-off-detail.ts",
+      "expression": "address",
+      "reason": "openUnreleased(address) opens the document of a one-off publication that is not released: the address the server reported, which opensWithTicket (unreleased-document.ts) found to be a repository file.",
+      "calls": [
+        {
+          "verb": "GET",
+          "path": "/rest/repo/file/{}",
+          "params": [],
+          "ticketRoles": ["user"]
+        }
+      ]
+    },
+    {
+      "file": "ui-apps/admin/src/app/features/admin/sections/admin/publications/publications-page.ts",
+      "expression": "address",
+      "reason": "openUnreleased(address) opens the document of a one-off publication in the list that is not released: the address the server reported, which opensWithTicket (unreleased-document.ts) found to be a repository file.",
+      "calls": [
+        {
+          "verb": "GET",
+          "path": "/rest/repo/file/{}",
+          "params": [],
+          "ticketRoles": ["user"]
+        }
+      ]
+    },
+    {
       "file": "ui-apps/admin/src/app/shared/components/file-upload/file-upload.ts",
       "expression": "target",
       "reason": "An input: the attachments and the layout fields bind their uploadUrl, which the extractor reports as a POST of its own (member AttachmentsField.uploadUrl, LayoutField.uploadUrl)."

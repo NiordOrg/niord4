@@ -25,7 +25,9 @@ import org.niord.core.service.BaseService;
 import org.niord.core.user.User;
 
 import java.util.Date;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 import java.util.UUID;
 
 /**
@@ -219,6 +221,60 @@ public class IssueLifecycleService extends BaseService {
                                 + "', which was released covering up to " + closed + ". Those messages "
                                 + "have already gone out; an issue claiming them again would publish "
                                 + "them twice under two names.");
+            }
+        }
+    }
+
+    /**
+     * An issue that is put back may not share its period with a PUBLISHED one.
+     *
+     * While an issue is retired its period is free, and a replacement for it may
+     * have been published. Both on the public list would be two documents for one
+     * period, so the replacement is retired first.
+     *
+     * Both bounds count here, which {@link #assertNoOverlap} does not need for an
+     * issue that is about to be created: a replacement that begins later within
+     * this issue's period covers it too. Periods that only touch are the chain. An
+     * issue without a begin covers everything before its close; one without a
+     * close has released no period and claims none, as in {@link #assertNoOverlap}.
+     *
+     * AN EDITION MAY STAND BESIDE THE ISSUES IT SUPERSEDES. A new edition is made
+     * for a period its predecessor covers, and publishing it caps the predecessor's
+     * window; putting it back restores exactly that state. The other direction is
+     * refused: the predecessor's period is the edition's now.
+     */
+    private void assertPeriodNotCovered(PublicationIssue issue) {
+        PublicationSeries series = issue.getSeries();
+        Date from = issue.getIntervalFrom();
+        Date to = issue.effectiveCutoff();
+        if (series == null || to == null
+                || series.getTimeRelation() == null || !series.getTimeRelation().tiles()) {
+            return;
+        }
+        // The issue itself and the issues it supersedes
+        Set<Integer> own = new HashSet<>();
+        PublicationIssue edition = issue;
+        while (edition != null && own.add(edition.getId())) {
+            edition = edition.getSupersedes();
+        }
+        List<PublicationIssue> released = em.createQuery(
+                        "SELECT i FROM PublicationIssue i WHERE i.series = :s AND i.status IN :st "
+                                + "ORDER BY i.id DESC", PublicationIssue.class)
+                .setParameter("s", series)
+                .setParameter("st", IssuePublishService.COVERING_STATUSES)
+                .getResultList();
+
+        for (PublicationIssue other : released) {
+            Date opened = other.getIntervalFrom();
+            Date closed = other.effectiveCutoff();
+            if (!own.contains(other.getId()) && closed != null
+                    && (opened == null || opened.getTime() < to.getTime())
+                    && (from == null || from.getTime() < closed.getTime())) {
+                throw new TransitionRefusedException("ISSUE_INTERVAL_OVERLAP",
+                        "the period of this issue is covered by '" + other.getPublicId()
+                                + "' now, which was released covering up to " + closed + ". Retire that "
+                                + "issue first; two published issues for one period would publish the "
+                                + "same messages twice under two names.");
             }
         }
     }
@@ -462,13 +518,14 @@ public class IssueLifecycleService extends BaseService {
         return em.merge(issue);
     }
 
-    /** T4. Put a retired issue back. */
+    /** T4. Put a retired issue back, unless another published issue covers its period now. */
     @Transactional
     public PublicationIssue reactivate(PublicationIssue issue, User actor, String reason) {
         if (issue.getStatus() != IssueStatus.RETIRED) {
             throw new TransitionRefusedException("ISSUE_NOT_RETIRED",
                     "only a retired issue can be reactivated");
         }
+        assertPeriodNotCovered(issue);
         issue.setStatus(IssueStatus.PUBLISHED);
         issue.setRetiredAt(null);
         issue.setRetiredBy(null);

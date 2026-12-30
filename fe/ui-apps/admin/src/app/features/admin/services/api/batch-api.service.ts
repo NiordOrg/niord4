@@ -1,8 +1,9 @@
 import { HttpClient } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
-import { Observable, map } from 'rxjs';
+import { Observable, map, of } from 'rxjs';
 
 import { APP_CONFIG } from '../../../../core/config/app-config.token';
+import { pathSegment } from '../../../../shared/api/path-segment';
 
 /** One batch job type in the status payload — drives the type-list cards. */
 export interface BatchType {
@@ -124,8 +125,8 @@ const JAVASCRIPT_SCRIPT_NAME = 'javascript.js';
  * only `runningExecutions`) and the Batch Jobs page (which also reads the
  * per-type counts) — the `types[]` surface was added ADDITIVELY, so the badge
  * keeps working unchanged. The instance/action/log/execute methods back the
- * full monitoring page. The download + thumbnail endpoints are reached by URL
- * (ticketed anchor / `<img>`), not through this service.
+ * full monitoring page. The download endpoint is reached by URL (ticketed
+ * anchor), not through this service.
  */
 @Injectable({ providedIn: 'root' })
 export class BatchApiService {
@@ -143,15 +144,20 @@ export class BatchApiService {
 
   /**
    * Server-paged instances for a job type. `page` is 0-based; the backend
-   * computes the offset as `page * pageSize`.
+   * computes the offset as `page * pageSize`. The job name can come from the page's
+   * address; one that cannot be a path segment is no job's and has no instances.
    */
   getInstances(
     jobName: string,
     page: number,
     pageSize: number,
   ): Observable<BatchInstanceSearchResult> {
+    const job = pathSegment(jobName);
+    if (job === '') {
+      return of({ data: [], total: 0, size: 0 });
+    }
     return this.http
-      .get<BatchInstanceSearchResultVo>(`${this.apiBaseUrl}/batch/${jobName}/instances`, {
+      .get<BatchInstanceSearchResultVo>(`${this.apiBaseUrl}/batch/${job}/instances`, {
         params: { page: String(page), pageSize: String(pageSize) },
       })
       .pipe(
@@ -202,14 +208,21 @@ export class BatchApiService {
 
   /** Bare instance-download URL (the ticketed download service appends `?ticket=`). */
   downloadUrl(instanceId: number, fileName: string): string {
-    // `encodeURI` (not component-encoding): fileName may legitimately contain
-    // `/` path separators, which must survive into the URL.
-    return `${this.apiBaseUrl}/batch/instance/${instanceId}/download/${encodeURI(fileName)}`;
+    // Segment by segment: fileName may legitimately contain `/` path separators,
+    // which must survive into the URL, while a `?` or a `#` is part of the name.
+    const path = fileName
+      .split('/')
+      .map(pathSegment)
+      .filter((segment) => segment !== '')
+      .join('/');
+    return `${this.apiBaseUrl}/batch/instance/${instanceId}/download/${path}`;
   }
 
-  /** Instance thumbnail URL (PermitAll image endpoint). */
-  thumbnailUrl(instanceId: number): string {
-    return `${this.apiBaseUrl}/batch/instance/${instanceId}/thumbnail.png`;
+  /** The icon of an instance's data file (the server redirects to the file type's icon). */
+  getThumbnail(instanceId: number): Observable<Blob> {
+    return this.http.get(`${this.apiBaseUrl}/batch/instance/${instanceId}/thumbnail.png`, {
+      responseType: 'blob',
+    });
   }
 
   /** Batch-set ZIP upload endpoint — handed to the shared JSON-import dialog. */

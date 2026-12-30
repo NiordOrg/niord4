@@ -88,7 +88,7 @@ test.describe('admin charts section', () => {
     await expect(dialog).toBeVisible(); // back on the drawer, still open
   });
 
-  test('the cog Import opens the JSON upload dialog; Export opens the public list in a new tab', async ({
+  test('the cog Import opens the JSON upload dialog; Export opens the list in a new tab', async ({
     authenticatedPage,
   }) => {
     await authenticatedPage.goto('/admin/charts');

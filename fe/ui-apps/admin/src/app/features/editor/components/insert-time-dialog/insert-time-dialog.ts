@@ -9,6 +9,7 @@ import {
   type DateIntervalTranslation,
 } from '../../../../shared/utils/translate-date-interval';
 import type { DateInterval, Message } from '../../../messages/models/message.model';
+import { SafeMessageHtmlPipe } from '../../../messages/pipes/safe-message-html.pipe';
 import { readFormatTimeSettings, writeFormatTimeSettings } from './format-time-prefs';
 
 /**
@@ -26,7 +27,7 @@ import { readFormatTimeSettings, writeFormatTimeSettings } from './format-time-p
  */
 @Component({
   selector: 'app-insert-time-dialog',
-  imports: [TranslocoPipe, Dialog],
+  imports: [TranslocoPipe, Dialog, SafeMessageHtmlPipe],
   template: `
     <app-dialog
       [visible]="visible()"
@@ -108,7 +109,7 @@ import { readFormatTimeSettings, writeFormatTimeSettings } from './format-time-p
             <span class="text-sm font-medium">{{ 'editor.dialog.time.result' | transloco }}</span>
             <div
               class="prose-sm max-w-none rounded border border-surface-200 p-2"
-              [innerHTML]="preview()"
+              [innerHTML]="preview() | safeMessageHtml"
             ></div>
           </div>
         </div>

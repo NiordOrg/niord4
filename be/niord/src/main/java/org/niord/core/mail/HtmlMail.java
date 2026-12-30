@@ -68,6 +68,11 @@ import java.util.stream.Collectors;
  * http(s) or {@code data:} image elsewhere keeps its absolute address for the recipient's mail client to
  * load or not, and an image of any other kind ({@code file:}, {@code jar:} ...) is dropped. An own stylesheet or
  * image that cannot be fetched is left out with a WARN; the mail goes out without it.
+ * <p>
+ * What a mail takes into memory is limited: a stylesheet larger than {@link #MAX_STYLESHEET_BYTES} is left out, and
+ * after {@link #MAX_INLINE_IMAGES} different images, as after the byte limits of
+ * {@link Mail#compose(jakarta.mail.Session, org.infinispan.Cache)}, an image keeps its absolute address. A WARN says
+ * so, and the mail goes out.
  */
 @SuppressWarnings("unused")
 public class HtmlMail extends Mail {
@@ -76,8 +81,16 @@ public class HtmlMail extends Mail {
 
     public enum StyleHandling { INLINE_CSS, INLINE_STYLES }
 
+    /** The most different images inlined in one mail */
+    static final int MAX_INLINE_IMAGES = 100;
+
+    /** The most bytes of one stylesheet: 1 MB */
+    static final int MAX_STYLESHEET_BYTES = 1024 * 1024;
+
     private int cidIndex = 0;
-    private Map<String, InlineMailPart> inlinePartsLookup = new HashMap<>();
+
+    /** In the order of the document, so the first images are the ones inside the limits */
+    private Map<String, InlineMailPart> inlinePartsLookup = new LinkedHashMap<>();
 
     /** The base URI of the document: the only origin its resources are fetched from */
     private final String baseUri;
@@ -331,6 +344,8 @@ public class HtmlMail extends Mail {
      */
     protected void inlineImages(Document doc) {
         Elements elms = doc.select("img[src]");
+        int images = 0;
+        boolean warned = false;
         for (Element e : elms) {
 
             // A blank src resolves to the (non-empty) base URI via absUrl(), so guard the raw
@@ -352,6 +367,15 @@ public class HtmlMail extends Mail {
                     e.attr("src", url);
                 } else {
                     e.remove();
+                }
+                continue;
+            }
+            if (!inlinePartsLookup.containsKey(url) && ++images > MAX_INLINE_IMAGES) {
+                e.attr("src", url);
+                if (!warned) {
+                    log.warn("A mail with more than " + MAX_INLINE_IMAGES + " images: it links to the rest, from "
+                            + url);
+                    warned = true;
                 }
                 continue;
             }
@@ -384,7 +408,13 @@ public class HtmlMail extends Mail {
     private String fetchText(String url) throws IOException {
         HttpURLConnection connection = SameOriginFetch.open(url, baseUri);
         try (InputStream in = connection.getInputStream()) {
-            return new String(in.readAllBytes(), StandardCharsets.UTF_8);
+            byte[] content = in.readNBytes(MAX_STYLESHEET_BYTES + 1);
+            if (content.length > MAX_STYLESHEET_BYTES) {
+                // Do not wait for the rest
+                connection.disconnect();
+                throw new IOException("larger than " + MAX_STYLESHEET_BYTES + " bytes");
+            }
+            return new String(content, StandardCharsets.UTF_8);
         } finally {
             connection.disconnect();
         }

@@ -74,7 +74,7 @@ import java.util.stream.Collectors;
  * <p>The HTTP layer cannot be tightened to {@code authenticated()}. The one-time <em>tickets</em>
  * that authorize non-Ajax downloads (see {@code TicketRestService}) travel as a {@code ?ticket=}
  * query parameter rather than as a bearer token, so Spring Security never sees them: every ticketed
- * export, and the {@code PublicationRestService} report self-call, would be rejected before its
+ * export would be rejected before its
  * ({@code @PermitAll}, programmatically role-checked) handler ran. The one exception is the
  * actuator. Those endpoints are not {@code @RestController} handlers, so neither a JSR-250
  * annotation nor {@code RestControllerSecurityAnnotationTest} covers them, and unlike every other
@@ -87,9 +87,10 @@ import java.util.stream.Collectors;
  * {@code EndpointRequest.toAnyEndpoint()} also covers the links index, so an anonymous
  * {@code GET /rest/actuator} — which used to answer {@code 200} with a discovery document listing the
  * exposed endpoints — is now {@code 401}. That is deliberate; the probe paths under
- * {@code /rest/actuator/health} are unaffected. Residual, and out of reach of any rule on this chain:
- * setting {@code management.server.port} moves the whole actuator surface onto a child management
- * context with its own filter chain, which this configuration does not apply to.
+ * {@code /rest/actuator/health} are unaffected. Setting {@code management.server.port} moves the
+ * actuator to a port of its own, where this chain guards it too: health answers, everything else is
+ * {@code 401}. {@code CountryContractGuard} refuses the property in a jar all the same: the probes
+ * of a deployment ask the application's own port.
  */
 @Configuration
 @EnableMethodSecurity(jsr250Enabled = true)

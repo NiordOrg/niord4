@@ -29,6 +29,7 @@ import org.niord.core.dictionary.vo.DictionaryKeyUsersVo;
 import org.niord.core.dictionary.vo.DictionaryVo;
 import org.niord.core.dictionary.vo.ExportedDictionaryVo;
 import org.niord.core.user.Roles;
+import org.niord.core.user.UserService;
 import org.niord.core.util.JsonUtils;
 import org.niord.core.util.WebUtils;
 import org.niord.model.DataFilter;
@@ -57,6 +58,7 @@ import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 import java.util.stream.Collectors;
 
 /**
@@ -70,14 +72,21 @@ public class DictionaryRestService extends AbstractBatchableRestService {
 
     static final org.slf4j.Logger log = org.slf4j.LoggerFactory.getLogger(DictionaryRestService.class);
 
+    /** The most entries with an AtoN filter one request may ask to have matched, a page of a search elsewhere */
+    static final int MAX_ATON_FILTERS = 1000;
+
     private final DictionaryService dictionaryService;
 
-    DictionaryRestService(DictionaryService dictionaryService) {
+    private final UserService userService;
+
+    DictionaryRestService(DictionaryService dictionaryService, UserService userService) {
         this.dictionaryService = dictionaryService;
+        this.userService = userService;
     }
 
     /** Returns the dictionaries with the given name */
     @GetMapping(value = "/names", produces = "application/json;charset=UTF-8")
+    @RolesAllowed(Roles.SYSADMIN)
     public List<String> getDictionaryNames() {
         return dictionaryService.getDictionaryNames();
     }
@@ -89,6 +98,7 @@ public class DictionaryRestService extends AbstractBatchableRestService {
     // constraint "/dictionary/web_en.properties" would match this 1-variable mapping (name="web_en.properties")
     // instead of the 2-variable .properties export — JAX-RS preferred the more-literal pattern.
     @GetMapping(value = "/dictionary/{name:[^.]+}", produces = "application/json;charset=UTF-8")
+    @RolesAllowed(Roles.SYSADMIN)
     public DictionaryVo getDictionary(@PathVariable("name") String name) {
         return dictionaryService.getCachedDictionary(name);
     }
@@ -96,7 +106,8 @@ public class DictionaryRestService extends AbstractBatchableRestService {
     /**
      * Returns the dictionary entries with the given name. A translation whose value still equals what start-up
      * added or adopted carries {@code asAdded: true}, so the administration app lets its own text win
-     * (docs/code-data-config-plan.md §4.5).
+     * (docs/code-data-config-plan.md §4.5). The language's translation is sorted first in a copy: the cached
+     * dictionary is shared between requests, and a read leaves it as it is.
      */
     @GetMapping(value = "/dictionary/{name}/entries", produces = "application/json;charset=UTF-8")
     public List<DictionaryEntryVo> getDictionaryEntries(
@@ -110,6 +121,7 @@ public class DictionaryRestService extends AbstractBatchableRestService {
                 .getEntries()
                 .values()
                 .stream()
+                .map(DictionaryEntryVo::copyWithOwnDescs)
                 .sorted(Comparator.comparing(e -> e.getKey().toLowerCase()))
                 .collect(Collectors.toList());
 
@@ -121,6 +133,7 @@ public class DictionaryRestService extends AbstractBatchableRestService {
 
     /** Exports the dictionary as a text file */
     @GetMapping(value = "/dictionary/{name}_{lang}.properties", produces = "text/plain;charset=UTF-8")
+    @RolesAllowed(Roles.SYSADMIN)
     public String getDictionaryEntriesAsPropertyFile(@PathVariable("name") String name, @PathVariable("lang") String lang) {
         DictionaryVo dict = dictionaryService.getCachedDictionary(name);
         if (dict == null) {
@@ -142,11 +155,24 @@ public class DictionaryRestService extends AbstractBatchableRestService {
         return result.toString();
     }
 
-    /** Exports the dictionaries with the comma-separated names as a JSON file */
+    /**
+     * Exports the dictionaries with the comma-separated names as a JSON file, each once, in the order first named.
+     * <p>
+     * The export is opened as a link, which carries no token but a ticket asked for with the role, so the role is
+     * checked here and not by an annotation.
+     */
     @GetMapping(value = "/dictionary/{names}.json", produces = "application/json;charset=UTF-8")
+    @PermitAll // Sysadmin role enforced programmatically
     public List<ExportedDictionaryVo> exportDictionary(@PathVariable("names") String names) {
 
+        // The role of the signed-in user, or of the ticket a link carries
+        if (!userService.isCallerInRole(Roles.SYSADMIN)) {
+            throw new NiordWebException(403);
+        }
+
         return Arrays.stream(names.split(","))
+                .map(String::trim)
+                .distinct()
                 .map(name -> dictionaryService.getCachedDictionary(name))
                 .filter(Objects::nonNull)
                 .map(ExportedDictionaryVo::new)
@@ -270,6 +296,12 @@ public class DictionaryRestService extends AbstractBatchableRestService {
         return executeBatchJobFromUploadedFile(request, "dictionary-import");
     }
 
+    /** The ticks of the import preview, read by the import job */
+    @Override
+    protected Set<String> acceptedFormFields() {
+        return Set.of(DictionaryService.IMPORT_ADD, DictionaryService.IMPORT_OVERWRITE);
+    }
+
     /**
      * *******************************************
      * AtoN matching
@@ -279,7 +311,8 @@ public class DictionaryRestService extends AbstractBatchableRestService {
     /**
      * Matches an AtoN against a list of dictionary entries. The entries' AtoN filters come from the request
      * body, so they are checked against the AtoN filter grammar before they are run (see AtonFilter), and
-     * the endpoint is for editors, the role of the message editor that selects list values from an AtoN.
+     * the endpoint is for editors, the role of the message editor that selects list values from an AtoN. More than
+     * {@link #MAX_ATON_FILTERS} filters are refused, and so are filters that take too long (see MatchDeadline).
      */
     @PutMapping(value = "/matches-aton",
             consumes = "application/json;charset=UTF-8",
@@ -291,8 +324,13 @@ public class DictionaryRestService extends AbstractBatchableRestService {
             throw new NiordWebException("No proper message specified", 400);
         }
 
-        if (params.getValues().stream().noneMatch(d -> StringUtils.isNotBlank(d.getAtonFilter()))) {
+        long filters = params.getValues().stream().filter(d -> StringUtils.isNotBlank(d.getAtonFilter())).count();
+        if (filters == 0) {
             return null;
+        }
+        if (filters > MAX_ATON_FILTERS) {
+            throw new NiordWebException("At most " + MAX_ATON_FILTERS + " entries with an AtoN filter can be matched"
+                    + " at a time", 400);
         }
 
         return dictionaryService.matchesAton(params.getAton(), params.getValues());

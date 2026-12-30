@@ -93,6 +93,18 @@ flowchart TD
   failed --> remedy["A new, empty database, the backend started on it, the same command and archives"]
 ```
 
+## The limits of later uploads
+
+What is uploaded in daily use has limits of its own, which a deployment can change as Spring
+properties. The defaults suit a database volume of 10 GiB; a larger or smaller one sets its own.
+
+| Property                       | Default | What it limits                                                                                        |
+| ------------------------------ | ------- | ----------------------------------------------------------------------------------------------------- |
+| `niord.repo.temp-upload-limit` | `2GB`   | the files being edited, together, in the database: above it an uploaded attachment is refused         |
+| `niord.repo.temp-copy-limit`   | `3GB`   | the same total, above which a message with files cannot be copied; keep it the higher of the two      |
+| `niord.batch.upload-limit`     | `500MB` | the files in the batch job folder, together: above it an uploaded import file or batch set is refused |
+| `niord.batch.upload-min-free`  | `256MB` | the space such an upload leaves free on the volume of the home folder                                 |
+
 ## If the sysadmin pages are out of reach
 
 The administration app grants a role from the Keycloak client of the domain chosen in the menu, and
@@ -155,7 +167,9 @@ flowchart TD
   every domain.
 - The app acts in Keycloak with the signed-in person's own rights. A sysadmin who creates domain
   clients needs the `realm-management` client's `manage-clients` role, and an admin who manages
-  users needs its `manage-users` role. Give these through a group.
+  users needs its `manage-users` and `view-clients` roles: the app reads the clients to see which roles
+  a group or a user has, and refuses the change when it cannot. Give these through a group. An admin's
+  group needs no `manage-clients`.
 
 Give your first sysadmin the `sysadmin` role on `niord-client-master`. It opens the Sysadmin area
 in every domain, and the backend's interface, such as the bootstrap command. The `sysadmin` role on
@@ -426,7 +440,10 @@ whether the deployment is production (`mode`: any value but `production` makes i
 which shows a test banner in both applications and labels what the backend sends to the public as
 test data; the shipped settings file says `test`; see [The execution mode](#the-execution-mode)),
 and `documentationUrl`, which
-the Help links open. A copy of production's data carries production's values of these two, so give
+the Help links open. The page refuses an address that is not an http or https address with a host, and a
+`mailValidRecipients` that is neither `ALL`, `LOG` nor a list of e-mail addresses; a restored row or a
+start-up value is not checked, and a `mailValidRecipients` of another kind then holds every mail, as `LOG`
+does. A copy of production's data carries production's values of these two, so give
 each environment its own at the server's start (below). The language keys are in
 [A new language in a running deployment](#a-new-language-in-a-running-deployment).
 

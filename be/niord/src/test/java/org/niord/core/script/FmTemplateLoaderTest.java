@@ -95,7 +95,7 @@ public class FmTemplateLoaderTest {
         StubResourceService(Map<String, ScriptResource> byPath) {
             // The refactor moved the former @Inject fields (userService, app) into a package-private
             // constructor. The test never touched them, so they stay null exactly as before.
-            super(null, null);
+            super(null, null, null);
             this.byPath = byPath;
         }
 

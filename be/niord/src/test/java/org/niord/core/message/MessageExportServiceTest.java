@@ -321,6 +321,29 @@ class MessageExportServiceTest {
                 && e.getFormattedMessage().contains("cannot be marked as test data")), "a line names it: " + logged.list);
     }
 
+    @Test
+    void outsideProductionAPdfWhoseTurnToBeMarkedDidNotComeIsLeftOutAndTheExportGoesOn() throws Exception {
+        rows.put(repoPath + "/1/notice.pdf", PDF);
+        when(app.isNonProduction()).thenReturn(true);
+        when(testDataStamp.stamped(any(RepoFileInfo.class)))
+                .thenThrow(mock(TestDataPdfStamp.StampingBusyException.class));
+
+        ListAppender<ILoggingEvent> logged = listen();
+        Map<String, byte[]> entries;
+        try {
+            entries = export(message(attachment(repoPath + "/1/notice.pdf", "notice.pdf"),
+                    attachment(repoPath + "/1/photo.jpg", "photo.jpg")));
+        } finally {
+            ((Logger) LoggerFactory.getLogger(MessageExportService.class)).detachAppender(logged);
+        }
+
+        assertFalse(entries.containsKey(repoPath + "/1/notice.pdf"), "no entry for the PDF that was not marked");
+        assertFalse(anyEntryHolds(entries, PDF), "its bytes are nowhere in the archive");
+        assertArrayEquals(OWN, entries.get(repoPath + "/1/photo.jpg"), "the rest of the export is unaffected");
+        assertTrue(logged.list.stream().anyMatch(e -> e.getFormattedMessage().contains(repoPath + "/1/notice.pdf")
+                && e.getFormattedMessage().contains("the server is busy")), "a line names it: " + logged.list);
+    }
+
     /** Collects what the export logs */
     private static ListAppender<ILoggingEvent> listen() {
         ListAppender<ILoggingEvent> appender = new ListAppender<>();

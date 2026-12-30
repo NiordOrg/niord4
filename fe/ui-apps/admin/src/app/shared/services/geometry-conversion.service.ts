@@ -7,6 +7,7 @@ import { LineString, MultiLineString, MultiPolygon, Point, Polygon } from 'ol/ge
 import type Geometry from 'ol/geom/Geometry';
 import { getCenter as olGetExtentCenter } from 'ol/extent';
 
+import { withoutShapeProperty } from '@niord/map/drawable-feature';
 import type { GeometryFeature, GeometryFeatureCollection } from '../models/geometry.model';
 
 const DATA_PROJECTION = 'EPSG:4326';
@@ -24,7 +25,7 @@ export class GeometryConversionService {
 
   /** Reads a GeoJSON feature (in 4326) into an OL feature (in 3857). */
   gjToOlFeature(feature: GeometryFeature): OlFeature {
-    return this.geoJson.readFeature(feature, {
+    return this.geoJson.readFeature(withoutShapeProperty(feature), {
       dataProjection: DATA_PROJECTION,
       featureProjection: FEATURE_PROJECTION,
     }) as OlFeature;

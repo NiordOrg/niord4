@@ -30,6 +30,7 @@ const HEAD = '1'.repeat(40);
 const BASE = '2'.repeat(40);
 const PUSHED = '3'.repeat(40);
 const FE_SHA = 'a'.repeat(64);
+const PARENT_SHA = 'd'.repeat(64);
 const KIT_SHA = 'b'.repeat(64);
 const DA_PIN = `ghcr.io/sifa-dk/niord-lang-da:2@sha256:${'d'.repeat(64)}`;
 // The home's newest da pack, which the pin refresh moves DA_PIN to.
@@ -372,7 +373,7 @@ describe("base-bump.yml: the template's shape", () => {
       .filter(({ step }) => Object.hasOwn(step.env ?? {}, 'GITHUB_TOKEN'))
       .map(({ job, name }) => `${job}: ${name}`);
     const maven = [
-      'Fetch the two zips',
+      'Fetch the two zips and the parent pom',
       'Make the set-up record of the old version',
       'Set up the new version',
       'List the new release folders',
@@ -468,7 +469,7 @@ describe("base-bump.yml: the template's shape", () => {
     assert.deepEqual(ids('compute'), {
       pr: 'Which pull request',
       versions: 'Decide the versions',
-      zips: 'Fetch the two zips',
+      zips: 'Fetch the two zips and the parent pom',
       notes: 'Check the release notes',
       record: 'Make the set-up record of the old version',
       setup: 'Set up the new version',
@@ -642,7 +643,7 @@ describe("base-bump.yml: the steps' conditions on each path", () => {
   it('stops at the notes when they cannot be read or name other zips', () => {
     assert.deepEqual(stepsRunning('compute', compute(''), ['Check the release notes']), [
       ...ALWAYS,
-      'Fetch the two zips',
+      'Fetch the two zips and the parent pom',
       'Check the release notes',
     ]);
   });
@@ -935,6 +936,83 @@ describe('base-bump.yml: Decide the versions', () => {
     });
 });
 
+describe('base-bump.yml: Fetch the two zips and the parent pom', () => {
+  const FETCH = 'Fetch the two zips and the parent pom';
+  // Maven, faked: records its arguments and the pom it is given, and writes the artifact it copies.
+  const MVNW = [
+    '#!/bin/sh',
+    'printf "%s\\n" "$*" >> "$RUNNER_TEMP/maven.txt"',
+    'while [ $# -gt 0 ]; do',
+    '  case "$1" in',
+    '    -f) cp "$2" "$RUNNER_TEMP/given-pom.xml" ;;',
+    '    -Dartifact=*) artifact="${1#-Dartifact=}" ;;',
+    '    -DoutputDirectory=*) out="${1#-DoutputDirectory=}" ;;',
+    '  esac',
+    '  shift',
+    'done',
+    'IFS=:; set -- $artifact',
+    'printf "%s" "$2" > "$out/$2-$3.$4"',
+    '',
+  ].join('\n');
+
+  const fetched = (use) =>
+    inDir('fetch', { 'be/mvnw': MVNW }, (dir) => {
+      const result = runBash(runOf('compute', FETCH), {
+        cwd: dir,
+        env: { ...ENV, NEW, GITHUB_TOKEN: 'token' },
+        keep: true,
+      });
+      try {
+        assert.equal(result.status, 0, result.stdout + result.stderr);
+        const temp = (name) => fs.readFileSync(path.join(result.dir, 'runner-temp', name), 'utf8');
+        return use(result, temp);
+      } finally {
+        fs.rmSync(result.dir, { recursive: true, force: true });
+      }
+    });
+
+  it('hashes the two zips and the parent pom of the new version', () =>
+    fetched((result) => {
+      const hash = (text) => createHash('sha256').update(text).digest('hex');
+      assert.deepEqual(result.outputs, {
+        fe_sha256: hash('niord-fe-src'),
+        kit_sha256: hash('niord-country-kit'),
+        parent_sha256: hash('niord-parent'),
+      });
+    }));
+
+  it('runs Maven on a pom of its own without a parent, with strict checksums and one plugin of a fixed version', () =>
+    fetched((result, temp) => {
+      const runs = temp('maven.txt').trim().split('\n');
+      assert.equal(runs.length, 3, runs.join('\n'));
+      for (const run of runs) {
+        assert.match(run, / --strict-checksums /);
+        assert.match(run, / -f \S+\/fetch\/pom\.xml /);
+        assert.match(run, / org\.apache\.maven\.plugins:maven-dependency-plugin:3\.9\.0:copy /);
+      }
+      const pom = temp('given-pom.xml');
+      assert.doesNotMatch(pom, /<parent>|<plugin>/);
+      assert.deepEqual(
+        [...pom.matchAll(/<id>([^<]+)<\/id>/g)].map((match) => match[1]),
+        ['central', 'github'],
+      );
+    }));
+
+  it('reads be/pom.xml through Maven in no step before the release notes are checked', () => {
+    const compute = steps.filter(({ job }) => job === 'compute');
+    const checked = compute.findIndex(({ name }) => name === 'Check the release notes');
+    assert.ok(checked > 0);
+    for (const { name, step } of compute.slice(0, checked + 1)) {
+      const code = (step.run ?? '').replace(/^\s*#.*$/gm, '');
+      assert.doesNotMatch(code, /setup\.mjs/, name);
+      for (const line of code.split('\n').filter((text) => /\bmvnw?\b/.test(text)))
+        assert.doesNotMatch(line, /be\/pom\.xml/, name);
+    }
+    for (const { name, step } of compute.slice(checked + 1))
+      assert.match(step.if ?? '', /steps\.notes\.outputs\.notes == 'verified'/, name);
+  });
+});
+
 describe('base-bump.yml: Check the release notes', () => {
   const CALL = `gh release view v${NEW} --repo NiordOrg/niord4 --json body --jq .body`;
   const body = (...lines) =>
@@ -948,6 +1026,7 @@ describe('base-bump.yml: Check the release notes', () => {
     ].join('\n');
   const FE_LINE = `${FE_SHA}  niord-fe-src-${NEW}.zip`;
   const KIT_LINE = `${KIT_SHA}  niord-country-kit-${NEW}.zip`;
+  const PARENT_LINE = `${PARENT_SHA}  niord-parent-${NEW}.pom`;
   const notes = (answer, env = {}) =>
     runBash(runOf('compute', 'Check the release notes'), {
       env: {
@@ -956,6 +1035,7 @@ describe('base-bump.yml: Check the release notes', () => {
         PR: '12',
         FE_SHA256: FE_SHA,
         KIT_SHA256: KIT_SHA,
+        PARENT_SHA256: PARENT_SHA,
         GH_TOKEN: 't',
         ...env,
       },
@@ -969,15 +1049,15 @@ describe('base-bump.yml: Check the release notes', () => {
       },
     });
 
-  it('verifies the downloads against the two lines of the notes', () => {
-    const result = notes({ out: body(FE_LINE, KIT_LINE) });
+  it('verifies the downloads against the three lines of the notes', () => {
+    const result = notes({ out: body(FE_LINE, KIT_LINE, PARENT_LINE) });
     assert.equal(result.status, 0, result.stdout + result.stderr);
     assert.deepEqual(result.outputs, { notes: 'verified' });
     assert.deepEqual(result.calls, [CALL]);
   });
 
   it('reads notes written with CRLF', () => {
-    const result = notes({ out: body(FE_LINE, KIT_LINE).replaceAll('\n', '\r\n') });
+    const result = notes({ out: body(FE_LINE, KIT_LINE, PARENT_LINE).replaceAll('\n', '\r\n') });
     assert.equal(result.status, 0, result.stdout + result.stderr);
     assert.equal(result.outputs.notes, 'verified');
   });
@@ -985,18 +1065,27 @@ describe('base-bump.yml: Check the release notes', () => {
   for (const [what, text] of [
     [
       'notes that name another kit zip',
-      body(FE_LINE, `${'c'.repeat(64)}  niord-country-kit-${NEW}.zip`),
+      body(FE_LINE, `${'c'.repeat(64)}  niord-country-kit-${NEW}.zip`, PARENT_LINE),
     ],
+    [
+      'notes that name another parent pom',
+      body(FE_LINE, KIT_LINE, `${'c'.repeat(64)}  niord-parent-${NEW}.pom`),
+    ],
+    ['notes without a line for the parent pom', body(FE_LINE, KIT_LINE)],
     ['notes with one line only', body(FE_LINE)],
-    ['notes that give a line twice', body(FE_LINE, FE_LINE, KIT_LINE)],
-    ['notes of another version', body(`${FE_SHA}  niord-fe-src-4.0.1100.zip`, KIT_LINE)],
+    ['notes that give a line twice', body(FE_LINE, FE_LINE, KIT_LINE, PARENT_LINE)],
+    ['notes that give the parent pom twice', body(FE_LINE, KIT_LINE, PARENT_LINE, PARENT_LINE)],
+    [
+      'notes of another version',
+      body(`${FE_SHA}  niord-fe-src-4.0.1100.zip`, KIT_LINE, PARENT_LINE),
+    ],
   ])
     it(`refuses ${what}, pinning nothing`, () => {
       const result = notes({ out: text });
       assert.equal(result.status, 1, result.stdout + result.stderr);
       assert.match(
         result.stdout,
-        /::error::The registry's zips of 4\.0\.110 are not the ones release v4\.0\.110's notes in NiordOrg\/niord4 name/,
+        /::error::The registry's files of 4\.0\.110 are not the ones release v4\.0\.110's notes in NiordOrg\/niord4 name/,
       );
       assert.deepEqual(result.outputs, {});
     });
@@ -1035,10 +1124,12 @@ describe('base-bump.yml: Check the release notes', () => {
     });
 
   it('refuses downloads that were not hashed, asking gh nothing', () => {
-    const result = notes({ out: body(FE_LINE, KIT_LINE) }, { KIT_SHA256: '' });
-    assert.equal(result.status, 1);
-    assert.match(result.stdout, /::error::The two zips were not hashed\./);
-    assert.deepEqual(result.calls, []);
+    for (const missing of ['KIT_SHA256', 'PARENT_SHA256']) {
+      const result = notes({ out: body(FE_LINE, KIT_LINE, PARENT_LINE) }, { [missing]: '' });
+      assert.equal(result.status, 1);
+      assert.match(result.stdout, /::error::The two zips and the parent pom were not hashed\./);
+      assert.deepEqual(result.calls, []);
+    }
   });
 });
 
@@ -1691,7 +1782,7 @@ describe('base-bump.yml: Build the comment', () => {
     assert.equal(result.labels, 'base bump\nsecurity\n');
     assert.ok(
       result.comment.includes(
-        `Pinned in \`fe/niord-pins.lock.json\` by this workflow's commit: \`niord-fe-src-4.0.110.zip\` sha256 \`${FE_SHA}\` and \`niord-country-kit-4.0.110.zip\` sha256 \`${KIT_SHA}\`, downloaded from the registry and equal to the two lines of release v4.0.110's notes in NiordOrg/niord4.`,
+        `Pinned in \`fe/niord-pins.lock.json\` by this workflow's commit: \`niord-fe-src-4.0.110.zip\` sha256 \`${FE_SHA}\` and \`niord-country-kit-4.0.110.zip\` sha256 \`${KIT_SHA}\`, downloaded from the registry and equal to the two zip lines of release v4.0.110's notes in NiordOrg/niord4.`,
       ),
     );
     assert.ok(result.comment.includes("\n- `start-local.sh` is the kit's launcher of 4.0.110.\n"));
@@ -1914,7 +2005,7 @@ describe('base-bump.yml: Build the comment', () => {
     assert.equal(result.status, 0, result.stdout + result.stderr);
     assert.ok(
       result.comment.includes(
-        `Pinned in \`fe/niord-pins.lock.json\` by this workflow's commit: \`niord-fe-src-4.0.110.zip\` sha256 \`${FE_SHA}\` and \`niord-country-kit-4.0.110.zip\` sha256 \`${KIT_SHA}\`, downloaded from the registry and equal to the two lines of release v4.0.110's notes in NiordOrg/niord4.`,
+        `Pinned in \`fe/niord-pins.lock.json\` by this workflow's commit: \`niord-fe-src-4.0.110.zip\` sha256 \`${FE_SHA}\` and \`niord-country-kit-4.0.110.zip\` sha256 \`${KIT_SHA}\`, downloaded from the registry and equal to the two zip lines of release v4.0.110's notes in NiordOrg/niord4.`,
       ),
     );
     assert.ok(
@@ -3090,7 +3181,7 @@ const BUMP_COMMENT = [
   MARKER,
   `## Base bump: ${OLD} to ${NEW}`,
   '',
-  `Pinned in \`fe/niord-pins.lock.json\` by this workflow's commit: \`niord-fe-src-${NEW}.zip\` sha256 \`${FE_SHA}\` and \`niord-country-kit-${NEW}.zip\` sha256 \`${KIT_SHA}\`, downloaded from the registry and equal to the two lines of release v${NEW}'s notes in NiordOrg/niord4.`,
+  `Pinned in \`fe/niord-pins.lock.json\` by this workflow's commit: \`niord-fe-src-${NEW}.zip\` sha256 \`${FE_SHA}\` and \`niord-country-kit-${NEW}.zip\` sha256 \`${KIT_SHA}\`, downloaded from the registry and equal to the two zip lines of release v${NEW}'s notes in NiordOrg/niord4.`,
   '',
   `- \`start-local.sh\` is the kit's launcher of ${NEW}.`,
   '',

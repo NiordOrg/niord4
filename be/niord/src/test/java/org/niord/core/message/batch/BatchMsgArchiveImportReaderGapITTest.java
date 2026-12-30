@@ -57,7 +57,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * {@code RepositoryService} and the per-instance {@link BatchData} ({@code job}), then drives
  * {@code open()/readItem()/checkpointInfo()}. Its {@code open()} resolves the uploaded zip via
  * {@code batchService.getBatchJobDataFile(jobContext.getInstanceId())}, unpacks it under a
- * {@code repositoryService.getNewTempDir()} path, reads the root {@code messages.json}
+ * {@code RepositoryService.newTempDir()} path, reads the root {@code messages.json}
  * ({@link PagedSearchResultVo}{@code <}{@link SystemMessageVo}{@code >}) and wraps every entry as an
  * {@link ExtractedArchiveMessageVo} whose {@code editRepoPath} is
  * {@code <tempArchiveRepoPath> + "/" + message.repoPath}.

@@ -514,7 +514,9 @@ imported one, which is never amended — is corrected by withdrawing it and crea
 publishing a replacement for the same period. The withdrawn row stays in the archive beside it.
 
 Reactivate is a plain confirm and asks for no reason: it restores the state the issue was already
-published in, re-resolving, re-freezing and re-capping nothing.
+published in, re-resolving, re-freezing and re-capping nothing. In a series whose issues tile it is refused
+(`ISSUE_INTERVAL_OVERLAP`) while another published issue covers any part of the period: the replacement is
+retired first. An edition may be put back beside the issues it supersedes.
 
 ### Delete
 
@@ -669,6 +671,12 @@ refused only where it adds or changes the key, so a row sent back unchanged pass
 neither shows nor sends a reserved key, so its next save drops it; a release reads no rule and puts the
 injected value over the stored one; the series import skips a file row that carries one, and the import from the
 previous system drops the key.
+
+Ten more names are refused the same way, because the renderer sets them for every document: `executionMode`,
+`messages`, `areaHeadings`, `searchCriteria`, `pageSize`, `pageOrientation`, `mapThumbnails`,
+`separatePageIds`, `frontPage` and `groups`. A stored row that carries one has no effect: the render leaves it
+out and says so in the server's log. The report's own properties still win over them; a report says there
+whether it has a front page or map thumbnails.
 
 The series editor **suggests** the parameter names the chosen report declares and the series does not carry
 yet, each as a control that appends an empty row: a hint and never a check, because a template may read a
@@ -907,6 +915,10 @@ Facts that surprise people, most of them server-side:
   the `(P)`/`(T)` explanation, logo, address — resolved by localized lookup. Editing that one script
   resource changes every future issue with no publication, series or report change at all, and the two
   languages may differ structurally, not merely in wording.
+- **A language is stored as its code**: two or three lower-case letters, with optional parts of letters and
+  digits after a hyphen (`en`, `kl`, `pt-BR`). The rule (S-26) is a hard one, on every save of a series or a
+  one-off and in the series import, because the code names a folder of the publication's files. That the
+  installation runs the language is a separate question (S-11).
 - **Every fixed string on a cover comes from the runtime-editable per-language dictionary**, not from the
   publication. A sysadmin can reword or rebrand every future issue from the Dictionaries page.
 - **The volume on the cover is computed in the template** from the generation year, so regenerating a

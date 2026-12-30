@@ -20,6 +20,7 @@ import jakarta.annotation.security.PermitAll;
 import jakarta.annotation.security.RolesAllowed;
 import org.apache.commons.lang3.StringUtils;
 import org.niord.core.batch.AbstractBatchableRestService;
+import org.niord.core.domain.Domain;
 import org.niord.core.domain.DomainService;
 import org.niord.core.user.Roles;
 import org.niord.core.user.User;
@@ -141,18 +142,18 @@ public class UserRestService extends AbstractBatchableRestService {
     @GetMapping(value = "/kc-groups", produces = "application/json;charset=UTF-8")
     @RolesAllowed(Roles.ADMIN)
     public List<GroupVo> getKeycloakGroups() {
-        return userService.getKeycloakGroups(domainService.currentDomain());
+        return userService.getKeycloakGroups(domainService.currentDomain(), allDomains());
     }
 
     /** Returns the domain roles assigned to the given group */
     @GetMapping(value = "/kc-user/{userId}/kc-groups", produces = "application/json;charset=UTF-8")
     @RolesAllowed(Roles.ADMIN)
     public List<GroupVo> getKeycloakUserGroups(@PathVariable("userId") String userId) {
-        return userService.getKeycloakUserGroups(domainService.currentDomain(), userId);
+        return userService.getKeycloakUserGroups(domainService.currentDomain(), allDomains(), userId);
     }
 
     /**
-     * Assign the user to the given group
+     * Assign the user to the given group. Refused (403) for a group or an account above the caller's own roles.
      * @param userId the Keycloak user ID
      * @param groupId the Keycloak group ID
      */
@@ -161,11 +162,11 @@ public class UserRestService extends AbstractBatchableRestService {
     @RolesAllowed(Roles.ADMIN)
     public void joinKeycloakGroup(@PathVariable("userId") String userId, @PathVariable("groupId") String groupId) {
         log.info("Joining Keycloak user " + userId + " to group " + groupId);
-        userService.joinKeycloakGroup(userId, groupId);
+        userService.joinKeycloakGroup(domainService.currentDomain(), allDomains(), userId, groupId);
     }
 
     /**
-     * Removes the user from the given group
+     * Removes the user from the given group. Refused (403) as {@link #joinKeycloakGroup}.
      * @param userId the Keycloak user ID
      * @param groupId the Keycloak group ID
      */
@@ -174,7 +175,7 @@ public class UserRestService extends AbstractBatchableRestService {
     @RolesAllowed(Roles.ADMIN)
     public void leaveKeycloakGroup(@PathVariable("userId") String userId, @PathVariable("groupId") String groupId) {
         log.info("Removing Keycloak user " + userId + " from group " + groupId);
-        userService.leaveKeycloakGroup(userId, groupId);
+        userService.leaveKeycloakGroup(domainService.currentDomain(), allDomains(), userId, groupId);
     }
 
     /**
@@ -191,7 +192,8 @@ public class UserRestService extends AbstractBatchableRestService {
     }
 
     /**
-     * Updates the user in Keycloak and the local Niord DB
+     * Updates the user in Keycloak and the local Niord DB. Refused (403) for an account above the caller's own roles,
+     * and (400) when the user name is not the account's: a user is renamed in Keycloak only.
      * @param user the template user to update
      */
     @PutMapping(value = "/kc-user/{userId}",
@@ -203,11 +205,11 @@ public class UserRestService extends AbstractBatchableRestService {
             throw new NiordWebException(400);
         }
         log.info("Updating Keycloak user " + user.getUsername());
-        return userService.updateKeycloakUser(user);
+        return userService.updateKeycloakUser(allDomains(), user);
     }
 
     /**
-     * Deletes the user from Keycloak
+     * Deletes the user from Keycloak. Refused (403) for an account above the caller's own roles.
      * @param userId the user to delete
      */
     @DeleteMapping("/kc-user/{userId}")
@@ -215,7 +217,11 @@ public class UserRestService extends AbstractBatchableRestService {
     @RolesAllowed(Roles.ADMIN)
     public void deleteKeycloakUser(@PathVariable("userId") String userId) throws Exception {
         log.info("Deleting Keycloak user " + userId);
-        userService.deleteKeycloakUser(userId);
+        userService.deleteKeycloakUser(allDomains(), userId);
     }
 
+    /** Every domain: a role on an inactive domain's client counts again when the domain is made active */
+    private List<Domain> allDomains() {
+        return domainService.getDomains(true, false);
+    }
 }

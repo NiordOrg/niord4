@@ -44,7 +44,8 @@ class TicketServletFilterITTest extends ITTest {
     /**
      * Mints a one-time ticket for the given roles as the authenticated sysadmin — who holds
      * {@code {sysadmin, admin, editor, user}} on the bare token. Passing no roles takes
-     * {@code TicketRestService}'s role-less path, the one the publication-report self-call uses.
+     * {@code TicketRestService}'s role-less path, the one the administration application's message
+     * exports use for a caller who holds no role in the domain.
      */
     private String issueTicket(String... roles) {
         RequestSpecification request = given().auth().oauth2(accessToken());
@@ -72,6 +73,18 @@ class TicketServletFilterITTest extends ITTest {
 
         assertFalse(issued.isEmpty(),
                 "a request bearing only a valid editor ticket must be treated as an editor");
+    }
+
+    @Test
+    void theTicketIsReadFirstLastOrBetweenOtherParameters() {
+        for (String query : new String[] {
+                "ticket={ticket}&role=editor",
+                "role=editor&ticket={ticket}",
+                "role=editor&ticket={ticket}&lang=en"}) {
+            given()
+                    .when().get("/rest/tickets/ticket?" + query, issueTicket("editor"))
+                    .then().statusCode(200);
+        }
     }
 
     @Test

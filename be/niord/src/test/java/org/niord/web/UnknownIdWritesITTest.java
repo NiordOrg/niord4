@@ -107,12 +107,12 @@ class UnknownIdWritesITTest extends RoundTripSupport {
     @Test
     void aCallSignValidationWithoutAValueAnswers400() {
         for (Map<String, Object> body : List.of(map(), map("value", null))) {
-            given().contentType(ContentType.JSON).body(body)
+            given().auth().oauth2(accessToken("editor")).contentType(ContentType.JSON).body(body)
                     .when().post("/rest/templates/validate-call-sign")
                     .then().statusCode(400);
         }
         // The right path
-        given().contentType(ContentType.JSON).body(map("value", "oxyz"))
+        given().auth().oauth2(accessToken("editor")).contentType(ContentType.JSON).body(map("value", "oxyz"))
                 .when().post("/rest/templates/validate-call-sign")
                 .then().statusCode(200).body("value", is("OXYZ"));
     }
@@ -123,11 +123,11 @@ class UnknownIdWritesITTest extends RoundTripSupport {
 
     @Test
     void aNodeTypeMergeWithoutAnAtonAnswers400() {
-        given().contentType(ContentType.JSON).body(map())
+        given().auth().oauth2(accessToken("editor")).contentType(ContentType.JSON).body(map())
                 .when().post("/rest/atons/defaults/merge-with-node-types")
                 .then().statusCode(400);
         // The right path: an AtoN, and no node type names, is the AtoN unchanged
-        given().contentType(ContentType.JSON)
+        given().auth().oauth2(accessToken("editor")).contentType(ContentType.JSON)
                 .body(map("aton", map("lat", 55.0, "lon", 11.0, "tags", map("seamark:type", "buoy_cardinal")),
                         "nodeTypeNames", null))
                 .when().post("/rest/atons/defaults/merge-with-node-types")
@@ -137,12 +137,12 @@ class UnknownIdWritesITTest extends RoundTripSupport {
     @Test
     void anAtonIconWithoutTagsAnswers400() {
         for (Map<String, Object> body : List.of(map(), map("id", 2))) {
-            given().contentType(ContentType.JSON).accept("*/*").body(body)
+            given().auth().oauth2(accessToken("editor")).contentType(ContentType.JSON).accept("*/*").body(body)
                     .when().post("/rest/aton-icon/svg")
                     .then().statusCode(400);
         }
         // The right path
-        given().contentType(ContentType.JSON).accept("*/*")
+        given().auth().oauth2(accessToken("editor")).contentType(ContentType.JSON).accept("*/*")
                 .body(map("lat", 56.0, "lon", 11.0, "tags", map("seamark:type", "buoy_cardinal",
                         "seamark:buoy_cardinal:colour", "black")))
                 .when().post("/rest/aton-icon/svg")

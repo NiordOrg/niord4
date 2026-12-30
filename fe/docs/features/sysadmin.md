@@ -121,7 +121,8 @@ and three capability flags — **Publish** (promulgate by default), **AtoNs** an
 **Keycloak coupling.** Creating a domain silently auto-provisions the matching Keycloak client,
 best-effort: if provisioning fails the domain is still created and the failure is not surfaced.
 `inKeycloak` is tri-state — `true` means the client exists, `false` means it is missing, `null`
-means the backend could not reach Keycloak at all; false and null are treated alike. The edit
+means the backend could not reach Keycloak at all, or did not ask it: it looks the state up for a
+SYSADMIN's request only, and the list export is not one. False and null are treated alike. The edit
 drawer's Keycloak status row (edit mode only) is the retry path: its **Create in Keycloak** button
 posts a void provisioning call, so the new state can only be learned by refetching the list — which
 is what a successful provision does, updating the row in place while the drawer stays open. The
@@ -503,7 +504,8 @@ border.
   labelled by status: _Due_ for a pending mail (after a failed attempt, the time of the next
   attempt) and for a held one, _Sent_ for a sent one, _Last attempt_ for one that failed for good;
   it is left out when the mail has no send date. Error text and attempt count show only when an
-  error was recorded. A _Sent again_ row gives the time and the user name of the last Send again
+  error was recorded. A _User name_ row (`senderUsername`) names the login that sent the mail; it is
+  left out for a mail no person sent, such as a mailing list's. A _Sent again_ row gives the time and the user name of the last Send again
   (`sentAgainAt`, `sentAgainBy`) when there was one. Recipients are partitioned into TO / CC / BCC
   client-side and empty groups are hidden.
 - Mail bodies are full, style-laden HTML documents. They render in the sandboxed-iframe primitive
@@ -519,7 +521,7 @@ border.
   recipients); the sender job sends it within a minute or two under the mail filter in force then.
   A row offers it (the paper-plane button before the envelope) for a `HELD`, `SENT` or `ERROR` mail
   with attempts; a `PENDING` mail is on its way, and an `ERROR` mail with no attempt is a mailing-list
-  trigger's failure record, never a mail (`canSendAgain` in `send-again.ts`). The toolbar's _Send all
+  trigger's failure record or the record of a failed timed publication nobody could be told of, never a mail (`canSendAgain` in `send-again.ts`). The toolbar's _Send all
   matching again…_ shows only while the status filter is _Held_ or _Error_: it reads the search
   again with the committed filter as one page of 500 (`SEND_AGAIN_MAX`), sends nothing and says so
   when more match, leaves the records (and any sent mail: those go one at a time) out, and says so
@@ -691,6 +693,9 @@ The value control is chosen from the setting's declared `type` by **exact, case-
 - Key and description are display-only; only the value is editable. The save path key must equal the
   body key, and keys commonly contain dots, so they are URL-encoded.
 - Saving a `json` setting is **blocked** while the text does not parse, with an inline error.
+- The backend refuses a value the setting does not take (400): an address, the mail filter, a number
+  outside its range, a `${...}` token. The error toast then carries the backend's sentence, and the
+  drawer stays open.
 - A successful save is deliberately silent — no toast, unlike other sections. A failed save shows an
   error and keeps the drawer open. Every close path, Cancel included, refetches the list.
 - The drawer edits a **deep copy** of the row, so the list is never mutated before a save lands.
@@ -717,13 +722,13 @@ processed, its log files, bulk job start via an archive, and an escape hatch tha
 JavaScript server-side. The rail entry carries a running-count badge, polled every 10 s while the
 user is anywhere in `/sysadmin`.
 
-**The backend role split is not uniform and the page depends on it.** The status endpoint is public
-but returns an _empty_ status object to a caller without the `admin` role (deliberately, so a poll
-does not flood the server log); everything else — instances, logs, the data-file download, the
-stop/restart/abandon actions, the archive upload and execute-JavaScript — requires `sysadmin`, because
-job instances are not scoped to a domain while `admin` is granted per domain. The consequence is
-intended behaviour: a user holding `sysadmin` but not `admin` sees an empty job-type list, yet can
-still upload an archive and execute JavaScript. Do not "fix" that in the frontend.
+**The backend role split is not uniform and the page depends on it.** The status endpoint asks for the
+`admin` role and answers 401 without a sign-in and 403 to a caller without the role; everything else —
+instances, logs, the data-file download, the stop/restart/abandon actions, the archive upload and
+execute-JavaScript — requires `sysadmin`, because job instances are not scoped to a domain while
+`admin` is granted per domain. The status is only read by the two polls, which fail silently, so a user
+who holds `sysadmin` but not `admin` gets no error: the page shows no job types and the rail no count,
+yet the user can still upload an archive and execute JavaScript. Do not "fix" that in the frontend.
 
 - The per-execution action buttons render from **server-computed flags** (stoppable / restartable /
   abandonable) and must never be re-derived from the status: the server applies two instance-level
@@ -784,10 +789,10 @@ one-time ticket per click (never cached). The required role differs by section a
 | Domains            | public URL                              | JSON           |
 | Promulgation types | ticket, role `sysadmin`                 | JSON           |
 | Firing schedules   | —                                       | —              |
-| Dictionaries       | public URL                              | JSON           |
-| Parameter types    | public URL                              | JSON           |
+| Dictionaries       | ticket, role `sysadmin`                 | JSON           |
+| Parameter types    | ticket, role `sysadmin`                 | JSON           |
 | Script resources   | ticket, role `admin`                    | JSON           |
-| Categories         | public URL                              | JSON           |
+| Categories         | ticket, role `user`                     | JSON           |
 | Print reports      | ticket, role `sysadmin`                 | JSON           |
 | Mail queue         | —                                       | —              |
 | Niord integration  | —                                       | —              |

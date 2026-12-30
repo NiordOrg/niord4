@@ -114,6 +114,17 @@ describe('PublicWindowDialog', () => {
     expect(form.to().value()?.getTime()).toBe(TO);
   });
 
+  /** The start decides the listing, not when the file can be opened: said for any date, and for none. */
+  it('says beside the start that the file is public as soon as the publication is published', async () => {
+    const fixture = await setup();
+    await open(fixture);
+    const hint = () => document.querySelector('[data-testid="public-window-not-embargo"]');
+
+    expect(hint()?.textContent).toContain('admin.publications.oneOff.publicWindow.fromNotEmbargo');
+    await setBounds(fixture, null, null);
+    expect(hint()).not.toBeNull();
+  });
+
   /** A period nobody has set opens empty rather than on today. */
   it('opens empty when the publication has no period', async () => {
     const fixture = await setup();

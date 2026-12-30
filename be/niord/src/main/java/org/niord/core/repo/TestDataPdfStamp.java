@@ -22,8 +22,10 @@ import com.itextpdf.text.pdf.PdfStamper;
 import jakarta.inject.Inject;
 import org.apache.commons.io.FilenameUtils;
 import org.niord.core.script.pdf.TestDataPdfMark;
+import org.niord.core.web.NiordWebException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.http.HttpHeaders;
 import org.springframework.stereotype.Service;
 
 import java.io.BufferedOutputStream;
@@ -37,9 +39,12 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.nio.file.StandardCopyOption;
+import java.time.Duration;
 import java.util.Arrays;
 import java.util.Optional;
 import java.util.concurrent.Semaphore;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.locks.ReentrantLock;
 
 /**
  * The stored PDFs as a non-production deployment hands them out: with the test-data mark ({@link TestDataPdfMark}), the
@@ -50,12 +55,13 @@ import java.util.concurrent.Semaphore;
  * row. A PDF that already carries the marker for as many pages as it has ({@link TestDataPdfMark#isMarked}), rendered
  * by a deployment that was not production, is copied as it is. A stored PDF is known by its name, or, where the name
  * does not say what the file is, by its first bytes ({@link #looksLikePdf}). A
- * PDF that cannot be opened or stamped, being encrypted or damaged, is refused, and never handed out without the mark:
+ * PDF that cannot be opened or stamped, being encrypted or damaged or needing more memory than there is, is refused, and never handed out without the mark:
  * the refusal is remembered by an empty marker beside the copy's place ({@code <copy>.refused}), so the row is not read
  * and parsed again on every request, and it is logged once.
  * <p>
  * Two requests for one file stamp it once, and at most {@link #MAX_STAMPINGS} files are stamped at a time; a request
- * beyond those waits for one to finish. A copy goes with its row, as the thumbnails do
+ * beyond those waits for one to finish, {@link #MAX_WAIT} at most, and is then told to come back
+ * ({@link StampingBusyException}). A copy goes with its row, as the thumbnails do
  * ({@link ThumbnailService#deleteThumbnails}), and a copy of the file's earlier content goes when the new one is made.
  * <p>
  * Only the callers ask whether the deployment is production ({@code NiordApp.isNonProduction()}); nothing here runs in
@@ -69,6 +75,9 @@ public class TestDataPdfStamp {
 
     /** The stampings that run at once */
     static final int MAX_STAMPINGS = 2;
+
+    /** The longest a request waits for its turn, well under the time a proxy waits for an answer */
+    static final Duration MAX_WAIT = Duration.ofSeconds(20);
 
     /** The locks of the files being stamped, chosen by the hash of the file's path */
     private static final int LOCK_STRIPES = 64;
@@ -88,13 +97,17 @@ public class TestDataPdfStamp {
     @Inject
     FileTypes fileTypes;
 
-    private final Semaphore stampings = new Semaphore(MAX_STAMPINGS, true);
+    /** The wait for a turn; package-private so a test can shorten it */
+    Duration maxWait = MAX_WAIT;
 
-    private final Object[] locks = new Object[LOCK_STRIPES];
+    /** The places of the stampings that run; package-private so a test can take them */
+    final Semaphore stampings = new Semaphore(MAX_STAMPINGS, true);
+
+    private final ReentrantLock[] locks = new ReentrantLock[LOCK_STRIPES];
 
     public TestDataPdfStamp() {
         for (int i = 0; i < LOCK_STRIPES; i++) {
-            locks[i] = new Object();
+            locks[i] = new ReentrantLock(true);
         }
     }
 
@@ -110,6 +123,7 @@ public class TestDataPdfStamp {
      * @return the copy, or empty when the PDF cannot be stamped and is refused
      * @throws IOException when the row cannot be read (replaced or deleted since it was looked up) or the copy cannot be
      *         written; nothing is remembered then, and the next request tries again
+     * @throws StampingBusyException when the request's turn did not come in time; nothing is remembered then either
      */
     public Optional<Path> stamped(RepoFileInfo file) throws IOException {
         Path copy = cache.testDataCopyFor(file, VERSION);
@@ -120,25 +134,35 @@ public class TestDataPdfStamp {
         if (Files.isRegularFile(refused)) {
             return Optional.empty();
         }
-        synchronized (locks[Math.floorMod(file.path().hashCode(), LOCK_STRIPES)]) {
-            // Another request may have made it while this one waited
-            if (Files.isRegularFile(copy)) {
-                return Optional.of(copy);
-            }
-            if (Files.isRegularFile(refused)) {
-                return Optional.empty();
-            }
-            try {
-                stampings.acquire();
-            } catch (InterruptedException e) {
-                Thread.currentThread().interrupt();
-                throw new InterruptedIOException("Interrupted while waiting to stamp " + file.path());
+        // The file's lock and a place among the stampings are waited for within one and the same time
+        long deadline = System.nanoTime() + maxWait.toNanos();
+        ReentrantLock lock = locks[Math.floorMod(file.path().hashCode(), LOCK_STRIPES)];
+        try {
+            if (!lock.tryLock(maxWait.toNanos(), TimeUnit.NANOSECONDS)) {
+                throw new StampingBusyException();
             }
             try {
-                return make(file, copy, refused);
+                // Another request may have made it while this one waited
+                if (Files.isRegularFile(copy)) {
+                    return Optional.of(copy);
+                }
+                if (Files.isRegularFile(refused)) {
+                    return Optional.empty();
+                }
+                if (!stampings.tryAcquire(deadline - System.nanoTime(), TimeUnit.NANOSECONDS)) {
+                    throw new StampingBusyException();
+                }
+                try {
+                    return make(file, copy, refused);
+                } finally {
+                    stampings.release();
+                }
             } finally {
-                stampings.release();
+                lock.unlock();
             }
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            throw new InterruptedIOException("Interrupted while waiting to stamp " + file.path());
         }
     }
 
@@ -215,6 +239,8 @@ public class TestDataPdfStamp {
             throw new RefusedPdfException("is encrypted with a password");
         } catch (IOException | RuntimeException e) {
             throw new RefusedPdfException("cannot be read as a PDF (" + e.getMessage() + ")");
+        } catch (OutOfMemoryError e) {
+            throw new RefusedPdfException("needs more memory to be read than the server has");
         }
         try {
             if (TestDataPdfMark.isMarked(reader)) {
@@ -233,6 +259,8 @@ public class TestDataPdfStamp {
             stamper.close();
         } catch (DocumentException | IOException | RuntimeException e) {
             throw new RefusedPdfException("cannot be stamped (" + e.getMessage() + ")");
+        } catch (OutOfMemoryError e) {
+            throw new RefusedPdfException("needs more memory to be stamped than the server has");
         } finally {
             reader.close();
         }
@@ -327,6 +355,26 @@ public class TestDataPdfStamp {
                     log.debug("Could not delete the test-data copy {}: {}", other, e.toString());
                 }
             }
+        }
+    }
+
+    /**
+     * The 503 of a request whose turn to stamp did not come in time: the server is busy with other PDFs, which says
+     * nothing about this one, so the caller may ask again after the {@code Retry-After} it carries.
+     */
+    public static class StampingBusyException extends NiordWebException {
+
+        static final int RETRY_AFTER_SECONDS = 10;
+
+        StampingBusyException() {
+            super("The server is marking other documents as test data, please try again shortly", 503);
+        }
+
+        @Override
+        public HttpHeaders getHeaders() {
+            HttpHeaders headers = new HttpHeaders();
+            headers.set(HttpHeaders.RETRY_AFTER, String.valueOf(RETRY_AFTER_SECONDS));
+            return headers;
         }
     }
 

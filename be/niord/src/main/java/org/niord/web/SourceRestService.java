@@ -25,6 +25,7 @@ import org.niord.core.source.Source;
 import org.niord.core.source.SourceService;
 import org.niord.core.source.vo.SourceVo;
 import org.niord.core.user.Roles;
+import org.niord.core.user.UserService;
 import org.niord.core.util.TextUtils;
 import org.niord.model.DataFilter;
 import org.slf4j.Logger;
@@ -63,13 +64,17 @@ public class SourceRestService extends AbstractBatchableRestService {
 
     private final SourceService sourceService;
 
-    SourceRestService(NiordApp app, SourceService sourceService) {
+    private final UserService userService;
+
+    SourceRestService(NiordApp app, SourceService sourceService, UserService userService) {
         this.app = app;
         this.sourceService = sourceService;
+        this.userService = userService;
     }
 
     /** Searches sources based on the given search parameters */
     @GetMapping(value = "/search", produces = "application/json;charset=UTF-8")
+    @RolesAllowed(Roles.USER)
     public List<SourceVo> searchSources(
             @RequestParam(name = "lang", required = false) String lang,
             @RequestParam(name = "name", defaultValue = "") String name,
@@ -86,6 +91,7 @@ public class SourceRestService extends AbstractBatchableRestService {
 
     /** Searches sources based on comma-separated ID's */
     @GetMapping(value = "/search/{ids}", produces = "application/json;charset=UTF-8")
+    @RolesAllowed(Roles.USER)
     public List<SourceVo> searchSourcesById(
             @PathVariable("ids") String ids) {
 
@@ -98,11 +104,23 @@ public class SourceRestService extends AbstractBatchableRestService {
                 .collect(Collectors.toList());
     }
 
-    /** Returns all sources up to the given limit */
+    /**
+     * Returns all sources up to the given limit: the list of the Sources page and its export.
+     * <p>
+     * The export is opened as a link, which carries no token but a ticket asked for with the role, so the role is
+     * checked here and not by an annotation.
+     */
     @GetMapping(value = "/all", produces = "application/json;charset=UTF-8")
+    @PermitAll // User role enforced programmatically
     public List<SourceVo> getAllSources(
             @RequestParam(name = "lang", required = false) String lang,
             @RequestParam(name = "limit", defaultValue = "1000") int limit) {
+
+        // The role of the signed-in user, or of the ticket a link carries
+        if (!userService.isCallerInRole(Roles.USER)) {
+            throw new NiordWebException(403);
+        }
+
         DataFilter dataFilter = DataFilter.get().defaultLanguage(app.getDefaultLanguage()).lang(lang);
         return sourceService.getSources().stream()
                 .limit(limit)
@@ -113,6 +131,7 @@ public class SourceRestService extends AbstractBatchableRestService {
 
     /** Returns the source with the given ID */
     @GetMapping(value = "/source/{id}", produces = "application/json;charset=UTF-8")
+    @RolesAllowed(Roles.USER)
     public SourceVo getSource(@PathVariable("id") Integer id) throws Exception {
         Source source = sourceService.findById(id);
         if (source == null) {

@@ -21,6 +21,7 @@ import org.apache.commons.lang3.StringUtils;
 import org.niord.core.NiordApp;
 import org.niord.core.domain.DomainService;
 import org.niord.core.mail.Mail.MailRecipient;
+import org.niord.core.mail.ScheduledMail;
 import org.niord.core.message.MessageMailService;
 import org.niord.core.message.MessageMailService.MessageMailTemplate;
 import org.niord.core.message.MessageSearchParams;
@@ -44,7 +45,9 @@ import org.niord.core.web.NiordWebException;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
+import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Set;
 
 /**
  * REST interface for generating message e-mails.
@@ -56,6 +59,9 @@ import java.util.List;
 public class MessageMailRestService {
 
     static final org.slf4j.Logger log = org.slf4j.LoggerFactory.getLogger(MessageMailRestService.class);
+
+    /** The most recipients one request can mail the messages to: each gets a mail of its own in the Mail Queue */
+    static final int MAX_RECIPIENTS = 50;
 
     private final NiordApp app;
 
@@ -75,7 +81,8 @@ public class MessageMailRestService {
     /**
      * The body of a message mail: the recipients, the subject and the text.
      *
-     * @param mailTo      the recipients' addresses: at least one, and each one a mail address
+     * @param mailTo      the recipients' addresses: at least one, at most {@link #MAX_RECIPIENTS} different ones, and
+     *                    each one a mail address
      * @param mailSubject the subject; "No subject" when blank
      * @param mailMessage the text written above the messages, as plain text
      */
@@ -148,10 +155,9 @@ public class MessageMailRestService {
         try {
             // Send the e-mails
             StringBuilder str = new StringBuilder();
-            for (int i = 0; i < recipients.size(); i++) {
+            for (InternetAddress mailTo : recipients) {
 
-                String mailTo = mailAddresses.get(i);
-                MailRecipient recipient = new MailRecipient(RecipientType.TO, recipients.get(i));
+                MailRecipient recipient = new MailRecipient(RecipientType.TO, mailTo);
 
                 MessageMailTemplate mailTemplate = new MessageMailTemplate()
                         .subject(mailSubject)
@@ -163,7 +169,7 @@ public class MessageMailRestService {
 
                 messageMailService.sendMessageMail(mailTemplate);
 
-                String msg = "Message mail scheduled to " + mailTo + " in " + (System.currentTimeMillis() - t0) + " ms";
+                String msg = "Message mail scheduled to " + mailTo.toUnicodeString() + " in " + (System.currentTimeMillis() - t0) + " ms";
                 log.info(msg);
                 str.append(msg).append("\n");
 
@@ -178,13 +184,16 @@ public class MessageMailRestService {
 
     /**
      * Reads every address before any mail is made. No address at all, a blank one, and one that is not a single
-     * mail address with a domain (a group included) are refused with 400; the detail names the address.
+     * mail address with a domain (a group included) or is longer than the Mail Queue can store are refused with 400;
+     * the detail names the address. An address given more than once is one recipient. More than
+     * {@link #MAX_RECIPIENTS} recipients are refused with 400, and the detail names the limit.
      */
     static List<InternetAddress> recipients(List<String> mailAddresses) {
         if (mailAddresses == null || mailAddresses.isEmpty()) {
             throw new NiordWebException("A message mail needs at least one address", 400);
         }
-        List<InternetAddress> recipients = new ArrayList<>(mailAddresses.size());
+        // InternetAddress compares the address alone, without the name and the case
+        Set<InternetAddress> recipients = new LinkedHashSet<>();
         for (String mailTo : mailAddresses) {
             if (StringUtils.isBlank(mailTo)) {
                 throw new NiordWebException("A message mail cannot be sent to a blank address", 400);
@@ -198,9 +207,17 @@ public class MessageMailRestService {
             if (address == null || address.isGroup()) {
                 throw new NiordWebException("'" + mailTo + "' is not a mail address", 400);
             }
+            if (address.toString().length() > ScheduledMail.MAX_TEXT_LENGTH) {
+                throw new NiordWebException("'" + StringUtils.abbreviate(mailTo, 100) + "' is too long: a mail address, "
+                        + "with its name, can have at most " + ScheduledMail.MAX_TEXT_LENGTH + " characters", 400);
+            }
             recipients.add(address);
+            if (recipients.size() > MAX_RECIPIENTS) {
+                throw new NiordWebException("A message mail can be sent to at most " + MAX_RECIPIENTS
+                        + " addresses at a time", 400);
+            }
         }
-        return recipients;
+        return new ArrayList<>(recipients);
     }
 
 }

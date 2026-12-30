@@ -191,6 +191,40 @@ public class PromulgationTypeService extends BaseService {
     }
 
     /**
+     * Returns the list of active promulgation types of the domains that hold the message series, whatever the current
+     * domain is: an import and an integration have none.
+     * @param series the message series
+     * @param messageType optionally specify a message type that must be matched by the promulgation types
+     * @return the list of active promulgation types, in priority order
+     */
+    public List<PromulgationType> getActivePromulgationTypesOfSeries(MessageSeries series, Type messageType) {
+        return em.createQuery("select pt from PromulgationType pt where pt.active = true and exists ("
+                        + "select 1 from pt.domains d join d.messageSeries ms where ms.seriesId = :seriesId)"
+                        + " order by pt.priority", PromulgationType.class)
+                .setParameter("seriesId", series.getSeriesId())
+                .getResultList().stream()
+                .filter(pt -> messageType == null ||
+                        pt.getMessageTypes().isEmpty() ||
+                        pt.getMessageTypes().contains(messageType))
+                .collect(Collectors.toList());
+    }
+
+    /**
+     * Returns whether the promulgation type is active in a domain that holds the message series. The message types of
+     * the promulgation type are not asked about: a draft may change its type while it has promulgations.
+     * @param typeId the promulgation type ID
+     * @param seriesId the message series ID
+     * @return whether the promulgation type is active for the message series
+     */
+    public boolean isActiveForMessageSeries(String typeId, String seriesId) {
+        return em.createQuery("select count(pt) from PromulgationType pt join pt.domains d join d.messageSeries ms"
+                        + " where pt.active = true and pt.typeId = :typeId and ms.seriesId = :seriesId", Long.class)
+                .setParameter("typeId", typeId)
+                .setParameter("seriesId", seriesId)
+                .getSingleResult() > 0;
+    }
+
+    /**
      * Returns the list of promulgation types for the given message
      * @return the list of promulgation types for the given message
      */

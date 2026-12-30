@@ -15,6 +15,7 @@
  */
 package org.niord.core.repo;
 
+import java.time.Duration;
 import com.itextpdf.text.Document;
 import com.itextpdf.text.PageSize;
 import com.itextpdf.text.Paragraph;
@@ -50,6 +51,8 @@ import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.mockito.Mockito.doAnswer;
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -406,5 +409,49 @@ class TestDataPdfStampTest {
         stamper.close();
         reader.close();
         return out.toByteArray();
+    }
+
+    // ------------------------------------------------------------------------------------------- //
+    // The wait for a turn
+
+    @Test
+    void aRequestWhoseTurnDoesNotComeIsToldToComeBackAndNothingIsRemembered() throws Exception {
+        RepoFileInfo file = row("messages/a/ab/uid/1/notice.pdf", pdf(PageSize.A4));
+        stamp.maxWait = Duration.ofMillis(50);
+        stamp.stampings.acquire(TestDataPdfStamp.MAX_STAMPINGS);
+
+        TestDataPdfStamp.StampingBusyException busy =
+                assertThrows(TestDataPdfStamp.StampingBusyException.class, () -> stamp.stamped(file));
+
+        assertEquals(503, busy.getStatusCode().value());
+        assertEquals("10", busy.getHeaders().getFirst("Retry-After"));
+        assertFalse(Files.exists(TestDataPdfStamp.refusedMarker(cache.testDataCopyFor(file, TestDataPdfStamp.VERSION))),
+                "a busy server says nothing about the PDF");
+
+        stamp.stampings.release(TestDataPdfStamp.MAX_STAMPINGS);
+        assertTrue(stamp.stamped(file).isPresent(), "the next request makes the copy");
+    }
+
+    @Test
+    void aRequestWaitsNoLongerForAnotherRequestOfTheSameFile() throws Exception {
+        RepoFileInfo file = row("messages/a/ab/uid/1/notice.pdf", pdf(PageSize.A4));
+        CountDownLatch reading = new CountDownLatch(1);
+        CountDownLatch goOn = new CountDownLatch(1);
+        doAnswer(call -> {
+            reading.countDown();
+            goOn.await();
+            return rows.get(file);
+        }).when(store).readAll(file);
+        try (ExecutorService other = Executors.newSingleThreadExecutor()) {
+            Future<Optional<Path>> first = other.submit(() -> stamp.stamped(file));
+            try {
+                reading.await();
+                stamp.maxWait = Duration.ofMillis(50);
+                assertThrows(TestDataPdfStamp.StampingBusyException.class, () -> stamp.stamped(file));
+            } finally {
+                goOn.countDown();
+            }
+            assertTrue(first.get().isPresent());
+        }
     }
 }

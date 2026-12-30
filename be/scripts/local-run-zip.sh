@@ -16,7 +16,7 @@
 #   keycloak/niord-realm-local.json   the local realm (keycloak/niord-realm-local.json)
 #   README.md                         what the package is, and its warning (scripts/local-run-README.md)
 #
-# publish.yml's build job runs it before its first deploy and deploys the zip with deploy-file beside
+# publish.yml's build job runs it, and its packages job deploys the zip with deploy-file beside
 # niord-image-tools; LocalRunZipTest builds it, unpacks it and runs its scripts. For a local run only: the zip carries
 # the sample and known passwords, and is never an image input. No Dockerfile or image script reads it, and
 # check-no-sample.sh, which guards the deployables and the image's inputs, fails on it.

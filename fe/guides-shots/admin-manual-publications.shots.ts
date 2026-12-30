@@ -254,10 +254,12 @@ test.describe('admin-manual', () => {
     await toggle.click();
     const rows = page.getByTestId('issue-omissions').locator('li');
     await expect(rows.first()).toBeVisible();
-    // The heading row and the first six reasons: the list runs on in the same shape.
+    // The heading row and the first six reasons (the list runs on in the same shape), or all there
+    // are: the drafts data/seed-examples.mjs makes, and what the test data adds.
     const header = toggle.locator('xpath=..');
+    const last = Math.min(await rows.count(), 6) - 1;
     await shot(page, {
-      target: [header, rows.nth(5)],
+      target: [header, rows.nth(last)],
       keep: [header, rows.first().locator('xpath=..')],
     });
   });

@@ -24,12 +24,14 @@ export class NamedFiltersFacade {
   // Lazy gate so the dropdown's first open triggers the fetch, not login.
   private readonly loadRequested = signal(false);
 
-  // The request URL is undefined when not authenticated OR the dropdown has not been opened yet —
-  // httpResource does not fetch. Logout flips the URL to undefined automatically, which returns the
-  // resource to 'idle' and value() to defaultValue. No manual reset effect needed.
+  // The server answers the saved filters only to a caller with the user role in the session domain.
+  // The request URL is undefined without that role OR when the dropdown has not been opened yet —
+  // httpResource does not fetch. Logout, or a change to a domain without the role, flips the URL to
+  // undefined, which returns the resource to 'idle' and value() to defaultValue. No manual reset
+  // effect needed.
   private readonly resource = httpResource<readonly NamedFilter[]>(
     () =>
-      this.auth.isAuthenticated() && this.loadRequested()
+      this.auth.hasDomainUserRole() && this.loadRequested()
         ? `${this.apiBaseUrl}/filters/all`
         : undefined,
     { defaultValue: [] },
@@ -56,18 +58,18 @@ export class NamedFiltersFacade {
   });
   /**
    * True when the list could not be loaded, so the menu can say so instead of reading as
-   * "no saved filters" (namedFilters() is [] in that state). False while anonymous.
+   * "no saved filters" (namedFilters() is [] in that state). False without the user role here.
    */
   readonly loadFailed: Signal<boolean> = computed(
-    () => this.auth.isAuthenticated() && this.resource.status() === 'error',
+    () => this.auth.hasDomainUserRole() && this.resource.status() === 'error',
   );
   readonly lastError: Signal<unknown | undefined> = computed(() => {
-    if (!this.auth.isAuthenticated()) return undefined;
+    if (!this.auth.hasDomainUserRole()) return undefined;
     return this.resource.error() ?? this.writeError();
   });
 
   load(): void {
-    if (!this.auth.isAuthenticated()) return;
+    if (!this.auth.hasDomainUserRole()) return;
     // A failed load is tried again the next time the menu opens; otherwise it stays failed until reload.
     if (this.resource.status() === 'error') {
       this.resource.reload();

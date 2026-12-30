@@ -186,8 +186,9 @@ shows whatever the main type, so it can always be turned off again.
 ## Named filters (saved searches)
 
 `NamedFiltersFacade` is root-scoped and lazily gated: the `httpResource` URL stays `undefined` until
-the user is authenticated **and** the filter dropdown has been opened once, so logging out returns the
-resource to idle with no manual reset. Reads go through `hasValue()` because `value()` throws in the
+the user holds the `user` role in the session domain (the server refuses the saved filters without it)
+**and** the filter dropdown has been opened once, so logging out returns the resource to idle with no
+manual reset. Reads go through `hasValue()` because `value()` throws in the
 error state.
 
 - A saved filter stores the serialized query string verbatim; applying one runs it back through
@@ -198,7 +199,8 @@ error state.
 - Saving requires a non-blank name; deleting asks for confirmation naming the filter. Both re-fetch the
   list rather than patching it locally.
 - Anonymous visitors see no saved filters, and **Clear all filters** / **Save current filter** are
-  disabled for them.
+  disabled for them. A signed-in user without a role in the session domain sees no saved filters
+  either and cannot save one, but can clear the filters.
 
 ## Search pipeline
 
@@ -419,7 +421,7 @@ reports), so a signed-in account without it is not offered what would be refused
 | Select all                                                    | always                                             |
 | Clear selection                                               | selection > 0                                      |
 | Compare                                                       | exactly 2 selected                                 |
-| Export results                                                | logged in                                          |
+| Export results                                                | domain role                                        |
 | Export selection                                              | domain role **and** selection > 0                  |
 | Import                                                        | `admin` or `sysadmin`                              |
 | Update status                                                 | `editor` **and** selection > 0                     |
@@ -495,11 +497,12 @@ request (`TICKETED_REQUEST`, see [platform.md](../platform.md#token-refresh-and-
 navigation sends, no bearer and no domain header; kept by nothing) and saves the answer as a download,
 so a print the backend cannot make leaves the page as it was and says so in a toast
 (`messages.print.errorDocument`) instead of replacing the application with the backend's error document.
-Tickets are never cached. The print dialog and the export ask for a `user`-role ticket when the user
+Tickets are never cached. The print dialog asks for a `user`-role ticket when the user
 holds that role in the session domain (`AuthFacade.hasDomainUserRole`): a ticket with no role names
-the user but grants none, so the backend would leave the non-public messages out of a printed or
-exported list and refuse the PDF of a single draft with 403. A guest, or a signed-in user with no role
-in the session domain, asks with no role and gets the public messages. Actions that must act on "the current selection" server-side first bundle the
+the user but grants none, so the backend would leave the non-public messages out of a printed
+list and refuse the PDF of a single draft with 403. A guest, or a signed-in user with no role
+in the session domain, asks with no role and gets the public messages. The export is offered only to a
+user with a role in the session domain, and always asks for a `user`-role ticket. Actions that must act on "the current selection" server-side first bundle the
 ids into a short-lived temporary message tag and pass its id — the selection ids are never posted
 directly. See [../backend-api-notes.md](../backend-api-notes.md) for the ticket and temp-tag endpoints.
 
@@ -514,16 +517,20 @@ and the chosen report's free-text parameters:
 - **Changing the report resets its parameters** to the new report's defaults, deliberately discarding
   what was typed: the keys are report-specific and carrying them across would apply a value to a
   differently meaning key.
-- The first report is auto-selected only when none is set. The selector is hidden whenever there is no
-  list to choose from — a caller-supplied fixed report, or a backend that returns none; a signed-in
-  user can still print, on the backend's default. Parameter labels are backend keys rendered verbatim,
+- The first report is auto-selected when none is set, or when the one set is not among those offered:
+  the dialog that printed a list may next print one message, whose reports are others. The selector is
+  hidden whenever there is no list to choose from — a caller-supplied fixed report, or a backend that
+  returns none; a user of the session domain can still print, on the backend's default. Parameter labels are backend keys rendered verbatim,
   not translated.
-- A **guest** printing a list is offered the `public` report alone and gets it chosen, since the backend
-  refuses any other list report to a caller it does not know, and the refusal would replace the
-  application. A deployment without that report gives a guest no report, and _Print_ stays disabled. A
-  guest's report chosen earlier that is not offered gives way to the first one offered.
+- A **guest** and a **signed-in person without the `user` role in the session domain**
+  (`AuthFacade.hasDomainUserRole`) are offered one report and get it chosen: `public` for a list,
+  `standard` for one message. The backend prints for both as for the public and refuses any other
+  report with 403; it also drops map thumbnails and `param:` values, so the dialog offers neither. A
+  deployment without that report gives them no report, and _Print_ stays disabled. When the person
+  gets the role, by a switch of domain, the first report is picked again.
 - Only `pageSize`, `pageOrientation` and `mapThumbnails` persist (localStorage `niord.printSettings`).
-  The report and its parameters reset every time the dialog opens.
+  The report is not stored in the browser: it is kept while the page that holds the dialog is open, and
+  only as long as it is among the reports offered. The parameters are cleared when the dialog opens.
 
 **Mail** is bulk-only — there is no per-message mail. Recipients are picked from the suggestions of
 `GET /rest/users/search-emails` (`EmailAddressField`): part of a name suggests the matching users of
@@ -534,7 +541,7 @@ tag; mail needs no ticket. Subject, body and recipients travel in the body of
 `POST /rest/message-mail/send`, so a long text fits and none of it reaches an access log. Send keeps
 the dialog open while the mail is posted and closes it only when the backend has queued the mail; on
 a failure the dialog stays open with what was typed, and the toast names the backend's reason when
-it gives one (an address that is no mail address).
+it gives one (an address that is no mail address, or more than 50 recipients).
 
 **My mails** (`MyMailsDialog`, for a user with the `user` role in the session domain) lists the mails
 the user queued in the last 7 days, from this dialog or with a comment, newest first, read from
@@ -568,7 +575,9 @@ more, a warning (`messages.export.truncated`) says so with the download and stay
 
 **Import** is a ZIP upload (admin-gated) posting a two-part `FormData` — the file plus a JSON `data`
 part carrying the target series, an optional tag and four flags (assign new UIDs, preserve status,
-create base data, assign default series). It starts an asynchronous batch job: the dialog shows the
+create base data, assign default series). With _preserve status_, the backend holds a verified or published
+message to the publish checks of the status endpoints and imports one that lacks something as a draft, with
+the reason in the job log. It starts an asynchronous batch job: the dialog shows the
 backend's acknowledgement and a link into the Batch Jobs monitor and **does not refresh the list**.
 
 ## Bulk status update, compare, mailing-list reports
@@ -651,8 +660,9 @@ below-attachments → Source.
   the same predicate so a message with all channels off shows no orphaned heading. Channel renderers are
   a deployment extension point — see [../country-deployments.md](../country-deployments.md).
 - Backend-authored HTML goes through the shared sanitiser (`safe-message-html.pipe.ts`, on
-  `MessageHtmlSanitizer` in `shared-html/`), which keeps `text-align` and a capped `padding-left`
-  and drops every other inline declaration; never call `bypassSecurityTrustHtml` in a component.
+  `MessageHtmlSanitizer` in `shared-html/`), which keeps the elements, attributes and link schemes of
+  the product's own list and, of the inline declarations, `text-align` and a capped `padding-left`;
+  a text it cannot read is shown as its words. Never call `bypassSecurityTrustHtml` in a component.
 - A row whose follow-up date has passed gets the `.row-attention` red left rail plus a hover title
   (`RowAttentionDirective`) in the table, details and selected views — no row wash, the date text
   itself is deliberately not recoloured, and selection outranks the rail. Grid cards carry no such cue.

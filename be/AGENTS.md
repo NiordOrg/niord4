@@ -27,8 +27,9 @@ left from a port.
 - **Jackson 3** (`tools.jackson.*`) everywhere; Jackson 2 databind is on the classpath only for
   RESTEasy/SECOM and the criteria canonical-bytes trio — do not reach for it elsewhere.
 - **Errors** are a thrown `NiordWebException`; a `null` body answers 204.
-- **Mails print values unescaped**, so HTML a user wrote reaches a mail only through `MailHtml`, and
-  any other value users type is escaped or goes through it.
+- **Mails and PDFs print values unescaped**, so a message reaches one only through `MessageHtmlCleaner`
+  (`FmTemplateBuilder` cleans the messages of a report itself; a mail's caller goes through `MailHtml`),
+  and any other value users type is escaped.
 - **Time:** the domain's time zone formats; nothing may depend on the JVM default zone.
 - **Files are rows.** Nothing writes a durable file to disk: a new file of the application is a row
   (`RepoFile`, through `RepoStore`), and the volume (`niord.home`) is a cache, made again on a miss

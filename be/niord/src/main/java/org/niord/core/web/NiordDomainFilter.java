@@ -92,6 +92,13 @@ public class NiordDomainFilter extends OncePerRequestFilter {
      */
     private static final Pattern SAFE_DOMAIN = Pattern.compile("[A-Za-z0-9._-]{1,64}");
 
+    /**
+     * The logins that go into the {@link MDC}: letters and digits of any language and the characters a login may
+     * hold, an e-mail address included. A login with anything else, a space above all, is kept out of the log's
+     * fields; the request itself is unaffected.
+     */
+    private static final Pattern SAFE_USER = Pattern.compile("[\\p{L}\\p{N}._@+'-]{1,254}");
+
     public NiordDomainFilter(DomainService domainService) {
         this.domainService = domainService;
     }
@@ -111,11 +118,25 @@ public class NiordDomainFilter extends OncePerRequestFilter {
             }
         }
 
+        putUser();
+
         try {
             filterChain.doFilter(request, response);
         } finally {
+            MDC.remove(MdcContext.USER);
             MDC.remove(MdcContext.DOMAIN);
             domainService.removeDomainForCurrentThread();
+        }
+    }
+
+    /** Names the signed-in user in the log lines of this request, whether or not it names a domain */
+    private static void putUser() {
+        if (SecurityContextHolder.getContext().getAuthentication() instanceof JwtAuthenticationToken jwtAuth
+                && jwtAuth.isAuthenticated()) {
+            String username = jwtAuth.getToken().getClaimAsString("preferred_username");
+            if (username != null && SAFE_USER.matcher(username).matches()) {
+                MDC.put(MdcContext.USER, username);
+            }
         }
     }
 

@@ -69,7 +69,7 @@ changed for a country and what you must do about it.
 
 **What the guides cover, and how far.** Local development is guided: the country guide's Quick
 start and Make it yours take a country from an empty folder to both applications running on your
-machine on your own bootstrap. The image push is not: its last step is a placeholder you write
+machine on your own bootstrap. The image push is not: one step before it is a placeholder you write
 yourself (the country guide's [Deploy](country-guide.md#deploy)). Staging and the operators'
 guide's parts on a deployment are written but are verified only at the deploy step.
 

@@ -356,7 +356,9 @@ Each is pinned (or noted) by a test that asserts the **actual** current behavior
   surface it either: `NiordIntegrationService.processNiordIntegration` catches every failure of the run, the fetch
   from the other server included (`:178-185`), so the call answers 204 and the page says "Integration pull started"
   when nothing was fetched (found by the user guides' writers, 2026-11-11; `guides/sysadmin-manual/13-Integration.adoc`
-  says so as it is).
+  says so as it is). Since 2026-12-29 a message the publish checks refuse (no title, a publish-from date in the
+  future, a short id that is taken or holds a markup character) no longer ends the run: it is skipped with a WARN,
+  as one with an invalid position is.
 - **Why it looks wrong:** a failed reconciliation that "looks successful" (no error surfaced, schedule
   advanced) hides a stale, safety-relevant message from operators; and one bad message should not be able to
   discard the other messages' valid updates computed in the same run.
@@ -435,7 +437,7 @@ suffixed `_documentsBug` / `_documentsBehavior` where practical._
     `UNIQUE(name, user_id)` and the parameter type's `UNIQUE(name)` are the same since their checks ignore case:
     the code refuses or replaces a case twin, the database would accept one.
   - **Folded look-ups without an index to serve them.** `Message.findByShortId` (`lower(shortId)`),
-    `Message.findByMessageId` (`lower(uid)` and `lower(shortId)`) and `Message.findByReference`
+    `Message.findIdsByMessageIds` (`lower(uid)` and `lower(shortId)`) and `Message.findIdsByReferences`
     (`lower(ref.messageId)`) read the whole message or reference table each time: the existing indexes on those
     columns are plain btrees, which `lower()` cannot use.
   - **Accents differ between the index back ends.** Lucene, the default, removes the accents of a fixed list of 44
@@ -702,27 +704,6 @@ _Pinned by tests asserting the ACTUAL behavior (method names end `_documentsBug`
   dedicated exception rendered 500 and left these two.
 - **Severity:** Low. Fix: throw a dedicated runtime exception, rendered 500, at both sites.
 
-## WEB10. Behind the local chart's nginx, `WebUtils.absoluteUrl` redirects point at port 80
-
-- **Location:** `k8s/helm/niord/templates/nginx/configmap.yaml` (`location /`, 76-93, sets `Host $host` and
-  `X-Forwarded-Proto $niord_forwarded_proto`, which is `$scheme` without an Ingress, but not
-  `X-Forwarded-Port $niord_forwarded_port`, which `location /auth` sends at 67) together with
-  `niord/src/main/java/org/niord/core/util/WebUtils.java` `absoluteUrl`
-  (`ServletUriComponentsBuilder.fromCurrentContextPath()`); no `server.forward-headers-strategy` is set anywhere.
-- **Description:** nginx's `$host` carries no port, and the `/` location forwards no `X-Forwarded-Port` (the
-  `/auth` location does). Tomcat therefore gives the request the scheme's default port 80 — from the port-less
-  `Host`, or from `X-Forwarded-Proto: http` when Boot's native forwarded-header support is on, which it turns
-  on by itself only when it detects Kubernetes. `absoluteUrl` builds every redirect `Location` from that
-  request, so on the local chart (published on `localhost:18888`) the 307s of `RepositoryService` (repository
-  thumbnails, `/img/filetypes/**`), `BatchRestService` (`/img/filetypes/**`), `MessageMapImageRestService`
-  (the map image files under `/rest/repo/file/`) and `AtonIconRestService` (`/img/aton/aton.png`) point at
-  `http://localhost/...`.
-- **Why it looks wrong:** a redirect should land on the public origin the request came through; on any
-  published port other than 80 the browser follows it to a host that does not answer, and the thumbnail or
-  icon breaks.
-- **Exposed by:** reading the chart's proxy configuration against the redirect sites while documenting what
-  the backend serves (2026-09-23). Not reproduced on a running cluster.
-
 ## WEB11. The local chart never sets `baseUri`, so message links from it point at `localhost:8888`
 
 - **Location:** `k8s/helm/niord/values.yaml` (`externalBaseUri`, used only by `templates/NOTES.txt` and the
@@ -806,6 +787,9 @@ handlers.
   `AreaService.createArea` / `CategoryService.createCategory` reset the id instead, because the area and
   category imports (the upload endpoints' batch jobs among them, at the create endpoints' own roles) pass a
   template carrying a foreign system's id; their REST create handlers also answer `400` to a body with an id.
+  A message's parts, attachments, references and promulgations are closed on both paths:
+  `MessageService.createMessage` resets their ids, and `MessageService.updateMessage` refuses with `400` an id that
+  is not one of the stored message's own.
   The next create path written will have no guard unless its author remembers.
 - **Why it looks wrong:** the safety property is spread across every caller instead of being enforced once.
   The repo already has the machinery to pin this kind of invariant at build time —
@@ -813,22 +797,6 @@ handlers.
   equivalent covers create-with-a-body-supplied-id.
 - **Exposed by:** the security audit's sweep of all 96 `@RequestBody` handlers (2026-09), which found seven
   entity constructors copying the id off the body and guarded the create paths it found.
-
-## MASSASSIGN-4 — Assorted server-managed fields accepted from the request body *(LOW · OPEN)*
-
-- `PUT /rest/publications/publication/{id}` writes `status` directly (`Publication.updatePublication`),
-  bypassing the `updateStatus` state machine and its tag-locking / start-recording side effects. Both
-  endpoints are ADMIN, so no privilege gain — an inconsistency, not a vulnerability.
-- `Publication(vo)` and `Message.updateMessage` copy `created` off the body, letting an ADMIN/EDITOR backdate a
-  record's creation timestamp (`@PreUpdate` only resets `updated`). Audit-trail cosmetics.
-- `MessageRestService.createMessage` accepts `status` from the body and `MessageService.createMessage` only
-  defaults it when null. `checkMessageEditingAccess` blocks a plain EDITOR, but an ADMIN can create a message
-  directly in `PUBLISHED`, skipping number assignment, promulgation and the MQ status event. (A create body with
-  no `status` at all answers 400 since 2026-11-13.)
-- `FiringScheduleService.updateFiringPeriod` loads a firing period by the body's id without checking it
-  belongs to the area named in the request, so an EDITOR can reassign a firing period between areas. Within
-  EDITOR authority, so cosmetic.
-- **Exposed by:** the security audit's sweep of the `@RequestBody` handlers (2026-09).
 
 > **Residual blind spot (not a finding):** XXE was asserted-absent but the message-import ZIP
 > (`BatchMsgArchiveImportProcessor`) XML entity handling was **not** positively verified. The S-124 side is
@@ -932,27 +900,6 @@ was changed in production code.
   `IssueFileService.upload` (uploaded) — record only `fileName`, `filePath` and `fileSource`, so the columns that would
   let a released document be verified against its record, or tell two generations apart without reading the archive,
   are permanently NULL.
-
-# Potential errors — security review and fix sweep (2026-09)
-
-Residues of the fixes made after the security review of September 2026, recorded rather than fixed there. The
-review itself and the status of each of its findings are in
-[`security-review-2026-09.md`](../../docs/security-review-2026-09.md).
-
-## SECREV-1. Mailing-list trigger filters are handed the managed `Message` entity
-
-- **Location:** `org/niord/core/mailinglist/MessageFilter.java` (`matches(Message)` calls the filter function with
-  the entity), called from `MailingListExecutionService` for every trigger that has a `messageFilter`.
-- **Description:** the filter is text an administrator enters on a mailing-list trigger. Since 2026-09 it runs on
-  the sandboxed Nashorn engine, which takes away Java class lookup, reflection and the engine's `exit`, `quit`
-  and `load`. The engine limits what the filter can look up, not what it can call on the objects it is handed:
-  the filter still gets the managed JPA entity and can call every public method of it and of the entities it
-  returns, including the ones that change them.
-- **Why it looks wrong:** a filter only has to read a message. Handing it a detached value object, or a small
-  read-only facade with what filters read, or replacing the script with a structured filter the way AtoN
-  filters were narrowed to a grammar, would leave a filter nothing to change.
-- **Exposed by:** the script-engine phase of the security fix sweep (2026-09), which sandboxed this engine and
-  recorded what the sandbox does not cover in the class's Javadoc.
 
 # Potential errors — code, data and configuration
 
@@ -1075,20 +1022,6 @@ Found by the inventory behind `docs/code-data-config-plan.md` (2026-10-19/20).
   `docs/fe-country-split-plan.md` §5).
 - **Severity:** Low — local runs only. Fix: English as the default locale, only the base product's and the sample's
   clients and groups; GL's client moves to `niord-gl`'s own local set-up.
-
-## DOMAIN1. An anonymous `GET /rest/domains/all` logs ERROR twice with a stack trace while answering correctly
-
-- **Location:** `org.niord.core.domain.DomainService`, loading the Keycloak states of the domains it returns
-  (`/rest/domains/all` is anonymous: the administration app's sign-in page and the public site read it).
-- **Description:** the request answers with the domains, but the backend log holds, twice per request,
-  `ERROR … DomainService : Failed loading Keycloak states for domains` followed by the full
-  `java.lang.IllegalStateException: User not authenticated` stack trace. A fresh country's log shows it on the
-  administration app's first page, before anyone signs in.
-- **Why it looks wrong:** an anonymous read of public data is the normal case for this endpoint, not an error; at
-  ERROR level with a stack trace it drowns a log that an operator reads for real failures.
-- **Exposed by:** the person route of the kit move's route re-run (2026-11-02, `docs/fe-country-split-plan.md`
-  §5), `curl -s http://localhost:4200/rest/domains/all` against a local country.
-- **Severity:** Low — log noise only. Fix: skip the Keycloak states, or log at DEBUG, when no user is authenticated.
 
 ## K8S2. The chart cannot pin a setting whose value is a secret
 
@@ -1419,7 +1352,7 @@ new (F1, F2), every endpoint called once per role (D1, D2a, D2b) and the three b
   reads NW-353-26); in `niord_test` 7,942 references hold a short id and 2 a uid. The uid is the documented and
   tested choice (`docs/s124-cancellation-plan.md` 127, `MessageCancellationWarningTest` 136), but neither gives a
   reason, and every reader of a reference also takes a short id: `S124Service` 280 and `S124DatasetService` 278
-  resolve it through `messageService.resolveMessage`, and the named query `Message.findByMessageId` matches uid or
+  resolve it through `messageService.resolveMessage`, and the named query `Message.findIdsByMessageIds` matches uid or
   short id. `bootstrap/templates/tmpl/navtex.ftl` 22 would print the uid in a NAVTEX cancellation line too; no NAVTEX
   text is generated for a cancellation warning, so that is latent.
 - **Why it looks wrong:** the References line shows an internal id where every other reference shows the warning's
@@ -1516,12 +1449,12 @@ code by the developer or the checker of the cluster named; most were not run.
   the code).
 - **Severity:** Low, latent. Fix: a JPQL join for the ids, or a transaction on the expander's two public methods.
 
-## ERR6. A publication saved with a category that does not exist answers 500
+## ERR6. A publication imported with a category that does not exist fails the import's chunk
 
 - **Location:** `org/niord/core/publication/PublicationService.java` `updateRelatedEntities` (the publication's
   category).
-- **Description:** `POST /rest/publications/publication` with a category whose `categoryId` names no category
-  replaces it with null, and the NOT NULL column fails at the flush, a 500.
+- **Description:** the `publication-import` batch job, the only way an old publication is saved, replaces a category
+  whose `categoryId` names no category with null, and the NOT NULL column fails the job's chunk at the flush.
 - **Why it looks wrong:** the same class of fault the moves, the tree writes and the reads answer with 404 or 400
   since 2026-11-13.
 - **Exposed by:** the error hunt's fix stage, 2026-11-13, cluster B18 (read in the code; not run). The area and
@@ -1529,7 +1462,7 @@ code by the developer or the checker of the cluster named; most were not run.
   full run, `sweep-reference-data-0252` and `-0323`: a 500 from `… addChild(…) because "parent" is null`), were
   fixed on 2026-11-14 (wave 3b fix lane C): they look the parent up as the moves do and answer 404 "No Area with id
   …" / "No Category with id …".
-- **Severity:** Low. Fix: a 400 naming the unknown category.
+- **Severity:** Low. Fix: skip the row with a line in the job's log that names the unknown category.
 
 ## INT7. An answer that serves one message id twice stops the whole integration run
 
@@ -1761,12 +1694,15 @@ code by the developer or the checker of the cluster named; most were not run.
 
 - **Location:** `org/niord/core/user/UserService.java`: the reads `searchKeycloakUsers`, `getKeycloakGroups` and
   `getKeycloakUserGroups`, which catch every failure of the Keycloak admin call and answer an empty list; the user
-  writes `addKeycloakUser`, `updateKeycloakUser` and `deleteKeycloakUser`, whose failure reaches the dispatcher.
+  writes `addKeycloakUser`, `updateKeycloakUser` and `deleteKeycloakUser`, whose own failure reaches the dispatcher.
   Behind the `kc-*` handlers of `UserRestService`.
 - **Description:** when Keycloak refuses (403) or fails (503; an outage is the realistic case) an administrator's
   call from Admin > Users & Contacts > Users, the reads answer 200 `[]`: the Users tab shows "No users match the
-  search" instead of its error banner, and the editor shows no groups and no error. The user writes (`POST`, `PUT`
-  and `DELETE /rest/users/kc-user…`) answer 500 with no detail, and the editor shows "User operation failed".
+  search" instead of its error banner, and the editor shows no groups and no error. A refused or failed create
+  (`POST /rest/users/kc-user`) answers 500 with no detail, and the editor shows "User operation failed". The update
+  and the delete (`PUT` and `DELETE /rest/users/kc-user/{userId}`) read the account's roles first, and a Keycloak that
+  refuses or fails that read gives 403, 404 or 502 with a sentence; only a Keycloak that answers the read and then
+  refuses or fails the write itself still gives the 500.
 - **Why it looks wrong:** an outage looks like an empty directory. Both are the old system's behaviour (the same
   `UserService`), and neither claims a success.
 - **Exposed by:** the error hunt's wave 3b endpoint sweep, 2026-11-14: the `admin` cells of the Keycloak handlers
@@ -1777,7 +1713,7 @@ code by the developer or the checker of the cluster named; most were not run.
 - **Severity:** Low. Fix: let the reads throw as the join and leave do (`UserService.groupChangeFailed`, the typed
   `KeycloakAdminException`), so the users facade shows its error banner; give the user writes the same 403 / 502
   answers. That changes `UserRestServiceITTest`'s pinned empty lists (`kcUsersWithBareTokenReturnsEmptyList`,
-  `kcGroupsWithBareTokenReturnsEmptyList`) and the sweep's five KEYCLOAK2 cells.
+  `kcGroupsWithBareTokenReturnsEmptyList`) and the sweep's four KEYCLOAK2 cells.
 
 # Potential errors — the error hunt's phase 2 (2026-11-15)
 
@@ -1924,20 +1860,6 @@ path is from the repository root.
 The fix stage of phase 2 met these while it fixed other entries, in its integration's check, or in the review of
 its riskiest fixes; none was fixed. Each says how it was found. Java paths are under `be/niord/src/main/java/` unless
 they say otherwise; every other path is from the repository root.
-
-## FIRING10. A firing-period save that names a period another tab deleted answers 500
-
-- **Location:** `org/niord/core/schedule/FiringScheduleService.java` `updateFiringAreaPeriodsForDate` (316 on;
-  341-345 update every persisted period of the body) and `updateFiringPeriod` (421-435: `getByPrimaryKey` answers
-  null for a deleted row, and 432 calls `updateFiringPeriod` on it).
-- **Description:** tab A deletes a firing period; tab B, which loaded the day before that, saves it with the
-  period still in its body, under its id. The update finds no row and throws a `NullPointerException`, which
-  answers 500.
-- **Why it looks wrong:** a stale save is a conflict the user can act on (409, or 404 naming the period), not a
-  server fault.
-- **Exposed by:** the error hunt's phase 2 fix stage, 2026-11-16, cluster P1-15 (read in the code; no test).
-- **Severity:** Low. Fix: answer 409 (or 404) when a persisted period of the body has no row, before anything is
-  changed.
 
 ## FIRING11. The `firingExerciseScheduleDays` setting takes a value below 1
 

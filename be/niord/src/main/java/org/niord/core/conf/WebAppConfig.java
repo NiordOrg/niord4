@@ -66,8 +66,9 @@ import java.time.Duration;
  *   headers as every other response.</li>
  *   <li><b>The headers.</b> {@link WebAppHeadersFilter} sends the app's HTML documents (every navigation,
  *   {@code index.html}, {@code silent-check-sso.html}) with the Content-Security-Policy of
- *   {@link WebAppContentSecurityPolicy}, built from the current tile settings and the token issuer, and the
- *   files under {@code assets/legal/} and {@code assets/branding/}, which a country supplies, with
+ *   {@link WebAppContentSecurityPolicy}, built from the current tile settings and the token issuer, and with
+ *   a fixed {@code Referrer-Policy} and {@code Permissions-Policy}. The files under {@code assets/legal/} and
+ *   {@code assets/branding/}, which a country supplies, it sends with
  *   {@code Content-Security-Policy: sandbox} and {@code nosniff}. It runs after the Spring Security filter
  *   chain and before the fallback. The policy is not a bean: this class constructs it, and no country can
  *   replace this class or its bean ({@code CountryContractGuard}). The guard does not check servlet filters:
@@ -75,8 +76,8 @@ import java.time.Duration;
  *   ({@code docs/fe-country-split-plan.md} §4.11 rule 3).</li>
  * </ul>
  *
- * <p>The admin-app redirect ({@link AdminAppRedirectWebConfig}) runs first: a deployment whose
- * {@code adminAppUrl} names another origin still sends its root there.
+ * <p>A backend that serves the app never redirects its root elsewhere: {@link AdminAppRedirectWebConfig} switches the
+ * redirect to {@code adminAppUrl} off where this class is registered.
  */
 @Configuration
 @Conditional(WebAppConfig.AppBuilt.class)

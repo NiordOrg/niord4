@@ -23,7 +23,7 @@
       "kind": "read",
       "guard": "PermitAll",
       "codeCheck": "none-found",
-      "codeCheckEvidence": ["not followed: Message, MessageService, NiordApp, S124Mapper, Status"],
+      "codeCheckEvidence": ["not followed: Message, MessageSeriesService, MessageService, NiordApp, S124Mapper, Status"],
       "params": ["messageId", "lang"],
       "rules": [],
       "realmRole": null,
@@ -63,7 +63,10 @@
       "kind": "global",
       "guard": "RolesAllowed(SYSADMIN)",
       "codeCheck": "none-found",
-      "codeCheckEvidence": ["not followed: BatchService, BatchSetService, JsonUtils, MdcContext, ZipUtils"],
+      "codeCheckEvidence": [
+        "currentUser() in BatchSetService.executeBatchSet",
+        "not followed: BatchService, BatchSetService, JsonUtils, MdcContext, UserService, ZipUtils"
+      ],
       "params": [],
       "rules": [],
       "realmRole": null,
@@ -86,7 +89,7 @@
       "codeCheck": "none-found",
       "codeCheckEvidence": [
         "currentUser() in BatchRestService.executeJavaScript",
-        "currentUser() in BatchService.initBatchData",
+        "currentUser() in BatchService.startBatchJobWithDataFile",
         "currentDomain() in BatchService.initBatchData",
         "not followed: BatchData, DomainService, SequenceService, UserService, WebUtils"
       ],
@@ -240,17 +243,15 @@
       "handler": "BatchRestService.getBatchDataFileThumbnail",
       "alsoAt": [],
       "kind": "read",
-      "guard": "PermitAll",
+      "guard": "RolesAllowed(SYSADMIN)",
       "codeCheck": "none-found",
       "codeCheckEvidence": ["not followed: BatchData, FileTypes, WebUtils"],
       "params": ["instanceId", "size"],
       "rules": [],
       "realmRole": null,
       "answers": {
-        "anonymous": {"status": 307, "detail": null},
-        "user": {"status": 307, "detail": null},
-        "editor": {"status": 307, "detail": null},
-        "admin": {"status": 307, "detail": null},
+        "anonymous": {"status": 401, "detail": null},
+        "admin": {"status": 403, "detail": null},
         "sysadmin": {"status": 307, "detail": null}
       },
       "case": "SystemSweepGroup#getBatchDataFileThumbnail",
@@ -267,7 +268,7 @@
       "handler": "BatchRestService.getJobNames",
       "alsoAt": [],
       "kind": "read",
-      "guard": "PermitAll",
+      "guard": "RolesAllowed(SYSADMIN)",
       "codeCheck": "none-found",
       "codeCheckEvidence": [],
       "params": [],
@@ -291,7 +292,7 @@
       "codeCheck": "none-found",
       "codeCheckEvidence": [
         "currentUser() in BatchRestService.repoImport",
-        "currentUser() in BatchService.initBatchData",
+        "currentUser() in BatchService.startBatchJobWithJsonData",
         "currentDomain() in BatchService.initBatchData",
         "not followed: BatchData, DomainService, JsonUtils, RepoCache, SequenceService, UserService, WebUtils"
       ],
@@ -313,21 +314,17 @@
       "handler": "BatchRestService.getStatus",
       "alsoAt": [],
       "kind": "read",
-      "guard": "PermitAll",
-      "codeCheck": "found",
-      "codeCheckEvidence": ["isCallerInRole(ADMIN) in BatchRestService.getStatus"],
+      "guard": "RolesAllowed(ADMIN)",
+      "codeCheck": "none-found",
+      "codeCheckEvidence": [],
       "params": [],
-      "rules": ["domain", "ticket"],
+      "rules": ["domain"],
       "realmRole": null,
       "answers": {
-        "anonymous": "ok",
-        "user": "ok",
-        "userOtherDomain": "ok",
-        "editor": "ok",
-        "admin": "ok",
-        "adminElsewhere": "ok",
-        "sysadmin": "ok",
-        "ticket(admin:admin)": "ok"
+        "anonymous": {"status": 401, "detail": null},
+        "editor": {"status": 403, "detail": null},
+        "adminElsewhere": {"status": 403, "detail": null},
+        "admin": "ok"
       },
       "case": "SystemSweepGroup#getStatus",
       "coveredBy": null,
@@ -411,7 +408,7 @@
       "kind": "write",
       "guard": "RolesAllowed(ADMIN)",
       "codeCheck": "none-found",
-      "codeCheckEvidence": ["not followed: BaseEntity, Contact"],
+      "codeCheckEvidence": ["not followed: BaseEntity, ChangeRecordService, Contact"],
       "params": [],
       "rules": [],
       "realmRole": null,
@@ -431,7 +428,7 @@
       "kind": "write",
       "guard": "RolesAllowed(ADMIN)",
       "codeCheck": "none-found",
-      "codeCheckEvidence": [],
+      "codeCheckEvidence": ["not followed: ChangeRecordService, Contact, MailingList"],
       "params": ["id"],
       "rules": [],
       "realmRole": null,
@@ -451,7 +448,7 @@
       "kind": "write",
       "guard": "RolesAllowed(ADMIN)",
       "codeCheck": "none-found",
-      "codeCheckEvidence": ["not followed: BaseEntity, Contact"],
+      "codeCheckEvidence": ["not followed: BaseEntity, ChangeRecordService, Contact"],
       "params": ["id"],
       "rules": [],
       "realmRole": null,
@@ -505,7 +502,7 @@
       "kind": "write",
       "guard": "RolesAllowed(ADMIN)",
       "codeCheck": "none-found",
-      "codeCheckEvidence": ["not followed: BaseEntity, Contact"],
+      "codeCheckEvidence": ["not followed: BaseEntity, ChangeActors, ChangeRecordService, Contact"],
       "params": [],
       "rules": [],
       "realmRole": null,
@@ -681,7 +678,7 @@
       "codeCheck": "none-found",
       "codeCheckEvidence": [
         "currentUser() in ScriptResourceService.saveScriptResourceHistory",
-        "not followed: BaseEntity, ScriptResource, ScriptResourceHistory, User, UserService"
+        "not followed: BaseEntity, ChangeActors, ScriptResource, ScriptResourceHistory, User, UserService"
       ],
       "params": [],
       "rules": [],
@@ -724,7 +721,7 @@
       "codeCheck": "none-found",
       "codeCheckEvidence": [
         "currentUser() in ScriptResourceService.saveScriptResourceHistory",
-        "not followed: BaseEntity, ScriptResource, ScriptResourceHistory, User, UserService"
+        "not followed: BaseEntity, ChangeActors, ScriptResource, ScriptResourceHistory, User, UserService"
       ],
       "params": ["id"],
       "rules": [],
@@ -766,7 +763,7 @@
       "guard": "RolesAllowed(SYSADMIN)",
       "codeCheck": "none-found",
       "codeCheckEvidence": [
-        "currentUser() in BatchService.initBatchData",
+        "currentUser() in BatchService.startBatchJobWithDataFile",
         "currentDomain() in BatchService.initBatchData",
         "not followed: BatchData, DomainService, JsonUtils, SequenceService, UserService, WebUtils"
       ],
@@ -949,7 +946,7 @@
       "context": "secom",
       "guard": "RolesAllowed(SYSADMIN)",
       "codeCheck": "none-found",
-      "codeCheckEvidence": ["not followed: SecomOutboxEntry"],
+      "codeCheckEvidence": ["requireLockedEntry in SecomOutboxService.cancel", "not followed: SecomOutboxEntry"],
       "params": ["id"],
       "rules": [],
       "realmRole": null,
@@ -971,7 +968,7 @@
       "context": "secom",
       "guard": "RolesAllowed(SYSADMIN)",
       "codeCheck": "none-found",
-      "codeCheckEvidence": ["not followed: SecomOutboxEntry"],
+      "codeCheckEvidence": ["requireLockedEntry in SecomOutboxService.retryNow", "not followed: SecomOutboxEntry"],
       "params": ["id"],
       "rules": [],
       "realmRole": null,
@@ -1110,7 +1107,7 @@
       "guard": "RolesAllowed(SYSADMIN)",
       "codeCheck": "none-found",
       "codeCheckEvidence": [
-        "not followed: CacheElement, DefaultSettings, McpSecurityService, SecomConfigService, SecomOutboxEntry, Setting, SettingValueExpander, SettingsCache, Sha256"
+        "not followed: CacheElement, DefaultSettings, McpSecurityService, SecomConfigService, SecomOutboxEntry, Setting, SettingValueExpander, SettingsCache, SettingsCatalog, Sha256"
       ],
       "params": [],
       "rules": [],
@@ -1180,7 +1177,7 @@
         "status 401/403 in SettingsRestService.getSettings",
         "isCallerInRole(SYSADMIN) in SettingsRestService.getSettings",
         "currentUser() in SettingsRestService.getSettings",
-        "not followed: DefaultSettings, Setting"
+        "not followed: DefaultSettings, Setting, SettingsCatalog"
       ],
       "params": [],
       "rules": ["ticket"],
@@ -1250,7 +1247,9 @@
       "kind": "write",
       "guard": "RolesAllowed(SYSADMIN)",
       "codeCheck": "none-found",
-      "codeCheckEvidence": ["not followed: DefaultSettings, Setting, SettingsCache, SettingsCatalog"],
+      "codeCheckEvidence": [
+        "not followed: ChangeRecordService, DefaultSettings, DefaultsLedger, JpaJsonAttributeConverter, Setting, SettingValueCheck, SettingsCache, SettingsCatalog, SettingsRefresher"
+      ],
       "params": ["key"],
       "rules": [],
       "realmRole": null,
@@ -1271,7 +1270,7 @@
       "guard": "RolesAllowed(SYSADMIN)",
       "codeCheck": "none-found",
       "codeCheckEvidence": [
-        "currentUser() in BatchService.initBatchData",
+        "currentUser() in BatchService.startBatchJobWithDataFile",
         "currentDomain() in BatchService.initBatchData",
         "not followed: BatchData, DomainService, SequenceService, UserService, WebUtils"
       ],
@@ -1321,8 +1320,14 @@
         "isCallerInRole(?) in TicketRestService.getTicket",
         "currentDomain() in TicketRestService.getTicket",
         "currentUser() in TicketRestService.getTicket",
+        "isStaffCaller in TicketRestService.getTicket",
         "ticket (createTicket) in TicketRestService.getTicket",
-        "not followed: Domain, User"
+        "currentUser() in UserService.isStaffCaller",
+        "ticket (getTicketDataForCurrentThread) in UserService.isStaffCaller",
+        "isCallerInRole(USER) in UserService.isStaffCaller",
+        "ticket (getTicketDataForCurrentThread) in UserService.currentUser",
+        "ticket (getTicketDataForCurrentThread) in UserService.isCallerInRole",
+        "not followed: BaseEntity, CurrentUserContext, Domain, TicketService, User, UserCreationService"
       ],
       "params": ["role"],
       "rules": ["domain", "ticket"],
@@ -1380,9 +1385,11 @@
       "codeCheck": "found",
       "codeCheckEvidence": [
         "currentDomain() in UserRestService.getKeycloakGroups",
-        "isCallerInRole(?) in UserService.resolveKeycloakGroupAccess",
+        "status 401/403 in UserService.roleClients",
+        "isCallerInRole(?) in UserService.groupRefusal",
         "ticket (getTicketDataForCurrentThread) in UserService.isCallerInRole",
-        "not followed: CurrentUserContext, KeycloakIntegrationService, TicketService"
+        "isCallerInRole(?) in UserService.beyondCaller",
+        "not followed: CurrentUserContext, Domain, KeycloakIntegrationService, TicketService, UserService"
       ],
       "params": [],
       "rules": ["domain"],
@@ -1430,24 +1437,28 @@
       "alsoAt": [],
       "kind": "write",
       "guard": "RolesAllowed(ADMIN)",
-      "codeCheck": "none-found",
-      "codeCheckEvidence": ["not followed: KeycloakIntegrationService, UserDeletionService"],
+      "codeCheck": "found",
+      "codeCheckEvidence": [
+        "status 401/403 in UserService.roleClients",
+        "status 401/403 in UserService.keycloakChangeFailed",
+        "status 401/403 in UserService.refused",
+        "isCallerInRole(?) in UserService.beyondCaller",
+        "ticket (getTicketDataForCurrentThread) in UserService.isCallerInRole",
+        "not followed: ChangeRecordService, CurrentUserContext, Domain, KeycloakAdminException, KeycloakIntegrationService, TicketService, UserDeletionService, UserService"
+      ],
       "params": ["userId"],
       "rules": [],
       "realmRole": "manage-users",
-      "answers": {"admin": {"status": 403, "detail": null}, "sysadmin": "ok"},
+      "answers": {
+        "anonymous": {"status": 401, "detail": null},
+        "admin": {"status": 403, "detail": "Keycloak refused to delete the user, so the user is not deleted"},
+        "sysadmin": "ok"
+      },
       "case": "SystemSweepGroup#deleteKeycloakUser",
       "coveredBy": null,
       "expect": null,
       "expectedLog": [],
-      "knownFault": [
-        {
-          "code": "KEYCLOAK2",
-          "cell": "admin",
-          "answer": 500,
-          "log": "Unable to execute Keycloak admin request, status = 403"
-        }
-      ],
+      "knownFault": [],
       "exempt": null,
       "note": "external: Keycloak admin API; swept against KeycloakAdminStub (as UserDeleteMailingListsITTest does), else role gates and a refused probe only",
       "reviewed": true
@@ -1458,24 +1469,28 @@
       "alsoAt": [],
       "kind": "write",
       "guard": "RolesAllowed(ADMIN)",
-      "codeCheck": "none-found",
-      "codeCheckEvidence": ["not followed: BaseEntity, KeycloakIntegrationService, User"],
+      "codeCheck": "found",
+      "codeCheckEvidence": [
+        "status 401/403 in UserService.roleClients",
+        "status 401/403 in UserService.keycloakChangeFailed",
+        "status 401/403 in UserService.refused",
+        "isCallerInRole(?) in UserService.beyondCaller",
+        "ticket (getTicketDataForCurrentThread) in UserService.isCallerInRole",
+        "not followed: BaseEntity, CurrentUserContext, Domain, KeycloakAdminException, KeycloakIntegrationService, TicketService, User, UserService"
+      ],
       "params": ["userId"],
       "rules": [],
       "realmRole": "manage-users",
-      "answers": {"admin": {"status": 403, "detail": null}, "sysadmin": "ok"},
+      "answers": {
+        "anonymous": {"status": 401, "detail": null},
+        "admin": {"status": 403, "detail": "Keycloak refused to change the user, so the user is unchanged"},
+        "sysadmin": "ok"
+      },
       "case": "SystemSweepGroup#updateKeycloakUser",
       "coveredBy": null,
       "expect": null,
       "expectedLog": [],
-      "knownFault": [
-        {
-          "code": "KEYCLOAK2",
-          "cell": "admin",
-          "answer": 500,
-          "log": "Unable to execute Keycloak admin request, status = 403"
-        }
-      ],
+      "knownFault": [],
       "exempt": null,
       "note": "external: Keycloak admin API; swept against KeycloakAdminStub (as UserDeleteMailingListsITTest does), else role gates and a refused probe only",
       "reviewed": true
@@ -1489,9 +1504,11 @@
       "codeCheck": "found",
       "codeCheckEvidence": [
         "currentDomain() in UserRestService.getKeycloakUserGroups",
-        "isCallerInRole(?) in UserService.resolveKeycloakGroupAccess",
+        "status 401/403 in UserService.roleClients",
+        "isCallerInRole(?) in UserService.groupRefusal",
         "ticket (getTicketDataForCurrentThread) in UserService.isCallerInRole",
-        "not followed: CurrentUserContext, KeycloakIntegrationService, TicketService"
+        "isCallerInRole(?) in UserService.beyondCaller",
+        "not followed: CurrentUserContext, Domain, KeycloakIntegrationService, TicketService, UserService"
       ],
       "params": ["userId"],
       "rules": ["domain"],
@@ -1518,16 +1535,24 @@
       "alsoAt": [],
       "kind": "write",
       "guard": "RolesAllowed(ADMIN)",
-      "codeCheck": "none-found",
+      "codeCheck": "found",
       "codeCheckEvidence": [
-        "status 401/403 in UserService.groupChangeFailed",
-        "not followed: KeycloakAdminException, KeycloakIntegrationService"
+        "currentDomain() in UserRestService.leaveKeycloakGroup",
+        "status 401/403 in UserService.roleClients",
+        "isCallerInRole(?) in UserService.groupRefusal",
+        "status 401/403 in UserService.refused",
+        "status 401/403 in UserService.keycloakChangeFailed",
+        "ticket (getTicketDataForCurrentThread) in UserService.isCallerInRole",
+        "isCallerInRole(?) in UserService.beyondCaller",
+        "not followed: ChangeRecordService, CurrentUserContext, Domain, KeycloakAdminException, KeycloakIntegrationService, TicketService, UserService"
       ],
       "params": ["userId", "groupId"],
-      "rules": [],
+      "rules": ["domain"],
       "realmRole": "manage-users",
       "answers": {
+        "anonymous": {"status": 401, "detail": null},
         "admin": {"status": 403, "detail": "Keycloak refused to remove the user from the group"},
+        "adminElsewhere": {"status": 403, "detail": null},
         "sysadmin": "ok"
       },
       "case": "SystemSweepGroup#leaveKeycloakGroup",
@@ -1545,15 +1570,26 @@
       "alsoAt": [],
       "kind": "write",
       "guard": "RolesAllowed(ADMIN)",
-      "codeCheck": "none-found",
+      "codeCheck": "found",
       "codeCheckEvidence": [
-        "status 401/403 in UserService.groupChangeFailed",
-        "not followed: KeycloakAdminException, KeycloakIntegrationService"
+        "currentDomain() in UserRestService.joinKeycloakGroup",
+        "status 401/403 in UserService.roleClients",
+        "isCallerInRole(?) in UserService.groupRefusal",
+        "status 401/403 in UserService.refused",
+        "status 401/403 in UserService.keycloakChangeFailed",
+        "ticket (getTicketDataForCurrentThread) in UserService.isCallerInRole",
+        "isCallerInRole(?) in UserService.beyondCaller",
+        "not followed: ChangeRecordService, CurrentUserContext, Domain, KeycloakAdminException, KeycloakIntegrationService, TicketService, UserService"
       ],
       "params": ["userId", "groupId"],
-      "rules": [],
+      "rules": ["domain"],
       "realmRole": "manage-users",
-      "answers": {"admin": {"status": 403, "detail": "Keycloak refused to add the user to the group"}, "sysadmin": "ok"},
+      "answers": {
+        "anonymous": {"status": 401, "detail": null},
+        "admin": {"status": 403, "detail": "Keycloak refused to add the user to the group"},
+        "adminElsewhere": {"status": 403, "detail": null},
+        "sysadmin": "ok"
+      },
       "case": "SystemSweepGroup#joinKeycloakGroup",
       "coveredBy": null,
       "expect": null,
@@ -1635,7 +1671,7 @@
       "kind": "read",
       "guard": "PermitAll",
       "codeCheck": "none-found",
-      "codeCheckEvidence": [],
+      "codeCheckEvidence": ["not followed: NiordBaseVersion"],
       "params": [],
       "rules": [],
       "realmRole": null,

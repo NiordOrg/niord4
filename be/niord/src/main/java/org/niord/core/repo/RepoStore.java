@@ -125,6 +125,32 @@ public class RepoStore {
                 folderKey(folder));
     }
 
+    /**
+     * The number and size of the files below a folder, its sub-folders included: what an edit folder holds, the
+     * files copied into it for a copy of a message among them.
+     */
+    public Usage usageBelow(String folder) {
+        return jdbc.queryForObject(
+                "SELECT count(*), coalesce(sum(size), 0) FROM \"RepoFile\" WHERE path LIKE ? ESCAPE '!'",
+                (rs, rowNum) -> new Usage(rs.getLong(1), rs.getLong(2)), RepoPaths.likePrefix(folderKey(folder)));
+    }
+
+    /** The bytes of all temporary rows, those that expire: the edit folders, the uploads, the extracted archives */
+    public long temporaryBytes() {
+        Long bytes = jdbc.queryForObject(
+                "SELECT coalesce(sum(size), 0) FROM \"RepoFile\" WHERE expires IS NOT NULL", Long.class);
+        return bytes == null ? 0 : bytes;
+    }
+
+    /**
+     * A number of files and their size together
+     *
+     * @param files the number of files
+     * @param bytes their bytes
+     */
+    public record Usage(long files, long bytes) {
+    }
+
     /** Every row at or below a folder, by path; for the export and the import's checks */
     public List<RepoFileInfo> listTree(String folder) {
         return jdbc.query("SELECT " + COLUMNS + " FROM \"RepoFile\" WHERE path LIKE ? ESCAPE '!' ORDER BY path",
@@ -359,11 +385,14 @@ public class RepoStore {
         from = folderKey(from);
         to = folderKey(to);
         Instant expires = expiresFor(to, Instant.now());
-        int cut = from.length() + 1;
+        // The database measures the source folder itself: Java counts a character outside the basic plane as two and
+        // the database as one, and the rest of a path must start exactly where the folder's name ends
+        String rest = "char_length(CAST(? AS text)) + 1";
         return jdbc.update("INSERT INTO \"RepoFile\" (" + COLUMNS + ", data)"
-                        + " SELECT ? || substr(path, ?), ? || substr(folder, ?), name, size, sha256, now(), updated, ?, data"
+                        + " SELECT ? || substr(path, " + rest + "), ? || substr(folder, " + rest + "),"
+                        + " name, size, sha256, now(), updated, ?, data"
                         + " FROM \"RepoFile\" WHERE path LIKE ? ESCAPE '!'" + UPSERT_TAIL,
-                to, cut, to, cut, expires == null ? null : offsetDateTime(expires), RepoPaths.likePrefix(from));
+                to, from, to, from, expires == null ? null : offsetDateTime(expires), RepoPaths.likePrefix(from));
     }
 
     /**

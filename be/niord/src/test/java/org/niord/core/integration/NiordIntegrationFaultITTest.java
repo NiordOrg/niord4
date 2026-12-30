@@ -28,6 +28,7 @@ import org.niord.core.message.MessagePart;
 import org.niord.core.message.MessagePartDesc;
 import org.niord.core.message.MessageSeries;
 import org.niord.core.message.MessageService;
+import org.niord.core.message.MessageShapeLimits;
 import org.niord.core.util.UidUtils;
 import org.niord.model.message.MessagePartType;
 import org.niord.model.message.Status;
@@ -43,6 +44,7 @@ import java.util.ArrayList;
 import java.util.Date;
 import java.util.List;
 import java.util.stream.Collectors;
+import java.util.stream.IntStream;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -375,6 +377,35 @@ class NiordIntegrationFaultITTest extends ITTest {
             assertEquals(List.of(), statusesOf(nullCoordinate), "the warning with the null coordinate is not imported");
             assertEquals(List.of(Status.PUBLISHED), statusesOf(good), "the warning after it is imported");
             assertTrue(warnings.stream().anyMatch(w -> w.contains(nullCoordinate) && w.contains("is not a number")),
+                    "a WARN names the skipped warning: " + warnings);
+        }
+    }
+
+    /** A warning whose geometry is over the limits is skipped as the one off the globe is */
+    @Test
+    void aWarningWithGeometryOverTheLimitsIsSkippedAndTheRestOfTheRunGoesOn() throws Exception {
+        try (HttpStub stub = HttpStub.start()) {
+            String source = "it-limits-src-" + System.nanoTime();
+            String tooLarge = legacyId();
+            String good = legacyId();
+            NiordIntegrationVo vo = integration(stub.baseUrl(), source);
+
+            String positions = IntStream.rangeClosed(0, MessageShapeLimits.MAX_POSITIONS)
+                    .mapToObj(i -> "[" + (10 + i * 1e-4) + ",55.0]")
+                    .collect(Collectors.joining(","));
+            String overTheLimit = remoteMessage(tooLarge, source, System.currentTimeMillis(), "").replace(
+                    "\"parts\":[{\"type\":\"DETAILS\",",
+                    "\"parts\":[{\"type\":\"DETAILS\",\"geometry\":{\"type\":\"FeatureCollection\",\"features\":["
+                            + "{\"type\":\"Feature\",\"properties\":{},"
+                            + "\"geometry\":{\"type\":\"LineString\",\"coordinates\":[" + positions + "]}}]},");
+            assertTrue(overTheLimit.contains("LineString"), "precondition: the warning carries the line");
+            stub.respondJson("[" + overTheLimit + "," + remoteMessage(good, source, System.currentTimeMillis(), "") + "]");
+
+            List<String> warnings = warningsOf(() -> executionService.processNiordIntegration(vo));
+
+            assertEquals(List.of(), statusesOf(tooLarge), "the warning over the limit is not imported");
+            assertEquals(List.of(Status.PUBLISHED), statusesOf(good), "the warning after it is imported");
+            assertTrue(warnings.stream().anyMatch(w -> w.contains(tooLarge) && w.contains("10000 positions")),
                     "a WARN names the skipped warning: " + warnings);
         }
     }

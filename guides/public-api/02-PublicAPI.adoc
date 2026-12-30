@@ -86,6 +86,8 @@ All endpoints are below the path `/rest/public/v1` of a system, for example
 * The answers are JSON in UTF-8, written as the link:../model/model.html#json-conventions[message
   model] describes: a field without a value is left out, and dates are numbers unless the request
   asks for text (see the `dateFormat` parameter below).
+* HTML in an answer, such as the `details` of a message part, is given as it is stored: a client
+  that shows it in a page should clean it first.
 * A list endpoint returns every match in one answer. There is no paging.
 * A script in a web page on any site can read the API in the browser: the API allows requests
   from every origin (CORS, Cross-Origin Resource Sharing). See
@@ -330,6 +332,10 @@ concern the area. A text that is not valid WKT is ignored.
 The messages come in the order the first domain named keeps its messages in, which is usually the
 order of the area tree. The search lists only messages written by an editor; a message the system
 made by itself is left out.
+
+The `references` of a message name only messages that are public (published, cancelled or expired),
+and messages Niord does not hold, such as those from before Niord. A reference to a message that is
+not published yet is given once that message is published. This goes for a single message too.
 
 The search takes no free text and does not use the server's text index, so its answer is complete
 in the minutes after a restart of the server too, when that index is being built again.

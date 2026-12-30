@@ -64,7 +64,7 @@ public class MailServiceReplyToTest {
      */
     @Test
     public void aMailFromASenderWithoutAnAddressCarriesTheDeploymentsSenderAddress() throws Exception {
-        for (String sender : new String[] { "Test Editor", "Editor", "Editor, Test <editor@example.com>" }) {
+        for (String sender : new String[] { "Test Editor", "Editor", "Editor, Test <no-domain>" }) {
             Mail mail = queued(sender);
             MailService.defaultReplyTo(mail, sender, DEPLOYMENT);
 
@@ -119,5 +119,48 @@ public class MailServiceReplyToTest {
         MimeMessage message = mail.compose(Session.getInstance(new Properties()), null);
         assertEquals("to@example.com",
                 ((InternetAddress) message.getRecipients(Message.RecipientType.TO)[0]).getAddress());
+    }
+
+    /** The sign in a sender's name that a mail header gives a meaning, such as a comma, does not cost the Reply-To. */
+    @Test
+    public void aMailFromASenderWithSignsInTheNameKeepsTheSendersAddress() throws Exception {
+        for (String name : new String[] { "Editor, Test", "Editor; Test", "Desk: Test Editor", "Test (Editor" }) {
+            String sender = name + " <editor@example.com>";
+            Mail mail = queued(sender);
+            MailService.defaultReplyTo(mail, sender, DEPLOYMENT);
+
+            assertEquals(1, mail.getReplyTo().size(), sender);
+            assertEquals("editor@example.com", ((InternetAddress) mail.getReplyTo().get(0)).getAddress(), sender);
+            InternetAddress[] header = InternetAddress.parse(replyToHeader(mail), true);
+            assertEquals(1, header.length, sender);
+            assertEquals(name, header[0].getPersonal(), sender);
+        }
+    }
+
+    /** A sender's name stored in encoded form gives a Reply-To without line breaks; the address is unchanged. */
+    @Test
+    public void aSendersEncodedNameGivesAReplyToWithoutControlCharacters() throws Exception {
+        for (String name : new String[] { "=?UTF-8?Q?Test=0D=0AEditor?=", "=?UTF-8?B?VGVzdA0KRWRpdG9y?=" }) {
+            String sender = name + " <editor@example.com>";
+            Mail mail = queued(sender);
+            MailService.defaultReplyTo(mail, sender, DEPLOYMENT);
+
+            assertEquals(1, mail.getReplyTo().size(), sender);
+            InternetAddress address = (InternetAddress) mail.getReplyTo().get(0);
+            assertEquals("editor@example.com", address.getAddress(), sender);
+            assertEquals("Test Editor", address.getPersonal(), sender);
+            assertTrue(address.toString().chars().noneMatch(Character::isISOControl), sender);
+        }
+    }
+
+    /** A sender that reads as a group of addresses gives no Reply-To of its own: the deployment's address is used. */
+    @Test
+    public void aSenderThatReadsAsAGroupCarriesTheDeploymentsSenderAddress() throws Exception {
+        String sender = "desk: editor@example.com;";
+        Mail mail = queued(sender);
+        MailService.defaultReplyTo(mail, sender, DEPLOYMENT);
+
+        assertEquals(1, mail.getReplyTo().size());
+        assertEquals(DEPLOYMENT, ((InternetAddress) mail.getReplyTo().get(0)).getAddress());
     }
 }

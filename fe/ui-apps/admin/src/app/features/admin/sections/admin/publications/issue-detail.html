@@ -2038,13 +2038,24 @@
                 [flagPath]="row.flagPath"
               />
               @if (row.href) {
-                <a
-                  class="min-w-0 flex-1 truncate text-primary hover:underline"
-                  [href]="row.href"
-                  target="_blank"
-                  rel="noopener"
-                  >{{ row.fileName ?? row.href }}</a
-                >
+                @if (row.ticketed) {
+                  <button
+                    type="button"
+                    class="link-button is-subtle min-w-0 flex-1 truncate text-left"
+                    data-testid="issue-document-open"
+                    (click)="openUnreleased(row.href)"
+                  >
+                    {{ row.fileName ?? row.href }}
+                  </button>
+                } @else {
+                  <a
+                    class="min-w-0 flex-1 truncate text-primary hover:underline"
+                    [href]="row.href"
+                    target="_blank"
+                    rel="noopener"
+                    >{{ row.fileName ?? row.href }}</a
+                  >
+                }
                 <!--
                 Where the file came from is a fact about it, not a state it
                 moves through, so the pill carries no lifecycle dot and no
@@ -2147,6 +2158,16 @@
                         {{ 'admin.publications.preview.renderedAt' | transloco }}
                         {{ renderedAt(row.renderedAt) }}
                       </span>
+                      @if (row.notPrinted; as missing) {
+                        @if (missing.length > 0) {
+                          <p class="basis-full text-xs text-warning">
+                            {{
+                              'admin.publications.preview.notPrinted'
+                                | transloco: { messages: missing.join(', ') }
+                            }}
+                          </p>
+                        }
+                      }
                     </li>
                   }
                 </ul>

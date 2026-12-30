@@ -24,6 +24,8 @@ import org.junit.jupiter.api.Test;
 import org.niord.core.user.TicketService;
 import org.slf4j.LoggerFactory;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.fail;
 import static org.mockito.ArgumentMatchers.any;
@@ -35,8 +37,8 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 /**
- * Unit tests for {@link TicketServletFilter}, which inspects the {@code ticket} request parameter
- * and, when {@link TicketService#resolveTicketForCurrentThread(String)} accepts it, binds the
+ * Unit tests for {@link TicketServletFilter}, which reads the {@code ticket} parameter of the
+ * address and, when {@link TicketService#resolveTicketForCurrentThread(String)} accepts it, binds the
  * resolved ticket data (domain, user, roles) to a thread local for the duration of the request,
  * removing it again in a {@code finally} once the chain has run.
  *
@@ -61,7 +63,7 @@ public class TicketServletFilterTest {
 
     private HttpServletRequest request(String ticket) {
         HttpServletRequest req = mock(HttpServletRequest.class);
-        when(req.getParameter("ticket")).thenReturn(ticket);
+        when(req.getQueryString()).thenReturn(ticket == null ? null : "ticket=" + ticket);
         // Used only on the resolved path, in the log line; stub it so that path never NPEs.
         when(req.getRequestURI()).thenReturn("/rest/some/endpoint");
         return req;
@@ -77,8 +79,7 @@ public class TicketServletFilterTest {
 
         filter.doFilter(req, res, chain);
 
-        // The ticket parameter must be read and handed to the resolver.
-        verify(req).getParameter(eq("ticket"));
+        // The ticket of the address must be handed to the resolver.
         verify(ticketService).resolveTicketForCurrentThread(eq("good-ticket"));
         // Request continues down the chain...
         verify(chain).doFilter(req, res);
@@ -96,7 +97,6 @@ public class TicketServletFilterTest {
 
         filter.doFilter(req, res, chain);
 
-        verify(req).getParameter(eq("ticket"));
         verify(ticketService).resolveTicketForCurrentThread(eq(null));
         // The chain still runs even with no ticket...
         verify(chain).doFilter(req, res);
@@ -124,5 +124,47 @@ public class TicketServletFilterTest {
 
         // The finally block must still clear the resolved thread local on the failure path.
         verify(ticketService).removeTicketForCurrentThread();
+    }
+
+    @Test
+    public void theRequestIsNeverAskedForAParameterOrItsBody() throws Exception {
+        // Any of these would make the server take in a form or multipart body before the sign-in is checked.
+        HttpServletRequest req = request("good-ticket");
+
+        filter.doFilter(req, mock(HttpServletResponse.class), mock(FilterChain.class));
+
+        verify(req, never()).getParameter(any());
+        verify(req, never()).getParameterValues(any());
+        verify(req, never()).getParameterMap();
+        verify(req, never()).getParameterNames();
+        verify(req, never()).getParts();
+        verify(req, never()).getInputStream();
+        verify(req, never()).getReader();
+    }
+
+    @Test
+    public void theTicketIsFoundWhereverItStandsInTheQuery() {
+        assertEquals("abc", TicketServletFilter.ticketOf("ticket=abc"));
+        assertEquals("abc", TicketServletFilter.ticketOf("ticket=abc&lang=en"));
+        assertEquals("abc", TicketServletFilter.ticketOf("lang=en&ticket=abc"));
+        assertEquals("abc", TicketServletFilter.ticketOf("lang=en&ticket=abc&report=standard"));
+        assertEquals("first", TicketServletFilter.ticketOf("ticket=first&ticket=second"));
+    }
+
+    @Test
+    public void theTicketIsUrlDecodedAsAnyParameter() {
+        assertEquals("a b+c&d=e/å", TicketServletFilter.ticketOf("ticket=a+b%2Bc%26d%3De%2F%C3%A5"));
+        assertEquals("abc", TicketServletFilter.ticketOf("%74icket=abc"));
+        // A neighbour that is not valid URL encoding does not hide the ticket.
+        assertEquals("abc", TicketServletFilter.ticketOf("q=100%&ticket=abc"));
+    }
+
+    @Test
+    public void aQueryWithoutAUsableTicketGivesNone() {
+        assertNull(TicketServletFilter.ticketOf(null));
+        assertNull(TicketServletFilter.ticketOf(""));
+        assertNull(TicketServletFilter.ticketOf("lang=en&myticket=abc&q=ticket"));
+        assertNull(TicketServletFilter.ticketOf("ticket"));
+        assertNull(TicketServletFilter.ticketOf("ticket=%zz"));
     }
 }

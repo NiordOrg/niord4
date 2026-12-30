@@ -52,7 +52,11 @@ What a country may provide a bean or a file for. Each is checked against the cod
 
 A promulgation service of its own with a `MANDATORY` type adds the type's row in `onLoadSystemMessage`, as the base
 product's services do (the base class adds none): the status endpoints refuse (409, `MessagePublishGate`) a step to
-VERIFIED or PUBLISHED of a message that holds no ticked row of a `MANDATORY` type of the current domain.
+VERIFIED or PUBLISHED of a message that holds no ticked row of a `MANDATORY` type of the current domain. An archive
+import that keeps the statuses asks the same gate, with the types of the domains that hold the message's series, and
+imports a message it refuses as a draft (a cancellation warning, which nobody can edit, keeps its status when only a
+`MANDATORY` type is off); the JSON `message-import` stores drafts only; the integration with another Niord server asks
+it too, and only logs a `MANDATORY` type that is off.
 
 On a deployment that is not production (its `mode` is not `production`, in any case), the base product labels what
 it sends to the public as test data: the public API's message titles, every mail through `MailService`, every PDF
@@ -122,7 +126,7 @@ resource (an `application*.yml` or `.properties` in the country's jar, or niord-
 
 | Property | Rule |
 |---|---|
-| `management.server.port` | refused: it moves the actuator onto a management context `SecurityConfig` does not guard |
+| `management.server.port` | refused: it moves the actuator to a port of its own, away from the one a deployment's probes ask (`SecurityConfig` guards it there too) |
 | `management.endpoints.web.exposure.include` | only `health`; `exposure.exclude` only narrows and is accepted |
 | `management.endpoint.<id>.enabled`, `management.endpoint.<id>.access` | refused (Spring Boot 4 names the switch `access`) |
 | `management.endpoints.access.*`, `management.endpoints.enabled-by-default` | refused |
@@ -147,7 +151,7 @@ load from niord-base, once: a class of the same name elsewhere on the class path
 
 ```
 java.lang.IllegalStateException: Niord country contract: the start is refused, 2 findings (be/docs/country-api.md)
- - property management.server.port in class path resource [application.yml]: a protected property: it moves the actuator onto a management context that SecurityConfig does not guard
+ - property management.server.port in class path resource [application.yml]: a protected property: it moves the actuator to a port of its own, away from the one a deployment's probes ask
  - bean 'countrySecurityFilterChain' (SecurityFilterChain) declared by org.niord.dk.DkSecurityConfiguration: a protected bean, declared only by niord-base
 ```
 
@@ -164,8 +168,8 @@ niord-base's tests that every country build runs as well, tagged `@CountryBuildG
 (`RestControllerSecurityAnnotationTest`, `RestHandlerSecurityITTest`), the `SecurityConfig` tests
 (`SecurityConfigJwtTest`, `SecurityConfigFrameOptionsTest`, `JwtAuthorizedPartyITTest`,
 `MethodSecurityOrderingITTest`), the protected `NiordDomainFilter` and `WebAppConfig` (`NiordDomainFilterTest`,
-`WebAppConfigTest`), the HTML sanitiser of mails and the template hardening (`MailHtmlTest`,
-`FmTemplateClassResolverTest`), the guard's own tests (`CountryContractGuardTest`, `CountryContractStartupTest`) and
+`WebAppConfigTest`), the HTML sanitiser of mails and printed reports and the template hardening (`MailHtmlTest`,
+`MessageHtmlCleanerTest`, `FmTemplateClassResolverTest`), the guard's own tests (`CountryContractGuardTest`, `CountryContractStartupTest`) and
 the country's defaults checks (`CountryDefaultsChecksTest`).
 
 `niord-parent` runs them with two executions of its own, `niord-country-build` (Surefire) and
@@ -204,7 +208,7 @@ has no count: it packages with `-DskipTests` after a green CI run, which has cou
 with every other test, and a `-Dtest=` or
 `-Dit.test=` filter applies to it as well: the group's executions do not fail when the filter names none of their
 classes, so a country can run one test of its own. Two members skip themselves where they do not apply:
-`MailHtmlTest`'s frontend check outside a base product checkout, and `CountryDefaultsChecksTest` while the class path holds no
+`MessageHtmlCleanerTest`'s frontend checks outside a base product checkout, and `CountryDefaultsChecksTest` while the class path holds no
 `defaults/country/` and no `defaults/packs/`. A country whose `be/` ever becomes an aggregator with `pom` packaging sets
 `niord.countryGroup.skip` to `true` in that aggregator only: Surefire refuses `groups` on a project without a test
 class path, which is why the base product's own reactor pom switches the group off (the profile
@@ -260,6 +264,11 @@ target/classes/defaults/packs/<lang>/<bundle>.properties
   `useBaseDefault`.
 - A password setting is empty in the file: the real value is set on the Settings page or in the server's
   `${niord.home}/niord.json`.
+- A text value, in the file or as the code default of the country's own `@Setting`, may name the home folder by a
+  `${...}` token, as `${niord.home}/message-index` does. A token may name `niord.home`, `NIORD_HOME` or `user.home`;
+  any other name, a country's own key among them, reads as empty text, with a WARN in the log. A password is used as it
+  is stored, never expanded. A value saved on the Settings page or by the settings import takes no token, unless the
+  setting is a password.
 
 The checks (`DefaultSettingsChecks`, in the test-jar) run in the country build group (`CountryDefaultsChecksTest`)
 over the country's class path, and fail the build on each finding, naming the file, the key and the rule:

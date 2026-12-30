@@ -169,6 +169,43 @@ describe('MessageFeaturesLayer', () => {
     expect(nm.getSource()?.getFeatures()).toHaveLength(0);
   });
 
+  // The middle one's second feature has no shape a map can draw; its first one is not left behind.
+  it('leaves out a message that cannot be drawn, whole, and draws the others', () => {
+    const logged = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    fixture.componentInstance.messages.set([
+      pointMessage('m1', 'NW', [12, 55]),
+      messageWith(
+        'm2',
+        'NW',
+        { type: 'Point', coordinates: [12, 56] },
+        { type: 'NoShape', coordinates: [] },
+      ),
+      pointMessage('m3', 'NW', [13, 56]),
+    ]);
+    fixture.detectChanges();
+
+    const drawn = layers()[0].getSource()?.getFeatures() ?? [];
+    expect(drawn.map((f) => (f.get('message') as Message).id).sort()).toEqual(['m1', 'm3']);
+    expect(logged).toHaveBeenCalledWith(expect.stringContaining('m2'), expect.anything());
+    logged.mockRestore();
+  });
+
+  it('gives a message whose style fails no style, and logs it once', () => {
+    const logged = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    fixture.componentInstance.messages.set([pointMessage('m1', 'NW', [12, 55])]);
+    fixture.detectChanges();
+    const layer = layers()[0];
+    const feature = layer.getSource()!.getFeatures()[0];
+    vi.spyOn(feature, 'getGeometry').mockImplementation(() => {
+      throw new Error('no shape');
+    });
+
+    expect(layer.getStyleFunction()!(feature, 1)).toBeUndefined();
+    expect(layer.getStyleFunction()!(feature, 1)).toBeUndefined();
+    expect(logged).toHaveBeenCalledTimes(1);
+    logged.mockRestore();
+  });
+
   it('clears what it drew when the list empties', () => {
     fixture.componentInstance.messages.set([pointMessage('m1', 'NW', [12, 55])]);
     fixture.detectChanges();

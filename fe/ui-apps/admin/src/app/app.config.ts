@@ -30,10 +30,11 @@ import {
 import { MAP_TILE_SOURCES } from '@niord/map/tile-sources';
 import { environment } from '../environments/environment';
 import { TranslocoHttpLoader } from './transloco-loader';
-import { provideTransloco, TranslocoService } from '@jsverse/transloco';
+import { provideTransloco, provideTranslocoTranspiler, TranslocoService } from '@jsverse/transloco';
 import { catchError, firstValueFrom, of, timeout } from 'rxjs';
 import { LANGUAGES } from './core/main-shell/config/config.token';
 import { LanguageService } from './core/main-shell/services/language.service';
+import { SinglePassTranspiler } from './core/i18n/single-pass-transpiler';
 import { AuthService } from './core/auth/services/auth.service';
 import { KEYCLOAK } from './core/auth/services/keycloak.token';
 import { createTestKeycloak, readTestAuthBundle } from './core/auth/services/test-keycloak';
@@ -134,6 +135,7 @@ export const appConfig: ApplicationConfig = {
       },
       loader: TranslocoHttpLoader,
     }),
+    provideTranslocoTranspiler(SinglePassTranspiler),
     // Registered first so its work starts first. Angular starts every initializer in the same
     // tick and awaits them together, so nothing below waits for auth to finish: every request the
     // other initializers make targets an endpoint that answers anonymously.

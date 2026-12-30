@@ -18,6 +18,7 @@ import {
   BatchInstance,
 } from '../../../services/api/batch-api.service';
 import { AdminSectionPage } from '../../../shell/admin-section-page';
+import { BatchFileIcon } from './batch-file-icon';
 import { BatchFacade } from './batch.facade';
 import { BatchJavaScriptDialog } from './batch-javascript-dialog';
 import { BatchLogFileDialog } from './batch-log-file-dialog';
@@ -46,6 +47,7 @@ import { batchStatusClass, batchStatusKey } from './batch-status';
     JsonImportDialog,
     BatchLogFileDialog,
     BatchJavaScriptDialog,
+    BatchFileIcon,
     TranslocoPipe,
   ],
   providers: [BatchFacade],
@@ -178,10 +180,6 @@ export class BatchPage {
     } catch {
       this.notifications.error('admin.batch.toast.downloadError');
     }
-  }
-
-  protected thumbnailUrl(instance: BatchInstance): string {
-    return this.api.thumbnailUrl(instance.instanceId);
   }
 
   protected openLogs(instance: BatchInstance): void {

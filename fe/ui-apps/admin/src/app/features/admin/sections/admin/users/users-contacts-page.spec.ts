@@ -2,7 +2,8 @@ import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
-import { afterEach, describe, expect, it } from 'vitest';
+import { By } from '@angular/platform-browser';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { AuthFacade } from '../../../../../core/auth/facades/auth.facade';
 import { APP_CONFIG } from '../../../../../core/config/app-config.token';
@@ -10,7 +11,10 @@ import { KEYCLOAK } from '../../../../../core/auth/services/keycloak.token';
 import { LanguageService } from '../../../../../core/main-shell/services/language.service';
 import { NotificationService } from '../../../../../core/notifications/notification.service';
 import { provideTestTransloco } from '../../../../../shared/testing/transloco-testing';
+import { ConfirmService } from '../../../../../shared/services/confirm.service';
+import type { User } from '../../../services/api/users-api.service';
 import { UsersContactsPage } from './users-contacts-page';
+import { UsersTab } from './users-tab';
 
 // jsdom lacks ResizeObserver, which the tab list observes.
 const ResizeObserverStub = class {
@@ -21,6 +25,7 @@ const ResizeObserverStub = class {
 globalThis.ResizeObserver ??= ResizeObserverStub;
 
 function setup(canManageUsers: boolean) {
+  const errors: { key: string; params?: Record<string, unknown> }[] = [];
   TestBed.configureTestingModule({
     providers: [
       { provide: APP_CONFIG, useValue: { apiBaseUrl: '/rest', appName: 'Niord', helpUrls: {} } },
@@ -32,7 +37,10 @@ function setup(canManageUsers: boolean) {
       { provide: KEYCLOAK, useValue: { authServerUrl: 'https://kc/auth', realm: 'niord' } },
       {
         provide: NotificationService,
-        useValue: { success: () => undefined, error: () => undefined },
+        useValue: {
+          success: () => undefined,
+          error: (key: string, params?: Record<string, unknown>) => errors.push({ key, params }),
+        },
       },
     ],
   });
@@ -55,7 +63,7 @@ function setup(canManageUsers: boolean) {
     httpTesting.expectOne((req) => req.url.includes('/users/kc-users')).flush([]);
     httpTesting.expectOne('/rest/users/kc-groups').flush([]);
   }
-  return { fixture, httpTesting };
+  return { fixture, httpTesting, errors };
 }
 
 describe('UsersContactsPage', () => {
@@ -70,6 +78,30 @@ describe('UsersContactsPage', () => {
     );
     expect(tabs).toHaveLength(2);
     expect(fixture.nativeElement.querySelector('app-users-tab')).not.toBeNull();
+  });
+
+  it('a refused delete toasts the backend sentence; one without a sentence the general error', () => {
+    const { fixture, httpTesting, errors } = setup(true);
+    const usersTab = fixture.debugElement.query(By.directive(UsersTab));
+    vi.spyOn(usersTab.injector.get(ConfirmService), 'confirmDestructive').mockImplementation(
+      (options) => options.accept(),
+    );
+    const tab = usersTab.componentInstance as unknown as { deleteUser: (user: User) => void };
+    const detail = 'The user holds a role above your own, so the user is not deleted';
+
+    tab.deleteUser({ keycloakId: 'kc-1', username: 'alice', email: 'alice@example.org' });
+    httpTesting
+      .expectOne('/rest/users/kc-user/kc-1')
+      .flush({ status: 403, detail }, { status: 403, statusText: 'Forbidden' });
+    tab.deleteUser({ keycloakId: 'kc-1', username: 'alice', email: 'alice@example.org' });
+    httpTesting
+      .expectOne('/rest/users/kc-user/kc-1')
+      .flush('boom', { status: 500, statusText: 'Server Error' });
+
+    expect(errors).toEqual([
+      { key: 'admin.users.toast.userRefused', params: { detail } },
+      { key: 'admin.users.toast.deleteError', params: undefined },
+    ]);
   });
 
   it('WITHOUT manage-users: only Contacts renders, becomes the default tab, and NO Keycloak-proxy fetch fires', () => {

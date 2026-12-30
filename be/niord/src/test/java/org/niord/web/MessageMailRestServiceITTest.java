@@ -46,6 +46,7 @@ import java.util.Map;
 import static io.restassured.RestAssured.given;
 import static org.hamcrest.Matchers.containsString;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
@@ -378,6 +379,31 @@ class MessageMailRestServiceITTest extends ITTest {
         assertEquals(0, scheduledMailsTo(mailToken));
     }
 
+    /**
+     * The mail says who sent it: the stored row holds the caller's user name and the text names the caller, whatever
+     * the request says.
+     */
+    @Test
+    void aMailNamesTheCallerAsItsSender() {
+        String address = "sent-by-" + mailToken + "@example.com";
+        post(accessToken("editor"), Map.of("mailTo", List.of(address), "mailSubject", "IT", "mailMessage", "Hello",
+                        "sender", "somebody-else", "senderUsername", "somebody-else"))
+                .queryParam("lang", "en")
+                .queryParam("senderUsername", "somebody-else")
+                .when().post(SEND)
+                .then().statusCode(200);
+
+        String username = Tx.requiringNew().call(() -> em
+                .createQuery("select r.mail.senderUsername from ScheduledMailRecipient r where r.address = :address",
+                        String.class)
+                .setParameter("address", address)
+                .getSingleResult());
+        assertEquals("testeditor", username);
+        String html = scheduledMailHtml(address);
+        assertTrue(html.contains("Sent through Niord by "), html);
+        assertFalse(html.contains("somebody-else"), html);
+    }
+
     @Test
     void aMailSentByPostCarriesTheBodysRecipientsSubjectAndText_evenALongOne() {
         String title = "IT-MAIL12-" + System.nanoTime();
@@ -507,5 +533,24 @@ class MessageMailRestServiceITTest extends ITTest {
         } finally {
             logger.detachAppender(appender);
         }
+    }
+
+    /** More recipients than one request may have: 400 with the limit in the detail, on both forms, and no mail */
+    @Test
+    void tooManyRecipientsAnswer400OnBothForms_andNoMailIsScheduled() {
+        List<String> tooMany = java.util.stream.IntStream.rangeClosed(1, 51)
+                .mapToObj(i -> "many" + i + "-" + mailToken + "@example.com").toList();
+
+        post(accessToken("editor"), Map.of("mailTo", tooMany, "mailSubject", "IT"))
+                .when().post(SEND)
+                .then().statusCode(400)
+                .body("detail", containsString("at most 50 addresses"));
+        as(accessToken("editor"))
+                .queryParam("mailTo", tooMany)
+                .when().get(SEND)
+                .then().statusCode(400)
+                .body("detail", containsString("at most 50 addresses"));
+
+        assertEquals(0, scheduledMailsTo(mailToken), "no mail is scheduled for a refused request");
     }
 }

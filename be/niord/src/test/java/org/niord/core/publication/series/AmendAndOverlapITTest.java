@@ -405,6 +405,119 @@ public class AmendAndOverlapITTest extends ITTest {
                 "the period is still reported as missing after its replacement was published");
     }
 
+    // ======================================================== putting back
+
+    private static final Date PUT_BACK_FROM = new Date(1_699_000_000_000L);
+    private static final Date PUT_BACK_CLOSE = new Date(PUT_BACK_FROM.getTime() + WEEK);
+
+    /** A week's issue that was published and then retired. */
+    private PublicationIssue retiredIssue(PublicationSeries s) {
+        PublicationIssue issue = publishedIssue(s, PUT_BACK_FROM, PUT_BACK_CLOSE);
+        lifecycle.retire(issue, user(), "the week carried the wrong chart numbers");
+        em.flush();
+        return issue;
+    }
+
+    /** The issue is refused by the issue that covers its period, and is as it was. */
+    private void assertPutBackRefused(PublicationIssue retired, PublicationIssue covering) {
+        IssueLifecycleService.TransitionRefusedException e =
+                assertThrows(IssueLifecycleService.TransitionRefusedException.class,
+                        () -> lifecycle.reactivate(retired, user(), "it was right after all"));
+        assertEquals("ISSUE_INTERVAL_OVERLAP", e.code());
+        assertTrue(e.getMessage().contains(covering.getPublicId()),
+                "the refusal names the issue that covers the period now");
+        em.flush();
+        em.clear();
+        PublicationIssue after = em.find(PublicationIssue.class, retired.getId());
+        assertEquals(IssueStatus.RETIRED, after.getStatus());
+        assertEquals("the week carried the wrong chart numbers", after.getRetiredReason());
+    }
+
+    /** Two published issues for one period are what retiring the first one prevented. */
+    @Test
+    @Transactional
+    public void aRetiredIssueIsNotPutBackWhileItsReplacementIsPublished() {
+        PublicationSeries s = series(TimeRelation.PUBLISHED_IN_INTERVAL);
+        PublicationIssue retired = retiredIssue(s);
+        PublicationIssue replacement = publishedIssue(s, PUT_BACK_FROM, PUT_BACK_CLOSE);
+
+        assertPutBackRefused(retired, replacement);
+    }
+
+    /** A replacement that begins inside the period covers a part of it. */
+    @Test
+    @Transactional
+    public void aRetiredIssueIsNotPutBackWhileAnIssueCoversAPartOfItsPeriod() {
+        PublicationSeries s = series(TimeRelation.PUBLISHED_IN_INTERVAL);
+        PublicationIssue retired = retiredIssue(s);
+        PublicationIssue replacement = publishedIssue(s, new Date(PUT_BACK_FROM.getTime() + WEEK / 2),
+                new Date(PUT_BACK_CLOSE.getTime() + WEEK / 2));
+
+        assertPutBackRefused(retired, replacement);
+    }
+
+    /** The weeks before and after only touch the period: that is the chain. */
+    @Test
+    @Transactional
+    public void aRetiredIssueIsPutBackBetweenItsNeighbours() {
+        PublicationSeries s = series(TimeRelation.PUBLISHED_IN_INTERVAL);
+        publishedIssue(s, new Date(PUT_BACK_FROM.getTime() - WEEK), PUT_BACK_FROM);
+        PublicationIssue retired = retiredIssue(s);
+        publishedIssue(s, PUT_BACK_CLOSE, new Date(PUT_BACK_CLOSE.getTime() + WEEK));
+
+        assertEquals(IssueStatus.PUBLISHED, lifecycle.reactivate(retired, user(), null).getStatus());
+    }
+
+    /** Once the replacement is retired too, the period is free again. */
+    @Test
+    @Transactional
+    public void aRetiredIssueIsPutBackWhenItsReplacementIsRetiredToo() {
+        PublicationSeries s = series(TimeRelation.PUBLISHED_IN_INTERVAL);
+        PublicationIssue retired = retiredIssue(s);
+        PublicationIssue replacement = publishedIssue(s, PUT_BACK_FROM, PUT_BACK_CLOSE);
+        lifecycle.retire(replacement, user(), "the first document was right");
+        em.flush();
+
+        assertEquals(IssueStatus.PUBLISHED, lifecycle.reactivate(retired, user(), null).getStatus());
+    }
+
+    /** An in-force series' editions overlap by construction, put back or not. */
+    @Test
+    @Transactional
+    public void aRetiredIssueOfAnInForceSeriesIsPutBackBesideTheOthers() {
+        PublicationSeries s = series(TimeRelation.IN_FORCE_AT_CUTOFF);
+        PublicationIssue retired = retiredIssue(s);
+        publishedIssue(s, PUT_BACK_FROM, PUT_BACK_CLOSE);
+
+        assertEquals(IssueStatus.PUBLISHED, lifecycle.reactivate(retired, user(), null).getStatus());
+    }
+
+    /**
+     * An edition is published beside the issue it supersedes, so it may be put back
+     * there. The issue it supersedes may not be put back beside the edition.
+     */
+    @Test
+    @Transactional
+    public void anEditionIsPutBackBesideTheIssueItSupersedes_notTheOtherWay() {
+        PublicationSeries s = series(TimeRelation.PUBLISHED_IN_INTERVAL);
+        PublicationIssue first = publishedIssue(s, PUT_BACK_FROM, PUT_BACK_CLOSE);
+        PublicationIssue edition = lifecycle.newEdition(first, PUT_BACK_FROM, user());
+        em.flush();
+        publishService.publish(edition.getId(),
+                new IssuePublishService.PublishRequest(IssuePublishService.PublishRequest.ALL_WARNINGS,
+                        user(), new Date(PUT_BACK_CLOSE.getTime() - 3_600_000L)));
+        em.flush();
+
+        PublicationIssue published = em.find(PublicationIssue.class, edition.getId());
+        lifecycle.retire(published, user(), "the edition went out too early");
+        em.flush();
+        assertEquals(IssueStatus.PUBLISHED, lifecycle.reactivate(published, user(), null).getStatus());
+
+        lifecycle.retire(first, user(), "the week carried the wrong chart numbers");
+        em.flush();
+        assertPutBackRefused(first, published);
+    }
+
     // ========================================================= new edition
 
     /**

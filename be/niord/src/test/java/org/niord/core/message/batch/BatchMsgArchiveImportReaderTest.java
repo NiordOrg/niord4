@@ -15,6 +15,9 @@
  */
 package org.niord.core.message.batch;
 
+import org.niord.core.repo.RepoStore;
+import org.niord.core.util.ZipUtils;
+import java.util.logging.Logger;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.niord.core.message.batch.BatchMsgArchiveImportReader.ExtractedArchiveMessageVo;
@@ -33,6 +36,7 @@ import java.util.stream.Stream;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipOutputStream;
 
+import static org.mockito.Mockito.mock;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
@@ -62,7 +66,7 @@ class BatchMsgArchiveImportReaderTest {
         return zip;
     }
 
-    /** The temp folder an archive is extracted to, as RepositoryService.getNewTempDir names one */
+    /** The temp folder an archive is extracted to, as RepositoryService.newTempDir names one */
     private static final String TEMP = "temp/f823b7d5-9559-4a76-b3a3-6d32f2bf55f2";
 
     /** A store that records every write as path -> content; the extraction writes rows, never files */
@@ -92,7 +96,7 @@ class BatchMsgArchiveImportReaderTest {
         org.niord.core.repo.RepoStore store = org.mockito.Mockito.mock(org.niord.core.repo.RepoStore.class);
         Map<String, String> written = recordingStore(store);
 
-        BatchMsgArchiveImportReader.extractEntries(zip, TEMP, store);
+        BatchMsgArchiveImportReader.extractEntries(zip, TEMP, store, new ZipUtils.ArchiveLimits());
 
         assertEquals(Set.of(TEMP + "/messages/a/68/uid/4/Buoy_seal.jpg"), written.keySet(),
                 "the files are written below the temp folder; the folder entries and the index are not rows");
@@ -105,7 +109,7 @@ class BatchMsgArchiveImportReaderTest {
         org.niord.core.repo.RepoStore store = org.mockito.Mockito.mock(org.niord.core.repo.RepoStore.class);
         Map<String, String> written = recordingStore(store);
 
-        BatchMsgArchiveImportReader.extractEntries(zip, TEMP, store);
+        BatchMsgArchiveImportReader.extractEntries(zip, TEMP, store, new ZipUtils.ArchiveLimits());
 
         assertEquals("inside", written.get(TEMP + "/b.txt"));
     }
@@ -120,7 +124,7 @@ class BatchMsgArchiveImportReaderTest {
         Map<String, String> written = recordingStore(store);
 
         IOException e = assertThrows(IOException.class,
-                () -> BatchMsgArchiveImportReader.extractEntries(zip, TEMP, store));
+                () -> BatchMsgArchiveImportReader.extractEntries(zip, TEMP, store, new ZipUtils.ArchiveLimits()));
 
         assertTrue(e.getMessage().contains("../../escaped.txt"), "the refusal names the entry");
         assertEquals(Set.of(), written.keySet(),
@@ -134,7 +138,7 @@ class BatchMsgArchiveImportReaderTest {
         org.niord.core.repo.RepoStore store = org.mockito.Mockito.mock(org.niord.core.repo.RepoStore.class);
         Map<String, String> written = recordingStore(store);
 
-        assertThrows(IOException.class, () -> BatchMsgArchiveImportReader.extractEntries(zip, TEMP, store));
+        assertThrows(IOException.class, () -> BatchMsgArchiveImportReader.extractEntries(zip, TEMP, store, new ZipUtils.ArchiveLimits()));
 
         assertTrue(written.isEmpty(), "an absolute entry must not be written where it points");
         assertFalse(Files.exists(outside), "and nothing reaches the disk");
@@ -142,7 +146,7 @@ class BatchMsgArchiveImportReaderTest {
 
     // ------------------------------------------------------------------ toExtractedMessages
 
-    /** The repository path of an extracted archive's folder, as RepositoryService.getNewTempDir names it */
+    /** The repository path of an extracted archive's folder, as RepositoryService.newTempDir names it */
     private static final String ARCHIVE_FOLDER = "temp/0b7e2c1a-archive";
 
     private static SystemMessageVo message(String repoPath) {
@@ -180,5 +184,55 @@ class BatchMsgArchiveImportReaderTest {
 
         assertNull(extracted.get(0).getEditRepoPath());
         assertNull(extracted.get(1).getEditRepoPath());
+    }
+
+    // ------------------------------------------------------------------ what an archive may unpack to
+
+    /** The reader over a job without a log of its own */
+    private static BatchMsgArchiveImportReader reader() {
+        return new BatchMsgArchiveImportReader() {
+            @Override
+            protected Logger getLog() {
+                return Logger.getLogger(BatchMsgArchiveImportReaderTest.class.getName());
+            }
+        };
+    }
+
+    private static Map<String, String> exportedEntries() {
+        Map<String, String> entries = new LinkedHashMap<>();
+        entries.put("messages/a/68/uid/4/Buoy_seal.jpg", "PIXELS");
+        entries.put("messages.json", "{\"data\":[]}");
+        return entries;
+    }
+
+    @Test
+    void anArchiveAboveALimitIsRefusedBeforeAnythingIsStored(@TempDir Path tmp) throws Exception {
+        Path zip = zip(tmp, exportedEntries());
+        RepoStore store = mock(RepoStore.class);
+        Map<String, String> written = recordingStore(store);
+
+        // Two entries of 6 and 11 bytes
+        Map<String, ZipUtils.ArchiveLimits> refusals = Map.of(
+                "more than 1 files and folders", new ZipUtils.ArchiveLimits(1, 17, 11),
+                "unpacks to more than 16 bytes", new ZipUtils.ArchiveLimits(2, 16, 11),
+                "list of messages in the archive is larger than 10 bytes", new ZipUtils.ArchiveLimits(2, 17, 10));
+        for (Map.Entry<String, ZipUtils.ArchiveLimits> refusal : refusals.entrySet()) {
+            Exception e = assertThrows(Exception.class,
+                    () -> reader().readArchive(zip, TEMP, store, refusal.getValue()));
+            assertTrue(e.getMessage().startsWith("The archive is not imported: ")
+                    && e.getMessage().contains(refusal.getKey()), e.getMessage());
+        }
+        assertEquals(Map.of(), written);
+    }
+
+    @Test
+    void anArchiveWithinTheLimitsIsRead(@TempDir Path tmp) throws Exception {
+        Path zip = zip(tmp, exportedEntries());
+        RepoStore store = mock(RepoStore.class);
+        Map<String, String> written = recordingStore(store);
+
+        assertEquals(List.of(), reader().readArchive(zip, TEMP, store, new ZipUtils.ArchiveLimits(2, 17, 11)));
+
+        assertEquals(Set.of(TEMP + "/messages/a/68/uid/4/Buoy_seal.jpg"), written.keySet());
     }
 }

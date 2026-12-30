@@ -22,6 +22,7 @@ import org.junit.jupiter.api.Test;
 import org.niord.core.keycloak.KeycloakIntegrationService;
 import org.niord.test.ITTest;
 import org.niord.test.http.HttpStub;
+import org.niord.test.http.KeycloakAdminStub;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.test.util.AopTestUtils;
 import org.springframework.test.util.ReflectionTestUtils;
@@ -65,7 +66,9 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
  * unreachable from the test environment; the service swallows the resulting error and returns an empty list,
  * so those endpoints answer 200 with an empty body even though no admin call succeeded (the old system's
  * behaviour, kept). A group join or leave does not swallow it: the tests at the end point the service at an
- * {@link HttpStub} that refuses or fails, and the call answers 403, 404 or 502 with a sentence.
+ * {@link HttpStub} that refuses or fails, and the call answers 403, 404 or 502 with a sentence. A change of a group or
+ * an account above the caller's own roles is refused by Niord itself, before Keycloak is asked for it: those tests
+ * point the service at a {@link KeycloakAdminStub}, which received no write.
  *
  * <p>None of the reachable code paths exercised here persist rows, so no database cleanup is required; the
  * {@link #cleanup()} hook remains as a best-effort guard for any user ids accidentally created. All data
@@ -378,8 +381,96 @@ class UserRestServiceITTest extends ITTest {
             membership("DELETE").statusCode(403)
                     .body("detail", is("Keycloak refused to remove the user from the group, so the user's groups "
                             + "are unchanged"));
-            assertEquals(List.of("PUT", "DELETE"), keycloak.requests().stream().map(HttpStub.RecordedRequest::method)
-                    .toList(), "one Keycloak call each");
+            assertEquals(List.of("GET", "GET"), keycloak.requests().stream().map(HttpStub.RecordedRequest::method)
+                    .toList(), "the roles cannot be read, so Keycloak is not asked for the change");
+        }
+    }
+
+    @Test
+    void aGroupJoinOrLeaveThatKeycloakRefusesAfterTheRolesWereReadAnswers403() throws Exception {
+        try (KeycloakAdminStub keycloak = keycloakWithGroup("user").answerWritesWith(403)) {
+            pointKeycloakAt(keycloak.baseUrl());
+
+            membership("PUT").statusCode(403)
+                    .body("detail", is("Keycloak refused to add the user to the group, so the user's groups are "
+                            + "unchanged"));
+            membership("DELETE").statusCode(403)
+                    .body("detail", is("Keycloak refused to remove the user from the group, so the user's groups "
+                            + "are unchanged"));
+            assertEquals(List.of("PUT " + MEMBERSHIP_PATH, "DELETE " + MEMBERSHIP_PATH), keycloak.writes(),
+                    "one change asked for each");
+        }
+    }
+
+    // ------------------------------------------------------------------------------------------- //
+    // The caller's own roles are the limit: a change above them is refused, and Keycloak is not asked for it
+    // ------------------------------------------------------------------------------------------- //
+
+    @Test
+    void anAdministratorChangesTheMembershipOfAGroupWithinTheOwnRoles() throws Exception {
+        try (KeycloakAdminStub keycloak = keycloakWithGroup("editor")) {
+            pointKeycloakAt(keycloak.baseUrl());
+
+            membership("admin", "PUT").statusCode(204);
+            membership("admin", "DELETE").statusCode(204);
+
+            assertEquals(List.of("PUT " + MEMBERSHIP_PATH, "DELETE " + MEMBERSHIP_PATH), keycloak.writes());
+        }
+    }
+
+    @Test
+    void anAdministratorCannotChangeTheMembershipOfAGroupWithAHigherRoleInAnotherDomain() throws Exception {
+        try (KeycloakAdminStub keycloak = keycloakWithGroup("editor").withClient("niord-nm")) {
+            keycloak.withGroupClientRoles(KC_GROUP, keycloak.clientUuid("niord-nm"), "sysadmin");
+            pointKeycloakAt(keycloak.baseUrl());
+
+            for (String verb : List.of("PUT", "DELETE")) {
+                membership("admin", verb).statusCode(403)
+                        .body("detail", is("The group gives a role above your own, so the user's groups are unchanged"));
+            }
+            given().auth().oauth2(accessToken("admin")).header("NiordDomain", "niord-nw")
+                    .when().get("/rest/users/kc-groups")
+                    .then().statusCode(200)
+                    .body("find { it.id == '" + KC_GROUP + "' }.active", is(false));
+            assertEquals(List.of(), keycloak.writes());
+        }
+    }
+
+    @Test
+    void anAdministratorCannotUpdateOrDeleteAnAccountWithAHigherRole() throws Exception {
+        try (KeycloakAdminStub keycloak = keycloakWithGroup("editor")) {
+            keycloak.withEffectiveUserRoles(KC_USER, keycloak.clientUuid("niord-nw"), "sysadmin", "admin");
+            pointKeycloakAt(keycloak.baseUrl());
+
+            given().auth().oauth2(accessToken("admin")).header("NiordDomain", "niord-nw")
+                    .contentType(ContentType.JSON)
+                    .body(Map.of("keycloakId", KC_USER, "username", "it-rest-above", "keycloakPassword", "test-password"))
+                    .when().put("/rest/users/kc-user/" + KC_USER)
+                    .then().statusCode(403)
+                    .body("detail", is("The user holds a role above your own, so the user is unchanged"));
+            given().auth().oauth2(accessToken("admin")).header("NiordDomain", "niord-nw")
+                    .when().delete("/rest/users/kc-user/" + KC_USER)
+                    .then().statusCode(403)
+                    .body("detail", is("The user holds a role above your own, so the user is not deleted"));
+            membership("admin", "PUT").statusCode(403)
+                    .body("detail", is("The user holds a role above your own, so the user's groups are unchanged"));
+            assertEquals(List.of(), keycloak.writes());
+        }
+    }
+
+    @Test
+    void anUpdateWithAUserNameThatIsNotTheAccountsAnswers400() throws Exception {
+        try (KeycloakAdminStub keycloak = keycloakWithGroup("editor").withUser(KC_USER, "it-rest-kc-named")) {
+            pointKeycloakAt(keycloak.baseUrl());
+
+            given().auth().oauth2(accessToken("admin")).header("NiordDomain", "niord-nw")
+                    .contentType(ContentType.JSON)
+                    .body(Map.of("keycloakId", KC_USER, "username", "it-rest-kc-other"))
+                    .when().put("/rest/users/kc-user/" + KC_USER)
+                    .then().statusCode(400)
+                    .body("detail", is("The user name is not the one Keycloak has for the user, so the user is "
+                            + "unchanged"));
+            assertEquals(List.of(), keycloak.writes());
         }
     }
 
@@ -424,9 +515,25 @@ class UserRestServiceITTest extends ITTest {
                 .body("detail", containsString("Keycloak could not be reached to remove the user from the group"));
     }
 
+    private static final String KC_USER = "IT-REST-kc-user";
+    private static final String KC_GROUP = "IT-REST-kc-group";
+    private static final String MEMBERSHIP_PATH = "/admin/realms/niord/users/" + KC_USER + "/groups/" + KC_GROUP;
+
+    /** A Keycloak with the domain niord-nw and the group, which maps the role in it */
+    private static KeycloakAdminStub keycloakWithGroup(String role) throws Exception {
+        KeycloakAdminStub keycloak = KeycloakAdminStub.start().withClient("niord-nw")
+                .withGroup(KC_GROUP, KC_GROUP, "/" + KC_GROUP);
+        return keycloak.withGroupClientRoles(KC_GROUP, keycloak.clientUuid("niord-nw"), role);
+    }
+
     private ValidatableResponse membership(String verb) {
-        var request = given().auth().oauth2(accessToken()).header("NiordDomain", "niord-nw");
-        String path = "/rest/users/kc-user/IT-REST-kc-user/kc-groups/IT-REST-kc-group";
+        return membership("sysadmin", verb);
+    }
+
+    private ValidatableResponse membership(String identity, String verb) {
+        String token = identity.equals("sysadmin") ? accessToken() : accessToken(identity);
+        var request = given().auth().oauth2(token).header("NiordDomain", "niord-nw");
+        String path = "/rest/users/kc-user/" + KC_USER + "/kc-groups/" + KC_GROUP;
         return (verb.equals("PUT") ? request.when().put(path) : request.when().delete(path)).then();
     }
 

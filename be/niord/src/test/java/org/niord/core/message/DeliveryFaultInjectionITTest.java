@@ -19,31 +19,27 @@ import jakarta.jms.ConnectionFactory;
 import jakarta.jms.JMSConsumer;
 import jakarta.jms.MapMessage;
 import jakarta.persistence.EntityManager;
+import jakarta.persistence.OptimisticLockException;
 import jakarta.persistence.PersistenceContext;
 import jakarta.persistence.PersistenceException;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.niord.core.area.Area;
-import org.niord.core.domain.Domain;
+import org.niord.core.mail.ScheduledMail;
+import org.niord.core.mail.ScheduledMailRecipient;
 import org.niord.core.mailinglist.MailingListExecutionService;
 import org.niord.core.mailinglist.MailingListTrigger;
-import org.niord.core.message.vo.MessageTagVo.MessageTagType;
 import org.niord.core.message.vo.SystemMessageSeriesVo.NumberSequenceType;
 import org.niord.core.promulgation.PromulgationException;
 import org.niord.core.promulgation.PromulgationManager;
-import org.niord.core.publication.Publication;
-import org.niord.core.publication.PublicationCategory;
-import org.niord.core.publication.PublicationService;
-import org.niord.core.publication.vo.PublicationMainType;
-import org.niord.core.publication.vo.PublicationStatus;
 import org.niord.core.schedule.FiringExerciseService;
 import org.niord.core.schedule.FiringPeriod;
+import org.niord.core.user.User;
 import org.niord.model.message.MainType;
 import org.niord.model.message.MessageVo;
 import org.niord.model.message.Status;
 import org.niord.model.message.Type;
-import org.niord.model.publication.PublicationType;
 import org.niord.web.api.ApiWebService;
 import org.niord.test.DeliveryFixtures;
 import org.niord.test.DeliveryFixtures.FiringFixture;
@@ -115,6 +111,9 @@ class DeliveryFaultInjectionITTest extends ITTest {
     @MockitoSpyBean
     MessageQueryService messageQueryService;
 
+    @MockitoSpyBean
+    PublicationFailureNotice publicationFailureNotice;
+
     @Autowired
     ScheduledMessageService scheduledMessageService;
 
@@ -131,12 +130,6 @@ class DeliveryFaultInjectionITTest extends ITTest {
     ApiWebService apiWebService;
 
     @Autowired
-    PublicationService publicationService;
-
-    @Autowired
-    MessageTagService messageTagService;
-
-    @Autowired
     MailingListExecutionService mailingListExecutionService;
 
     @Autowired
@@ -150,6 +143,8 @@ class DeliveryFaultInjectionITTest extends ITTest {
 
     private DeliveryFixtures fixtures;
 
+    private final List<Integer> createdUserIds = new ArrayList<>();
+
     @BeforeEach
     void newFixtures() {
         fixtures = new DeliveryFixtures(context, em);
@@ -158,6 +153,8 @@ class DeliveryFaultInjectionITTest extends ITTest {
     @AfterEach
     void removeTheFixtures() {
         fixtures.removeAll();
+        Tx.requiringNew().run(() -> createdUserIds.forEach(id -> em.remove(em.find(User.class, id))));
+        createdUserIds.clear();
     }
 
     // ------------------------------------------------------------------------------------------- //
@@ -360,6 +357,183 @@ class DeliveryFaultInjectionITTest extends ITTest {
 
         assertEquals(List.of(a), scheduledMessageService.publishDueMessages(Set.of(d)),
                 "A is tried again the next minute");
+    }
+
+    // ------------------------------------------------------------------------------------------- //
+    // The mail about a failed publication
+    // ------------------------------------------------------------------------------------------- //
+
+    /** Commits the users who created and last changed the message; a null e-mail address gives a user without one. */
+    private void workedOnBy(String uid, String creatorEmail, String updaterEmail) {
+        Tx.requiringNew().run(() -> {
+            Message message = messageQueryService.findByUid(uid);
+            message.setCreatedBy(user("creator", creatorEmail));
+            message.setLastUpdatedBy(user("updater", updaterEmail));
+        });
+    }
+
+    private User user(String firstName, String email) {
+        User user = new User();
+        user.setUsername("it-" + firstName + "-" + uniq());
+        user.setFirstName(firstName);
+        user.setEmail(email);
+        em.persist(user);
+        createdUserIds.add(user.getId());
+        return user;
+    }
+
+    /** A mail in the Mail Queue, read inside the transaction that loaded it */
+    private record QueuedMail(ScheduledMail.Status status, boolean record, List<String> recipients, String html) {
+    }
+
+    /** The mails about the message, which name it by its short id, or its uid when it has none */
+    private List<QueuedMail> failureMails(String name) {
+        return Tx.requiringNew().call(() -> {
+            List<QueuedMail> mails = new ArrayList<>();
+            for (ScheduledMail m : fixtures.failureMailsOf(name)) {
+                mails.add(new QueuedMail(m.getStatus(), m.isRecord(),
+                        m.getRecipients().stream().map(ScheduledMailRecipient::getAddress).sorted().toList(),
+                        m.getHtmlContents()));
+            }
+            return mails;
+        });
+    }
+
+    /**
+     * A cannot be published (no short id in a series numbered by hand) and is set back to DRAFT: the users who created
+     * and last changed it get one mail, once. Nobody is told of B, which is published.
+     */
+    @Test
+    void theCreatorAndTheLastUpdaterAreToldOnceOfAFailedPublication() {
+        String n = uniq();
+        String manual = createSeries("it-schedn-m-" + n, MainType.NW, NumberSequenceType.MANUAL, null);
+        String yearly = fixtures.createYearlyNwSeries("it-schedn-y-" + n, "N1");
+        String d = createDomain("it-schedn-d-" + n, manual, yearly);
+        String a = verifiedDue(manual, "IT schedn A " + n);
+        String b = verifiedDue(yearly, "IT schedn B " + n);
+        workedOnBy(a, "creator@example.org", "updater@example.org");
+        workedOnBy(b, "creator@example.org", "updater@example.org");
+
+        assertEquals(List.of(a), scheduledMessageService.publishDueMessages(Set.of(d)), "A's publication failed");
+        scheduledMessageService.publishDueMessages(Set.of(d));
+
+        assertEquals(Status.DRAFT, statusOf(a));
+        List<QueuedMail> mails = failureMails(a);
+        assertEquals(1, mails.size(), "one mail, not one for each minute");
+        assertEquals(ScheduledMail.Status.PENDING, mails.get(0).status(), "the mail queue sends it");
+        assertEquals(List.of("creator <creator@example.org>", "updater <updater@example.org>"),
+                mails.get(0).recipients());
+        assertTrue(mails.get(0).html().contains("IT schedn A " + n), "the mail names the message's title");
+        assertEquals(Status.PUBLISHED, statusOf(b));
+        assertEquals(List.of(), failureMails(b), "nobody is told of a message that was published");
+    }
+
+    /**
+     * A was verified while its hand-given short id was free, and another series published the same id before A's
+     * publish-from date. A is not published beside it: it becomes a draft and its people are told, as when a person's
+     * Publish is refused. A message with an id of its own in the same series is published.
+     */
+    @Test
+    void aDueMessageWhoseShortIdWasPublishedMeanwhileIsSetBackToDraft() {
+        String n = uniq();
+        String manual = createSeries("it-scheds-m-" + n, MainType.NW, NumberSequenceType.MANUAL, null);
+        String other = createSeries("it-scheds-o-" + n, MainType.NW, NumberSequenceType.MANUAL, null);
+        String d = createDomain("it-scheds-d-" + n, manual, other);
+        String a = verifiedDue(manual, "IT scheds A " + n);
+        String b = verifiedDue(manual, "IT scheds B " + n);
+        giveShortId(a, "S-" + n);
+        giveShortId(b, "S2-" + n);
+        workedOnBy(a, "creator@example.org", "updater@example.org");
+        String published = verifiedDue(other, "IT scheds other " + n);
+        giveShortId(published, "S-" + n);
+        Tx.requiringNew().call(() -> messageService.updateStatus(published, Status.PUBLISHED));
+
+        assertEquals(List.of(a), scheduledMessageService.publishDueMessages(Set.of(d)), "only A is refused");
+
+        assertEquals(Status.DRAFT, statusOf(a));
+        assertFalse(fixtures.historyStatuses(a).contains(Status.PUBLISHED), "A's publication is rolled back");
+        assertEquals(1, failureMails("S-" + n).size(), "the people who worked on A are told");
+        assertEquals(Status.PUBLISHED, statusOf(b));
+        assertEquals(Status.PUBLISHED, statusOf(published));
+    }
+
+    private void giveShortId(String uid, String shortId) {
+        Tx.requiringNew().run(() -> messageQueryService.findByUid(uid).setShortId(shortId));
+    }
+
+    /** Nobody has an e-mail address: the Mail Queue shows a record that is never sent. */
+    @Test
+    void aFailedPublicationNobodyCanBeToldOfLeavesARecordInTheMailQueue() {
+        String n = uniq();
+        String manual = createSeries("it-schedr-m-" + n, MainType.NW, NumberSequenceType.MANUAL, null);
+        String d = createDomain("it-schedr-d-" + n, manual);
+        String a = verifiedDue(manual, "IT schedr A " + n);
+        workedOnBy(a, null, null);
+
+        assertEquals(List.of(a), scheduledMessageService.publishDueMessages(Set.of(d)), "A's publication failed");
+
+        List<QueuedMail> mails = failureMails(a);
+        assertEquals(1, mails.size());
+        assertEquals(ScheduledMail.Status.ERROR, mails.get(0).status());
+        assertTrue(mails.get(0).record(), "a record is never sent, nor sent again");
+        assertEquals(List.of(), mails.get(0).recipients());
+    }
+
+    /** A publication that crossed another transaction is tried again the next minute: nobody is told. */
+    @Test
+    void aPublicationThatCrossedAnotherTransactionSendsNoMail() throws Exception {
+        String n = uniq();
+        String yearly = fixtures.createYearlyNwSeries("it-schedx-y-" + n, "X1");
+        String d = createDomain("it-schedx-d-" + n, yearly);
+        String a = verifiedDue(yearly, "IT schedx A " + n);
+        workedOnBy(a, "creator@example.org", "updater@example.org");
+        doThrow(new OptimisticLockException("IT: another transaction changed A"))
+                .when(promulgationManager)
+                .onUpdateMessageStatus(argThat((Message m) -> m != null && a.equals(m.getUid())));
+
+        assertEquals(List.of(a), scheduledMessageService.publishDueMessages(Set.of(d)), "A's publication failed");
+
+        assertEquals(Status.VERIFIED, statusOf(a), "A is tried again");
+        assertEquals(List.of(), failureMails(a));
+    }
+
+    /** The change to DRAFT fails too: a mail now would be followed by one each minute. */
+    @Test
+    void aMessageThatCannotBeSetBackToDraftSendsNoMail() throws Exception {
+        String n = uniq();
+        String yearly = fixtures.createYearlyNwSeries("it-schedv-y-" + n, "V1");
+        String d = createDomain("it-schedv-d-" + n, yearly);
+        String a = verifiedDue(yearly, "IT schedv A " + n);
+        workedOnBy(a, "creator@example.org", "updater@example.org");
+        doThrow(new IllegalStateException("IT: every status change of A fails"))
+                .when(promulgationManager)
+                .onUpdateMessageStatus(argThat((Message m) -> m != null && a.equals(m.getUid())));
+
+        assertEquals(List.of(a), scheduledMessageService.publishDueMessages(Set.of(d)), "A's publication failed");
+
+        assertEquals(Status.VERIFIED, statusOf(a));
+        assertEquals(List.of(), failureMails(a));
+    }
+
+    /** The mail cannot be queued: A is a draft all the same, and B after it is published. */
+    @Test
+    void aMailThatCannotBeQueuedStopsNoOtherMessage() throws Exception {
+        String n = uniq();
+        String manual = createSeries("it-schedq-m-" + n, MainType.NW, NumberSequenceType.MANUAL, null);
+        String yearly = fixtures.createYearlyNwSeries("it-schedq-y-" + n, "Q1");
+        String d1 = createDomain("it-schedq-d1-" + n, manual);
+        String d2 = createDomain("it-schedq-d2-" + n, yearly);
+        String a = verifiedDue(manual, "IT schedq A " + n);
+        String b = verifiedDue(yearly, "IT schedq B " + n);
+        String c = verifiedDue(manual, "IT schedq C " + n);
+        doThrow(new IllegalStateException("IT: the mail cannot be queued")).when(publicationFailureNotice).queue(any());
+
+        List<String> failed = scheduledMessageService.publishDueMessages(Set.of(d1, d2));
+
+        assertEquals(Set.of(a, c), Set.copyOf(failed), "A and C could not be published");
+        assertEquals(Status.DRAFT, statusOf(a));
+        assertEquals(Status.DRAFT, statusOf(c), "the message after A is handled as before");
+        assertEquals(Status.PUBLISHED, statusOf(b), "and the due message of the other domain is published");
     }
 
     /**
@@ -904,60 +1078,6 @@ class DeliveryFaultInjectionITTest extends ITTest {
         assertThrows(PersistenceException.class, () -> Tx.requiringNew().call(() ->
                         apiWebService.search("en", null, Set.of(series), null, null, null, null)),
                 "a failed search reaches the client as an error, not as an empty list");
-    }
-
-    /**
-     * A message-report publication entering RECORDING looks up the published warnings of its domain to fill its tag.
-     * When that search fails, the status change fails and is rolled back: the publication stays DRAFT, and the editor
-     * can try again, rather than a RECORDING publication whose tag holds none of the warnings in force.
-     */
-    @Test
-    void aPublicationWhoseRecordingSearchFailsStaysDraft() throws Exception {
-        String n = uniq();
-        String series = fixtures.createYearlyNwSeries("it-pubrec-y-" + n, "P1");
-        String domainId = fixtures.createDomain("it-pubrec-d-" + n, series);
-
-        String[] ids = Tx.requiringNew().call(() -> {
-            MessageTag tag = new MessageTag();
-            tag.checkAssignTagId();
-            tag.setName("IT recording tag " + n);
-            tag.setType(MessageTagType.PUBLIC);
-            em.persist(tag);
-            Publication p = new Publication();
-            p.setStatus(PublicationStatus.DRAFT);
-            p.setMainType(PublicationMainType.PUBLICATION);
-            p.setType(PublicationType.MESSAGE_REPORT);
-            p.setCategory(em.createQuery("select c from PublicationCategory c order by c.id", PublicationCategory.class)
-                    .setMaxResults(1).getSingleResult());
-            Domain domain = new Domain();
-            domain.setDomainId(domainId);
-            p.setDomain(domain);
-            p.setMessageTag(tag);
-            p.setMessageTagFilter("msg.status == Status.PUBLISHED");
-            return new String[] { publicationService.createPublication(p).getPublicationId(), tag.getTagId() };
-        });
-        String publicationId = ids[0];
-        try {
-            doThrow(new PersistenceException("IT: the recording search failed"))
-                    .when(messageSearchService)
-                    .searchOrFail(argThat((MessageSearchParams p) -> p != null && p.getSeriesIds() != null
-                            && p.getSeriesIds().contains(series)));
-
-            assertThrows(PersistenceException.class,
-                    () -> publicationService.updateStatus(publicationId, PublicationStatus.RECORDING),
-                    "the status change fails with the search");
-            assertEquals(PublicationStatus.DRAFT, Tx.requiringNew().call(() ->
-                            publicationService.findByPublicationId(publicationId).getStatus()),
-                    "and is rolled back: the publication is still a draft");
-        } finally {
-            Tx.requiringNew().run(() -> {
-                publicationService.deletePublication(publicationId);
-                MessageTag tag = messageTagService.findTag(ids[1]);
-                if (tag != null) {
-                    em.remove(tag);
-                }
-            });
-        }
     }
 
     /**

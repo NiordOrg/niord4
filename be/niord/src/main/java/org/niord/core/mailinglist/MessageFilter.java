@@ -19,6 +19,7 @@ package org.niord.core.mailinglist;
 import org.apache.commons.lang3.StringUtils;
 import org.niord.core.message.Message;
 import org.niord.core.script.NashornEngines;
+import org.niord.core.script.ReadOnlyView;
 import org.openjdk.nashorn.api.scripting.NashornException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -33,10 +34,9 @@ import java.util.regex.Pattern;
  * <pre>
  *     msg.promulgation('navtex').promulgate && msg.promulgation('navtex').useTransmitter('Baltico')
  * </pre>
- * The filter is text an administrator enters on a mailing-list trigger, so it runs on a sandboxed engine:
- * no Java class lookup or reflection, no {@code exit}/{@code quit}/{@code load}. The sandbox limits what
- * the filter can look up, not what it can call on the objects it is handed: it still reaches the public
- * methods of the message entity and of everything that entity returns.
+ * The filter is text a person enters on a mailing-list trigger, so it runs on a sandboxed engine:
+ * no Java class lookup or reflection, no {@code exit}/{@code quit}/{@code load}. And it only reads: it is handed a
+ * {@link ReadOnlyView} of the message, never the entity, so nothing it does reaches the stored message.
  */
 public class MessageFilter {
 
@@ -86,7 +86,9 @@ public class MessageFilter {
      * such promulgation, for {@code msg.promulgation('navtex').promulgate}) is no match either: a Java getter
      * answers null for "the message has none", and the filter shape the class comment shows depends on it. Any
      * other failure of the script (a Java exception from a called method, a misspelt name or property, a function
-     * that does not exist) is an error, not a decision not to mail.
+     * that does not exist, an attempt to change the message) is an error, not a decision not to mail.
+     * <p>
+     * The filter reads the message as it runs, so call this in the transaction the message was loaded in.
      *
      * @param message the message to check
      * @return if the message matches the message filter
@@ -95,7 +97,7 @@ public class MessageFilter {
     public boolean matches(Message message) {
         try {
             Invocable filterFunction = (Invocable)jsEngine;
-            return Boolean.TRUE.equals(filterFunction.invokeFunction("matchesMessage", message));
+            return Boolean.TRUE.equals(filterFunction.invokeFunction("matchesMessage", ReadOnlyView.of(message)));
         } catch (Exception e) {
             if (isNullAccess(e)) {
                 log.debug("Message filter '{}' reads a value that is null for message {}: no match ({})",

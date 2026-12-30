@@ -655,4 +655,49 @@ class MessagePostgresIndexITTest extends ITTest {
         assertFalse(search("marker").contains(b.getId().longValue()),
                 "the excluded (DELETED) message must still be absent from search results");
     }
+
+    // ------------------------------------------------------------------------------------------- //
+    // A very long text: its start is indexed, and it does not stop the messages after it
+    // ------------------------------------------------------------------------------------------- //
+
+    @Test
+    void aVeryLongMessageIsIndexedByItsStartAndTheNextOneTooIsIndexed() throws Exception {
+        assertAVeryLongMessageIsIndexedByItsStart("wxqz", 'a');
+    }
+
+    @Test
+    void aVeryLongMessageInLettersOfTwoBytesIsIndexedByItsStartToo() throws Exception {
+        // Cyrillic letters: two bytes each in UTF-8, so a search value of the same words is about twice as large
+        assertAVeryLongMessageIsIndexedByItsStart("\u0436\u0448\u0449\u0444", '\u0430');
+    }
+
+    private void assertAVeryLongMessageIsIndexedByItsStart(String wordStart, char firstLetter) throws Exception {
+        String start = uniqueToken();
+        String end = uniqueToken();
+        String next = uniqueToken();
+        // Different words of eight letters, 300,000 characters and more, hyphenated in pairs: a pair is indexed
+        // whole and as its two words, so the search value is much larger than the text
+        StringBuilder words = new StringBuilder(start);
+        for (int i = 0; words.length() < 300_000; i++) {
+            words.append(i % 2 == 0 ? ' ' : '-').append(word(wordStart, firstLetter, i));
+        }
+        words.append(' ').append(end);
+        Message veryLong = createCommitted("dma-nw", Type.COASTAL_WARNING, "title", "subject", words.toString());
+        Message after = createCommitted("dma-nw", Type.COASTAL_WARNING, "title " + next, "subject", "details");
+
+        messagePostgresIndex.recreateIndex();
+
+        assertTrue(search(start).contains(veryLong.getId().longValue()), "found by a word from its start");
+        assertFalse(search(end).contains(veryLong.getId().longValue()), "its end is not indexed");
+        assertTrue(search(next).contains(after.getId().longValue()), "the message after it is indexed");
+    }
+
+    /** A different word of eight letters for each number */
+    private static String word(String wordStart, char firstLetter, int number) {
+        StringBuilder word = new StringBuilder(wordStart);
+        for (int n = number, i = 0; i < 4; i++, n /= 26) {
+            word.append((char) (firstLetter + n % 26));
+        }
+        return word.toString();
+    }
 }

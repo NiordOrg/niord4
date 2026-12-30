@@ -21,6 +21,7 @@ import jakarta.inject.Inject;
 import jakarta.persistence.LockModeType;
 import org.springframework.transaction.annotation.Transactional;
 import org.niord.core.message.Message;
+import org.niord.core.message.MessageVisibility;
 import org.niord.core.publication.series.criteria.IssueCriteriaVo;
 import org.niord.core.publication.series.resolve.GapDetection;
 import org.niord.core.publication.series.resolve.Interval;
@@ -149,6 +150,9 @@ public class IssuePublishService extends BaseService {
     @Inject
     IssueMemberListService memberList;
 
+    @Inject
+    MessageVisibility messageVisibility;
+
     /**
      * What the caller asked for.
      *
@@ -223,7 +227,8 @@ public class IssuePublishService extends BaseService {
     private record Frozen(
             int memberCount,
             List<String> unacknowledgedWarnings,
-            List<String> archivePaths) {
+            List<String> archivePaths,
+            List<String> notPrinted) {
     }
 
     /** The issue was already published. Carries the winner's stamp. */
@@ -372,7 +377,7 @@ public class IssuePublishService extends BaseService {
         // pressing the button was shown.
         audit.published(issue, request.actor(), series.getReleaseMode(), stamp,
                 frozen.memberCount(), unacknowledged, frozen.archivePaths(),
-                rail.rows(), request.acknowledgedWarnings());
+                rail.rows(), request.acknowledgedWarnings(), frozen.notPrinted());
         if (successor != null) {
             audit.createdFromPreviousPublish(successor, issue);
         }
@@ -433,7 +438,8 @@ public class IssuePublishService extends BaseService {
                 new PublishRequest(request.acknowledgedWarnings(), request.actor(), null),
                 cutoff, now, null);
 
-        audit.amended(issue, request.actor(), request.reason(), frozen.archivePaths());
+        audit.amended(issue, request.actor(), request.reason(), frozen.archivePaths(),
+                frozen.notPrinted());
         em.merge(issue);
         return new AmendResult(issue.getId(), cutoff, frozen.memberCount(),
                 frozen.unacknowledgedWarnings(), frozen.archivePaths());
@@ -624,9 +630,9 @@ public class IssuePublishService extends BaseService {
         List<String> archived = archiveExistingFiles(issue, frozenAt);
 
         // --- 10. FILES ----------------------------------------------------
-        writeFiles(issue, series, ordered, cutoff);
+        List<String> notPrinted = writeFiles(issue, series, ordered, cutoff);
 
-        return new Frozen(members.size(), unacknowledged, archived);
+        return new Frozen(members.size(), unacknowledged, archived, notPrinted);
     }
 
     // =====================================================================
@@ -948,6 +954,33 @@ public class IssuePublishService extends BaseService {
         // new page is a query, and the answer does not depend on the language.
         Set<String> separatePageIds = renderService.separatePageIds(IssueMessageLoader.uidsOf(ordered));
 
+        // Named and judged before anything is rendered, as the release does: a
+        // preview shows what the release would write, so it refuses the names the
+        // release refuses.
+        //
+        // Named from the cut-off the publish would use, not from the clock: a
+        // preview of last year's accumulated list generated in January carries
+        // last year's tokens, exactly as the published file will.
+        //
+        // The PLANNED cut-off, uncapped, and that is why this is not the
+        // instant the window closed at. The name is a promise about the file
+        // the release will write, and the release of a period that has not
+        // closed yet will still stamp it at that period's end -- so a preview
+        // taken mid-period shows the name the document will have, while its
+        // contents are what stands today. The two coincide the moment the
+        // planned end is in the past, which is every case the window rule
+        // exists for.
+        //
+        // A preview taken at a named instant is named from that instant: it
+        // is the cut-off the publish dialog offers for that view, so it is
+        // the name the release at it would write.
+        List<String> fileNames = new ArrayList<>();
+        for (PublicationIssueDesc desc : issue.getDescs()) {
+            String fileName = fileNameFor(issue, series, desc, nameStamp);
+            requireBareFileName(fileName, desc.getLang());
+            fileNames.add(fileName);
+        }
+
         // The requests, built HERE -- the value objects read entities, so they are
         // made on the thread that holds the persistence context. The renders that
         // follow touch nothing but what the requests carry.
@@ -959,31 +992,13 @@ public class IssuePublishService extends BaseService {
                     renderGroups(ordered, sourceByUid, sourceIssueIds, desc.getLang()), separatePageIds));
         }
 
+        dropHiddenReferences(requests);
         List<IssueRenderService.Rendered> documents = renderService.renderAll(requests);
 
         List<IssuePreviewService.Preview> out = new ArrayList<>();
         for (int i = 0; i < documents.size(); i++) {
-            PublicationIssueDesc desc = rendered.get(i);
-            String lang = desc.getLang();
-            // Named from the cut-off the publish would use, not from the clock: a
-            // preview of last year's accumulated list generated in January carries
-            // last year's tokens, exactly as the published file will.
-            //
-            // The PLANNED cut-off, uncapped, and that is why this is not the
-            // instant the window closed at. The name is a promise about the file
-            // the release will write, and the release of a period that has not
-            // closed yet will still stamp it at that period's end -- so a preview
-            // taken mid-period shows the name the document will have, while its
-            // contents are what stands today. The two coincide the moment the
-            // planned end is in the past, which is every case the window rule
-            // exists for.
-            //
-            // A preview taken at a named instant is named from that instant: it
-            // is the cut-off the publish dialog offers for that view, so it is
-            // the name the release at it would write.
-            out.add(previews.record(issue, lang,
-                    fileNameFor(issue, series, desc, nameStamp),
-                    documents.get(i).bytes()));
+            out.add(previews.record(issue, rendered.get(i).getLang(), fileNames.get(i),
+                    documents.get(i).bytes(), documents.get(i).notPrinted()));
         }
         return out;
     }
@@ -1029,8 +1044,13 @@ public class IssuePublishService extends BaseService {
      * than discovered on the public site.
      *
      * A sticky language (an uploaded replacement) is left alone.
+     *
+     * @return the members the report's template does not print in one or more of
+     *         the languages, by short id, else title. Named and not refused: some
+     *         reports leave members out on purpose. A member the template wrote
+     *         and the document does not hold has thrown in the render
      */
-    private void writeFiles(PublicationIssue issue, PublicationSeries series,
+    private List<String> writeFiles(PublicationIssue issue, PublicationSeries series,
                             List<IssueOrdering.Orderable> ordered, Date stamp) {
         if (EffectiveReport.idOf(issue, series) == null) {
             // A query-backed series with no report has nothing to render and no
@@ -1043,7 +1063,7 @@ public class IssuePublishService extends BaseService {
                         "'" + series.getSeriesId() + "' generates its document from a report and names "
                                 + "none; there is nothing to render and no file to publish");
             }
-            return; // nothing to generate: an uploaded or link-only issue
+            return List.of(); // nothing to generate: an uploaded or link-only issue
         }
 
         // Resolve every destination before rendering or writing. Stored names
@@ -1055,12 +1075,8 @@ public class IssuePublishService extends BaseService {
         for (PublicationIssueDesc desc : issue.getDescs()) {
             String name = desc.isFileSourceSticky()
                     ? desc.getFileName() : fileNameFor(issue, series, desc, stamp);
-            // The pattern's labels are free text: a name that is not a bare file name (a "36/37" week) would
-            // write into a subfolder, or over another row, and download under another name
-            if (!desc.isFileSourceSticky() && !WebUtils.isBareFileName(name)) {
-                throw new IssueLifecycleService.TransitionRefusedException("FILE_NAME_INVALID",
-                        "the file name '" + name + "' of language " + desc.getLang()
-                                + ", from the series' file name pattern, is not a bare file name");
+            if (!desc.isFileSourceSticky()) {
+                requireBareFileName(name, desc.getLang());
             }
             String filePath = desc.isFileSourceSticky()
                     || issue.getStatus() == IssueStatus.PUBLISHED && desc.getFilePath() != null
@@ -1113,6 +1129,7 @@ public class IssuePublishService extends BaseService {
         // written -- so a release that could not draw its English document has not
         // left a Danish one behind on the public repository for the rollback to
         // fail to remove.
+        dropHiddenReferences(requests);
         List<IssueRenderService.Rendered> documents = renderService.renderAll(requests);
 
         for (int i = 0; i < documents.size(); i++) {
@@ -1141,6 +1158,23 @@ public class IssuePublishService extends BaseService {
                         null);
             }
         }
+
+        List<String> notPrinted = documents.stream()
+                .flatMap(document -> document.notPrinted().stream()).distinct().toList();
+        if (!notPrinted.isEmpty()) {
+            log.info("Issue {}: its report does not print {} of its messages: {}", issue.getPublicId(),
+                    notPrinted.size(), String.join(", ", notPrinted));
+        }
+        return notPrinted;
+    }
+
+    /**
+     * A document is read by the public, so its messages name only references to messages that are public, whoever
+     * releases it; a preview shows the document as the release would print it. Once for all languages.
+     */
+    private void dropHiddenReferences(List<IssueRenderService.RenderRequest> requests) {
+        messageVisibility.dropHiddenReferences(
+                requests.stream().flatMap(r -> r.orderedMessages().stream()).toList(), Set.of());
     }
 
     /**
@@ -1462,6 +1496,18 @@ public class IssuePublishService extends BaseService {
             }
         });
         return out;
+    }
+
+    /**
+     * Refuses a file name that is not a bare one. The pattern's labels are free text: a name that is not a bare
+     * file name (a "36/37" week) would write into a subfolder, or over another row, and download under another name.
+     */
+    private static void requireBareFileName(String name, String lang) {
+        if (!WebUtils.isBareFileName(name)) {
+            throw new IssueLifecycleService.TransitionRefusedException("FILE_NAME_INVALID",
+                    "the file name '" + name + "' of language " + lang
+                            + ", from the series' file name pattern, is not a bare file name");
+        }
     }
 
     /**

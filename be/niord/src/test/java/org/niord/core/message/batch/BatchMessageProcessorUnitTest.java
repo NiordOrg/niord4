@@ -30,6 +30,7 @@ import org.niord.core.message.MessageSeriesService;
 import org.niord.core.message.MessageService;
 import org.niord.core.message.MessageQueryService;
 import org.niord.core.message.MessagePart;
+import org.niord.core.message.MessagePublishGate;
 import org.niord.core.message.MessageTag;
 import org.niord.core.message.MessageTagService;
 import org.niord.core.message.vo.SystemMessageVo;
@@ -173,7 +174,7 @@ public class BatchMessageProcessorUnitTest {
     }
 
     @Test
-    public void importProcessMessage_keepsExplicitStatusAndSeries() throws Exception {
+    public void importProcessMessage_storesADraftAndKeepsTheExplicitSeries() throws Exception {
         MessageSeriesService seriesService = mock(MessageSeriesService.class);
         BatchMessageImportProcessor p = importProcessor(seriesService);
         setJob(p, job());
@@ -185,11 +186,8 @@ public class BatchMessageProcessorUnitTest {
 
         Message result = p.processMessage(message);
 
-        // Neither defaulting branch must fire when both are already set.
-        assertEquals(Status.VERIFIED, result.getStatus(), "an explicit status must be preserved");
+        assertEquals(Status.DRAFT, result.getStatus(), "the file's status is not kept: a person verifies the message");
         assertSame(explicit, result.getMessageSeries(), "an explicit series must be preserved");
-        // No default series lookup should have happened.
-        verify(seriesService, never()).findBySeriesId(org.mockito.ArgumentMatchers.anyString());
     }
 
     @Test
@@ -349,6 +347,7 @@ public class BatchMessageProcessorUnitTest {
         set(p, "chartService", mock(ChartService.class));
         set(p, "featureService", featureService);
         set(p, "promulgationManager", mock(PromulgationManager.class));
+        set(p, "publishGate", mock(MessagePublishGate.class));
         setJob(p, job);
         return p;
     }

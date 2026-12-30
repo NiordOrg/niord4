@@ -1,0 +1,5 @@
+# What the repository osgeo is asked for (.mvn/maven.config): GeoTools and the libraries it needs that Central lacks.
+it.geosolutions.jgridshift
+javax.media
+org.geotools
+org.geotools.ogc

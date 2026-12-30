@@ -482,6 +482,25 @@ describe('IssueDetail — preview', () => {
     expect(facade.fetchPreview.mock.calls[0][0]).toBe('da');
   });
 
+  /** A report may leave members out on purpose, so they are named and nothing is refused. */
+  it('names the messages the report does not print, on the language it leaves them out of', async () => {
+    const { fixture } = setup({ status: 'OPEN' }, SERIES_WITH_REPORT);
+    const key = 'admin.publications.preview.notPrinted';
+    facade.previewRows.set([
+      { lang: 'da', renderedAt: 1_700_000_000_000, notPrinted: [] },
+      { lang: 'en', renderedAt: 1_700_000_000_001 },
+    ]);
+    await fixture.whenStable();
+    expect(text(fixture)).not.toContain(key);
+
+    facade.previewRows.set([
+      { lang: 'da', renderedAt: 1_700_000_000_000, notPrinted: ['NM-1-26', 'NM-2-26'] },
+      { lang: 'en', renderedAt: 1_700_000_000_001, notPrinted: [] },
+    ]);
+    await fixture.whenStable();
+    expect(text(fixture).split(key)).toHaveLength(2);
+  });
+
   /**
    * The address handed to somebody else is the ISSUE's.
    *

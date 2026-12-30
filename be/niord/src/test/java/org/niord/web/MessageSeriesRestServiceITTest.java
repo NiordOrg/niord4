@@ -44,13 +44,13 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 
 /**
  * Integration tests for {@link MessageSeriesRestService}: the HTTP contract of the {@code
- * /rest/message-series} endpoints, including authorization. The GET reads ({@code /all},
- * {@code /search}, {@code /search/{ids}}, {@code .../number/...}, {@code .../compute-number/...})
- * are {@code @PermitAll}; the series {@code POST}/{@code PUT}/{@code DELETE} and the set-number
+ * /rest/message-series} endpoints, including authorization. {@code /search} and
+ * {@code /search/{ids}} are open, {@code /all} requires the {@code user} role and {@code .../number/...} and
+ * {@code .../compute-number/...} the {@code sysadmin} role; the series {@code POST}/{@code PUT}/{@code DELETE} and the set-number
  * {@code PUT} require the {@code sysadmin} role, exercised with a real Keycloak token (see the
  * inherited {@code accessToken()} helper).
  *
- * <p>Reads and negative-security cases need no token. Positive sysadmin cases create data that is
+ * <p>The negative-security cases need no token. Positive sysadmin cases create data that is
  * committed (HTTP requests run in the server's own transaction, which {@code @Transactional}
  * cannot roll back), so created series are tracked and deleted in {@link #cleanup()} using unique
  * {@code IT-REST-} series IDs that never occur in the seed data.
@@ -91,12 +91,12 @@ class MessageSeriesRestServiceITTest extends ITTest {
     }
 
     // ------------------------------------------------------------------------------------------- //
-    // Unauthenticated reads (@PermitAll) — happy paths against seed data
+    // Reads — happy paths against seed data
     // ------------------------------------------------------------------------------------------- //
 
     @Test
-    void getAllReturnsSeededSeriesWithoutToken() {
-        given()
+    void getAllReturnsSeededSeries() {
+        given().auth().oauth2(accessToken("user")).header("NiordDomain", "niord-nw")
                 .when().get("/rest/message-series/all")
                 .then().statusCode(200)
                 .body("size()", greaterThanOrEqualTo(6))
@@ -107,7 +107,7 @@ class MessageSeriesRestServiceITTest extends ITTest {
     @Test
     void getAllExposesMainTypeAndSequenceTypeForKnownSeries() {
         // dma-nw is a NW series with a YEARLY number sequence in the seed data.
-        given()
+        given().auth().oauth2(accessToken("user")).header("NiordDomain", "niord-nw")
                 .when().get("/rest/message-series/all")
                 .then().statusCode(200)
                 .body("find { it.seriesId == 'dma-nw' }.mainType", is("NW"))
@@ -121,7 +121,7 @@ class MessageSeriesRestServiceITTest extends ITTest {
         // With messageNumbers=true the endpoint loads the next number for the current year. The fixture
         // numbers the sample's messages in dma-nw and dma-nm (their 2026 sequences stand at 9), but has no
         // numbered message and no sequence row in dma-fa, so its next number defaults to 1 in any year.
-        given()
+        given().auth().oauth2(accessToken("user")).header("NiordDomain", "niord-nw")
                 .queryParam("messageNumbers", true)
                 .when().get("/rest/message-series/all")
                 .then().statusCode(200)
@@ -151,7 +151,7 @@ class MessageSeriesRestServiceITTest extends ITTest {
                     .when().put("/rest/message-series/series/" + seriesId + "/number/" + year)
                     .then().statusCode(200);
 
-            given()
+            given().auth().oauth2(accessToken("user")).header("NiordDomain", "niord-nw")
                     .queryParam("messageNumbers", true)
                     .when().get("/rest/message-series/all")
                     .then().statusCode(200)
@@ -164,7 +164,7 @@ class MessageSeriesRestServiceITTest extends ITTest {
 
     @Test
     void getAllWithoutMessageNumbersOmitsNextMessageNumber() {
-        given()
+        given().auth().oauth2(accessToken("user")).header("NiordDomain", "niord-nw")
                 .when().get("/rest/message-series/all")
                 .then().statusCode(200)
                 .body("find { it.seriesId == 'dma-nw' }.nextMessageNumber", is(nullValue()));
@@ -244,14 +244,14 @@ class MessageSeriesRestServiceITTest extends ITTest {
     }
 
     // ------------------------------------------------------------------------------------------- //
-    // Number GET endpoints (@PermitAll) returning Integer
+    // Number GET endpoints (sysadmin) returning Integer
     // ------------------------------------------------------------------------------------------- //
 
     @Test
     void getNextNumberForSeededSeriesDefaultsToOne() {
         // dma-fa: the fixture's series with no sequence row (dma-nw's and dma-nm's hold the sample's numbers)
         int year = Calendar.getInstance().get(Calendar.YEAR);
-        String body = given()
+        String body = given().auth().oauth2(accessToken())
                 .when().get("/rest/message-series/series/dma-fa/number/" + year)
                 .then().statusCode(200)
                 .extract().asString().trim();
@@ -264,7 +264,7 @@ class MessageSeriesRestServiceITTest extends ITTest {
         // fixture (ids 27-30) with number NULL, which Message.maxNumberInPeriod filters out (the sample numbers
         // its messages in dma-nw and dma-nm), so it is 1.
         int year = Calendar.getInstance().get(Calendar.YEAR);
-        String body = given()
+        String body = given().auth().oauth2(accessToken())
                 .when().get("/rest/message-series/series/dma-fa/compute-number/" + year)
                 .then().statusCode(200)
                 .extract().asString().trim();
@@ -280,7 +280,7 @@ class MessageSeriesRestServiceITTest extends ITTest {
         int year = 2050;
 
         // Before setting, the next number defaults to 1.
-        given()
+        given().auth().oauth2(accessToken())
                 .when().get("/rest/message-series/series/" + seriesId + "/number/" + year)
                 .then().statusCode(200)
                 .body(is("1"));
@@ -295,7 +295,7 @@ class MessageSeriesRestServiceITTest extends ITTest {
         assertEquals("42", setBody);
 
         // The next-number GET now reflects the persisted sequence value.
-        given()
+        given().auth().oauth2(accessToken())
                 .when().get("/rest/message-series/series/" + seriesId + "/number/" + year)
                 .then().statusCode(200)
                 .body(is("42"));

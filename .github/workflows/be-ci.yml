@@ -221,8 +221,9 @@ on:
       - '.github/workflows/be-ci.yml'
       # A publish change is published by its own merge (see the header)
       - '.github/workflows/publish.yml'
-      # MailHtmlTest checks the backend's copy of this class list against it
+      # MessageHtmlCleanerTest checks the backend's copies of these two lists against them
       - 'fe/shared-html/message-html-classes.ts'
+      - 'fe/shared-html/message-html-elements.ts'
       # The portrayal definition: niord-base carries it for the map images, PortrayalDefinitionTest checks it
       - 'fe/shared-map/portrayal/**'
       # LocalRunLibraryTest reads the root launcher: no library function defined twice, the --dk/--gl refusal
@@ -326,7 +327,7 @@ jobs:
           # `|| true`: grep answers "nothing matched" with exit 1, and under pipefail that would
           # end the step — an empty list is an answer here, not an error.
           relevant_paths() {
-            grep -E '^(be/|\.github/workflows/(be-ci|publish)\.yml$|fe/shared-html/message-html-classes\.ts$|fe/shared-map/portrayal/|start-local\.sh$)' \
+            grep -E '^(be/|\.github/workflows/(be-ci|publish)\.yml$|fe/shared-html/message-html-(classes|elements)\.ts$|fe/shared-map/portrayal/|start-local\.sh$)' \
               | awk '$0 == "be/docs/country-api.md" || (!/^be\/docs\// && (!/\.md$/ || /\/src\/test\/resources\// || /^be\/niord\/bootstrap\// || /^be\/niord\/sample\//))' \
               || true
           }
@@ -587,16 +588,13 @@ jobs:
       # rather than the console (see be/docs/test-infrastructure.md), so without this a red run
       # here would leave nothing to debug once the runner is torn down. The integration-tests job
       # below uploads the same tree under a different artifact name. Red runs only: a green run has
-      # nothing to debug, and the Free plan gives the organisation 0.5 GB of Actions storage for a
-      # whole month across all its private repositories, billed by the hour (the arithmetic is with
-      # the artifact deletion in publish.yml) — every run's reports for 7 days held 1.3 GB on
-      # 2026-09-30. `cancelled()` too, not `failure()` alone: a hung suite that hits the job's
-      # timeout-minutes is cancelled, not failed, and that is exactly when the <Class>-output.txt
-      # files show how far it got. A run that a newer push to its pull request cancelled
-      # (concurrency above) is `cancelled()` too and uploads its partial tree; expressions cannot
-      # tell the two apart, and at ~7 MB a run it is an accepted cost. Kept 7 days so a red run
-      # before a long weekend can still be read afterwards; a handful of red runs cost nothing next
-      # to every run.
+      # nothing to debug, and every run's reports for 7 days held 1.3 GB on 2026-09-30.
+      # `cancelled()` too, not `failure()` alone: a hung suite that hits the job's timeout-minutes
+      # is cancelled, not failed, and that is exactly when the <Class>-output.txt files show how far
+      # it got. A run that a newer push to its pull request cancelled (concurrency above) is
+      # `cancelled()` too and uploads its partial tree; expressions cannot tell the two apart, and
+      # at ~7 MB a run it is an accepted cost. Kept 7 days so a red run before a long weekend can
+      # still be read afterwards; a handful of red runs cost nothing next to every run.
       - name: Upload surefire reports
         if: failure() || cancelled()
         uses: actions/upload-artifact@v4

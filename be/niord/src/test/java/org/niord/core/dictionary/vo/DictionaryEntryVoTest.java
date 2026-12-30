@@ -59,6 +59,38 @@ public class DictionaryEntryVoTest {
         assertEquals("en", entry.getDesc("en").getLang());
     }
 
+    /** copyWithOwnDescs keeps every field and the asAdded mark; sorting the copy leaves the entry's order alone. */
+    @Test
+    public void copyWithOwnDescs_keepsTheFieldsAndSortsApartFromTheEntry() {
+        DictionaryEntryVo entry = new DictionaryEntryVo();
+        entry.setId(7);
+        entry.setKey("a.key");
+        entry.setAtonFilter("a filter");
+        entry.createDesc("en").setValue("Text");
+        DictionaryEntryDescVo da = entry.createDesc("da");
+        da.setValue("Tekst");
+        da.setAsAdded(true);
+
+        DictionaryEntryVo copy = entry.copyWithOwnDescs();
+        copy.sortDescs("da");
+
+        assertEquals(7, copy.getId());
+        assertEquals("a.key", copy.getKey());
+        assertEquals("a filter", copy.getAtonFilter());
+        assertEquals("da", copy.getDescs().get(0).getLang(), "the copy is sorted");
+        assertEquals("Tekst", copy.getDescs().get(0).getValue());
+        assertEquals(true, copy.getDescs().get(0).getAsAdded(), "the copy keeps the asAdded mark");
+        assertNull(copy.getDescs().get(1).getAsAdded(), "a translation without the mark gets none");
+        assertEquals("en", entry.getDescs().get(0).getLang(), "the entry keeps its order");
+        assertEquals("da", entry.getDescs().get(1).getLang(), "the entry keeps its order");
+    }
+
+    /** An entry without any translation has no list, and neither has its copy. */
+    @Test
+    public void copyWithOwnDescs_ofAnEntryWithoutDescsHasNone() {
+        assertNull(new DictionaryEntryVo().copyWithOwnDescs().getDescs());
+    }
+
     /** 2. getDesc(lang) returns the matching desc, and null for a language that is absent. */
     @Test
     public void getDesc_returnsMatchForKnownLangAndNullForMissingLang() {

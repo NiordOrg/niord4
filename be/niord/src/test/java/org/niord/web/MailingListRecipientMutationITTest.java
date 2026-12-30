@@ -65,7 +65,7 @@ import static org.hamcrest.Matchers.not;
  * token authenticates against a handler that resolves the caller via {@code UserService.currentUser()},
  * which copies the token's {@code email} claim onto the row. The mailing-list endpoints never call
  * {@code currentUser()}, so {@link #primePersistedUser()} first hits {@code GET /rest/filters/all} (whose
- * {@code checkUserLoggedIn} resolves the caller) as the {@code testadmin} identity, guaranteeing a persisted,
+ * {@code checkStaffCaller} resolves the caller) as the {@code testadmin} identity, guaranteeing a persisted,
  * email-bearing {@code User}. {@code getRecipientUsers} only offers as <em>available</em> users with a
  * non-blank email, so each test then discovers its target by reading the freshly-created list's
  * {@code availableRecipients} (empty-selected, so the full email-bearing set) and drives the handshake with
@@ -107,7 +107,7 @@ class MailingListRecipientMutationITTest extends ITTest {
      * identity against a handler that resolves the caller via {@code UserService.currentUser()}. The
      * mailing-list recipient endpoints never call {@code currentUser()}, so without this the
      * {@code availableRecipients} list would be empty and no user could be added. {@code GET /rest/filters/all}
-     * is {@code @PermitAll} but calls {@code checkUserLoggedIn()} -> {@code currentUser()}, which creates the
+     * is {@code @PermitAll} but calls {@code checkStaffCaller()} -> {@code currentUser()}, which creates the
      * row (copying the token's {@code email} claim) the first time and is an idempotent no-op afterwards.
      */
     @BeforeEach

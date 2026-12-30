@@ -398,12 +398,12 @@
   },
   {
     "manual": "sysadmin-manual", "chapterFile": "12-MailQueue.adoc", "line": 91, "file": "MailQueueDetails.png", "caption": "Mail Details Dialog", "inline": false,
-    "shows": "Mail details dialog 'Mail <id> (Sent)': From (the editor), To guides@example.org, Created, Sent, Subject, Details (the mail of one published warning in a sandboxed frame)",
+    "shows": "Mail details dialog 'Mail <id> (Sent)': From (the editor), User name (the editor's login), To guides@example.org, Created, Sent, Subject, Details (the mail of one published warning in a sandboxed frame)",
     "kind": "dialog", "disposition": "retake", "app": "admin", "route": "/sysadmin/mails", "role": "sysadmin",
     "steps": "As MailQueuePage (the mail sent, the filter 'warnings (guides)', the times moved to GUIDES_NOW in the browser only); Open mail details on that mail; the dialog's title must read 'Mail <id> (Sent)'",
     "crop": "the mail details dialog",
     "needsData": "A sent mail with an example.org recipient (the spec sends the rig's own one when the queue has none). The sender is the editor's address as Keycloak holds it, editor@niord.local (kept, the owner's decision)",
-    "note": "Taken since the guard leaves out the rig's own script errors in the sandboxed frame (rig-support); the chapter's comment is now the image macro (width 400). Retaken after the review (2026-11-12): the final run had shown 'Mail <id> (Pending)' with a Sent time (the test had rewritten the send date of a mail not yet sent); it now waits until the mail is sent. The Sent row shows the mail's send date, the time it was due to be sent, which the application shows for a pending mail too (reported)."
+    "note": "Taken since the guard leaves out the rig's own script errors in the sandboxed frame (rig-support); the chapter's comment is now the image macro (width 400). Retaken after the review (2026-11-12): the final run had shown 'Mail <id> (Pending)' with a Sent time (the test had rewritten the send date of a mail not yet sent); it now waits until the mail is sent. The Sent row shows the mail's send date, the time it was due to be sent, which the application shows for a pending mail too (reported). To be taken again (2026-12-29): the details have a User name row, and the mail starts with the line that names its sender."
   },
   {
     "manual": "sysadmin-manual", "chapterFile": "13-Integration.adoc", "line": 22, "file": "IntegrationNwImport.png", "caption": "Legacy NW Import", "inline": false,
@@ -553,7 +553,7 @@
     "note": ""
   },
   {
-    "manual": "sysadmin-manual", "chapterFile": "A1-KeycloakIntegration.adoc", "line": 110, "file": "KeycloakGroups.png", "caption": "Keycloak Groups", "inline": false,
+    "manual": "sysadmin-manual", "chapterFile": "A1-KeycloakIntegration.adoc", "line": 120, "file": "KeycloakGroups.png", "caption": "Keycloak Groups", "inline": false,
     "shows": "Groups list of realm niord",
     "kind": "external", "disposition": "retake", "app": "keycloak", "route": "http://localhost:8080/auth/admin/master/console/#/niord/groups", "role": "sysadmin",
     "steps": "Realm niord; Groups",
@@ -562,7 +562,7 @@
     "note": "The text lists the groups of the realm in the pictures (the shared Keycloak, its MAS-vagt renamed MAS duty), all seven with their roles as the console has them."
   },
   {
-    "manual": "sysadmin-manual", "chapterFile": "A1-KeycloakIntegration.adoc", "line": 115, "file": "KeycloakGroupRoles.png", "caption": "Keycloak Group Roles", "inline": false,
+    "manual": "sysadmin-manual", "chapterFile": "A1-KeycloakIntegration.adoc", "line": 125, "file": "KeycloakGroupRoles.png", "caption": "Keycloak Group Roles", "inline": false,
     "shows": "Role mapping of group MAS duty showing the editor role of client niord-nw; the tab Role mapping readable",
     "kind": "external", "disposition": "retake", "app": "keycloak", "route": "http://localhost:8080/auth/admin/master/console/#/niord/groups", "role": "sysadmin",
     "steps": "Groups; MAS duty; close the console's menu (the navigation button), or the tab scroller cuts the Role mapping tab; Role mapping tab",
@@ -571,7 +571,7 @@
     "note": ""
   },
   {
-    "manual": "sysadmin-manual", "chapterFile": "A1-KeycloakIntegration.adoc", "line": 134, "file": "KeycloakClientMapper.png", "caption": "Keycloak Client Mapper", "inline": false,
+    "manual": "sysadmin-manual", "chapterFile": "A1-KeycloakIntegration.adoc", "line": 144, "file": "KeycloakClientMapper.png", "caption": "Keycloak Client Mapper", "inline": false,
     "shows": "User Attribute mapper 'editor fields NW' (attribute and claim editorFieldsNw) on client niord-web",
     "kind": "external", "disposition": "retake", "app": "keycloak", "route": "http://localhost:8080/auth/admin/master/console/#/niord/clients", "role": "sysadmin",
     "steps": "Clients; niord-web; Client scopes; niord-web-dedicated; mapper 'editor fields NW'; the focus taken off the User Attribute field the console focuses",
@@ -580,7 +580,7 @@
     "note": "The picture ends below 'Add to userinfo', above the form's Save: the text is about the attribute and the claim. Retaken after the review (2026-11-12) without the focus ring on User Attribute."
   },
   {
-    "manual": "sysadmin-manual", "chapterFile": "A1-KeycloakIntegration.adoc", "line": 141, "file": "KeycloakGroupAttribute.png", "caption": "Keycloak Group Attribute", "inline": false,
+    "manual": "sysadmin-manual", "chapterFile": "A1-KeycloakIntegration.adoc", "line": 151, "file": "KeycloakGroupAttribute.png", "caption": "Keycloak Group Attribute", "inline": false,
     "shows": "Attributes tab of group MAS duty with its editorFieldsNw JSON value, whole",
     "kind": "external", "disposition": "retake", "app": "keycloak", "route": "http://localhost:8080/auth/admin/master/console/#/niord/groups", "role": "sysadmin",
     "steps": "Groups; MAS duty; close the console's menu (the navigation button), as for KeycloakGroupRoles; Attributes tab",

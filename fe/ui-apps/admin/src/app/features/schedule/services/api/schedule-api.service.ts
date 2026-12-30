@@ -9,7 +9,8 @@ import type { FiringAreaPeriods } from '../../models/firing-area-periods.model';
 
 /**
  * Wraps the existing `/firing-schedules/*` REST surface for the Firing Area
- * Schedule page. The three endpoints already exist on the backend. The
+ * Schedule page. The three endpoints already exist on the backend; each asks for the editor role
+ * in a session domain that has a firing schedule, and answers 403 in another. The
  * `/firing-schedule/*` CRUD on the same resource belongs to the sysadmin config
  * area, not here.
  */
@@ -44,7 +45,10 @@ export class ScheduleApiService {
     );
   }
 
-  /** Persist one area's firing periods for the given date; returns the saved record. */
+  /**
+   * Persist one area's firing periods for the given date; returns the saved record. Answers 409,
+   * with nothing changed, when a period sent with an id is no longer among the area's periods.
+   */
   updateFiringAreaPeriods(
     firingAreaPeriods: FiringAreaPeriods,
     date: number,
@@ -59,8 +63,8 @@ export class ScheduleApiService {
   }
 
   /**
-   * Regenerate the firing-exercise messages from the active schedules (the server also runs it
-   * hourly). Answers when the run has finished, with the number of schedules, areas and
+   * Regenerate the firing-exercise messages from the session domain's schedule, or, for a system
+   * administrator, from every active schedule (as the server does hourly). Answers when the run has finished, with the number of schedules, areas and
    * cancellations it could not do; the server runs one schedule at a time, so a press during
    * another run waits for it.
    */

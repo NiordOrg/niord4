@@ -15,6 +15,9 @@
  */
 package org.niord.web;
 
+import org.niord.core.changes.ChangeAction;
+import org.niord.core.changes.ChangeKind;
+import org.niord.core.changes.ChangeRecord;
 import io.restassured.response.ValidatableResponse;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
@@ -37,6 +40,7 @@ import org.springframework.test.util.ReflectionTestUtils;
 
 import java.util.Date;
 import java.util.List;
+import java.util.Map;
 import java.util.concurrent.atomic.AtomicReference;
 
 import static io.restassured.RestAssured.given;
@@ -143,6 +147,16 @@ class UserDeleteMailingListsITTest extends ITTest {
         });
     }
 
+    /** The detail of the newest record of the thing, which has the action and the login of the caller */
+    private Object lastRecord(ChangeKind kind, String objectKey, ChangeAction action) {
+        ChangeRecord record = em.createQuery("select c from ChangeRecord c where c.kind = :kind and c.objectKey = :key"
+                        + " order by c.id desc", ChangeRecord.class)
+                .setParameter("kind", kind).setParameter("key", objectKey).setMaxResults(1).getSingleResult();
+        assertEquals(action, record.getAction());
+        assertEquals("sysadmin", record.getUsername());
+        return record.getDetail() == null ? Map.of() : record.getDetail();
+    }
+
     @Test
     void deletingAUserStopsEveryMailToTheUser() throws Exception {
         try (KeycloakAdminStub keycloak = KeycloakAdminStub.start().withUser(KEYCLOAK_ID, LEAVER)) {
@@ -155,6 +169,11 @@ class UserDeleteMailingListsITTest extends ITTest {
         }
 
         assertStoppedMailingTheLeaver();
+
+        // Who deleted the user is recorded, and so are the lists the user went off
+        assertEquals(Map.of(), lastRecord(ChangeKind.USER, LEAVER, ChangeAction.DELETED));
+        assertEquals(Map.of("users", Map.of("removed", List.of(LEAVER))),
+                lastRecord(ChangeKind.MAILING_LIST, LIST_B, ChangeAction.UPDATED));
 
         // The Manage Recipients drawer offers only users with an address
         given().auth().oauth2(accessToken())
@@ -170,7 +189,7 @@ class UserDeleteMailingListsITTest extends ITTest {
         try (KeycloakAdminStub keycloak = KeycloakAdminStub.start()) {
             pointKeycloakAt(keycloak.baseUrl() + "/nowhere");
 
-            deleteLeaver().statusCode(500);
+            deleteLeaver().statusCode(404);
         }
 
         Tx.requiringNew().run(() -> {
@@ -188,6 +207,13 @@ class UserDeleteMailingListsITTest extends ITTest {
         AtomicReference<Object> atTheDelete = new AtomicReference<>();
         try (HttpStub keycloak = HttpStub.start()) {
             keycloak.respond(request -> {
+                // The roles are read before anything changes: the account holds none
+                if (request.path().equals("/admin/realms/niord/clients")) {
+                    return HttpStub.StubResponse.json("[{\"id\":\"rm\",\"clientId\":\"realm-management\"}]");
+                }
+                if (request.path().equals(KEYCLOAK_USER_PATH + "/role-mappings/clients/rm/composite")) {
+                    return HttpStub.StubResponse.json("[]");
+                }
                 if (!request.path().equals(KEYCLOAK_USER_PATH)) {
                     return HttpStub.StubResponse.status(404);
                 }

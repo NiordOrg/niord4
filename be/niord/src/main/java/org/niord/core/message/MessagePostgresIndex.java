@@ -99,6 +99,14 @@ public class MessagePostgresIndex extends BaseService {
      */
     static final String TOMBSTONE_LANG = "";
 
+    /**
+     * The most of a message's text, in one language, that is indexed, in bytes of UTF-8: as many characters of
+     * English, fewer of a language whose letters take more bytes. PostgreSQL refuses a search value above
+     * 1,048,575 bytes, and that would end the whole pass. A search value holds the bytes of each different word and
+     * about four more, and a hyphenated word both whole and in its parts, so it can be larger than the text
+     */
+    static final int MAX_TEXT_BYTES = 250_000;
+
     static final org.slf4j.Logger log = org.slf4j.LoggerFactory.getLogger(MessagePostgresIndex.class);
 
     @Setting(value = "messageIndexIncludeDeletedMessages", defaultValue = "false", type = Boolean,
@@ -355,6 +363,7 @@ public class MessagePostgresIndex extends BaseService {
     /**
      * Builds the search text of each supported language of the given message, or returns {@code null} when the
      * message is not indexed (DELETED / excluded series). Mirrors {@code MessageLuceneIndex.shouldAddMessage}.
+     * Of a text above {@link #MAX_TEXT_BYTES} the start is taken, and a WARN names the message.
      *
      * @param message        the message
      * @param includeDeleted whether a deleted message is indexed, as the pass read it
@@ -366,9 +375,46 @@ public class MessagePostgresIndex extends BaseService {
         }
         Map<String, String> texts = new LinkedHashMap<>();
         for (String language : app.getLanguages()) {
-            texts.put(app.getLanguage(language), MessageSearchTextBuilder.buildSearchText(message, language));
+            String text = MessageSearchTextBuilder.buildSearchText(message, language);
+            String start = startOf(text);
+            if (start.length() < text.length()) {
+                log.warn("Message " + message.getId() + " (PostgreSQL): only the first " + start.length() + " of the "
+                        + text.length() + " characters of its text in '" + language + "' are indexed");
+            }
+            texts.put(app.getLanguage(language), start);
         }
         return texts;
+    }
+
+    /** The text, or of one above {@link #MAX_TEXT_BYTES} the start of it, cut at white space when it has any */
+    static String startOf(String text) {
+        int bytes = 0;
+        int lastSpace = 0;
+        int end = 0;
+        while (end < text.length()) {
+            int character = text.codePointAt(end);
+            if (Character.isWhitespace(character)) {
+                lastSpace = end;
+            }
+            bytes += utf8Length(character);
+            if (bytes > MAX_TEXT_BYTES) {
+                // One word: cut anywhere but inside a character
+                return text.substring(0, lastSpace > 0 ? lastSpace : end);
+            }
+            end += Character.charCount(character);
+        }
+        return text;
+    }
+
+    /** The bytes the character takes in UTF-8 */
+    private static int utf8Length(int character) {
+        if (character < 0x80) {
+            return 1;
+        }
+        if (character < 0x800) {
+            return 2;
+        }
+        return character < 0x10000 ? 3 : 4;
     }
 
     /**

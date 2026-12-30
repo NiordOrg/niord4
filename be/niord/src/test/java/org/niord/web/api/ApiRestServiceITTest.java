@@ -694,4 +694,14 @@ class ApiRestServiceITTest extends ITTest {
                 .then().statusCode(200)
                 .body("id", equalTo(published.getUid()));
     }
+
+    /** The schemas are made once for the server's address: a second request gets the same text */
+    @Test
+    void xsdIsTheSameAtEveryRequest() {
+        String first = given().when().get("/rest/public/v1/xsd/schema2.xsd").then().statusCode(200)
+                .body(containsString("schema1.xsd")).extract().asString();
+        String second = given().when().get("/rest/public/v1/xsd/schema2.xsd").then().statusCode(200)
+                .extract().asString();
+        org.junit.jupiter.api.Assertions.assertEquals(first, second);
+    }
 }

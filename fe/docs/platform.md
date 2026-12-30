@@ -303,7 +303,7 @@ the token on the request when the domain header is added.
 Downloads that leave the app (PDF renders, ZIP/JSON exports, anything opened in a new tab) cannot
 carry a bearer header, so they go through a short-lived single-use ticket: `AuthTicketService`
 fetches one per download (never cached) and `TicketedDownloadService` is the one home for the
-pattern, with `openPublic(url)` as the explicit no-ticket mode. The ticket semantics — what `?role=`
+pattern, with `openPublic(url)` as the explicit no-ticket mode for an endpoint that asks for no role. The ticket semantics — what `?role=`
 does and what its absence means — and the root-relative file addresses that must go through
 `ApiUrlResolver` are in [backend-api-notes.md](./backend-api-notes.md) → _One-time tickets_.
 
@@ -606,6 +606,13 @@ the browser reaches it through the same-origin `/wms/` proxy. An image a message
 site is refused here by design. Files under `assets/legal/` and `assets/branding/` are a country's
 data, so they carry `Content-Security-Policy: sandbox` and `nosniff` in place of the app's policy.
 
+The same HTML documents carry two fixed headers beside the policy.
+`Referrer-Policy: strict-origin-when-cross-origin`, as on the public site, tells another site the
+app's origin and never the address of the page; it is not `no-referrer`, because OpenStreetMap's tile
+servers ask to be told which site uses them. `Permissions-Policy` switches off the camera, the
+microphone, the position, payment and USB. A feature that comes to need one of these takes it off the
+list in `WebAppHeadersFilter`.
+
 The policy is checked by `ui-apps/admin/e2e/csp.spec.ts`, which runs with `E2E_CSP` set against a
 non-production build the backend serves; the guard in the e2e fixtures fails every test built on the
 fixtures' `test` during which the browser refuses something (a spec that imports `test` from
@@ -629,7 +636,9 @@ never hides another.
 - **Detect frontend changes** decides whether the pull request touches `fe/` outside
   `fe/ui-apps/info/`, or the kit, `country-kit/`. A change confined to that folder is the public
   site's alone; everything else under `fe/` — the shared folders, the workspace configuration,
-  `docs/`, `scripts/` — counts, and so does every file of the kit.
+  `docs/`, `scripts/` — counts, and so does every file of the kit. So do the files elsewhere that the
+  guard tests read, among them the backend's endpoint table and Maven's options with the poms they
+  follow (`be/.mvn/`, `be/pom.xml`, `be/niord/pom.xml`).
 - Three work jobs run side by side, each after its own `npm ci` on the Node version in `.nvmrc`:
   **Checks + builds** (`format:check`, `docs:check`, `paths:check`, `contents:check` for
   `niord-app`, `lint`, `test:guards`, then `npm run build`, followed by `urls:check` on its output),
@@ -688,8 +697,9 @@ Playwright is deliberately excluded: it needs a live backend and a real identity
 ([testing.md](./testing.md)).
 
 `npm ci` relies on the relaxed peer resolution configured in `.npmrc`: the `@tiptap` packages are
-at two versions, whose peer ranges strict resolution refuses (the file says which). Drop that file
-once they are at one version.
+at two versions, whose peer ranges strict resolution refuses (the file says which). Drop that setting
+once they are at one version. The file's other setting, the seven days a new version waits, is
+described in [README.md](../README.md#requirements).
 
 ### Dev servers: cross-origin or proxied
 

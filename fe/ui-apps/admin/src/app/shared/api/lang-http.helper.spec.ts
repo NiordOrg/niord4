@@ -55,6 +55,16 @@ describe('LangHttpHelper', () => {
       req.flush([]);
     });
 
+    it('leaves out an id that cannot be a path segment, and asks nothing when none is left', () => {
+      helper.getByIdsCsv('/charts/search', ['..', '101']).subscribe();
+      httpMock.expectOne((r) => r.url === '/rest/charts/search/101').flush([]);
+
+      let result: readonly unknown[] | undefined;
+      helper.getByIdsCsv('/charts/search', ['..', '.']).subscribe((r) => (result = r));
+      expect(result).toEqual([]);
+      httpMock.expectNone(() => true);
+    });
+
     it('leaves numeric ids unchanged (encoding is a no-op)', () => {
       helper.getByIdsCsv('/areas/search', [101, 202]).subscribe();
 

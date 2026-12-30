@@ -18,6 +18,7 @@ package org.niord.core.script.directive;
 import freemarker.template.TemplateException;
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Test;
+import org.niord.core.aton.LightCharacterParser;
 
 import java.util.Map;
 
@@ -91,5 +92,13 @@ public class CallSignDirectiveTest {
         } catch (TemplateException expected) {
             // expected
         }
+    }
+
+    @Test
+    public void aCallSignTooLongToSpellOutIsPrintedAsGiven() throws Exception {
+        String callSign = "ab".repeat(LightCharacterParser.MAX_CALL_SIGN_LENGTH);
+        Map<String, Object> data = data();
+        data.put("c", new CallSignDirective());
+        Assertions.assertEquals(callSign, render("<@c callSign=\"" + callSign + "\" format=\"verbose\"/>", data));
     }
 }

@@ -24,16 +24,25 @@
       "guard": "PermitAll",
       "codeCheck": "found",
       "codeCheckEvidence": [
-        "checkUserLoggedIn in MessageParamFilterRestService.getMessageFilters",
-        "status 401/403 in MessageParamFilterRestService.checkUserLoggedIn",
-        "currentUser() in MessageParamFilterRestService.checkUserLoggedIn",
+        "checkStaffCaller in MessageParamFilterRestService.getMessageFilters",
+        "status 401/403 in MessageParamFilterRestService.checkStaffCaller",
+        "isStaffCaller in MessageParamFilterRestService.checkStaffCaller",
         "currentUser() in MessageParamFilterService.getMessageFiltersForUser",
-        "not followed: UserService"
+        "currentUser() in UserService.isStaffCaller",
+        "ticket (getTicketDataForCurrentThread) in UserService.isStaffCaller",
+        "isCallerInRole(USER) in UserService.isStaffCaller",
+        "ticket (getTicketDataForCurrentThread) in UserService.currentUser",
+        "ticket (getTicketDataForCurrentThread) in UserService.isCallerInRole",
+        "not followed: BaseEntity, CurrentUserContext, TicketService, User, UserCreationService, UserService"
       ],
       "params": [],
       "rules": [],
       "realmRole": null,
-      "answers": {"anonymous": {"status": 403, "detail": null}, "userOtherDomain": "ok"},
+      "answers": {
+        "anonymous": {"status": 403, "detail": null},
+        "user": "ok",
+        "userOtherDomain": {"status": 403, "detail": null}
+      },
       "case": "MessagesSweepGroup#getMessageFilters",
       "coveredBy": null,
       "expect": {"rows": ["sweep-messages-filter-user"]},
@@ -50,14 +59,19 @@
       "guard": "PermitAll",
       "codeCheck": "found",
       "codeCheckEvidence": [
-        "checkUserLoggedIn in MessageParamFilterRestService.createMessageFilter",
-        "status 401/403 in MessageParamFilterRestService.checkUserLoggedIn",
-        "currentUser() in MessageParamFilterRestService.checkUserLoggedIn",
+        "checkStaffCaller in MessageParamFilterRestService.createMessageFilter",
+        "status 401/403 in MessageParamFilterRestService.checkStaffCaller",
+        "isStaffCaller in MessageParamFilterRestService.checkStaffCaller",
         "currentUser() in MessageParamFilterService.createOrUpdateMessageFilter",
         "status 401/403 in MessageParamFilterService.findById",
         "currentUser() in MessageParamFilterService.findById",
         "currentUser() in MessageParamFilterService.findByCurrentUserAndName",
-        "not followed: BaseEntity, MessageParamFilter, User, UserService"
+        "currentUser() in UserService.isStaffCaller",
+        "ticket (getTicketDataForCurrentThread) in UserService.isStaffCaller",
+        "isCallerInRole(USER) in UserService.isStaffCaller",
+        "ticket (getTicketDataForCurrentThread) in UserService.currentUser",
+        "ticket (getTicketDataForCurrentThread) in UserService.isCallerInRole",
+        "not followed: BaseEntity, CurrentUserContext, MessageParamFilter, TicketService, User, UserCreationService, UserService"
       ],
       "params": [],
       "rules": ["owner"],
@@ -82,13 +96,18 @@
       "guard": "PermitAll",
       "codeCheck": "found",
       "codeCheckEvidence": [
-        "checkUserLoggedIn in MessageParamFilterRestService.deleteMessageFilter",
-        "status 401/403 in MessageParamFilterRestService.checkUserLoggedIn",
-        "currentUser() in MessageParamFilterRestService.checkUserLoggedIn",
+        "checkStaffCaller in MessageParamFilterRestService.deleteMessageFilter",
+        "status 401/403 in MessageParamFilterRestService.checkStaffCaller",
+        "isStaffCaller in MessageParamFilterRestService.checkStaffCaller",
         "currentUser() in MessageParamFilterService.deleteMessageFilter",
         "status 401/403 in MessageParamFilterService.findById",
         "currentUser() in MessageParamFilterService.findById",
-        "not followed: MessageParamFilter, User, UserService"
+        "currentUser() in UserService.isStaffCaller",
+        "ticket (getTicketDataForCurrentThread) in UserService.isStaffCaller",
+        "isCallerInRole(USER) in UserService.isStaffCaller",
+        "ticket (getTicketDataForCurrentThread) in UserService.currentUser",
+        "ticket (getTicketDataForCurrentThread) in UserService.isCallerInRole",
+        "not followed: BaseEntity, CurrentUserContext, MessageParamFilter, TicketService, User, UserCreationService, UserService"
       ],
       "params": ["filterId"],
       "rules": ["owner"],
@@ -113,12 +132,17 @@
       "guard": "PermitAll",
       "codeCheck": "found",
       "codeCheckEvidence": [
-        "checkUserLoggedIn in MessageParamFilterRestService.getMessageFilter",
-        "status 401/403 in MessageParamFilterRestService.checkUserLoggedIn",
-        "currentUser() in MessageParamFilterRestService.checkUserLoggedIn",
+        "checkStaffCaller in MessageParamFilterRestService.getMessageFilter",
+        "status 401/403 in MessageParamFilterRestService.checkStaffCaller",
+        "isStaffCaller in MessageParamFilterRestService.checkStaffCaller",
         "status 401/403 in MessageParamFilterService.findById",
         "currentUser() in MessageParamFilterService.findById",
-        "not followed: MessageParamFilter, User, UserService"
+        "currentUser() in UserService.isStaffCaller",
+        "ticket (getTicketDataForCurrentThread) in UserService.isStaffCaller",
+        "isCallerInRole(USER) in UserService.isStaffCaller",
+        "ticket (getTicketDataForCurrentThread) in UserService.currentUser",
+        "ticket (getTicketDataForCurrentThread) in UserService.isCallerInRole",
+        "not followed: BaseEntity, CurrentUserContext, MessageParamFilter, TicketService, User, UserCreationService, UserService"
       ],
       "params": ["filterId"],
       "rules": ["owner"],
@@ -146,18 +170,26 @@
       "guard": "PermitAll",
       "codeCheck": "found",
       "codeCheckEvidence": [
-        "currentDomain() in MessageExportRestService.generateZipArchiveForSearch",
-        "currentUser() in MessageSearchRestService.searchSystemMessages",
+        "status 401/403 in MessageExportRestService.generateZipArchiveForSearch",
+        "isCallerInRole(USER) in MessageExportRestService.generateZipArchiveForSearch",
+        "currentDomain() in MessageExportRestService.archiveOfSearch",
+        "isStaffCaller in MessageSearchRestService.searchSystemMessages",
         "currentDomain() in MessageSearchRestService.search",
-        "currentUser() in MessageSearchRestService.search",
+        "isStaffCaller in MessageSearchRestService.search",
         "isCallerInRole(USER) in MessageSearchRestService.search",
         "currentDomain() in MessageSearchRestService.searchDomain",
-        "not followed: DataFilter, DictionaryService, Domain, DomainLookupService, DomainService, ILocalizable, JtsConverter, MainType, MemberSetDesignation, Message, MessageKind, MessagePartType, MessageSearchParams, MessageSearchService, MessageSeries, MessageTag, MessageTagService, NiordApp, PublicationMemberSetSource, RepoFileInfo, RepoPaths, RepoStore, Status, TestDataPdfStamp, Type, UserService, WebUtils"
+        "not followed: DataFilter, DictionaryService, Domain, DomainLookupService, DomainService, ILocalizable, JtsConverter, MainType, MemberSetDesignation, Message, MessageKind, MessagePartType, MessageSearchParams, MessageSearchService, MessageSeries, MessageTag, MessageTagService, MessageVisibility, NiordApp, PublicationMemberSetSource, RepoFileInfo, RepoPaths, RepoStore, Status, TestDataPdfStamp, Type, UserService, WebUtils"
       ],
       "params": "*",
       "rules": ["ticket", "domain"],
       "realmRole": null,
-      "answers": {"ticket(user:user)": "ok", "ticket(user)": "ok", "userOtherDomain": "ok"},
+      "answers": {
+        "anonymous": {"status": 403, "detail": null},
+        "userOtherDomain": {"status": 403, "detail": null},
+        "user": "ok",
+        "ticket(user:user)": "ok",
+        "ticket(user)": {"status": 403, "detail": null}
+      },
       "case": "MessagesSweepGroup#generateZipArchiveForSearch",
       "coveredBy": null,
       "expect": {"minBytes": 100},
@@ -174,9 +206,14 @@
       "guard": "RolesAllowed(ADMIN)",
       "codeCheck": "none-found",
       "codeCheckEvidence": [
-        "currentUser() in BatchService.initBatchData",
+        "status 401/403 in MessageExportRestService.checkBatchJob",
+        "isCallerInRole(SYSADMIN) in MessageExportRestService.checkBatchJob",
+        "currentDomain() in MessageTagService.findTags",
+        "currentUser() in MessageTagService.findTags",
+        "currentDomain() in MessageTagService.belongsToAnotherDomain",
+        "currentUser() in BatchService.startBatchJobWithDataFile",
         "currentDomain() in BatchService.initBatchData",
-        "not followed: BatchData, CurrentUserContext, Domain, DomainService, KeycloakIntegrationService, SequenceService, UserService, WebUtils"
+        "not followed: BatchData, CurrentUserContext, Domain, DomainService, KeycloakIntegrationService, MessageTag, SequenceService, User, UserService, WebUtils, ZipUtils"
       ],
       "params": [],
       "rules": [],
@@ -200,12 +237,12 @@
       "codeCheckEvidence": [
         "currentDomain() in MessageMailRestService.send",
         "currentDomain() in MessageSearchRestService.search",
-        "currentUser() in MessageSearchRestService.search",
+        "isStaffCaller in MessageSearchRestService.search",
         "isCallerInRole(USER) in MessageSearchRestService.search",
         "currentDomain() in MessageSearchRestService.searchDomain",
         "status 401/403 in MessageMailService.sendMessageMail",
         "currentUser() in MessageMailService.sendMessageMail",
-        "not followed: BaseEntity, DataFilter, Domain, DomainLookupService, DomainService, FmTemplateService, JtsConverter, Mail, MailHtml, MainType, MemberSetDesignation, Message, MessageKind, MessageLinks, MessageMailService, MessageSearchParams, MessageSearchService, MessageSeries, MessageTag, MessageTagService, NiordApp, PublicationMemberSetSource, ScheduledMail, SettingsService, Status, Type, User, UserService, WebUtils"
+        "not followed: BaseEntity, DataFilter, DictionaryService, Domain, DomainLookupService, DomainService, FmTemplateService, JtsConverter, Mail, MailHtml, MainType, MemberSetDesignation, Message, MessageKind, MessageLinks, MessageMailService, MessageSearchParams, MessageSearchService, MessageSeries, MessageTag, MessageTagService, MessageVisibility, NiordApp, PublicationMemberSetSource, ScheduledMail, SettingsService, Status, Type, User, UserService, WebUtils"
       ],
       "params": "*",
       "rules": [],
@@ -230,12 +267,12 @@
       "codeCheckEvidence": [
         "currentDomain() in MessageMailRestService.send",
         "currentDomain() in MessageSearchRestService.search",
-        "currentUser() in MessageSearchRestService.search",
+        "isStaffCaller in MessageSearchRestService.search",
         "isCallerInRole(USER) in MessageSearchRestService.search",
         "currentDomain() in MessageSearchRestService.searchDomain",
         "status 401/403 in MessageMailService.sendMessageMail",
         "currentUser() in MessageMailService.sendMessageMail",
-        "not followed: BaseEntity, DataFilter, Domain, DomainLookupService, DomainService, FmTemplateService, JtsConverter, Mail, MailHtml, MainType, MemberSetDesignation, Message, MessageKind, MessageLinks, MessageMailService, MessageSearchParams, MessageSearchService, MessageSeries, MessageTag, MessageTagService, NiordApp, PublicationMemberSetSource, ScheduledMail, SettingsService, Status, Type, User, UserService, WebUtils"
+        "not followed: BaseEntity, DataFilter, DictionaryService, Domain, DomainLookupService, DomainService, FmTemplateService, JtsConverter, Mail, MailHtml, MainType, MemberSetDesignation, Message, MessageKind, MessageLinks, MessageMailService, MessageSearchParams, MessageSearchService, MessageSeries, MessageTag, MessageTagService, MessageVisibility, NiordApp, PublicationMemberSetSource, ScheduledMail, SettingsService, Status, Type, User, UserService, WebUtils"
       ],
       "params": "*",
       "rules": [],
@@ -260,7 +297,7 @@
       "codeCheckEvidence": [
         "status 401/403 in RepositoryService.validateTempRepoPath",
         "requireWithinCap in RepoStore.write",
-        "not followed: CustomThumbnailScaler, RepoPaths"
+        "not followed: CustomThumbnailScaler, ImageLimits, RepoPaths, RepoStore"
       ],
       "params": ["path"],
       "rules": [],
@@ -288,7 +325,7 @@
       "codeCheckEvidence": [
         "status 401/403 in RepositoryService.validateTempRepoPath",
         "requireWithinCap in RepoStore.write",
-        "not followed: CustomThumbnailScaler, RepoPaths"
+        "not followed: CustomThumbnailScaler, ImageLimits, RepoPaths, RepoStore"
       ],
       "params": ["path"],
       "rules": [],
@@ -408,14 +445,17 @@
       "guard": "PermitAll",
       "codeCheck": "found",
       "codeCheckEvidence": [
-        "currentUser() in MessageReportRestService.generatePdfForMessage",
+        "isStaffCaller in MessageReportRestService.generatePdfForMessage",
         "status 401/403 in MessageReportRestService.messageReport",
         "currentDomain() in MessageReportRestService.reportTimeZone",
+        "currentUser() in UserService.isStaffCaller",
+        "ticket (getTicketDataForCurrentThread) in UserService.isStaffCaller",
+        "isCallerInRole(USER) in UserService.isStaffCaller",
+        "ticket (getTicketDataForCurrentThread) in UserService.currentUser",
+        "ticket (getTicketDataForCurrentThread) in UserService.isCallerInRole",
         "checkMessageViewingAccess in MessageRestService.getMessage",
         "status 401/403 in MessageRestService.checkMessageViewingAccess",
-        "currentDomain() in MessageRestService.checkMessageViewingAccess",
-        "isCallerInRole(USER) in MessageRestService.checkMessageViewingAccess",
-        "not followed: DataFilter, Domain, DomainService, FmTemplateService, HtmlToPdfRenderer, KeycloakIntegrationService, MapImageCredit, Message, MessageSeries, MessageService, MessageTag, NiordApp, SettingsService, Status, UserService, WebUtils"
+        "not followed: BaseEntity, CurrentUserContext, DataFilter, Domain, FmTemplateService, HtmlToPdfRenderer, KeycloakIntegrationService, MapImageCredit, Message, MessageHtmlCleaner, MessageSeries, MessageService, MessageVisibility, NiordApp, PrintedMembers, SettingsService, TicketService, User, UserCreationService, UserService, WebUtils"
       ],
       "params": "*",
       "rules": ["domain", "ticket"],
@@ -464,15 +504,20 @@
       "guard": "PermitAll",
       "codeCheck": "found",
       "codeCheckEvidence": [
-        "currentUser() in MessageReportRestService.generatePdfForSearch",
+        "isStaffCaller in MessageReportRestService.generatePdfForSearch",
         "currentDomain() in MessageReportRestService.generatePdfForSearch",
         "status 401/403 in MessageReportRestService.listReport",
         "currentDomain() in MessageReportRestService.reportTimeZone",
+        "currentUser() in UserService.isStaffCaller",
+        "ticket (getTicketDataForCurrentThread) in UserService.isStaffCaller",
+        "isCallerInRole(USER) in UserService.isStaffCaller",
+        "ticket (getTicketDataForCurrentThread) in UserService.currentUser",
+        "ticket (getTicketDataForCurrentThread) in UserService.isCallerInRole",
         "currentDomain() in MessageSearchRestService.search",
-        "currentUser() in MessageSearchRestService.search",
+        "isStaffCaller in MessageSearchRestService.search",
         "isCallerInRole(USER) in MessageSearchRestService.search",
         "currentDomain() in MessageSearchRestService.searchDomain",
-        "not followed: DataFilter, Domain, DomainLookupService, DomainService, FmTemplateService, HtmlToPdfRenderer, ILocalizable, JtsConverter, KeycloakIntegrationService, MainType, MapImageCredit, MemberSetDesignation, Message, MessageKind, MessageSearchParams, MessageSearchService, MessageSeries, MessageTag, MessageTagService, NiordApp, PublicationMemberSetSource, SettingsService, Status, Type, UserService, WebUtils"
+        "not followed: AreaDesc, AreaService, BaseEntity, CategoryDesc, CategoryService, CurrentUserContext, DataFilter, DictionaryService, Domain, DomainLookupService, DomainService, FmTemplateService, HtmlToPdfRenderer, ILocalizable, JtsConverter, KeycloakIntegrationService, MainType, MapImageCredit, MemberSetDesignation, Message, MessageHtmlCleaner, MessageKind, MessageSearchCriteriaText, MessageSearchParams, MessageSearchService, MessageSeries, MessageTag, MessageTagService, MessageVisibility, NiordApp, PositionFormatter, PrintedMembers, PromulgationType, PromulgationTypeService, PublicationDesc, PublicationIssue, PublicationIssueDesc, PublicationMemberSetSource, PublicationResolver, PublicationSeriesDesc, SettingsService, Status, TicketService, Type, User, UserCreationService, UserService, WebUtils"
       ],
       "params": "*",
       "rules": ["ticket", "domain"],
@@ -532,22 +577,36 @@
       "alsoAt": [],
       "kind": "read",
       "guard": "PermitAll",
-      "codeCheck": "none-found",
+      "codeCheck": "found",
       "codeCheckEvidence": [
+        "isStaffCaller in MessageReportRestService.getReports",
+        "currentUser() in UserService.isStaffCaller",
+        "ticket (getTicketDataForCurrentThread) in UserService.isStaffCaller",
+        "isCallerInRole(USER) in UserService.isStaffCaller",
+        "ticket (getTicketDataForCurrentThread) in UserService.currentUser",
+        "ticket (getTicketDataForCurrentThread) in UserService.isCallerInRole",
         "currentDomain() in FmReportService.getReports",
         "currentDomain() in FmReportService.currentZone",
-        "not followed: DataFilter, Domain, DomainService, TimeUtils"
+        "not followed: BaseEntity, CurrentUserContext, DataFilter, Domain, DomainService, TicketService, TimeUtils, User, UserCreationService"
       ],
       "params": ["expandParams"],
-      "rules": ["domain"],
+      "rules": ["domain", "ticket"],
       "realmRole": null,
-      "answers": {"userOtherDomain": "ok"},
+      "answers": {
+        "anonymous": "ok",
+        "user": "ok",
+        "ticket(user:user)": "ok",
+        "ticket(user)": "ok",
+        "userOtherDomain": "ok",
+        "ticket(userOtherDomain)": "ok"
+      },
       "case": "MessagesSweepGroup#getReports",
       "coveredBy": null,
       "expect": {"rows": ["sweep-messages-report"]},
       "expectedLog": [],
       "knownFault": [],
       "exempt": null,
+      "note": "Everyone is answered; the content follows the caller. A user of the current domain gets the reports of the domain, anyone else the public report alone, which is the one the list is printed with for them.",
       "reviewed": true
     },
     {
@@ -558,7 +617,7 @@
       "guard": "RolesAllowed(SYSADMIN)",
       "codeCheck": "none-found",
       "codeCheckEvidence": [
-        "currentUser() in BatchService.initBatchData",
+        "currentUser() in BatchService.startBatchJobWithDataFile",
         "currentDomain() in BatchService.initBatchData",
         "not followed: BatchData, DomainService, SequenceService, UserService, WebUtils"
       ],
@@ -667,10 +726,10 @@
         "currentDomain() in MessageRestService.copyMessageTemplate",
         "checkMessageViewingAccess in MessageRestService.copyMessageTemplate",
         "status 401/403 in MessageRestService.checkMessageViewingAccess",
-        "currentDomain() in MessageRestService.checkMessageViewingAccess",
-        "isCallerInRole(USER) in MessageRestService.checkMessageViewingAccess",
         "currentDomain() in MessageService.resolveMessage",
-        "not followed: Area, Attachment, BaseEntity, BaseMessagePromulgation, BasePromulgationService, Category, Chart, Comment, DataFilter, DomainService, Feature, FeatureCollection, JsonUtils, Message, MessageDesc, MessagePart, MessageQueryService, MessageSeries, MessageSeriesService, PromulgationType, PromulgationTypeService, Reference, RepositoryService, SettingsService, UidUtils"
+        "isCallerInRole(USER) in MessageVisibility.ownSeriesIds",
+        "currentDomain() in MessageVisibility.ownSeriesIds",
+        "not followed: Area, Attachment, BaseEntity, BaseMessagePromulgation, BasePromulgationService, Category, Chart, Comment, DataFilter, Domain, DomainService, Feature, FeatureCollection, JsonUtils, Message, MessageDesc, MessagePart, MessageQueryService, MessageSeries, MessageSeriesService, PromulgationType, PromulgationTypeService, Reference, RepositoryService, SettingsService, Status, UidUtils, UserService"
       ],
       "params": ["messageId", "referenceType"],
       "rules": ["domain"],
@@ -747,7 +806,7 @@
       "handler": "MessageRestService.formatGeometryAsPlainText",
       "alsoAt": [],
       "kind": "compute",
-      "guard": "PermitAll",
+      "guard": "RolesAllowed(USER)",
       "codeCheck": "none-found",
       "codeCheckEvidence": ["not followed: PositionFormatter, SettingsService"],
       "params": ["lang"],
@@ -767,9 +826,13 @@
       "handler": "MessageRestService.formatGeometry",
       "alsoAt": [],
       "kind": "compute",
-      "guard": "PermitAll",
+      "guard": "RolesAllowed(USER)",
       "codeCheck": "none-found",
-      "codeCheckEvidence": ["not followed: FmTemplateService, NiordApp"],
+      "codeCheckEvidence": [
+        "requireNumbers in MessageRestService.formatGeometry",
+        "requireNumbers in JtsConverter.lambda$requireNumbers$0",
+        "not followed: FmTemplateService, NiordApp"
+      ],
       "params": ["lang", "template", "format"],
       "rules": [],
       "realmRole": null,
@@ -796,14 +859,17 @@
         "isCallerInRole(USER) in MessageRestService.checkMessageEditingAccess",
         "isCallerInRole(EDITOR) in MessageRestService.checkMessageEditingAccess",
         "isCallerInRole(ADMIN) in MessageRestService.checkMessageEditingAccess",
+        "status 401/403 in MessageRestService.checkFolders",
+        "currentDomain() in MessageRestService.autoNumbered",
         "checkMessageViewingAccess in MessageRestService.getMessage",
         "status 401/403 in MessageRestService.checkMessageViewingAccess",
-        "currentDomain() in MessageRestService.checkMessageViewingAccess",
-        "isCallerInRole(USER) in MessageRestService.checkMessageViewingAccess",
         "currentUser() in MessageService.createMessage",
         "currentUser() in MessageService.saveHistory",
+        "status 401/403 in MessageService.updateMessageFromTempRepoFolder",
         "currentDomain() in MessageService.resolveMessage",
-        "not followed: Area, AreaService, Attachment, BaseEntity, BaseMessagePromulgation, Category, Chart, ChartService, Comment, DataFilter, DomainService, FeatureCollection, Message, MessageDesc, MessageHistory, MessagePart, MessageQueryService, MessageSeries, MessageSeriesService, NiordApp, PromulgationManager, Reference, RepositoryService, Type, UserService"
+        "isCallerInRole(USER) in MessageVisibility.ownSeriesIds",
+        "currentDomain() in MessageVisibility.ownSeriesIds",
+        "not followed: Area, AreaService, Attachment, BaseEntity, BaseMessagePromulgation, Category, ChangeActors, Chart, ChartService, Comment, DataFilter, DefaultsLedger, Domain, DomainService, Feature, FeatureCollection, FeatureService, Message, MessageDesc, MessageHistory, MessagePart, MessageQueryService, MessageSeries, MessageSeriesService, MessageShapeLimits, NiordApp, PromulgationManager, PromulgationType, PromulgationTypeService, Reference, RepoStore, RepositoryService, Status, Type, UidUtils, UserService"
       ],
       "params": [],
       "rules": ["domain"],
@@ -834,10 +900,10 @@
       "codeCheckEvidence": [
         "checkMessageViewingAccess in MessageRestService.getMessage",
         "status 401/403 in MessageRestService.checkMessageViewingAccess",
-        "currentDomain() in MessageRestService.checkMessageViewingAccess",
-        "isCallerInRole(USER) in MessageRestService.checkMessageViewingAccess",
         "currentDomain() in MessageService.resolveMessage",
-        "not followed: Area, Attachment, BaseMessagePromulgation, Category, Chart, Comment, DataFilter, DomainService, MessageDesc, MessagePart, MessageQueryService, MessageSeries, Reference"
+        "isCallerInRole(USER) in MessageVisibility.ownSeriesIds",
+        "currentDomain() in MessageVisibility.ownSeriesIds",
+        "not followed: Area, Attachment, BaseMessagePromulgation, Category, Chart, Comment, DataFilter, Domain, DomainService, Message, MessageDesc, MessagePart, MessageQueryService, MessageSeries, Reference, Status, UserService"
       ],
       "params": ["messageId", "lang"],
       "rules": ["domain", "ticket"],
@@ -872,14 +938,17 @@
         "isCallerInRole(USER) in MessageRestService.checkMessageEditingAccess",
         "isCallerInRole(EDITOR) in MessageRestService.checkMessageEditingAccess",
         "isCallerInRole(ADMIN) in MessageRestService.checkMessageEditingAccess",
+        "status 401/403 in MessageRestService.checkFolders",
+        "currentDomain() in MessageRestService.autoNumbered",
         "checkMessageViewingAccess in MessageRestService.getMessage",
         "status 401/403 in MessageRestService.checkMessageViewingAccess",
-        "currentDomain() in MessageRestService.checkMessageViewingAccess",
-        "isCallerInRole(USER) in MessageRestService.checkMessageViewingAccess",
         "currentUser() in MessageService.updateMessage",
         "currentUser() in MessageService.saveHistory",
+        "status 401/403 in MessageService.updateMessageFromTempRepoFolder",
         "currentDomain() in MessageService.resolveMessage",
-        "not followed: Area, AreaService, Attachment, BaseEntity, BaseMessagePromulgation, Category, Chart, ChartService, Comment, DataFilter, DomainService, FeatureService, Message, MessageDesc, MessageHistory, MessagePart, MessageQueryService, MessageSeries, MessageSeriesService, NiordApp, PromulgationManager, Reference, RepositoryService, Status, Type, UserService"
+        "isCallerInRole(USER) in MessageVisibility.ownSeriesIds",
+        "currentDomain() in MessageVisibility.ownSeriesIds",
+        "not followed: Area, AreaService, Attachment, BaseEntity, BaseMessagePromulgation, Category, ChangeActors, Chart, ChartService, Comment, DataFilter, DefaultsLedger, Domain, DomainService, Feature, FeatureCollection, FeatureService, Message, MessageDesc, MessageHistory, MessagePart, MessageQueryService, MessageSeries, MessageSeriesService, MessageShapeLimits, NiordApp, PromulgationManager, PromulgationType, PromulgationTypeService, Reference, RepositoryService, Status, Type, UidUtils, UserService"
       ],
       "params": ["messageId"],
       "rules": ["domain"],
@@ -915,7 +984,7 @@
         "currentDomain() in MessageService.resolveMessage",
         "status 401/403 in MessageMailService.sendMessageMail",
         "currentUser() in MessageMailService.sendMessageMail",
-        "not followed: Area, Attachment, BaseEntity, BaseMessagePromulgation, Category, Chart, Comment, DataFilter, DefaultTexts, DefaultsLedger, Dictionary, DomainService, FmTemplateService, Mail, MailHtml, Message, MessageDesc, MessageLinks, MessageMailService, MessagePart, MessageQueryService, MessageSeries, NiordApp, Reference, ScheduledMail, SettingsService, User, UserService"
+        "not followed: Area, Attachment, BaseEntity, BaseMessagePromulgation, Category, Chart, Comment, DataFilter, DefaultTexts, DefaultsLedger, Dictionary, DictionaryService, DomainService, FmTemplateService, Mail, MailHtml, Message, MessageDesc, MessageHtmlCleaner, MessageLinks, MessageMailService, MessagePart, MessageQueryService, MessageSeries, NiordApp, Reference, ScheduledMail, SettingsService, User, UserService"
       ],
       "params": ["messageId", "lang"],
       "rules": ["domain"],
@@ -950,7 +1019,7 @@
         "currentDomain() in MessageService.resolveMessage",
         "status 401/403 in MessageMailService.sendMessageMail",
         "currentUser() in MessageMailService.sendMessageMail",
-        "not followed: Area, Attachment, BaseEntity, BaseMessagePromulgation, Category, Chart, Comment, DataFilter, DefaultTexts, DefaultsLedger, Dictionary, DomainService, FmTemplateService, Mail, MailHtml, MessageDesc, MessageLinks, MessageMailService, MessagePart, MessageQueryService, MessageSeries, NiordApp, Reference, ScheduledMail, SettingsService, User, UserService"
+        "not followed: Area, Attachment, BaseEntity, BaseMessagePromulgation, Category, Chart, Comment, DataFilter, DefaultTexts, DefaultsLedger, Dictionary, DictionaryService, DomainService, FmTemplateService, Mail, MailHtml, MessageDesc, MessageHtmlCleaner, MessageLinks, MessageMailService, MessagePart, MessageQueryService, MessageSeries, NiordApp, Reference, ScheduledMail, SettingsService, User, UserService"
       ],
       "params": ["messageId", "commentId", "lang"],
       "rules": ["owner", "domain"],
@@ -1085,13 +1154,13 @@
         "checkMessageViewingAccess in MessageRestService.getMessage",
         "checkMessageEditingAccess in MessageRestService.messageEditingAccess",
         "status 401/403 in MessageRestService.checkMessageViewingAccess",
-        "currentDomain() in MessageRestService.checkMessageViewingAccess",
-        "isCallerInRole(USER) in MessageRestService.checkMessageViewingAccess",
         "currentDomain() in MessageService.resolveMessage",
         "currentUser() in MessageService.updateStatus",
         "currentUser() in MessageService.createMessage",
         "currentUser() in MessageService.saveHistory",
-        "not followed: Area, AreaService, Attachment, BaseEntity, BaseMessagePromulgation, Category, Chart, ChartService, Comment, DataFilter, DictionaryService, DomainService, FeatureCollection, Message, MessageDesc, MessageHistory, MessagePart, MessageQueryService, MessageSeries, MessageSeriesService, NiordApp, PromulgationManager, PublicationService, Reference, Status, Type, UserService"
+        "isCallerInRole(USER) in MessageVisibility.ownSeriesIds",
+        "currentDomain() in MessageVisibility.ownSeriesIds",
+        "not followed: Area, AreaService, Attachment, BaseEntity, BaseMessagePromulgation, Category, ChangeActors, Chart, ChartService, Comment, DataFilter, DefaultsLedger, DictionaryService, Domain, DomainService, Feature, FeatureCollection, FeatureService, MailingListStatusChangeOutbox, Message, MessageDesc, MessageHistory, MessagePart, MessagePublishGate, MessageQueryService, MessageSeries, MessageSeriesService, NiordApp, NiordWebException, PromulgationManager, PromulgationType, PromulgationTypeService, PublicationService, Reference, Status, Type, UidUtils, UserService"
       ],
       "params": ["messageId", "cancelReferencedMessages"],
       "rules": ["domain"],
@@ -1145,7 +1214,7 @@
       "handler": "MessageRestService.parsePlainTextGeometry",
       "alsoAt": [],
       "kind": "compute",
-      "guard": "PermitAll",
+      "guard": "RolesAllowed(USER)",
       "codeCheck": "none-found",
       "codeCheckEvidence": ["not followed: SettingsService"],
       "params": [],
@@ -1165,7 +1234,7 @@
       "handler": "MessageRestService.parseUtmGeometry",
       "alsoAt": [],
       "kind": "compute",
-      "guard": "PermitAll",
+      "guard": "RolesAllowed(USER)",
       "codeCheck": "none-found",
       "codeCheckEvidence": ["not followed: SettingsService, UTMCoordinateConversion"],
       "params": [],
@@ -1210,17 +1279,18 @@
       "alsoAt": [],
       "kind": "globalIdempotent",
       "guard": "RolesAllowed(ADMIN)",
-      "codeCheck": "none-found",
+      "codeCheck": "found",
       "codeCheckEvidence": [
+        "status 401/403 in MessageRestService.reindexPublishedMessageAreaSorting",
         "currentDomain() in MessageRestService.reindexPublishedMessageAreaSorting",
         "currentUser() in MessageSearchService.searchPagedMessageIds",
         "currentUser() in MessageService.saveHistory",
-        "not followed: Area, AreaService, BaseEntity, Category, CategoryService, CriteriaHelper, DataFilter, MemberSetDesignation, Message, MessageHistory, MessageLuceneIndex, MessagePostgresIndex, MessageSearchParams, MessageTag, MessageTagService, NiordApp, PublicationMemberSetSource, Reference, SettingsService, UserService"
+        "not followed: Area, AreaService, BaseEntity, Category, CategoryService, ChangeActors, CriteriaHelper, DataFilter, MemberSetDesignation, Message, MessageHistory, MessageLuceneIndex, MessagePostgresIndex, MessageSearchParams, MessageSearchService, MessageTag, MessageTagService, NiordApp, PublicationMemberSetSource, SettingsService, UserService"
       ],
       "params": [],
       "rules": [],
       "realmRole": null,
-      "answers": {"editor": {"status": 403, "detail": null}},
+      "answers": {"anonymous": {"status": 401, "detail": null}, "editor": {"status": 403, "detail": null}},
       "case": "MessagesSweepGroup#reindexPublishedMessageAreaSorting",
       "coveredBy": null,
       "expect": null,
@@ -1239,11 +1309,11 @@
       "codeCheckEvidence": [
         "checkMessageViewingAccess in MessageRestService.getReferencedMessages",
         "status 401/403 in MessageRestService.checkMessageViewingAccess",
-        "currentDomain() in MessageRestService.checkMessageViewingAccess",
-        "isCallerInRole(USER) in MessageRestService.checkMessageViewingAccess",
         "checkMessageViewingAccess in MessageRestService.messageViewingAccess",
         "currentDomain() in MessageService.resolveMessage",
-        "not followed: Area, Attachment, BaseMessagePromulgation, Category, Chart, Comment, DataFilter, DomainService, Message, MessageDesc, MessagePart, MessageQueryService, MessageSeries, Reference"
+        "isCallerInRole(USER) in MessageVisibility.ownSeriesIds",
+        "currentDomain() in MessageVisibility.ownSeriesIds",
+        "not followed: Area, Attachment, BaseMessagePromulgation, Category, Chart, Comment, DataFilter, Domain, DomainService, Message, MessageDesc, MessagePart, MessageQueryService, MessageSeries, Reference, Status, UserService"
       ],
       "params": ["messageId", "status", "referenceType", "lang"],
       "rules": ["domain"],
@@ -1270,12 +1340,19 @@
       "codeCheck": "found",
       "codeCheckEvidence": [
         "currentDomain() in MessageSearchRestService.search",
-        "currentUser() in MessageSearchRestService.search",
+        "isStaffCaller in MessageSearchRestService.search",
         "isCallerInRole(USER) in MessageSearchRestService.search",
         "currentDomain() in MessageSearchRestService.searchDomain",
+        "currentUser() in UserService.isStaffCaller",
+        "ticket (getTicketDataForCurrentThread) in UserService.isStaffCaller",
+        "isCallerInRole(USER) in UserService.isStaffCaller",
+        "ticket (getTicketDataForCurrentThread) in UserService.currentUser",
+        "ticket (getTicketDataForCurrentThread) in UserService.isCallerInRole",
         "currentUser() in MessageTagService.findTags",
+        "isCallerInRole(USER) in MessageVisibility.ownSeriesIds",
+        "currentDomain() in MessageVisibility.ownSeriesIds",
         "currentUser() in MessageSearchService.searchPagedMessageIds",
-        "not followed: Area, AreaService, Attachment, BaseEntity, BaseMessagePromulgation, Category, CategoryService, Chart, Comment, CriteriaHelper, DataFilter, Domain, JtsConverter, MainType, MemberSetDesignation, Message, MessageDesc, MessageKind, MessageLuceneIndex, MessagePart, MessagePostgresIndex, MessageSearchParams, MessageSeries, MessageTag, MessageTagService, NiordApp, PublicationMemberSetSource, Reference, SettingsService, Status, TimeUtils, Type, User, UserService, WebUtils"
+        "not followed: Area, AreaService, Attachment, BaseEntity, BaseMessagePromulgation, Category, CategoryService, Chart, Comment, CriteriaHelper, CurrentUserContext, DataFilter, Domain, DomainService, JtsConverter, MainType, MemberSetDesignation, Message, MessageDesc, MessageKind, MessageLuceneIndex, MessagePart, MessagePostgresIndex, MessageSearchParams, MessageSearchService, MessageSeries, MessageTag, MessageTagService, NiordApp, PublicationMemberSetSource, Reference, SettingsService, Status, TicketService, TimeUtils, Type, User, UserCreationService, UserService, WebUtils"
       ],
       "params": "*",
       "rules": ["domain"],
@@ -1297,8 +1374,9 @@
       "guard": "PermitAll",
       "codeCheck": "found",
       "codeCheckEvidence": [
-        "isCallerInRole(USER) in MessageSearchRestService.searchMessageIds",
-        "not followed: Message, MessageQueryService, Status, TextUtils, VersionedEntity"
+        "isCallerInRole(USER) in MessageVisibility.ownSeriesIds",
+        "currentDomain() in MessageVisibility.ownSeriesIds",
+        "not followed: Domain, DomainService, Message, MessageQueryService, MessageSeries, Status, TextUtils, UserService, VersionedEntity"
       ],
       "params": ["lang", "txt", "maxGroupCount", "includeText", "deleted"],
       "rules": [],
@@ -1348,13 +1426,13 @@
         "isCallerInRole(ADMIN) in MessageRestService.checkMessageEditingAccess",
         "checkMessageViewingAccess in MessageRestService.getMessage",
         "status 401/403 in MessageRestService.checkMessageViewingAccess",
-        "currentDomain() in MessageRestService.checkMessageViewingAccess",
-        "isCallerInRole(USER) in MessageRestService.checkMessageViewingAccess",
         "currentUser() in MessageService.updateStatus",
         "currentUser() in MessageService.createMessage",
         "currentUser() in MessageService.saveHistory",
         "currentDomain() in MessageService.resolveMessage",
-        "not followed: Area, AreaService, Attachment, BaseEntity, BaseMessagePromulgation, Category, Chart, ChartService, Comment, DataFilter, DictionaryService, DomainService, FeatureCollection, Message, MessageDesc, MessageHistory, MessagePart, MessageQueryService, MessageSeries, MessageSeriesService, NiordApp, PromulgationManager, PublicationService, Reference, Status, Type, UserService"
+        "isCallerInRole(USER) in MessageVisibility.ownSeriesIds",
+        "currentDomain() in MessageVisibility.ownSeriesIds",
+        "not followed: Area, AreaService, Attachment, BaseEntity, BaseMessagePromulgation, Category, ChangeActors, Chart, ChartService, Comment, DataFilter, DefaultsLedger, DictionaryService, Domain, DomainService, Feature, FeatureCollection, FeatureService, MailingListStatusChangeOutbox, Message, MessageDesc, MessageHistory, MessagePart, MessagePublishGate, MessageQueryService, MessageSeries, MessageSeriesService, NiordApp, NiordWebException, PromulgationManager, PromulgationType, PromulgationTypeService, PublicationService, Reference, Status, Type, UidUtils, UserService"
       ],
       "params": [],
       "rules": ["domain"],
@@ -1380,7 +1458,7 @@
       "kind": "read",
       "guard": "PermitAll",
       "codeCheck": "none-found",
-      "codeCheckEvidence": ["not followed: AreaDesc, DataFilter, JtsConverter"],
+      "codeCheckEvidence": ["not followed: Area, AreaDesc, DataFilter, JtsConverter"],
       "params": ["areaId", "lang"],
       "rules": [],
       "realmRole": null,
@@ -1400,7 +1478,7 @@
       "kind": "read",
       "guard": "PermitAll",
       "codeCheck": "none-found",
-      "codeCheckEvidence": ["not followed: AreaDesc, DataFilter, JtsConverter"],
+      "codeCheckEvidence": ["not followed: Area, AreaDesc, DataFilter, JtsConverter"],
       "params": ["areaId", "lang"],
       "rules": [],
       "realmRole": null,
@@ -1422,7 +1500,7 @@
       "codeCheck": "none-found",
       "codeCheckEvidence": [
         "currentDomain() in MessageService.resolveMessage",
-        "not followed: Area, Attachment, BaseMessagePromulgation, Category, Chart, Comment, DataFilter, DomainService, MessageDesc, MessagePart, MessageQueryService, MessageSeries, Reference, SettingsService"
+        "not followed: Area, Attachment, BaseMessagePromulgation, Category, Chart, Comment, DataFilter, DomainService, MessageDesc, MessagePart, MessageQueryService, MessageSeries, Reference, SettingsService, Status"
       ],
       "params": ["messageId", "lang", "externalize", "dateFormat"],
       "rules": [],
@@ -1445,7 +1523,7 @@
       "codeCheck": "none-found",
       "codeCheckEvidence": [
         "currentUser() in MessageSearchService.searchPagedMessageIds",
-        "not followed: Area, AreaService, Attachment, BaseEntity, BaseMessagePromulgation, Category, CategoryService, Chart, Comment, CriteriaHelper, DataFilter, Domain, JtsConverter, MemberSetDesignation, Message, MessageDesc, MessageLuceneIndex, MessagePart, MessagePostgresIndex, MessageSearchParams, MessageSeries, MessageTag, MessageTagService, NiordApp, Publication, PublicationIssue, PublicationMemberSetSource, PublicationSeries, Reference, SettingsService, UserService"
+        "not followed: Area, AreaService, Attachment, BaseEntity, BaseMessagePromulgation, Category, CategoryService, Chart, Comment, CriteriaHelper, DataFilter, Domain, JtsConverter, MemberSetDesignation, Message, MessageDesc, MessageLuceneIndex, MessagePart, MessagePostgresIndex, MessageSearchParams, MessageSearchService, MessageSeries, MessageTag, MessageTagService, NiordApp, Publication, PublicationIssue, PublicationMemberSetSource, PublicationSeries, Reference, SettingsService, Status, UserService"
       ],
       "params": [
         "lang",
@@ -1580,7 +1658,7 @@
       "kind": "read",
       "guard": "PermitAll",
       "codeCheck": "none-found",
-      "codeCheckEvidence": [],
+      "codeCheckEvidence": ["not followed: SettingsService"],
       "params": ["schemaFile"],
       "rules": [],
       "realmRole": null,
@@ -1623,22 +1701,24 @@
       "alsoAt": [],
       "kind": "read",
       "guard": "PermitAll",
-      "codeCheck": "none-found",
+      "codeCheck": "found",
       "codeCheckEvidence": [
         "status 401/403 in RepositoryService.testDataRefusal",
-        "not followed: FileTypes, RepoCache, RepoFileInfo, RepoPaths, RepoStore, TestDataPdfMark, TestDataPdfStamp"
+        "isCallerInRole(USER) in UnreleasedDocuments.accessTo",
+        "currentDomain() in UnreleasedDocuments.accessTo",
+        "not followed: Domain, DomainService, FileTypes, RepoCache, RepoFileInfo, RepoPaths, RepoStore, TestDataPdfMark, TestDataPdfStamp, UserService"
       ],
       "params": ["filePath"],
       "rules": [],
       "realmRole": null,
-      "answers": {},
+      "answers": {"anonymous": "ok", "user": "ok", "ticket(user:user)": "ok"},
       "case": "MessagesSweepGroup#streamFile",
       "coveredBy": null,
       "expect": {"rows": ["sweep-messages-attachment-text"]},
       "expectedLog": [],
       "knownFault": [],
       "exempt": null,
-      "note": "the 403 in RepositoryService.testDataRefusal is a non-production deployment's refusal of a PDF it cannot mark as test data, not an identity check; the annotation decides the cells",
+      "note": "the 403 in RepositoryService.testDataRefusal is a non-production deployment's refusal of a PDF it cannot mark as test data, not an identity check; the document, the thumbnail and the listing of an unreleased publication issue are its domain's: PublicationIssuesSweepGroup.checkUnreleasedDocument sends the anonymous, other-domain and ticket requests, on the open issue the upload case makes",
       "reviewed": true
     },
     {
@@ -1646,19 +1726,24 @@
       "handler": "RepositoryService.listFiles",
       "alsoAt": [],
       "kind": "read",
-      "guard": "PermitAll",
-      "codeCheck": "none-found",
-      "codeCheckEvidence": ["not followed: RepoPaths"],
+      "guard": "RolesAllowed(EDITOR)",
+      "codeCheck": "found",
+      "codeCheckEvidence": [
+        "isCallerInRole(USER) in UnreleasedDocuments.accessTo",
+        "currentDomain() in UnreleasedDocuments.accessTo",
+        "not followed: Domain, DomainService, RepoPaths, UserService"
+      ],
       "params": ["folderPath"],
       "rules": [],
       "realmRole": null,
-      "answers": {},
+      "answers": {"anonymous": {"status": 401, "detail": null}, "user": {"status": 403, "detail": null}, "editor": "ok"},
       "case": "MessagesSweepGroup#listFiles",
       "coveredBy": null,
       "expect": {"rows": ["sweep-messages-attachment-text", "sweep-messages-attachment-image"]},
       "expectedLog": [],
       "knownFault": [],
       "exempt": null,
+      "note": "the document, the thumbnail and the listing of an unreleased publication issue are its domain's: PublicationIssuesSweepGroup.checkUnreleasedDocument sends the anonymous, other-domain and ticket requests for the document, and the other-domain request for the listing, on the open issue the upload case makes",
       "reviewed": true
     },
     {
@@ -1666,7 +1751,7 @@
       "handler": "RepositoryService.getNewTempDir",
       "alsoAt": [],
       "kind": "read",
-      "guard": "PermitAll",
+      "guard": "RolesAllowed(EDITOR)",
       "codeCheck": "none-found",
       "codeCheckEvidence": [],
       "params": [],
@@ -1687,20 +1772,23 @@
       "alsoAt": [],
       "kind": "read",
       "guard": "PermitAll",
-      "codeCheck": "none-found",
+      "codeCheck": "found",
       "codeCheckEvidence": [
-        "not followed: FileTypes, IconSize, MdcContext, RepoCache, RepoFileInfo, RepoPaths, RepoStore, ThumbnailService"
+        "isCallerInRole(USER) in UnreleasedDocuments.accessTo",
+        "currentDomain() in UnreleasedDocuments.accessTo",
+        "not followed: Domain, DomainService, FileTypes, IconSize, ImageLimits, MdcContext, RepoCache, RepoFileInfo, RepoPaths, RepoStore, ThumbnailService, UserService"
       ],
       "params": ["filePath", "size"],
       "rules": [],
       "realmRole": null,
-      "answers": {},
+      "answers": {"anonymous": "ok", "user": "ok"},
       "case": "MessagesSweepGroup#getThumbnail",
       "coveredBy": null,
       "expect": {"minBytes": 50},
       "expectedLog": [],
       "knownFault": [],
       "exempt": null,
+      "note": "the document, the thumbnail and the listing of an unreleased publication issue are its domain's: PublicationIssuesSweepGroup.checkUnreleasedDocument sends the anonymous, other-domain and ticket requests, on the open issue the upload case makes",
       "reviewed": true
     },
     {
@@ -1764,10 +1852,9 @@
       "handler": "MessageTagRestService.findTagsByMessageId",
       "alsoAt": [],
       "kind": "read",
-      "guard": "PermitAll",
+      "guard": "RolesAllowed(USER)",
       "codeCheck": "found",
       "codeCheckEvidence": [
-        "isCallerInRole(USER) in MessageTagRestService.mayViewDomainTags",
         "currentUser() in MessageTagService.findTagsByMessageId",
         "currentDomain() in MessageTagService.findTagsByMessageId",
         "not followed: Domain, DomainService, MessageTag, User, UserService"
@@ -1775,7 +1862,12 @@
       "params": ["messageUid", "locked"],
       "rules": ["domain"],
       "realmRole": null,
-      "answers": {"userOtherDomain": "ok"},
+      "answers": {
+        "anonymous": {"status": 401, "detail": null},
+        "user": "ok",
+        "editor": "ok",
+        "userOtherDomain": {"status": 403, "detail": null}
+      },
       "case": "MessagesSweepGroup#findTagsByMessageId",
       "coveredBy": null,
       "expect": {"rows": ["sweep-messages-tag-private-user", "sweep-messages-tag-domain"]},
@@ -1873,9 +1965,9 @@
         "isCallerInRole(ADMIN) in MessageTagRestService.requireModifiable",
         "requireTagDomain in MessageTagRestService.requireModifiable",
         "status 401/403 in MessageTagRestService.requireTagDomain",
-        "currentDomain() in MessageTagRestService.requireTagDomain",
         "currentDomain() in MessageTagService.findTags",
         "currentUser() in MessageTagService.findTags",
+        "currentDomain() in MessageTagService.belongsToAnotherDomain",
         "not followed: Domain, DomainService, MessageTag, User, UserService"
       ],
       "params": ["tagId"],
@@ -1903,14 +1995,16 @@
       "guard": "RolesAllowed(USER)",
       "codeCheck": "found",
       "codeCheckEvidence": [
+        "status 401/403 in MessageTagRestService.updateTag",
         "requireModifiable in MessageTagRestService.updateTag",
+        "isCallerInRole(ADMIN) in MessageTagRestService.updateTag",
         "status 401/403 in MessageTagRestService.requireModifiable",
         "isCallerInRole(ADMIN) in MessageTagRestService.requireModifiable",
         "requireTagDomain in MessageTagRestService.requireModifiable",
         "status 401/403 in MessageTagRestService.requireTagDomain",
-        "currentDomain() in MessageTagRestService.requireTagDomain",
         "currentDomain() in MessageTagService.findTags",
         "currentUser() in MessageTagService.findTags",
+        "currentDomain() in MessageTagService.belongsToAnotherDomain",
         "not followed: BaseEntity, Domain, DomainService, MessageTag, User, UserService"
       ],
       "params": ["tagId"],
@@ -1947,12 +2041,13 @@
         "isCallerInRole(ADMIN) in MessageTagRestService.requireModifiable",
         "requireTagDomain in MessageTagRestService.requireModifiable",
         "status 401/403 in MessageTagRestService.checkMessageViewingAccess",
-        "currentDomain() in MessageTagRestService.checkMessageViewingAccess",
         "status 401/403 in MessageTagRestService.requireTagDomain",
-        "currentDomain() in MessageTagRestService.requireTagDomain",
         "currentDomain() in MessageTagService.findTags",
         "currentUser() in MessageTagService.findTags",
-        "not followed: BaseEntity, Domain, DomainService, MessageSeries, MessageTag, User, UserService"
+        "isCallerInRole(USER) in MessageVisibility.ownSeriesIds",
+        "currentDomain() in MessageVisibility.ownSeriesIds",
+        "currentDomain() in MessageTagService.belongsToAnotherDomain",
+        "not followed: BaseEntity, Domain, DomainService, Message, MessageSeries, MessageTag, Status, User, UserService"
       ],
       "params": ["tagId"],
       "rules": ["owner", "domain"],
@@ -1985,9 +2080,9 @@
         "isCallerInRole(ADMIN) in MessageTagRestService.requireModifiable",
         "requireTagDomain in MessageTagRestService.requireModifiable",
         "status 401/403 in MessageTagRestService.requireTagDomain",
-        "currentDomain() in MessageTagRestService.requireTagDomain",
         "currentDomain() in MessageTagService.findTags",
         "currentUser() in MessageTagService.findTags",
+        "currentDomain() in MessageTagService.belongsToAnotherDomain",
         "not followed: Domain, DomainService, MessageTag, User, UserService"
       ],
       "params": ["tagId"],
@@ -2021,12 +2116,13 @@
         "isCallerInRole(ADMIN) in MessageTagRestService.requireModifiable",
         "requireTagDomain in MessageTagRestService.requireModifiable",
         "status 401/403 in MessageTagRestService.checkMessageViewingAccess",
-        "currentDomain() in MessageTagRestService.checkMessageViewingAccess",
         "status 401/403 in MessageTagRestService.requireTagDomain",
-        "currentDomain() in MessageTagRestService.requireTagDomain",
         "currentDomain() in MessageTagService.findTags",
         "currentUser() in MessageTagService.findTags",
-        "not followed: BaseEntity, Domain, DomainService, MessageSeries, MessageTag, User, UserService"
+        "isCallerInRole(USER) in MessageVisibility.ownSeriesIds",
+        "currentDomain() in MessageVisibility.ownSeriesIds",
+        "currentDomain() in MessageTagService.belongsToAnotherDomain",
+        "not followed: BaseEntity, Domain, DomainService, Message, MessageSeries, MessageTag, Status, User, UserService"
       ],
       "params": ["tagId"],
       "rules": ["owner", "domain"],
@@ -2056,10 +2152,11 @@
       "codeCheckEvidence": [
         "checkMessageViewingAccess in MessageTagRestService.createTempTag",
         "status 401/403 in MessageTagRestService.checkMessageViewingAccess",
-        "currentDomain() in MessageTagRestService.checkMessageViewingAccess",
         "currentUser() in MessageTagService.createTempMessageTag",
         "currentDomain() in MessageTagService.createTempMessageTag",
-        "not followed: BaseEntity, DomainService, MessageSeries, MessageTag, UserService"
+        "isCallerInRole(USER) in MessageVisibility.ownSeriesIds",
+        "currentDomain() in MessageVisibility.ownSeriesIds",
+        "not followed: BaseEntity, Domain, DomainService, Message, MessageSeries, MessageTag, Status, UserService"
       ],
       "params": ["ttl"],
       "rules": ["domain"],
@@ -2087,9 +2184,9 @@
       "codeCheckEvidence": [
         "requireTagDomain in MessageTagRestService.unlockTag",
         "status 401/403 in MessageTagRestService.requireTagDomain",
-        "currentDomain() in MessageTagRestService.requireTagDomain",
         "currentDomain() in MessageTagService.findTags",
         "currentUser() in MessageTagService.findTags",
+        "currentDomain() in MessageTagService.belongsToAnotherDomain",
         "not followed: BaseEntity, Domain, DomainService, MessageTag, User, UserService"
       ],
       "params": ["tagId"],

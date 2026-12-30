@@ -18,8 +18,8 @@ Each row shows the report's ID, its name, its sort order, the path of its templa
 in; a report without domains is offered in every domain. Type a part of an ID or a name in the _Filter_ field to
 show only the reports that match. The buttons at the end of a row edit and delete the report.
 
-When an editor prints, the _Print_ dialog offers the reports of the current domain, in their sort order. A report
-can ask the editor for parameters, such as the week and the year of the "NM report" below, a deployment's own
+When an editor prints a list, the _Print_ dialog offers the reports of the current domain, in their sort order. A
+report can ask the editor for parameters, such as the week and the year of the "NM report" below, a deployment's own
 weekly report:
 
 image::PrintDialog.png[Print Dialog, 360]
@@ -53,7 +53,8 @@ A new deployment gets three print reports from its bootstrap, offered in every d
   status. It is meant for proof-reading.
 
 | Public (`public`)
-| The _Standard_ report without the front page. The public site prints its message lists with it.
+| The _Standard_ report without the front page. The public site prints its message lists with it, and so does the
+  _Print_ dialog for a person who is not logged in or has no role in the current domain.
 
 |===
 
@@ -68,6 +69,27 @@ back, import it on this page, for example from an export of another deployment.
 
 Niord makes a PDF in two steps. First, the Freemarker template of the report turns the list of messages into HTML.
 Then Niord turns the HTML into a PDF.
+
+Before the template runs, Niord cleans the texts of the messages, as it does for a mail: formatting, tables, links,
+and pictures from Niord itself or embedded in the text stay; other markup is taken out and its words stay; and markup
+that a text leaves open is closed in the text's own place, so it cannot change the messages after it. A text that
+leaves a comment or a drawing open before some of its words, or is nested too deeply, is printed as its words without
+formatting, with a warning in the log that names the message and the field. The names of areas, categories and charts
+are printed as plain text. The stored message is not changed, and a template needs no
+code for this.
+
+While Niord makes a PDF, each title, subject and details text of the messages carries a short mark in front, which
+Niord removes before it lays out the pages, so a template prints these texts and does not compare, sort, measure or
+cut them from the start. The debug HTML, which a signed-in user gets with `debug=true` on the PDF's address, does not
+carry the mark.
+
+Niord also compares the finished PDF with the messages the template wrote. A message can be missing when the template
+itself leaves markup open, such as a comment that is not closed. For a list or a single message Niord then writes an
+error with the messages' ids to its log and makes the PDF. The document of a publication is not made: the preview and
+the release fail, and say which messages are missing.
+
+A drawing (SVG) in a template that cannot be drawn is left out of the PDF, with a warning in the log. A drawing cannot
+load files.
 
 The page size, the page breaks, and the headers and footers of the PDF are set in the template's style sheet with
 _CSS Paged Media_. If you write or change report templates, read about it first, for example:

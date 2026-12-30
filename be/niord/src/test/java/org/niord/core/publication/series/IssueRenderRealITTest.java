@@ -21,14 +21,27 @@ import jakarta.persistence.PersistenceContext;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.function.Executable;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.niord.core.publication.PublicationCategory;
 import org.niord.core.publication.TestIds;
 import org.niord.core.publication.series.resolve.TimeRelation;
 import org.niord.core.publication.vo.MessagePublication;
+import org.niord.core.message.Message;
+import org.niord.core.message.MessagePart;
+import org.niord.core.message.MessageSeries;
+import org.niord.core.publication.series.criteria.IssueCriteriaVo;
+import org.niord.core.publication.series.criteria.MessageSeriesCriterionVo;
+import org.niord.core.report.FmReport;
 import org.niord.core.report.FmReportService;
+import org.niord.core.script.ScriptResource;
+import org.niord.core.script.ScriptResourceService;
 import org.niord.core.user.User;
+import org.niord.model.message.MainType;
+import org.niord.model.message.MessagePartType;
+import org.niord.model.message.Status;
+import org.niord.model.message.Type;
 import org.niord.test.ITTest;
 import org.niord.test.ReportFixtures;
 import org.niord.test.Tx;
@@ -44,6 +57,7 @@ import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.Date;
 import java.util.List;
@@ -96,6 +110,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * full one. The report is a real weekly report of DK's, which {@link ReportFixtures} adds since the
  * fixture (the base product's bootstrap and the sample) carries none; which one, and why not the
  * obvious one, is recorded on {@link #REPORT_ID}.
+ *
+ * The cells about the members in the document make members of their own, in a message series of their own.
  *
  * WHAT IT LEAVES BEHIND. The rows are not committed -- the test is {@code @Transactional} and
  * Spring rolls it back -- but a written file is not part of a transaction, so the documents are
@@ -165,6 +181,9 @@ public class IssueRenderRealITTest extends ITTest {
 
     @Autowired
     FmReportService reportService;
+
+    @Autowired
+    ScriptResourceService scripts;
 
     @PersistenceContext
     EntityManager em;
@@ -413,6 +432,153 @@ public class IssueRenderRealITTest extends ITTest {
         assertEquals(IssueStatus.OPEN, issue.getStatus(), "a release on a missing report flipped the status");
         for (PublicationIssueDesc d : issue.getDescs()) {
             assertNull(d.getFilePath(), "language " + d.getLang() + " got a document from a report that does not exist");
+        }
+    }
+
+    // ------------------------------------------------------------------ the members in the document
+
+    /** The report template of {@link #aDocumentThatMissesAMemberIsNeitherPreviewedNorReleased()} */
+    private static final String INCOMPLETE = "it-incomplete-document";
+
+    /** The message series of the members, a test's own: the fixture's sample has notices of its own. */
+    private static final String MEMBER_SERIES = "it-printed-members";
+
+    /** A notice of the interval, which the fixture's rule selects, with a title and a text in both languages. */
+    private Message aMember(String shortId, Type type, String afterTitle) {
+        Message m = new Message();
+        m.setUid(UUID.randomUUID().toString());
+        m.setMessageSeries(em.createQuery("SELECT ms FROM MessageSeries ms WHERE ms.seriesId = :id",
+                MessageSeries.class).setParameter("id", MEMBER_SERIES).getSingleResult());
+        m.setShortId(shortId);
+        m.setMainType(MainType.NM);
+        m.setType(type);
+        m.setStatus(Status.PUBLISHED);
+        m.setPublishDateFrom(new Date(1_699_500_000_000L));
+        MessagePart part = new MessagePart(MessagePartType.DETAILS);
+        for (String lang : List.of("da", "en")) {
+            m.createDesc(lang).setTitle("Title " + shortId + " " + lang + afterTitle);
+            part.createDesc(lang).setDetails("<p>Details " + shortId + " " + lang + "</p>");
+        }
+        m.addPart(part);
+        em.persist(m);
+        return m;
+    }
+
+    /** An issue in two languages whose members are the notices {@link #aMember} makes. */
+    private PublicationIssue anIssueWithMembers(String reportId) {
+        MessageSeries own = new MessageSeries();
+        own.setSeriesId(MEMBER_SERIES);
+        own.setMainType(MainType.NM);
+        em.persist(own);
+        PublicationIssue issue = anIssueInTwoLanguages(reportId);
+        MessageSeriesCriterionVo node = new MessageSeriesCriterionVo();
+        node.setValues(new ArrayList<>(List.of(MEMBER_SERIES)));
+        IssueCriteriaVo criteria = new IssueCriteriaVo();
+        criteria.getCriteria().add(node);
+        issue.getSeries().setCriteria(criteria);
+        writtenFolder = issue.getRepoPath();
+        previewFolder = paths.previewRoot().resolve(issue.getPublicId());
+        return issue;
+    }
+
+    private static String wholeText(byte[] bytes) throws IOException {
+        com.itextpdf.text.pdf.PdfReader reader = new com.itextpdf.text.pdf.PdfReader(bytes);
+        try {
+            StringBuilder text = new StringBuilder();
+            for (int page = 1; page <= reader.getNumberOfPages(); page++) {
+                text.append(com.itextpdf.text.pdf.parser.PdfTextExtractor.getTextFromPage(reader, page)).append('\n');
+            }
+            return text.toString();
+        } finally {
+            reader.close();
+        }
+    }
+
+    /**
+     * Each language's document holds every member in that language, though the title of one closes a table it did not
+     * open and leaves another open. The permanent notice, which the T&amp;P report does not print, is named by the
+     * preview, and the issue is released.
+     */
+    @Test
+    @Transactional
+    public void aReleasedIssuePrintsItsMembersAndNamesWhatItsReportLeavesOut() throws Exception {
+        PublicationIssue issue = anIssueWithMembers(REPORT_ID);
+        aMember("NM-IT1", Type.TEMPORARY_NOTICE, "");
+        aMember("NM-IT2", Type.PRELIMINARY_NOTICE, "</td></tr></table><svg><!-- <table>");
+        aMember("NM-IT3", Type.TEMPORARY_NOTICE, "");
+        aMember("NM-IT4", Type.PERMANENT_NOTICE, "");
+        em.flush();
+
+        List<IssuePreviewService.Preview> previews = publishService.preview(issue.getId());
+        assertEquals(2, previews.size());
+        for (IssuePreviewService.Preview preview : previews) {
+            assertEquals(List.of("NM-IT4"), preview.notPrinted(), "what the " + preview.lang() + " preview names");
+        }
+
+        publishService.publish(issue.getId(), new IssuePublishService.PublishRequest(
+                IssuePublishService.PublishRequest.ALL_WARNINGS, null, new Date(1_700_000_000_000L)));
+        em.flush();
+
+        PublicationIssue published = em.find(PublicationIssue.class, issue.getId());
+        assertEquals(IssueStatus.PUBLISHED, published.getStatus());
+        for (String lang : List.of("da", "en")) {
+            String text = wholeText(store.readAll(store.stat(filePathOf(published, lang)).orElseThrow()))
+                    // The column is narrow, and a line may break inside an id
+                    .replaceAll("\\s+", "");
+            for (String shortId : List.of("NM-IT1", "NM-IT2", "NM-IT3")) {
+                assertTrue(text.contains("Title" + shortId + lang), shortId + " in " + lang + ":\n" + text);
+            }
+            assertFalse(text.contains("TitleNM-IT4"), text);
+        }
+    }
+
+    /**
+     * A report whose template leaves a comment open after the first member writes the second and the document does
+     * not hold it: neither the preview nor the release makes the document, the answer names the member, and the
+     * issue stays open without a file.
+     */
+    @Test
+    @Transactional
+    public void aDocumentThatMissesAMemberIsNeitherPreviewedNorReleased() {
+        String path = "templates/it/" + INCOMPLETE + ".ftl";
+        Tx.requiringNew().run(() -> {
+            ScriptResource template = new ScriptResource();
+            template.setPath(path);
+            template.setContent("<html><body><#list messages as msg><p>${msg.descs[0].title}</p><!-- </#list></body></html>");
+            scripts.createScriptResource(template);
+            FmReport report = new FmReport();
+            report.setReportId(INCOMPLETE);
+            report.setName(INCOMPLETE);
+            report.setSortOrder(99);
+            report.setTemplatePath(path);
+            reportService.createReport(report);
+        });
+        try {
+            PublicationIssue issue = anIssueWithMembers(INCOMPLETE);
+            aMember("NM-IT1", Type.TEMPORARY_NOTICE, "");
+            aMember("NM-IT2", Type.TEMPORARY_NOTICE, "");
+            em.flush();
+
+            for (Executable attempt : List.<Executable>of(
+                    () -> publishService.preview(issue.getId()),
+                    () -> publishService.publish(issue.getId(), new IssuePublishService.PublishRequest(
+                            IssuePublishService.PublishRequest.ALL_WARNINGS, null, new Date(1_700_000_000_000L))))) {
+                IssueRenderService.DocumentIncompleteException e =
+                        assertThrows(IssueRenderService.DocumentIncompleteException.class, attempt);
+                assertEquals("DOCUMENT_INCOMPLETE", e.code());
+                assertTrue(e.getMessage().contains("NM-IT") && !e.getMessage().contains("NM-IT1, NM-IT2"), e.getMessage());
+            }
+
+            assertEquals(IssueStatus.OPEN, issue.getStatus());
+            for (PublicationIssueDesc d : issue.getDescs()) {
+                assertNull(d.getFilePath(), "language " + d.getLang() + " got a document");
+            }
+            assertFalse(Files.exists(previewFolder), "a preview was written");
+        } finally {
+            Tx.requiringNew().run(() -> {
+                reportService.deleteReport(INCOMPLETE);
+                scripts.deleteScriptResource(scripts.findByPath(path).getId());
+            });
         }
     }
 

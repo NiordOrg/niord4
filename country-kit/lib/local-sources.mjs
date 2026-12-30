@@ -137,9 +137,10 @@ const ADDED = [KIT_CONTRACT, MARKER, ...Object.values(KIT_BACKEND).map(({ entry 
  * files of the kit that kit-include.json beside it selects (git's list, or a walk where it has no
  * git), the backend contract from `<be>/docs/country-api.md` with its CRLFs read as LF as
  * docs/country-api.md, the marker of `version` as kit.json, and the backend files of `be` under
- * backend/ (lib/where.mjs KIT_BACKEND: the Maven wrapper, the base settings file and its catalog,
- * the PDF logo; mvnw and the text files with LF, mvnw.cmd with CRLF, the logo byte for byte). The
- * same rule as the package's build (source-zip.mjs kitEntries), which the kit package leaves out,
+ * backend/ (lib/where.mjs KIT_BACKEND: the Maven wrapper, Maven's options and repository filters,
+ * the base settings file and its catalog, the PDF logo; mvnw and the text files with LF, mvnw.cmd
+ * with CRLF, the logo byte for byte). The same rule as the package's build (source-zip.mjs
+ * kitEntries), which the kit package leaves out,
  * so it is not imported. Everything added is read before the copy starts and written with the kit's
  * files into the folder renamed into place last, so a missing file or a failed write leaves `target`
  * as it was. Returns the number of the kit's files copied, the ones the copy adds left out.

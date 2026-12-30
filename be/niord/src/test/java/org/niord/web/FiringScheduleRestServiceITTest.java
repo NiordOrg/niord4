@@ -20,12 +20,21 @@ import io.restassured.specification.RequestSpecification;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
 import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.niord.core.area.Area;
+import org.niord.core.domain.Domain;
+import org.niord.core.message.MessageTag;
+import org.niord.core.message.vo.MessageTagVo.MessageTagType;
 import org.niord.core.schedule.FiringPeriod;
+import org.niord.model.message.Status;
+import org.niord.test.DeliveryFixtures;
+import org.niord.test.DeliveryFixtures.FiringDomains;
 import org.niord.test.ITTest;
 import org.niord.test.KeycloakTestTokens;
 import org.niord.test.Tx;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.ApplicationContext;
 
 import java.time.Instant;
 import java.time.LocalDate;
@@ -46,16 +55,17 @@ import static org.hamcrest.Matchers.notNullValue;
 import static org.hamcrest.Matchers.nullValue;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.niord.test.DeliveryFixtures.futureDay;
 
 /**
  * Integration tests for {@link FiringScheduleRestService}: the HTTP contract of the
  * {@code /rest/firing-schedules} endpoints, with the emphasis on authorization.
  *
  * <p>The resource class is annotated {@code @PermitAll}, but individual methods narrow access:
- * the two GET reads ({@code /all}, {@code /search-firing-area-periods}) inherit {@code @PermitAll}
- * and need no token; the firing-schedule {@code POST}/{@code PUT}/{@code DELETE} methods require the
- * {@code sysadmin} role, {@code update-firing-exercises} requires {@code editor}, and
- * {@code generate-firing-area-messages} requires {@code admin}. Role-based cases use a real Keycloak
+ * the list of the schedules ({@code /all}) requires the {@code user} role; the firing periods are
+ * read, saved and run by an editor in the domain that owns the firing schedule; the firing-schedule {@code POST}/{@code PUT}/{@code DELETE} methods require the
+ * {@code sysadmin} role, and {@code generate-firing-area-messages} requires {@code admin}. Role-based cases use a real Keycloak
  * token (see {@link KeycloakTestTokens}); the negative-security cases need no token and expect 401.
  *
  * <p>The id-mismatch guard in {@code updateFiringSchedule} runs in the JAX-RS layer (it throws
@@ -64,8 +74,9 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
  *
  * <p>HTTP requests run in the server's own transaction, which {@code @Transactional} cannot roll
  * back, so the create/delete round trip tracks the generated id and deletes it in {@link #cleanup()}. The firing
- * period tests use the first firing area of {@code niord-fa} on days in May 2032, whose periods are deleted there
- * too.
+ * period tests use the first firing area of {@code niord-fa}, with an inactive schedule of the test's own for that
+ * domain, on days in May 2032; the schedule and the periods are deleted there too. The tests of who owns a schedule
+ * use committed schedules, domains and areas of their own ({@link DeliveryFixtures}).
  *
  * <p>Fixture data (see db/niord-base-data.sql, the sample's rows): domain {@code niord-fa} (id 4) and message
  * series {@code dma-fa} (id 4) exist; the fixture holds no {@code FiringSchedule} row.
@@ -84,6 +95,10 @@ class FiringScheduleRestServiceITTest extends ITTest {
     /** The firing period tests' days are from this one on; their periods are deleted after each test */
     private static final LocalDate FIRST_TEST_DAY = LocalDate.of(2032, 5, 1);
 
+    /** A domain of the seed without a firing schedule, in which {@code testdomaineditor} is an editor */
+    private static final String NO_SCHEDULE_DOMAIN_ID = "niord-nw";
+    private static final String NO_SCHEDULE = "The domain has no firing schedule";
+
     private final List<Integer> createdScheduleIds = new ArrayList<>();
 
     private Integer periodArea;
@@ -91,8 +106,19 @@ class FiringScheduleRestServiceITTest extends ITTest {
     @PersistenceContext
     EntityManager em;
 
+    @Autowired
+    ApplicationContext context;
+
+    private DeliveryFixtures fixtures;
+
+    @BeforeEach
+    void newFixtures() {
+        fixtures = new DeliveryFixtures(context, em);
+    }
+
     @AfterEach
     void cleanup() {
+        fixtures.removeAll();
         for (Integer id : createdScheduleIds) {
             try {
                 given().auth().oauth2(accessToken()).delete("/rest/firing-schedules/firing-schedule/" + id);
@@ -113,13 +139,13 @@ class FiringScheduleRestServiceITTest extends ITTest {
     }
 
     // ------------------------------------------------------------------------------------------- //
-    // Unauthenticated reads (@PermitAll inherited from the class)
+    // Reads
     // ------------------------------------------------------------------------------------------- //
 
     @Test
-    void getAllFiringSchedulesIsPermitAllAndReturnsJsonArray() {
-        // @PermitAll: no token required. With no seeded schedules the array is empty (size >= 0).
-        given()
+    void getAllFiringSchedulesReturnsJsonArray() {
+        // With no seeded schedules the array is empty (size >= 0).
+        given().auth().oauth2(accessToken("user")).header("NiordDomain", "niord-nw")
                 .when().get("/rest/firing-schedules/all")
                 .then().statusCode(200)
                 .contentType(ContentType.JSON)
@@ -127,16 +153,22 @@ class FiringScheduleRestServiceITTest extends ITTest {
     }
 
     @Test
-    void searchFiringAreaPeriodsIsPermitAllAndReturnsJsonArrayWithoutToken() {
-        // @PermitAll: no token required — this is the security behavior under test. The body is the
-        // JSON array of firing areas (the seed contains firing areas, stored via the AreaType ordinal,
-        // so size may be > 0).
-        given()
-                .queryParam("inactive", true)
-                .when().get("/rest/firing-schedules/search-firing-area-periods")
-                .then().statusCode(200)
+    void theFiringPeriodsAreReadByAnEditorOfTheDomainThatOwnsTheSchedule() {
+        createFaSchedule();
+        String search = "/rest/firing-schedules/search-firing-area-periods?inactive=true";
+
+        given().header("NiordDomain", SEED_FA_DOMAIN_ID).when().get(search).then().statusCode(401);
+        given().auth().oauth2(accessToken("user")).header("NiordDomain", NO_SCHEDULE_DOMAIN_ID)
+                .when().get(search).then().statusCode(403);
+        given().auth().oauth2(accessToken("user")).header("NiordDomain", SEED_FA_DOMAIN_ID)
+                .when().get(search).then().statusCode(403);
+        given().auth().oauth2(accessToken("domainEditor")).header("NiordDomain", NO_SCHEDULE_DOMAIN_ID)
+                .when().get(search).then().statusCode(403).body("detail", containsString(NO_SCHEDULE));
+        given().auth().oauth2(accessToken("editor"))
+                .when().get(search).then().statusCode(403);
+        inFiringAreas().when().get(search).then().statusCode(200)
                 .contentType(ContentType.JSON)
-                .body("size()", greaterThanOrEqualTo(0));
+                .body("size()", greaterThanOrEqualTo(1));
     }
 
     // ------------------------------------------------------------------------------------------- //
@@ -255,8 +287,8 @@ class FiringScheduleRestServiceITTest extends ITTest {
                 .extract().path("id");
         createdScheduleIds.add(id);
 
-        // The new schedule is now visible through the @PermitAll list read.
-        given()
+        // The new schedule is now visible through the list read.
+        given().auth().oauth2(accessToken("user")).header("NiordDomain", "niord-nw")
                 .when().get("/rest/firing-schedules/all")
                 .then().statusCode(200)
                 .body("findAll { it.id == " + id + " }.size()", is(1));
@@ -267,7 +299,7 @@ class FiringScheduleRestServiceITTest extends ITTest {
                 .then().statusCode(204);
 
         // It is gone from the list read.
-        given()
+        given().auth().oauth2(accessToken("user")).header("NiordDomain", "niord-nw")
                 .when().get("/rest/firing-schedules/all")
                 .then().statusCode(200)
                 .body("findAll { it.id == " + id + " }.size()", is(0));
@@ -298,9 +330,21 @@ class FiringScheduleRestServiceITTest extends ITTest {
                 .contentType(ContentType.JSON);
     }
 
-    /** The first firing area of niord-fa, whose periods on the test days are deleted after the test */
+    /** Creates an inactive schedule for niord-fa, which its editors need to read and save its periods */
+    private void createFaSchedule() {
+        int id = given().auth().oauth2(accessToken()).contentType(ContentType.JSON).body(scheduleBody(null, 30))
+                .when().post("/rest/firing-schedules/firing-schedule/")
+                .then().statusCode(200).extract().path("id");
+        createdScheduleIds.add(id);
+    }
+
+    /**
+     * The first firing area of niord-fa, which gets a schedule of its own for the test. The schedule, and the area's
+     * periods on the test days, are deleted after the test
+     */
     @SuppressWarnings("unchecked")
     private Integer firingArea() {
+        createFaSchedule();
         List<Map<String, Object>> areas = inFiringAreas()
                 .when().get("/rest/firing-schedules/search-firing-area-periods?inactive=true&date="
                         + millisAt(FIRST_TEST_DAY, 12))
@@ -423,6 +467,7 @@ class FiringScheduleRestServiceITTest extends ITTest {
 
     @Test
     void firingAreaPeriodsWithoutADateOrAnAreaAnswer400() {
+        createFaSchedule();
         inFiringAreas().body(Map.of("area", Map.of("id", 1), "firingPeriods", List.of()))
                 .when().put("/rest/firing-schedules/firing-area-periods")
                 .then().statusCode(400).body("detail", containsString("The date must be specified"));
@@ -569,8 +614,187 @@ class FiringScheduleRestServiceITTest extends ITTest {
         assertEquals(storedRow, rows(periods(areaId, day)), "the row is as it was");
     }
 
+    // ------------------------------------------------------------------------------------------- //
+    // Only the domain that owns a firing schedule changes its periods and starts its run
+    // ------------------------------------------------------------------------------------------- //
+
+    /** An editor's request in the domain */
+    private static RequestSpecification editorIn(String domainId) {
+        return given().auth().oauth2(accessToken("editor")).header("NiordDomain", domainId)
+                .contentType(ContentType.JSON);
+    }
+
+    /** The committed periods of the area, each as its id, from and to */
+    private List<List<Long>> storedPeriods(Area area) {
+        return Tx.requiringNew().call(() -> em.createNamedQuery("FiringPeriod.findByArea", FiringPeriod.class)
+                .setParameter("area", em.find(Area.class, area.getId())).getResultList().stream()
+                .map(p -> List.of(p.getId().longValue(), p.getFromDate().getTime(), p.getToDate().getTime()))
+                .toList());
+    }
+
+    private static io.restassured.response.ValidatableResponse savePeriods(RequestSpecification as, Area area,
+                                                                           LocalDate day,
+                                                                           List<Map<String, Object>> periods) {
+        return as.body(Map.of("area", Map.of("id", area.getId()), "firingPeriods", periods))
+                .when().put("/rest/firing-schedules/firing-area-periods?date=" + millisAt(day, 12)).then();
+    }
+
+    @Test
+    void aSaveFromADomainWithoutAScheduleIsRefusedAndTheOwningDomainsIsStored() {
+        FiringDomains d = fixtures.firingDomains();
+        Area area = fixtures.firingArea("IT owner area " + DeliveryFixtures.uniq());
+        fixtures.firingSchedule(d, 30, false);
+        LocalDate day = FIRST_TEST_DAY.plusDays(2);
+        Integer id = fixtures.firingPeriod(area, at(day, 6), at(day, 8));
+        List<List<Long>> before = storedPeriods(area);
+
+        // The stored period changed, a new one beside it, and the day emptied
+        for (List<Map<String, Object>> periods : List.of(
+                List.of(period(id, millisAt(day, 9), millisAt(day, 10))),
+                List.of(period(id, millisAt(day, 6), millisAt(day, 8)),
+                        period(null, millisAt(day, 9), millisAt(day, 10))),
+                List.<Map<String, Object>>of())) {
+            savePeriods(given().auth().oauth2(accessToken("domainEditor")).header("NiordDomain", NO_SCHEDULE_DOMAIN_ID)
+                    .contentType(ContentType.JSON), area, day, periods)
+                    .statusCode(403).body("detail", containsString(NO_SCHEDULE));
+            assertEquals(before, storedPeriods(area), "the stored periods are as before");
+        }
+
+        savePeriods(editorIn(d.sourceDomain()), area, day,
+                List.of(period(id, millisAt(day, 9), millisAt(day, 10)))).statusCode(200);
+        assertEquals(List.of(List.of((long) id, millisAt(day, 9), millisAt(day, 10))), storedPeriods(area),
+                "an editor of the domain that owns the schedule saves as before");
+    }
+
+    @Test
+    void aFiringAreaOutsideTheAreasOfTheOwningDomainIsNeitherReadNorSaved() {
+        FiringDomains d = fixtures.firingDomains();
+        Area inside = fixtures.firingArea("IT inside " + DeliveryFixtures.uniq());
+        Area outside = fixtures.firingArea("IT outside " + DeliveryFixtures.uniq());
+        fixtures.limitDomainToAreas(d.sourceDomain(), inside);
+        fixtures.firingSchedule(d, 30, false);
+        LocalDate day = FIRST_TEST_DAY.plusDays(2);
+        Integer id = fixtures.firingPeriod(outside, at(day, 6), at(day, 8));
+        List<List<Long>> before = storedPeriods(outside);
+
+        String search = "/rest/firing-schedules/search-firing-area-periods?inactive=true&date=" + millisAt(day, 12);
+        editorIn(d.sourceDomain()).when().get(search)
+                .then().statusCode(200).body("area.id", is(List.of(inside.getId())));
+        editorIn(d.sourceDomain()).when().get(search + "&area=" + outside.getId())
+                .then().statusCode(200).body("size()", is(0));
+
+        savePeriods(editorIn(d.sourceDomain()), outside, day,
+                List.of(period(id, millisAt(day, 9), millisAt(day, 10))))
+                .statusCode(400).body("detail", containsString("No firing area " + outside.getId()));
+        assertEquals(before, storedPeriods(outside));
+    }
+
+    @Test
+    void aSaveWithAPeriodThatIsNotTheAreasAnswers409AndChangesNothing() {
+        FiringDomains d = fixtures.firingDomains();
+        Area area = fixtures.firingArea("IT own " + DeliveryFixtures.uniq());
+        Area other = fixtures.firingArea("IT other " + DeliveryFixtures.uniq());
+        fixtures.firingSchedule(d, 30, false);
+        LocalDate day = FIRST_TEST_DAY.plusDays(2);
+        fixtures.firingPeriod(area, at(day, 6), at(day, 8));
+        Integer others = fixtures.firingPeriod(other, at(day, 6), at(day, 8));
+        List<List<Long>> areaBefore = storedPeriods(area);
+        List<List<Long>> otherBefore = storedPeriods(other);
+
+        for (Integer id : List.of(others, 987_654_321)) {
+            savePeriods(editorIn(d.sourceDomain()), area, day, List.of(
+                    period(null, millisAt(day, 13), millisAt(day, 14)),
+                    period(id, millisAt(day, 9), millisAt(day, 10))))
+                    .statusCode(409)
+                    .body("detail", is("Firing period " + id + " is not among the periods of area " + area.getId()
+                            + "; load the day again"));
+            assertEquals(areaBefore, storedPeriods(area), "nothing is added or deleted");
+            assertEquals(otherBefore, storedPeriods(other), "the other area's period is as before");
+        }
+    }
+
+    /** An active schedule over domains of its own, with one area that has a template and a period three days ahead */
+    private record OneArea(FiringDomains domains, Area area) {
+    }
+
+    private OneArea activeSchedule(String name) {
+        FiringDomains d = fixtures.firingDomains();
+        Area area = fixtures.firingArea("IT run " + name + " " + DeliveryFixtures.uniq());
+        fixtures.firingTemplate(d.sourceSeries(), area, "IT run " + name);
+        fixtures.firingPeriod(area, futureDay(3, 8), futureDay(3, 12));
+        fixtures.firingSchedule(d, 30, true);
+        return new OneArea(d, area);
+    }
+
+    private int publishedExercises(OneArea f) {
+        return fixtures.firingExercises(f.domains().targetSeries(), f.area(), Status.PUBLISHED).size();
+    }
+
+    @Test
+    void anEditorStartsTheRunOfTheOwnDomainsScheduleOnly() {
+        OneArea own = activeSchedule("own");
+        OneArea other = activeSchedule("other");
+
+        given().auth().oauth2(accessToken("domainEditor")).header("NiordDomain", NO_SCHEDULE_DOMAIN_ID)
+                .when().put("/rest/firing-schedules/update-firing-exercises")
+                .then().statusCode(403).body("detail", containsString(NO_SCHEDULE));
+        assertEquals(0, publishedExercises(own), "no run from a domain without a schedule");
+        assertEquals(0, publishedExercises(other));
+
+        editorIn(own.domains().sourceDomain())
+                .when().put("/rest/firing-schedules/update-firing-exercises")
+                .then().statusCode(200)
+                .body("failedSchedules", is(0)).body("failedAreas", is(0)).body("failedCancellations", is(0));
+        assertEquals(1, publishedExercises(own), "the own schedule is run");
+        assertEquals(0, publishedExercises(other), "another domain's schedule is not");
+    }
+
+    // ------------------------------------------------------------------------------------------- //
+    // The generated firing area messages go into a tag of the own domain only
+    // ------------------------------------------------------------------------------------------- //
+
+    @Test
+    void generatedMessagesAreNotPutInAPublicTagOfAnotherDomain() {
+        String tagId = "it-fa-tag-" + DeliveryFixtures.uniq();
+        Tx.requiringNew().run(() -> {
+            MessageTag tag = new MessageTag();
+            tag.setTagId(tagId);
+            tag.setName(tagId);
+            tag.setType(MessageTagType.PUBLIC);
+            tag.setDomain(em.createQuery("select d from Domain d where d.domainId = 'niord-nm'", Domain.class)
+                    .getSingleResult());
+            em.persist(tag);
+        });
+        try {
+            long messages = messageCount();
+            given().auth().oauth2(accessToken("admin")).header("NiordDomain", "niord-nw")
+                    .contentType(ContentType.JSON).body(Map.of("seriesId", "dma-nw", "tagId", tagId))
+                    .when().post("/rest/firing-schedules/generate-firing-area-messages")
+                    .then().statusCode(403).body("detail", containsString("The tag belongs to another domain"));
+
+            assertEquals(messages, messageCount(), "no draft is made");
+            Tx.requiringNew().run(() -> {
+                MessageTag tag = storedTag(tagId);
+                assertEquals(0, tag.getMessageCount());
+                assertTrue(tag.getMessages().isEmpty(), "the tag holds what it held");
+            });
+        } finally {
+            Tx.requiringNew().run(() -> em.remove(storedTag(tagId)));
+        }
+    }
+
+    private MessageTag storedTag(String tagId) {
+        return em.createQuery("select t from MessageTag t where t.tagId = :id", MessageTag.class)
+                .setParameter("id", tagId).getSingleResult();
+    }
+
+    private long messageCount() {
+        return Tx.requiringNew().call(() -> em.createQuery("select count(m) from Message m", Long.class)
+                .getSingleResult());
+    }
+
     private int scheduleCount() {
-        return given().when().get("/rest/firing-schedules/all").then().statusCode(200)
+        return given().auth().oauth2(accessToken("user")).header("NiordDomain", "niord-nw").when().get("/rest/firing-schedules/all").then().statusCode(200)
                 .extract().jsonPath().getList("").size();
     }
 
@@ -618,7 +842,7 @@ class FiringScheduleRestServiceITTest extends ITTest {
                 .then().statusCode(409)
                 .body("detail", containsString("The domain " + SEED_FA_DOMAIN_ID + " already has a firing schedule"));
 
-        given().when().get("/rest/firing-schedules/all").then().statusCode(200)
+        given().auth().oauth2(accessToken("user")).header("NiordDomain", "niord-nw").when().get("/rest/firing-schedules/all").then().statusCode(200)
                 .body("findAll { it.domain.domainId == '" + SEED_FA_DOMAIN_ID + "' }.size()", is(1));
     }
 
@@ -665,7 +889,7 @@ class FiringScheduleRestServiceITTest extends ITTest {
                     .when().put("/rest/firing-schedules/firing-schedule/" + id)
                     .then().statusCode(400).body("detail", containsString("The schedule days must be 1 or more"));
         }
-        given().when().get("/rest/firing-schedules/all").then().statusCode(200)
+        given().auth().oauth2(accessToken("user")).header("NiordDomain", "niord-nw").when().get("/rest/firing-schedules/all").then().statusCode(200)
                 .body("find { it.id == " + id + " }.scheduleDays", nullValue());
 
         given().auth().oauth2(accessToken()).contentType(ContentType.JSON).body(scheduleBody(id, 1))

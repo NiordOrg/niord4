@@ -35,10 +35,14 @@ Editors Manual.
 . *A domain for the firing areas*, such as _Firing Areas_, with a message series for notices to
   mariners. It holds one published message for each firing area, with the firing area among the
   message's areas, which describes the area: its limits, the signals, whom to contact, what is
-  prohibited. Editors keep these _firing area messages_ up to date like any other message.
+  prohibited. Editors keep these _firing area messages_ up to date like any other message. When there
+  is more than one firing schedule, give the domain of each its own *Areas* on the
+  <<domains,Domains>> page: a domain without areas covers every firing area, so two such domains read
+  and change the same firing periods.
 . *A domain for the firing exercises*, such as _Firing Exercises_, with a message series of its own,
   normally for local navigational warnings. Its messages are written by Niord, so no editor should
-  have the right to edit messages in it.
+  have the right to edit messages in it. A message with a firing area that is imported into it as
+  already published counts as one that Niord wrote, and is replaced or cancelled like one.
 . *The firing schedule*, which ties the two domains together (below). The domain of the firing
   areas then has the _Schedule_ page in its main menu.
 
@@ -91,7 +95,8 @@ that has *Generate firing exercises* ticked:
   period.
 . A firing exercise message that has the same firing periods as before is kept. When the periods of
   an area have changed, Niord publishes a new message and cancels the old one, and it cancels the
-  message of an area that has no firing periods left.
+  message of an area that has no firing periods left. It replaces and cancels only messages it made
+  itself: a message that a person wrote in the target domain is left alone.
 
 The time text and the subject come from the "message" dictionary (the entries
 `msg.time.date_time_format`, `msg.time.time_format` and `msg.firing_exercises.subject`; see
@@ -99,7 +104,7 @@ The time text and the subject come from the "message" dictionary (the entries
 
 *Update firing exercises...* in the action menu of the Firing Schedules page runs the same pass at
 once, for every active firing schedule, without asking first. Editors have the same action on the
-_Schedule_ page.
+_Schedule_ page; theirs runs the firing schedule of their own domain only.
 
 [#adding-or-editing-a-firing-schedule]
 === Adding or Editing a Firing Schedule

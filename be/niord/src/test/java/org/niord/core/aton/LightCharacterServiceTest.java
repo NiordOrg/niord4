@@ -20,6 +20,7 @@ import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 
 /**
  * Pure unit tests for {@link LightCharacterService}.
@@ -113,5 +114,17 @@ public class LightCharacterServiceTest {
         // isNotBlank("") and isNotBlank("   ") are both false -> the (un-trimmed) input is returned.
         assertEquals("", LightCharacterService.trimResult(""));
         assertEquals("   ", LightCharacterService.trimResult("   "));
+    }
+
+    // ------------------------------------------------------------------
+    // formatTelephonyCode() - the longest call sign
+    // ------------------------------------------------------------------
+
+    @Test
+    public void formatTelephonyCodeRefusesACallSignAboveTheLimitBeforeATemplateRuns() {
+        // No template service and no application here: a call sign within the limit gets as far as using them
+        LightCharacterService service = new LightCharacterService(null, null);
+        assertThrows(NullPointerException.class, () -> service.formatTelephonyCode("en", "A".repeat(50)));
+        assertThrows(IllegalArgumentException.class, () -> service.formatTelephonyCode("en", "A".repeat(51)));
     }
 }

@@ -64,7 +64,7 @@ import static org.niord.core.mailinglist.TriggerType.STATUS_CHANGE;
                         + " and t.mailingList.active = true and s = :status"),
         @NamedQuery(name = "MailingListTrigger.findMailingListReports",
                 query = "SELECT t FROM MailingListTrigger t where t.type = 'SCHEDULED' "
-                        + " and t.publicReport = true"),
+                        + " and t.publicReport = true and t.mailingList.active = true"),
 })
 @SuppressWarnings("unused")
 public class MailingListTrigger extends VersionedEntity<Integer> implements ILocalizable<MailingListTriggerDesc> {

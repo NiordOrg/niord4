@@ -62,7 +62,7 @@ import static org.niord.core.settings.Setting.Type.Integer;
  *          for the target message series.</li>
  *     <li>Fill out a textual time part of the firing exercise messages based on the time zone of the target domain.</li>
  *     <li>Compare the list of firing exercise message templates with the ones already published in the target domain,
- *          and cancel and publish new messages accordingly.</li>
+ *          and cancel and publish new messages accordingly. Only messages that a run made are replaced or cancelled.</li>
  * </ul>
  */
 @Service
@@ -176,6 +176,8 @@ public class FiringExerciseService extends BaseService implements SettingValueCh
      *         the area is tried again the next hour;</li>
      *     <li>only a current exercise whose area has no exercise in the new set is cancelled, each in a transaction of
      *         its own;</li>
+     *     <li>a message that a person wrote is no current exercise, also when it has a firing area and is published
+     *         in the target domain: it is neither replaced nor cancelled ({@link #madeByARun});</li>
      *     <li>an area whose periods in the window have all ended gets no new exercise. Its current exercise
      *         is left for the expiry sweep when its own publication end has passed, and cancelled when that end is
      *         still ahead (it announces a firing the schedule no longer holds);</li>
@@ -307,11 +309,11 @@ public class FiringExerciseService extends BaseService implements SettingValueCh
                 now,
                 counts);
 
-        // Get the currently published firing exercise messages
-        List<Message> currentFiringExerciseMessages = getFiringAreaMessages(
+        // Get the currently published firing exercise messages: those a run made, not what a person wrote
+        List<Message> currentFiringExerciseMessages = madeByARun(getFiringAreaMessages(
                 schedule.getTargetDomain(),
                 schedule.getTargetMessageSeries(),
-                firingAreas);
+                firingAreas));
 
         // Persist new messages if they are not already published
         generated.messages().forEach(message
@@ -772,6 +774,35 @@ public class FiringExerciseService extends BaseService implements SettingValueCh
         return messageSearchService.searchOrFail(params).getData().stream()
                 .filter(m -> m.getAreas().stream().anyMatch(a -> a.isActive() && a.getType() == AreaType.FIRING_AREA))
                 .collect(Collectors.toList());
+    }
+
+    /**
+     * Returns those of the published messages that a run made, in a list that can be changed.
+     * <p>
+     * A run stores its exercise as published at once, so the first entry of the message's history has the status
+     * PUBLISHED. A message a person writes begins as a draft, and its first entry says so. A message without any
+     * history counts as a run's: history is saved on a best-effort basis, and an exercise that was not recognised
+     * would be published once more by every run. A message of another kind than a warning, such as a cancellation
+     * warning, is never an exercise.
+     */
+    private List<Message> madeByARun(List<Message> messages) {
+        List<Message> result = messages.stream()
+                .filter(m -> m.getKind() == MessageKind.WARNING)
+                .collect(Collectors.toList());
+        if (result.isEmpty()) {
+            return result;
+        }
+
+        // The statuses only, not the entries themselves, which hold a snapshot of the message each
+        Map<Integer, Status> firstStatuses = new HashMap<>();
+        em.createQuery("select mh.message.id, mh.status from MessageHistory mh where mh.message.id in (:ids)"
+                        + " order by mh.created, mh.id", Object[].class)
+                .setParameter("ids", result.stream().map(Message::getId).collect(Collectors.toSet()))
+                .getResultList()
+                .forEach(row -> firstStatuses.putIfAbsent((Integer) row[0], (Status) row[1]));
+
+        result.removeIf(m -> firstStatuses.containsKey(m.getId()) && firstStatuses.get(m.getId()).isDraft());
+        return result;
     }
 
     /** Returns the firing areas for the domain **/

@@ -21,6 +21,7 @@ import org.springframework.scheduling.annotation.Scheduled;
 import org.apache.commons.lang3.StringUtils;
 import org.niord.core.NiordApp;
 import org.niord.core.aton.AtonFilter;
+import org.niord.core.aton.MatchDeadline;
 import org.niord.core.aton.vo.AtonNodeVo;
 import org.niord.core.bootstrap.BootstrapRun;
 import org.niord.core.bootstrap.Given;
@@ -925,12 +926,15 @@ public class CategoryService extends TreeBaseService<Category> {
      */
     private List<Category> resolveAtonCategories(List<Category> categories, List<AtonNodeVo> atons, int limit) {
 
+        // The filters of one search share one deadline
+        MatchDeadline deadline = MatchDeadline.start();
+
         // Resolve matching categories via associated categories. Cache the result by category ID
         Map<Integer, Boolean> includeCategory = new HashMap<>();
 
         // Filter the templates
         return categories.stream()
-                .filter(t -> matchesAtons(atons, t, includeCategory))
+                .filter(t -> matchesAtons(atons, t, includeCategory, deadline))
                 .limit(limit)
                 .collect(Collectors.toList());
     }
@@ -939,9 +943,12 @@ public class CategoryService extends TreeBaseService<Category> {
      * Checks if all AtoNs matches the AtoN filters of the template category lineage
      * @param atons the AtoNs to check
      * @param category the template category to test
+     * @param includeCategory the answers of the categories already tested, by category ID
+     * @param deadline the time the filters of the search have together
      * @return if all AtoNs matches the AtoN filters of the template category lineage
      */
-    private boolean matchesAtons(List<AtonNodeVo> atons, Category category, Map<Integer, Boolean> includeCategory) {
+    private boolean matchesAtons(List<AtonNodeVo> atons, Category category, Map<Integer, Boolean> includeCategory,
+                                 MatchDeadline deadline) {
 
         // There must be at least one AtoN filter in the template category lineage to qualify
         boolean atonFiltered = false;
@@ -953,7 +960,7 @@ public class CategoryService extends TreeBaseService<Category> {
             }
             if (StringUtils.isNotBlank(cat.getAtonFilter())) {
                 atonFiltered = true;
-                boolean matchesAtons = matchesAtons(atons, cat.getAtonFilter());
+                boolean matchesAtons = matchesAtons(atons, cat.getAtonFilter(), deadline);
                 includeCategory.put(cat.getId(), matchesAtons);
                 if (!matchesAtons) {
                     return false;
@@ -968,12 +975,13 @@ public class CategoryService extends TreeBaseService<Category> {
      * Checks if all AtoNs matches the AtoN filter
      * @param atons the AtoNs to check
      * @param atonFilter the AtoN filter to test
+     * @param deadline the time the filters of the search have together
      * @return if all AtoNs matches the AtoN filter
      */
-    private boolean matchesAtons(List<AtonNodeVo> atons, String atonFilter) {
+    private boolean matchesAtons(List<AtonNodeVo> atons, String atonFilter, MatchDeadline deadline) {
         try {
             AtonFilter filter = AtonFilter.getInstance(atonFilter);
-            return filter.matches(atons);
+            return filter.matches(atons, deadline);
         } catch (ScriptException e) {
             return false;
         }

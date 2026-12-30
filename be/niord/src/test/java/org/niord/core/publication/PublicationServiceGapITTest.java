@@ -21,19 +21,23 @@ import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
 import org.junit.jupiter.api.Test;
 import org.niord.core.domain.Domain;
+import org.niord.core.message.Message;
 import org.niord.core.message.MessageTag;
 import org.niord.core.message.MessageTagService;
 import org.niord.core.message.vo.MessageTagVo.MessageTagType;
 import org.niord.core.publication.vo.MessagePublication;
 import org.niord.core.publication.vo.PublicationMainType;
 import org.niord.core.publication.vo.PublicationStatus;
+import org.niord.model.message.Status;
 import org.niord.model.publication.PublicationType;
 import org.niord.model.search.PagedSearchResultVo;
 import org.niord.test.ITTest;
 
 import java.util.Calendar;
 import java.util.Date;
+import java.util.EnumMap;
 import java.util.List;
+import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -45,8 +49,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * Integration tests for {@link PublicationService} focused on the behaviour <b>not</b> already covered
  * by the sibling {@code PublicationServiceITTest}: the <b>template-cascade</b> path of
  * {@code updatePublication}/{@code updateFromTemplate}, the related-entity substitution performed by
- * {@code updateRelatedEntities}, the message-tag side effects of {@code updateStatus}
- * (RECORDING start-recording, ACTIVE tag locking), and the various finder/search queries
+ * {@code updateRelatedEntities}, the message tag of a recording publication
+ * ({@code updateRecordingPublications}), and the various finder/search queries
  * ({@code searchPagedPublicationIds} paging, {@code searchPublications} filters, {@code findByIds}
  * ordering, {@code findByPublicationIds} de-duplication, {@code findByTemplateId}).
  *
@@ -224,69 +228,35 @@ class PublicationServiceGapITTest extends ITTest {
     }
 
     // --------------------------------------------------------------------------------------------- //
-    // updateStatus - message-tag side effects
+    // updateRecordingPublications - the message tag of a publication that is recording
     // --------------------------------------------------------------------------------------------- //
 
+    /** A message that is published goes into the tag of a recording publication, and not into a draft's. */
     @Test
     @Transactional
-    void draftToRecordingPersistsRecordingAndRunsStartRecording() throws Exception {
-        MessageTag tag = createPublicTag("IT-recording-tag-" + System.nanoTime());
-
-        Publication p = newPublication(PublicationStatus.DRAFT, PublicationMainType.PUBLICATION, PublicationType.MESSAGE_REPORT);
-        p.setMessageTag(tag);
-        // A non-blank filter makes startRecordingPublication actually run its message scan; the uid
-        // clause makes that scan match nothing DETERMINISTICALLY. newPublication() sets no domain, so
-        // startRecordingPublication passes an empty seriesId set (PublicationService:522-529) and the
-        // scan is therefore database-WIDE. A bare "msg.status == Status.PUBLISHED" would consequently
-        // pick up every published message any earlier IT class left committed, making this assertion
-        // pass or fail purely on Failsafe class order - green on macOS, red on Linux CI. The same trap
-        // ContactServiceITTest's blank-name search once fell into.
-        String unmatchableUid = "IT-no-such-message-" + System.nanoTime();
-        p.setMessageTagFilter("msg.status == Status.PUBLISHED && msg.uid == '" + unmatchableUid + "'");
-        Publication created = service.createPublication(p);
-        Integer id = created.getId();
-        Integer tagId = tag.getId();
-
-        service.updateStatus(created.getPublicationId(), PublicationStatus.RECORDING);
-
+    void aPublishedMessageIsTaggedByTheRecordingPublicationAndNotByADraft() {
+        Domain domain = em.createQuery("select d from Domain d where d.domainId = :id", Domain.class)
+                .setParameter("id", SEEDED_DOMAIN).getSingleResult();
+        Message message = em.createQuery("select m from Message m where m.status = :status"
+                        + " and m.messageSeries in :series order by m.id", Message.class)
+                .setParameter("status", Status.PUBLISHED).setParameter("series", domain.getMessageSeries())
+                .setMaxResults(1).getSingleResult();
+        Map<PublicationStatus, MessageTag> tags = new EnumMap<>(PublicationStatus.class);
+        for (PublicationStatus status : List.of(PublicationStatus.RECORDING, PublicationStatus.DRAFT)) {
+            MessageTag tag = createPublicTag("IT-recording-tag-" + status + "-" + System.nanoTime());
+            Publication p = newPublication(status, PublicationMainType.PUBLICATION, PublicationType.MESSAGE_REPORT);
+            p.setMessageTag(tag);
+            p.setDomain(domain);
+            service.createPublication(p);
+            tags.put(status, tag);
+        }
         em.flush();
-        em.clear();
 
-        Publication reloaded = em.find(Publication.class, id);
-        assertEquals(PublicationStatus.RECORDING, reloaded.getStatus(),
-                "DRAFT -> RECORDING must be persisted");
+        service.updateRecordingPublications(message, Status.VERIFIED);
 
-        // RECORDING does not lock the tag (only ACTIVE/INACTIVE do); startRecordingPublication scanned
-        // the published messages, matched none of them against the filter, and left the tag empty.
-        MessageTag reloadedTag = em.find(MessageTag.class, tagId);
-        assertFalse(reloadedTag.isLocked(), "RECORDING must not lock the associated message tag");
-        assertEquals(0, reloadedTag.getMessageCount(),
-                "the filter matches no message, so start-recording adds nothing to the tag");
-        assertTrue(reloadedTag.getMessages().isEmpty());
-    }
-
-    @Test
-    @Transactional
-    void recordingToActiveLocksTheMessageTag() throws Exception {
-        MessageTag tag = createPublicTag("IT-active-lock-tag-" + System.nanoTime());
-
-        Publication p = newPublication(PublicationStatus.RECORDING, PublicationMainType.PUBLICATION, PublicationType.MESSAGE_REPORT);
-        p.setMessageTag(tag);
-        Publication created = service.createPublication(p);
-        Integer id = created.getId();
-        Integer tagId = tag.getId();
-        assertFalse(em.find(MessageTag.class, tagId).isLocked(), "precondition: tag starts unlocked");
-
-        // MESSAGE_REPORT with no description links may still go ACTIVE if all descs have links;
-        // here there are no descs, so allMatch(...) is vacuously true -> transition allowed.
-        service.updateStatus(created.getPublicationId(), PublicationStatus.ACTIVE);
-
-        em.flush();
-        em.clear();
-
-        assertEquals(PublicationStatus.ACTIVE, em.find(Publication.class, id).getStatus());
-        assertTrue(em.find(MessageTag.class, tagId).isLocked(),
-                "activating a publication must lock its associated message tag");
+        assertEquals(List.of(message), List.copyOf(tags.get(PublicationStatus.RECORDING).getMessages()));
+        assertEquals(1, tags.get(PublicationStatus.RECORDING).getMessageCount());
+        assertTrue(tags.get(PublicationStatus.DRAFT).getMessages().isEmpty(), "a draft records nothing");
     }
 
     // --------------------------------------------------------------------------------------------- //

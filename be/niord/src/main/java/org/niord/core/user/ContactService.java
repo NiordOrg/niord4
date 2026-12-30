@@ -19,6 +19,10 @@ package org.niord.core.user;
 import org.springframework.stereotype.Service;
 
 import org.apache.commons.lang3.StringUtils;
+import org.niord.core.changes.ChangeAction;
+import org.niord.core.changes.ChangeActors;
+import org.niord.core.changes.ChangeKind;
+import org.niord.core.changes.ChangeRecordService;
 import org.niord.core.db.CriteriaHelper;
 import org.niord.core.mailinglist.MailingList;
 import org.niord.core.service.BaseService;
@@ -32,7 +36,10 @@ import jakarta.persistence.criteria.Predicate;
 import jakarta.persistence.criteria.Root;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.annotation.Propagation;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.regex.Pattern;
 
@@ -44,6 +51,38 @@ import java.util.regex.Pattern;
 public class ContactService extends BaseService {
 
     static final org.slf4j.Logger log = org.slf4j.LoggerFactory.getLogger(ContactService.class);
+
+    private final ChangeRecordService changeRecordService;
+
+    private final ChangeActors changeActors;
+
+    ContactService(ChangeRecordService changeRecordService, ChangeActors changeActors) {
+        this.changeRecordService = changeRecordService;
+        this.changeActors = changeActors;
+    }
+
+    /**
+     * What a change record holds of an update: the old and the new address, which contacts are known by, and of the
+     * other fields the names of those that changed. A person's name is not kept past the contact, as it is not past
+     * a user's account.
+     */
+    private static Map<String, Object> changesOf(Contact original, Contact edit) {
+        Map<String, Object> changes = new LinkedHashMap<>();
+        if (!Objects.equals(original.getEmail(), edit.getEmail())) {
+            changes.put("email", ChangeRecordService.change(original.getEmail(), edit.getEmail()));
+        }
+        List<String> changed = new ArrayList<>();
+        if (!Objects.equals(original.getName(), edit.getName())) {
+            changed.add("name");
+        }
+        if (!Objects.equals(original.getLanguage(), edit.getLanguage())) {
+            changed.add("language");
+        }
+        if (!changed.isEmpty()) {
+            changes.put("changed", changed);
+        }
+        return changes;
+    }
 
     /**
      * Searches for contacts matching the search criteria
@@ -206,7 +245,9 @@ public class ContactService extends BaseService {
             throw new IllegalArgumentException("Contact with email " + contact.getEmail() + " already exists");
         }
 
-        return saveEntity(contact);
+        Contact saved = saveEntity(contact);
+        changeRecordService.record(ChangeKind.CONTACT, saved.getEmail(), ChangeAction.CREATED, null);
+        return saved;
     }
 
     /**
@@ -217,7 +258,7 @@ public class ContactService extends BaseService {
      */
     @Transactional(propagation = Propagation.REQUIRES_NEW)
     public Contact importContact(Contact contact) {
-        return createContact(contact);
+        return changeActors.asImport(() -> createContact(contact));
     }
 
     /**
@@ -239,11 +280,18 @@ public class ContactService extends BaseService {
             checkEmail(contact.getEmail());
         }
 
+        Map<String, Object> changes = changesOf(original, contact);
+        String emailBefore = original.getEmail();
+
         original.setEmail(contact.getEmail());
         original.setName(contact.getName());
         original.setLanguage(contact.getLanguage());
 
-        return saveEntity(original);
+        Contact saved = saveEntity(original);
+        if (!changes.isEmpty()) {
+            changeRecordService.record(ChangeKind.CONTACT, emailBefore, ChangeAction.UPDATED, changes);
+        }
+        return saved;
     }
 
     /**
@@ -260,8 +308,13 @@ public class ContactService extends BaseService {
             List<MailingList> mailingLists = em.createNamedQuery("MailingList.findByContact", MailingList.class)
                     .setParameter("contact", original)
                     .getResultList();
-            mailingLists.forEach(mailingList ->
-                    mailingList.getContacts().removeIf(c -> c.getId().equals(original.getId())));
+            for (MailingList mailingList : mailingLists) {
+                mailingList.getContacts().removeIf(c -> c.getId().equals(original.getId()));
+                changeRecordService.record(ChangeKind.MAILING_LIST, mailingList.getMailingListId(),
+                        ChangeAction.UPDATED,
+                        ChangeRecordService.membership("contacts", List.of(original.getEmail()), List.of()));
+            }
+            changeRecordService.record(ChangeKind.CONTACT, original.getEmail(), ChangeAction.DELETED, null);
             remove(original);
             log.info("Deleted contact " + original.getId() + ", taken off " + mailingLists.size() + " mailing lists");
             return true;

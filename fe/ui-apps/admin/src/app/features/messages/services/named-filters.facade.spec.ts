@@ -19,7 +19,7 @@ const API_BASE = '/rest';
 const LIST_URL = `${API_BASE}/filters/all`;
 
 interface FakeAuth {
-  isAuthenticated: ReturnType<typeof signal<boolean>>;
+  hasDomainUserRole: ReturnType<typeof signal<boolean>>;
 }
 
 // The GET (list) now runs through httpResource → HttpClient; only the mutations
@@ -44,7 +44,7 @@ interface Setup {
 }
 
 function setup(): Setup {
-  const auth: FakeAuth = { isAuthenticated: signal(false) };
+  const auth: FakeAuth = { hasDomainUserRole: signal(false) };
   const api: FakeApi = { add: vi.fn(), remove: vi.fn() };
   const messages: FakeMessagesFacade = {
     filter: { requestParams: signal(''), applyQueryString: vi.fn() },
@@ -97,13 +97,16 @@ describe('NamedFiltersFacade', () => {
     s.httpMock.verify();
   });
 
-  it('namedFilters is [] when anonymous and does not fetch', () => {
+  it('namedFilters is [] without the user role in the domain and does not fetch, also when asked to load', async () => {
+    s.facade.load();
+    await settle();
     expect(s.facade.namedFilters()).toEqual([]);
+    expect(s.facade.loadFailed()).toBe(false);
     s.httpMock.expectNone(LIST_URL);
   });
 
   it('does not fetch on login until load() is called (lazy load)', async () => {
-    s.auth.isAuthenticated.set(true);
+    s.auth.hasDomainUserRole.set(true);
     await settle();
     s.httpMock.expectNone(LIST_URL);
 
@@ -113,7 +116,7 @@ describe('NamedFiltersFacade', () => {
   });
 
   it('exposes the loaded filters after a successful load', async () => {
-    s.auth.isAuthenticated.set(true);
+    s.auth.hasDomainUserRole.set(true);
     s.facade.load();
     await settle();
     s.httpMock
@@ -132,7 +135,7 @@ describe('NamedFiltersFacade', () => {
   // Regression: resource.value() throws when the resource is in error state. The
   // facade must guard reads via hasValue() so consumers get an empty list, not a throw.
   it('does not throw when the loader errors — namedFilters returns []', async () => {
-    s.auth.isAuthenticated.set(true);
+    s.auth.hasDomainUserRole.set(true);
     s.facade.load();
     await settle();
     s.httpMock.expectOne(LIST_URL).flush('Forbidden', { status: 403, statusText: 'Forbidden' });
@@ -145,7 +148,7 @@ describe('NamedFiltersFacade', () => {
 
   // A failed load must not read as "no saved filters"; the menu needs to tell the two apart.
   it('loadFailed is true after a failed load and false after a good one', async () => {
-    s.auth.isAuthenticated.set(true);
+    s.auth.hasDomainUserRole.set(true);
     expect(s.facade.loadFailed()).toBe(false);
 
     s.facade.load();
@@ -171,7 +174,7 @@ describe('NamedFiltersFacade', () => {
   });
 
   it('a reload after a good load keeps hasLoaded true, so the list stays in the menu', async () => {
-    s.auth.isAuthenticated.set(true);
+    s.auth.hasDomainUserRole.set(true);
     s.facade.load();
     await settle();
     s.httpMock.expectOne(LIST_URL).flush([{ id: 7, name: 'Foo', parameters: '' } as NamedFilter]);
@@ -189,15 +192,15 @@ describe('NamedFiltersFacade', () => {
     await settle();
   });
 
-  it('loadFailed is false once the user logs out after a failed load', async () => {
-    s.auth.isAuthenticated.set(true);
+  it('loadFailed is false once the role is gone after a failed load', async () => {
+    s.auth.hasDomainUserRole.set(true);
     s.facade.load();
     await settle();
     s.httpMock.expectOne(LIST_URL).flush('Boom', { status: 500, statusText: 'Server Error' });
     await settle();
     expect(s.facade.loadFailed()).toBe(true);
 
-    s.auth.isAuthenticated.set(false);
+    s.auth.hasDomainUserRole.set(false);
     await settle();
     expect(s.facade.loadFailed()).toBe(false);
   });
@@ -206,7 +209,7 @@ describe('NamedFiltersFacade', () => {
   it('a failed delete shows the remove error as a toast and keeps the list', async () => {
     const notifications = TestBed.inject(NotificationService);
     const filter = { id: 7, name: 'Foo', parameters: '' } as NamedFilter;
-    s.auth.isAuthenticated.set(true);
+    s.auth.hasDomainUserRole.set(true);
     s.facade.load();
     await settle();
     s.httpMock.expectOne(LIST_URL).flush([filter]);
@@ -228,7 +231,7 @@ describe('NamedFiltersFacade', () => {
   it('a delete that succeeds shows no error and reloads the list', async () => {
     const notifications = TestBed.inject(NotificationService);
     const filter = { id: 7, name: 'Foo', parameters: '' } as NamedFilter;
-    s.auth.isAuthenticated.set(true);
+    s.auth.hasDomainUserRole.set(true);
     s.facade.load();
     await settle();
     s.httpMock.expectOne(LIST_URL).flush([filter]);
@@ -245,15 +248,15 @@ describe('NamedFiltersFacade', () => {
     expect(s.facade.namedFilters()).toEqual([]);
   });
 
-  it('clears state when the user logs out (resource returns to idle)', async () => {
-    s.auth.isAuthenticated.set(true);
+  it('clears state when the user logs out or enters a domain without the role (resource returns to idle)', async () => {
+    s.auth.hasDomainUserRole.set(true);
     s.facade.load();
     await settle();
     s.httpMock.expectOne(LIST_URL).flush([{ id: 1, name: 'Foo', parameters: '' } as NamedFilter]);
     await settle();
     expect(s.facade.namedFilters().map((f) => f.name)).toEqual(['Foo']);
 
-    s.auth.isAuthenticated.set(false);
+    s.auth.hasDomainUserRole.set(false);
     await settle();
     expect(s.facade.namedFilters()).toEqual([]);
     expect(s.facade.lastError()).toBeUndefined();

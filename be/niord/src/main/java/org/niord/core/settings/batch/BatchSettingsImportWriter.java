@@ -18,6 +18,7 @@ package org.niord.core.settings.batch;
 import org.springframework.stereotype.Component;
 
 import org.niord.core.batch.AbstractItemHandler;
+import org.niord.core.changes.ChangeActors;
 import org.niord.core.settings.Setting;
 import org.niord.core.settings.SettingsService;
 
@@ -41,7 +42,7 @@ public class BatchSettingsImportWriter extends AbstractItemHandler {
     public void writeItems(List<Object> items) throws Exception {
         for (Object i : items) {
             Setting setting = (Setting) i;
-            settingsService.set(setting);
+            ChangeActors.asImporter(job, () -> settingsService.set(setting));
         }
         getLog().info(String.format("Updated %d settings", items.size()));
     }

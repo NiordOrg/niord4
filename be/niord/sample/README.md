@@ -31,7 +31,8 @@ zips and docker export tars, and refuses a docker save tar).
   when `da` is a model language, because the sample runs in English by default (see Languages below) and a field
   the template cannot fill in fails the whole run. `fetch-firing-exercises.js` differs by its search: it calls
   `MessageSearchService.searchOrFail`, not `search`, so a failed search fails the mailing-list trigger rather than
-  mail an empty schedule. One more exception: since the country split's P7,
+  mail an empty schedule; and it takes a period with a start or an end only, whose known time `audio-broadcast.ftl`
+  then prints alone. One more exception: since the country split's P7,
   the `Audio` entry of `archive/promulgation-types.json` restates the base product's `Audio` (English, priority 50)
   with its `niord-nw` link, as its `NAVTEX` and `Twitter` entries restate theirs. Within the bootstrap run a value
   this archive gives replaces the base product's (the owner's ruling of 2026-10-24), and a changed base row is what

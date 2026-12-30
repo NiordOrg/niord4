@@ -60,6 +60,7 @@ public class MessageSeriesRestService {
 
     /** Returns all message series */
     @GetMapping(value = "/all", produces = "application/json;charset=UTF-8")
+    @RolesAllowed(Roles.USER)
     public List<SystemMessageSeriesVo> getAllMessageSeries(
             @RequestParam(name = "messageNumbers", defaultValue = "false") boolean messageNumbers) {
         List<SystemMessageSeriesVo> messageSeries = new ArrayList<>();
@@ -134,6 +135,7 @@ public class MessageSeriesRestService {
 
     /** Returns the next message series number for the given year */
     @GetMapping(value = "/series/{seriesIds}/number/{year}", produces = "application/json;charset=UTF-8")
+    @RolesAllowed(Roles.SYSADMIN)
     public Integer getNextMessageSeriesNumber(
             @PathVariable("seriesIds") String seriesIds,
             @PathVariable("year") int year) {
@@ -159,6 +161,7 @@ public class MessageSeriesRestService {
 
     /** Computes the next message series number for the given year */
     @GetMapping(value = "/series/{seriesIds}/compute-number/{year}", produces = "application/json;charset=UTF-8")
+    @RolesAllowed(Roles.SYSADMIN)
     public Integer computeNextMessageSeriesNumber(
             @PathVariable("seriesIds") String seriesIds,
             @PathVariable("year") int year) {

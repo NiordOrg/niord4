@@ -30,10 +30,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
  * Integration tests for {@link org.niord.web.aton.AtonTileRestService}: the HTTP contract of the
  * {@code /rest/aton-tiles/{z}/{x}/{y}.png} OpenStreetMap-style tile endpoint.
  *
- * <p><b>Authorization model under test.</b> The service is {@code @PermitAll}, so the single
- * {@code GET} handler is public: an anonymous caller (no token, no {@code NiordDomain} header) reaches
- * the handler and receives {@code 200}. There is therefore no tier oracle to exercise here; the
- * meaningful behavior is the rendered tile itself, not an authorization decision.
+ * <p><b>Authorization model under test.</b> The handler requires the {@code editor} role.
  *
  * <p><b>Tile oracle.</b> The {@code AtonNode} table is empty in the seed, so for every requested
  * {@code z/x/y} the bounds search returns no positions and the handler streams the blank 256x256
@@ -75,7 +72,7 @@ class AtonTileRestServiceITTest extends ITTest {
 
     /** Requests a tile outside the served pyramid: 400, and nothing cached or written for it. */
     private void assertRefused(int z, int x, int y) {
-        given()
+        given().auth().oauth2(accessToken("editor"))
                 .when().get(tile(z, x, y))
                 .then().statusCode(400);
 
@@ -87,13 +84,13 @@ class AtonTileRestServiceITTest extends ITTest {
     }
 
     // ------------------------------------------------------------------------------------------- //
-    // GET /{z}/{x}/{y}.png — no security annotation -> anonymous reaches the handler. The AtoN table
+    // GET /{z}/{x}/{y}.png — EDITOR. The AtoN table
     // is empty, so the blank 256x256 PNG is streamed for any tile: 200 + image/png + non-empty body.
     // ------------------------------------------------------------------------------------------- //
 
     @Test
-    void streamTile_anonymousReturnsNonEmptyPngForBlankTile() {
-        byte[] body = given()
+    void streamTile_returnsNonEmptyPngForBlankTile() {
+        byte[] body = given().auth().oauth2(accessToken("editor"))
                 .when().get(tile(2, 2, 1))
                 .then().statusCode(200).contentType("image/png")
                 .extract().asByteArray();
@@ -103,16 +100,16 @@ class AtonTileRestServiceITTest extends ITTest {
     }
 
     @Test
-    void streamTile_anonymousReturnsPngForDeepZoomTile() {
-        given()
+    void streamTile_returnsPngForDeepZoomTile() {
+        given().auth().oauth2(accessToken("editor"))
                 .when().get(tile(5, 16, 10))
                 .then().statusCode(200).contentType("image/png");
     }
 
     @Test
-    void streamTile_anonymousReturnsPngForRootTile() {
+    void streamTile_returnsPngForRootTile() {
         // z=0/x=0/y=0 is the single world-spanning tile; still blank with an empty AtoN table.
-        given()
+        given().auth().oauth2(accessToken("editor"))
                 .when().get(tile(0, 0, 0))
                 .then().statusCode(200).contentType("image/png");
     }
@@ -121,7 +118,7 @@ class AtonTileRestServiceITTest extends ITTest {
     void streamTile_blankTileCarriesNoEtagAndConditionalRequestIsNot304() {
         // The blank-tile branch streams the file without attaching an EntityTag, so the first
         // response carries no ETag header at all...
-        String etag = given()
+        String etag = given().auth().oauth2(accessToken("editor"))
                 .when().get(tile(3, 4, 5))
                 .then().statusCode(200).contentType("image/png")
                 .extract().header("ETag");
@@ -129,7 +126,7 @@ class AtonTileRestServiceITTest extends ITTest {
 
         // ...and because there is no ETag to match, a second request that offers an If-None-Match
         // precondition is still served a full 200 image/png response, never a 304 Not Modified.
-        given()
+        given().auth().oauth2(accessToken("editor"))
                 .header("If-None-Match", "\"any-old-tag\"")
                 .when().get(tile(3, 4, 5))
                 .then().statusCode(200).contentType("image/png");
@@ -176,7 +173,7 @@ class AtonTileRestServiceITTest extends ITTest {
     void streamTile_lastTileOfTheDeepestZoomIsServed() {
         // The largest served coordinates: zoom MAX_ZOOM, column and row 2^MAX_ZOOM - 1.
         int last = (1 << AtonTileRestService.MAX_ZOOM) - 1;
-        given()
+        given().auth().oauth2(accessToken("editor"))
                 .when().get(tile(AtonTileRestService.MAX_ZOOM, last, last))
                 .then().statusCode(200).contentType("image/png");
     }

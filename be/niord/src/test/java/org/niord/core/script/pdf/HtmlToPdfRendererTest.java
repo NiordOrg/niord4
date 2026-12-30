@@ -104,6 +104,29 @@ public class HtmlToPdfRendererTest {
     }
 
     @Test
+    public void aDrawingThatCannotBeDrawnCostsItselfOnly() throws Exception {
+        // A path the drawing library cannot read, and a drawing that would load another file: the text after stays.
+        for (String content : List.of("<path d=\"not a path\"></path>",
+                "<image width=\"9\" height=\"9\" xlink:href=\"missing.png\" xmlns:xlink=\"http://www.w3.org/1999/xlink\"></image>")) {
+            ByteArrayOutputStream out = new ByteArrayOutputStream();
+            HtmlToPdfRenderer.newBuilder()
+                    .html("<html><head><style>svg{display:inline-block;}</style></head><body><p>before</p>"
+                            + "<svg width=\"100\" height=\"100\" xmlns=\"http://www.w3.org/2000/svg\">" + content + "</svg>"
+                            + "<p>after</p></body></html>")
+                    .pdf(out)
+                    .build()
+                    .render();
+            PdfReader reader = new PdfReader(out.toByteArray());
+            try {
+                String text = PdfTextExtractor.getTextFromPage(reader, 1);
+                Assertions.assertTrue(text.contains("before") && text.contains("after"), text);
+            } finally {
+                reader.close();
+            }
+        }
+    }
+
+    @Test
     public void rendersHtmlFromInputStreamClasspathResourceToValidPdf() throws Exception {
         // The html(InputStream) overload reads a classpath resource (/svg.html) and renders it to a valid PDF.
         ByteArrayOutputStream out = new ByteArrayOutputStream();

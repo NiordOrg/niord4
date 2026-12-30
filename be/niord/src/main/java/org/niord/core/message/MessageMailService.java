@@ -21,6 +21,7 @@ import org.springframework.stereotype.Service;
 import org.apache.commons.lang3.StringEscapeUtils;
 import org.apache.commons.lang3.StringUtils;
 import org.niord.core.NiordApp;
+import org.niord.core.dictionary.DictionaryService;
 import org.niord.core.mail.Mail.MailRecipient;
 import org.niord.core.mail.MailHtml;
 import org.niord.core.mail.ScheduledMail;
@@ -53,10 +54,20 @@ public class MessageMailService extends BaseService {
 
     private final NiordApp app;
 
-    MessageMailService(FmTemplateService templateService, UserService userService, NiordApp app) {
+    private final DictionaryService dictionaryService;
+
+    /** The key, in the {@code mail} dictionary, of the line that names the sender; {0} is the name */
+    static final String SENT_BY_KEY = "mail.sent_by";
+
+    /** The line for a deployment whose dictionary lacks the key */
+    static final String SENT_BY_BUILT_IN_TEXT = "Sent through Niord by {0}";
+
+    MessageMailService(FmTemplateService templateService, UserService userService, NiordApp app,
+                       DictionaryService dictionaryService) {
         this.templateService = templateService;
         this.userService = userService;
         this.app = app;
+        this.dictionaryService = dictionaryService;
     }
 
     /**
@@ -64,6 +75,9 @@ public class MessageMailService extends BaseService {
      * <p>
      * The texts of the template's messages are cleaned in place with {@link MailHtml#cleanMessage}, so pass
      * message value objects made for the mail.
+     * <p>
+     * Every mail made here is sent by a person: it starts with a line that names the current user, and the stored
+     * mail holds the user name. Neither comes from the caller.
      * @param mailTemplate the message mail template
      */
     @Transactional
@@ -124,11 +138,17 @@ public class MessageMailService extends BaseService {
                 // A message-support.ftl stored in the database may build hash-routed message links
                 mailContents = MessageLinks.rewriteHashLinks(mailContents, app.getBaseUri(), app.getMessageLinkBaseUri());
 
+                // Added here and not by the template, which is a deployment's own data: every mail gets the line
+                mailContents = FmTemplateService.withTopBlock(mailContents,
+                        sentByLine(user.getName(), mailTemplate.getLanguage()));
+
                 ScheduledMail scheduledMail = new ScheduledMail();
                 scheduledMail.setSubject(mailSubject);
                 scheduledMail.setHtmlContents(mailContents);
                 scheduledMail.addRecipient(new ScheduledMailRecipient(RecipientType.TO, recipient.getAddress().toString()));
-                scheduledMail.setSender(user.computeInternetAddress());
+                // Always a sender: a mail without one is a mailing list's, and goes out before the mails people send
+                scheduledMail.setSender(StringUtils.defaultIfBlank(user.computeInternetAddress(), user.getUsername()));
+                scheduledMail.setSenderUsername(user.getUsername());
                 saveEntity(scheduledMail);
 
                 String msg = "Mail scheduled to " + mailTo + " in " + (System.currentTimeMillis() - t0) + " ms";
@@ -138,6 +158,18 @@ public class MessageMailService extends BaseService {
                 throw e;
             }
         }
+    }
+
+    /**
+     * The line at the top of a mail that says who sent it, as HTML: the text of the {@code mail} dictionary in the
+     * mail's language, else the built-in English one, with the name in it, escaped
+     */
+    private String sentByLine(String name, String language) {
+        String text = StringUtils.defaultIfBlank(
+                dictionaryService.value("mail", language, SENT_BY_KEY), SENT_BY_BUILT_IN_TEXT);
+        // Every line names the sender, also when a deployment's text has lost its placeholder
+        String line = text.contains("{0}") ? text.replace("{0}", name) : text + " " + name;
+        return "<p class=\"sent-by\" style=\"margin: 0 0 12px 0\">" + StringEscapeUtils.escapeHtml4(line) + "</p>";
     }
 
     /**

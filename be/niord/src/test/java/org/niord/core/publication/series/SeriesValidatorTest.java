@@ -599,13 +599,49 @@ public class SeriesValidatorTest {
         assertDoesNotFire("S-23", s);
 
         for (String key : List.of("week", "weekTo", "WEEKTO", " year ", "Edition",
-                "yearNumber", "WeekNumber", "weeks", " Weeks ")) {
+                "yearNumber", "WeekNumber", "weeks", " Weeks ",
+                "executionMode", "messages", "areaHeadings", "searchCriteria", "pageSize", "pageOrientation",
+                "mapThumbnails", "separatePageIds", "frontPage", "groups", "MESSAGES", " frontpage ")) {
             PublicationSeries t = valid();
             t.getReportParams().put(key, "1");
             assertFires("S-23", t);
             assertTrue(SeriesValidator.validate(t, LANGS).stream()
                             .anyMatch(e -> "S-23".equals(e.rule()) && e.field().startsWith("reportParams.")),
                     "named against the row, so the form can show it there: " + key);
+        }
+    }
+
+    /** The refusal says where the value comes from: the issue, or Niord itself */
+    @Test
+    public void aReservedReportParameterSaysWhoSetsIt() {
+        PublicationSeries s = valid();
+        s.getReportParams().put("week", "12");
+        s.getReportParams().put("messages", "x");
+        List<String> said = SeriesValidator.hardRules(s).stream()
+                .map(SeriesValidator.FieldError::message).sorted().toList();
+        assertEquals(List.of("'messages' is set by Niord and cannot be typed here",
+                "'week' is taken from the issue and cannot be typed here"), said);
+    }
+
+    /** S-26: a language is a code, on a draft too; that the installation does not run it is S-11's question */
+    @BindsRule({"S-26"})
+    @Test
+    public void aLanguageIsALanguageCode() {
+        for (String code : List.of("en", "da", "kl", "fil", "pt-BR", "zh-Hant-TW", "es-419")) {
+            PublicationSeries s = valid();
+            s.getLanguages().add(code);
+            assertDoesNotFire("S-26", s);
+        }
+        for (String other : List.of("", " ", "e", "EN", "engl", "da_DK", "da-", "da ", "d4", "da/en", "da.en", "..")) {
+            PublicationSeries listed = valid();
+            listed.getLanguages().add(other);
+            assertFires("S-26", listed);
+            assertTrue(SeriesValidator.hardRules(listed).stream().anyMatch(e -> "S-26".equals(e.rule())),
+                    "refused on a draft too: '" + other + "'");
+
+            PublicationSeries described = valid();
+            described.createDesc(other).setName("EfS");
+            assertFires("S-26", described);
         }
     }
 
@@ -622,7 +658,7 @@ public class SeriesValidatorTest {
      */
     @Test
     public void theHardRulesAreExactlyTheOnesADraftMayNotBreak() {
-        assertEquals(Set.of("S-20a", "S-20b", "S-22", "S-23"), SeriesValidator.HARD_RULES);
+        assertEquals(Set.of("S-20a", "S-20b", "S-22", "S-23", "S-26"), SeriesValidator.HARD_RULES);
 
         PublicationSeries incomplete = valid();
         incomplete.setNominalCutoffDay(null);

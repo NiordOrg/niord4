@@ -22,7 +22,7 @@ import { seriesRuleKey } from './publication-errors';
 /**
  * The rules `SeriesValidator` reports on a field error.
  *
- * S-1 to S-25 are the series rules; D-7 is the desc rule it enforces alongside
+ * S-1 to S-26 are the series rules; D-7 is the desc rule it enforces alongside
  * them, and it is easy to miss precisely because it is not in the S range.
  */
 const SERIES_RULES = [
@@ -59,6 +59,8 @@ const SERIES_RULES = [
   // other than itself and not a compilation in its own right.
   'S-24',
   'S-25',
+  // A language is a language code; whether the installation runs it is S-11.
+  'S-26',
   'D-7',
 ] as const;
 

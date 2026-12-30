@@ -30,7 +30,10 @@ import java.util.List;
  *     message filters, publication message-tag filters and field-template assignments. The script
  *     gets no Java at all. {@code --no-java} leaves out {@code Java}, {@code Packages}, {@code java} and the
  *     other package roots, and the deny-all class filter makes Nashorn refuse Java reflection on the objects
- *     a caller hands in. It also has no {@code load}, so it cannot read a script from a file or a URL.</li>
+ *     a caller hands in. It also has no {@code load}, so it cannot read a script from a file or a URL, and no
+ *     {@code __noSuchProperty__}, through which Nashorn gives a script the engine itself and its context by the
+ *     names {@code engine} and {@code context}. So a sandboxed engine reads the values
+ *     put into it with {@link ScriptEngine#put(String, Object)} only, not those of replaced engine-scope bindings.</li>
  *     <li>{@link #trusted()} runs the JavaScript resources a system administrator writes: template scripts and
  *     batch scripts. They look up services through {@code CdiUtils} and use {@code java.util}, so they keep
  *     Java access and {@code load} (which {@link JsResourceService} wraps for the {@code niord:} scheme).</li>
@@ -46,7 +49,8 @@ import java.util.List;
 public final class NashornEngines {
 
     /** Globals removed from a sandboxed engine */
-    static final List<String> SANDBOXED_REMOVED_GLOBALS = List.of("exit", "quit", "load", "loadWithNewGlobal");
+    static final List<String> SANDBOXED_REMOVED_GLOBALS = List.of("exit", "quit", "load", "loadWithNewGlobal",
+            "__noSuchProperty__");
 
     /** Globals removed from a trusted engine; {@code load} stays for the {@code niord:} scheme */
     static final List<String> TRUSTED_REMOVED_GLOBALS = List.of("exit", "quit", "loadWithNewGlobal");

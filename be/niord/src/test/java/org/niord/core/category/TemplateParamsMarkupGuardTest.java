@@ -46,6 +46,14 @@ class TemplateParamsMarkupGuardTest {
         return entry;
     }
 
+    /** What a template prints after a "<" at the end, or in place of a placeholder, decides whether it starts a tag */
+    @Test
+    void aTextThatCouldStartATagWithWhatFollowsIsMarkup() {
+        assertTrue(TemplateExecutionService.containsMarkup(List.of(Map.of("name", "depth <"))));
+        assertTrue(TemplateExecutionService.containsMarkup(List.of(Map.of("name", "<{colour}"))));
+        assertFalse(TemplateExecutionService.containsMarkup(List.of(Map.of("name", "{colour} < 2 m\n"))));
+    }
+
     @Test
     void plainTextNumbersAndNullsAreAllowed() {
         Map<String, Object> params = new HashMap<>();

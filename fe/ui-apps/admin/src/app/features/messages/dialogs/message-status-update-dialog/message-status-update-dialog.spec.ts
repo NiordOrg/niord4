@@ -548,6 +548,18 @@ describe('MessageStatusUpdateDialog — the publish gate (MSG10)', () => {
     });
   });
 
+  it('marks a row whose ID another message already has', () => {
+    const { comp, access } = setup({
+      updateFailure: refusedWith([{ messageId: 'a', reasons: [{ code: 'SHORT_ID_TAKEN' }] }]),
+    });
+    comp.open([titled('a', 'DRAFT')]);
+    access.setTarget('a', 'VERIFIED');
+
+    access.save();
+
+    expect(access.rowReasons().get('a')).toEqual([{ code: 'SHORT_ID_TAKEN' }]);
+  });
+
   it('a 409 whose refusals name no row of the dialog falls back to the detail toast', () => {
     const { comp, access, notifyError } = setup({
       updateFailure: refusedWith([{ messageId: 'elsewhere', reasons: ['NO_TITLE'] }]),

@@ -15,7 +15,13 @@
  */
 package org.niord.core.keycloak;
 
+import ch.qos.logback.classic.Logger;
+import ch.qos.logback.classic.spi.ILoggingEvent;
+import ch.qos.logback.core.read.ListAppender;
 import org.junit.jupiter.api.Test;
+import org.niord.core.changes.ChangeAction;
+import org.niord.core.changes.ChangeKind;
+import org.niord.core.changes.ChangeRecordService;
 import org.niord.core.domain.Domain;
 import org.niord.core.user.CurrentUserContext;
 import org.niord.core.user.vo.GroupVo;
@@ -26,11 +32,16 @@ import org.springframework.security.oauth2.jwt.Jwt;
 
 import java.lang.reflect.Field;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 
 /**
  * Tier-1 unit tests for the {@link KeycloakIntegrationService} admin operations that the existing
@@ -78,11 +89,14 @@ public class KeycloakIntegrationServiceAdminStubTest {
         };
     }
 
-    private static KeycloakIntegrationService service(KeycloakAdminStub stub) throws Exception {
+    private final ChangeRecordService changeRecords = mock(ChangeRecordService.class);
+
+    private KeycloakIntegrationService service(KeycloakAdminStub stub) throws Exception {
         KeycloakIntegrationService svc = new KeycloakIntegrationService();
         set(svc, "authServerUrl", stub.baseUrl());
         set(svc, "log", LoggerFactory.getLogger("kc-admin"));
         set(svc, "currentUserContext", authenticatedContext());
+        set(svc, "changeRecordService", changeRecords);
         return svc;
     }
 
@@ -161,7 +175,7 @@ public class KeycloakIntegrationServiceAdminStubTest {
             String clientUuid = stub.clientUuid("niord-client-nw");
             stub.withGroupClientRoles("grp-7", clientUuid, "user", "editor");
 
-            List<String> roles = service(stub).getKeycloakRoles(domain("niord-client-nw"), "grp-7");
+            List<String> roles = service(stub).getKeycloakRoles(clientUuid, "grp-7");
 
             assertEquals(List.of("user", "editor"), roles);
         }
@@ -223,6 +237,111 @@ public class KeycloakIntegrationServiceAdminStubTest {
                     .anyMatch(r -> r.method().equals("PUT") && r.path().equals("/admin/realms/niord/users/u-up"));
             assertTrue(got, "update must first read the existing user");
             assertTrue(put, "update must PUT the modified user");
+            // The names of the changed fields, never the person's address
+            verify(changeRecords).recordMade(ChangeKind.USER, "alice-renamed", ChangeAction.UPDATED,
+                    Map.of("changed", List.of("email")));
+        }
+    }
+
+    @Test
+    public void getKeycloakClientUuidsMapsEachClientIdToItsUuid() throws Exception {
+        try (KeycloakAdminStub stub = KeycloakAdminStub.start().withClient("niord-nw")) {
+            assertEquals(Map.of(
+                            "niord-nw", stub.clientUuid("niord-nw"),
+                            KeycloakAdminStub.REALM_MANAGEMENT, KeycloakAdminStub.REALM_MANAGEMENT_UUID),
+                    service(stub).getKeycloakClientUuids());
+        }
+    }
+
+    @Test
+    public void getEffectiveGroupRolesReadsWhatAMemberGetsOnEachClient() throws Exception {
+        try (KeycloakAdminStub stub = KeycloakAdminStub.start().withClient("niord-nw").withClient("niord-nm")) {
+            String nw = stub.clientUuid("niord-nw");
+            String nm = stub.clientUuid("niord-nm");
+            stub.withGroupClientRoles("grp-1", nw, "editor")
+                    .withEffectiveGroupRoles("grp-1", nw, "editor", "user");
+
+            assertEquals(Map.of("niord-nw", Set.of("editor", "user"), "niord-nm", Set.of()),
+                    service(stub).getEffectiveGroupRoles("grp-1", Map.of("niord-nw", nw, "niord-nm", nm)));
+            assertEquals("Bearer test-token", stub.http().firstRequestForPath(
+                    "/admin/realms/niord/groups/grp-1/role-mappings/clients/" + nw + "/composite")
+                    .header("Authorization"));
+        }
+    }
+
+    @Test
+    public void getEffectiveUserRolesReadsWhatTheAccountHoldsOnEachClient() throws Exception {
+        try (KeycloakAdminStub stub = KeycloakAdminStub.start().withClient("niord-nw").withClient("niord-nm")) {
+            String nw = stub.clientUuid("niord-nw");
+            String nm = stub.clientUuid("niord-nm");
+            stub.withEffectiveUserRoles("u-1", nm, "admin", "editor", "user");
+
+            assertEquals(Map.of("niord-nw", Set.of(), "niord-nm", Set.of("admin", "editor", "user")),
+                    service(stub).getEffectiveUserRoles("u-1", Map.of("niord-nw", nw, "niord-nm", nm)));
+        }
+    }
+
+    @Test
+    public void addKeycloakUserSetsThePasswordOnTheAccountItCreatedWhateverIdTheTemplateHas() throws Exception {
+        try (KeycloakAdminStub stub = KeycloakAdminStub.start().withUser("u-existing", "somebody")) {
+            UserVo user = new UserVo();
+            user.setKeycloakId("u-existing");
+            user.setUsername("new.user");
+            user.setKeycloakPassword("test-password");
+
+            service(stub).addKeycloakUser(user);
+
+            assertEquals(List.of(
+                            "POST /admin/realms/niord/users",
+                            "PUT /admin/realms/niord/users/created-user-1/reset-password"),
+                    stub.writes(), "the only writes are the create and the created account's password");
+            verify(changeRecords).recordMade(ChangeKind.USER, "new.user", ChangeAction.CREATED, null);
+            verify(changeRecords).recordMade(ChangeKind.USER, "new.user", ChangeAction.UPDATED,
+                    Map.of("password", "set"));
+        }
+    }
+
+    /** Without the header that names the new account, the account with exactly the username is the created one */
+    @Test
+    public void addKeycloakUserFindsTheCreatedAccountByItsExactUsernameWhenTheAnswerDoesNotNameIt() throws Exception {
+        try (KeycloakAdminStub stub = KeycloakAdminStub.start().withoutUserLocation()
+                .withUser("u-other", "new.user.two").withUser("u-new", "new.user")) {
+            UserVo user = new UserVo();
+            user.setKeycloakId("u-other");
+            user.setUsername("New.User");
+            user.setKeycloakPassword("test-password");
+
+            service(stub).addKeycloakUser(user);
+
+            assertEquals(List.of(
+                            "POST /admin/realms/niord/users",
+                            "PUT /admin/realms/niord/users/u-new/reset-password"),
+                    stub.writes());
+        }
+    }
+
+    /** One line in the log per password set: whose it is and who set it, and not the password */
+    @Test
+    public void aPasswordThatIsSetIsLoggedWithTheAccountAndTheCaller() throws Exception {
+        Logger logger = (Logger) LoggerFactory.getLogger("kc-admin");
+        ListAppender<ILoggingEvent> appender = new ListAppender<>();
+        appender.start();
+        logger.addAppender(appender);
+        try (KeycloakAdminStub stub = KeycloakAdminStub.start().withUser("u-up", "alice")) {
+            UserVo user = new UserVo();
+            user.setKeycloakId("u-up");
+            user.setUsername("alice");
+            service(stub).updateKeycloakUser(user);
+            assertEquals(List.of(), appender.list, "no password, no line");
+            verifyNoInteractions(changeRecords);
+
+            user.setKeycloakPassword("test-password");
+            service(stub).updateKeycloakUser(user);
+
+            assertEquals(List.of("Password of Keycloak user alice set by tester"),
+                    appender.list.stream().map(ILoggingEvent::getFormattedMessage).toList());
+        } finally {
+            logger.detachAppender(appender);
         }
     }
 }

@@ -57,6 +57,7 @@ import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 import java.util.stream.Collectors;
 
 /**
@@ -197,6 +198,12 @@ public class ScriptResourceRestService extends AbstractBatchableRestService {
             }
         }
         return executeBatchJobFromUploadedFile(request, "script-resource-import");
+    }
+
+    /** The ticks of the import preview, read by the import job */
+    @Override
+    protected Set<String> acceptedFormFields() {
+        return Set.of(ScriptResourceImportService.ADD, ScriptResourceImportService.OVERWRITE);
     }
 
     /** Reads the one uploaded file as a list of script resources; 400 when there is none or it is not one */

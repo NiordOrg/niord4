@@ -19,10 +19,12 @@ package org.niord.core.batch;
 import org.springframework.stereotype.Service;
 
 import tools.jackson.core.type.TypeReference;
-import org.apache.commons.io.IOUtils;
+import org.apache.commons.io.FileUtils;
 import org.apache.commons.lang3.StringUtils;
 import org.niord.core.batch.vo.BatchSetVo;
 import org.niord.core.bootstrap.BootstrapRun;
+import org.niord.core.user.User;
+import org.niord.core.user.UserService;
 import org.niord.core.util.JsonUtils;
 import org.niord.core.util.MdcContext;
 import org.niord.core.util.ZipUtils;
@@ -83,6 +85,9 @@ public class BatchSetService {
     @Inject
     BatchService batchService;
 
+    @Inject
+    UserService userService;
+
     /**
      * Reads the batch set specification from the given folder
      * @param folder the folder
@@ -107,9 +112,17 @@ public class BatchSetService {
         return new BatchSetSpecification(folder, batchSetItems);
     }
 
-    /** Called to start a batch set execution from a zipped batch set archive **/
-    @SuppressWarnings("all")
+    /**
+     * Called to start a batch set execution from a zipped batch set archive. An archive above the limits of
+     * {@link ZipUtils.ArchiveLimits}, or that cannot be unpacked, is refused and leaves no files.
+     */
     public void extractAndExecuteBatchSetArchive(InputStream inputStream, StringBuilder txt) throws Exception {
+        extractAndExecuteBatchSetArchive(inputStream, txt, new ZipUtils.ArchiveLimits());
+    }
+
+    /** The same, with the given limits: one object for several archives counts what they unpack to together */
+    public void extractAndExecuteBatchSetArchive(InputStream inputStream, StringBuilder txt, ZipUtils.ArchiveLimits limits)
+            throws Exception {
 
         // Create a work folder the batch expiry reaches: the ten-day sweep walks batch-jobs/<job>/execution/
         // and nothing else, so the archive is unpacked under a job folder of its own, where it goes after ten days
@@ -120,27 +133,37 @@ public class BatchSetService {
 
         // Unzip the archive. Every entry must land inside the folder (ZipUtils.resolveEntry fails otherwise).
         log.info("Unzipping batch set zip archive to folder " + folder);
-        //get the zip file content
-        ZipInputStream zis = new ZipInputStream(inputStream);
-        ZipEntry entry = zis.getNextEntry();
-        while (entry != null) {
-            File entryDestination = ZipUtils.resolveEntry(folder, entry.getName()).toFile();
-            if (entry.isDirectory()) {
-                entryDestination.mkdirs();
-            } else {
-                entryDestination.getParentFile().mkdirs();
-                try (OutputStream out = new FileOutputStream(entryDestination)) {
-                    IOUtils.copy(zis, out);
-                }
-            }
-            entry = zis.getNextEntry();
+        try {
+            unzip(inputStream, folder, limits);
+        } catch (IOException | RuntimeException e) {
+            // Nothing is started from a half-unpacked archive, so its files do not wait for the sweep
+            FileUtils.deleteQuietly(folder.toFile());
+            throw e;
         }
-        zis.closeEntry();
 
         // Execute the batch set, once every job it names is one a batch set may run
         BatchSetSpecification batchSetSpec = readBatchSetFromFolder(folder);
         checkJobs(batchSetSpec);
         executeBatchSet(batchSetSpec, txt);
+    }
+
+    /** Unpacks an archive into a folder, counting what it unpacks to */
+    private static void unzip(InputStream inputStream, Path folder, ZipUtils.ArchiveLimits limits) throws IOException {
+        ZipInputStream zis = new ZipInputStream(inputStream);
+        ZipEntry entry;
+        while ((entry = zis.getNextEntry()) != null) {
+            limits.countEntry();
+            Path destination = ZipUtils.resolveEntry(folder, entry.getName());
+            if (entry.isDirectory()) {
+                Files.createDirectories(destination);
+                limits.skip(zis);
+            } else {
+                Files.createDirectories(destination.getParent());
+                try (OutputStream out = Files.newOutputStream(destination)) {
+                    limits.counted(zis).transferTo(out);
+                }
+            }
+        }
     }
 
     /**
@@ -173,11 +196,13 @@ public class BatchSetService {
     }
 
     /**
-     * Starts executing a batch set by scheduling each batch job of the specification
+     * Starts executing a batch set by scheduling each batch job of the specification. Each job names the person who
+     * uploaded the set: read here, on the request's thread, since nobody is signed in on the thread that starts it.
      * @param batchSetSpec the batch set specification
      */
     private void executeBatchSet(BatchSetSpecification batchSetSpec, StringBuilder txt) {
         txt = txt != null ? txt : new StringBuilder();
+        User uploader = userService.currentUser();
 
         for (BatchSetVo batchSetItem : batchSetSpec.getBatchSetItems()) {
 
@@ -194,7 +219,7 @@ public class BatchSetService {
             // runs on the POST /rest/batch/execute-batch-set request thread. Capture the correlation
             // context now: by the time the task fires (delay ms later) the request is long gone, so
             // without this the log lines for a failing batch-set item name no request at all.
-            Runnable item = MdcContext.wrapRunnable(() -> executeBatchSetItem(execution));
+            Runnable item = MdcContext.wrapRunnable(() -> executeBatchSetItem(execution, uploader));
             new java.util.Timer().schedule(
                     new TimerTask() {
                         @Override
@@ -209,8 +234,9 @@ public class BatchSetService {
 
     /**
      * Called in order to execute a batch set item
+     * @param uploader the person who uploaded the batch set, or null when there is none
      */
-    private void executeBatchSetItem(BatchSetExecution batchSetExecution) {
+    private void executeBatchSetItem(BatchSetExecution batchSetExecution, User uploader) {
         String batchJobName = batchSetExecution.getBatchSetItem().getJobName();
         String batchFileName = batchSetExecution.getBatchSetItem().getFileName();
         if (StringUtils.isBlank(batchFileName)) {
@@ -239,7 +265,8 @@ public class BatchSetService {
                     batchJobName,
                     in,
                     file.getFileName().toString(),
-                    properties);
+                    properties,
+                    uploader);
         } catch (Exception e) {
             log.error("Error executing batch set item " + batchJobName + " from file " + file);
         }

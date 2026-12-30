@@ -366,6 +366,54 @@ class MapImagePlannerTest {
         assertEquals(1, marks.stream().filter(PathMark.class::isInstance).count(), "the pen on the line: " + marks);
     }
 
+    // ------------------------------------------------------------------------------------------- //
+    // The tags along a line
+    // ------------------------------------------------------------------------------------------- //
+
+    /** The tags of a line with several segments, one of no length, lie where the point at that length of it lies */
+    @Test
+    void theTagsLieAtHalfTheSpacingAndThenEverySpacingAlongTheLine() {
+        double[] flat = { 0, 0, 300, 400, 300, 400, 300, 1000, -200, 1000, -200, 990 };
+        double total = OpenLayersGeometry.lineStringLength(flat, 0, flat.length);
+        for (double spacing : new double[] { 7, 70, 250, 333.3, 500 }) {
+            double[] tags = MapImagePlanner.alongLine(new OpenLayersGeometry.LineString(flat), spacing).flat();
+
+            List<double[]> expected = new ArrayList<>();
+            for (double d = spacing / 2; d < total; d += spacing) {
+                expected.add(OpenLayersGeometry.coordinateAt(flat, 0, flat.length, d / total));
+            }
+            assertEquals(2 * expected.size(), tags.length, "the number of tags at spacing " + spacing);
+            for (int i = 0; i < expected.size(); i++) {
+                assertEquals(expected.get(i)[0], tags[2 * i], 1e-6);
+                assertEquals(expected.get(i)[1], tags[2 * i + 1], 1e-6);
+            }
+        }
+    }
+
+    @Test
+    void aLineShorterThanHalfTheSpacingHasOneTagAtItsMiddle() {
+        double[] tags = MapImagePlanner.alongLine(
+                new OpenLayersGeometry.LineString(new double[] { 0, 0, 10, 0 }), 100).flat();
+
+        assertEquals(2, tags.length);
+        assertEquals(5, tags[0], 1e-9);
+    }
+
+    /** A line that folds many times is far longer than the image: it gets a bounded number of tags, evenly spaced */
+    @Test
+    void aLineThatFoldsManyTimesHasABoundedNumberOfTags() {
+        double[] flat = new double[2 * 5000];
+        for (int i = 0; i < 5000; i++) {
+            flat[2 * i] = i % 2 * 1000;
+        }
+
+        double[] tags = MapImagePlanner.alongLine(new OpenLayersGeometry.LineString(flat), 10).flat();
+
+        assertEquals(2 * MapImagePlanner.MAX_TAGS_PER_LINE, tags.length);
+        // The line is 4,999,000 long, so the tags are 2,499.5 apart: the first is 1,249.75 along it, on the way back
+        assertEquals(750.25, tags[0], 1e-6);
+    }
+
     private static double[][][] deepCopy(double[][][] rings) {
         return Arrays.stream(rings)
                 .map(ring -> Arrays.stream(ring).map(double[]::clone).toArray(double[][]::new))

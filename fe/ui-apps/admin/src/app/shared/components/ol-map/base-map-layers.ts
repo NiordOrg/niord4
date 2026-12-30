@@ -22,8 +22,8 @@ import { wmsLayerVisibility } from './wms-layer-visibility';
  *   the switcher when `openSeaMapLayerEnabled` is set; hosts whose map never
  *   offers OpenSeaMap opt out entirely via `[openSeaMap]="false"`.
  * - WMS renders only when the deployment enables it (`wmsLayerEnabled` +
- *   `wmsUrl`) and — for a protected WMS — the user is authenticated (see
- *   {@link wmsLayerVisibility}); it starts visible per `wmsLayerEnabledByDefault`.
+ *   `wmsUrl`) and — for a protected WMS — the user holds the `user` role in
+ *   the session domain (see {@link wmsLayerVisibility}); it starts visible per `wmsLayerEnabledByDefault`.
  */
 @Component({
   selector: 'app-base-map-layers',

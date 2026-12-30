@@ -25,6 +25,8 @@ export interface ScheduledMail {
   readonly sendDate?: number;
   readonly status: string;
   readonly sender: string;
+  /** The user name of the person who sent the mail; absent when no person did, as for a mailing list. */
+  readonly senderUsername?: string;
   readonly subject: string;
   readonly recipients: readonly ScheduledMailRecipient[];
   readonly contents?: string;

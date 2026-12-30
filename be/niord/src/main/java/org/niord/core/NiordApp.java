@@ -73,7 +73,8 @@ public class NiordApp implements SmartInitializingSingleton {
     private static final Setting ADMIN_APP_URL =
             new Setting("adminAppUrl", "")
                     .description("URL of the administration web app. Message links in mails and tweets point here, "
-                            + "and the backend redirects its root (/) here. Empty: the links use baseUri.")
+                            + "and a backend that does not serve the app itself redirects its root (/) here. "
+                            + "Empty: the links use baseUri.")
                     .editable(true);
 
     // Required, with no code default, as the organisation; S-124 takes the warnings' nationality, ids and MRN from it

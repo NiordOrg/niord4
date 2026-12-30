@@ -4,6 +4,8 @@ import type Feature from 'ol/Feature.js';
 import type Geometry from 'ol/geom/Geometry.js';
 import type Point from 'ol/geom/Point.js';
 import { getCenter } from 'ol/extent.js';
+
+import { withoutShapeProperty } from '@niord/map/drawable-feature';
 import { LanguageService } from './language.service';
 
 const PROJ_MERCATOR = 'EPSG:3857';
@@ -61,7 +63,7 @@ export class MapService {
 
   /** Converts a GeoJSON feature to an OL feature */
   gjToOlFeature(feature: unknown): Feature {
-    return this.geoJsonFormat.readFeature(feature, {
+    return this.geoJsonFormat.readFeature(withoutShapeProperty(feature), {
       dataProjection: PROJ_4326,
       featureProjection: PROJ_MERCATOR,
     }) as Feature;

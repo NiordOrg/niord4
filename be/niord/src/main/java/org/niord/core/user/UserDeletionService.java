@@ -17,6 +17,9 @@
 package org.niord.core.user;
 
 import org.apache.commons.lang3.StringUtils;
+import org.niord.core.changes.ChangeAction;
+import org.niord.core.changes.ChangeKind;
+import org.niord.core.changes.ChangeRecordService;
 import org.niord.core.mail.ScheduledMail;
 import org.niord.core.mail.ScheduledMailRecipient;
 import org.niord.core.mailinglist.MailingList;
@@ -46,6 +49,12 @@ public class UserDeletionService extends BaseService {
 
     private static final Logger log = LoggerFactory.getLogger(UserDeletionService.class);
 
+    private final ChangeRecordService changeRecordService;
+
+    UserDeletionService(ChangeRecordService changeRecordService) {
+        this.changeRecordService = changeRecordService;
+    }
+
     /**
      * Takes the user off every mailing list, removes the user from the mails queued for the user and not yet sent
      * (pending; held by the mail filter, LOG or a list that did not name every recipient; or failed after its last
@@ -69,7 +78,11 @@ public class UserDeletionService extends BaseService {
         List<MailingList> mailingLists = em.createNamedQuery("MailingList.findByUser", MailingList.class)
                 .setParameter("user", user)
                 .getResultList();
-        mailingLists.forEach(mailingList -> mailingList.getUsers().removeIf(u -> u.getId().equals(user.getId())));
+        for (MailingList mailingList : mailingLists) {
+            mailingList.getUsers().removeIf(u -> u.getId().equals(user.getId()));
+            changeRecordService.record(ChangeKind.MAILING_LIST, mailingList.getMailingListId(), ChangeAction.UPDATED,
+                    ChangeRecordService.membership("users", List.of(user.getUsername()), List.of()));
+        }
 
         // A mailing list queues one mail per recipient, addressed with the address the user's record computes. A mail
         // left with no recipient is removed: it was never sent (pending, held or failed), and no one is left to send

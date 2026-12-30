@@ -333,7 +333,9 @@ Behaviour that was deliberately left out of the service/REST `*ITTest`s added fo
   `UserRestServiceITTest` asserts the reachable parts — the authorization gate (401/403/200) and the
   `updateKeycloakUser` id/`keycloakId` path-vs-body mismatch (400, thrown before any Keycloak call) — that
   `/kc-users` / `/kc-groups` return `200` + an empty list (the swallowed-error path), and, against an `HttpStub`
-  that answers 403, 404 or 503 or a closed port, the group join's and leave's refusals.
+  that answers 403, 404 or 503 or a closed port, the group join's and leave's refusals. Niord's own refusal of a
+  change above the caller's roles (a group's or an account's) is asserted there against a `KeycloakAdminStub`, which
+  received no write, and case by case in `UserServiceGroupAccessTest`.
 - **Covered over HTTP:** the happy paths of all eight wrapper methods. The system group of `EndpointSweepITTest`
   (`SystemSweepKeycloak`) points `KeycloakIntegrationService`'s `authServerUrl` at a `KeycloakAdminStub` loaded
   with a user and a group, and drives the user search, the groups, a user's groups, join and leave, add (read
@@ -346,7 +348,8 @@ Behaviour that was deliberately left out of the service/REST `*ITTest`s added fo
   (unauthenticated → throws + **0** HTTP requests sent; upstream `500` → throws "status = 500"). A fake
   `UserService` supplies the caller identity, so no container is needed. `KeycloakIntegrationServiceAdminStubTest`
   covers the client's other admin operations (domain creation with its roles, a user's groups, a group's
-  roles, join and leave, user update and delete) against `KeycloakAdminStub`.
+  roles, the effective roles of a group and of a user, join and leave, user create with a password, update and
+  delete) against `KeycloakAdminStub`.
 
 # Untestable code — infrastructure services (`repo` / `mail` / `schedule` / `integration`)
 
@@ -401,6 +404,8 @@ exercised meaningfully without external systems, real binaries or the Spring sch
   verbatim copy of a small image, the cache by modification time, the pixel cap read from the header before
   decoding, and the refusals of an image that cannot be decoded. `RepositoryServiceITTest` asks for thumbnails
   through `RepositoryService.getThumbnail`, which runs `ThumbnailService.getThumbnail` on its thread pool.
+  Around the `vips` branch, stand-in commands show that an image above the limits, or without a reader, is refused
+  before the command is started, and that `run` stops a command that takes longer than its limit (30 s for vips).
 - **Why the rest is hard to test:** the `vips` branch (taken only when the `vipsPath` setting is set) shells out
   to the `vips` binary, which no workflow of the repository installs.
 - **What would make it testable:** a CI image with `libvips`.
@@ -520,9 +525,9 @@ jobs, the Spring scheduler or a live JSR-352 `JobContext`. The pure logic (`Batc
 `BatchExecutionVo`/`BatchInstanceVo` flag rules) is covered by framework-neutral unit tests, and the
 persistence / authorization behaviour by integration tests. Real jobs are now run to their end and awaited by
 `BatchJobExecutionITTest` (through `BatchService`, polling the `JobOperator`) and by the import round trips
-(`AdminDataImportRoundTripITTest`, `MessageArchiveImportRoundTripITTest`,
-`LegacyPublicationImportRoundTripITTest`: through the upload endpoints, polling `GET /rest/batch/{job}/instances`
-and reading the job's log files); each entry below says what is still left. No production code was changed.
+(`AdminDataImportRoundTripITTest`, `MessageArchiveImportRoundTripITTest`: through the upload endpoints;
+`LegacyPublicationImportRoundTripITTest`: through `BatchService`, as no endpoint takes its file; both polling
+`GET /rest/batch/{job}/instances` and reading the job's log files); each entry below says what is still left. No production code was changed.
 
 ## `BatchService.startBatchJob*` / `stopExecution` / `restartExecution` / `abandonExecution` — launch a real job operator
 
@@ -583,8 +588,10 @@ and reading the job's log files); each entry below says what is still left. No p
 - **Covered:** the `Timer` dispatch of an allowed item. `MessageArchiveImportRoundTripITTest` posts a batch set
   naming `msg-archive-import` with a `delay` of 0 to `/rest/batch/execute-batch-set`, asserts the answer names
   the scheduled job, and waits for the job by its data file's name through `GET /rest/batch/{job}/instances`;
-  the imported messages are then compared field by field.
-- **What stays untested:** a `delay` above 0 and a set of several items, whose order of start is the timers'.
+  the imported messages are then compared field by field. `AdminDataImportRoundTripITTest` posts a set of two
+  mailing list imports with a `delay` above 0, and asserts that both jobs and the records of their changes name the
+  person who uploaded the set; `BatchSetServiceITTest` runs one with nobody signed in, whose records name nobody.
+- **What stays untested:** the order in which the items of a set start, which is the timers'.
 
 ## `BatchService.cleanUpExpiredBatchJobFiles` — `@Scheduled` cron job
 
@@ -654,7 +661,7 @@ and reading the job's log files); each entry below says what is still left. No p
   drive it with committed pending triggers whose `nextScheduledExecution` is in the past. Only the cron firing
   time stays the scheduler's (residue item 1 below).
 
-## Real seeded Freemarker/JavaScript template rendering — the base product's templates are covered, the sample's `audio-broadcast.ftl` and `fetch-firing-exercises.js` with no firing exercise only
+## Real seeded Freemarker/JavaScript template rendering — covered, except the sample's `audio-broadcast.ftl` with warnings to read out
 
 - **Location:** referenced by the fixture's `MailingListTrigger.scriptResourcePaths` (the sample's mailing
   lists). Since C4b the fixture holds them as `ScriptResource` rows: the base product's mailing-list templates
@@ -669,9 +676,11 @@ and reading the job's log files); each entry below says what is still left. No p
   The sample's audio-broadcast trigger, `fetch-firing-exercises.js` then `audio-broadcast.ftl`, is run by
   `DeliveryFaultInjectionITTest.theSamplesFiringExerciseMailFailsWhenItsSearchFails`: with no firing exercise
   found it renders the heading of tomorrow's exercises, and a failed search fails the run.
-- **What stays untested:** the sample's `audio-broadcast.ftl` and `fetch-firing-exercises.js` with a firing
-  exercise to list (the fixture has no message series `dma-fe`, which the script searches), and with warnings to
-  read out (the test passes the templates none).
+  `MailingListExecutionServiceITTest.theFiringExerciseMailListsAnExerciseWithOnlyAStartOrAnEnd` runs the same
+  trigger with firing exercises to list: it makes the message series `dma-fe`, which the script searches and the
+  fixture does not have, and asserts the times of an exercise with a start only, an end only and both.
+- **What stays untested:** the sample's `audio-broadcast.ftl` with warnings to read out (both tests pass the
+  templates none), and with more than one period for the same firing exercise.
 
 ## `MailingListRestService.testExecuteTrigger` (POST `/test-execute-trigger`) happy path — covered
 
@@ -705,7 +714,8 @@ asserted; the paths below are the parts that could not be reasonably exercised i
   `MessageReportRestServiceITTest`: on empty lists (anonymous `%PDF`, signed-in HTML,
   the `public` report, the 403 for another one) and on one public message the test commits and removes
   (anonymous `%PDF`, the 403 for another report, a signed-in caller's named report), and on a draft in a
-  PUBLIC tag (a 403 for an anonymous caller, the `%PDF` for the user role of another domain). The shipped list
+  PUBLIC tag (a 403 for an anonymous caller and for the user role of another domain, the `%PDF` for the user role
+  of its own). The shipped list
   template is rendered as text, in two zones and with and without its front page, by
   `FmTemplateBuilderTimeZoneTest`.
 - **What would make the rest testable:** a committed message-list fixture, so a list of published messages
@@ -777,17 +787,14 @@ asserted; the paths below are the parts that could not be reasonably exercised i
 - **What would make it testable:** committed AtoN fixtures with geometry inside the requested tile bounds +
   an ETag round-trip helper (`If-None-Match`).
 
-## Admin write happy-paths covered at the service tier — Publication / MessageExport / ScriptResource batch imports
+## Admin write happy-paths covered at the service tier — MessageExport / ScriptResource batch imports
 
-- **Location:** `PublicationRestService` (create/update/release with the temp-repo handshake),
-  `MessageExportRestService.importMessages`, `ScriptResourceRestService.importScriptResources`,
+- **Location:** `MessageExportRestService.importMessages`, `ScriptResourceRestService.importScriptResources`,
   `TemplateExecutionRestService.applyTemplate`.
-- **Why it is hard to test over HTTP:** the create/update/release publication flows require the temp-repo
-  folder handshake (a `SystemPublicationVo` with an `editRepoPath` plus copied resources); the import
-  endpoints launch JBeret batch jobs from an uploaded archive. The new REST ITs assert the authorization
-  boundaries (401/403), the mismatched-id 400s and the import **validation guard** (an archive lacking
-  `messages.json` is rejected with the error returned as text). The underlying persistence/state-machine
-  behavior is covered by `PublicationServiceITTest`, `BatchServiceITTest` and the batch import-processor coverage.
+- **Why it is hard to test over HTTP:** the import endpoints launch JBeret batch jobs from an uploaded archive.
+  The new REST ITs assert the authorization boundaries (401/403) and the import **validation guard** (an archive
+  lacking `messages.json` is rejected with the error returned as text). The underlying persistence is covered by
+  `BatchServiceITTest` and the batch import-processor coverage.
 - **Covered since:** the two imports over HTTP. `MessageArchiveImportRoundTripITTest` uploads message archives to
   `POST /rest/message-io/import` (`importMessages`), one and two in a request, waits for each `msg-archive-import`
   job to complete and asserts the two messages each archive brings;
@@ -795,8 +802,6 @@ asserted; the paths below are the parts that could not be reasonably exercised i
   resources to `/upload-script-resources` (`importScriptResources`) and compares what comes back with it.
   `applyTemplate` is driven past the USER boundary by `TemplateExecutionRestServicePositiveITTest` (the 400s, the
   403 and 404 of a category, and the returned message of a valid body).
-- **What would make the rest testable:** a REST-tier committed temp-repo fixture helper for the publication flows,
-  then assert the persisted publication.
 
 ---
 
@@ -984,7 +989,7 @@ meaningfully reached.
 
 # Additional untestable / deliberately-not-tested areas
 
-- **`ThumbnailService.createThumbnailUsingVips`** — runs the external command the `vipsPath` setting names (`vipsthumbnail`); environment-dependent (Linux + libvips), not testable in CI (see the `ThumbnailService` entry above; `getThumbnail` on the container's bean is reached by `RepositoryServiceITTest`).
+- **`ThumbnailService.createThumbnailUsingVips`** — runs the external command the `vipsPath` setting names (`vipsthumbnail`); environment-dependent (Linux + libvips), not testable in CI, except for the header check in front of it and its time limit, which stand-in commands cover (see the `ThumbnailService` entry above; `getThumbnail` on the container's bean is reached by `RepositoryServiceITTest`).
 - **`org.niord.core.promulgation.TwitterPromulgationService` media-upload branch** — fetches `app.getBaseUri()+/rest/message-map-image/{uid}.png` over a real URL and builds the twitter4j client via a field-level `TwitterFactory` with no injection seam; the include-thumbnail+location media path cannot be driven deterministically without a production seam. (The no-location success path is covered.)
 - **`FiringExerciseService` dictionary-fallback strings** (`formatTimeDescription`/`formatSubject` hard-coded fallbacks) — unreachable against the seeded DB because the seed supplies the `msg.time.*` and `firing_exercises` dictionary entries; would need a dictionary-less profile to exercise.
 - **JBeret job orchestration** (`BatchService`/`BatchSetService` start/stop/restart/abandon, `BatchSetService` `Timer` dispatch) — exercised end to end only, by `BatchJobExecutionITTest`, the import round trips, `BatchExecutionActionRefusalsITTest` and the endpoint sweep (see the `core.batch` entries); the unit tests drive reader/writer/service methods directly by design. The `@Scheduled` firing time stays untested (residue item 1 above).
@@ -1012,34 +1017,6 @@ lists what would unblock it.
   in one run and asserts that a schedule whose reads fail is skipped while the other issues its exercises. The
   single-schedule reconciliation is covered by `FiringExerciseServiceITTest` and `FiringExerciseServiceGapITTest`.
 
-## `PublicationRestService.releasePublication()` / `generatePublicationReport()` — live PDF round-trip
-
-- **Location:** `niord/src/main/java/org/niord/web/PublicationRestService.java`, `releasePublication` (~815-880) and
-  `generatePublicationReport` (~716-797).
-- **Covered:** a release with its reports, through the live HTTP round-trip from the running server back to
-  `/rest/message-reports/report.pdf`, is driven by `PublicationsSweepGroup#publicationRelease`: it releases the sweep
-  fixture's `RECORDING` publication and asserts that it is `ACTIVE`, that its English description names a report
-  which answers a PDF, and that its message tag is locked. A release of a publication without any text, which opens
-  no round-trip (the round-trip runs once per description), is carried to `ACTIVE` by
-  `PublicationRestReleaseITTest#releasePublication_aRecordingReportWithoutAnyTextIsReleasedWithoutAReport`; the rest of
-  `PublicationRestReleaseITTest` holds the branches before the round-trip (the four-way validation guard, the
-  temp-folder guard, the authorization boundaries).
-- **Why it is still hard to test:** the report round-trip in isolation: a release with descriptions renders a real
-  PDF through the message-report print pipeline, so it is driven only by the sweep's fixture. Not asserted by any
-  test: the release's creation of the next issue (`nextIssue=true` on a periodical publication).
-- **What would make it testable:** an injectable seam replacing the HTTP round-trip with a test double, so that a
-  release with descriptions can be carried through without the renderer; the next-issue creation needs no seam, as a
-  periodical publication without any text released with `nextIssue=true` reaches it without a round-trip.
-
-## `PublicationRestService.importPublications()` (`POST /upload-publications`) — async JBeret import — covered
-
-- **Location:** `PublicationRestService.java` → `AbstractBatchableRestService.executeBatchJobFromUploadedFile()`.
-- **Covered:** `LegacyPublicationImportRoundTripITTest.aLegacyPublicationComesBackFromItsExportAndImportsOverItself`
-  exports a publication, deletes it, uploads the export to `/rest/publications/upload-publications`, waits for the
-  `publication-import` job to complete (through `GET /rest/batch/{job}/instances`) and compares the publication with
-  the export, then imports over it and asserts that only the save stamp and the revision change.
-  `PublicationRestReleaseITTest` asserts the synchronous answer (`200` + `"Started batch job …"`).
-
 ## MailingList user-recipient handshake — no isolated `User`-creation seam
 
 - **Location:** `org.niord.web.MailingListRestService#updateRecipientUsers` / `updateRecipientStatus` (user branch).
@@ -1047,7 +1024,7 @@ lists what would unblock it.
   email), there is no isolated REST path to persist a `User` with a non-blank email — `addKeycloakUser` hits the Keycloak
   ADMIN API (unreachable from the test container, and would mutate the shared realm), and there are no seeded `User` rows.
   `availableRecipients` filters `allUsers()` to non-blank-email users, so the user-add handshake is only reachable by
-  priming `currentUser()` as a side effect (the new IT hits `GET /rest/filters/all`, whose `checkUserLoggedIn()` resolves
+  priming `currentUser()` as a side effect (the new IT hits `GET /rest/filters/all`, whose `checkStaffCaller()` resolves
   `currentUser()` and copies the token's email claim onto a new row). That prime runs in the server's own
   (non-rollback-able) transaction, so the `testadmin` `User` row leaks into the shared DB.
 - **What would make it testable:** a test seam to persist a Niord `User` with a chosen username+email without touching

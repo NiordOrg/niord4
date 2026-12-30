@@ -1,7 +1,7 @@
 import { inject, Injectable } from '@angular/core';
 import { HttpClient, HttpParams } from '@angular/common/http';
-import { Observable } from 'rxjs';
-import { encodeRepoPath } from '@niord/html/repo-path';
+import { Observable, throwError } from 'rxjs';
+import { encodeRepoPath, hasDotSegment } from '@niord/html/repo-path';
 
 import { APP_CONFIG } from '../../../../core/config/app-config.token';
 import { LangHttpHelper } from '../../../../shared/api/lang-http.helper';
@@ -370,8 +370,14 @@ export class MessagesApiService {
    * which keeps the slashes the `/repo/file/{file:.+}` route matches and leaves what the backend
    * already escaped as it is — `encodeURIComponent` on the whole path would do neither. The
    * endpoint answers `text/plain`, so JSON parsing is disabled.
+   *
+   * A path with a `.` or `..` segment names another file than it reads as, so no request is sent
+   * for one and the answer is an error.
    */
   deleteRepoFile(path: string): Observable<string> {
+    if (hasDotSegment(path)) {
+      return throwError(() => new Error('The path of a repository file has no dot segment.'));
+    }
     return this.http.delete(`${this.apiBaseUrl}/repo/file/${encodeRepoPath(path)}`, {
       responseType: 'text',
     });

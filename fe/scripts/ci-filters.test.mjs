@@ -317,6 +317,40 @@ describe('the CI filters', () => {
     }
   });
 
+  it("runs the guard tests on a change to the backend's Maven options and the poms they follow", () => {
+    // scripts/maven-config.test.mjs is the only check that every repository has its filter file
+    // and that a wrong checksum is refused, so a backend change to these files alone must run it.
+    const fePush = pushPaths(FE_CI);
+    const frontend = [
+      new RegExp(grepRule(FE_DETECT, 'relevant')),
+      new RegExp(shellRule('ADMIN_RULE')),
+    ];
+    const options = fs
+      .readdirSync(path.join(ROOT, 'be', '.mvn'), { recursive: true, withFileTypes: true })
+      .filter((entry) => entry.isFile())
+      .map((entry) =>
+        path.relative(ROOT, path.join(entry.parentPath, entry.name)).replaceAll('\\', '/'),
+      );
+    assert.ok(options.includes('be/.mvn/maven.config'), options.join(', '));
+    assert.ok(
+      options.some((file) => file.startsWith('be/.mvn/rrf/')),
+      options.join(', '),
+    );
+    for (const file of [
+      'be/pom.xml',
+      'be/niord/pom.xml',
+      ...options,
+      'be/.mvn/rrf/groupId-x.txt',
+    ]) {
+      assert.ok(pushTakes(fePush, file), `fe-ci.yml's push paths take ${file}`);
+      for (const rule of frontend) assert.ok(rule.test(file), `${rule.source} takes ${file}`);
+    }
+    for (const file of ['be/pom.xml.bak', 'be/niord-app/pom.xml', 'be/mvnw']) {
+      assert.ok(!pushTakes(fePush, file), `fe-ci.yml's push paths take ${file}`);
+      for (const rule of frontend) assert.ok(!rule.test(file), `${rule.source} takes ${file}`);
+    }
+  });
+
   it('runs the guard tests on a change to every workflow and script whose bash they run', () => {
     // A guard test that runs a workflow's bash is the only check of that bash before a merge
     // applies it, so a pull request that changes that file alone must run Frontend CI or Info CI.

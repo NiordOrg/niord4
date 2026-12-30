@@ -204,6 +204,12 @@ class AdminDataRoundTripITTest extends RoundTripSupport {
 
     @Test
     void severalFiringPeriodsOnOneDayKeepTheirTimesThroughCreateUpdateAndAnUnchangedSave() {
+        // The domain's own firing schedule (inactive), without which its periods are neither read nor saved
+        int schedule = ((Number) post("sysadmin", "/rest/firing-schedules/firing-schedule", map(
+                "domain", map("domainId", "niord-fa"), "targetDomain", map("domainId", "niord-nw"),
+                "targetSeriesId", "dma-nw", "scheduleDays", 3, "active", false)).get("id")).intValue();
+        cleanups.add(() -> delete("sysadmin", "/rest/firing-schedules/firing-schedule/" + schedule));
+
         // A firing area of the firing-area domain, and a day far ahead with a period on the next day beside it
         Integer areaId = firstFiringArea();
         long day = Instant.parse("2031-06-15T10:00:00Z").toEpochMilli();

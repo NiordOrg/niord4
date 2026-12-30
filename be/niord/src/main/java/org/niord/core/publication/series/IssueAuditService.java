@@ -72,12 +72,14 @@ public class IssueAuditService extends BaseService {
      * @param acknowledgedSet what the caller ticked, by warning code. Empty under
      *                        AUTO_RELEASE, where nobody ticked anything because
      *                        nobody was there
+     * @param notPrinted      the members the report does not print, by short id,
+     *                        else title. Written only when there are any
      */
     public IssueAuditEntry published(PublicationIssue issue, User actor, ReleaseMode releaseMode,
                                      Date stampedAt, int memberCount,
                                      List<String> unacknowledgedWarnings, List<String> archivePaths,
                                      List<PublishChecklistService.CheckRow> checklistRows,
-                                     Set<String> acknowledgedSet) {
+                                     Set<String> acknowledgedSet, List<String> notPrinted) {
         Map<String, Object> detail = new LinkedHashMap<>();
         detail.put("stampedAt", stampedAt == null ? null : stampedAt.getTime());
         detail.put("memberCount", memberCount);
@@ -86,6 +88,7 @@ public class IssueAuditService extends BaseService {
         detail.put("unacknowledgedWarnings", unacknowledgedWarnings);
         detail.put("releaseMode", releaseMode == null ? null : releaseMode.name());
         detail.put("checklist", checklistOf(checklistRows, acknowledgedSet));
+        detail.putAll(notPrintedDetail(notPrinted));
 
         IssueAuditEntry entry = write(issue, AuditAction.PUBLISHED,
                 releaseMode == ReleaseMode.AUTO_RELEASE ? ActorKind.SYSTEM : ActorKind.USER,
@@ -179,12 +182,19 @@ public class IssueAuditService extends BaseService {
         return write(issue, AuditAction.REACTIVATED, ActorKind.USER, actor, reason, Map.of());
     }
 
-    public IssueAuditEntry amended(PublicationIssue issue, User actor, String reason, List<String> archivePaths) {
-        IssueAuditEntry entry = write(issue, AuditAction.AMENDED, ActorKind.USER, actor, reason, Map.of());
+    public IssueAuditEntry amended(PublicationIssue issue, User actor, String reason, List<String> archivePaths,
+                                   List<String> notPrinted) {
+        IssueAuditEntry entry = write(issue, AuditAction.AMENDED, ActorKind.USER, actor, reason,
+                notPrintedDetail(notPrinted));
         if (archivePaths != null && !archivePaths.isEmpty()) {
             entry.setArchivePath(IssueArchiveService.encode(archivePaths));
         }
         return entry;
+    }
+
+    /** The members the released document does not print; no key at all when it prints every one. */
+    private static Map<String, Object> notPrintedDetail(List<String> notPrinted) {
+        return notPrinted == null || notPrinted.isEmpty() ? Map.of() : Map.of("notPrinted", notPrinted);
     }
 
     public IssueAuditEntry created(PublicationIssue issue, User actor, AuditAction action) {

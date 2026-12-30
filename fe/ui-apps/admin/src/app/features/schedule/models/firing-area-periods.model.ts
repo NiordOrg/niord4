@@ -9,7 +9,9 @@ import type { AreaRef } from '../../messages/models/messages-filter-params.model
  * and one made through the API may cross midnight, so it is listed on both days. The editor keeps
  * a stored period's `id` and `legacyId` and sends them back: the backend updates a period with an
  * id, adds one without, and deletes a period of the day that the body lacks only when its id is in
- * `loadedPeriodIds`; it copies `legacyId` from the body, so a period sent without it loses it.
+ * `loadedPeriodIds`. An id that is not a stored period of the area (deleted since the day was
+ * loaded, or another area's) refuses the whole save with 409. The stored `legacyId` is kept
+ * whatever the body says, and a new period gets none.
  */
 export interface FiringPeriod {
   readonly id?: number;

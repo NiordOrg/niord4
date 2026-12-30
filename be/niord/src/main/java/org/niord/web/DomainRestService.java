@@ -20,6 +20,7 @@ import org.niord.core.domain.Domain;
 import org.niord.core.domain.DomainService;
 import org.niord.core.domain.vo.DomainVo;
 import org.niord.core.user.Roles;
+import org.niord.core.user.UserService;
 import org.slf4j.Logger;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
@@ -56,19 +57,26 @@ public class DomainRestService extends AbstractBatchableRestService {
 
     private final DomainService domainService;
 
-    DomainRestService(DomainService domainService) {
+    private final UserService userService;
+
+    DomainRestService(DomainService domainService, UserService userService) {
         this.domainService = domainService;
+        this.userService = userService;
     }
 
-    /** Returns all domains */
+    /**
+     * Returns all domains. Whether each has its client in Keycloak is looked up for a sysadmin only, who manages the
+     * clients; every other caller gets the domains without that state, whatever {@code keycloakState} says.
+     */
     @GetMapping(value = "/all", produces = "application/json;charset=UTF-8")
     public List<DomainVo> getAllDomains(
             @RequestParam(name = "lang", required = false) String lang,
             @RequestParam(name = "inactive", defaultValue = "false") boolean includeInactive,
             @RequestParam(name = "keycloakState", defaultValue = "true") boolean keycloakState) {
 
-        // Load the domains including their keycloak state, if requested
-        List<DomainVo> domains = domainService.getDomains(includeInactive, keycloakState ).stream()
+        // Load the domains including their keycloak state, if requested by a caller who may see it
+        boolean loadKeycloakState = keycloakState && userService.isCallerInRole(Roles.SYSADMIN);
+        List<DomainVo> domains = domainService.getDomains(includeInactive, loadKeycloakState).stream()
                 .map(Domain::toVo)
                 .collect(Collectors.toList());
 

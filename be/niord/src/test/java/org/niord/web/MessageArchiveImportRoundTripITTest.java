@@ -19,7 +19,10 @@ import io.restassured.path.json.JsonPath;
 import io.restassured.response.Response;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
+import org.niord.core.domain.DomainLookupService;
 import org.niord.core.message.Message;
+import org.niord.core.promulgation.PromulgationType;
+import org.niord.core.promulgation.PromulgationTypeService;
 import org.niord.core.repo.RepoStore;
 import org.niord.core.util.UidUtils;
 import org.niord.test.Tx;
@@ -63,6 +66,12 @@ class MessageArchiveImportRoundTripITTest extends ImportRoundTripSupport {
     @Autowired
     RepoStore store;
 
+    @Autowired
+    PromulgationTypeService promulgationTypeService;
+
+    @Autowired
+    DomainLookupService domainLookupService;
+
     private final List<String> uids = new ArrayList<>();
     private final List<Runnable> cleanups = new ArrayList<>();
 
@@ -76,15 +85,17 @@ class MessageArchiveImportRoundTripITTest extends ImportRoundTripSupport {
             }
         }
         cleanups.clear();
-        for (String uid : uids) {
-            Tx.requiringNew().run(() -> {
-                em.createQuery("delete from MessageHistory mh where mh.message.uid = :uid").setParameter("uid", uid).executeUpdate();
-                em.createQuery("select m from Message m where m.uid = :uid", Message.class)
-                        .setParameter("uid", uid).getResultStream().findFirst().ifPresent(em::remove);
-            });
-            store.deleteFolder(UidUtils.uidToHashedFolderPath("messages", uid));
-        }
+        uids.forEach(this::removeMessage);
         uids.clear();
+    }
+
+    private void removeMessage(String uid) {
+        Tx.requiringNew().run(() -> {
+            em.createQuery("delete from MessageHistory mh where mh.message.uid = :uid").setParameter("uid", uid).executeUpdate();
+            em.createQuery("select m from Message m where m.uid = :uid", Message.class)
+                    .setParameter("uid", uid).getResultStream().findFirst().ifPresent(em::remove);
+        });
+        store.deleteFolder(UidUtils.uidToHashedFolderPath("messages", uid));
     }
 
     // ------------------------------------------------------------------------------------------- //
@@ -120,6 +131,36 @@ class MessageArchiveImportRoundTripITTest extends ImportRoundTripSupport {
         uids.addAll(imported);
         assertEquals("COMPLETED", job.status(), job.log());
         assertEquals(2, imported.size(), "two new messages: " + job.log());
+    }
+
+    /**
+     * The import takes its choices from the form's {@code data} field alone, where the tag is checked: a form field
+     * of another name is left out, so one that names a tag adds nothing to that tag.
+     */
+    @Test
+    void aFormFieldTheImportDoesNotTakeIsLeftOut() throws IOException {
+        List<String> made = twoMessages();
+        byte[] archive = exportArchive(tag(made));
+        String otherTag = (String) post("editor", "/rest/tags/tag", map("type", "PRIVATE",
+                "name", "IT-imp private " + unique(), "locked", false)).get("tagId");
+        cleanups.add(() -> delete("editor", "/rest/tags/tag/" + otherTag));
+
+        String fileName = "messages-" + unique() + ".zip";
+        Response answer = given().auth().oauth2(accessToken("admin")).header("NiordDomain", "niord-nw")
+                .multiPart("file", fileName, archive, "application/zip")
+                .multiPart("tagId", otherTag)
+                .multiPart("data", json(map("seriesId", "dma-nw", "assignNewUids", true)))
+                .when().post("/rest/message-io/import");
+        assertEquals(200, answer.statusCode(), answer.asString());
+
+        JobEnd job = awaitJob("msg-archive-import", fileName);
+        List<String> imported = importedFrom(made);
+        uids.addAll(imported);
+        assertEquals("COMPLETED", job.status(), job.log());
+        assertEquals(2, imported.size(), "the messages are imported: " + job.log());
+        assertEquals(0L, count("SELECT count(*) FROM public.\"MessageTag_Message\" tm"
+                + " JOIN public.\"MessageTag\" t ON t.id = tm.tags_id WHERE t.\"tagId\" = ?1", otherTag),
+                "no message is added to the tag");
     }
 
     /**
@@ -283,6 +324,106 @@ class MessageArchiveImportRoundTripITTest extends ImportRoundTripSupport {
                 "with preserve status each keeps its own; the default series for all, with its main type");
         assertEquals(1L, count("SELECT count(*) FROM public.\"AreaDesc\" WHERE name = ?1 AND lang = 'en'", unknown),
                 "with create base data the unknown area is created");
+    }
+
+    /**
+     * With "create base data" the import of an administrator makes the areas and the charts Niord does not have, which
+     * an administrator makes on their own pages too. A category is a system administrator's: it is left out of the
+     * administrator's messages, with a line in the job log, and the same archive makes it for a system administrator.
+     */
+    @Test
+    void anImportCreatesACategoryForASystemAdministratorOnly() throws IOException {
+        List<String> made = twoMessages();
+        byte[] archive = exportArchive(tag(made));
+        Map<String, Object> json = messagesJson(archive);
+        Map<String, Object> message = sortedByTitle(listOf(json, "data")).getFirst();
+        String unknown = "IT-imp unknown " + unique();
+        String chart = "IT" + unique();
+        for (String kind : List.of("areas", "categories")) {
+            Map<String, Object> reference = listOf(message, kind).getFirst();
+            reference.put("id", null);
+            reference.put("mrn", null);
+            reference.put("descs", list(map("lang", "en", "name", unknown)));
+        }
+        message.put("charts", list(map("chartNumber", chart, "active", true)));
+        byte[] changed = withMessagesJson(archive, json);
+
+        String areas = "SELECT a.id FROM public.\"Area\" a JOIN public.\"AreaDesc\" d ON d.entity_id = a.id WHERE d.name = ?1";
+        String categories = "SELECT c.id FROM public.\"Category\" c JOIN public.\"CategoryDesc\" d ON d.entity_id = c.id"
+                + " WHERE d.name = ?1";
+        cleanups.add(() -> delete("admin", "/rest/charts/chart/" + chart));
+        cleanups.add(() -> ints(categories, unknown).forEach(id -> delete("sysadmin", "/rest/categories/category/" + id)));
+        cleanups.add(() -> ints(areas, unknown).forEach(id -> delete("admin", "/rest/areas/area/" + id)));
+        // Runs first: the messages use the three
+        cleanups.add(() -> importedFrom(made).forEach(this::removeMessage));
+
+        JobEnd admins = uploadCreatingBaseData("admin", changed);
+        assertEquals("COMPLETED", admins.status(), admins.log());
+        assertEquals(2, importedFrom(made).size(), "both messages are imported: " + admins.log());
+        assertEquals(1, ints(areas, unknown).size(), "the area is made");
+        assertEquals(1L, count("SELECT count(*) FROM public.\"Chart\" WHERE \"chartNumber\" = ?1", chart), "the chart is made");
+        assertEquals(List.of(), ints(categories, unknown), "the category is not");
+        assertTrue(admins.log().contains("Message " + message.get("id") + ": the category '" + unknown
+                + "' (en) is not in this Niord and is left out"), "and the job log names it: " + admins.log());
+
+        JobEnd sysadmins = uploadCreatingBaseData("sysadmin", changed);
+        assertEquals("COMPLETED", sysadmins.status(), sysadmins.log());
+        assertEquals(4, importedFrom(made).size(), "both messages are imported again: " + sysadmins.log());
+        assertEquals(1, ints(categories, unknown).size(), "a system administrator's import makes the category");
+    }
+
+    /** Sends the archive as the page's upload does, with new UIDs and the missing base data created */
+    private JobEnd uploadCreatingBaseData(String identity, byte[] archive) {
+        String fileName = "messages-" + unique() + ".zip";
+        Response answer = given().auth().oauth2(accessToken(identity)).header("NiordDomain", "niord-nw")
+                .multiPart("file", fileName, archive, "application/zip")
+                .multiPart("data", json(map("seriesId", "dma-nw", "assignNewUids", true, "preserveStatus", false,
+                        "assignDefaultSeries", false, "createBaseData", true)))
+                .when().post("/rest/message-io/import");
+        assertEquals(200, answer.statusCode(), answer.asString());
+        return awaitJob("msg-archive-import", fileName);
+    }
+
+    /**
+     * A promulgation whose type the message's series does not have (here one of the NM domain only) is left out
+     * of the imported message, the job log names it, and the message is imported with the promulgations it may have.
+     */
+    @Test
+    void aPromulgationOfATypeTheSeriesDoesNotHaveIsLeftOutOfTheImport() throws IOException {
+        String foreignType = "it-nm-" + unique();
+        Tx.requiringNew().run(() -> {
+            PromulgationType type = new PromulgationType();
+            type.setTypeId(foreignType);
+            type.setServiceId("audio");
+            type.setName(foreignType);
+            type.setActive(true);
+            type.getDomains().add(domainLookupService.findByDomainId("niord-nm"));
+            promulgationTypeService.createPromulgationType(type);
+        });
+        cleanups.add(() -> promulgationTypeService.deletePromulgationType(foreignType));
+
+        List<String> made = twoMessages();
+        byte[] archive = exportArchive(tag(made));
+        Map<String, Object> json = messagesJson(archive);
+        Map<String, Object> message = sortedByTitle(listOf(json, "data")).getFirst();
+        message.put("promulgations", list(
+                map("@class", "org.niord.core.promulgation.vo.NavtexMessagePromulgationVo", "promulgate", true,
+                        "type", map("typeId", "navtex", "serviceId", "navtex"), "text", "IT-imp navtex"),
+                map("@class", "org.niord.core.promulgation.vo.AudioMessagePromulgationVo", "promulgate", true,
+                        "type", map("typeId", foreignType, "serviceId", "audio"), "text", "IT-imp audio")));
+
+        JobEnd job = importArchive(withMessagesJson(archive, json), map("assignNewUids", true));
+        List<String> imported = importedFrom(made);
+        uids.addAll(imported);
+
+        assertEquals("COMPLETED", job.status(), job.log());
+        assertEquals(2, imported.size(), "both messages are imported: " + job.log());
+        assertEquals(List.of("navtex"), strings("SELECT t.\"typeId\" FROM public.\"BaseMessagePromulgation\" p"
+                + " JOIN public.\"PromulgationType\" t ON t.id = p.type_id"
+                + " JOIN public.\"Message\" m ON m.id = p.message_id WHERE m.uid IN (?1, ?2)",
+                imported.get(0), imported.get(1)), "only the type the series has");
+        assertTrue(job.log().contains("Message " + message.get("id") + ": the promulgations " + foreignType
+                + " are not active for the message series dma-nw and are left out"), job.log());
     }
 
     /**

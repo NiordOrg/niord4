@@ -22,6 +22,19 @@ describe('MapService', () => {
     service = TestBed.inject(MapService);
   });
 
+  describe('gjToOlFeature()', () => {
+    it('keeps the shape of a feature with a property named geometry', () => {
+      const feature = service.gjToOlFeature({
+        type: 'Feature',
+        geometry: { type: 'Point', coordinates: [12, 55] },
+        properties: { geometry: 'x', restriction: 'affected' },
+      });
+
+      expect(feature.getGeometry()).toBeInstanceOf(Point);
+      expect(feature.get('restriction')).toBe('affected');
+    });
+  });
+
   describe('getGeometryCenter()', () => {
     it('should return coordinates for Point', () => {
       const point = new Point([12, 56]);

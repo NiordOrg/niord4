@@ -24,6 +24,7 @@ import freemarker.template.TemplateException;
 import freemarker.template.TemplateModel;
 import freemarker.template.TemplateModelException;
 import org.apache.commons.lang3.StringUtils;
+import org.niord.core.aton.LightCharacterParser;
 import org.niord.core.aton.LightCharacterService;
 import org.niord.core.util.CdiUtils;
 import org.slf4j.Logger;
@@ -85,7 +86,8 @@ public class CallSignDirective implements TemplateDirectiveModel {
         } catch (Exception e) {
             // Prefer robustness over correctness, but say so: a missing telephony-codes template (a row an operator
             // can rename or delete) is otherwise seen nowhere at the deployed level (TMPL19)
-            log.warn("Call sign \"{}\" written as it is, not in telephony words: {}", callSign,
+            log.warn("Call sign \"{}\" written as it is, not in telephony words: {}",
+                    StringUtils.abbreviate(callSign, LightCharacterParser.MAX_CALL_SIGN_LENGTH),
                     LightCharacterDirective.reason(e));
             env.getOut().write(callSign);
         }

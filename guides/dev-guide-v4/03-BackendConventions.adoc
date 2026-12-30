@@ -89,8 +89,9 @@ _Area_ entity, one area in the tree of areas:
 |The REST controller, a `@RestController` with the `RestService` suffix, mapped under
  `/rest/areas`. It is usually a thin layer over the service and decides which value object to
  return. Every one of its handler methods is covered by a security annotation, on the method or on
- the class: the class is annotated `@PermitAll`, which its `GET` handlers rely on, and every other
- handler carries a `@RolesAllowed` of its own (<<backend-security>>).
+ the class: the class is annotated `@PermitAll`, which the reads that are open to everybody rely
+ on, such as the area search, and every other handler carries a `@RolesAllowed` of its own or checks
+ the role in its code (<<backend-security>>).
 |===
 
 A few classes keep a name from before these conventions: `RepositoryService`, for instance, is a
@@ -208,7 +209,9 @@ So every handler method of every controller resolves to exactly one of the JSR-2
 on the method or its class:
 
 * `@RolesAllowed({ Roles.EDITOR })` and the like, with the role names without a `ROLE_` prefix;
-* `@PermitAll` for an endpoint that is public on purpose;
+* `@PermitAll` for an endpoint that is public on purpose, or that a page opens as a link. A link
+  carries no token but a one-time ticket, so such a handler asks `userService.isCallerInRole(...)`
+  itself, and answers 403 without the role;
 * `@DenyAll` for an endpoint that nobody may call.
 
 An annotation on the method takes precedence over one on its class, and a method or class that

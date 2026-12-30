@@ -19,11 +19,14 @@ import jakarta.mail.internet.InternetAddress;
 import org.junit.jupiter.api.Test;
 import org.niord.core.web.NiordWebException;
 
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
+import java.util.stream.IntStream;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * The address check of the message mail (MAIL8): every address is read before any mail is made, and a missing,
@@ -71,5 +74,31 @@ class MessageMailRestServiceTest {
             assertEquals(400, e.getStatusCode().value(), bad);
             assertEquals("'" + bad + "' is not a mail address", e.getReason(), bad);
         }
+    }
+
+    /** The recipients of one request are counted without the doubles, and more than the limit is refused. */
+    @Test
+    void moreThanTheLimitOfRecipientsIsRefused_andADoubleCountsOnce() {
+        List<String> most = new ArrayList<>(IntStream.rangeClosed(1, 50).mapToObj(i -> "r" + i + "@example.com").toList());
+        assertEquals(50, MessageMailRestService.recipients(most).size());
+
+        most.add("R1@Example.com");
+        most.add("First Reader <r1@example.com>");
+        assertEquals(50, MessageMailRestService.recipients(most).size(), "the same address again is no new recipient");
+
+        most.add("r51@example.com");
+        NiordWebException e = refusal(most);
+        assertEquals(400, e.getStatusCode().value());
+        assertEquals("A message mail can be sent to at most 50 addresses at a time", e.getReason());
+    }
+
+    @Test
+    void anAddressTooLongForTheMailQueueIsRefused() {
+        String longest = "n".repeat(255 - " <a@example.com>".length()) + " <a@example.com>";
+        assertEquals(1, MessageMailRestService.recipients(List.of(longest)).size());
+
+        NiordWebException e = refusal(List.of("good@example.com", "n" + longest));
+        assertEquals(400, e.getStatusCode().value());
+        assertTrue(e.getReason().contains("is too long") && e.getReason().contains("255"), e.getReason());
     }
 }

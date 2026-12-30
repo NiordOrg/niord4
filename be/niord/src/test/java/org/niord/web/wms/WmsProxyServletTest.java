@@ -28,6 +28,8 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.mockito.ArgumentCaptor;
 import org.niord.core.settings.SettingsService;
+import org.niord.core.user.CurrentUserContext;
+import org.niord.core.user.Roles;
 import org.niord.test.http.HttpStub;
 import org.slf4j.LoggerFactory;
 
@@ -48,6 +50,7 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.stream.Stream;
 
@@ -482,6 +485,34 @@ class WmsProxyServletTest {
         return req;
     }
 
+    /** A caller who holds the user role in the current domain, or no role */
+    private static CurrentUserContext userRole(boolean held) {
+        CurrentUserContext caller = mock(CurrentUserContext.class);
+        when(caller.currentUserRoles()).thenReturn(held ? Set.of(Roles.USER) : Set.of());
+        return caller;
+    }
+
+    /** A signed-in account without a role in the domain is answered as an anonymous visitor */
+    @Test
+    void anAccountWithoutTheUserRoleGetsWhatAnAnonymousCallerGets() throws Exception {
+        try (HttpStub provider = HttpStub.start()) {
+            provider.respondBytes("image/png", png(256));
+            WmsProxyServlet servlet = servletWithCache(provider, 7);
+            servlet.currentUserContext = userRole(false);
+
+            Answer refused = new Answer();
+            servlet.doGet(userRequest(tileParams()), refused.response);
+            verify(refused.response).setStatus(HttpServletResponse.SC_FORBIDDEN);
+            assertEquals(0, provider.requestCount(), "the provider is not asked for a refused tile");
+
+            protect(servlet, Boolean.FALSE);
+            Answer open = new Answer();
+            servlet.doGet(userRequest(tileParams()), open.response);
+            assertEquals(1, provider.requestCount());
+            assertTrue(cachedFiles().isEmpty(), "the open proxy serves it past the cache");
+        }
+    }
+
     /** A response double that keeps the body written to it */
     private static final class Answer {
         final HttpServletResponse response = mock(HttpServletResponse.class);
@@ -519,6 +550,7 @@ class WmsProxyServletTest {
         protect(servlet, Boolean.TRUE);
         servlet.wmsProvider = provider.baseUrl() + "/wms";
         servlet.wmsPassword = "tok-secret";
+        servlet.currentUserContext = userRole(true);
         servlet.cache = new WmsTileCache(cacheFolder, Clock.systemUTC(), () -> Long.MAX_VALUE, days, 200);
         return servlet;
     }
@@ -775,7 +807,7 @@ class WmsProxyServletTest {
             HttpServletRequest request = userRequest(tileParams());
             AtomicInteger principalAsked = new AtomicInteger();
             when(request.getUserPrincipal()).thenAnswer(call -> {
-                if (principalAsked.incrementAndGet() == 2) {
+                if (principalAsked.incrementAndGet() == 1) {
                     // The refresh of a save on the Settings page
                     servlet.wmsProvider = saved.baseUrl() + "/wms";
                     servlet.wmsPassword = "tok-saved";
@@ -788,7 +820,7 @@ class WmsProxyServletTest {
                 Answer answer = new Answer();
                 servlet.doGet(request, answer.response);
 
-                assertEquals(2, principalAsked.get(), "precondition: the save landed between the gate and the tile");
+                assertEquals(1, principalAsked.get(), "precondition: the save landed between the settings' read and the tile");
                 verify(answer.response).setHeader(WmsProxyServlet.CACHE_HEADER, "MISS");
                 assertEquals(1, first.requestCount(), "the provider the request started with was asked");
                 assertEquals(0, saved.requestCount(), "the saved one was not, by this request");
@@ -840,6 +872,98 @@ class WmsProxyServletTest {
             assertTheBlankImage(answer);
             verify(answer.response).setHeader("Cache-Control", "private, max-age=300");
             assertEquals(List.of(), cachedFiles(), "an image that is no tile is not stored under a tile's name");
+        }
+    }
+
+    // ------------------------------------------------------------------ the bounds of a picture
+
+    /** An unprotected servlet without the tile cache, asking the given provider */
+    private static WmsProxyServlet openServlet(HttpStub provider) {
+        WmsProxyServlet servlet = new WmsProxyServlet();
+        protect(servlet, Boolean.FALSE);
+        servlet.wmsProvider = provider.baseUrl() + "/wms";
+        return servlet;
+    }
+
+    @Test
+    void aSizeThatIsNoWholeNumberFrom1To2048IsRefusedAndNeverSentOn() throws Exception {
+        try (HttpStub provider = HttpStub.start()) {
+            provider.respondBytes("image/png", png(256));
+            for (String size : new String[] { "2049", "99999999999", "0", "-256", "256.5", "wide", "", " " }) {
+                for (String name : new String[] { "WIDTH", "height" }) {
+                    Answer open = new Answer();
+                    openServlet(provider).doGet(anonymousRequest(params("BBOX", "1,2,3,4", name, size)), open.response);
+                    verify(open.response).setStatus(HttpServletResponse.SC_BAD_REQUEST);
+
+                    Map<String, String[]> tile = tileParams();
+                    tile.put(name.toUpperCase(java.util.Locale.ROOT), new String[] { size });
+                    Answer cached = new Answer();
+                    servletWithCache(provider, 7).doGet(userRequest(tile), cached.response);
+                    verify(cached.response).setStatus(HttpServletResponse.SC_BAD_REQUEST);
+                }
+            }
+            assertEquals(0, provider.requestCount(), "the provider was never asked");
+        }
+    }
+
+    @Test
+    void theLargestSizeAndARequestWithoutASizeAreSentOn() throws Exception {
+        try (HttpStub provider = HttpStub.start()) {
+            provider.respondBytes("image/png", png(256));
+            for (Map<String, String[]> params : List.of(
+                    params("BBOX", "1,2,3,4", "WIDTH", "2048", "HEIGHT", "1"), params("BBOX", "1,2,3,4"))) {
+                Answer answer = new Answer();
+                openServlet(provider).doGet(anonymousRequest(params), answer.response);
+                assertEquals(256, ImageIO.read(new ByteArrayInputStream(answer.body.toByteArray())).getWidth());
+            }
+            assertEquals(2, provider.requestCount());
+        }
+    }
+
+    /** The answer is the blank picture on both paths, and nothing is stored */
+    private void assertNoTile(HttpStub provider) throws Exception {
+        Answer open = new Answer();
+        openServlet(provider).doGet(
+                anonymousRequest(params("BBOX", "1,2,3,4", "WIDTH", "256", "HEIGHT", "256")), open.response);
+        assertTheBlankImage(open);
+        assertKeptFiveMinutes(open.response);
+
+        Answer cached = new Answer();
+        servletWithCache(provider, 7).doGet(userRequest(tileParams()), cached.response);
+        assertTheBlankImage(cached);
+        assertEquals(List.of(), cachedFiles(), "no tile is stored");
+    }
+
+    @Test
+    void anImageLargerThanTheProxyAsksForIsNoTile() throws Exception {
+        ByteArrayOutputStream wide = new ByteArrayOutputStream();
+        ImageIO.write(new BufferedImage(2049, 1, BufferedImage.TYPE_INT_RGB), "png", wide);
+        try (HttpStub provider = HttpStub.start()) {
+            provider.respondBytes("image/png", wide.toByteArray());
+            assertNoTile(provider);
+        }
+    }
+
+    @Test
+    void anAnswerOfMoreBytesThanAPictureTakesIsNoTile() throws Exception {
+        // A tile, with bytes after it that a decoder would never look at
+        byte[] answer = java.util.Arrays.copyOf(png(256), WmsProxyServlet.MAX_ANSWER_BYTES + 1);
+        try (HttpStub provider = HttpStub.start()) {
+            provider.respondBytes("image/png", answer);
+            assertNoTile(provider);
+        }
+    }
+
+    @Test
+    void aRedirectOfTheProviderIsNotFollowed() throws Exception {
+        try (HttpStub provider = HttpStub.start(); HttpStub other = HttpStub.start()) {
+            other.respondBytes("image/png", png(256));
+            provider.respondWith(HttpStub.StubResponse.redirect(302, other.baseUrl() + "/wms"));
+
+            assertNoTile(provider);
+
+            assertEquals(2, provider.requestCount(), "the provider was asked, once on each path");
+            assertEquals(0, other.requestCount(), "the address it named was not");
         }
     }
 }

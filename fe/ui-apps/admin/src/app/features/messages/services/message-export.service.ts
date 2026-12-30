@@ -1,7 +1,6 @@
 import { Injectable, inject } from '@angular/core';
 import { Observable, catchError, map, of, switchMap } from 'rxjs';
 
-import { AuthFacade } from '../../../core/auth/facades/auth.facade';
 import { AuthTicketService } from '../../../core/auth/services/auth-ticket.service';
 import { APP_CONFIG } from '../../../core/config/app-config.token';
 import { LanguageService } from '../../../core/main-shell/services/language.service';
@@ -55,14 +54,11 @@ export interface ExportOptions {
  * notice says so with the download and stays until it is closed, so an archive cut short is never
  * taken for a whole one.
  *
- * The ticket asks for the `user` role whenever the user holds it in the session domain, as the
- * print dialog's does: a ticket with no role names the user but grants none, and the export would
- * then leave out every message that is not public. A signed-in user with no role in the session
- * domain asks with no role, since the backend refuses a role the caller does not hold.
+ * The ticket asks for the `user` role, which the export takes: the menu offers it only to a user
+ * who holds the role in the session domain.
  */
 @Injectable({ providedIn: 'root' })
 export class MessageExportService {
-  private readonly auth = inject(AuthFacade);
   private readonly ticket = inject(AuthTicketService);
   private readonly tagsApi = inject(TagsApiService);
   private readonly language = inject(LanguageService);
@@ -74,7 +70,7 @@ export class MessageExportService {
 
   /** Export the current search (no params). */
   export(options: ExportOptions): Observable<void> {
-    return this.ticket.fetch(this.auth.hasDomainUserRole() ? 'user' : undefined).pipe(
+    return this.ticket.fetch('user').pipe(
       map((ticket) => {
         this.navigator.navigate(this.buildExportUrl(ticket, options));
         if (options.total !== undefined && options.total > MESSAGE_EXPORT_LIMIT) {

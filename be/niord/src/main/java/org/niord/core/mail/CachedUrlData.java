@@ -28,6 +28,9 @@ public class CachedUrlData implements Serializable {
 	String contentType;
 	byte[] content;
 
+	/** Whether the resource was over the size limit, and so has no content. Kept, so that it is not read again */
+	boolean tooLarge;
+
     /*************************/
     /** Getters and Setters **/
     /*************************/
@@ -43,4 +46,7 @@ public class CachedUrlData implements Serializable {
 	
 	public byte[] getContent() { return content; }
 	public void setContent(byte[] content) { this.content = content; }
+
+	public boolean isTooLarge() { return tooLarge; }
+	public void setTooLarge(boolean tooLarge) { this.tooLarge = tooLarge; }
 }

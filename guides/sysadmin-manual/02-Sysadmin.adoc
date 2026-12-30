@@ -95,3 +95,47 @@ The sections of the area work alike, so this is said once here:
   the job's page under <<batch-jobs,Batch Jobs>>. The Dictionaries and Script Resources sections
   show what an import would change before anything is written. What an import does to rows that
   exist already differs from section to section, and each chapter says it.
+
+[#change-records]
+=== Who Changed What
+
+Niord records who made these changes, and when, in its database:
+
+* a setting, also when an import of settings changes it;
+* a mailing list, its triggers and its receivers;
+* a contact;
+* a domain;
+* a message series, and its next message number when a person sets it;
+* a firing schedule and a firing period;
+* a user: the account, a password that was set, and the groups the user was added to or removed from.
+
+A record holds the time, the login of the person, the domain the person worked in, the changed thing by the ID you
+know it by (a setting's key, an e-mail address, a login), what was done, and the old and the new value of what
+changed. Of a mailing list's receivers it holds those that were added and removed. Of a user's account it holds the
+names of the changed fields, not their values. The same goes for a contact's name and language. A password is never
+in a record, neither a user's nor the value of a "Password" setting: the record says only that it changed. A change
+made by an import is recorded with the person who started the import. For an import of a batch set (see
+<<batch-sets,Batch Sets>>) that is the person who uploaded the set, and the record holds no domain. A save that changes
+nothing is not recorded.
+
+A record keeps the login and the e-mail address it names, also after the user or the contact is deleted. Changes made
+before Niord began to record them have no record.
+
+No page of Niord shows the records. Whoever operates the deployment reads them in the table `ChangeRecord` of the
+database, for example:
+
+[source,sql]
+----
+SELECT created, username, "actorKind", "domainId", action, detail
+FROM "ChangeRecord"
+WHERE kind = 'SETTING' AND "objectKey" = 'mailSender'
+ORDER BY created;
+----
+
+The `kind` is one of `SETTING`, `MAILING_LIST`, `CONTACT`, `DOMAIN`, `MESSAGE_SERIES`, `USER`, `FIRING_SCHEDULE` and
+`FIRING_PERIOD`. A firing schedule is found by the ID of its domain, and a firing period by its area's number and the
+day it starts, such as `1234/2027-01-31`.
+
+The changes of a message are not in these records but in the _History_ tab of the message's editor, and those of a
+script resource in the resource's history (see <<script-resources,Script Resources>>). The log of the server has a line for each change of a message's
+status too, with the message, the old and the new status and the login.

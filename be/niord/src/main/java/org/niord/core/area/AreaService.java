@@ -134,28 +134,18 @@ public class AreaService extends TreeBaseService<Area> {
             criteriaHelper.equals(parent.get("id"), params.getParentId());
         }
 
-        // Assemple lineage filters from search domain and areas
-        Set<String> lineages = new HashSet<>();
-
         // Optionally, filter by the areas associated with the specified domain
         if (StringUtils.isNotBlank(params.getDomain())) {
             Domain d = domainLookupService.findByDomainId(params.getDomain());
             if (d != null && d.getAreas().size() > 0) {
-                d.getAreas().forEach(a -> lineages.add(a.getLineage()));
+                criteriaHelper.add(withinSubtrees(cb, areaRoot, d.getAreas()));
             }
         }
 
-        // Optionally, filter by area subtrees
+        // Optionally, filter by area subtrees. A condition beside the domain's, so that the requested areas narrow
+        // the domain's areas and never add to them. When none of the requested areas exists, nothing matches
         if (params.getAreaIds() != null && !params.getAreaIds().isEmpty()) {
-            getAreaDetails(params.getAreaIds()).forEach(a -> lineages.add(a.getLineage()));
-        }
-
-        // If defined, apply the area lineage filter
-        if (!lineages.isEmpty()) {
-            Predicate[] areaMatch = lineages.stream()
-                    .map(lineage -> cb.like(areaRoot.get("lineage"), lineage + "%"))
-                    .toArray(Predicate[]::new);
-            criteriaHelper.add(cb.or(areaMatch));
+            criteriaHelper.add(withinSubtrees(cb, areaRoot, getAreaDetails(params.getAreaIds())));
         }
 
         // Optionally, search by type
@@ -201,6 +191,17 @@ public class AreaService extends TreeBaseService<Area> {
         return em.createQuery(areaQuery)
                 .setMaxResults(params.getMaxSize())
                 .getResultList();
+    }
+
+    /**
+     * The condition that an area is one of the given areas or below one of them; no area meets it when none is given
+     */
+    private static Predicate withinSubtrees(CriteriaBuilder cb, Root<Area> areaRoot, Collection<Area> areas) {
+        return cb.or(areas.stream()
+                .map(Area::getLineage)
+                .distinct()
+                .map(lineage -> cb.like(areaRoot.get("lineage"), lineage + "%"))
+                .toArray(Predicate[]::new));
     }
 
     /**

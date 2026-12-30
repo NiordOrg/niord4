@@ -77,7 +77,7 @@ import java.util.TreeSet;
  * <p>For each handler it suggests whether the role table can be derived from the annotation: it reads the handler's
  * bytecode, the same-class methods it calls, and the methods of other {@code org.niord} classes (the injected
  * services) it calls directly, with their own same-class callees (two levels), for role checks
- * ({@code isCallerInRole}, the message access helpers, {@code checkUserLoggedIn}), {@code currentDomain()},
+ * ({@code isCallerInRole}, the message access helpers, {@code checkStaffCaller}, {@code isStaffCaller}), {@code currentDomain()},
  * {@code currentUser()}, tickets and the status codes 401 and 403. What it finds is written into
  * {@code codeCheckEvidence}, with the classes it did not follow; {@code codeCheck} is a suggestion a person confirms.
  *
@@ -160,7 +160,7 @@ public final class EndpointTableGenerator {
         List<String> paths = combine(onClass == null ? new String[0] : onClass.path(), onMethod.path());
         String guard = guard(controller, method);
         BytecodeScan.Result scan = bytecode.scan(controller, method);
-        Object params = params(method, scan.readsParameterMap());
+        Object params = params(method, scan.readsParameterMap(), scan.queryNames());
         List<Handler> handlers = new ArrayList<>();
         RequestMethod[] verbs = onMethod.method();
         if (verbs.length == 0) {
@@ -238,7 +238,7 @@ public final class EndpointTableGenerator {
         }
     }
 
-    private static Object params(Method method, boolean readsParameterMap) {
+    private static Object params(Method method, boolean readsParameterMap, Set<String> queryNames) {
         if (readsParameterMap) {
             return "*";
         }
@@ -259,6 +259,12 @@ public final class EndpointTableGenerator {
                 name = requestParam.name().isEmpty() ? parameter.getParameterName() : requestParam.name();
             }
             if (name != null && !params.contains(name)) {
+                params.add(name);
+            }
+        }
+        // A name the handler reads from the address itself, where binding it would read an upload's body early
+        for (String name : queryNames) {
+            if (!params.contains(name)) {
                 params.add(name);
             }
         }
@@ -447,18 +453,18 @@ public final class EndpointTableGenerator {
         private record Call(String owner, String name, String desc, String lastString) {
         }
 
-        record Result(boolean found, boolean readsParameterMap, List<String> evidence) {
+        record Result(boolean found, boolean readsParameterMap, Set<String> queryNames, List<String> evidence) {
         }
 
         private final Map<String, Map<String, Body>> classes = new HashMap<>();
 
         /** The calls that answer who is calling and in which domain: evidence where they are called, not followed */
         private static final Set<String> PRIMITIVES = Set.of("isCallerInRole", "currentUser", "currentDomain",
-                "getTicketDataForCurrentThread", "checkUserLoggedIn");
+                "getTicketDataForCurrentThread");
 
         /** Names of the helpers that hold a rule: access checks, owner and domain guards */
         private static final java.util.regex.Pattern RULE_HELPER = java.util.regex.Pattern.compile(
-                "checkUserLoggedIn|check[A-Za-z]*Access|require[A-Z][A-Za-z]*|assert[A-Z][A-Za-z]*|isAdminIn|isOwner[A-Za-z]*");
+                "checkStaffCaller|isStaffCaller|check[A-Za-z]*Access|require[A-Z][A-Za-z]*|assert[A-Z][A-Za-z]*|isAdminIn|isOwner[A-Za-z]*");
 
         Result scan(Class<?> controller, Method handler) {
             String owner = Type.getInternalName(handler.getDeclaringClass());
@@ -466,10 +472,11 @@ public final class EndpointTableGenerator {
             Set<String> evidence = new LinkedHashSet<>();
             Set<String> notFollowed = new TreeSet<>();
             boolean[] parameterMap = {false};
+            Set<String> queryNames = new LinkedHashSet<>();
 
             // Level one: the handler and the same-class methods it reaches
             Set<Call> level2 = new LinkedHashSet<>();
-            walk(owner, key, owner, evidence, parameterMap, level2::add);
+            walk(owner, key, owner, evidence, parameterMap, queryNames, level2::add);
             // Level two: the other niord classes' methods it calls, and their own same-class callees
             Set<String> followed = new HashSet<>();
             for (Call call : level2) {
@@ -483,7 +490,7 @@ public final class EndpointTableGenerator {
                     notFollowed.add(simple(call.owner()));
                     continue;
                 }
-                walk(declaring, call.name() + call.desc(), declaring, evidence, parameterMap,
+                walk(declaring, call.name() + call.desc(), declaring, evidence, parameterMap, new LinkedHashSet<>(),
                         deeper -> notFollowed.add(simple(deeper.owner())));
             }
             // Reading the current user or domain alone is data (an audit field, a filter), not a check
@@ -494,12 +501,12 @@ public final class EndpointTableGenerator {
             if (!notFollowed.isEmpty()) {
                 lines.add("not followed: " + String.join(", ", notFollowed));
             }
-            return new Result(found, parameterMap[0], lines);
+            return new Result(found, parameterMap[0], queryNames, lines);
         }
 
         /** Walks the method and every same-class method it reaches, collecting evidence and the calls out */
         private void walk(String owner, String methodKey, String home, Set<String> evidence, boolean[] parameterMap,
-                          java.util.function.Consumer<Call> outside) {
+                          Set<String> queryNames, java.util.function.Consumer<Call> outside) {
             Deque<String> queue = new ArrayDeque<>();
             Set<String> visited = new HashSet<>();
             queue.add(methodKey);
@@ -534,6 +541,10 @@ public final class EndpointTableGenerator {
                     } else if (name.startsWith("getParameter") && isServletRequest(call.owner())) {
                         // The handler reads the request's parameters by names the bytecode does not declare
                         parameterMap[0] = true;
+                    } else if (name.equals("queryParameter") && call.owner().endsWith("/WebUtils")
+                            && call.lastString() != null) {
+                        // The handler or a method of its class reads one named parameter from the address
+                        queryNames.add(call.lastString());
                     }
                     if (inHierarchy(owner, call.owner()) || call.owner().equals(home)) {
                         queue.add(name + call.desc());

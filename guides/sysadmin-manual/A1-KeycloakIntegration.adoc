@@ -74,6 +74,12 @@ part of Niord asks for it, and the Users & Contacts page does not count it when 
 administrator may add a user to. Delete it from each domain client that has it: Keycloak then also removes it from
 the composite roles and from the groups' role mappings.
 
+A role counts in its own domain, but what a role manages can reach further. A _sysadmin_ of one domain is a system
+administrator of the whole installation: the settings, the domains, the scripts, the mail queue and the other pages
+of the *Sysadmin* area are the same for every domain. An _admin_ of one domain manages the data all domains share,
+such as the charts and the areas, and the users and the mailing lists' recipients of all domains. Give the two roles
+to people who may do that, whichever domain they work in.
+
 [#niord-users]
 === Niord Users
 
@@ -103,8 +109,18 @@ users members of the groups. For example, the realm in the pictures has these gr
 * _AOK Editor_: the _editor_ role in the "NW Greenland" domain only.
 
 Niord creates a domain's client, and manages users and their groups, in Keycloak with the access token of the user
-who does it. So the groups of the people who do that, _Admins_ and _Sysadmin_ here, also have the roles
-_manage-users_ and _manage-clients_ of Keycloak's own client "realm-management".
+who does it. So the groups of the people who do that also have roles of Keycloak's own client
+"realm-management":
+
+* _Admins_, who manage users: _manage-users_ and _view-clients_. Niord reads the clients to see which roles a
+  group or a user has. Administrators create no clients, so their group does not need _manage-clients_, which
+  includes viewing them.
+* _Sysadmin_, who also create domains: _manage-users_ and _manage-clients_.
+
+On its own pages, Niord lets nobody change a user, or the membership of a group, above that person's own roles: a
+higher role in any domain or on the client `niord-client-master`, or a role of "realm-management" that the person
+does not have. When Keycloak does not let Niord read the roles, the change is refused. This is Niord's own check: in
+Keycloak's administration console, _manage-users_ still gives what Keycloak lets it give.
 
 The groups are kept in Keycloak:
 

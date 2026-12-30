@@ -1,6 +1,6 @@
 name: Image
 
-# Builds this country's images and pushes them, in four jobs. `gate` decides the commit both build
+# Builds this country's images and pushes them, in five jobs. `gate` decides the commit both build
 # jobs check out. Given a `commit` (the Base bump workflow's merge job gives the merge commit of a
 # base bump it merged, and a person may give one), it builds that commit only when it is on main
 # and a dispatched run of CI completed green, both test jobs green, on a commit whose tree is its
@@ -11,26 +11,28 @@ name: Image
 # workflow_run trigger), as before. Then `frontend` builds the frontend and the public site's image
 # with no secret, and checks the image (the container test in a browser, the layout check and the
 # separation check against it); `backend` runs set-up, then builds the jar, runs the image tools'
-# override check over it and splits it, with no secret; `push`, in the `harbor` environment and on
-# main only, verifies the three artifacts by their SHA-256, checks that the backend job's version
-# is 4.0.<base>.<run> and that the public site's image carries that tag, loads that image and
-# pushes it, and runs no npm, no Maven and no kit code. Runs on demand (Actions → Image → Run
-# workflow, and the Base bump workflow's dispatch); a country adds the trigger it builds on, such
-# as a green CI run of a push to main. `reason` only names why a run was started. Nothing here
-# deploys.
+# override check over it and splits it, with no secret; `app-image` builds the administration
+# bundle's image from what those two hand on, with no secret; `push`, in the `harbor` environment and
+# on main only, takes the two finished images, compares each with the SHA-256 the job that made it
+# gave as its output, checks that each has exactly the name and the version expected, and pushes
+# them. Runs on demand (Actions → Image → Run workflow, and the Base bump workflow's dispatch); a
+# country adds the trigger it builds on, such as a green CI run of a push to main. `reason` only
+# names why a run was started. Nothing here deploys.
 #
-# The push job trusts nothing from the build jobs but the bytes it verifies: it logs in to the
-# REGISTRY of this workflow's env and to nothing else, and pushes only a reference of the expected
-# shape, <REGISTRY>/<HARBOR_PROJECT>/<repository>-info:<base>.<run number> with the repository's
-# name in lower case. The build jobs run npm, Maven and the country's code; a reference or a
+# The push job is the only one that can log in, and it runs nothing the other jobs made: no npm, no
+# Maven, no kit code and no script from an artifact. It logs in to the REGISTRY of this workflow's
+# env and to nothing else, and pushes two references only, which it makes itself:
+# <REGISTRY>/<HARBOR_PROJECT>/<repository>-info:<version> with the repository's name in lower case,
+# and <REGISTRY>/<HARBOR_PROJECT>/niord/niord-app-<cc>:<version> with <cc> from MODULE, the version
+# being <base>.<run number>. The build jobs run npm, Maven and the country's code; a reference or a
 # version they hand on could name any host, and the robot's credential would go there.
 #
-# The push job's last step is a placeholder that fails until the country replaces it with its
-# administration bundle's image step (niord-dk's image.yml is the model); the public site's image is
-# pushed by then.
+# The image step of `app-image` is a placeholder that fails until the country replaces it with its
+# own (the comment above it says what it must do); until then nothing is pushed.
 #
 # Secrets: the Harbor robot of this repository as HARBOR_ROBOT_USER / HARBOR_ROBOT_PASSWORD on the
-# `harbor` environment, whose deployment-branch policy allows main only.
+# `harbor` environment, whose deployment-branch policy allows main only. The robot may pull as well
+# as push on the two image repositories: the push job reads both tags before it pushes.
 
 on:
   workflow_dispatch:
@@ -50,9 +52,9 @@ permissions:
   contents: read
 
 # The country sets REGISTRY and HARBOR_PROJECT as for its other images (its registry's host and its
-# Harbor project); while either is empty the frontend job fails before it builds the image and the
-# push job before it logs in. MODULE is the artifactId of the country's deployable, the jar's
-# name; while it is empty the backend job fails before set-up. MVN_FLAGS and MAVEN_OPTS are the
+# Harbor project); while either is empty the frontend job fails before it builds the image, so no
+# later job runs. MODULE is the artifactId of the country's deployable, the jar's name and what the
+# image's name is made of; while it is empty the backend job fails before set-up. MVN_FLAGS and MAVEN_OPTS are the
 # backend job's Maven options.
 env:
   REGISTRY: ''
@@ -181,9 +183,87 @@ jobs:
 
   # The backend job: written here by init from image-backend-job.yml.
 
+  # The administration bundle's image, built where no secret is: the image tools it runs come out of
+  # the backend job's archive. It leaves this job as one archive, whose SHA-256 is a job output.
+  app-image:
+    name: Administration bundle's image
+    needs: [gate, frontend, backend]
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    outputs:
+      sha256: ${{ steps.save.outputs.sha256 }}
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: frontend-dist
+      - uses: actions/download-artifact@v4
+        with:
+          name: backend-dist
+      # Into the root of the job's workspace: dist/ and .niord/ from the frontend job, target/dist/
+      # and target/k8s/ from the backend job.
+      - name: Verify and unpack the two builds
+        env:
+          FRONTEND_SHA256: ${{ needs.frontend.outputs.dist-sha256 }}
+          BACKEND_SHA256: ${{ needs.backend.outputs.dist-sha256 }}
+        run: |
+          set -euo pipefail
+          printf '%s  %s\n' "$FRONTEND_SHA256" frontend-dist.tar "$BACKEND_SHA256" backend-dist.tar | sha256sum -c --strict -
+          tar -xf frontend-dist.tar
+          tar -xf backend-dist.tar
+      # The name the push job expects, and pushes no other: the one the image tools'
+      # publish-images.sh gives the module's image.
+      - name: Name the image
+        id: name
+        env:
+          VERSION: ${{ needs.backend.outputs.version }}
+        run: |
+          set -euo pipefail
+          if [ -z "${REGISTRY:-}" ] || [ -z "${HARBOR_PROJECT:-}" ]; then
+            echo "::error::REGISTRY and HARBOR_PROJECT are not set in this workflow's env: the image has no name"
+            exit 1
+          fi
+          echo "ref=$REGISTRY/$HARBOR_PROJECT/niord/niord-app-${MODULE#niord-}:$VERSION" >> "$GITHUB_OUTPUT"
+      # The country's own step. It must leave the image IMAGE in this runner's Docker and push
+      # nothing: the jar's bundle (dist/niord-app/browser) copied to $WEB_DIR/$MODULE/, then
+      # target/k8s/scripts/publish-images.sh "$MODULE" with the environment below, whose PUSH=0
+      # builds the image and checks its content only. SHA, the image's revision, is the gate's
+      # commit, the one both build jobs checked out, never github.sha, which on a dispatch is the
+      # tip of main. Until the country writes it this step fails every run, and nothing is pushed.
+      - name: Build the administration bundle's image
+        env:
+          DIST_DIR: target/dist
+          WEB_DIR: target/web
+          IMAGE_PREFIX: ${{ env.REGISTRY }}/${{ env.HARBOR_PROJECT }}
+          IMAGE: ${{ steps.name.outputs.ref }}
+          VERSION: ${{ needs.backend.outputs.version }}
+          SHA: ${{ needs.gate.outputs.commit }}
+          SOURCE_URL: ${{ github.server_url }}/${{ github.repository }}
+          PUSH: '0'
+        run: |
+          set -euo pipefail
+          echo "::error::This repository's image of the administration bundle is not written yet: see the comment above this step."
+          exit 1
+      - name: Save the image, its SHA-256 as the job's output
+        id: save
+        env:
+          IMAGE: ${{ steps.name.outputs.ref }}
+        run: |
+          set -euo pipefail
+          docker save "$IMAGE" -o app-image.tar
+          sha256="$(sha256sum app-image.tar | cut -d' ' -f1)"
+          echo "sha256=$sha256" >> "$GITHUB_OUTPUT"
+          echo "$IMAGE: app-image.tar $sha256"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: app-image
+          path: app-image.tar
+          retention-days: 1
+
   push:
     name: Verify + push
-    needs: [gate, frontend, backend]
+    needs: [frontend, backend, app-image]
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 20
@@ -191,73 +271,123 @@ jobs:
     permissions:
       contents: read
     steps:
-      - uses: actions/download-artifact@v4
-        with:
-          name: frontend-dist
-      - uses: actions/download-artifact@v4
-        with:
-          name: info-image
-      - uses: actions/download-artifact@v4
-        with:
-          name: backend-dist
-      - name: Verify the three artifacts' SHA-256
-        run: |
-          set -euo pipefail
-          sha256sum -c frontend-dist.tar.sha256
-          sha256sum -c info-image.tar.sha256
-          sha256sum -c backend-dist.tar.sha256
-      # VERSION and IMAGE are the build jobs' outputs, so they are checked before anything uses them:
-      # a version's shape, and the public site's image tagged with that same version.
-      - name: Check the version
+      # VERSION and IMAGE are the build jobs' outputs, so they are checked whole before anything
+      # uses them; the two names that follow are made here, from this workflow's env, this
+      # repository's name and that version.
+      - name: Decide the two names
+        id: names
         env:
           VERSION: ${{ needs.backend.outputs.version }}
           IMAGE: ${{ needs.frontend.outputs.info-image }}
-        run: |
-          set -euo pipefail
-          if ! [[ "$VERSION" =~ ^4\.0\.[0-9]+\.[0-9]+$ ]]; then
-            echo "::error::The backend job's version '$VERSION' is not 4.0.<base>.<run>: nothing is pushed"
-            exit 1
-          fi
-          if [ "${IMAGE##*:}" != "$VERSION" ]; then
-            echo "::error::The public-site image '$IMAGE' is not tagged $VERSION: nothing is pushed"
-            exit 1
-          fi
-      # IMAGE is the frontend job's output, so it is checked whole before anything uses it: this
-      # workflow's registry and project, this repository's name and a version's tag. The login
-      # goes to REGISTRY, never to a host read from IMAGE.
-      - name: Push the public-site image
-        env:
-          IMAGE: ${{ needs.frontend.outputs.info-image }}
-          HARBOR_ROBOT_USER: ${{ secrets.HARBOR_ROBOT_USER }}
-          HARBOR_ROBOT_PASSWORD: ${{ secrets.HARBOR_ROBOT_PASSWORD }}
         run: |
           set -euo pipefail
           if [ -z "${REGISTRY:-}" ] || [ -z "${HARBOR_PROJECT:-}" ]; then
             echo "::error::REGISTRY and HARBOR_PROJECT are not set in this workflow's env: nothing is pushed"
             exit 1
           fi
-          name="${GITHUB_REPOSITORY##*/}"
-          expected="$REGISTRY/$HARBOR_PROJECT/${name,,}-info:"
-          case "$IMAGE" in
-            "$expected"*) tag="${IMAGE#"$expected"}" ;;
-            *) echo "::error::The frontend job's image '$IMAGE' is not $expected<version>: nothing is pushed"; exit 1 ;;
-          esac
-          if ! [[ "$tag" =~ ^[0-9]+(\.[0-9]+)*$ ]]; then
-            echo "::error::The frontend job's image '$IMAGE' has the tag '$tag', not a version: nothing is pushed"
+          if ! [[ "$MODULE" =~ ^niord-[a-z]{2}$ ]]; then
+            echo "::error::MODULE '$MODULE' in this workflow's env is not niord-<cc>: nothing is pushed"
             exit 1
           fi
-          docker load -i info-image.tar
-          printf '%s' "$HARBOR_ROBOT_PASSWORD" | docker login "$REGISTRY" -u "$HARBOR_ROBOT_USER" --password-stdin
-          docker push "$IMAGE"
-      # This repository's image of the administration bundle: the split jar and the image tools from
-      # backend-dist.tar, the administration bundle (dist/niord-app/browser) from frontend-dist.tar,
-      # put into the image as the base product's image tools do, and pushed with the same login. Its
-      # revision is the gate's commit, needs.gate.outputs.commit, the one both build jobs checked
-      # out, never github.sha, which on a dispatch is the tip of main. Until the country writes it
-      # (niord-dk's image.yml is the model) this step fails every run, after the public site's image
-      # is pushed.
-      - name: Build and push the administration bundle's image
+          if ! [[ "$VERSION" =~ ^4\.0\.[0-9]+\.[0-9]+$ ]] || [ "${VERSION##*.}" != "$GITHUB_RUN_NUMBER" ]; then
+            echo "::error::The backend job's version '$VERSION' is not 4.0.<base>.$GITHUB_RUN_NUMBER: nothing is pushed"
+            exit 1
+          fi
+          name="${GITHUB_REPOSITORY##*/}"
+          info="$REGISTRY/$HARBOR_PROJECT/${name,,}-info:$VERSION"
+          if [ "$IMAGE" != "$info" ]; then
+            echo "::error::The frontend job's image '$IMAGE' is not $info: nothing is pushed"
+            exit 1
+          fi
+          {
+            echo "info=$info"
+            echo "app=$REGISTRY/$HARBOR_PROJECT/niord/niord-app-${MODULE#niord-}:$VERSION"
+          } >> "$GITHUB_OUTPUT"
+      - uses: actions/download-artifact@v4
+        with:
+          name: info-image
+      - uses: actions/download-artifact@v4
+        with:
+          name: app-image
+      # Against the jobs' outputs, not against a file that came with the archive.
+      - name: Verify the two images' SHA-256
+        env:
+          INFO_SHA256: ${{ needs.frontend.outputs.info-image-sha256 }}
+          APP_SHA256: ${{ needs.app-image.outputs.sha256 }}
         run: |
           set -euo pipefail
-          echo "::error::This repository's image of the administration bundle is not written yet: see the comment above this step."
-          exit 1
+          printf '%s  %s\n' "$INFO_SHA256" info-image.tar "$APP_SHA256" app-image.tar | sha256sum -c --strict -
+      # docker load names every image an archive holds: each must hold the expected one and no other.
+      - name: Load the two images
+        env:
+          INFO_IMAGE: ${{ steps.names.outputs.info }}
+          APP_IMAGE: ${{ steps.names.outputs.app }}
+        run: |
+          set -euo pipefail
+          load() {
+            local loaded
+            loaded="$(docker load -q -i "$1")"
+            if [ "$loaded" != "Loaded image: $2" ]; then
+              echo "::error::$1 does not hold exactly the image $2 (docker load: $loaded): nothing is pushed"
+              exit 1
+            fi
+          }
+          load info-image.tar "$INFO_IMAGE"
+          load app-image.tar "$APP_IMAGE"
+      # The only step that holds the robot's login, which goes to REGISTRY. A re-run of a push that
+      # stopped half-way (Re-run failed jobs: the same two archives, the same version) skips the image
+      # the registry has already and pushes the other.
+      - name: Push the two images
+        env:
+          INFO_IMAGE: ${{ steps.names.outputs.info }}
+          APP_IMAGE: ${{ steps.names.outputs.app }}
+          HARBOR_ROBOT_USER: ${{ secrets.HARBOR_ROBOT_USER }}
+          HARBOR_ROBOT_PASSWORD: ${{ secrets.HARBOR_ROBOT_PASSWORD }}
+        run: |
+          set -euo pipefail
+          printf '%s' "$HARBOR_ROBOT_PASSWORD" | docker login "$REGISTRY" -u "$HARBOR_ROBOT_USER" --password-stdin
+          printf '%s\n' '| Image | Digest |' '|---|---|' >> "$GITHUB_STEP_SUMMARY"
+          # look_up <image>: sets `held` to the digest the registry has under the image's tag, or to
+          # nothing when it has none. The same content is a manifest that is the loaded image's own or
+          # names its configuration (docker calls an image by one or the other). Anything else under
+          # the tag stops the step, and so does an answer that is not a plain "not found".
+          look_up() {
+            local id manifest="$RUNNER_TEMP/manifest.json" error="$RUNNER_TEMP/manifest.err"
+            held=''
+            if ! docker buildx imagetools inspect --raw "$1" > "$manifest" 2> "$error"; then
+              if grep -qxF "ERROR: $1: not found" "$error"; then return 0; fi
+              cat "$error" >&2
+              echo "::error::The registry does not say whether it has $1: nothing is pushed"
+              exit 1
+            fi
+            held="sha256:$(sha256sum "$manifest" | cut -d' ' -f1)"
+            id="$(docker image inspect --format '{{.Id}}' "$1")"
+            if [ "$id" != "$held" ] && [ "$id" != "$(jq -r '.config.digest // ""' "$manifest")" ]; then
+              echo "::error::The registry has $1 with other content ($held): nothing is pushed. A pushed tag is never overwritten; start a new run of this workflow, which makes a new version."
+              exit 1
+            fi
+          }
+          # Both are looked up before either is pushed.
+          look_up "$INFO_IMAGE"
+          info_held="$held"
+          look_up "$APP_IMAGE"
+          app_held="$held"
+          push() {
+            local image="$1" digest="$2"
+            if [ -n "$digest" ]; then
+              echo "$image is in the registry already, with the same content: not pushed again"
+            else
+              docker push "$image"
+              digest="$(docker image inspect --format '{{ index .RepoDigests 0 }}' "$image")"
+              digest="${digest#*@}"
+            fi
+            echo "$image $digest"
+            printf '| `%s` | `%s` |\n' "$image" "$digest" >> "$GITHUB_STEP_SUMMARY"
+          }
+          push "$INFO_IMAGE" "$info_held"
+          push "$APP_IMAGE" "$app_held"
+      - name: Log out
+        if: always()
+        run: |
+          set -euo pipefail
+          docker logout "$REGISTRY" || true

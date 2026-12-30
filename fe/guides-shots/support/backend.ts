@@ -70,10 +70,37 @@ export function englishMessageIds(domain: string, status: string): ReadonlySet<s
 /** A message as the searches below return it: the fields the rig reads. */
 export interface MessageRef {
   readonly id: string;
+  readonly descs?: readonly { readonly lang: string; readonly title?: string | null }[];
   readonly parts?: readonly {
     readonly geometry?: { readonly features?: readonly unknown[] };
     readonly descs?: readonly { readonly lang: string; readonly subject?: string | null }[];
   }[];
+}
+
+/** How the title of every invented message starts (data/seed-examples.mjs). */
+export const EXAMPLE_TITLE = 'Guide example';
+
+/**
+ * Whether the copy's messages in a status are all invented: it holds no real message that is not
+ * public (data/scrub.sql deletes them), and a picture shows none.
+ */
+export function isInvented(status: string): boolean {
+  return ['DRAFT', 'VERIFIED', 'DELETED', 'IMPORTED'].includes(status);
+}
+
+/** Whether a message may be photographed: a public one, or an invented one by its English title. */
+export function mayBeShown(
+  status: string,
+  message: {
+    readonly descs?: readonly { readonly lang: string; readonly title?: string | null }[];
+  },
+): boolean {
+  return (
+    !isInvented(status) ||
+    (message.descs ?? []).some(
+      (desc) => desc.lang === 'en' && (desc.title ?? '').startsWith(EXAMPLE_TITLE),
+    )
+  );
 }
 
 /** The headers of a backend call made as a role, in a domain, the way the application makes it. */
@@ -104,9 +131,8 @@ interface PublicationLines {
 /**
  * A published message of the domain that is English throughout (englishMessageIds), as an editor
  * searches them, the same one on every run of the same data: the first that has a geometry (so a
- * details view shows a map) and no publication line and no internal publication line in English
- * (the copy's publication lines cite the case numbers of an internal case system, and link to it);
- * else the first with a geometry; else the first.
+ * details view shows a map) and no publication line in English (a plain example: the line is one
+ * more thing a reader would ask about); else the first with a geometry; else the first.
  */
 export async function publishedMessageId(
   request: APIRequestContext,
@@ -163,7 +189,8 @@ export function hasSubject(message: MessageRef): boolean {
 /**
  * The first message of the domain in a status that is English throughout (englishMessageIds) and
  * that `where` accepts (any, by default), searched as a role (a draft needs an editor), in the
- * search's own order, so the same data gives the same one.
+ * search's own order, so the same data gives the same one. A message that is not public must be an
+ * invented one (mayBeShown).
  */
 export async function messageIdWithStatus(
   request: APIRequestContext,
@@ -179,7 +206,9 @@ export async function messageIdWithStatus(
       headers: await authHeaders(role, domain),
     }),
   );
-  const message = result.data?.find((candidate) => english.has(candidate.id) && where(candidate));
+  const message = result.data?.find(
+    (candidate) => english.has(candidate.id) && mayBeShown(status, candidate) && where(candidate),
+  );
   if (!message) {
     throw new Error(
       `The domain ${domain} has no message in the status ${status} that is English throughout and fits.`,

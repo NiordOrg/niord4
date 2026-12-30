@@ -23,6 +23,7 @@ import freemarker.template.TemplateDirectiveModel;
 import freemarker.template.TemplateException;
 import freemarker.template.TemplateModel;
 import freemarker.template.TemplateModelException;
+import org.apache.commons.lang3.StringUtils;
 import org.niord.core.util.PositionUtils;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -51,6 +52,9 @@ public class LatLonDirective implements TemplateDirectiveModel {
         formatterCache.put("navtex-2", LATLON_NAVTEX_2);
         formatterCache.put("navtex-3", LATLON_NAVTEX_3);
     }
+
+    /** The most decimals of a position's minutes: the sixth is about two millimetres */
+    private static final int MAX_DECIMALS = 6;
 
     private static final String PARAM_LAT               = "lat";
     private static final String PARAM_LON               = "lon";
@@ -97,7 +101,7 @@ public class LatLonDirective implements TemplateDirectiveModel {
             if (code.matches("\\w+-\\d+"))  {
                 String[] codeParts = code.split("-");
                 code = codeParts[0];
-                codeDecimals = Integer.parseInt(codeParts[1]);
+                codeDecimals = parseDecimals(codeParts[1]);
             }
             int decimals = getDecimals(code, codeDecimals, decimalModel);
 
@@ -166,17 +170,26 @@ public class LatLonDirective implements TemplateDirectiveModel {
         return format;
     }
 
+    /** The digits of a format code's suffix as a number of decimals, at most {@link #MAX_DECIMALS} however many digits */
+    private static int parseDecimals(String digits) {
+        String number = StringUtils.stripStart(digits, "0");
+        if (number.length() > 1) {
+            return MAX_DECIMALS;
+        }
+        return number.isEmpty() ? 0 : Math.min(Integer.parseInt(number), MAX_DECIMALS);
+    }
+
     /**
      * Returns the decimals based on the format code and decimal parameters
      * @param code the format code, e.g. "dec", "audio" or "navtex"
      * @param codeDecimals Optionally, the decimals that was specified as a suffix to the code, e.g. "dec-1"
      * @param decimalModel the decimals specified as parameters to the directive
-     * @return the number of decimals to use
+     * @return the number of decimals to use, at most {@link #MAX_DECIMALS}
      */
     private int getDecimals(String code, Integer codeDecimals, SimpleNumber decimalModel) {
         // A "decimal" parameter trumps all
         if (decimalModel != null) {
-            return decimalModel.getAsNumber().intValue();
+            return (int) Math.min(decimalModel.getAsNumber().doubleValue(), MAX_DECIMALS);
         }
 
         // Next priority is if decimals was specified as part of the code, as in "dec-1"

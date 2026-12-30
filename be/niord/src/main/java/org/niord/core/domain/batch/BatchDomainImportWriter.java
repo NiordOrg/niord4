@@ -21,6 +21,7 @@ import java.util.List;
 
 import org.niord.core.batch.AbstractItemHandler;
 import org.niord.core.bootstrap.BootstrapRun;
+import org.niord.core.changes.ChangeActors;
 import org.niord.core.domain.Domain;
 import org.niord.core.domain.DomainService;
 
@@ -56,7 +57,7 @@ public class BatchDomainImportWriter extends AbstractItemHandler {
         for (Object i : items) {
             Domain domain = (Domain) i;
 
-            domainService.saveEntity(domain);
+            ChangeActors.asImporter(job, () -> domainService.saveImportedDomain(domain));
             scope.created(BootstrapRun.Kind.DOMAIN, domain.getDomainId());
         }
         getLog().info(String.format("Persisted %d domains in %d ms", items.size(), System.currentTimeMillis() - t0));

@@ -180,7 +180,8 @@ public class NiordIntegrationService extends BaseService {
                     integration.getId(),
                     integration.getUrl()));
             executionService.processNiordIntegration(integration.toVo());
-        } catch (Exception ex) {
+        } catch (Exception | OutOfMemoryError ex) {
+            // An answer too large for the memory too: the point waits for its next hour, as after any failed run
             log.error("Error processing Niord Integration " + integration.getId(), ex);
         }
 

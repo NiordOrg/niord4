@@ -18,6 +18,7 @@ package org.niord.core.publication.series;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.mockito.InOrder;
 import org.niord.core.NiordApp;
 import org.niord.core.message.MessageService;
 import org.niord.core.report.FmReport;
@@ -25,20 +26,24 @@ import org.niord.core.report.FmReportService;
 import org.niord.core.script.FmTemplateService;
 import org.niord.core.script.FmTemplateService.FmTemplateBuilder;
 
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.RETURNS_SELF;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 /**
- * The zone a publication issue's document is dated in: the series' zone, which the release hands
+ * What the renderer hands the template of a publication issue's document, and the zone the document is dated in: the series' zone, which the release hands
  * the renderer in the report parameters, is applied to the rendering itself, so every date the
  * template prints (the cover date, each notice's publication date) is in that zone and not in the
  * JVM's, whatever template row the deployment draws.
@@ -51,6 +56,7 @@ class IssueRenderServiceTimeZoneTest {
 
     private FmTemplateBuilder builder;
     private IssueRenderService service;
+    private FmReport report;
 
     @BeforeEach
     void setUp() {
@@ -58,7 +64,7 @@ class IssueRenderServiceTimeZoneTest {
         builder = mock(FmTemplateBuilder.class, RETURNS_SELF);
         when(templateService.newFmTemplateBuilder()).thenReturn(builder);
 
-        FmReport report = new FmReport();
+        report = new FmReport();
         report.setReportId("nm-report");
         report.setTemplatePath("/templates/messages/nm-report-pdf.ftl");
         FmReportService fmReportService = mock(FmReportService.class);
@@ -89,5 +95,36 @@ class IssueRenderServiceTimeZoneTest {
         service.render(request(null));
 
         verify(builder, never()).timeZone(anyString());
+    }
+
+    /**
+     * A report parameter never takes the place of a value the renderer sets; the zone and the issue's numbers, which
+     * the release puts among the parameters, and a parameter of the report's own reach the template.
+     */
+    @Test
+    void aParameterNamedAsAValueOfTheRendererIsLeftOut() {
+        Map<String, Object> params = new HashMap<>(Map.of("timeZone", "Europe/Copenhagen", "week", "12",
+                "yearNumber", 2026, "volume", "137"));
+        Map<String, Object> kept = Map.copyOf(params);
+        IssueRenderService.RENDERER_VALUES.forEach(name -> params.put(name, "typed"));
+
+        service.render(request(params));
+
+        verify(builder).data(kept);
+        verify(builder, never()).data(anyString(), eq("typed"));
+        assertEquals(14, params.size(), "the caller's map is left as it is");
+    }
+
+    /** What the report itself says of its layout is given after the renderer's values, and so wins over them */
+    @Test
+    void thePropertiesOfTheReportWinOverTheValuesOfTheRenderer() {
+        report.getProperties().put("frontPage", false);
+
+        service.render(request(Map.of("week", "12")));
+
+        InOrder order = inOrder(builder);
+        order.verify(builder).data("frontPage", true);
+        order.verify(builder).data(Map.of("frontPage", false));
+        order.verify(builder).data(Map.of("week", "12"));
     }
 }

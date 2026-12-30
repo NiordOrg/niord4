@@ -19,6 +19,7 @@ package org.niord.core.mailinglist.batch;
 import org.springframework.stereotype.Component;
 
 import org.niord.core.batch.AbstractItemHandler;
+import org.niord.core.changes.ChangeActors;
 import org.niord.core.mailinglist.MailingList;
 import org.niord.core.mailinglist.MailingListService;
 
@@ -48,10 +49,10 @@ public class BatchMailingListImportWriter extends AbstractItemHandler {
 
             if (orig == null) {
                 getLog().info("Persisting new mailing list " + mailingList.getMailingListId());
-                mailingListService.createMailingList(mailingList);
+                ChangeActors.asImporter(job, () -> mailingListService.createMailingList(mailingList));
             } else {
                 getLog().info("Updating existing mailing list " + mailingList.getMailingListId());
-                mailingListService.updateMailingList(mailingList);
+                ChangeActors.asImporter(job, () -> mailingListService.updateMailingList(mailingList));
             }
         }
         getLog().info(String.format("Persisted %d mailing lists in %d ms", items.size(), System.currentTimeMillis() - t0));

@@ -21,6 +21,7 @@ import org.niord.core.domain.Domain;
 import org.niord.core.domain.DomainLookupService;
 import org.niord.core.domain.DomainService;
 import org.niord.core.message.*;
+import org.niord.core.message.vo.MessageTagVo.MessageTagType;
 import org.niord.core.message.vo.SystemMessageVo;
 import org.niord.core.user.Roles;
 import org.niord.core.user.UserService;
@@ -58,7 +59,7 @@ public class MessageSearchRestService {
     /** The most short-id matches one {@code /search-message-ids} request returns. The type-ahead asks for 10. */
     static final int MAX_MESSAGE_ID_GROUP_COUNT = 50;
 
-    /** The longest free-text query a caller without an identity may run; a longer one is cut to this length. */
+    /** The longest free-text query a caller who is not staff may run; a longer one is cut to this length. */
     static final int MAX_ANONYMOUS_QUERY_LENGTH = 256;
 
     private final MessageService messageService;
@@ -75,7 +76,9 @@ public class MessageSearchRestService {
 
     private final UserService userService;
 
-    MessageSearchRestService(MessageService messageService, MessageSearchService messageSearchService, MessageTagService messageTagService, PublicationMemberSetSource memberSetSource, DomainService domainService, DomainLookupService domainLookupService, UserService userService) {
+    private final MessageVisibility messageVisibility;
+
+    MessageSearchRestService(MessageService messageService, MessageSearchService messageSearchService, MessageTagService messageTagService, PublicationMemberSetSource memberSetSource, DomainService domainService, DomainLookupService domainLookupService, UserService userService, MessageVisibility messageVisibility) {
         this.messageService = messageService;
         this.messageSearchService = messageSearchService;
         this.messageTagService = messageTagService;
@@ -83,6 +86,7 @@ public class MessageSearchRestService {
         this.domainService = domainService;
         this.domainLookupService = domainLookupService;
         this.userService = userService;
+        this.messageVisibility = messageVisibility;
     }
 
     /** Returns the domain used for searching messages **/
@@ -122,16 +126,16 @@ public class MessageSearchRestService {
         // internal tier here would let anyone who guesses an id resolve an OPEN
         // issue or a DRAFT publication -- the contents of an issue nobody has
         // released.
-        boolean identifiedCaller = userService.currentUser() != null;
-        PublicationMemberSetSource.Audience audience = identifiedCaller
+        boolean staffCaller = userService.isStaffCaller();
+        PublicationMemberSetSource.Audience audience = staffCaller
                 ? PublicationMemberSetSource.Audience.INTERNAL
                 : PublicationMemberSetSource.Audience.PUBLIC;
 
-        if (!identifiedCaller) {
+        if (!staffCaller) {
             // The author and comment filters work on internal fields the public model withholds (who
-            // created or edited a message, whether it has staff comments), so a caller without an
-            // identity cannot filter on them. A signed-in or ticketed caller keeps them: the admin
-            // print and export send a role-less ticket, which names the user but grants no role.
+            // created or edited a message, whether it has staff comments), so only staff of the
+            // domain filter on them: a user with the user role there, or one with such a user's ticket,
+            // which the admin print and export send. It grants no role, but says it was issued to staff.
             params.username(null).userType(null).commentsType(null);
 
             // Free text from such a caller is a list of plain words: the index gets no query syntax
@@ -178,9 +182,15 @@ public class MessageSearchRestService {
             // with them -- which truncated an official issue for an admin browsing
             // in another domain. A designated member set is served verbatim: it is
             // an explicit list, and 17 live publications have no domain at all.
+            //
+            // A DOMAIN tag is for the domain's users: the domain is named by an unauthenticated header or
+            // parameter, and the user role is what proves the caller belongs to it, as for the tag addresses
+            // (MessageTagRestService). Without the role such a tag is dropped like another person's TEMP tag.
             if (!params.getTags().isEmpty()) {
+                boolean domainTags = userService.isCallerInRole(Roles.USER);
                 String[] tagIds = params.getTags().toArray(new String[params.getTags().size()]);
                 params.tags(messageTagService.findTags(searchDomain, tagIds).stream()
+                        .filter(t -> domainTags || t.getType() != MessageTagType.DOMAIN)
                         .map(MessageTag::getTagId)
                         .collect(Collectors.toSet()));
             }
@@ -258,6 +268,9 @@ public class MessageSearchRestService {
         // {PUBLISHED, EXPIRED, CANCELLED} instead of being floored to PUBLISHED alone: DRAFT, VERIFIED
         // and DELETED never reach such a caller, through a designation or otherwise. Plain searches keep
         // the floor exactly as before, and an authorized domain USER is unaffected by either.
+        //
+        // An authorized domain USER is limited by the series instead, just before the search below: a tag and a
+        // designation name messages of any domain, and one that is not public is its own domain's to read.
         boolean authorizedDomainUser = searchDomain != null
                 && currentDomain != null
                 && userService.isCallerInRole(Roles.USER)
@@ -287,6 +300,11 @@ public class MessageSearchRestService {
             params.adjustDateInterval(currentDomain.timeZone());
         }
 
+        // Whatever the search names, a message that is not public is given to a USER of the domain that holds its
+        // series only. The members of a released issue are all public (published, expired or cancelled), so its
+        // list stays complete. The list, the map, the print, the export and the message mail all pass here.
+        params.nonPublicSeriesIds(messageVisibility.ownSeriesIds());
+
         // Perform the search. The search that lets a failure through: an empty answer here must mean zero messages,
         // in the editors' list, the print, the export and the message mail alike
         long t0 = System.currentTimeMillis();
@@ -313,7 +331,7 @@ public class MessageSearchRestService {
         DataFilter filter = ("map".equalsIgnoreCase(params.getViewMode()))
                 ? Message.MESSAGE_MAP_FILTER.lang(params.getLanguage())
                 : Message.MESSAGE_DETAILS_FILTER.lang(params.getLanguage()).user(userService.userResolver());
-        return search(params).map(m -> m.toVo(MessageVo.class, filter));
+        return withoutHiddenReferences(search(params).map(m -> m.toVo(MessageVo.class, filter)));
     }
 
     /**
@@ -325,22 +343,28 @@ public class MessageSearchRestService {
      */
     public PagedSearchResultVo<SystemMessageVo> searchSystemMessages(MessageSearchParams params) throws Exception {
 
-        // A caller without an identity (the anonymous export.zip) gets the public details: no
+        // A caller who is not staff (the anonymous export.zip) gets the public details: no
         // promulgations (their texts and settings are internal) and no unacknowledged-comment count,
         // which Message.toVo sets on every SystemMessageVo whatever the filter. The repository paths
         // stay: the export needs them to collect the attachments, which are served anonymously anyway.
-        boolean identifiedCaller = userService.currentUser() != null;
+        boolean staffCaller = userService.isStaffCaller();
         DataFilter filter = ("map".equalsIgnoreCase(params.getViewMode()))
                 ? Message.MESSAGE_MAP_FILTER.lang(params.getLanguage())
-                : (identifiedCaller ? Message.MESSAGE_DETAILS_AND_PROMULGATIONS_FILTER : Message.MESSAGE_DETAILS_FILTER)
+                : (staffCaller ? Message.MESSAGE_DETAILS_AND_PROMULGATIONS_FILTER : Message.MESSAGE_DETAILS_FILTER)
                         .lang(params.getLanguage()).user(userService.userResolver());
-        return search(params).map(m -> {
+        return withoutHiddenReferences(search(params).map(m -> {
             SystemMessageVo vo = m.toVo(SystemMessageVo.class, filter);
-            if (!identifiedCaller) {
+            if (!staffCaller) {
                 vo.setUnackComments(null);
             }
             return vo;
-        });
+        }));
+    }
+
+    /** The result, its messages without the references to messages the caller may not read */
+    private <M extends MessageVo> PagedSearchResultVo<M> withoutHiddenReferences(PagedSearchResultVo<M> result) {
+        messageVisibility.dropHiddenReferences(result.getData(), messageVisibility.ownSeriesIds());
+        return result;
     }
 
     /**
@@ -357,16 +381,17 @@ public class MessageSearchRestService {
      * real text.
      *
      * <p>The endpoint stays anonymous, because the admin application's guest mode offers the
-     * reference picker that uses it. A caller without the USER role therefore gets the same public
-     * floor as {@code /search}: only published, cancelled and expired messages are matched, and
-     * {@code deleted=true} is ignored. {@code maxGroupCount} is kept within
+     * reference picker that uses it. Every caller gets the published, cancelled and expired messages;
+     * a match that is not public (a draft, or a deleted message with {@code deleted=true}) is given to a
+     * USER of the domain that holds its message series only, by UID and by short id alike, as
+     * {@code /search} does. {@code maxGroupCount} is kept within
      * [1, {@value #MAX_MESSAGE_ID_GROUP_COUNT}] for every caller.
      *
      * @param lang the language to return the title in
      * @param txt the text to match
      * @param maxGroupCount the max number of matching message IDs to return.
      * @param includeText whether to include the search text as a match
-     * @param deleted whether to include deleted messages in the result
+     * @param deleted whether to include deleted messages of the caller's own domain in the result
      * @return the search result
      */
     @GetMapping(value = "/search-message-ids", produces = "application/json;charset=UTF-8")
@@ -377,9 +402,9 @@ public class MessageSearchRestService {
             @RequestParam(name = "includeText", defaultValue = "true") boolean includeText,
             @RequestParam(name = "deleted", defaultValue = "false") boolean deleted) {
 
-        boolean publicOnly = !userService.isCallerInRole(Roles.USER);
         int groupCount = Math.clamp(maxGroupCount, 1, MAX_MESSAGE_ID_GROUP_COUNT);
-        return messageService.searchMessageIds(lang, txt, groupCount, includeText, deleted && !publicOnly, publicOnly);
+        return messageService.searchMessageIds(lang, txt, groupCount, includeText, deleted,
+                messageVisibility.ownSeriesIds());
     }
 
 }

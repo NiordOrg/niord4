@@ -41,8 +41,8 @@ import java.util.Set;
  * context makes nothing twice) and removed by the tear-down, which reads each one gone.
  *
  * <p>Through the API, as the identity whose view the reads show: the three promulgation types with their transmitter
- * and areas, the mailing list with its report trigger, the contact, the parameter type, the Niord integration and the
- * firing period. Through the services and the entity manager, where no endpoint can make or remove the row: the
+ * and areas, the mailing list with its report trigger, the contact, the parameter type, the Niord integration, the
+ * firing schedule and the firing period. Through the services and the entity manager, where no endpoint can make or remove the row: the
  * Twitter settings (their POST stores the row and answers 500, PROM7; no endpoint removes them, PROM8), the AtoN (AtoNs
  * are imported, never made one by one) and the scheduled mail (mails are queued by the product's own work).
  */
@@ -64,6 +64,7 @@ final class DeliverySweepFixture {
     static final String INTEGRATION = "sweep-delivery-integration";
     static final String MAIL = "sweep-delivery-mail";
     static final String ATON = "sweep-delivery-aton";
+    static final String FIRING_SCHEDULE = "sweep-delivery-firing-schedule";
     static final String FIRING_AREA = "sweep-delivery-firing-area";
     static final String FIRING_PERIOD = "sweep-delivery-firing-period";
     /** Two messages of the seed, under names of the group: the group makes no message (see the record) */
@@ -75,9 +76,13 @@ final class DeliverySweepFixture {
      */
     static final String INLINE_CATEGORY_WITH_ID = "sweep-delivery-inline-category-with-id";
 
+    /** The seed's domain niord-nw, which has no firing schedule, under a name of the group: nothing to remove */
+    static final String NO_SCHEDULE_DOMAIN = "sweep-delivery-domain-without-schedule";
+
     static final Set<String> ROWS = Set.of(NAVTEX, TRANSMITTER, SAFETYNET, AREA_CIRCULAR, AREA_RECTANGULAR,
             AREA_COASTAL, AREA_NAVAREA, TWITTER, LIST, REPORT, CONTACT, PARAM_TYPE, INTEGRATION, MAIL, ATON,
-            FIRING_AREA, FIRING_PERIOD, SEED_NW_MESSAGE, SEED_NM_MESSAGE, INLINE_CATEGORY_WITH_ID);
+            FIRING_SCHEDULE, FIRING_AREA, FIRING_PERIOD, SEED_NW_MESSAGE, SEED_NM_MESSAGE, INLINE_CATEGORY_WITH_ID,
+            NO_SCHEDULE_DOMAIN);
 
     static final List<String> AREAS = List.of(AREA_CIRCULAR, AREA_RECTANGULAR, AREA_COASTAL, AREA_NAVAREA);
 
@@ -93,7 +98,10 @@ final class DeliverySweepFixture {
     static final int UNKNOWN = 987654321;
 
     static final String DOMAIN = SweepIdentity.DOMAIN;
+    /** The domain that owns the fixture's (inactive) firing schedule, in which the periods are read and saved */
     static final String FIRING_DOMAIN = "niord-fa";
+    /** The domain whose firing schedule the schedules' own write cases create, change and delete */
+    static final String SCHEDULE_DOMAIN = "niord-almanac";
     static final String INTEGRATION_URL = "http://127.0.0.1:9/" + INTEGRATION;
     static final String CONTACT_EMAIL = CONTACT + "@example.org";
     static final String MAIL_RECIPIENT = MAIL + "@example.org";
@@ -118,12 +126,14 @@ final class DeliverySweepFixture {
         contact(ctx);
         paramType(ctx);
         integration(ctx);
+        firingSchedule(ctx);
         firingPeriod(ctx);
         aton(ctx);
         scheduledMail(ctx);
         ctx.putRow(SEED_NW_MESSAGE, "NW-001-26");
         ctx.putRow(SEED_NM_MESSAGE, "NM-001-26");
         ctx.putRow(INLINE_CATEGORY_WITH_ID, UNKNOWN);
+        ctx.putRow(NO_SCHEDULE_DOMAIN, DOMAIN);
     }
 
     private void promulgationTypes(SweepContext ctx) throws Exception {
@@ -166,8 +176,11 @@ final class DeliverySweepFixture {
     private void mailingList(SweepContext ctx) {
         SweepResponse found = ctx.send("admin", mailingList(LIST));
         if (found.status() == 404) {
-            ctx.ok("sysadmin", SweepRequest.post("/rest/mailing-lists/mailing-list").json(listBody(LIST,
-                    List.of(reportTrigger()))));
+            // Active, since the reports of a list that is switched off are not listed. It has no recipients, so a
+            // scheduled run of it at its time of day mails nobody
+            Map<String, Object> list = new LinkedHashMap<>(listBody(LIST, List.of(reportTrigger())));
+            list.put("active", true);
+            ctx.ok("sysadmin", SweepRequest.post("/rest/mailing-lists/mailing-list").json(list));
         } else {
             ctx.expectOk(found);
         }
@@ -191,7 +204,7 @@ final class DeliverySweepFixture {
     }
 
     private void paramType(SweepContext ctx) {
-        Integer id = ctx.ok("anonymous", SweepRequest.get("/rest/templates/parameter-types")).json()
+        Integer id = ctx.ok("user", SweepRequest.get("/rest/templates/parameter-types")).json()
                 .get("find { it.name == '" + PARAM_TYPE + "' }.id");
         if (id == null) {
             id = ctx.ok("sysadmin", SweepRequest.post("/rest/templates/parameter-type")
@@ -212,8 +225,24 @@ final class DeliverySweepFixture {
         ctx.putRow(INTEGRATION, id);
     }
 
+    /** The schedule that makes niord-fa the owner of its periods; inactive, so no run ever takes it */
+    private void firingSchedule(SweepContext ctx) {
+        Integer id = firingScheduleId(ctx);
+        if (id == null) {
+            id = ctx.ok("sysadmin", SweepRequest.post("/rest/firing-schedules/firing-schedule").json(
+                    DeliverySweepGroup.schedule(null, FIRING_DOMAIN, "niord-nw", "dma-nw", false, 3)))
+                    .json().getInt("id");
+        }
+        ctx.putRow(FIRING_SCHEDULE, id);
+    }
+
+    private static Integer firingScheduleId(SweepContext ctx) {
+        return ctx.ok("user", SweepRequest.get("/rest/firing-schedules/all")).json()
+                .get("find { it.domain.domainId == '" + FIRING_DOMAIN + "' }.id");
+    }
+
     private void firingPeriod(SweepContext ctx) {
-        SweepResponse day = ctx.ok("anonymous", DeliverySweepGroup.firingPeriods(DeliverySweepGroup.FIRING_DAY));
+        SweepResponse day = ctx.ok("editor", DeliverySweepGroup.firingPeriods(DeliverySweepGroup.FIRING_DAY));
         Integer area = day.json().get("[0].area.id");
         if (area == null) {
             throw new IllegalStateException("The domain " + FIRING_DOMAIN + " has no firing area: " + day.preview());
@@ -229,7 +258,7 @@ final class DeliverySweepFixture {
     }
 
     private void aton(SweepContext ctx) {
-        Integer id = ctx.ok("anonymous", SweepRequest.get("/rest/atons/aton/{atonUids}").var("atonUids", ATON))
+        Integer id = ctx.ok("editor", SweepRequest.get("/rest/atons/aton/{atonUids}").var("atonUids", ATON))
                 .json().get("[0].id");
         if (id == null) {
             AtonNodeVo vo = new AtonNodeVo();
@@ -333,7 +362,7 @@ final class DeliverySweepFixture {
         if (ctx.hasRow(PARAM_TYPE)) {
             Object id = ctx.row(PARAM_TYPE);
             ctx.send("sysadmin", SweepRequest.delete("/rest/templates/parameter-type/{id}").var("id", id));
-            SweepResponse read = ctx.send("anonymous", DeliverySweepGroup.paramType(id).note("read after the tear-down"));
+            SweepResponse read = ctx.send("user", DeliverySweepGroup.paramType(id).note("read after the tear-down"));
             if (!SweepEngine.matches(Cell.status(404, "No such parameter type: " + id), read)) {
                 left.add(PARAM_TYPE + " (id " + id + ", read after the delete: " + read.status() + ")");
             }
@@ -348,11 +377,19 @@ final class DeliverySweepFixture {
         if (ctx.hasRow(FIRING_PERIOD)) {
             Object area = ctx.row(FIRING_AREA);
             ctx.send("editor", DeliverySweepGroup.putFiringPeriods(DeliverySweepGroup.FIRING_DAY, area, List.of()));
-            SweepResponse day = ctx.send("anonymous", DeliverySweepGroup.firingPeriods(DeliverySweepGroup.FIRING_DAY)
+            SweepResponse day = ctx.send("editor", DeliverySweepGroup.firingPeriods(DeliverySweepGroup.FIRING_DAY)
                     .note("read after the tear-down"));
             List<Object> periods = day.json().getList("find { it.area.id == " + area + " }.firingPeriods");
             if (periods == null || !periods.isEmpty()) {
                 left.add(FIRING_PERIOD + " (id " + ctx.row(FIRING_PERIOD) + ")");
+            }
+        }
+        if (ctx.hasRow(FIRING_SCHEDULE)) {
+            // After the periods, which only the schedule's domain can read and remove
+            Object id = ctx.row(FIRING_SCHEDULE);
+            ctx.send("sysadmin", SweepRequest.delete("/rest/firing-schedules/firing-schedule/{id}").var("id", id));
+            if (firingScheduleId(ctx) != null) {
+                left.add(FIRING_SCHEDULE + " (id " + id + ")");
             }
         }
         if (ctx.hasRow(ATON)) {
@@ -366,7 +403,7 @@ final class DeliverySweepFixture {
                     em.remove(node);
                 }
             });
-            SweepResponse read = ctx.send("anonymous", SweepRequest.get("/rest/atons/aton/{atonUids}")
+            SweepResponse read = ctx.send("editor", SweepRequest.get("/rest/atons/aton/{atonUids}")
                     .var("atonUids", ATON).note("read after the tear-down"));
             if (!read.json().getList("$").isEmpty()) {
                 left.add(ATON + " (id " + id + ")");

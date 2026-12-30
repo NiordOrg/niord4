@@ -29,12 +29,13 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.mockito.Mockito.mock;
 
 /**
- * Unit tests for {@link WebAppHeadersFilter}, which sends the administration web app's Content-Security-Policy
- * on its HTML documents and {@code sandbox} with {@code nosniff} on the files a country supplies.
+ * Unit tests for {@link WebAppHeadersFilter}, which sends the administration web app's Content-Security-Policy,
+ * Referrer-Policy and Permissions-Policy on its HTML documents, and {@code sandbox} with {@code nosniff} on the
+ * files a country supplies.
  *
- * <p>Pins which requests get which header: a navigation and a top-level {@code .html} file get the policy; a
- * legal document or a branding file, in any letter case, gets the sandbox; the API, the bundles and the other
- * assets get neither. The rest of the chain always runs.
+ * <p>Pins which requests get which header: a navigation and a top-level {@code .html} file get the
+ * three policies; a legal document or a branding file, in any letter case, gets the sandbox; the API, the
+ * bundles and the other assets get none of them. The rest of the chain always runs.
  *
  * <p>Mock servlet plumbing only, no container. The servlet path is set as the container sets it for the
  * dispatcher servlet, mapped at {@code /}.
@@ -72,6 +73,10 @@ public class WebAppHeadersFilterTest {
         MockHttpServletResponse response = filter(request);
         assertEquals(List.of(policy.current()), response.getHeaders("Content-Security-Policy"),
                 request.getMethod() + " " + request.getRequestURI() + " must get the app's policy");
+        assertEquals(List.of("strict-origin-when-cross-origin"), response.getHeaders("Referrer-Policy"),
+                "another site is told the origin only, and the tile servers are told that much");
+        assertEquals(List.of("camera=(), microphone=(), geolocation=(), payment=(), usb=()"),
+                response.getHeaders("Permissions-Policy"), "the features the app does not use are off");
         assertNull(response.getHeader("X-Content-Type-Options"), "Spring Security sends nosniff here");
     }
 
@@ -80,12 +85,20 @@ public class WebAppHeadersFilterTest {
         assertEquals(List.of("sandbox"), response.getHeaders("Content-Security-Policy"),
                 request.getRequestURI() + " must be sandboxed");
         assertEquals(List.of("nosniff"), response.getHeaders("X-Content-Type-Options"));
+        getsNoDocumentHeaders(request, response);
     }
 
     private void getsNoPolicy(MockHttpServletRequest request) throws Exception {
         MockHttpServletResponse response = filter(request);
         assertNull(response.getHeader("Content-Security-Policy"),
                 request.getMethod() + " " + request.getRequestURI() + " must get no policy");
+        getsNoDocumentHeaders(request, response);
+    }
+
+    private static void getsNoDocumentHeaders(MockHttpServletRequest request, MockHttpServletResponse response) {
+        for (String header : List.of("Referrer-Policy", "Permissions-Policy")) {
+            assertNull(response.getHeader(header), request.getRequestURI() + " must get no " + header);
+        }
     }
 
     @Test

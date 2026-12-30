@@ -171,7 +171,7 @@ class MessagesSweepGroup implements SweepGroup {
     }
 
     // ------------------------------------------------------------------------------------------- //
-    // Filters: a caller with no user is refused (403); a filter is its owner's alone
+    // Filters: a caller without the user role in the domain is refused (403); a filter is its owner's alone
     // ------------------------------------------------------------------------------------------- //
 
     private void filters(SweepCases cases) {
@@ -434,10 +434,7 @@ class MessagesSweepGroup implements SweepGroup {
                 .sweep((ctx, as) -> {
                     SweepRequest read = SweepRequest.get("/rest/tags/message/{messageUid}")
                             .var("messageUid", ctx.row(DRAFT));
-                    SweepResponse anonymous = ctx.ok(as, read);
-                    absent(ctx, anonymous, TAG_PRIVATE_USER, "anonymous does not see the user's PRIVATE tag");
-                    absent(ctx, anonymous, TAG_DOMAIN, "anonymous does not see the DOMAIN tag");
-                    ctx.expectRows(ctx.ok("user", read), null, TAG_PRIVATE_USER, TAG_DOMAIN);
+                    ctx.expectRows(ctx.ok(as, read), null, TAG_PRIVATE_USER, TAG_DOMAIN);
                     SweepResponse editor = ctx.ok("editor", read);
                     ctx.expectRows(editor, null, TAG_DOMAIN);
                     absent(ctx, editor, TAG_PRIVATE_USER, "the editor does not see the user's PRIVATE tag");
@@ -756,14 +753,18 @@ class MessagesSweepGroup implements SweepGroup {
                 .sweep((ctx, as) -> {
                     ctx.ok(as, SweepRequest.get("/rest/messages/message/{messageId}")
                             .var("messageId", ctx.row(PUBLISHED)));
-                    // A draft in a PUBLIC tag is shared with the users of every domain, and with no one without
-                    // the user role: the niord-nm draft, put into niord-nm's PUBLIC tag for the purpose
+                    // A PUBLIC tag shares its list, not the drafts in it: the niord-nm draft, put into niord-nm's
+                    // PUBLIC tag for the purpose, is read in niord-nm only
                     SweepRequest readNm = SweepRequest.get("/rest/messages/message/{messageId}")
                             .var("messageId", ctx.row(DRAFT_NM));
                     ctx.ok("sysadmin", SweepRequest.put("/rest/tags/tag/{tagId}/add-messages")
                             .var("tagId", ctx.row(TAG_PUBLIC_NM)).json(List.of(ctx.row(DRAFT_NM))).domain(NM));
                     try {
-                        ctx.expectRows(ctx.ok("user", readNm), null, DRAFT_NM);
+                        ctx.expectRows(ctx.ok("sysadmin", SweepRequest.get("/rest/messages/message/{messageId}")
+                                .var("messageId", ctx.row(DRAFT_NM)).domain(NM)), null, DRAFT_NM);
+                        ctx.call("user", SweepRequest.get("/rest/messages/message/{messageId}")
+                                        .var("messageId", ctx.row(DRAFT_NM)).note("another domain's draft in a PUBLIC tag"),
+                                Cell.status(403, null));
                         ctx.call(as.name(), readNm.note("a draft in a PUBLIC tag, anonymous"), Cell.status(403, null));
                         ctx.call("ticket(user)", SweepRequest.get("/rest/messages/message/{messageId}")
                                         .var("messageId", ctx.row(DRAFT_NM)).note("a draft in a PUBLIC tag, role-less ticket"),
@@ -1423,22 +1424,15 @@ class MessagesSweepGroup implements SweepGroup {
 
         cases.add("generateZipArchiveForSearch", SweepCase
                 .of((ctx, row) -> draftAndPublished(ctx, SweepRequest.get("/rest/message-io/export.zip")))
+                .as("user")
                 .sweep((ctx, as) -> {
-                    SweepResponse anonymous = ctx.ok(as, draftAndPublished(ctx,
-                            SweepRequest.get("/rest/message-io/export.zip")));
-                    String json = messagesJson(ctx, anonymous);
-                    ctx.check(SweepEngine.holdsName(json, PUBLISHED), "the anonymous export holds the published "
-                            + "message", anonymous);
-                    ctx.check(!SweepEngine.holdsName(json, DRAFT), "the anonymous export leaves out the draft",
-                            anonymous);
-                    SweepResponse ticket = ctx.ok("ticket(user:user)", draftAndPublished(ctx,
-                            SweepRequest.get("/rest/message-io/export.zip")));
-                    ctx.check(SweepEngine.holdsName(messagesJson(ctx, ticket), DRAFT),
-                            "the export with a ticket of the user role holds the draft", ticket);
-                    SweepResponse roleless = ctx.ok("ticket(user)", draftAndPublished(ctx,
-                            SweepRequest.get("/rest/message-io/export.zip")));
-                    ctx.check(!SweepEngine.holdsName(messagesJson(ctx, roleless), DRAFT),
-                            "the export with a ticket of no role leaves out the draft", roleless);
+                    for (String identity : List.of(as.name(), "ticket(user:user)")) {
+                        SweepResponse export = ctx.ok(identity, draftAndPublished(ctx,
+                                SweepRequest.get("/rest/message-io/export.zip")));
+                        String json = messagesJson(ctx, export);
+                        ctx.check(SweepEngine.holdsName(json, PUBLISHED) && SweepEngine.holdsName(json, DRAFT),
+                                "the export of " + identity + " holds the published message and the draft", export);
+                    }
                 }));
 
         cases.add("importMessages", SweepCase
@@ -1678,17 +1672,22 @@ class MessagesSweepGroup implements SweepGroup {
     private void reports(SweepCases cases) {
         cases.add("getReports", SweepCase
                 .of((ctx, row) -> SweepRequest.get("/rest/message-reports/reports"))
+                .as("user")
                 .sweep((ctx, as) -> {
-                    // The public reports for everyone; a domain's own reports for a caller in that domain only
+                    // The domain's reports for a user of the domain; the public report alone for anyone else
                     SweepRequest reports = SweepRequest.get("/rest/message-reports/reports");
-                    SweepResponse anonymous = ctx.ok(as, reports);
-                    ctx.expectRows(anonymous, null, REPORT);
-                    absent(ctx, anonymous, REPORT_NM, "the reports for a caller without a domain leave out a report of "
-                            + "niord-nm");
-                    SweepResponse user = ctx.ok("user", reports);
+                    SweepResponse user = ctx.ok(as, reports);
                     ctx.expectRows(user, null, REPORT);
                     absent(ctx, user, REPORT_NM, "the reports in niord-nw leave out a report of niord-nm");
-                    ctx.expectRows(ctx.ok("userOtherDomain", reports), null, REPORT, REPORT_NM);
+                    ctx.expectRows(ctx.ok("sysadmin", reports.domain("niord-nm")), null, REPORT, REPORT_NM);
+                    // A ticket carries what its user held when it was issued
+                    ctx.expectRows(ctx.ok("ticket(user)", SweepRequest.get("/rest/message-reports/reports")), null,
+                            REPORT);
+                    for (String other : List.of("anonymous", "userOtherDomain", "ticket(userOtherDomain)")) {
+                        SweepResponse offered = ctx.ok(other, SweepRequest.get("/rest/message-reports/reports"));
+                        ctx.checkEquals(List.of("public"), offered.json().getList("reportId"),
+                                "the reports for a caller without the user role in the domain", offered);
+                    }
                 })
                 .variants((ctx, as) -> {
                     SweepResponse plain = ctx.ok(as, SweepRequest.get("/rest/message-reports/reports")
@@ -2038,7 +2037,7 @@ class MessagesSweepGroup implements SweepGroup {
                 contents.add(ctx.ok("anonymous", repoFile(path)).text());
             }
             ctx.checkEquals(List.of("first", "second"), contents, "the uploaded files' contents", uploaded);
-            SweepResponse listed = ctx.ok("anonymous", SweepRequest.get("/rest/repo/list/{*folder}")
+            SweepResponse listed = ctx.ok(as, SweepRequest.get("/rest/repo/list/{*folder}")
                     .var("folder", folder));
             ctx.checkEquals(Set.of("sweep-messages-upload 2.txt", "sweep-messages-upload.txt"),
                     new HashSet<>(listed.json().getList("name")), "the files the folder lists", listed);

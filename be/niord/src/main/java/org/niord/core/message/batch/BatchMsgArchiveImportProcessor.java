@@ -26,9 +26,12 @@ import org.niord.core.geojson.FeatureService;
 import org.niord.core.message.Message;
 import org.niord.core.message.MessageBaseDataResolver;
 import org.niord.core.message.MessageIdMarkup;
+import org.niord.core.message.MessageKind;
+import org.niord.core.message.MessagePublishGate;
 import org.niord.core.message.MessageSeries;
 import org.niord.core.message.MessageSeriesService;
 import org.niord.core.message.MessageQueryService;
+import org.niord.core.message.MessageShapeLimits;
 import org.niord.core.message.batch.BatchMsgArchiveImportReader.ExtractedArchiveMessageVo;
 import org.niord.core.message.vo.SystemMessageSeriesVo;
 import org.niord.core.promulgation.PromulgationManager;
@@ -37,16 +40,22 @@ import org.niord.model.message.Status;
 
 import jakarta.inject.Inject;
 import jakarta.inject.Named;
+import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Date;
 import java.util.List;
 import java.util.logging.Level;
+import java.util.stream.Collectors;
 
 /**
  * Processes imported messages.
  * <p>
  * Unless the "preserveStatus" batch property is set, messages are always imported with the
- * status "DRAFT".
+ * status "DRAFT". With it, a message that arrives as VERIFIED or PUBLISHED and does not pass the publish checks
+ * ({@link MessagePublishGate}) is imported as a draft, which a person can put right. A message Niord made itself, such
+ * as a cancellation warning, cannot be edited: a mandatory promulgation that is off does not take its status away.
+ * In a message series that numbers itself, a message imported as DRAFT or VERIFIED leaves the number and the short id
+ * of the archive out: it gets its own when it is published. A published, cancelled or expired message keeps both.
  * Also, messages may never be used to update existing messages.
  */
 @Component
@@ -78,6 +87,9 @@ public class BatchMsgArchiveImportProcessor extends AbstractItemHandler {
     @Inject
     PromulgationManager promulgationManager;
 
+    @Inject
+    MessagePublishGate publishGate;
+
     MessageSeries defaultMessageSeries;
 
     /** {@inheritDoc} **/
@@ -92,7 +104,7 @@ public class BatchMsgArchiveImportProcessor extends AbstractItemHandler {
         messageVo.getMessage().rewriteRepoPath("\"" + repoPath, "\"/rest/repo/file/" + repoPath);
 
         // Reset copied promulgations
-        promulgationManager.onCopyMessage(messageVo.getMessage());
+        promulgationManager.onImportMessage(messageVo.getMessage());
 
         // Process related message base data
         Message message = new Message(messageVo.getMessage());
@@ -152,8 +164,39 @@ public class BatchMsgArchiveImportProcessor extends AbstractItemHandler {
                 throw new Exception("No valid message series resolved for message " + message.getUid());
             }
 
+            // A promulgation type that is not active for the message series is left out, and the job log says so
+            List<String> leftOutTypes = promulgationManager.removeInactivePromulgations(message);
+            if (!leftOutTypes.isEmpty()) {
+                getLog().warning("Message " + origUid + ": the promulgations " + String.join(", ", leftOutTypes)
+                        + " are not active for the message series " + messageSeries.getSeriesId() + " and are left out");
+            }
+
             // Status handling
             boolean preserveStatus = Boolean.TRUE.equals(job.getProperties().get("preserveStatus"));
+            if (preserveStatus) {
+                // A message is stored as verified or published only when a person could verify or publish it. Asked
+                // before the publish-from date is filled in below
+                MessagePublishGate.Refusal refused = publishGate.checkImported(message, message.getStatus());
+                List<MessagePublishGate.Reason> reasons = refused == null
+                        ? new ArrayList<>() : new ArrayList<>(refused.reasons());
+                if (message.getKind() != null && message.getKind() != MessageKind.WARNING) {
+                    // Nobody can edit such a message, so nobody could tick the promulgation of the draft
+                    reasons.removeIf(reason -> {
+                        boolean promulgationOff =
+                                reason.code() == MessagePublishGate.Code.MANDATORY_PROMULGATION_OFF;
+                        if (promulgationOff) {
+                            getLog().warning("Message " + origUid + ": " + reason.describe());
+                        }
+                        return promulgationOff;
+                    });
+                }
+                if (!reasons.isEmpty()) {
+                    preserveStatus = false;
+                    getLog().warning("Message " + origUid + " is imported as a draft, not as " + message.getStatus()
+                            + ": " + reasons.stream().map(MessagePublishGate.Reason::describe)
+                                    .collect(Collectors.joining("; ")));
+                }
+            }
             if (!preserveStatus) {
                 // Force "DRAFT" status
                 message.setStatus(Status.DRAFT);
@@ -176,6 +219,13 @@ public class BatchMsgArchiveImportProcessor extends AbstractItemHandler {
                 }
             }
 
+            // A series that numbers itself gives the number and the short id at publication, so a message that is not
+            // public yet has none, as when it is saved in the editor
+            if (message.getStatus().isDraft() && messageSeries.isAutoNumbered()) {
+                message.setNumber(null);
+                message.setShortId(null);
+            }
+
             // The year of the publish date in the zone of the series' domain; the save keeps it
             if (message.getPublishDateFrom() != null) {
                 message.checkUpdateYear(messageSeriesService.seriesZone(messageSeries));
@@ -187,13 +237,22 @@ public class BatchMsgArchiveImportProcessor extends AbstractItemHandler {
                 throw new Exception(refusal);
             }
 
+            // The geometry of the archive is within the limits
+            String shapeRefusal = MessageShapeLimits.refusal(message, null);
+            if (shapeRefusal != null) {
+                throw new Exception(shapeRefusal);
+            }
+
             // Check if we should create base data such as areas, categories and charts
             boolean createBaseData = Boolean.TRUE.equals(job.getProperties().get("createBaseData"));
+            // Set by the request that started the job, when a system administrator sent it: the job has no caller
+            boolean createCategories = createBaseData
+                    && Boolean.TRUE.equals(job.getProperties().get("createCategories"));
 
             // Make sure areas, categories and charts are resolved and/or created. One this Niord does not have (and
             // does not create) is left out of the message, and the job log says so
             List<String> leftOut = new MessageBaseDataResolver(areaService, categoryService, chartService)
-                    .resolve(message, createBaseData);
+                    .resolve(message, createBaseData, createCategories);
             for (String reference : leftOut) {
                 getLog().warning("Message " + origUid + ": the " + reference + " is not in this Niord and is left out");
             }

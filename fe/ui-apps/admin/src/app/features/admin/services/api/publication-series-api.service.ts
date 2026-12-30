@@ -1457,6 +1457,12 @@ export interface IssuePreview {
   /** Epoch ms. */
   readonly renderedAt: number;
   /**
+   * The members the report's template does not print, by short id, else title. Some reports leave
+   * members out on purpose, so it is told and refuses nothing. Only the answer of a render carries
+   * it: the server does not store it with the file.
+   */
+  readonly notPrinted?: readonly string[];
+  /**
    * Not on the wire today: neither the render response nor the workbench row
    * carries an address, because the file answers only to a request carrying the
    * bearer and is fetched by language. Kept optional for a server that may add

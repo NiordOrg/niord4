@@ -630,7 +630,7 @@
           },
           "references": {
             "type": "array",
-            "description": "The references to other messages.",
+            "description": "The references to other messages. Only references to messages that are public (published, cancelled or expired), or that Niord does not hold, such as those from before Niord, are given.",
             "items": {
               "$ref": "#/components/schemas/Reference"
             }
@@ -686,7 +686,7 @@
           },
           "publication": {
             "type": "string",
-            "description": "The publications the message refers to or is published in, as HTML, since it can link to the publications themselves."
+            "description": "The publications the message refers to or is published in, as HTML, since it can link to the publications themselves. A client that shows it in a page should clean the HTML first."
           },
           "internalPublication": {
             "type": "string",
@@ -756,7 +756,7 @@
           },
           "details": {
             "type": "string",
-            "description": "The full description of the hazard or event, as HTML. It can hold paragraphs, tables, lists, links and pictures. With externalize=true (the default) the links and pictures that point into the message's repository folder are absolute addresses."
+            "description": "The full description of the hazard or event, as HTML. It can hold paragraphs, tables, lists, links and pictures. With externalize=true (the default) the links and pictures that point into the message's repository folder are absolute addresses. A client that shows it in a page should clean the HTML first."
           }
         }
       },

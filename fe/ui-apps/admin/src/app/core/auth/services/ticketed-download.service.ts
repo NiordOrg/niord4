@@ -9,15 +9,18 @@ import { AuthTicketService, TicketRole } from './auth-ticket.service';
  * a new tab (exports render/download in their own tab, leaving the page state
  * untouched).
  *
- * `openPublic` is the explicit no-ticket mode for PermitAll endpoints — adding
- * a ticket there would be misleading about the endpoint's auth contract.
+ * `openPublic` is the explicit no-ticket mode for an endpoint that answers any
+ * caller — adding a ticket there would be misleading about the endpoint's auth
+ * contract. A download that asks for a role is opened with `openTicketed`, also
+ * where the endpoint is annotated `@PermitAll`: a ticketed endpoint is, and
+ * checks the role in its code.
  */
 @Injectable({ providedIn: 'root' })
 export class TicketedDownloadService {
   private readonly tickets = inject(AuthTicketService);
   private readonly document = inject(DOCUMENT);
 
-  /** Open a public (PermitAll) download URL directly — no ticket round-trip. */
+  /** Open the download URL of an endpoint that answers any caller directly — no ticket round-trip. */
   openPublic(url: string): void {
     this.open(url);
   }

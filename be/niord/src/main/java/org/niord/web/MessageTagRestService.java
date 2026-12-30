@@ -16,12 +16,12 @@
 
 package org.niord.web;
 
-import org.niord.core.domain.Domain;
-import org.niord.core.domain.DomainService;
 import org.niord.core.message.Message;
+import org.niord.core.message.MessageSearchParams;
 import org.niord.core.message.MessageTag;
 import org.niord.core.message.MessageTagSearchParams;
 import org.niord.core.message.MessageTagService;
+import org.niord.core.message.MessageVisibility;
 import org.niord.core.message.vo.MessageTagVo;
 import org.niord.core.user.Roles;
 import org.niord.core.user.UserService;
@@ -65,17 +65,17 @@ public class MessageTagRestService {
 
     private final MessageTagService messageTagService;
 
-    private final DomainService domainService;
-
     private final UserService userService;
 
-    MessageTagRestService(MessageTagService messageTagService, DomainService domainService, UserService userService) {
+    private final MessageVisibility messageVisibility;
+
+    MessageTagRestService(MessageTagService messageTagService, UserService userService, MessageVisibility messageVisibility) {
         this.messageTagService = messageTagService;
-        this.domainService = domainService;
         this.userService = userService;
+        this.messageVisibility = messageVisibility;
     }
 
-    /** Returns the tags with the given IDs */
+    /** Returns the tags that match the search, from 1 to a page of any search ({@link MessageSearchParams#MAX_PAGE_SIZE}) */
     @GetMapping(value = "/search", produces = "application/json;charset=UTF-8")
     public List<MessageTagVo> searchTags(
             @RequestParam(name = "name", defaultValue = "") String name,
@@ -101,7 +101,7 @@ public class MessageTagRestService {
                 .locked(locked)
                 .sortBy(sortBy)
                 .sortOrder(sortOrder)
-                .maxSize(limit);
+                .maxSize(Math.clamp(limit, 1, MessageSearchParams.MAX_PAGE_SIZE));
         if (types != null) {
             params.types(types);
         }
@@ -113,14 +113,13 @@ public class MessageTagRestService {
 
     /** Returns the tags which contain the message with the given ID */
     @GetMapping(value = "/message/{messageUid}", produces = "application/json;charset=UTF-8")
+    @RolesAllowed(Roles.USER)
     public List<MessageTagVo> findTagsByMessageId(
             @PathVariable("messageUid") String messageUid,
             @RequestParam(name = "locked", required = false) Boolean locked
     ) {
-        boolean domainTags = mayViewDomainTags();
         return messageTagService.findTagsByMessageId(messageUid).stream()
                 .filter(m -> locked == null || m.isLocked() == locked)
-                .filter(t -> domainTags || t.getType() != DOMAIN)
                 .map(MessageTag::toVo)
                 .collect(Collectors.toList());
     }
@@ -147,6 +146,8 @@ public class MessageTagRestService {
         if (tag.getName() == null || tag.getName().isBlank()) {
             throw new NiordWebException("A tag must have a name", 400);
         }
+        // The server gives a new tag its id, whatever the body names
+        tag.setTagId(null);
         return messageTagService.createMessageTag(new MessageTag(tag)).toVo();
     }
 
@@ -313,35 +314,23 @@ public class MessageTagRestService {
 
     /**
      * Validates that the current user has viewing access to each of the messages with the given UIDs,
-     * i.e. that each message is either public (published, cancelled or expired), belongs to a message
-     * series of the user's current domain, or is already associated with a public tag. Mirrors
-     * {@code MessageRestService.checkMessageViewingAccess}; the user role that gate asks for is
-     * already guaranteed by the {@code @RolesAllowed(Roles.USER)} on the calling endpoints.<br>
+     * i.e. that each message is either public (published, cancelled or expired) or belongs to a message
+     * series of the user's current domain ({@link MessageVisibility}, the rule of
+     * {@code MessageRestService.checkMessageViewingAccess} too).<br>
      * Throws a 403 response code error if access is denied to any of the messages.
      * <p>
-     * TAG-3: without this check any authenticated USER could group arbitrary message UIDs — including
-     * other domains' unpublished drafts — into a tag, and e.g. leak such a draft by adding it to a
-     * PUBLIC tag, which grants everyone viewing access to it. Unknown UIDs resolve to no message and
-     * are left for the service to ignore silently, matching the existing endpoint behaviour.
+     * TAG-3: a message that is not public yet is put into a tag from its own domain only. A PUBLIC tag shares its
+     * list with every domain, and each reader sees the published messages in it and the drafts of the own domain:
+     * lying in such a tag gives no access. Unknown UIDs resolve to no message and are left for the service to
+     * ignore silently, matching the existing endpoint behaviour.
      *
      * @param messageUids the UIDs of the messages to validate access to
      */
     private void checkMessageViewingAccess(List<String> messageUids) {
-        Domain domain = domainService.currentDomain();
         for (Message message : messageTagService.messagesForUids(messageUids)) {
-            // 1) Always grant access if the message is published, cancelled or expired
-            if (message.getStatus().isPublic()) {
-                continue;
+            if (!messageVisibility.mayRead(message)) {
+                throw new NiordWebException(403);
             }
-            // 2) Grant access if the current domain of the user matches the message series of the message
-            if (domain != null && domain.containsMessageSeries(message.getMessageSeries())) {
-                continue;
-            }
-            // 3) Grant access if the message is associated with a public tag
-            if (message.getTags().stream().anyMatch(t -> t.getType() == PUBLIC)) {
-                continue;
-            }
-            throw new NiordWebException(403);
         }
     }
 

@@ -4,6 +4,7 @@ import { DomSanitizer } from '@angular/platform-browser';
 import { type MockInstance, vi } from 'vitest';
 
 import { MESSAGE_HTML_CLASSES } from './message-html-classes';
+import { MESSAGE_HTML_ELEMENTS } from './message-html-elements';
 import { MessageHtmlSanitizer } from './message-html-sanitizer';
 
 /**
@@ -52,18 +53,16 @@ describe('MessageHtmlSanitizer', () => {
   });
 
   it('neutralises a javascript: URL and keeps the link text', () => {
-    const result = service.sanitizeToString('<a href="javascript:alert(1)">click</a>');
-    expect(result).toContain('unsafe:');
-    expect(result).toContain('click');
+    expect(service.sanitizeToString('<a href="javascript:alert(1)">click</a>')).toBe(
+      '<a>click</a>',
+    );
   });
 
   it('neutralises a javascript: URL on an element that also carries a kept declaration', () => {
     const result = service.sanitizeToString(
       '<a href="javascript:alert(1)" style="text-align: center">click</a>',
     );
-    expect(result).toContain('unsafe:');
-    expect(result).not.toContain('href="javascript:');
-    expect(result).toContain('text-align: center');
+    expect(result).toBe('<a style="text-align: center">click</a>');
   });
 
   // The message-HTML stylesheet styles the position tables by class, so the classes an editor
@@ -380,11 +379,11 @@ describe('MessageHtmlSanitizer', () => {
       const angular = sanitizedByAngular(html);
 
       const result = service.sanitizeToString(html);
-      expect(result).toBe(angular.result);
+      expect(result).toBe(angular.result.replace(' href="unsafe:javascript:alert(2)"', ''));
       expect(result).not.toContain('<script');
       expect(result).not.toContain('alert("xss")');
       expect(result).not.toContain('onerror');
-      expect(result).toContain('href="unsafe:javascript:alert(2)"');
+      expect(result).toContain('<a>click</a>');
       const warnings = warn.mock.calls.map(([message]) => String(message));
       expect(warnings.some((w) => w.includes('sanitizing HTML stripped some content'))).toBe(true);
       expect(warnings.some((w) => w.includes('sanitizing unsafe URL value'))).toBe(true);
@@ -530,6 +529,261 @@ describe('MessageHtmlSanitizer', () => {
     it('leaves a link without a target as it was', () => {
       const html = '<a href="/rest/repo/file/a.pdf">x</a>';
       expect(service.sanitizeToString(html)).toBe(html);
+    });
+  });
+
+  // The list is the backend's too (`MessageHtmlCleaner`): a message looks the same here, in a mail
+  // and in print.
+  describe('the list of elements a message may hold', () => {
+    /** Each kind of formatting the rich-text editor writes, and what the templates write. */
+    const ordinary = [
+      'Skagen Havn. Entrance obstructed.',
+      '<p>A <strong>bold</strong>, <em>italic</em>, <u>underlined</u> and <s>struck</s> word<br>and a line</p>',
+      '<p><mark>Highlighted</mark>, <code>code</code>, H<sub>2</sub>O, 5 m<sup>2</sup></p>',
+      '<h1>1</h1><h2>2</h2><h3>3</h3><h4>4</h4><h5>5</h5><h6>6</h6>',
+      '<ul><li><p>first</p></li><li><p>second</p><ol start="3" type="a"><li><p>nested</p></li></ol></li></ul>',
+      '<blockquote><p>A quotation</p></blockquote><hr><pre><code>lines\n  of code</code></pre>',
+      '<p style="text-align: right">right</p><h2 style="text-align: center">centre</h2>',
+      '<p style="padding-left: 40px">in</p><p style="padding-left: 2em; text-align: justify">further in</p>',
+      '<table class="condensed no-border"><tbody><tr class="underline"><th colspan="2" rowspan="1"><p>Period</p></th></tr>' +
+        '<tr><td colspan="1" rowspan="1" class="underline" style="text-align: right"><p>1</p></td><td><p>2</p></td></tr></tbody></table>',
+      '<table width="100%" border="1" cellpadding="3" cellspacing="0" align="center"><caption>Tides</caption>' +
+        '<colgroup><col span="2" width="5cm"></colgroup><thead><tr><th scope="col">h</th></tr></thead>' +
+        '<tbody><tr><td nowrap="" valign="top">c</td></tr></tbody></table>',
+      '<p><span class="no-wrap">Skagen Havn</span> <span lang="fr" dir="ltr" title="t">quai</span></p>',
+      '<ul class="positions"><li>55° 42.0\'N - 012° 36.0\'E</li></ul>',
+      '<table class="position-table"><tbody><tr><td class="pos-index">1)</td><td class="pos-col">55° 42.0\'N</td></tr></tbody></table>',
+      '<p><a href="https://example.com/x?a=1&amp;b=2" title="t">web</a> <a href="mailto:a@example.com">mail</a></p>',
+      '<p><a target="_blank" rel="noopener noreferrer" href="https://example.com">new window</a></p>',
+      '<p><img src="/rest/repo/file/messages/a/ab/uid/1/chart.png" alt="Chart" title="t" width="200" height="5cm"></p>',
+      '<p><img src="data:image/png;base64,iVBORw0KGgo="></p>',
+      '<dl><dt>term</dt><dd>meaning</dd></dl><p><del>old</del><ins>new</ins> <small>small</small> <q>q</q> <cite>c</cite> <b>b</b> <i>i</i> <strike>x</strike></p>',
+    ];
+
+    for (const html of ordinary) {
+      it(`leaves an ordinary text as it was written: ${html.slice(0, 40)}`, () => {
+        // Compared as the page reads it: the sanitiser writes some characters as references.
+        const { body } = new DOMParser().parseFromString(
+          service.sanitizeToString(html),
+          'text/html',
+        );
+        expect(body.innerHTML).toBe(html);
+      });
+    }
+
+    it('keeps every element of the list', () => {
+      // A part of a table stands only in a table; the texts above hold them.
+      const inTable = /^(?:caption|col|colgroup|tbody|td|tfoot|th|thead|tr)$/;
+      for (const name of Object.keys(MESSAGE_HTML_ELEMENTS).filter((n) => !inTable.test(n))) {
+        expect(select(service.sanitizeToString(`<${name}>`), name)).toHaveLength(1);
+      }
+    });
+
+    it('turns a block that is not on the list into a plain one and keeps its words', () => {
+      expect(service.sanitizeToString('<dialog open>a</dialog>b')).toBe('<div>a</div>b');
+      expect(service.sanitizeToString('<section>a</section><article>b</article>')).toBe(
+        '<div>a</div><div>b</div>',
+      );
+      expect(service.sanitizeToString('<details open><summary>a</summary>b</details>')).toBe(
+        '<div><div>a</div>b</div>',
+      );
+      expect(
+        service.sanitizeToString('<center style="text-align: right" lang="da">a</center>'),
+      ).toBe('<div lang="da" style="text-align: right">a</div>');
+    });
+
+    it('takes the tag of any other element and keeps its words', () => {
+      expect(service.sanitizeToString('a<font color="red">b <kbd>c</kbd></font>d')).toBe('ab cd');
+    });
+
+    it('drops a drawing and an embedded document with their content', () => {
+      expect(
+        service.sanitizeToString(
+          '<p>before</p><svg><text>drawn</text></svg><math><mi>x</mi></math>' +
+            '<iframe>frame</iframe><object>object</object><p>after</p>',
+        ),
+      ).toBe('<p>before</p><p>after</p>');
+    });
+
+    it('keeps the words after a drawing that is never closed', () => {
+      expect(textOf(service.sanitizeToString('Buoy <svg> off station'))).toBe('Buoy  off station');
+    });
+
+    // An end tag closes only an element that started before it.
+    for (const name of ['svg', 'math', 'iframe', 'object']) {
+      it(`keeps the words after a ${name} that is not closed when an end tag stands before it`, () => {
+        const result = service.sanitizeToString(`Buoy</${name}> 7 <${name}>off station`);
+        expect(textOf(result).replace(/\s+/g, ' ')).toBe('Buoy 7 off station');
+      });
+    }
+
+    it('drops an attribute that is not on the list', () => {
+      expect(
+        service.sanitizeToString('<p hidden tabindex="1" role="alert" aria-label="x">a</p>'),
+      ).toBe('<p>a</p>');
+      expect(
+        service.sanitizeToString(
+          '<table bgcolor="red"><tbody><tr><td height="9">a</td></tr></tbody></table>',
+        ),
+      ).toBe('<table><tbody><tr><td>a</td></tr></tbody></table>');
+    });
+
+    it('keeps a link of an allowed scheme and a relative one, and the text of any other', () => {
+      for (const href of [
+        'http://example.com/',
+        'https://example.com/',
+        'mailto:a@example.com',
+        'tel:+4512345678',
+        '/rest/repo/file/a.pdf#page=7',
+        '//example.com/x',
+        '#top',
+      ]) {
+        expect(service.sanitizeToString(`<a href="${href}">x</a>`)).toBe(`<a href="${href}">x</a>`);
+      }
+      for (const href of ['ftp://example.com/x', 'sms:12345678', 'data:text/html,x', 'app:x']) {
+        expect(service.sanitizeToString(`<a href="${href}">x</a>`)).toBe('<a>x</a>');
+      }
+    });
+
+    it('keeps a value within its limits and drops the attribute beyond them', () => {
+      const cases: [string, string, boolean][] = [
+        ['colspan', '100', true],
+        ['colspan', '101', false],
+        ['colspan', '0', false],
+        ['rowspan', '99999999999999', false],
+        ['width', '2000px', true],
+        ['width', '2001', false],
+        ['width', '100%', true],
+        ['width', '101%', false],
+        ['width', '50cm', true],
+        ['width', '53cm', false],
+        ['width', '*', false],
+        ['align', 'center', true],
+        ['align', 'float', false],
+        ['valign', 'middle', true],
+        ['valign', 'fixed', false],
+        ['dir', 'rtl', true],
+        ['dir', 'up', false],
+      ];
+      for (const [name, value, kept] of cases) {
+        const [cell] = select(
+          service.sanitizeToString(
+            `<table><tbody><tr><td ${name}="${value}">a</td></tr></tbody></table>`,
+          ),
+          'td',
+        );
+        expect(cell.getAttribute(name), `${name}=${value}`).toBe(kept ? value : null);
+      }
+      expect(
+        service.sanitizeToString('<table border="51" cellpadding="50"><tbody></tbody></table>'),
+      ).toBe('<table cellpadding="50"><tbody></tbody></table>');
+    });
+
+    it('gives the same when its own result is sanitised again', () => {
+      const once = service.sanitizeToString(
+        '<dialog open><p class="fixed no-wrap" style="padding-left: 30px">a<font>b</font></p></dialog>',
+      );
+      expect(service.sanitizeToString(once)).toBe(once);
+    });
+  });
+
+  // One text costs only its own formatting: an error here would take the page's rendering with it.
+  describe('a text that cannot be shown with its formatting', () => {
+    let warn: MockInstance<typeof console.warn>;
+
+    beforeEach(() => {
+      warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    });
+
+    afterEach(() => warn.mockRestore());
+
+    // The two reasons Angular's sanitiser gives up on a text and throws.
+    for (const reason of ['the element is clobbered', 'the input is unstable']) {
+      it(`is shown as its words when ${reason}`, () => {
+        vi.spyOn(TestBed.inject(DomSanitizer), 'sanitize').mockImplementation(() => {
+          throw new Error(`Failed to sanitize html because ${reason}: Buoy`);
+        });
+
+        const result = service.sanitizeToString(
+          '<p>Buoy <b>off</b> station</p><script>code</script><p>Depth &lt; 5 m &amp; falling</p>',
+        );
+
+        expect(result).toBe('Buoy off station Depth &lt; 5 m &amp; falling');
+        expect(warn).toHaveBeenCalledTimes(1);
+        expect(String(warn.mock.calls[0])).not.toContain('Buoy');
+      });
+    }
+
+    it('hands the sanitiser a form without the names of its fields', () => {
+      const dom = vi.spyOn(TestBed.inject(DomSanitizer), 'sanitize');
+      const html =
+        '<form id="a"><p>Buoy</p><input name="firstChild"></form><input form="a" name="b">';
+
+      expect(service.sanitizeToString(html)).toBe('<p>Buoy</p>');
+      expect(String(dom.mock.calls[0][1])).not.toMatch(/ (?:name|id)=/);
+    });
+
+    // The fields of a form can stand in for the form's own properties, the ones a pass reads to
+    // find its way through the text among them.
+    for (const name of ['attributes', 'childNodes', 'firstChild', 'nextSibling', 'nodeName']) {
+      it(`shows the words of a form with a field called ${name}`, () => {
+        const html = `<form><p>Buoy <b>off</b> station</p><input name="${name}"></form><p>Unlit</p>`;
+
+        const real = service.sanitizeToString(html);
+        expect(textOf(real).replace(/\s+/g, '')).toBe('BuoyoffstationUnlit');
+
+        // The words alone, as they are shown when the sanitiser refuses the form.
+        vi.spyOn(TestBed.inject(DomSanitizer), 'sanitize').mockImplementation(() => {
+          throw new Error('refused');
+        });
+        expect(service.sanitizeToString(html)).toBe('Buoy off station Unlit');
+      });
+    }
+
+    for (const [what, html, words] of [
+      ['a comment', 'Buoy <!-- off <b>station</b> and unlit', 'Buoy off station and unlit'],
+      ['a declaration', 'Buoy <!off station', 'Buoy off station'],
+      ['a style', '<p>Buoy</p><style>off <i>station</i>', 'Buoy off station'],
+      ['a script', '<p>Buoy</p><script>off station', 'Buoy off station'],
+      ['an embedded page', '<p>Buoy</p><iframe>off <i>station</i>', 'Buoy off station'],
+      ['a template', '<p>Buoy</p><template><p>off</p> station', 'Buoy off station'],
+      ['a comment in a template', 'Buoy <template>off <!-- station', 'Buoy off station'],
+      [
+        'a comment after a closed one',
+        'Buoy <!-- a --> 7 <!-- off &amp; unlit',
+        'Buoy 7 off &amp; unlit',
+      ],
+    ]) {
+      it(`is shown as its words when it leaves ${what} open before some of them`, () => {
+        expect(service.sanitizeToString(html)).toBe(words);
+        expect(warn).toHaveBeenCalledTimes(1);
+        expect(String(warn.mock.calls[0])).not.toContain('Buoy');
+      });
+    }
+
+    it('keeps its formatting when what is left open holds no words, or all of it is closed', () => {
+      expect(service.sanitizeToString('<p><b>Buoy</b></p><!-- ')).toBe('<p><b>Buoy</b></p>');
+      expect(
+        service.sanitizeToString(
+          '<!--[if gte mso 9]><xml>x</xml><![endif]--><p><b>Buoy</b></p>' +
+            '<style>p {}</style><template>x</template><!-- x -->',
+        ),
+      ).toBe('<p><b>Buoy</b></p>');
+    });
+
+    it('shows the words however many comments are left open inside each other', () => {
+      const result = service.sanitizeToString('Buoy ' + '<!-- '.repeat(5000) + 'off station');
+      expect(result).toMatch(/^Buoy .*off station$/);
+    });
+
+    it('is shown as its words when it is nested deeper than formatting is', () => {
+      const nested = (depth: number) => '<div>'.repeat(depth) + 'Buoy' + '</div>'.repeat(depth);
+      expect(service.sanitizeToString(nested(50))).toBe(nested(50));
+      expect(service.sanitizeToString(nested(51))).toBe('Buoy');
+      expect(warn).toHaveBeenCalledTimes(1);
+      // Elements side by side are not nested.
+      const list = '<ul>' + '<li>a<br></li>'.repeat(200) + '</ul>';
+      expect(service.sanitizeToString(list)).toBe(list);
     });
   });
 

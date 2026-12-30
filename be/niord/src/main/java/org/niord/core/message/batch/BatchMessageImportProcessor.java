@@ -30,6 +30,7 @@ import org.niord.core.message.MessageIdMarkup;
 import org.niord.core.message.MessageSeries;
 import org.niord.core.message.MessageSeriesService;
 import org.niord.core.message.MessageService;
+import org.niord.core.message.MessageShapeLimits;
 import org.niord.core.message.vo.SystemMessageVo;
 import org.niord.core.settings.Setting;
 import org.niord.core.settings.SettingsService;
@@ -43,7 +44,9 @@ import java.util.List;
 /**
  * Processes imported messages.
  * <p>
- * Messages are always imported with the status "DRAFT" and may never be used to update existing messages.
+ * Messages are always imported with the status "DRAFT", whatever status the file gives, so that a person verifies and
+ * publishes them. In a message series that numbers itself, the number and the short id of the file are left out: the
+ * message gets its own when it is published. They may never be used to update existing messages.
  */
 @Component
 @org.springframework.context.annotation.Scope("prototype")
@@ -93,9 +96,8 @@ public class BatchMessageImportProcessor extends AbstractItemHandler {
     /** Processes the message to ensure that related base data is created and valid */
     protected Message processMessage(Message message) throws Exception {
         try {
-            if (message.getStatus() == null) {
-                message.setStatus(Status.DRAFT);
-            }
+            Status fileStatus = message.getStatus();
+            message.setStatus(Status.DRAFT);
 
             // The short id and the referenced message ids of the file hold no markup character
             String refusal = MessageIdMarkup.refusal(message, null);
@@ -103,13 +105,44 @@ public class BatchMessageImportProcessor extends AbstractItemHandler {
                 throw new Exception(refusal);
             }
 
-            // Check that a message series is defined
+            // The geometry of the file is within the limits
+            String shapeRefusal = MessageShapeLimits.refusal(message, null);
+            if (shapeRefusal != null) {
+                throw new Exception(shapeRefusal);
+            }
+
+            // Check that a message series is defined. The stored series says below how the message is numbered: the file
+            // may give no more than its id
+            MessageSeries storedSeries;
             if (message.getMessageSeries() == null) {
-                message.setMessageSeries(resolveDefaultMessageSeries());
+                storedSeries = resolveDefaultMessageSeries();
+                message.setMessageSeries(storedSeries);
+            } else {
+                storedSeries = messageSeriesService.findBySeriesId(message.getMessageSeries().getSeriesId());
+            }
+
+            // The log names the message by the short id of the file, also when the draft does not keep it
+            String fileShortId = message.getShortId();
+
+            // A series that numbers itself gives the number and the short id at publication, so a draft has none, as
+            // when it is saved in the editor
+            if (storedSeries != null && storedSeries.isAutoNumbered()) {
+                message.setNumber(null);
+                message.setShortId(null);
             }
 
             if (message.getNumber() != null && StringUtils.isBlank(message.getShortId())) {
                 messageSeriesService.updateMessageIdsFromMessageSeries(message, false);
+            }
+
+            // A message the file gives another status loses its publish dates too, once the short id is made from them:
+            // with a date that has passed, Niord would publish it as soon as somebody verified it
+            if (fileStatus != null && fileStatus != Status.DRAFT) {
+                message.setPublishDateFrom(null);
+                message.setPublishDateTo(null);
+                getLog().warning("Message "
+                        + StringUtils.firstNonBlank(fileShortId, message.getShortId(), message.getUid())
+                        + " is imported as a draft without publish dates, not as " + fileStatus);
             }
 
             // Make sure areas are created

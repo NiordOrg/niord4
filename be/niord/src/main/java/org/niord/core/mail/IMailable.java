@@ -35,6 +35,10 @@ public interface IMailable {
     /**
      * Returns the RFC-822 internet address, e.g. name and email.
      * Returns null if undefined.
+     * <p>
+     * The Mail Queue stores it in a column of {@link ScheduledMail#MAX_TEXT_LENGTH} characters: when the name and the
+     * e-mail address together are longer, it is the e-mail address alone, and a name without an e-mail address is
+     * shortened, so a long name never stops the mail of the others on a mailing list.
      * @return the RFC-822 internet address, e.g. name and email
      */
     default String computeInternetAddress() {
@@ -42,8 +46,11 @@ public interface IMailable {
         String email = getEmail();
         if (StringUtils.isNotBlank(email)) {
             address = StringUtils.isBlank(address) ? email : address + " <" + email + ">";
+            if (address.length() > ScheduledMail.MAX_TEXT_LENGTH) {
+                address = email;
+            }
         }
-        return StringUtils.isNotBlank(address) ? address : null;
+        return StringUtils.isNotBlank(address) ? ScheduledMail.shorten(address) : null;
     }
 
     /**

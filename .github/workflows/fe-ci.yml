@@ -49,8 +49,7 @@ name: Frontend CI
 # the run taking about four minutes instead of three. Every step of `Checks + builds` runs even
 # when an earlier one failed, so one red check never hides another.
 #
-# Branch protection is not enabled on main yet: it is switched on before production go-live, and
-# until then this gate reports but blocks no merge.
+# The ruleset on main requires this gate, the Info gate and Backend CI's unit tests before a merge.
 #
 # The Playwright suite is deliberately not here: it needs a live backend and a real Keycloak
 # (fe/docs/testing.md).
@@ -92,9 +91,9 @@ name: Frontend CI
 #     that; skipped, it takes no runner, so a backend-only PR costs this workflow its
 # detection job alone — unless it changes the parent pom, the Maven wrapper, the base settings
 # file or its catalog, the PDF logo or an English backend bundle, which the example reads, or the
-# endpoint table, which the administration jobs read. A change confined to fe/ui-apps/info/ runs
-# the example country (it builds the public site) and the gate with it, but not the
-# administration jobs.
+# endpoint table, be/niord/pom.xml, be/pom.xml or be/.mvn/, which the administration jobs read. A
+# change confined to fe/ui-apps/info/ runs the example country (it builds the public site) and the
+# gate with it, but not the administration jobs.
 #
 # `push` has no such constraint, so it is path-filtered the cheap way, at the trigger — with the
 # same exclusion `Detect` makes: a merge confined to fe/ui-apps/info/ runs Info CI alone, and Info
@@ -105,7 +104,9 @@ name: Frontend CI
 # The backend's endpoint table (be/niord/src/test/resources/endpoints/) is in both for the same
 # reason: the guard tests and the administration app's specs hold every HTTP call and every
 # role-gated item to it (fe/scripts/endpoint-roles.test.mjs), so a change to the table alone can
-# break them. Backend CI runs for it as well. .github/scripts/ and be-ci.yml are in both because
+# break them. Backend CI runs for it as well. be/pom.xml, be/niord/pom.xml and be/.mvn/ are in both
+# because a guard test holds Maven's options and repository filters to the poms
+# (fe/scripts/maven-config.test.mjs), and no backend test does. .github/scripts/ and be-ci.yml are in both because
 # the guard tests run their reuse lookups (fe/scripts/ci-reuse.test.mjs; below): a pull request
 # that changes Backend CI's lookup alone runs this workflow's checks too, before the lookup decides
 # on main what Backend CI skips.
@@ -155,6 +156,9 @@ on:
       - '!fe/ui-apps/info/**'
       - 'country-kit/**'
       - 'be/niord/src/test/resources/endpoints/**'
+      - 'be/pom.xml'
+      - 'be/niord/pom.xml'
+      - 'be/.mvn/**'
       - '.github/scripts/**'
       - '.github/workflows/be-ci.yml'
       - '.github/workflows/fe-ci.yml'
@@ -173,7 +177,7 @@ permissions:
   contents: read
 
 env:
-  # The `prepare` script installs git hooks through husky; a CI checkout has no use for them.
+  # The `prepare` script is meant to install git hooks through husky; a CI checkout has no use for them.
   HUSKY: 0
 
 jobs:
@@ -248,11 +252,12 @@ jobs:
             # The two release workflows count as well: the guard tests run their bash
             # (fe/scripts/release-workflows.test.mjs). So does the backend's endpoint table, which
             # the guard tests and the specs hold the frontend's calls and role gates to
-            # (fe/scripts/endpoint-roles.test.mjs), and .github/scripts/ and be-ci.yml, whose reuse
-            # lookups the guard tests run (fe/scripts/ci-reuse.test.mjs).
+            # (fe/scripts/endpoint-roles.test.mjs), the two poms and be/.mvn/, which they hold to
+            # each other (fe/scripts/maven-config.test.mjs), and .github/scripts/ and be-ci.yml, whose
+            # reuse lookups the guard tests run (fe/scripts/ci-reuse.test.mjs).
             # A here-string, not `echo | grep -q`: under pipefail that pipe reads FALSE for a large
             # PR (grep exits on its first match, echo takes SIGPIPE past the 64 KiB pipe buffer).
-            if grep -qE '^(fe/|country-kit/|be/niord/src/test/resources/endpoints/|\.github/scripts/|\.github/workflows/(be-ci|fe-ci|publish|retract-version)\.yml$)' <<< "$relevant"; then
+            if grep -qE '^(fe/|country-kit/|be/niord/src/test/resources/endpoints/|be/pom\.xml$|be/niord/pom\.xml$|be/\.mvn/|\.github/scripts/|\.github/workflows/(be-ci|fe-ci|publish|retract-version)\.yml$)' <<< "$relevant"; then
               frontend=true
             else
               frontend=false
@@ -494,7 +499,7 @@ jobs:
   # and pass the shard and N to the script below.
   #
   # Not named plain `Unit tests`: that is the backend's job (be-ci.yml), which
-  # branch protection will require, and a required check matches a check run by
+  # the ruleset on main requires, and a required check matches a check run by
   # its name in any workflow — a frontend job of that name would answer for it.
   # ---------------------------------------------------------------------------
   unit-tests:

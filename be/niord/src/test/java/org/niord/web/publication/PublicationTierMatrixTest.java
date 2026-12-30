@@ -246,12 +246,10 @@ public class PublicationTierMatrixTest {
         t.put("PUT /publication-issues/issue/{publicId}/link/{lang}", Tier.ADMIN);
 
         // ---- categories -------------------------------------------------
-        // The two anonymous reads are INHERITED and must stay that way: the
-        // admin "Export…" item is a bare href with no role and no ticket, and
-        // external consumers read the category list anonymously. A category is a
-        // section heading, not a publication.
-        t.put("GET /publication-categories/all", Tier.ANONYMOUS);
-        t.put("GET /publication-categories/publication-category/{categoryId}", Tier.ANONYMOUS);
+        // A category is a section heading, and the only pages that read
+        // it here are a signed-in person's.
+        t.put("GET /publication-categories/all", Tier.EDITOR);
+        t.put("GET /publication-categories/publication-category/{categoryId}", Tier.EDITOR);
         t.put("POST /publication-categories/publication-category", Tier.ADMIN);
         t.put("POST /publication-categories/publication-category/", Tier.ADMIN);
         t.put("PUT /publication-categories/publication-category/{categoryId}", Tier.ADMIN);
@@ -273,10 +271,11 @@ public class PublicationTierMatrixTest {
 
         // ---- the legacy publication resource ----------------------------
         // Not the redesign's endpoints; they are in the table so that a change to
-        // one is a deliberate edit here rather than a silent drift.
+        // one is a deliberate edit here rather than a silent drift. Reads only: the
+        // old model is read-only, and PublicationRestServiceReadOnlyTest holds it so.
         //
-        // /search and /all stay reachable anonymously, and an anonymous caller
-        // reads the PUBLIC tier there (ACTIVE, publishing category, main type
+        // /all is an administrator's. /search stays reachable anonymously, and an
+        // anonymous caller reads the PUBLIC tier there (ACTIVE, publishing category, main type
         // PUBLICATION, PUBLISHED issues) -- a narrowing in the handler, which this
         // table does not see. The public site never calls this resource.
         //
@@ -285,26 +284,13 @@ public class PublicationTierMatrixTest {
         // ruling; an anonymous caller is only denied the address of an
         // unreleased document there.
         t.put("GET /publications/search", Tier.ANONYMOUS);
-        t.put("GET /publications/all", Tier.ANONYMOUS);
+        t.put("GET /publications/all", Tier.ADMIN);
         t.put("GET /publications/publication/{publicationIds}", Tier.ANONYMOUS);
         t.put("GET /publications/export", Tier.ANONYMOUS);
         // ADMIN, like its new-model twin /publication-series/search-details: the
         // system shape carries every domain's administration configuration.
         t.put("GET /publications/search-details", Tier.ADMIN);
         t.put("GET /publications/editable-publication/{publicationId}", Tier.ADMIN);
-        t.put("GET /publications/new-publication-template", Tier.ADMIN);
-        t.put("GET /publications/copy-publication-template/{publicationId}", Tier.ADMIN);
-        t.put("POST /publications/publication", Tier.ADMIN);
-        t.put("POST /publications/publication/", Tier.ADMIN);
-        t.put("PUT /publications/publication/{publicationId}", Tier.ADMIN);
-        t.put("DELETE /publications/publication/{publicationId}", Tier.ADMIN);
-        t.put("PUT /publications/update-status", Tier.ADMIN);
-        // PORT: the capture-the-rest template is spelled {*folder} here, where
-        // JAX-RS spelled it {folder:.+}. Same route, same single variable.
-        t.put("POST /publications/generate-publication-report/{*folder}", Tier.ADMIN);
-        t.put("PUT /publications/release-publication/{publicationId}", Tier.ADMIN);
-        t.put("POST /publications/upload-publication-file/{*folder}", Tier.ADMIN);
-        t.put("POST /publications/upload-publications", Tier.ADMIN);
 
         return t;
     }
@@ -399,11 +385,9 @@ public class PublicationTierMatrixTest {
      *
      * The whole point of the tier work, stated as one assertion over the surface
      * rather than endpoint by endpoint -- which is the only form that catches the
-     * endpoint added next year. Exactly two anonymous routes survive on the
-     * redesign's resources and both are inherited contracts: the category list,
-     * which is a set of section headings behind a documented anonymous export
-     * link, and hydration by explicit id, which resolves nothing the caller did
-     * not already hold.
+     * endpoint added next year. Exactly one anonymous route is on the
+     * redesign's resources: hydration by explicit id, which resolves nothing the
+     * caller did not already hold.
      *
      * The legacy /publications resource is deliberately out of scope. Its reads
      * stay reachable anonymously for external consumers and stored citations,
@@ -421,16 +405,12 @@ public class PublicationTierMatrixTest {
             }
         }
 
-        assertEquals(Set.of(
-                        "GET /publication-categories/all",
-                        "GET /publication-categories/publication-category/{categoryId}",
-                        "GET /publication-issues/by-ids"),
+        assertEquals(Set.of("GET /publication-issues/by-ids"),
                 anonymous,
-                "an anonymous route appeared on the publication surface, or one of the two "
-                        + "inherited exceptions was tightened. Both are contract changes and neither "
-                        + "may happen by accident: a new anonymous read enumerates the catalogue, "
-                        + "and tightening /publication-categories/all breaks a documented export "
-                        + "link that carries no credential at all.");
+                "an anonymous route appeared on the publication surface, or the one exception was "
+                        + "tightened. Both are contract changes and neither may happen by accident: a new "
+                        + "anonymous read enumerates the catalogue, and the public site renders stored "
+                        + "citations through /by-ids without a credential.");
     }
 
     /** And no series or issue route is reachable without a credential. */

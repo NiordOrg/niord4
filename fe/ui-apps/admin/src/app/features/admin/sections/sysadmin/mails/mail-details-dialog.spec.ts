@@ -73,6 +73,19 @@ describe('MailDetailsDialog', () => {
     expect(text).not.toContain('admin.mails.details.cc'); // careful: bcc contains 'cc'
   });
 
+  it('shows the user name of the person who sent the mail', async () => {
+    const { doc } = await setup({ ...baseMail, senderUsername: 'an-editor' });
+    const row = Array.from(doc.querySelectorAll('.dialog-panel tr')).find((tr) =>
+      tr.textContent?.includes('admin.mails.details.senderUsername'),
+    );
+    expect(row?.textContent).toContain('an-editor');
+  });
+
+  it('leaves the user name row out for a mail no person sent', async () => {
+    const { doc } = await setup(baseMail);
+    expect(doc.body.textContent).not.toContain('admin.mails.details.senderUsername');
+  });
+
   it('labels the send date Due while PENDING, and shows no error row without lastError', async () => {
     const { doc } = await setup(baseMail);
     const text = doc.body.textContent ?? '';

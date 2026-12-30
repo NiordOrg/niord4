@@ -26,6 +26,13 @@
           [clearLabel]="'admin.publications.oneOff.publicWindow.clearFrom' | transloco"
           [ariaLabel]="'admin.publications.oneOff.publicWindow.from' | transloco"
         />
+        <!--
+          Said whatever the date: the start decides the listing, and an admin who
+          reads it as a hold on the document would publish a file too early.
+        -->
+        <span class="text-xs text-fg-subtle" data-testid="public-window-not-embargo">
+          {{ 'admin.publications.oneOff.publicWindow.fromNotEmbargo' | transloco }}
+        </span>
         @if (startMissing()) {
           <span class="text-xs text-danger" data-testid="public-window-start-required">
             {{ 'admin.publications.oneOff.publicWindow.startRequired' | transloco }}

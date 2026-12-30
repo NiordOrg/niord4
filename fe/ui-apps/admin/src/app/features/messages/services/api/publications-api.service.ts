@@ -3,6 +3,7 @@ import { inject, Injectable } from '@angular/core';
 import { Observable, catchError, forkJoin, map, of, switchMap, throwError } from 'rxjs';
 
 import { APP_CONFIG } from '../../../../core/config/app-config.token';
+import { pathSegments } from '../../../../shared/api/path-segment';
 import { withEpochDates } from '../../../../shared/utils/epoch-dates';
 import type {
   PublicationDescription,
@@ -294,7 +295,10 @@ export class PublicationsApiService {
    * and returns the whole catalogue.
    */
   private hydrateLegacy(ids: readonly string[]): Observable<readonly PublicationRef[]> {
-    const path = ids.map((id) => encodeURIComponent(id)).join(',');
+    const path = pathSegments(ids);
+    if (path === '') {
+      return of([]);
+    }
     return this.http
       .get<readonly PublicationRef[]>(`${this.apiBaseUrl}/publications/publication/${path}`)
       .pipe(

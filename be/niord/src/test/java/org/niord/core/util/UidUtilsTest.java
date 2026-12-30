@@ -107,6 +107,29 @@ public class UidUtilsTest {
     }
 
     // ---------------------------------------------------------------------
+    // isCanonicalUid(String)
+    // ---------------------------------------------------------------------
+
+    @Test
+    public void isCanonicalUid_acceptsTheFullLowerCaseFormOnly() {
+        assertTrue(UidUtils.isCanonicalUid(KNOWN_UID));
+        assertTrue(UidUtils.isCanonicalUid(UidUtils.newUid()));
+
+        assertFalse(UidUtils.isCanonicalUid("12345678-1234-1234-1234-1234567890AB"), "upper case");
+        assertFalse(UidUtils.isCanonicalUid("1-2-3-4-5"), "shortened groups");
+        assertFalse(UidUtils.isCanonicalUid(" " + KNOWN_UID));
+        assertFalse(UidUtils.isCanonicalUid("not-a-uuid"));
+        assertFalse(UidUtils.isCanonicalUid(" "));
+        assertFalse(UidUtils.isCanonicalUid(""));
+        assertFalse(UidUtils.isCanonicalUid(null));
+    }
+
+    @Test
+    public void validUidFormat_stillAcceptsTheShortenedFormAStoredRowMayHave() {
+        assertTrue(UidUtils.validUidFormat("1-2-3-4-5"));
+    }
+
+    // ---------------------------------------------------------------------
     // uidToHashedFolderPath(String, String)
     // ---------------------------------------------------------------------
 

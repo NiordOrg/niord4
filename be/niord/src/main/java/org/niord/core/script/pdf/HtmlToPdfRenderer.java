@@ -69,6 +69,9 @@ public class HtmlToPdfRenderer {
     private String mapImageAddress = null;
     private String mapCredit = null;
     private boolean testDataMark = false;
+    private String html = null;
+    private PrintedMembers printedMembers = null;
+    private boolean refuseLostMembers = false;
 
     /** No-access constructor **/
     private HtmlToPdfRenderer() {
@@ -86,6 +89,9 @@ public class HtmlToPdfRenderer {
 
         // Clean up HTML. Sometimes they paste html into fields that contain illegal tags, e.g. "<o:p></o:p>"
         cleanUpHtml();
+
+        // Compare the document with the messages it was made for, before anything is laid out
+        checkPrintedMembers();
 
         // Credit the map images in the page footer, if the document shows any
         addMapCredit();
@@ -141,6 +147,26 @@ public class HtmlToPdfRenderer {
         doc.select("*").stream()
                 .filter(e -> e.tagName().contains(":"))
                 .forEach(Node::remove);
+    }
+
+    /**
+     * Compares the document with the messages it was made for, and removes the marks they were found by. A message
+     * the template wrote and the document does not hold is refused or logged, as the caller asked.
+     */
+    private void checkPrintedMembers() throws PrintedMembers.MembersLostException {
+        if (printedMembers == null) {
+            return;
+        }
+        printedMembers.readAndRemove(html, doc);
+        List<PrintedMembers.Member> lost = printedMembers.lost();
+        if (lost.isEmpty()) {
+            return;
+        }
+        if (refuseLostMembers) {
+            throw new PrintedMembers.MembersLostException(lost);
+        }
+        log.error("The PDF does not hold every message its template wrote; missing: {}",
+                lost.stream().map(PrintedMembers.Member::uid).collect(Collectors.joining(", ")));
     }
 
     /**
@@ -243,12 +269,14 @@ public class HtmlToPdfRenderer {
         /** Sets the raw HTML content **/
         public HtmlToPdfRendererBuilder html(String html) {
             renderer.doc = Jsoup.parse(html);
+            renderer.html = html;
             return this;
         }
 
         /** Sets the HTML from an input stream **/
         public HtmlToPdfRendererBuilder html(InputStream in) throws Exception {
             renderer.doc = Jsoup.parse(in, "UTF-8", "");
+            renderer.html = renderer.doc.outerHtml();
             return this;
         }
 
@@ -290,6 +318,20 @@ public class HtmlToPdfRenderer {
          **/
         public HtmlToPdfRendererBuilder testDataMark(boolean testDataMark) {
             renderer.testDataMark = testDataMark;
+            return this;
+        }
+
+        /**
+         * Compares the document with the messages it was made for, whose texts were marked before the template ran
+         * ({@link PrintedMembers}). Without members, the default, nothing is compared.
+         *
+         * @param printedMembers the messages of the document
+         * @param refuseLost whether a document that lost a message is refused with
+         *                   {@link PrintedMembers.MembersLostException}; otherwise the loss is logged and the PDF is made
+         **/
+        public HtmlToPdfRendererBuilder printedMembers(PrintedMembers printedMembers, boolean refuseLost) {
+            renderer.printedMembers = printedMembers;
+            renderer.refuseLostMembers = refuseLost;
             return this;
         }
 

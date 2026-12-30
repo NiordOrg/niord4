@@ -15,7 +15,7 @@
  */
 package org.niord.web;
 
-import org.springframework.transaction.annotation.Transactional;
+import io.restassured.response.ValidatableResponse;
 import org.niord.test.Tx;
 import org.springframework.beans.factory.annotation.Autowired;
 import jakarta.persistence.EntityManager;
@@ -32,6 +32,12 @@ import org.niord.core.message.MessageService;
 import org.niord.core.message.MessageTag;
 import org.niord.core.message.MessageTagService;
 import org.niord.core.message.vo.MessageTagVo.MessageTagType;
+import org.niord.core.publication.Publication;
+import org.niord.core.publication.PublicationCategory;
+import org.niord.core.publication.PublicationService;
+import org.niord.core.publication.vo.PublicationMainType;
+import org.niord.core.publication.vo.PublicationStatus;
+import org.niord.model.publication.PublicationType;
 import org.niord.model.message.MessagePartType;
 import org.niord.model.message.Status;
 import org.niord.model.message.Type;
@@ -40,8 +46,10 @@ import org.niord.test.ITTest;
 import java.util.ArrayList;
 import java.util.Date;
 import java.util.List;
+import java.util.Map;
 
 import static io.restassured.RestAssured.given;
+import static org.hamcrest.Matchers.containsInAnyOrder;
 import static org.hamcrest.Matchers.empty;
 import static org.hamcrest.Matchers.everyItem;
 import static org.hamcrest.Matchers.greaterThanOrEqualTo;
@@ -92,11 +100,25 @@ class MessageSearchRestServiceITTest extends ITTest {
 
     private final List<String> createdTagIds = new ArrayList<>();
 
+    @Autowired
+    PublicationService publicationService;
+
+    private final List<String> createdPublicationIds = new ArrayList<>();
+
     /** Whether a test rebuilt the free-text index, which is then rebuilt again once its rows are gone. */
     private boolean luceneIndexRebuilt;
 
     @AfterEach
     void cleanup() {
+        // The publications refer to the tags
+        for (String publicationId : createdPublicationIds) {
+            Tx.requiringNew().run(() -> em
+                    .createQuery("select p from Publication p where p.publicationId = :id", Publication.class)
+                    .setParameter("id", publicationId)
+                    .getResultList()
+                    .forEach(em::remove));
+        }
+        createdPublicationIds.clear();
         // Delete the tags first so their message-tag join rows are gone before the messages are removed.
         // Straight from the database: a TEMP tag is its creator's, so the service does not see it here.
         for (String tagId : createdTagIds) {
@@ -608,6 +630,140 @@ class MessageSearchRestServiceITTest extends ITTest {
     }
 
     // ------------------------------------------------------------------------------------------- //
+    // /search — whatever the search names, a message that is not public is its own domain's
+    // ------------------------------------------------------------------------------------------- //
+
+    /** The search of a caller who holds the user role in the domain the header names */
+    private ValidatableResponse searchAsUserOf(String domain, String parameter, Object value) {
+        return given().auth().oauth2(accessToken())
+                .header("NiordDomain", domain)
+                .queryParam(parameter, value)
+                .queryParam("status", "DRAFT", "PUBLISHED")
+                .queryParam("maxSize", 1000)
+                .when().get("/rest/messages/search")
+                .then().statusCode(200);
+    }
+
+    @Test
+    void searchByPublicTagGivesTheDraftToItsOwnDomainOnly() throws Exception {
+        String token = uniqueToken();
+        Message draft = createDraft("dma-nw", Type.COASTAL_WARNING, "Draft " + token);
+        Message published = createPublished("dma-nw", Type.COASTAL_WARNING, "Pub " + token);
+        MessageTag tag = createPublicTagWithMessages("IT-own-drafts-" + token, draft, published);
+
+        searchAsUserOf("niord-nm", "tag", tag.getTagId())
+                .body("data.id", is(List.of(published.getUid())))
+                .body("total", is(1));
+        searchAsUserOf("niord-nw", "tag", tag.getTagId())
+                .body("data.id", containsInAnyOrder(draft.getUid(), published.getUid()));
+    }
+
+    @Test
+    void searchByPublicationGivesTheDraftToItsOwnDomainOnly() throws Exception {
+        String token = uniqueToken();
+        Message draft = createDraft("dma-nw", Type.COASTAL_WARNING, "Draft " + token);
+        Message published = createPublished("dma-nw", Type.COASTAL_WARNING, "Pub " + token);
+        String publicationId = createActivePublication(
+                createPublicTagWithMessages("IT-pub-drafts-" + token, draft, published));
+
+        searchAsUserOf("niord-nm", "publication", publicationId)
+                .body("data.id", is(List.of(published.getUid())));
+        searchAsUserOf("niord-nw", "publication", publicationId)
+                .body("data.id", containsInAnyOrder(draft.getUid(), published.getUid()));
+    }
+
+    /** The contents of a publication do not depend on the reader's domain: its expired members are listed too */
+    @Test
+    void searchByPublicationGivesItsExpiredMembersInAnyDomain() throws Exception {
+        String token = uniqueToken();
+        Message expired = createPublished("dma-nw", Type.COASTAL_WARNING, "Expired " + token);
+        messageService.updateStatus(expired.getUid(), Status.EXPIRED);
+        Message published = createPublished("dma-nw", Type.COASTAL_WARNING, "Pub " + token);
+        String publicationId = createActivePublication(
+                createPublicTagWithMessages("IT-pub-expired-" + token, expired, published));
+
+        given().queryParam("publication", publicationId)
+                .when().get("/rest/messages/search")
+                .then().statusCode(200)
+                .body("data.id", containsInAnyOrder(expired.getUid(), published.getUid()));
+        given().auth().oauth2(accessToken()).header("NiordDomain", "niord-nm")
+                .queryParam("publication", publicationId)
+                .when().get("/rest/messages/search")
+                .then().statusCode(200)
+                .body("data.id", containsInAnyOrder(expired.getUid(), published.getUid()));
+    }
+
+    /** The base domain of the test data has no message series, so none of the drafts is its own */
+    @Test
+    void searchInADomainWithoutMessageSeriesGivesPublicMessagesOnly() throws Exception {
+        Message draft = createDraft("dma-nw", Type.COASTAL_WARNING, "Draft " + uniqueToken());
+
+        searchAsUserOf("niord-client-master", "mainType", "NW")
+                .body("data.id", not(hasItem(draft.getUid())))
+                .body("data.status", everyItem(is("PUBLISHED")));
+        given().auth().oauth2(accessToken()).header("NiordDomain", "niord-client-master")
+                .queryParam("status", "DRAFT")
+                .when().get("/rest/messages/search")
+                .then().statusCode(200)
+                .body("data", empty());
+    }
+
+    /** The user role is what proves that a caller belongs to the domain it names, so a DOMAIN tag asks for it */
+    @Test
+    void searchByADomainTagAsksForTheUserRole() throws Exception {
+        String token = uniqueToken();
+        Message tagged = createPublished("dma-nw", Type.COASTAL_WARNING, "Tagged " + token);
+        Message other = createPublished("dma-nw", Type.COASTAL_WARNING, "Other " + token);
+        String tagId = given().auth().oauth2(accessToken("user"))
+                .header("NiordDomain", "niord-nw")
+                .contentType("application/json")
+                .body(Map.of("type", "DOMAIN", "name", "IT-domain-tag-" + token))
+                .when().post("/rest/tags/tag/")
+                .then().statusCode(200)
+                .extract().path("tagId");
+        createdTagIds.add(tagId);
+        given().auth().oauth2(accessToken("user"))
+                .header("NiordDomain", "niord-nw")
+                .contentType("application/json")
+                .body(List.of(tagged.getUid()))
+                .when().put("/rest/tags/tag/" + tagId + "/add-messages")
+                .then().statusCode(200);
+
+        given().auth().oauth2(accessToken("user"))
+                .header("NiordDomain", "niord-nw")
+                .queryParam("tag", tagId)
+                .when().get("/rest/messages/search")
+                .then().statusCode(200)
+                .body("data.id", is(List.of(tagged.getUid())));
+
+        // Without the role the tag names nothing: the answer is that of a search without a tag
+        given()
+                .header("NiordDomain", "niord-nw")
+                .queryParam("tag", tagId)
+                .queryParam("maxSize", 1000)
+                .when().get("/rest/messages/search")
+                .then().statusCode(200)
+                .body("data.id", hasItem(other.getUid()));
+    }
+
+    /** A committed ACTIVE publication of the old model whose messages are those of the tag. Returns its id. */
+    private String createActivePublication(MessageTag tag) {
+        String publicationId = Tx.requiringNew().call(() -> {
+            PublicationCategory category = em.createQuery("select c from PublicationCategory c where c.publish = true"
+                    + " order by c.id", PublicationCategory.class).setMaxResults(1).getSingleResult();
+            Publication publication = new Publication();
+            publication.setStatus(PublicationStatus.ACTIVE);
+            publication.setMainType(PublicationMainType.PUBLICATION);
+            publication.setType(PublicationType.MESSAGE_REPORT);
+            publication.setCategory(category);
+            publication.setMessageTag(em.find(MessageTag.class, tag.getId()));
+            return publicationService.createPublication(publication).getPublicationId();
+        });
+        createdPublicationIds.add(publicationId);
+        return publicationId;
+    }
+
+    // ------------------------------------------------------------------------------------------- //
     // /search — page bounds (maxSize is clamped to [1, 1000], the page offset uses long arithmetic)
     // ------------------------------------------------------------------------------------------- //
 
@@ -679,8 +835,8 @@ class MessageSearchRestServiceITTest extends ITTest {
     }
 
     // ------------------------------------------------------------------------------------------- //
-    // /search — the author and comment filters are internal: dropped for a caller without an
-    // identity, kept for a signed-in caller and for the role-less ticket the admin print and export use
+    // /search — the author and comment filters are internal: dropped for a caller who is
+    // not staff, kept for a user of the domain and for the role-less ticket the admin print and export use
     // ------------------------------------------------------------------------------------------- //
 
     /**
@@ -744,11 +900,42 @@ class MessageSearchRestServiceITTest extends ITTest {
                 .body("data.id", not(hasItem(published.getUid())));
     }
 
+    /**
+     * The token of the plain user holds the user role on the domain clients only, so without the domain header the
+     * account has no role: its search, and one with a ticket it fetched, is answered as a visitor's
+     */
+    @Test
+    void anAccountWithoutARoleInTheDomainSearchesAsAVisitor() throws Exception {
+        Message published = createPublished("dma-nw", Type.COASTAL_WARNING, "Pub " + uniqueToken());
+        String noSuchUser = "it-no-such-user-" + System.nanoTime();
+
+        given().auth().oauth2(accessToken("user"))
+                .queryParam("username", noSuchUser)
+                .queryParam("maxSize", 500)
+                .when().get("/rest/messages/search")
+                .then().statusCode(200)
+                .body("data.id", hasItem(published.getUid()));
+
+        // What the request for the ticket claims about its user changes nothing
+        String ticket = given().auth().oauth2(accessToken("user"))
+                .queryParam("staff", true)
+                .when().get("/rest/tickets/ticket")
+                .then().statusCode(200)
+                .extract().asString().trim();
+        given()
+                .queryParam("ticket", ticket)
+                .queryParam("username", noSuchUser)
+                .queryParam("maxSize", 500)
+                .when().get("/rest/messages/search")
+                .then().statusCode(200)
+                .body("data.id", hasItem(published.getUid()));
+    }
+
     @Test
     void ticketedStaffSearchKeepsTheUsernameFilter() throws Exception {
         // The admin print and export search with a role-less ticket and no token. The ticket holds no
-        // USER role, so the status floor applies, but it names a signed-in user, so the author filter
-        // the user chose still narrows the printed or exported list.
+        // USER role, so the status floor applies, but it was issued to a user of the domain, so the author
+        // filter the user chose still narrows the printed or exported list.
         Message published = createPublished("dma-nw", Type.COASTAL_WARNING, "Pub " + uniqueToken());
 
         // Control: without the filter the ticketed search sees the message...
@@ -972,6 +1159,35 @@ class MessageSearchRestServiceITTest extends ITTest {
                 .when().get("/rest/messages/search-message-ids")
                 .then().statusCode(200)
                 .body("$", empty());
+    }
+
+    @Test
+    void searchMessageIdsGivesADraftAndADeletedMessageToTheirOwnDomainOnly() throws Exception {
+        String shortId = "IT-SRCH-DOM-" + System.nanoTime();
+        Message draft = createDraftWithShortId("dma-nw", Type.COASTAL_WARNING, "Draft " + uniqueToken(), shortId + "-a");
+        Message deleted = createDraftWithShortId("dma-nw", Type.COASTAL_WARNING, "Del " + uniqueToken(), shortId + "-b");
+        messageService.updateStatus(deleted.getUid(), Status.DELETED);
+
+        for (String txt : List.of(shortId, draft.getUid(), deleted.getUid())) {
+            for (String domain : List.of("niord-nm", "niord-client-master")) {
+                given().auth().oauth2(accessToken())
+                        .header("NiordDomain", domain)
+                        .queryParam("txt", txt)
+                        .queryParam("includeText", false)
+                        .queryParam("deleted", true)
+                        .when().get("/rest/messages/search-message-ids")
+                        .then().statusCode(200)
+                        .body("$", empty());
+            }
+            given().auth().oauth2(accessToken())
+                    .header("NiordDomain", "niord-nw")
+                    .queryParam("txt", txt)
+                    .queryParam("includeText", false)
+                    .queryParam("deleted", true)
+                    .when().get("/rest/messages/search-message-ids")
+                    .then().statusCode(200)
+                    .body("size()", is(txt.equals(shortId) ? 2 : 1));
+        }
     }
 
     @Test

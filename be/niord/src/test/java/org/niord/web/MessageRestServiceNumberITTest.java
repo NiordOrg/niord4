@@ -19,6 +19,7 @@ import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
 import org.junit.jupiter.api.Test;
 import org.niord.core.util.UidUtils;
+import org.niord.model.message.Status;
 import org.niord.test.ITTest;
 import org.niord.test.Tx;
 
@@ -28,6 +29,7 @@ import java.util.List;
 import java.util.Map;
 
 import static io.restassured.RestAssured.given;
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 
 /**
@@ -37,7 +39,8 @@ import static org.junit.jupiter.api.Assertions.assertNull;
  * editor never sends one for such a series (the field is editable for a MANUAL series only); a script could.
  *
  * <p>Now the create and update endpoints keep no body number for a draft of an auto-numbered series, and keep the
- * stored number of a warning that has one. A MANUAL or NONE series keeps the body's number, as before.
+ * stored number of a warning that has one. A MANUAL or NONE series keeps the body's number, as before. The short id
+ * follows the same rule.
  *
  * <p>{@code dma-nw} of the seed is a YEARLY series. The drafts are not published, so no number is taken.
  */
@@ -68,6 +71,41 @@ class MessageRestServiceNumberITTest extends ITTest {
             update.put("number", 9998);
             send(update, true).statusCode(200);
             assertNull(numberOf(uid), "the draft still has no number");
+        } finally {
+            deleteMessage(uid);
+        }
+    }
+
+    @Test
+    void aShortIdInTheBodyOfANewDraftOfAnAutoNumberedSeriesIsNotKept() {
+        String uid = UidUtils.newUid();
+        Map<String, Object> body = body(uid);
+        body.put("shortId", "IT-9999-26");
+        try {
+            send(body, false).statusCode(200);
+            assertNull(shortIdOf(uid), "the draft has no short id until it is published");
+        } finally {
+            deleteMessage(uid);
+        }
+    }
+
+    @Test
+    void aShortIdInTheBodyOfAnUpdateOfAnAutoNumberedSeriesDoesNotReplaceTheStoredOne() {
+        String uid = UidUtils.newUid();
+        try {
+            send(body(uid), false).statusCode(200);
+            Map<String, Object> update = body(uid);
+            update.put("shortId", "IT-9998-26");
+            send(update, true).statusCode(200);
+            assertNull(shortIdOf(uid), "a draft without one gets none");
+
+            // A warning that was published keeps the short id the series gave it
+            Tx.requiringNew().run(() -> em.createQuery(
+                            "update Message m set m.status = :status, m.shortId = 'IT-0001-26' where m.uid = :uid")
+                    .setParameter("status", Status.PUBLISHED).setParameter("uid", uid).executeUpdate());
+            update.put("status", "PUBLISHED");
+            send(update, true).statusCode(200);
+            assertEquals("IT-0001-26", shortIdOf(uid));
         } finally {
             deleteMessage(uid);
         }
@@ -112,6 +150,12 @@ class MessageRestServiceNumberITTest extends ITTest {
     private Integer numberOf(String uid) {
         return Tx.requiringNew().call(() ->
                 em.createQuery("select m.number from Message m where m.uid = :uid", Integer.class)
+                        .setParameter("uid", uid).getSingleResult());
+    }
+
+    private String shortIdOf(String uid) {
+        return Tx.requiringNew().call(() ->
+                em.createQuery("select m.shortId from Message m where m.uid = :uid", String.class)
                         .setParameter("uid", uid).getSingleResult());
     }
 

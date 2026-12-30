@@ -310,8 +310,8 @@ public final class CountryContractGuard {
             return null;
         }
         if (MANAGEMENT_SERVER_PORT.equals(name)) {
-            return "a protected property: it moves the actuator onto a management context that SecurityConfig does "
-                    + "not guard";
+            return "a protected property: it moves the actuator to a port of its own, away from the one a "
+                    + "deployment's probes ask";
         }
         if (EXPOSURE_INCLUDE.equals(name) || (name.isLastElementIndexed() && EXPOSURE_INCLUDE.isParentOf(name))) {
             for (String endpoint : String.valueOf(value).split(",")) {

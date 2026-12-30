@@ -225,7 +225,9 @@ The menu is shown to editors only, and only when there is a field to add.
 Click *Save* in the header to save the message. Before it saves, Niord checks that the message has
 a type and a message series, and that the publish-from date is not after the publish-to date. If
 something is missing, a message says what, such as "Please specify the message series", and
-nothing is saved.
+nothing is saved. The server checks more, such as how large the positions are
+(<<position-editor-limits>>). When it refuses the message, the text "The message was not saved:" is
+followed by the reason, and your changes stay in the editor.
 
 * Saving a _Verified_ message makes it a _Draft_ again, because it must be verified anew. Niord
   asks you first: "Saving a verified message reverts it to Draft. Continue?".
@@ -306,7 +308,9 @@ In the open _ID_ field:
 * *Number* is shown for a series with manual numbering: type the number, and the ID is made from
   it.
 * *ID* shows the short ID. For a series with manual numbering and no fixed format, you type the
-  whole ID here instead. For a series without numbering, it is left out.
+  whole ID here instead. It must not be the ID of a published, expired or cancelled message of
+  another series: Niord then refuses to verify or publish the message. For a series without
+  numbering, it is left out.
 
 Until a message is published, its ID shows the message's type, such as "Preliminary NM".
 
@@ -340,7 +344,9 @@ Click *Add reference* to add a row. In each row:
 
 Drag a row by its handle to change the order, and click the bin to remove it. In the closed row,
 click a reference to read the message it points to. Readers of the message see the references as
-links.
+links. A reference to a message that is not public, such as a draft, is shown to users of that
+message's own domain only; everybody else sees it once that message is published. A PDF that Niord
+makes for a publication leaves such a reference out.
 
 When you publish a message whose references cancel, repeat or update other messages, Niord offers
 to cancel those messages (<<publish-message>>).
@@ -353,7 +359,8 @@ image::EditorFieldPublishDate.png[The Dates field, 494]
 The _Dates_ field holds the dates that rule when the message is in force:
 
 * *Publish from*: when the message is published. A _Verified_ message with a publish-from date is
-  published by Niord at that time; see <<publish-message>>.
+  published by Niord at that time; see <<publish-message>>. If that fails, the message becomes a draft
+  again and Niord tells the people who worked on it.
 * *Publish to*: when the message ends. A _Published_ message is expired by Niord at that time.
 * *Follow-up date*: a date by which someone should look at the message again. You can show the
   follow-up dates in the Messages list, which marks a message whose follow-up date has passed (see
@@ -629,7 +636,18 @@ image::SampleNM3.png[A notice to mariners with its two attachments listed, 507]
 
 Click *Upload attachments* to choose files, or drop them on the field. Files chosen or dropped
 together are uploaded one after the other and added in the order you picked them. The message shows
-its attachments in the order of the rows. Each attachment is a row:
+its attachments in the order of the rows.
+
+An upload can be at most 50 MB. The files uploaded while a message is edited can be at most 200 and take at most
+500 MB together; for a copy of a message, the files that came with it count too. Niord refuses a file above
+these limits, and the field says that it could not be uploaded. An upload is also refused while the files of all the messages being edited fill the
+space the server has for them; ask your system administrator when that happens.
+
+For the same reason a copy of a message with files may not open: the editor shows _The message could not be loaded._
+with a *Retry* button. The files being edited filling that space can be the cause. The message itself is unchanged,
+and you can still open it. Try again later, and ask your system administrator when it goes on.
+
+Each attachment is a row:
 
 * The grip at the start of the row changes the order: drag the row by it to another place, or
   select the grip and press the up or down arrow key to move the row one place.
@@ -766,7 +784,8 @@ In the Grid and Details views of the Messages page, and in some reports, each me
 map, its _thumbnail_. Niord makes it from the message's positions, and the field says _No thumbnail_
 until you give the message one of your own:
 
-* *Upload thumbnail*: an image file (PNG, JPEG or GIF), chosen or dropped on the field.
+* *Upload thumbnail*: an image file (PNG, JPEG or GIF), chosen or dropped on the field. It can be at most
+  30,000 pixels on a side and 100 million pixels in all; Niord refuses a larger one.
 * *Select from map*: opens _Select thumbnail from map_. Pan and zoom the map, and switch its layers
   on or off, then click *Snapshot* to use what the map shows.
 * *Clear thumbnail*: removes your thumbnail, so Niord makes one again. It is enabled while there is one.
@@ -872,7 +891,10 @@ published messages whose publish-to date has passed.
 
 Verifying and publishing need the same things: a type, a message series, a title in at least one
 language, and every mandatory promulgation channel ticked. If something is missing, a message
-names it, such as "Cannot publish — missing: Title", and the status is not changed.
+names it, such as "Cannot publish — missing: Title", and the status is not changed. An ID you gave
+by hand must also be free: when a published, expired or cancelled message of another series has the
+same ID, Niord says so and the status is not changed. A number or an ID that Niord gives itself is
+never refused for this.
 
 What else happens when the status changes:
 
@@ -908,6 +930,15 @@ A verified message is published in one of two ways:
 * If it has a publish-from date, there is no Publish button: the panel shows "Publish:" and the
   date, and Niord publishes the message at that time. To publish it at once instead, clear its
   publish-from date and save it, verify it again, and publish it.
+
+If Niord cannot publish a message at its publish-from date, for example because the message has no
+short ID in a series whose IDs are given by hand, or because a message of another series has been
+published with the same ID meanwhile, the message is not published and becomes a draft
+again. Niord sends one mail about it to the user who created the message and the user who last changed
+it, at the e-mail addresses of their logins. Check the message, verify it again, and publish it. If it
+still fails, ask a system administrator: the cause is in the server log. When Niord is only held up,
+for example because somebody else is publishing in the same series, the message stays verified, Niord
+tries again a minute later, and no mail is sent.
 
 image::PublishConfirmDialog.png[The Confirm publication dialog, 320]
 
@@ -973,7 +1004,8 @@ image::CopyMessageDialog.png[The Copy Message dialog of a notice to mariners, 28
 
 For a notice to mariners, tick *Include reference to copied message* to give the copy a reference
 to the original. Click *Copy Message*: the copy opens on the _Edit_ tab as a new draft that is not
-saved yet, with its promulgations prepared anew.
+saved yet, with its promulgations prepared anew. The copy keeps only the promulgation channels your
+own domain uses.
 
 [#message-publications-panel]
 ==== Publications Panel
@@ -1021,7 +1053,7 @@ _Acknowledged_ or is still _Unacknowledged_. Below a comment:
 To write a comment, use _Add comment_ at the bottom. To send it by e-mail as well, add up to 20
 recipients under *E-mail notification*; as you type, matching users are suggested. The button then
 says *Send comment* instead of *Post comment*, and each recipient gets an e-mail with the comment
-and the message. When you edit a comment, the buttons are *Save* and *Save and Send*. Whether
+and the message, which starts with a line that names you as its sender. When you edit a comment, the buttons are *Save* and *Save and Send*. Whether
 the e-mail was sent is shown under _My mails..._ in the Actions menu of the Messages page (see
 <<my-mails-action>>).
 

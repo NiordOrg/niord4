@@ -34,10 +34,13 @@ import org.niord.core.TestDataLabel;
 import org.niord.core.dictionary.DictionaryService;
 import org.niord.core.domain.Domain;
 import org.niord.core.domain.DomainService;
+import org.niord.core.message.MessageHtmlCleaner;
 import org.niord.core.script.directive.MultiResourceBundleModel;
 import org.niord.core.script.pdf.HtmlToPdfRenderer;
+import org.niord.core.script.pdf.PrintedMembers;
 import org.niord.core.service.BaseService;
 import org.niord.core.settings.annotation.Setting;
+import org.niord.model.message.MessageVo;
 import org.niord.web.map.MapImageCredit;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -268,6 +271,18 @@ public class FmTemplateService extends BaseService {
         String line = (testData ? TEST_DATA_BANNER : "") + (StringUtils.isBlank(notice) ? ""
                 : "<p class=\"top-notice\" style=\"border: 1px solid #a00; color: #a00; padding: 4px 8px;"
                 + " margin: 0 0 8px 0\">" + StringEscapeUtils.escapeHtml4(notice) + "</p>");
+        return withTopBlock(html, line);
+    }
+
+    /**
+     * Returns the HTML with a block of markup at the top of the document, as
+     * {@link #withTopNotice(String, String)} places its line
+     *
+     * @param html  the document
+     * @param block the markup, put in as it is: the caller escapes the texts in it
+     * @return the document with the block
+     */
+    public static String withTopBlock(String html, String block) {
         int at = 0;
         Matcher start = DOCUMENT_START.matcher(html);
         while (start.find()) {
@@ -279,7 +294,7 @@ public class FmTemplateService extends BaseService {
                 at = start.end();
             }
         }
-        return html.substring(0, at) + line + html.substring(at);
+        return html.substring(0, at) + block + html.substring(at);
     }
 
     /** Returns the base URI used to access this application */
@@ -307,6 +322,8 @@ public class FmTemplateService extends BaseService {
         String[] dictionaryNames;
         String timeZone;
         String topNotice;
+        boolean refuseLostMessages;
+        List<String> notPrinted = List.of();
         FmTemplateService templateService;
 
         /**
@@ -357,7 +374,16 @@ public class FmTemplateService extends BaseService {
         }
 
         /**
-         * Generates text or PDF based on the Freemarker HTML template and streams it to the output stream
+         * Generates text or PDF based on the Freemarker HTML template and streams it to the output stream.
+         * <p>
+         * The messages in the data are cleaned first, in place ({@link MessageHtmlCleaner}): the templates print
+         * their texts as they are, and markup left open in one message would otherwise reach the messages after it.
+         * It is done here, and not in a template or by the caller, so that it holds for every template a deployment
+         * has and for every caller. Hand in value objects made for the document. {@link #process()}, which makes the
+         * text of a message field too, cleans nothing.
+         * <p>
+         * A PDF is also compared with the messages in the data ({@link PrintedMembers}): see
+         * {@link #refuseLostMessages} and {@link #getNotPrinted}.
          *
          * @param format the output format
          * @param out the output stream
@@ -365,7 +391,15 @@ public class FmTemplateService extends BaseService {
         public void process(ProcessFormat format, OutputStream out) throws Exception {
 
             long t0 = System.currentTimeMillis();
+            PrintedMembers members = null;
             try {
+                List<MessageVo> messages = messagesOf(data);
+                messages.forEach(message -> MessageHtmlCleaner.cleanMessage(
+                        message, templateService.getBaseUri(), MessageHtmlCleaner.Outlet.PRINT));
+                if (format == ProcessFormat.PDF) {
+                    members = PrintedMembers.mark(messages);
+                }
+
                 // Process the template, and add at the top of the document the line the caller asks for and, on a
                 // deployment that is not production, the test-data banner. Every document passes here, whichever
                 // template it was made from, so every one is marked; the text that process() makes for a mail or a
@@ -393,9 +427,11 @@ public class FmTemplateService extends BaseService {
                             .encrypt(templateService.getPDFEncryptionPassword())
                             .mapCredit(mapImageCredit.imageAddress(), mapImageCredit.text())
                             .testDataMark(testData)
+                            .printedMembers(members, refuseLostMessages)
                             .pdf(out)
                             .build()
                             .render();
+                    notPrinted = members.notPrinted().stream().map(PrintedMembers.Member::name).toList();
 
                     log.info("Completed Freemarker PDF generation for " + getTemplatePath()
                             + " in " + (System.currentTimeMillis() - t0) + " ms");
@@ -404,6 +440,38 @@ public class FmTemplateService extends BaseService {
             } catch (Exception e) {
                 log.error("Error generating " + format + " from template " + getTemplatePath() , e);
                 throw e;
+            } finally {
+                if (members != null) {
+                    members.unmark();
+                }
+            }
+        }
+
+        /**
+         * The messages of the data, each once: a value that is a message, and the messages in a collection or a map,
+         * at any depth. Those of the "messages" value come first, in its order.
+         */
+        private static List<MessageVo> messagesOf(Map<String, Object> data) {
+            Set<Object> seen = Collections.newSetFromMap(new IdentityHashMap<>());
+            List<MessageVo> messages = new ArrayList<>();
+            if (data != null) {
+                collectMessages(data.get("messages"), seen, messages);
+                collectMessages(data, seen, messages);
+            }
+            return messages;
+        }
+
+        private static void collectMessages(Object value, Set<Object> seen, List<MessageVo> messages) {
+            if (value instanceof MessageVo message) {
+                if (seen.add(message)) {
+                    messages.add(message);
+                }
+            } else if (value instanceof Collection<?> items) {
+                if (seen.add(items)) {
+                    items.forEach(item -> collectMessages(item, seen, messages));
+                }
+            } else if (value instanceof Map<?, ?> map && seen.add(map)) {
+                map.values().forEach(item -> collectMessages(item, seen, messages));
             }
         }
 
@@ -487,6 +555,30 @@ public class FmTemplateService extends BaseService {
         public FmTemplateBuilder topNotice(String topNotice) {
             this.topNotice = topNotice;
             return this;
+        }
+
+        /**
+         * Whether a PDF that does not hold every message its template wrote is refused, with a
+         * {@link PrintedMembers.MembersLostException}. By default the loss is logged as an error and the PDF is made:
+         * a list many people read is worth more with a message missing than not at all.
+         *
+         * @param refuseLostMessages whether to refuse
+         * @return this builder
+         */
+        public FmTemplateBuilder refuseLostMessages(boolean refuseLostMessages) {
+            this.refuseLostMessages = refuseLostMessages;
+            return this;
+        }
+
+        /**
+         * The messages of the data that the template did not write into the PDF that
+         * {@link #process(ProcessFormat, OutputStream)} made: the short id of each, else its title. Some reports
+         * leave messages out on purpose, so this is for the caller to tell. Empty before a PDF is made.
+         *
+         * @return the names of the messages, in the order of the data
+         */
+        public List<String> getNotPrinted() {
+            return notPrinted;
         }
 
         public FmTemplateBuilder dictionaryNames(String... dictionaryNames) {

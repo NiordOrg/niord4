@@ -66,26 +66,21 @@ no new data after the backup, and stands.
   workflows in the same push, so who may retract or break-glass is in effect who may write `main`, and write
   access only for named maintainers is what carries the rule ([fe-country-split-plan](../../docs/fe-country-split-plan.md)
   §4.11 rule 1).
-- **The publishing token's final form.** In `publish.yml` the jobs that deploy to GitHub Packages, `build` and
+- **The publishing token's final form.** In `publish.yml` the jobs that deploy to GitHub Packages, `packages` and
   `web-publish`, name the `publish` environment (main only), as the `bump` job does, and their six deploy steps
   read the secrets `NIORDORG_PACKAGES_USER` / `NIORDORG_PACKAGES_TOKEN`: names chosen on 2026-10-22, when the
   owner kept the token a repository secret until the country split; the token has since moved to that
   environment. `retract-version.yml`'s `retract` job names a `retract` environment and reads `NIORD_DELETE_TOKEN`
   from it, and its `authorise` job refuses every run while that environment is missing or allows another branch
-  than main. `retract` exists, main only, but holds no `NIORD_DELETE_TOKEN` yet (read 2026-11-21): a maintainer's
+  than main. `retract` exists, main only, and holds no `NIORD_DELETE_TOKEN` (read 2026-11-21): a maintainer's
   run from main passes `authorise`, and the `retract` job's first step refuses it whole, before anything is
-  deleted, while the token is missing (since 2026-11-21; until then the Packages step failed and the steps after
-  it still deleted the release and the tag), so no version can be retracted until the token is there. Still to
-  come: a NiordOrg machine user with admin on `NiordOrg/niord`; its classic tokens, `write:packages` as `NIORD_PUBLISH_TOKEN` in `publish` (its login
-  as the variable `NIORD_PUBLISH_USER`) and `delete:packages` + `read:packages` as `NIORD_DELETE_TOKEN` in
-  `retract`, main only; the six deploy steps moved to those names; then the old token revoked, and both new
-  tokens rotated yearly ([fe-country-split-plan](../../docs/fe-country-split-plan.md) §4.11 rule 1).
-- **The country repositories' Maven wrappers are pinned by TLS alone.** This repository's wrapper carries
-  `distributionSha256Sum` since 2026-11-04 (`be/.mvn/wrapper/maven-wrapper.properties`); the wrappers of
-  `niord-dk` and `niord-gl` had none when this entry was written (not read since: their repositories are their
-  own), so the Maven their builds run is the one the download gives. Add the checksum there and keep it in step with each wrapper bump. Until then Node, the Maven
-  distribution and Maven's plugins are, in those two repositories, the accepted residual trust of plan §4.11
-  rule 2.
+  deleted (since 2026-11-21; until then the Packages step failed and the steps after it still deleted the release
+  and the tag). That stays so: no delete token is made (the owner, 2026-12-30), and a version is withdrawn by
+  hand, as _Withdrawing a published version_ in the
+  [development guide](../../guides/dev-guide-v4/08-ReleasesImagesDeployment.adoc) says. Still to
+  come: a NiordOrg machine user with admin on `NiordOrg/niord`; its classic token, `write:packages` as
+  `NIORD_PUBLISH_TOKEN` in `publish` (its login as the variable `NIORD_PUBLISH_USER`); the six deploy steps moved
+  to those names; then the old token revoked, and the new one rotated yearly ([fe-country-split-plan](../../docs/fe-country-split-plan.md) §4.11 rule 1).
 - **A secret-scanning alert to expect on the test key.** `fe/scripts/info-container-test.mjs` carries a PEM
   private key: the key of a self-signed certificate nothing trusts, which the container test's untrusted-https
   case needs, and the file says so beside it. The repository is public since 2026-11-17 and no alert stands on
@@ -400,17 +395,9 @@ Background: [`features/messages.md`](features/messages.md).
   `lang`; then drop the entries of `fe/scripts/endpoint-roles/accepted-unread.json` that name this line. Found by
   the error hunt's wave 3b endpoint-role guard (2026-11-14), confirmed in the code by a second reader; Low, code
   hygiene (the old app sent `lang` to some of these too).
-- **A guest's _Print_ of one message offers the Draft report, which ends on a raw 403 page.** The print settings
-  narrow a guest's choice to the public report only for the list print (`loadReports` in
-  `ui-apps/admin/src/app/features/messages/components/message-print-settings/message-print-settings.ts` 209-230,
-  `guest && forList`), but the one-message print lists Standard and Draft, and the backend refuses a caller it does
-  not know any report but the standard one (`MessageReportRestService`, 403). Picking Draft therefore ends on the
-  backend's 403 page, as the list print did before 2026-11-16. Offering a guest only the standard report when not
-  in list mode closes it. Met by the error hunt's phase 2 fix stage (2026-11-16, cluster P3-9), read in the code;
-  Low.
 - **A failed message export replaces the application with the server's answer.** The export still navigates the
   application's tab to `export.zip` (`features/messages/services/message-export.service.ts` 76-90, the
-  `navigator`), so when the server cannot make the archive (a refusal, a fault) the browser shows its problem-detail
+  `navigator`), so when the server cannot make the archive (a refusal, a fault, or the 503 while other archives are being made) the browser shows its problem-detail
   answer in place of the application. A print is fetched instead and reports its failure in the toast "The
   document could not be generated." (`message-print.service.ts`, since 2026-11-27); fetching the archive the same
   way, saved under the name the server gives it, closes it. Read in the code; Low.
@@ -463,7 +450,7 @@ Background: [`map-portrayal.md`](map-portrayal.md).
   can re-add a feature the newer pass already drew.
 - The S-124 approximate-position adornment is fully built and dormant: nothing upstream produces a positional
   quality flag, so the style branch can never be reached. It needs a backend field, not frontend work.
-- `GET /rest/aton-icon/overview` is anonymous and nothing calls it: neither application draws AtoN (section
+- `GET /rest/aton-icon/overview` (editor role) is called by nothing: neither application draws AtoN (section
   3). Since the security fixes of September 2026 it renders its PNG in memory on every request, one request at
   a time, instead of writing a file per combination of values into the repository. Remove the endpoint, or
   give it a small bounded cache of rendered images.
@@ -543,10 +530,6 @@ Background: [`features/editor.md`](features/editor.md).
   which the message-HTML sanitiser drops: the editing surface shows the colour, the preview, the message details,
   the comment cards and the public site do not. Either the picker goes, or `color` joins the sanitiser's two kept
   declarations.
-- A save the backend refuses with 400 shows only the general `editor.save.error` toast, never the reason the
-  backend gives. Since the rulings of 2026-09-26 a short id or referenced message id holding `<`, `>`, `"` or `&`
-  is refused so (`docs/security-review-2026-09.md` §8); the editor could show the problem detail, or check the
-  short-id field inline. The working copy is kept, so nothing is lost.
 - **Revert to draft is offered to users without the editor role.** Above the live preview, the _Draft_ step of a
   verified message is a button for everyone who can open the Edit tab
   (`features/editor/components/status-flow/status-flow.ts` 62-74); only the Verify and Publish action beside it
@@ -695,9 +678,9 @@ Background: [`features/admin.md`](features/admin.md), [`features/sysadmin.md`](f
 - Under the dev server the backend's static files 404: the Batch jobs page's file icons
   (`img/filetypes/generic-32_32.png`), an attachment's icon in the editor and the message details, and the
   stylesheet of a mail or report the application shows (`/css/templates/mail.css`). The icons are
-  `/rest/batch/instance/{id}/thumbnail.png` (`ui-apps/admin/src/app/features/admin/services/api/batch-api.service.ts`)
-  and `/rest/repo/thumb/…`, which the backend answers with a redirect to an absolute `/img/filetypes/…` URL built
-  from the request's host (`BatchRestService.getBatchDataFileThumbnail` 258-270, `RepositoryService` 318-325); the
+  `/rest/batch/instance/{id}/thumbnail.png` (`ui-apps/admin/src/app/features/admin/sections/sysadmin/batch/batch-file-icon.ts`)
+  and `/rest/repo/thumb/…`, which the backend answers with a redirect to `/img/filetypes/…`, an address without a
+  host (`BatchRestService.getBatchDataFileThumbnail`, `RepositoryService.getThumbnail`); the
   map image's placeholder, `/rest/message-map-image/{id}.png`, is not affected, since it answers itself with no
   redirect (`MessageMapImageRestService` 226). A mail or report
   result (Messages > Report..., the Sysadmin mail queue's details, a mailing-list trigger's test) links its

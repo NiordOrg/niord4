@@ -747,12 +747,15 @@ class MessageSearchServiceITTest extends ITTest {
     // searchMessageIds (id matcher)
     // ------------------------------------------------------------------------------------------- //
 
+    /** The message series the caller reads in every status, in the tests of the matcher itself */
+    private static final Set<String> OWN = Set.of("dma-nw", "dma-nw-local");
+
     @Test
     @Transactional
     void searchMessageIdsReturnsEmptyForBlankText() {
-        assertTrue(messageService.searchMessageIds("en", null, 10, false, false, false).isEmpty());
-        assertTrue(messageService.searchMessageIds("en", "", 10, false, false, false).isEmpty());
-        assertTrue(messageService.searchMessageIds("en", "   ", 10, false, false, false).isEmpty());
+        assertTrue(messageService.searchMessageIds("en", null, 10, false, false, OWN).isEmpty());
+        assertTrue(messageService.searchMessageIds("en", "", 10, false, false, OWN).isEmpty());
+        assertTrue(messageService.searchMessageIds("en", "   ", 10, false, false, OWN).isEmpty());
     }
 
     @Test
@@ -762,7 +765,7 @@ class MessageSearchServiceITTest extends ITTest {
         String uid = msg.getUid();
         assertNotNull(uid);
 
-        List<MessageIdMatch> matches = messageService.searchMessageIds("en", uid, 10, false, false, false);
+        List<MessageIdMatch> matches = messageService.searchMessageIds("en", uid, 10, false, false, OWN);
         assertTrue(matches.stream().anyMatch(m ->
                         m.getType() == MessageIdMatch.MatchType.UID && uid.equals(m.getMessageId())),
                 "an exact UID must yield a UID match");
@@ -777,7 +780,7 @@ class MessageSearchServiceITTest extends ITTest {
         // Use a partial fragment of the short id (drop the last char).
         String partial = shortId.substring(0, Math.max(1, shortId.length() - 1));
 
-        List<MessageIdMatch> matches = messageService.searchMessageIds("en", partial, 10, false, false, false);
+        List<MessageIdMatch> matches = messageService.searchMessageIds("en", partial, 10, false, false, OWN);
         assertTrue(matches.stream().anyMatch(m ->
                         m.getType() == MessageIdMatch.MatchType.SHORT_ID && shortId.equals(m.getMessageId())),
                 "a partial short-id fragment must yield a SHORT_ID match for the message");
@@ -787,14 +790,14 @@ class MessageSearchServiceITTest extends ITTest {
     @Transactional
     void searchMessageIdsIncludesTextMatchWhenRequested() {
         String txt = "free-text-fragment";
-        List<MessageIdMatch> withText = messageService.searchMessageIds("en", txt, 10, true, false, false);
+        List<MessageIdMatch> withText = messageService.searchMessageIds("en", txt, 10, true, false, OWN);
         assertFalse(withText.isEmpty());
         MessageIdMatch first = withText.get(0);
         assertEquals(MessageIdMatch.MatchType.TEXT, first.getType(),
                 "includeText must prepend a TEXT match");
         assertEquals(txt, first.getMessageId());
 
-        List<MessageIdMatch> withoutText = messageService.searchMessageIds("en", txt, 10, false, false, false);
+        List<MessageIdMatch> withoutText = messageService.searchMessageIds("en", txt, 10, false, false, OWN);
         assertTrue(withoutText.stream().noneMatch(m -> m.getType() == MessageIdMatch.MatchType.TEXT),
                 "without includeText there must be no TEXT match");
     }
@@ -812,13 +815,13 @@ class MessageSearchServiceITTest extends ITTest {
         assertEquals(shortId, deleted.getShortId());
 
         // Without includeDeleted, the DELETED message's short id must be filtered out.
-        List<MessageIdMatch> excluded = messageService.searchMessageIds("en", shortId, 10, false, false, false);
+        List<MessageIdMatch> excluded = messageService.searchMessageIds("en", shortId, 10, false, false, OWN);
         assertTrue(excluded.stream().noneMatch(m ->
                         m.getType() == MessageIdMatch.MatchType.SHORT_ID && shortId.equals(m.getMessageId())),
                 "a DELETED message's short id must be excluded when includeDeleted=false");
 
         // With includeDeleted, it must be returned.
-        List<MessageIdMatch> included = messageService.searchMessageIds("en", shortId, 10, true, true, false);
+        List<MessageIdMatch> included = messageService.searchMessageIds("en", shortId, 10, true, true, OWN);
         assertTrue(included.stream().anyMatch(m ->
                         m.getType() == MessageIdMatch.MatchType.SHORT_ID && shortId.equals(m.getMessageId())),
                 "a DELETED message's short id must be included when includeDeleted=true");
@@ -830,7 +833,7 @@ class MessageSearchServiceITTest extends ITTest {
         Message published = publishNw("titled-short-id");
         String shortId = published.getShortId();
 
-        List<MessageIdMatch> matches = messageService.searchMessageIds("en", shortId, 10, false, false, false);
+        List<MessageIdMatch> matches = messageService.searchMessageIds("en", shortId, 10, false, false, OWN);
         MessageIdMatch match = matches.stream()
                 .filter(m -> m.getType() == MessageIdMatch.MatchType.SHORT_ID && shortId.equals(m.getMessageId()))
                 .findFirst()
@@ -869,7 +872,7 @@ class MessageSearchServiceITTest extends ITTest {
         Message late = create(lateDraft);
         assertEquals("AB-QZX", late.getShortId());
 
-        List<MessageIdMatch> matches = messageService.searchMessageIds("en", "qzx", 10, false, false, false);
+        List<MessageIdMatch> matches = messageService.searchMessageIds("en", "qzx", 10, false, false, OWN);
 
         List<String> shortIdOrder = matches.stream()
                 .filter(m -> m.getType() == MessageIdMatch.MatchType.SHORT_ID)
@@ -886,12 +889,12 @@ class MessageSearchServiceITTest extends ITTest {
     }
 
     /**
-     * publicOnly is the floor for a caller that may not see drafts: only published, cancelled and
-     * expired messages match, by short id or by uid, and it overrides includeDeleted.
+     * A caller without a message series of its own (an empty set), or with another one, matches published, cancelled
+     * and expired messages only, by short id or by uid, whatever includeDeleted says.
      */
     @Test
     @Transactional
-    void searchMessageIdsPublicOnlyMatchesOnlyPublicMessages() {
+    void searchMessageIdsMatchesPublicMessagesOnlyOutsideTheOwnSeries() {
         String fragment = "itpo" + System.nanoTime();
         Message draftTemplate = newDraft("dma-nw", Type.COASTAL_WARNING, "public-only-draft");
         draftTemplate.setShortId(fragment + "-d");
@@ -900,29 +903,34 @@ class MessageSearchServiceITTest extends ITTest {
         deletedTemplate.setShortId(fragment + "-x");
         messageStatus(create(deletedTemplate), Status.DELETED);
 
-        // Unrestricted (with deleted) both non-public short ids match...
-        Set<String> unrestricted = shortIdMatches(messageService.searchMessageIds("en", fragment, 10, false, true, false));
+        // In the own series (with deleted) both non-public short ids match...
+        Set<String> unrestricted = shortIdMatches(messageService.searchMessageIds("en", fragment, 10, false, true, OWN));
         assertEquals(Set.of(fragment + "-d", fragment + "-x"), unrestricted);
 
-        // ...under the public floor neither does, although deleted ones were asked for.
-        assertTrue(shortIdMatches(messageService.searchMessageIds("en", fragment, 10, false, true, true)).isEmpty(),
-                "publicOnly must hide DRAFT and DELETED short ids, whatever includeDeleted says");
+        // ...without an own series neither does, although deleted ones were asked for.
+        assertTrue(shortIdMatches(messageService.searchMessageIds("en", fragment, 10, false, true, Set.of())).isEmpty(),
+                "DRAFT and DELETED short ids are hidden, whatever includeDeleted says");
+        assertTrue(shortIdMatches(messageService.searchMessageIds("en", fragment, 10, false, true, Set.of("dma-nm")))
+                .isEmpty(), "and so they are from a caller whose series is another one");
+        assertEquals(Set.of(fragment + "-d"),
+                shortIdMatches(messageService.searchMessageIds("en", fragment, 10, false, false, OWN)),
+                "the own deleted message is matched only when asked for");
 
-        // A draft's uid gives no UID match under the floor, but does without it.
-        assertTrue(messageService.searchMessageIds("en", draft.getUid(), 10, false, false, true).stream()
+        // A draft's uid gives no UID match without an own series, but does without it.
+        assertTrue(messageService.searchMessageIds("en", draft.getUid(), 10, false, false, Set.of()).stream()
                         .noneMatch(m -> m.getType() == MessageIdMatch.MatchType.UID),
-                "publicOnly must not confirm a draft's uid");
-        assertTrue(messageService.searchMessageIds("en", draft.getUid(), 10, false, false, false).stream()
+                "an empty set must not confirm a draft's uid");
+        assertTrue(messageService.searchMessageIds("en", draft.getUid(), 10, false, false, OWN).stream()
                         .anyMatch(m -> m.getType() == MessageIdMatch.MatchType.UID));
 
-        // A published message still matches under the floor, by short id and by uid.
+        // A published message still matches without an own series, by short id and by uid.
         Message published = publishNw("public-only-published");
-        assertTrue(shortIdMatches(messageService.searchMessageIds("en", published.getShortId(), 10, false, false, true))
-                .contains(published.getShortId()), "publicOnly still matches a published short id");
-        assertTrue(messageService.searchMessageIds("en", published.getUid(), 10, false, false, true).stream()
+        assertTrue(shortIdMatches(messageService.searchMessageIds("en", published.getShortId(), 10, false, false, Set.of()))
+                .contains(published.getShortId()), "an empty set still matches a published short id");
+        assertTrue(messageService.searchMessageIds("en", published.getUid(), 10, false, false, Set.of()).stream()
                         .anyMatch(m -> m.getType() == MessageIdMatch.MatchType.UID
                                 && published.getUid().equals(m.getMessageId())),
-                "publicOnly still matches a published uid");
+                "an empty set still matches a published uid");
     }
 
     /** The search text is data: LIKE wildcards in it match only themselves. */
@@ -942,17 +950,17 @@ class MessageSearchServiceITTest extends ITTest {
         // As LIKE wildcards, "_" and "%" in these texts would match the plain short id
         String underscoreSpelling = "itlk_" + nano.substring(1);
         String percentSpelling = "itlk%" + nano.substring(nano.length() - 3);
-        assertFalse(shortIdMatches(messageService.searchMessageIds("en", underscoreSpelling, 10, false, false, false))
+        assertFalse(shortIdMatches(messageService.searchMessageIds("en", underscoreSpelling, 10, false, false, OWN))
                 .contains(plain), "an _ in the text must not act as a single-character wildcard");
-        assertFalse(shortIdMatches(messageService.searchMessageIds("en", percentSpelling, 10, false, false, false))
+        assertFalse(shortIdMatches(messageService.searchMessageIds("en", percentSpelling, 10, false, false, OWN))
                 .contains(plain), "a % in the text must not act as a wildcard");
 
         // ...while a short id that contains the character itself is still found, and only that one
         assertEquals(Set.of(withPercent),
-                shortIdMatches(messageService.searchMessageIds("en", withPercent, 10, false, false, false)),
+                shortIdMatches(messageService.searchMessageIds("en", withPercent, 10, false, false, OWN)),
                 "a literal % matches the same character in a short id");
         assertEquals(Set.of(withBang),
-                shortIdMatches(messageService.searchMessageIds("en", withBang, 10, false, false, false)),
+                shortIdMatches(messageService.searchMessageIds("en", withBang, 10, false, false, OWN)),
                 "the escape character in the text is matched literally");
     }
 

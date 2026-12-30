@@ -30,12 +30,11 @@ import org.springframework.core.Ordered;
  * for an otherwise anonymous caller.
  *
  * <p>Deliberately <em>not</em> profile-gated — a ticket is a credential, and every deployment that
- * serves {@code /rest/*} consumes tickets: the frontend's admin exports, and
- * {@code PublicationRestService}'s HTTP self-call to {@code /rest/message-reports/report.pdf}, whose
- * <em>only</em> credential is the ticket in its query string. Behind a profile gate, a build started
+ * serves {@code /rest/*} consumes tickets: those of the frontend's admin exports, whose
+ * <em>only</em> credential is the ticket in their query string. Behind a profile gate, a build started
  * without the {@code local}/{@code k8s} profile — the runtime image's bare {@code java -jar} entry point
  * outside the Helm chart, or the integration-test context — would silently ignore every one of them.
- * Role-scoped exports then fail closed with a 401, but the {@code @PermitAll} report self-call quietly
+ * Role-scoped exports then fail closed with a 401, but the {@code @PermitAll} report quietly
  * returns a document searched with no current domain: no domain fallback for the search, and no domain
  * sort order. All three deployables
  * ({@code niord-app}, each country deployable and the test twin) component-scan {@code org.niord}, so this

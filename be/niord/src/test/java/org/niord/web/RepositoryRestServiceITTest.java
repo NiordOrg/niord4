@@ -47,9 +47,9 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
  * Integration tests for {@link org.niord.core.repo.RepositoryService}: the HTTP contract of the
  * {@code /rest/repo} endpoints, including authorization.
  *
- * <p>The service is mapped under {@code /rest/repo}. The reads/utility endpoints
- * ({@code GET /file}, {@code GET /thumb}, {@code GET /list}, {@code GET /new-temp-dir}) are
- * {@code @PermitAll}; the mutating endpoints ({@code DELETE /file}, {@code POST /upload},
+ * <p>The service is mapped under {@code /rest/repo}. The files
+ * ({@code GET /file}, {@code GET /thumb}) are {@code @PermitAll}; the utility endpoints ({@code GET /list},
+ * {@code GET /new-temp-dir}) are {@code @RolesAllowed(EDITOR)}; the mutating endpoints ({@code DELETE /file}, {@code POST /upload},
  * {@code POST /upload-temp}) are {@code @RolesAllowed(EDITOR)}, and all three are confined to the
  * repository's "temp" root: a folder outside it is refused with 403 even for an editor. A bare
  * {@code sysadmin} token (composite role, includes {@code editor}) satisfies the role check, with no
@@ -91,7 +91,7 @@ class RepositoryRestServiceITTest extends ITTest {
     }
 
     // ------------------------------------------------------------------------------------------- //
-    // @PermitAll reads — no token
+    // Reads
     // ------------------------------------------------------------------------------------------- //
 
     @Test
@@ -105,7 +105,7 @@ class RepositoryRestServiceITTest extends ITTest {
     @Test
     void listOfNonExistentFolderReturnsEmptyArray() {
         String missingFolder = "no-such-folder-" + System.nanoTime();
-        given()
+        given().auth().oauth2(accessToken("editor"))
                 .when().get("/rest/repo/list/" + missingFolder)
                 .then().statusCode(200)
                 .body("size()", is(0));
@@ -113,7 +113,7 @@ class RepositoryRestServiceITTest extends ITTest {
 
     @Test
     void newTempDirDescribesAnUncreatedTempDirectory() {
-        given()
+        given().auth().oauth2(accessToken("editor"))
                 .when().get("/rest/repo/new-temp-dir")
                 .then().statusCode(200)
                 .body("directory", is(true))
@@ -123,9 +123,9 @@ class RepositoryRestServiceITTest extends ITTest {
 
     @Test
     void newTempDirReturnsAUniquePathEachCall() {
-        String path1 = given().when().get("/rest/repo/new-temp-dir")
+        String path1 = given().auth().oauth2(accessToken("editor")).when().get("/rest/repo/new-temp-dir")
                 .then().statusCode(200).extract().path("path");
-        String path2 = given().when().get("/rest/repo/new-temp-dir")
+        String path2 = given().auth().oauth2(accessToken("editor")).when().get("/rest/repo/new-temp-dir")
                 .then().statusCode(200).extract().path("path");
 
         // Each invocation mints a fresh UUID-based directory name.
@@ -217,7 +217,7 @@ class RepositoryRestServiceITTest extends ITTest {
     @Test
     void uploadListStreamAndDeleteTempFileRoundTrip() {
         // 1) Mint a fresh temp directory path: "temp/<uuid>".
-        String tempPath = given()
+        String tempPath = given().auth().oauth2(accessToken("editor"))
                 .when().get("/rest/repo/new-temp-dir")
                 .then().statusCode(200)
                 .body("path", startsWith("temp/"))
@@ -250,7 +250,7 @@ class RepositoryRestServiceITTest extends ITTest {
         org.junit.jupiter.api.Assertions.assertEquals(fileName, storedFileName);
 
         // 3) The directory listing now contains exactly our file.
-        given()
+        given().auth().oauth2(accessToken("editor"))
                 .when().get("/rest/repo/list/" + tempPath)
                 .then().statusCode(200)
                 .body("size()", is(1))
@@ -289,7 +289,7 @@ class RepositoryRestServiceITTest extends ITTest {
     void uploadTwiceIntoSameFolderYieldsDistinctStoredNames() {
         // getUniqueFile() de-duplicates within a folder: the second upload of the same file name is
         // stored under a numbered variant ("name 2.ext"), so both files coexist.
-        String tempPath = given()
+        String tempPath = given().auth().oauth2(accessToken("editor"))
                 .when().get("/rest/repo/new-temp-dir")
                 .then().statusCode(200)
                 .extract().path("path");
@@ -316,7 +316,7 @@ class RepositoryRestServiceITTest extends ITTest {
         org.junit.jupiter.api.Assertions.assertNotEquals(firstStored, secondStored);
 
         // Both are present in the listing, and the originals are independently retrievable.
-        given()
+        given().auth().oauth2(accessToken("editor"))
                 .when().get("/rest/repo/list/" + tempPath)
                 .then().statusCode(200)
                 .body("size()", is(2));
@@ -343,7 +343,7 @@ class RepositoryRestServiceITTest extends ITTest {
                 .then().statusCode(403);
 
         // Nothing was written: the folder lists empty.
-        given()
+        given().auth().oauth2(accessToken("editor"))
                 .when().get("/rest/repo/list/" + folder)
                 .then().statusCode(200)
                 .body("size()", is(0));
@@ -475,7 +475,7 @@ class RepositoryRestServiceITTest extends ITTest {
     /** Uploads {@code content} as {@code fileName} into a fresh {@code temp/<uuid>} dir and returns the
      *  repo-relative stored path, registering it for {@link #cleanup()}. */
     private String uploadTempFile(String fileName, byte[] content) {
-        String tempPath = given()
+        String tempPath = given().auth().oauth2(accessToken("editor"))
                 .when().get("/rest/repo/new-temp-dir")
                 .then().statusCode(200)
                 .extract().path("path");
@@ -578,7 +578,7 @@ class RepositoryRestServiceITTest extends ITTest {
             try {
                 org.junit.jupiter.api.Assertions.assertTrue(stored.endsWith("/" + name), stored);
                 String folder = stored.substring(0, stored.lastIndexOf('/'));
-                String listed = given()
+                String listed = given().auth().oauth2(accessToken("editor"))
                         .when().get("/rest/repo/list/" + folder)
                         .then().statusCode(200)
                         .body("size()", is(1))
@@ -625,7 +625,7 @@ class RepositoryRestServiceITTest extends ITTest {
             String address = frontendSpelling(stored);
             org.junit.jupiter.api.Assertions.assertTrue(address.contains("/100%25%20cover%3Bv2-"), address);
 
-            String listed = given()
+            String listed = given().auth().oauth2(accessToken("editor"))
                     .when().get("/rest/repo/list/" + folder)
                     .then().statusCode(200)
                     .body("size()", is(1))
@@ -642,7 +642,7 @@ class RepositoryRestServiceITTest extends ITTest {
             given().urlEncodingEnabled(false).redirects().follow(false)
                     .when().get("/rest/repo/thumb/" + address)
                     .then().statusCode(307)
-                    .header("Location", matchesPattern("https?://[^/]+/img/filetypes/.*"));
+                    .header("Location", startsWith("/img/filetypes/"));
 
             // A raw ";" starts a path parameter, which would cut the name: it stays refused
             given().urlEncodingEnabled(false)
@@ -687,20 +687,11 @@ class RepositoryRestServiceITTest extends ITTest {
         // For a non-image file, getThumbnail falls back to a file-type icon and answers with a
         // temporary redirect (307) carrying the icon URI in the Location header. Disable RestAssured's
         // automatic redirect-following so the redirect itself is observable.
-        //
-        // NB: the handler builds a RELATIVE target ("../" + icon path), but Jersey resolves and
-        // ABSOLUTIZES it against the request URI, so the wire Location is an absolute http URL with the
-        // ".." normalized away. A naive Spring MVC port (ResponseEntity.location(URI.create("../..")))
-        // would instead emit the relative value — this assertion pins the current absolute contract.
         given().redirects().follow(false)
                 .when().get("/rest/repo/thumb/" + stored)
                 .then().statusCode(307)
-                // Must be an ABSOLUTE URL pointing straight at /img/filetypes/<icon> — NOT the request path
-                // with the icon mis-appended (the old "../"-relative redirect resolved to
-                // .../repo/thumb/...//img/filetypes/...). This pattern rejects that.
-                .header("Location", startsWith("http"))
-                .header("Location", matchesPattern("https?://[^/]+/img/filetypes/.*"))
-                .header("Location", not(containsString("/thumb")));
+                // The redirect names no host, and points straight at the icon from the root of the origin
+                .header("Location", matchesPattern("/img/filetypes/[^/]+/[^/]+-64_32\\.png"));
     }
 
     // ------------------------------------------------------------------------------------------- //
@@ -719,7 +710,7 @@ class RepositoryRestServiceITTest extends ITTest {
 
     @Test
     void listOfBlankFolderIsNotFound() {
-        given()
+        given().auth().oauth2(accessToken("editor"))
                 .when().get("/rest/repo/list")
                 .then().statusCode(404);
     }

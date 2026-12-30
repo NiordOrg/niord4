@@ -61,9 +61,10 @@ under `ui-apps/info/`; `scripts/`, `styles/` and the shared folders are the work
   apply here in full.
 - **Backend HTML is sanitised, and only the shared sanitiser says what is safe.**
   `shared/pipes/safe-message-html.pipe.ts` hands message content to `MessageHtmlSanitizer`
-  (`@niord/html/message-html-sanitizer`), which runs Angular's sanitiser over it and then puts back
-  the two inline declarations a message is allowed to keep — `text-align` and a capped
-  `padding-left`, rebuilt from validated values; it also narrows every `class` to the vocabulary the
+  (`@niord/html/message-html-sanitizer`), which runs Angular's sanitiser over it, narrows the
+  result to the product's own list of elements, attributes and link schemes
+  (`message-html-elements.ts`), and puts back the two inline declarations a message is allowed to
+  keep — `text-align` and a capped `padding-left`, rebuilt from validated values; it also narrows every `class` to the vocabulary the
   shared message-HTML stylesheet styles and gives every link with a `target` the relation
   `noopener noreferrer`. That is why the pipe's result is marked safe: a plain string is sanitised
   again at the binding, which would take both declarations out again. Nothing under
@@ -398,7 +399,9 @@ nginx starts — a value of the wrong shape stops the container with a message t
   source list; the image's `*` keeps every page that embeds it working. Every other route may be
   framed by the site alone. The teaser is `/teaser` and `/teaser/`, with any query; a path below
   it is not, because the router moves it on to the message list, and the application never moves
-  an address on the teaser to another page by its fragment (`routes/hash-url.ts`). A page that
+  an address on the teaser to another page by its fragment (`routes/hash-url.ts`). An address on the
+  teaser whose query or fragment the router cannot decode shows the teaser without them, not the
+  message list the router falls back to (`routes/teaser-url-serializer.ts`). A page that
   embeds the teaser by the hash-routed site's address, `/#/teaser?lang=da`, asks for the root,
   since the fragment never reaches the server; a frame's request for the root is therefore given
   the teaser frame document (`public/teaser-frame.html`) instead of the application. It shows

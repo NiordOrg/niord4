@@ -44,13 +44,11 @@ public class BatchPublicationImportProcessor extends AbstractItemHandler {
 
         SystemPublicationVo publicationVo = (SystemPublicationVo) item;
 
-        // The message tag filter is run as script, and setting another filter than the known ones is for a
-        // system administrator in the publication editor. An import cannot tell who uploaded the file, so it
-        // takes the known filters only.
+        // The message tag filter is run as script, and an import cannot tell who wrote the file, so it takes the
+        // known filters only.
         if (!LegacyFilterTranslator.isKnown(publicationVo.getMessageTagFilter())) {
             throw new IllegalArgumentException("Publication " + publicationVo.getPublicationId()
-                    + ": the message tag filter is not one of the known filters; only a system administrator"
-                    + " may set another one, in the publication editor");
+                    + ": the message tag filter is not one of the known filters");
         }
 
         Publication publication = new Publication(publicationVo);

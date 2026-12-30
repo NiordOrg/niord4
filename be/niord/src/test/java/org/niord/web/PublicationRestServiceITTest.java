@@ -17,26 +17,57 @@ package org.niord.web;
 
 import io.restassured.http.ContentType;
 import io.restassured.path.json.JsonPath;
+import io.restassured.response.Response;
 import io.restassured.specification.RequestSpecification;
+import jakarta.persistence.EntityManager;
+import jakarta.persistence.PersistenceContext;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.niord.core.publication.Publication;
+import org.niord.core.publication.PublicationService;
+import org.niord.core.publication.TestIds;
+import org.niord.core.publication.series.ContentMode;
+import org.niord.core.publication.series.IssueStatus;
+import org.niord.core.publication.series.NextIssueCreation;
+import org.niord.core.publication.series.NumberingScheme;
+import org.niord.core.publication.series.PublicationIssue;
+import org.niord.core.publication.series.PublicationIssueDesc;
+import org.niord.core.publication.series.PublicationSeries;
+import org.niord.core.publication.series.ReleaseMode;
+import org.niord.core.publication.series.SeededSeries;
+import org.niord.core.publication.series.SeriesCadence;
+import org.niord.core.publication.series.SeriesStatus;
+import org.niord.core.publication.vo.MessagePublication;
+import org.niord.core.repo.RepoStore;
 import org.niord.core.util.UidUtils;
 import org.niord.test.ITTest;
 import org.niord.test.KeycloakTestTokens;
+import org.niord.test.LegacyPublicationRows;
+import org.niord.test.RepoRows;
+import org.niord.test.Tx;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.jdbc.core.JdbcTemplate;
 
+import java.nio.charset.StandardCharsets;
+import java.time.Instant;
 import java.util.ArrayList;
+import java.util.Date;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
 import static io.restassured.RestAssured.given;
+import static org.hamcrest.Matchers.endsWith;
 import static org.hamcrest.Matchers.greaterThanOrEqualTo;
 import static org.hamcrest.Matchers.is;
 import static org.hamcrest.Matchers.notNullValue;
+import static org.hamcrest.Matchers.nullValue;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
@@ -44,15 +75,12 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * {@code /rest/publications} endpoints.
  *
  * <p><b>Authorization model under test.</b> The class is annotated {@code @PermitAll}, so by default
- * every method is open to anonymous callers. The read endpoints {@code /search}, {@code /all} and
+ * every method is open to anonymous callers. The read endpoints {@code /search} and
  * {@code /publication/{ids}} keep that class default and require no authentication, but a caller
- * who is not a signed-in user of a domain reads the <em>public tier</em> of {@code /search} and
- * {@code /all}: ACTIVE publications of main type PUBLICATION in a publishing category, whatever the
+ * who is not a signed-in user of a domain reads the <em>public tier</em> of {@code /search}: ACTIVE publications of main type PUBLICATION in a publishing category, whatever the
  * request asks for. A {@code user} token with the {@code NiordDomain} header keeps the unfiltered
- * lists. Three reads tighten the gate with method-level {@code @RolesAllowed}: {@code /search-details},
- * {@code /editable-publication/{id}} and {@code /new-publication-template} require {@code ADMIN}.
- * The write endpoints {@code POST/PUT/DELETE /publication}, {@code /update-status}
- * and {@code /upload-publications} all require {@code ADMIN}. One read, {@code /export}, stays
+ * list. Three reads tighten the gate with method-level {@code @RolesAllowed}: {@code /all}, {@code /search-details}
+ * and {@code /editable-publication/{id}} require {@code ADMIN}. One read, {@code /export}, stays
  * {@code @PermitAll} but enforces {@code ADMIN} <em>programmatically</em> inside the handler via
  * {@code userService.isCallerInRole(ADMIN)}. Because {@code @PermitAll} lets even an anonymous caller
  * reach the handler, {@code /export} rejects the wrong identity with {@code 403} (the programmatic
@@ -71,18 +99,16 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * the publishing category {@code dk-dma-publications}, others in the non-publishing categories
  * {@code dk-external-publications} and {@code dk-dma-internal-publications}, and two
  * {@code TEMPLATE}s. The seed regenerates publication UUIDs on every rebuild, so ids are resolved
- * at runtime: a public one from the anonymous {@code /all}, the status, main type and category of
+ * at runtime: a public one from the anonymous {@code /search}, the status, main type and category of
  * every row from the admin {@code /export}. An unknown id on {@code /publication/<ids>} returns an
  * empty list (the lookup splits on commas and silently drops misses).
  *
- * <p><b>Write/validation oracle.</b> {@code PUT /publication/{id}} compares the path id against the
- * body's {@code publicationId} <em>before</em> any deserialization-dependent work and throws
- * {@code NiordWebException(400)} on mismatch. {@code PUT /update-status} catches any failure from
- * {@code updateStatus} (e.g. an unknown publication id) and rethrows it as {@code 400}.
+ * <p><b>Reads only.</b> The old model is read-only: the addresses that wrote it answer {@code 405} where a
+ * read shares the path and {@code 404} otherwise, and change nothing.
  *
- * <p>HTTP requests run in the server's own transaction. The public-tier tests commit one DRAFT
- * publication through the admin endpoint, to show that status is gated, and delete it in
- * {@link #cleanup()}; nothing else is written and seeded data is never mutated.
+ * <p>HTTP requests run in the server's own transaction. A test that needs a publication of its own commits it
+ * through {@link LegacyPublicationRows}, since no endpoint makes one, and {@link #cleanup()} removes it; seeded
+ * data is never mutated.
  *
  * <p>This is a framework-coupled test - see docs/framework-coupled-tests.md.
  */
@@ -96,9 +122,6 @@ class PublicationRestServiceITTest extends ITTest {
     private static final String ALL            = "/rest/publications/all";
     private static final String PUBLICATION    = "/rest/publications/publication/";
     private static final String EDITABLE       = "/rest/publications/editable-publication/";
-    private static final String NEW_TEMPLATE   = "/rest/publications/new-publication-template";
-    private static final String UPDATE_STATUS  = "/rest/publications/update-status";
-    private static final String UPLOAD         = "/rest/publications/upload-publications";
     private static final String EXPORT         = "/rest/publications/export";
 
     /** The seeded publishing category ({@code publish = true}). */
@@ -107,16 +130,16 @@ class PublicationRestServiceITTest extends ITTest {
     /**
      * The publicationId of a seeded publication (status ACTIVE, mainType PUBLICATION). The seed's
      * publication UUIDs are regenerated on every rebuild, so we resolve a real one at runtime from the
-     * anonymous {@code /all} endpoint instead of hard-coding a UUID that drifts across regenerations.
+     * anonymous {@code /search} endpoint instead of hard-coding a UUID that drifts across regenerations.
      */
     private String seededId;
 
     @BeforeEach
     void resolveSeededPublicationId() {
-        seededId = given().when().get(ALL)
+        seededId = given().when().get(SEARCH)
                 .then().statusCode(200).contentType(ContentType.JSON)
-                .body("size()", greaterThanOrEqualTo(1))
-                .extract().path("[0].publicationId");
+                .body("data.size()", greaterThanOrEqualTo(1))
+                .extract().path("data[0].publicationId");
     }
 
     /** A request carrying the given bearer token and the {@code NiordDomain} header (full role chain). */
@@ -124,22 +147,25 @@ class PublicationRestServiceITTest extends ITTest {
         return given().auth().oauth2(token).header("NiordDomain", NW_DOMAIN);
     }
 
-    /** A minimal publication body with the given id and mainType. */
-    private static Map<String, Object> body(String id, String mainType) {
-        return Map.of("publicationId", id, "mainType", mainType);
-    }
+    @Autowired
+    PublicationService publicationService;
 
-    /** Publications committed by a test, deleted best-effort in {@link #cleanup()}. */
+    @Autowired
+    JdbcTemplate jdbc;
+
+    @Autowired
+    RepoStore store;
+
+    @PersistenceContext
+    EntityManager em;
+
+    /** Publications committed by a test, removed in {@link #cleanup()}. */
     private final List<String> createdPublicationIds = new ArrayList<>();
 
     @AfterEach
     void cleanup() {
         for (String id : createdPublicationIds) {
-            try {
-                as(accessToken("admin")).when().delete(PUBLICATION + id);
-            } catch (Exception ignored) {
-                // best-effort cleanup
-            }
+            LegacyPublicationRows.remove(publicationService, id);
         }
         createdPublicationIds.clear();
     }
@@ -149,19 +175,45 @@ class PublicationRestServiceITTest extends ITTest {
      * public tier is its status.
      */
     private String createDraftInAPublishingCategory() {
-        String id = UidUtils.newUid();
-        as(accessToken("admin")).contentType(ContentType.JSON)
-                .body(Map.of(
-                        "publicationId", id,
-                        "mainType", "PUBLICATION",
-                        "type", "LINK",
-                        "status", "DRAFT",
-                        "category", Map.of("categoryId", PUBLISHING_CATEGORY)))
-                .when().post(PUBLICATION)
-                .then().statusCode(200)
-                .body("status", is("DRAFT"));
+        return create(Map.of(
+                "publicationId", UidUtils.newUid(),
+                "mainType", "PUBLICATION",
+                "type", "LINK",
+                "status", "DRAFT",
+                "category", Map.of("categoryId", PUBLISHING_CATEGORY)));
+    }
+
+    /** Commits an old publication, which no endpoint makes, and tracks it for {@link #cleanup()}. */
+    private String create(Map<String, Object> body) {
+        String id = LegacyPublicationRows.create(publicationService, body);
         createdPublicationIds.add(id);
         return id;
+    }
+
+    /** An old publication of niord-nw with every field set, in two languages. */
+    private static Map<String, Object> fullBody(String id, String type, String status) {
+        Map<String, Object> p = new LinkedHashMap<>();
+        p.put("publicationId", id);
+        p.put("mainType", "PUBLICATION");
+        p.put("type", type);
+        p.put("status", status);
+        p.put("category", Map.of("categoryId", PUBLISHING_CATEGORY));
+        p.put("domain", Map.of("domainId", NW_DOMAIN));
+        p.put("publishDateFrom", Instant.parse("2026-09-01T00:00:00Z").toEpochMilli());
+        p.put("publishDateTo", Instant.parse("2026-12-31T23:00:00Z").toEpochMilli());
+        p.put("edition", 3);
+        p.put("periodicalType", "MONTHLY");
+        p.put("messagePublication", "EXTERNAL");
+        p.put("messageTagFilter", "msg.status == Status.PUBLISHED");
+        p.put("languageSpecific", true);
+        p.put("printSettings", Map.of("pageSize", "A4"));
+        p.put("reportParams", Map.of("subtitle", "IT"));
+        p.put("descs", List.of(
+                Map.of("lang", "da", "title", "IT old da", "link", "https://example.org/da.pdf",
+                        "messagePublicationFormat", "Se IT old da"),
+                Map.of("lang", "en", "title", "IT old en", "link", "https://example.org/en.pdf",
+                        "messagePublicationFormat", "See IT old en")));
+        return p;
     }
 
     /**
@@ -284,37 +336,24 @@ class PublicationRestServiceITTest extends ITTest {
     }
 
     // ------------------------------------------------------------------------------------------- //
-    // GET /all — @PermitAll. Anonymous reads the public tier; a signed-in user reads every row.
+    // GET /all — @RolesAllowed(ADMIN), with every row.
     // ------------------------------------------------------------------------------------------- //
 
     @Test
-    void all_anonymousReturnsSeededPublications() {
-        given().when().get(ALL)
-                .then().statusCode(200).contentType(ContentType.JSON)
-                .body("size()", greaterThanOrEqualTo(1));
+    void all_isRefusedBelowAdmin() {
+        given().when().get(ALL).then().statusCode(401);
+        as(accessToken("editor")).when().get(ALL).then().statusCode(403);
     }
 
-    /**
-     * Anonymous /all holds only the public tier -- no template, no internal-category row, no draft --
-     * while a signed-in user's /all still holds all of them.
-     */
     @Test
-    void all_anonymousReadsOnlyThePublicTierAndAUserReadsEverything() {
+    void all_adminReadsEverything() {
         String draft = createDraftInAPublishingCategory();
         Set<String> outside = idsOutsideThePublicTier();
 
-        List<Map<String, Object>> anonymous = given().when().get(ALL)
-                .then().statusCode(200).extract().jsonPath().getList("$");
-        assertAllInAPublishingCategory(anonymous);
-        Set<String> leaked = ids(anonymous);
-        leaked.retainAll(outside);
-        assertTrue(leaked.isEmpty(), "anonymous /all served rows outside the public tier: " + leaked);
-
-        Set<String> signedIn = ids(as(accessToken("user")).when().get(ALL)
+        Set<String> all = ids(as(accessToken("admin")).when().get(ALL)
                 .then().statusCode(200).extract().jsonPath().getList("$"));
-        assertTrue(signedIn.containsAll(outside),
-                "a signed-in user's /all lost rows outside the public tier; it is meant to be unchanged");
-        assertTrue(signedIn.contains(draft));
+        assertTrue(all.containsAll(outside), "/all holds the rows outside the public tier too");
+        assertTrue(all.contains(draft));
     }
 
     // ------------------------------------------------------------------------------------------- //
@@ -334,6 +373,28 @@ class PublicationRestServiceITTest extends ITTest {
         given().when().get(PUBLICATION + "no-such-id")
                 .then().statusCode(200)
                 .body("size()", is(0));
+    }
+
+    /**
+     * An unreleased publication: an anonymous caller still gets the row and its title, so a stored citation keeps
+     * rendering, but not the address of its document. A signed-in user gets that too.
+     */
+    @Test
+    void getPublication_anonymousIsNotHandedTheDocumentAddressOfADraft() {
+        String id = create(fullBody(UidUtils.newUid(), "LINK", "DRAFT"));
+
+        given().queryParam("lang", "en")
+                .when().get(PUBLICATION + id)
+                .then().statusCode(200)
+                .body("size()", is(1))
+                .body("[0].descs.find { it.lang == 'en' }.title", is("IT old en"))
+                .body("[0].descs.find { it.lang == 'en' }.link", nullValue())
+                .body("[0].descs.find { it.lang == 'en' }.fileName", nullValue());
+
+        as(accessToken("user")).queryParam("lang", "en")
+                .when().get(PUBLICATION + id)
+                .then().statusCode(200)
+                .body("[0].descs.find { it.lang == 'en' }.link", is("https://example.org/en.pdf"));
     }
 
     // ------------------------------------------------------------------------------------------- //
@@ -391,102 +452,169 @@ class PublicationRestServiceITTest extends ITTest {
                 .body("publicationId", is(seededId));
     }
 
-    // ------------------------------------------------------------------------------------------- //
-    // GET /new-publication-template — @RolesAllowed(ADMIN). anon -> 401; editor -> 403; admin -> 200.
-    // ------------------------------------------------------------------------------------------- //
-
+    /** The read carries every stored field in every language, and makes no folder to edit in. */
     @Test
-    void newTemplate_rejectsAnonymousWith401() {
-        given().when().get(NEW_TEMPLATE + "?mainType=PUBLICATION").then().statusCode(401);
-    }
+    void editablePublication_carriesEveryFieldAndNoFolderToEditIn() {
+        Map<String, Object> stored = fullBody(UidUtils.newUid(), "LINK", "DRAFT");
+        String id = create(stored);
 
-    @Test
-    void newTemplate_forbidsEditorWith403() {
-        as(accessToken("editor")).when().get(NEW_TEMPLATE + "?mainType=PUBLICATION").then().statusCode(403);
-    }
-
-    @Test
-    void newTemplate_allowsAdmin() {
-        as(accessToken("admin")).when().get(NEW_TEMPLATE + "?mainType=PUBLICATION")
-                .then().statusCode(200).contentType(ContentType.JSON)
-                .body("mainType", is("PUBLICATION"));
-    }
-
-    // ------------------------------------------------------------------------------------------- //
-    // POST /publication/ — @RolesAllowed(ADMIN). anon -> 401; editor one tier too low -> 403.
-    // ------------------------------------------------------------------------------------------- //
-
-    @Test
-    void createPublication_rejectsAnonymousWith401() {
-        given().contentType(ContentType.JSON).body(body("IT-PUB", "PUBLICATION"))
-                .when().post(PUBLICATION).then().statusCode(401);
-    }
-
-    @Test
-    void createPublication_forbidsEditorWith403() {
-        as(accessToken("editor")).contentType(ContentType.JSON).body(body("IT-PUB", "PUBLICATION"))
-                .when().post(PUBLICATION).then().statusCode(403);
+        JsonPath read = as(accessToken("admin")).when().get(EDITABLE + id)
+                .then().statusCode(200).extract().jsonPath();
+        for (String field : List.of("publicationId", "mainType", "type", "status", "edition", "periodicalType",
+                "messagePublication", "messageTagFilter", "languageSpecific", "printSettings", "reportParams")) {
+            assertEquals(stored.get(field), read.get(field), field);
+        }
+        assertEquals(PUBLISHING_CATEGORY, read.getString("category.categoryId"));
+        assertEquals(NW_DOMAIN, read.getString("domain.domainId"));
+        for (String lang : List.of("da", "en")) {
+            assertEquals("IT old " + lang, read.getString("descs.find { it.lang == '" + lang + "' }.title"));
+            assertEquals("https://example.org/" + lang + ".pdf",
+                    read.getString("descs.find { it.lang == '" + lang + "' }.link"));
+        }
+        assertEquals(UidUtils.uidToHashedFolderPath(Publication.PUBLICATION_REPO_FOLDER, id),
+                read.getString("repoPath"), "the publication's own folder");
+        assertNull(read.getString("editRepoPath"), "a read makes no folder to edit in");
     }
 
     // ------------------------------------------------------------------------------------------- //
-    // PUT /publication/{id} — @RolesAllowed(ADMIN). A path id that does not match the body's
-    // publicationId is rejected with 400 before any deserialization-dependent work runs.
+    // The old model is read-only: no address creates, changes, releases or removes a publication or puts a
+    // file in its folder, whoever asks. PublicationRestServiceReadOnlyTest holds the same over the handlers.
     // ------------------------------------------------------------------------------------------- //
 
-    @Test
-    void updatePublication_withMismatchedIdReturns400() {
-        as(accessToken("admin")).contentType(ContentType.JSON).body(body("IT-PUB-B", "PUBLICATION"))
-                .when().put(PUBLICATION + "IT-PUB-A")
-                .then().statusCode(400);
+    /** The requests that wrote the old model, for the publication; each as the administrator of its domain. */
+    private Map<String, Response> formerWrites(String id) {
+        String base = "/rest/publications";
+        Map<String, Object> body = fullBody(id, "LINK", "ACTIVE");
+        Map<String, Response> answers = new LinkedHashMap<>();
+        answers.put("create", json().body(fullBody(UidUtils.newUid(), "LINK", "DRAFT")).post(base + "/publication"));
+        answers.put("create, with a slash",
+                json().body(fullBody(UidUtils.newUid(), "LINK", "DRAFT")).post(base + "/publication/"));
+        answers.put("save", json().body(body).put(base + "/publication/" + id));
+        answers.put("delete", json().delete(base + "/publication/" + id));
+        answers.put("status", json().body(Map.of("publicationId", id, "status", "ACTIVE")).put(base + "/update-status"));
+        answers.put("release", json().put(base + "/release-publication/" + id));
+        answers.put("report", json().body(Map.of("lang", "en"))
+                .post(base + "/generate-publication-report/temp/it?report=standard"));
+        answers.put("file", as(accessToken("admin")).multiPart("data", "{\"lang\":\"en\"}")
+                .multiPart("file", "it.txt", "it".getBytes(StandardCharsets.UTF_8))
+                .post(base + "/upload-publication-file/temp/it"));
+        answers.put("import", as(accessToken("admin"))
+                .multiPart("file", "it.json", "[]".getBytes(StandardCharsets.UTF_8), "application/json")
+                .post(base + "/upload-publications"));
+        answers.put("new template", json().get(base + "/new-publication-template"));
+        answers.put("copy template", json().get(base + "/copy-publication-template/" + id));
+        return answers;
     }
 
-    // ------------------------------------------------------------------------------------------- //
-    // DELETE /publication/{id} — @RolesAllowed(ADMIN). anon -> 401; editor one tier too low -> 403.
-    // ------------------------------------------------------------------------------------------- //
+    private RequestSpecification json() {
+        return as(accessToken("admin")).contentType(ContentType.JSON);
+    }
 
-    @Test
-    void deletePublication_rejectsAnonymousWith401() {
-        given().when().delete(PUBLICATION + "IT-PUB-X").then().statusCode(401);
+    /** The publication's row and its description rows, every column, as the database holds them. */
+    private List<String> storedRows(String id) {
+        List<String> rows = new ArrayList<>(jdbc.queryForList(
+                "SELECT to_jsonb(p)::text FROM public.\"Publication\" p WHERE p.\"publicationId\" = ?",
+                String.class, id));
+        rows.addAll(jdbc.queryForList("SELECT to_jsonb(d)::text FROM public.\"PublicationDesc\" d"
+                + " JOIN public.\"Publication\" p ON p.id = d.entity_id WHERE p.\"publicationId\" = ?"
+                + " ORDER BY d.lang", String.class, id));
+        return rows;
+    }
+
+    private long rowsOf(String table) {
+        return jdbc.queryForObject("SELECT count(*) FROM public.\"" + table + "\"", Long.class);
     }
 
     @Test
-    void deletePublication_forbidsEditorWith403() {
-        as(accessToken("editor")).when().delete(PUBLICATION + "IT-PUB-X").then().statusCode(403);
+    void noAddressWritesAnOldPublication() {
+        String id = create(fullBody(UidUtils.newUid(), "LINK", "DRAFT"));
+        List<String> before = storedRows(id);
+        assertEquals(3, before.size(), "the publication and its two descriptions");
+        long publications = rowsOf("Publication");
+        long jobs = rowsOf("BatchData");
+
+        Map<String, Integer> served = new LinkedHashMap<>();
+        formerWrites(id).forEach((what, answer) -> {
+            if (answer.statusCode() != 404 && answer.statusCode() != 405) {
+                served.put(what, answer.statusCode());
+            }
+        });
+
+        assertEquals(Map.of(), served, "addresses that answer something else than 404 or 405");
+        assertEquals(before, storedRows(id), "the publication is as it was");
+        assertEquals(publications, rowsOf("Publication"), "no publication was made or removed");
+        assertEquals(jobs, rowsOf("BatchData"), "no import was started");
     }
 
-    // ------------------------------------------------------------------------------------------- //
-    // PUT /update-status — @RolesAllowed(ADMIN). anon -> 401; editor -> 403; admin on an unknown
-    // publication id -> 400 (updateStatus throws, is caught and rethrown as 400).
-    // ------------------------------------------------------------------------------------------- //
-
+    /**
+     * An issue imported from an old publication serves its document from that publication's folder. A save of the old
+     * publication is refused, and the issue's document is served byte for byte as before.
+     */
     @Test
-    void updateStatus_rejectsAnonymousWith401() {
-        given().contentType(ContentType.JSON).body(Map.of("publicationId", "x", "status", "ACTIVE"))
-                .when().put(UPDATE_STATUS).then().statusCode(401);
+    void theDocumentOfAnImportedIssueStaysAsReleasedAfterARefusedSave() {
+        String id = UidUtils.newUid();
+        String file = UidUtils.uidToHashedFolderPath(Publication.PUBLICATION_REPO_FOLDER, id) + "/1/released.txt";
+        String address = "/rest/repo/file/" + file;
+        Map<String, Object> body = fullBody(id, "REPOSITORY", "ACTIVE");
+        body.put("revision", 1);
+        create(body);
+        RepoRows.writeText(store, file, "the released document");
+        Integer seriesId = null;
+        try {
+            seriesId = importedIssueOf(id, file, address);
+            assertEquals("the released document", given().when().get(address).then().statusCode(200).extract().asString());
+
+            json().body(body).when().put(PUBLICATION + id).then().statusCode(405);
+
+            assertEquals("the released document", given().when().get(address).then().statusCode(200).extract().asString());
+            // The citation resolves to the issue, whose link is that file's address
+            given().when().get(PUBLICATION + id).then().statusCode(200)
+                    .body("size()", is(1))
+                    .body("[0].descs[0].link", endsWith(address));
+        } finally {
+            Integer made = seriesId;
+            if (made != null) {
+                Tx.requiringNew().run(() -> SeededSeries.delete(em, List.of(made)));
+            }
+            store.deleteFolder(file.substring(0, file.indexOf("/1/")));
+        }
     }
 
-    @Test
-    void updateStatus_forbidsEditorWith403() {
-        as(accessToken("editor")).contentType(ContentType.JSON).body(Map.of("publicationId", "x", "status", "ACTIVE"))
-                .when().put(UPDATE_STATUS).then().statusCode(403);
-    }
+    /** Commits a published issue that took over the old publication's id and folder; answers its series' row id. */
+    private Integer importedIssueOf(String publicationId, String file, String address) {
+        return Tx.requiringNew().call(() -> {
+            Publication old = publicationService.findByPublicationId(publicationId);
+            PublicationSeries series = new PublicationSeries();
+            series.setSeriesId(TestIds.series());
+            series.setStatus(SeriesStatus.ACTIVE);
+            series.setContentMode(ContentMode.UPLOADED_FILE);
+            series.setCadence(SeriesCadence.NONE);
+            series.setReleaseMode(ReleaseMode.MANUAL_GATE);
+            series.setNextIssueCreation(NextIssueCreation.MANUAL);
+            series.setMessagePublication(MessagePublication.NONE);
+            series.setNumberingScheme(NumberingScheme.NONE);
+            series.setCategory(old.getCategory());
+            series.setDomain(old.getDomain());
+            series.getLanguages().add("en");
+            series.createDesc("en").setName("IT imported series");
+            em.persist(series);
 
-    @Test
-    void updateStatus_adminUnknownPublicationReturns400() {
-        as(accessToken("admin")).contentType(ContentType.JSON)
-                .body(Map.of("publicationId", "no-such-pub", "status", "ACTIVE"))
-                .when().put(UPDATE_STATUS)
-                .then().statusCode(400);
-    }
-
-    // ------------------------------------------------------------------------------------------- //
-    // POST /upload-publications — @RolesAllowed(ADMIN), multipart. anon -> 401.
-    // ------------------------------------------------------------------------------------------- //
-
-    @Test
-    void uploadPublications_rejectsAnonymousWith401() {
-        given().multiPart("file", "x.json", new byte[]{1, 2, 3})
-                .when().post(UPLOAD).then().statusCode(401);
+            PublicationIssue issue = new PublicationIssue();
+            issue.setPublicId(publicationId);
+            issue.setLegacyPublicationId(publicationId);
+            issue.setSeries(series);
+            issue.setRepoPath(old.getRepoPath());
+            issue.setStatus(IssueStatus.PUBLISHED);
+            issue.setPublishedAt(new Date());
+            issue.setPublicFrom(new Date());
+            PublicationIssueDesc desc = issue.createDesc("en");
+            desc.setName("IT imported issue");
+            desc.setFileName("released.txt");
+            desc.setFilePath(file);
+            desc.setLink(address);
+            em.persist(issue);
+            return series.getId();
+        });
     }
 
     // ------------------------------------------------------------------------------------------- //

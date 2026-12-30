@@ -4,8 +4,8 @@
  *
  *   node ../.niord/kit/audit.mjs
  *
- * The generated `build` script runs it before the builds, and `npm run audit` runs it alone (the
- * country's weekly workflow does). It runs, with constant arguments,
+ * The generated `build` script runs it before the builds, and `npm run audit` runs it alone.
+ * It runs, with constant arguments,
  *
  *   npm audit --omit=dev --audit-level=high --json
  *   npm audit signatures --json

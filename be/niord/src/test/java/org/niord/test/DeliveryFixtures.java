@@ -16,11 +16,13 @@
 package org.niord.test;
 
 import jakarta.persistence.EntityManager;
+import org.apache.commons.lang3.StringUtils;
 import org.niord.core.area.Area;
 import org.niord.core.area.AreaService;
 import org.niord.core.area.AreaType;
 import org.niord.core.domain.Domain;
 import org.niord.core.domain.DomainService;
+import org.niord.core.mail.ScheduledMail;
 import org.niord.core.message.Message;
 import org.niord.core.message.MessageHistory;
 import org.niord.core.message.MessagePart;
@@ -75,6 +77,7 @@ public final class DeliveryFixtures {
     private final List<String> createdDomainIds = new ArrayList<>();
     private final List<Integer> createdScheduleIds = new ArrayList<>();
     private final List<Integer> createdAreaIds = new ArrayList<>();
+    private final List<String> removedMessageNames = new ArrayList<>();
 
     /**
      * @param context the test's application context
@@ -161,6 +164,22 @@ public final class DeliveryFixtures {
         });
         createdDomainIds.add(domainId);
         return domainId;
+    }
+
+    /** Commits the domain's areas: the domain is then limited to them and what is below them */
+    public void limitDomainToAreas(String domainId, Area... areas) {
+        Tx.requiringNew().run(() -> {
+            List<Area> domainAreas = findDomain(domainId).getAreas();
+            domainAreas.clear();
+            for (Area area : areas) {
+                domainAreas.add(em.find(Area.class, area.getId()));
+            }
+        });
+    }
+
+    private Domain findDomain(String domainId) {
+        return em.createQuery("select d from Domain d where d.domainId = :id", Domain.class)
+                .setParameter("id", domainId).getSingleResult();
     }
 
     /** A detached draft with one DETAILS part and an English title and subject */
@@ -302,6 +321,31 @@ public final class DeliveryFixtures {
     }
 
     /**
+     * Commits a message with the firing area as a person writes it: a draft, then verified, then published (with no
+     * publication end). {@link #firingTemplate} stores its message as published at once, as a run does its exercise.
+     *
+     * @return the message's uid
+     */
+    public String handWritten(String seriesId, Type type, Area area, String title) {
+        return Tx.requiringNew().call(() -> {
+            MessageService messageService = bean(MessageService.class);
+            Message draft = newDraft(seriesId, type, title, pastDate());
+            draft.getAreas().add(area);
+            String uid = messageService.createMessage(draft).getUid();
+            messageService.updateStatus(uid, Status.VERIFIED);
+            messageService.updateStatus(uid, Status.PUBLISHED);
+            return uid;
+        });
+    }
+
+    /** Removes the message's committed history entries, as when their writing had failed */
+    public void removeHistory(String uid) {
+        Tx.requiringNew().run(() -> em.createNamedQuery("MessageHistory.findByMessageId", MessageHistory.class)
+                .setParameter("messageId", bean(MessageQueryService.class).findByUid(uid).getId())
+                .getResultList().forEach(em::remove));
+    }
+
+    /**
      * Commits a firing period of the area
      *
      * @return the period's id
@@ -439,6 +483,15 @@ public final class DeliveryFixtures {
         }
         createdScheduleIds.clear();
 
+        // The domains let go of their areas, which are removed next
+        for (String domainId : createdDomainIds) {
+            try {
+                limitDomainToAreas(domainId);
+            } catch (Exception e) {
+                System.err.println("DeliveryFixtures: areas of domain " + domainId + " left behind: " + e);
+            }
+        }
+
         // The firing areas go too, with their periods and the messages that carry them (the templates and the
         // exercises). A test class with a context of its own numbers its rows from a block of the shared sequences
         // of its own, above the block the suite's main context is still using: a firing area left behind is then an
@@ -478,6 +531,14 @@ public final class DeliveryFixtures {
             }
         }
 
+        // The mails about the publications that failed
+        try {
+            Tx.requiringNew().run(() -> removedMessageNames.forEach(name -> failureMailsOf(name).forEach(em::remove)));
+        } catch (Exception e) {
+            System.err.println("DeliveryFixtures: mails about failed publications left behind: " + e);
+        }
+        removedMessageNames.clear();
+
         for (String domainId : createdDomainIds) {
             try {
                 Tx.requiringNew().run(() -> bean(DomainService.class).deleteDomain(domainId));
@@ -497,7 +558,20 @@ public final class DeliveryFixtures {
         createdSeriesIds.clear();
     }
 
+    /**
+     * The mails in the Mail Queue about the failed publication of the message, managed in the current transaction
+     *
+     * @param name the message's short id, or its uid when it has none
+     */
+    public List<ScheduledMail> failureMailsOf(String name) {
+        return em.createQuery("select m from ScheduledMail m where m.subject = :subject order by m.id",
+                        ScheduledMail.class)
+                .setParameter("subject", "Not published: message " + name)
+                .getResultList();
+    }
+
     private void removeWithHistory(Message m) {
+        removedMessageNames.add(StringUtils.defaultIfBlank(m.getShortId(), m.getUid()));
         em.createNamedQuery("MessageHistory.findByMessageId", MessageHistory.class)
                 .setParameter("messageId", m.getId()).getResultList().forEach(em::remove);
         em.remove(m);

@@ -33,6 +33,12 @@ describe('isCurrentRevisionPath', () => {
     );
   });
 
+  it('is false for a path with a dot segment, plain or encoded, whatever it begins with', () => {
+    for (const path of ['messages/uid-1/3/../x.png', 'messages/uid-1/3/%2e%2e/x.png']) {
+      expect(isCurrentRevisionPath(message(), path)).toBe(false);
+    }
+  });
+
   it('is false for an undefined path', () => {
     expect(isCurrentRevisionPath(message(), undefined)).toBe(false);
   });

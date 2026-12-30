@@ -19,6 +19,7 @@ import org.niord.test.Tx;
 import org.springframework.beans.factory.annotation.Autowired;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
+import io.restassured.response.Response;
 import org.junit.jupiter.api.Test;
 import org.niord.core.message.vo.SystemMessageVo;
 import org.niord.core.repo.RepositoryService;
@@ -270,6 +271,216 @@ class MessageCreateUpdateHandshakeITTest extends ITTest {
         }
     }
 
+    @Test
+    void anEditFolderTheServerDidNotGiveOutIsForbiddenAndNoStoredFileChanges() {
+        // Another message's committed folder, with a file
+        String otherFolder = UidUtils.uidToHashedFolderPath("messages", UidUtils.newUid());
+        String uid = UidUtils.newUid();
+        String repoPath = UidUtils.uidToHashedFolderPath("messages", uid);
+        save("post", "/rest/messages/message", baseDraft(uid, repoPath, newTempDir())).then().statusCode(200);
+        String given = newTempDir();
+        try {
+            RepoRows.writeText(store, otherFolder + "/1/other.txt", "belongs to another message");
+            List<Map<String, String>> before = files();
+
+            for (String editRepoPath : List.of("temp/it-named-by-hand", given + "/sub", given + "/",
+                    given.toUpperCase().replace("TEMP/", "temp/"))) {
+                String newUid = UidUtils.newUid();
+                save("post", "/rest/messages/message", baseDraft(newUid, repoPath, editRepoPath))
+                        .then().statusCode(403);
+                assertEquals(0L, countMessages(newUid), "a refused message must not be saved");
+
+                save("put", "/rest/messages/message/" + uid, baseDraft(uid, repoPath, editRepoPath))
+                        .then().statusCode(403);
+            }
+
+            assertEquals(before, files(), "no file of any message's folder may change");
+        } finally {
+            deleteMessage(uid);
+            store.deleteFolder(repoPath);
+            store.deleteFolder(otherFolder);
+        }
+    }
+
+    @Test
+    void updateMessageOfAnotherDomainIsForbiddenWhateverTheBodyHolds() {
+        String uid = UidUtils.newUid();
+        String repoPath = UidUtils.uidToHashedFolderPath("messages", uid);
+        save("post", "/rest/messages/message", baseDraft(uid, repoPath, newTempDir())).then().statusCode(200);
+        try {
+            // The body names a series of the current domain; the stored message's own series decides
+            for (String editRepoPath : new String[] { newTempDir(), "", null }) {
+                Map<String, Object> update = baseDraft(uid, "messages", editRepoPath);
+                update.put("mainType", "NM");
+                update.put("type", "TEMPORARY_NOTICE");
+                update.put("messageSeries", new HashMap<>(Map.of("seriesId", "dma-nm", "mainType", "NM")));
+                given().auth().oauth2(accessToken())
+                        .header("NiordDomain", "niord-nm")
+                        .contentType("application/json")
+                        .body(update)
+                        .when().put("/rest/messages/message/" + uid)
+                        .then().statusCode(403);
+            }
+        } finally {
+            deleteMessage(uid);
+            store.deleteFolder(repoPath);
+        }
+    }
+
+    // ------------------------------------------------------------------------------------------- //
+    // REST create: the id gives the message its folder, so it has one form and is free
+    // ------------------------------------------------------------------------------------------- //
+
+    @Test
+    void createMessageWithAnIdNotInFullFormIsRefusedAndNotSaved() {
+        for (String id : List.of("1-2-3-4-5", UidUtils.newUid().toUpperCase(), "not-a-uuid")) {
+            if (UidUtils.isCanonicalUid(id)) {
+                continue; // a random UUID without a letter
+            }
+            save("post", "/rest/messages/message", baseDraft(id, null, newTempDir())).then().statusCode(400);
+            assertEquals(0L, countMessages(id), "a refused message must not be saved: " + id);
+        }
+    }
+
+    @Test
+    void createMessageWithoutAnIdGetsOneInFullForm() {
+        for (String id : new String[] { null, " " }) {
+            String uid = save("post", "/rest/messages/message", baseDraft(id, null, newTempDir()))
+                    .then().statusCode(200).extract().path("id");
+            try {
+                assertTrue(UidUtils.isCanonicalUid(uid), "the server gives the id: " + uid);
+                assertEquals(1L, countMessages(uid));
+            } finally {
+                deleteMessage(uid);
+            }
+        }
+    }
+
+    @Test
+    void createMessageWithAnIdInUseIsRefusedAndChangesNothing() {
+        String uid = UidUtils.newUid();
+        String repoPath = UidUtils.uidToHashedFolderPath("messages", uid);
+        String filesOnly = UidUtils.newUid();
+        String filesOnlyPath = UidUtils.uidToHashedFolderPath("messages", filesOnly);
+        save("post", "/rest/messages/message", baseDraft(uid, repoPath, newTempDir())).then().statusCode(200);
+        String editRepoPath = newTempDir();
+        try {
+            RepoRows.writeText(store, filesOnlyPath + "/0/kept.txt", "kept");
+            RepoRows.writeText(store, editRepoPath + "/0/kept.txt", "new");
+            List<Map<String, String>> before = files();
+
+            // A stored message has the id, and a folder with files belongs to the id
+            Map<String, Object> taken = baseDraft(uid, repoPath, editRepoPath);
+            subject(taken, "Must not persist");
+            save("post", "/rest/messages/message", taken).then().statusCode(409);
+            save("post", "/rest/messages/message", baseDraft(filesOnly, filesOnlyPath, editRepoPath))
+                    .then().statusCode(409);
+
+            assertEquals(before, files());
+            assertEquals(1L, countMessages(uid));
+            assertEquals(0L, countMessages(filesOnly));
+            message(uid).then().body("parts[0].descs[0].subject", equalTo("Subject"));
+        } finally {
+            deleteMessage(uid);
+            deleteMessage(filesOnly);
+            store.deleteFolder(repoPath);
+            store.deleteFolder(filesOnlyPath);
+            store.deleteFolder(editRepoPath);
+        }
+    }
+
+    @Test
+    void createMessageIsDatedByTheServer() {
+        String uid = UidUtils.newUid();
+        Map<String, Object> msg = baseDraft(uid, null, newTempDir());
+        msg.put("created", 1000000000L);
+        msg.put("updated", 1000000000L);
+        long start = System.currentTimeMillis();
+        try {
+            save("post", "/rest/messages/message", msg).then().statusCode(200);
+            java.util.Date created = Tx.requiringNew().call(() ->
+                    em.createQuery("select m.created from Message m where m.uid = :uid", java.util.Date.class)
+                            .setParameter("uid", uid).getSingleResult());
+            assertTrue(created.getTime() >= start - 1000, "the server's time, not the body's: " + created);
+        } finally {
+            deleteMessage(uid);
+        }
+    }
+
+    // ------------------------------------------------------------------------------------------- //
+    // REST update: the server counts the revision
+    // ------------------------------------------------------------------------------------------- //
+
+    @Test
+    void updateMessageLoadedBeforeAnotherSaveGetsARevisionOfItsOwn() {
+        String uid = UidUtils.newUid();
+        String repoPath = UidUtils.uidToHashedFolderPath("messages", uid);
+        save("post", "/rest/messages/message", baseDraft(uid, repoPath, newTempDir())).then().statusCode(200);
+        String first = newTempDir();
+        String second = newTempDir();
+        try {
+            // Two editors loaded revision 1 and add a file of the same name; the second saves after the first
+            RepoRows.writeText(store, first + "/1/chart.txt", "the first editor's");
+            RepoRows.writeText(store, second + "/1/chart.txt", "the second editor's");
+
+            saveWithFile(uid, first, 1).then().statusCode(200)
+                    .body("attachments[0].path", equalTo(repoPath + "/1/chart.txt"));
+            assertEquals(1, revision(uid));
+
+            saveWithFile(uid, second, 1).then().statusCode(200)
+                    .body("attachments[0].path", equalTo(repoPath + "/2/chart.txt"))
+                    .body("parts[0].descs[0].details",
+                            equalTo("<a href=\"/rest/repo/file/" + repoPath + "/2/chart.txt\">chart</a>"));
+            assertEquals(2, revision(uid));
+            assertEquals("the first editor's", RepoRows.readText(store, repoPath + "/1/chart.txt"));
+            assertEquals("the second editor's", RepoRows.readText(store, repoPath + "/2/chart.txt"));
+        } finally {
+            deleteMessage(uid);
+            store.deleteFolder(repoPath);
+            store.deleteFolder(first);
+            store.deleteFolder(second);
+        }
+    }
+
+    @Test
+    void updateMessageWithoutFilesYetPutsTheFirstFilesInTheStoredRevision() {
+        String uid = UidUtils.newUid();
+        String repoPath = UidUtils.uidToHashedFolderPath("messages", uid);
+        save("post", "/rest/messages/message", baseDraft(uid, repoPath, newTempDir())).then().statusCode(200);
+        String editRepoPath = newTempDir();
+        try {
+            RepoRows.writeText(store, editRepoPath + "/7/chart.txt", "chart");
+
+            saveWithFile(uid, editRepoPath, 7).then().statusCode(200)
+                    .body("attachments[0].path", equalTo(repoPath + "/1/chart.txt"));
+
+            assertEquals(1, revision(uid));
+            assertTrue(store.exists(repoPath + "/1/chart.txt"));
+            assertFalse(store.hasAny(repoPath + "/7"), "no folder of a revision that is not stored");
+        } finally {
+            deleteMessage(uid);
+            store.deleteFolder(repoPath);
+            store.deleteFolder(editRepoPath);
+        }
+    }
+
+    @Test
+    void aNegativeRevisionIsRefused() {
+        String uid = UidUtils.newUid();
+        Map<String, Object> create = baseDraft(uid, null, newTempDir());
+        create.put("revision", -1);
+        save("post", "/rest/messages/message", create).then().statusCode(400);
+        assertEquals(0L, countMessages(uid));
+
+        save("post", "/rest/messages/message", baseDraft(uid, null, newTempDir())).then().statusCode(200);
+        try {
+            save("put", "/rest/messages/message/" + uid, create).then().statusCode(400);
+            assertEquals(0, revision(uid));
+        } finally {
+            deleteMessage(uid);
+        }
+    }
+
     // ------------------------------------------------------------------------------------------- //
     // REST create/update: the attachments and thumbnail name files in the message's own folder
     //
@@ -367,11 +578,11 @@ class MessageCreateUpdateHandshakeITTest extends ITTest {
     void createMessageWithAMarkupCharacterInTheShortIdIsRefusedAndNotSaved() {
         for (String c : new String[] { "<", ">", "\"", "&" }) {
             String uid = UidUtils.newUid();
-            Map<String, Object> msg = baseDraft(uid, UidUtils.uidToHashedFolderPath("messages", uid), newTempDir());
+            Map<String, Object> msg = handNumberedDraft(uid, UidUtils.uidToHashedFolderPath("messages", uid), newTempDir());
             msg.put("shortId", "IT-001" + c + "26");
             try {
                 given().auth().oauth2(accessToken())
-                        .header("NiordDomain", "niord-nw")
+                        .header("NiordDomain", "niord-fa")
                         .contentType("application/json")
                         .body(msg)
                         .when().post("/rest/messages/message")
@@ -389,11 +600,11 @@ class MessageCreateUpdateHandshakeITTest extends ITTest {
     void createMessageWithAFiringAreaShortIdIsSaved() {
         String uid = UidUtils.newUid();
         String repoPath = UidUtils.uidToHashedFolderPath("messages", uid);
-        Map<String, Object> msg = baseDraft(uid, repoPath, newTempDir());
+        Map<String, Object> msg = handNumberedDraft(uid, repoPath, newTempDir());
         msg.put("shortId", "FA/EK-D-371 2017");
         try {
             given().auth().oauth2(accessToken())
-                    .header("NiordDomain", "niord-nw")
+                    .header("NiordDomain", "niord-fa")
                     .contentType("application/json")
                     .body(msg)
                     .when().post("/rest/messages/message")
@@ -431,27 +642,27 @@ class MessageCreateUpdateHandshakeITTest extends ITTest {
     void updateMessageToAShortIdWithAMarkupCharacterIsRefusedAndKeepsTheStoredOne() {
         String uid = UidUtils.newUid();
         String repoPath = UidUtils.uidToHashedFolderPath("messages", uid);
-        Map<String, Object> msg = baseDraft(uid, repoPath, newTempDir());
+        Map<String, Object> msg = handNumberedDraft(uid, repoPath, newTempDir());
         msg.put("shortId", "IT-001-26");
         given().auth().oauth2(accessToken())
-                .header("NiordDomain", "niord-nw")
+                .header("NiordDomain", "niord-fa")
                 .contentType("application/json")
                 .body(msg)
                 .when().post("/rest/messages/message")
                 .then().statusCode(200);
 
         try {
-            Map<String, Object> update = baseDraft(uid, repoPath, newTempDir());
+            Map<String, Object> update = handNumberedDraft(uid, repoPath, newTempDir());
             update.put("shortId", "IT-001-26 & more");
             given().auth().oauth2(accessToken())
-                    .header("NiordDomain", "niord-nw")
+                    .header("NiordDomain", "niord-fa")
                     .contentType("application/json")
                     .body(update)
                     .when().put("/rest/messages/message/" + uid)
                     .then().statusCode(400);
 
             given().auth().oauth2(accessToken())
-                    .header("NiordDomain", "niord-nw")
+                    .header("NiordDomain", "niord-fa")
                     .when().get("/rest/messages/message/" + uid)
                     .then().statusCode(200)
                     .body("shortId", equalTo("IT-001-26"));
@@ -576,6 +787,62 @@ class MessageCreateUpdateHandshakeITTest extends ITTest {
     // ------------------------------------------------------------------------------------------- //
     // helpers
     // ------------------------------------------------------------------------------------------- //
+
+    /** The same of a series whose short ids are given by hand: dma-fa, of the domain niord-fa */
+    private Map<String, Object> handNumberedDraft(String uid, String repoPath, String editRepoPath) {
+        Map<String, Object> msg = baseDraft(uid, repoPath, editRepoPath);
+        msg.put("mainType", "NM");
+        msg.put("type", "PERMANENT_NOTICE");
+        msg.put("messageSeries", new HashMap<>(Map.of("seriesId", "dma-fa", "mainType", "NM")));
+        return msg;
+    }
+
+    private Response save(String method, String path, Map<String, Object> body) {
+        return given().auth().oauth2(accessToken())
+                .header("NiordDomain", "niord-nw")
+                .contentType("application/json")
+                .body(body)
+                .when().request(method, path);
+    }
+
+    private Response message(String uid) {
+        return given().auth().oauth2(accessToken())
+                .header("NiordDomain", "niord-nw")
+                .when().get("/rest/messages/message/" + uid);
+    }
+
+    /** Saves the message with the file {@code chart.txt} of the edit folder's revision, attached and linked to */
+    private Response saveWithFile(String uid, String editRepoPath, int revision) {
+        String path = editRepoPath + "/" + revision + "/chart.txt";
+        Map<String, Object> update = baseDraft(uid, UidUtils.uidToHashedFolderPath("messages", uid), editRepoPath);
+        update.put("revision", revision);
+        update.put("attachments", List.of(new HashMap<>(Map.of(
+                "path", path, "fileName", "chart.txt", "type", "text/plain"))));
+        desc(update).put("details", "<a href=\"/rest/repo/file/" + path + "\">chart</a>");
+        return save("put", "/rest/messages/message/" + uid, update);
+    }
+
+    private static void subject(Map<String, Object> msg, String subject) {
+        desc(msg).put("subject", subject);
+    }
+
+    /** The one description of the payload's one part */
+    @SuppressWarnings("unchecked")
+    private static Map<String, Object> desc(Map<String, Object> msg) {
+        List<Map<String, Object>> parts = (List<Map<String, Object>>) msg.get("parts");
+        return ((List<Map<String, Object>>) parts.get(0).get("descs")).get(0);
+    }
+
+    private int revision(String uid) {
+        return Tx.requiringNew().call(() ->
+                em.createQuery("select m.revision from Message m where m.uid = :uid", Integer.class)
+                        .setParameter("uid", uid).getSingleResult());
+    }
+
+    /** The path and content hash of every file below the message folders */
+    private List<Map<String, String>> files() {
+        return store.listTree("messages").stream().map(f -> Map.of("path", f.path(), "sha256", f.sha256())).toList();
+    }
 
     /** A minimal valid NW draft message payload with a single DETAILS part. */
     private Map<String, Object> baseDraft(String uid, String repoPath, String editRepoPath) {

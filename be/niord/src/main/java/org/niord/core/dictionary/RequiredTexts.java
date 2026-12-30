@@ -61,6 +61,11 @@ public final class RequiredTexts {
          */
         COMMENT_MAIL,
         /**
+         * {@code MessageMailService}: the line at the top of a mail a person sends that names the sender. Without
+         * the key it prints a built-in English text.
+         */
+        MESSAGE_MAIL,
+        /**
          * {@code MailingListExecutionService.expandSubject}: the dates of a mailing-list mail's subject. Without the
          * keys the date format is null and the mail cannot be built.
          */
@@ -128,6 +133,7 @@ public final class RequiredTexts {
             JavaText.of("message", "msg.time.until_further_notice", Reader.FROM_TO_DATE_DIRECTIVE),
             new JavaText("message", "msg.responsible.agency", true, Set.of(Reader.S124_AGENCY)),
             JavaText.of("mail", "mail.comment.subject", Reader.COMMENT_MAIL),
+            JavaText.of("mail", "mail.sent_by", Reader.MESSAGE_MAIL),
             JavaText.of("mail", "mail.date_format.short", Reader.MAILING_LIST_MAIL),
             JavaText.of("mail", "mail.date_format.long", Reader.MAILING_LIST_MAIL),
             JavaText.of("template", "position.deg", Reader.AUDIO_TEXT, Reader.LAT_LON_DIRECTIVE),

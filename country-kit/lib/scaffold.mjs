@@ -478,6 +478,13 @@ export function scaffold({ answers, kit = KIT, version }) {
       backend('wrapperProperties'),
       modeOf('wrapperProperties'),
     ],
+    // Maven's options and the filters of the repositories the parent declares, as the base product
+    // has them; the filter of the base product's registry is the country's own, a template.
+    ['be/.mvn/maven.config', backend('mavenConfig'), modeOf('mavenConfig')],
+    ['be/.mvn/rrf/groupId-github.txt', template('be/groupId-github.txt')],
+    ['be/.mvn/rrf/groupId-osgeo.txt', backend('filterOsgeo'), modeOf('filterOsgeo')],
+    ['be/.mvn/rrf/groupId-grad.txt', backend('filterGrad'), modeOf('filterGrad')],
+    ['be/.mvn/rrf/groupId-jitpack.io.txt', backend('filterJitpack'), modeOf('filterJitpack')],
     ['be/.gitattributes', template('be/gitattributes')],
     ['be/.gitignore', template('be/gitignore')],
     ['be/.java-version', template('be/java-version')],

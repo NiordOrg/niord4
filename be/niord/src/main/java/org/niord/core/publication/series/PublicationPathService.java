@@ -25,6 +25,7 @@ import org.springframework.stereotype.Service;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.regex.Pattern;
 
 /**
  * Where the publication previews live: a cache on the application's volume, which nothing backs up.
@@ -39,6 +40,8 @@ import java.nio.file.Path;
 public class PublicationPathService {
 
     private static final Logger log = LoggerFactory.getLogger(PublicationPathService.class);
+
+    private static final Pattern LANGUAGE_FOLDER = Pattern.compile("[A-Za-z0-9_-]+");
 
     @Setting(value = "publicationPreviewRootPath", defaultValue = "${niord.home}/publication-preview", editable = false,
             description = "Root directory for publication previews: a cache on the application's volume, swept after"
@@ -63,8 +66,43 @@ public class PublicationPathService {
         return previewRoot;
     }
 
-    /** Where a preview generation is rendered to. */
+    /**
+     * Where a preview generation is rendered to.
+     *
+     * @throws IllegalArgumentException when the language is not a plain folder name, or the file would not lie
+     *         below the preview root
+     */
     public Path previewPathFor(String issuePublicId, String lang, long generation, String fileName) {
-        return previewRoot.resolve(issuePublicId).resolve(lang).resolve(generation + "-" + fileName);
+        return belowPreviewRoot(previewFolderFor(issuePublicId, lang).resolve(generation + "-" + fileName));
+    }
+
+    /** The folder one language's previews of an issue lie in; refuses what {@link #previewPathFor} refuses */
+    Path previewFolderFor(String issuePublicId, String lang) {
+        return belowPreviewRoot(previewRoot.resolve(issuePublicId).resolve(languageFolder(lang)));
+    }
+
+    private Path belowPreviewRoot(Path path) {
+        Path normalized = path.normalize();
+        Path root = previewRoot.normalize();
+        if (!normalized.startsWith(root) || normalized.equals(root)) {
+            throw new IllegalArgumentException("a preview lies below the preview folder, which this does not: " + path);
+        }
+        return normalized;
+    }
+
+    /**
+     * Whether a language can name a folder of its own: letters, digits, hyphens and underscores only. Wider than
+     * the codes a series may be saved with, so a language stored before that rule keeps its files.
+     */
+    static boolean isLanguageFolder(String lang) {
+        return lang != null && LANGUAGE_FOLDER.matcher(lang).matches();
+    }
+
+    /** The language as the name of its folder; one that cannot name a folder is refused */
+    static String languageFolder(String lang) {
+        if (!isLanguageFolder(lang)) {
+            throw new IllegalArgumentException("not a language code: " + lang);
+        }
+        return lang;
     }
 }

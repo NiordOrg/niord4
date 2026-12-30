@@ -192,6 +192,7 @@ final class SystemSweepKeycloak {
                 .sweep((ctx, as) -> withStub(ctx, stub -> {
                     String username = ctx.name("kc-update-" + ctx.unique());
                     String id = username + "-id";
+                    stub.withUser(id, username);
                     try {
                         ctx.ok(as, SweepRequest.post("/rest/users/kc-user").json(userBody(null, username,
                                 username + "@example.org", "Sweep", username)));

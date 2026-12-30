@@ -72,7 +72,7 @@ country workspace's npm scripts. The agent template is checked for its `.niord/k
 excluded on purpose — they stay verbatim.
 
 `npm run format` rewrites **every** file in the repository. Do not run it: format only what you
-changed. The pre-commit hook (husky + lint-staged) already formats and lints staged files.
+changed. `npx lint-staged`, run from `fe/`, formats and lints the staged files; no hook runs it.
 
 ### What is enforced, and by what
 
@@ -81,7 +81,7 @@ public site's; which of the two a change runs is in [platform.md](platform.md).
 
 | Gate                                                                        | Enforced by                                                                                                                                                                                                                                                                               |
 | --------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Formatting                                                                  | `npm run format:check` (Frontend CI; Info CI checks `ui-apps/info/` and the info scripts) + pre-commit hook                                                                                                                                                                               |
+| Formatting                                                                  | `npm run format:check` (Frontend CI; Info CI checks `ui-apps/info/` and the info scripts)                                                                                                                                                                                                 |
 | Paths in `angular.json`                                                     | `npm run paths:check` — the first step of `verify` and of `verify:info`; the Checks + builds job of both workflows                                                                                                                                                                        |
 | What each build configuration ships                                         | `npm run contents:check` — after `paths:check` in `verify` and `verify:info`, without building; the Checks + builds job of both workflows                                                                                                                                                 |
 | No external font or style URL in a build                                    | `npm run urls:check` — after the production build in `verify` and `verify:info`; the Checks + builds job of both workflows, after each build                                                                                                                                              |

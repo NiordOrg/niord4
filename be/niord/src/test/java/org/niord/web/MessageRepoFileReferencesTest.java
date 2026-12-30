@@ -88,6 +88,26 @@ class MessageRepoFileReferencesTest {
         }
     }
 
+    /** A path is stored as it is written and read by browsers, which resolve such a segment before they ask */
+    @Test
+    void aPathWithADotSegmentIsRefusedThoughItStaysInTheFolder() {
+        for (String path : new String[] {
+                REPO_PATH + "/1/../1/x.jpg",
+                REPO_PATH + "/./1/x.jpg",
+                REPO_PATH + "/1/%2e%2E/1/x.jpg",
+                REPO_PATH + "/1/x%2f..%2fx.jpg",
+                REPO_PATH + "/1/x%5c.%2e%5cx.jpg" }) {
+            assertRefused(message(null, attachment(path, "x.jpg")));
+            assertRefused(message(path));
+        }
+    }
+
+    @Test
+    void aFileNameWithDotsIsAccepted() {
+        assertDoesNotThrow(() -> MessageRestService.checkRepoFileReferences(message(null,
+                attachment(REPO_PATH + "/1/chart..v1.%2e.pdf", "chart..v1...pdf"))));
+    }
+
     @Test
     void aThumbnailPathOutsideTheMessageFolderIsRefused() {
         assertRefused(message(REPO_PATH + "/1/../../other-uid/1/secret.png"));

@@ -21,7 +21,10 @@ import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
 import jakarta.persistence.PersistenceException;
 import org.junit.jupiter.api.Test;
+import org.niord.core.domain.DomainLookupService;
 import org.niord.core.promulgation.vo.PromulgationTypeVo;
+import org.niord.core.message.MessageSeries;
+import org.niord.model.message.Type;
 import org.niord.test.ITTest;
 
 import java.util.List;
@@ -53,6 +56,9 @@ class PromulgationTypeServiceITTest extends ITTest {
 
     @Autowired
     PromulgationTypeService promulgationTypeService;
+
+    @Autowired
+    DomainLookupService domainLookupService;
 
     @PersistenceContext
     EntityManager em;
@@ -240,5 +246,52 @@ class PromulgationTypeServiceITTest extends ITTest {
 
         assertFalse(promulgationTypeService.deletePromulgationType("nope-not-here"),
                 "deleting a non-existing promulgation type must return false");
+    }
+
+    // ------------------------------------------------------------------------------------------- //
+    // isActiveForMessageSeries
+    // ------------------------------------------------------------------------------------------- //
+
+    /** The seeded navtex and audio belong to niord-nw (series dma-nw); here niord-nm (dma-nm) uses audio too */
+    @Test
+    @Transactional
+    void aTypeIsActiveForTheMessageSeriesOfItsOwnDomainsOnly() {
+        promulgationTypeService.getPromulgationType("audio").getDomains().add(domainLookupService.findByDomainId("niord-nm"));
+
+        assertTrue(promulgationTypeService.isActiveForMessageSeries("navtex", "dma-nw"));
+        assertTrue(promulgationTypeService.isActiveForMessageSeries("audio", "dma-nm"));
+        assertFalse(promulgationTypeService.isActiveForMessageSeries("navtex", "dma-nm"), "a type of another domain");
+        assertFalse(promulgationTypeService.isActiveForMessageSeries("it-no-such-type", "dma-nw"), "an unknown type");
+
+        promulgationTypeService.getPromulgationType("navtex").setActive(false);
+        assertFalse(promulgationTypeService.isActiveForMessageSeries("navtex", "dma-nw"), "an inactive type");
+    }
+
+    // ------------------------------------------------------------------------------------------- //
+    // getActivePromulgationTypesOfSeries
+    // ------------------------------------------------------------------------------------------- //
+
+    private List<String> activeTypesOf(String seriesId, Type messageType) {
+        return promulgationTypeService.getActivePromulgationTypesOfSeries(new MessageSeries(seriesId), messageType)
+                .stream().map(PromulgationType::getTypeId).toList();
+    }
+
+    /** The types are those of the domains that hold the series, each once and in priority order, without a current domain */
+    @Test
+    @Transactional
+    void theActiveTypesOfASeriesAreThoseOfItsOwnDomains() {
+        PromulgationType audio = promulgationTypeService.getPromulgationType("audio");
+        audio.getDomains().add(domainLookupService.findByDomainId("niord-nm"));
+
+        assertTrue(activeTypesOf("dma-nw", Type.COASTAL_WARNING).containsAll(List.of("navtex", "audio")));
+        assertEquals(List.of("audio"), activeTypesOf("dma-nm", Type.PERMANENT_NOTICE), "navtex is another domain's");
+        assertEquals(List.of(), activeTypesOf("it-no-such-series", null));
+
+        audio.getMessageTypes().add(Type.TEMPORARY_NOTICE);
+        assertEquals(List.of(), activeTypesOf("dma-nm", Type.PERMANENT_NOTICE), "a type of other messages");
+        assertEquals(List.of("audio"), activeTypesOf("dma-nm", null), "whatever the message type");
+
+        audio.setActive(false);
+        assertEquals(List.of(), activeTypesOf("dma-nm", null), "an inactive type");
     }
 }

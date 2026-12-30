@@ -6,6 +6,7 @@ import { LanguageService } from '../../../../../core/main-shell/services/languag
 import { NotificationService } from '../../../../../core/notifications/notification.service';
 import { EmptyState } from '../../../../../shared/components/empty-state/empty-state';
 import { ErrorBanner } from '../../../../../shared/components/error-banner/error-banner';
+import { problemDetail } from '../../../../../shared/api/problem-detail';
 import { Icon } from '../../../../../shared/icons/icon';
 import { Pager } from '../../../../../shared/components/pager/pager';
 import { ProgressBar } from '../../../../../shared/components/progress-bar/progress-bar';
@@ -122,7 +123,14 @@ export class UsersTab {
             this.notifications.success('admin.users.toast.deleted');
             this.facade.loadUsers();
           },
-          error: () => this.notifications.error('admin.users.toast.deleteError'),
+          error: (error: unknown) => {
+            const detail = problemDetail(error);
+            if (detail === undefined) {
+              this.notifications.error('admin.users.toast.deleteError');
+            } else {
+              this.notifications.error('admin.users.toast.userRefused', { detail });
+            }
+          },
         });
       },
     });

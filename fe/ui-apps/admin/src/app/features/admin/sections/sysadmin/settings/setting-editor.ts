@@ -1,3 +1,4 @@
+import { HttpErrorResponse } from '@angular/common/http';
 import {
   Component,
   computed,
@@ -12,6 +13,7 @@ import { form, FormField } from '@angular/forms/signals';
 import { TranslocoPipe } from '@jsverse/transloco';
 
 import { NotificationService } from '../../../../../core/notifications/notification.service';
+import { problemDetail } from '../../../../../shared/api/problem-detail';
 import { Drawer } from '../../../../../shared/components/drawer/drawer';
 import { jsonStringValid } from '../../../../../shared/forms/json-syntax.validator';
 import { LengthCounter, tooLong } from '../../../../../shared/forms/length-counter/length-counter';
@@ -193,10 +195,18 @@ export class SettingEditor {
         // Success: no toast — the page refetches and closes.
         this.saved.emit();
       },
-      error: () => {
+      error: (error: unknown) => {
         // Stay on the drawer for retry.
         this.saving.set(false);
-        this.notifications.error('admin.settings.toast.saveError');
+        // A 400 is a value the setting does not take, and its detail says what it takes. Any other
+        // failure's detail may be raw exception text, which is never shown.
+        const refused = error instanceof HttpErrorResponse && error.status === 400;
+        const detail = refused ? problemDetail(error) : undefined;
+        if (detail === undefined) {
+          this.notifications.error('admin.settings.toast.saveError');
+        } else {
+          this.notifications.error('admin.settings.toast.saveRefused', { detail });
+        }
       },
     });
   }

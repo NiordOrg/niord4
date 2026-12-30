@@ -245,8 +245,9 @@ public class IssueEditService extends BaseService {
         if (!reserved.isEmpty()) {
             throw new IssueLifecycleService.TransitionRefusedException(REPORT_PARAM_RESERVED,
                     reserved + " " + (reserved.size() == 1 ? "is" : "are")
-                            + " taken from this edition's numbering and injected into every report; "
-                            + "typing a second answer here changes nothing and contradicts the document");
+                            + " set by Niord, from this edition's numbering or the report's own settings, "
+                            + "and given to every report; typing a second answer here changes nothing and "
+                            + "contradicts the document");
         }
 
         // Edition first, then the interval, then the printed numbering, then the

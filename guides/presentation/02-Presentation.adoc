@@ -228,6 +228,21 @@ that shows the HTML in a web page should do the same, since the text comes from 
 
 * Elements and attributes that can run code (`<script>`, event attributes such as `onclick`,
   `javascript:` links) are removed.
+* Only these elements are kept:
+** text: `a`, `b`, `br`, `cite`, `code`, `del`, `em`, `i`, `ins`, `mark`, `q`, `s`, `small`, `span`,
+   `strike`, `strong`, `sub`, `sup`, `u`
+** blocks: `blockquote`, `dd`, `div`, `dl`, `dt`, `h1` to `h6`, `hr`, `li`, `ol`, `p`, `pre`, `ul`
+** tables: `caption`, `col`, `colgroup`, `table`, `tbody`, `td`, `tfoot`, `th`, `thead`, `tr`
+** pictures: `img`
+* Any other element loses its tag and keeps its text, as a `div` when it is a block. A drawing
+  (`svg`), a formula (`math`) and an embedded document (`iframe`, `object`, `embed`) are removed with
+  what they hold.
+* Any element may carry `class`, `style` (both narrowed as below), `title`, `lang` and `dir`. Beside
+  those, a link keeps `href`, `target` and `rel`, a picture `src`, `alt`, `width` and `height`, a list
+  `start` and `type`, and a table and its parts their spans, widths, alignment and borders. Every
+  other attribute is removed.
+* A link keeps its address when it is relative or its scheme is `http`, `https`, `mailto` or `tel`.
+  Any other link is shown as its text.
 * Every class except the ones in the table below is removed. A client should style these classes
   and needs no others.
 * Of the inline styles (`style` attributes), only `text-align` (`left`, `right`, `center` or

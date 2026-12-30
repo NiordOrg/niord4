@@ -15,12 +15,22 @@
  */
 package org.niord.web;
 
-import org.springframework.transaction.annotation.Transactional;
+import ch.qos.logback.classic.Level;
+import ch.qos.logback.classic.Logger;
+import ch.qos.logback.classic.spi.ILoggingEvent;
+import ch.qos.logback.core.read.ListAppender;
 import io.restassured.http.ContentType;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
+import org.niord.core.domain.DomainService;
+import org.niord.core.keycloak.KeycloakIntegrationService;
 import org.niord.test.ITTest;
 import org.niord.test.KeycloakTestTokens;
+import org.niord.test.http.KeycloakAdminStub;
+import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.test.util.AopTestUtils;
+import org.springframework.test.util.ReflectionTestUtils;
 
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -31,6 +41,7 @@ import static io.restassured.RestAssured.given;
 import static org.hamcrest.Matchers.greaterThanOrEqualTo;
 import static org.hamcrest.Matchers.hasItem;
 import static org.hamcrest.Matchers.is;
+import static org.junit.jupiter.api.Assertions.assertEquals;
 
 /**
  * Integration tests for {@link DomainRestService}: the HTTP contract of the {@code /rest/domains}
@@ -48,6 +59,9 @@ import static org.hamcrest.Matchers.is;
 class DomainRestServiceITTest extends ITTest {
 
     private final List<String> createdDomainIds = new ArrayList<>();
+
+    @Autowired
+    KeycloakIntegrationService keycloakIntegrationService;
 
     @AfterEach
     void cleanup() {
@@ -134,6 +148,53 @@ class DomainRestServiceITTest extends ITTest {
                 .then().statusCode(200)
                 .body("size()", greaterThanOrEqualTo(5))
                 .body("findAll { it.inKeycloak != null }.size()", is(0));
+    }
+
+    /** A caller who is no sysadmin gets the domains without the state, and nothing is logged as a failure */
+    @Test
+    void getAllDomainsWithoutTokenAsksForNoKeycloakStateAndLogsNoError() {
+        Logger logger = (Logger) LoggerFactory.getLogger(DomainService.class);
+        ListAppender<ILoggingEvent> appender = new ListAppender<>();
+        appender.start();
+        logger.addAppender(appender);
+        try {
+            given()
+                    .when().get("/rest/domains/all")
+                    .then().statusCode(200)
+                    .body("domainId", hasItem("niord-nw"))
+                    .body("findAll { it.inKeycloak != null }.size()", is(0));
+        } finally {
+            logger.detachAppender(appender);
+        }
+        assertEquals(List.of(), appender.list.stream()
+                .filter(e -> e.getLevel() == Level.ERROR)
+                .map(ILoggingEvent::getFormattedMessage)
+                .toList(), "an ordinary read of the domains is no error");
+    }
+
+    /** The sysadmin, who manages the domains' clients, sees which domains have one; an admin's request asks nothing */
+    @Test
+    void getAllDomainsGivesTheKeycloakStateToASysadminOnly() throws Exception {
+        Object keycloakTarget = AopTestUtils.getTargetObject(keycloakIntegrationService);
+        Object original = ReflectionTestUtils.getField(keycloakTarget, "authServerUrl");
+        try (KeycloakAdminStub keycloak = KeycloakAdminStub.start().withClient("niord-nw")) {
+            ReflectionTestUtils.setField(keycloakTarget, "authServerUrl", keycloak.baseUrl());
+
+            given().auth().oauth2(accessToken("admin"))
+                    .when().get("/rest/domains/all")
+                    .then().statusCode(200)
+                    .body("domainId", hasItem("niord-nw"))
+                    .body("findAll { it.inKeycloak != null }.size()", is(0));
+            assertEquals(0, keycloak.http().requests().size(), "an admin's request does not ask Keycloak");
+
+            given().auth().oauth2(accessToken())
+                    .when().get("/rest/domains/all")
+                    .then().statusCode(200)
+                    .body("find { it.domainId == 'niord-nw' }.inKeycloak", is(true))
+                    .body("find { it.domainId == 'niord-annex' }.inKeycloak", is(false));
+        } finally {
+            ReflectionTestUtils.setField(keycloakTarget, "authServerUrl", original);
+        }
     }
 
     // ------------------------------------------------------------------------------------------- //

@@ -26,6 +26,7 @@ import org.apache.http.message.BasicHttpResponse;
 import org.apache.http.protocol.HttpCoreContext;
 import org.junit.jupiter.api.Test;
 
+import java.net.Inet6Address;
 import java.net.InetAddress;
 import java.net.URI;
 import java.net.UnknownHostException;
@@ -170,6 +171,56 @@ public class NiordIntegrationUrlValidatorTest {
         // The same wrappers around a PUBLIC address stay reachable - the unwrapping must not blanket-block
         assertFalse(NiordIntegrationUrlValidator.isNonPublicAddress(InetAddress.getByName("64:ff9b::808:808")),
                 "NAT64 wrapping 8.8.8.8 is a public destination");
+    }
+
+    /**
+     * The IPv6 forms that carry an IPv4 address and by which no Niord server is reached are refused as a whole
+     * range, whatever address is inside; an address just outside each range passes.
+     */
+    @Test
+    public void isNonPublicAddress_refusesTheRangesThatCarryAnIpv4AddressForTransition() throws Exception {
+        for (String host : new String[]{
+                "::a00:1", "::808:808",                         // IPv4-compatible
+                "::ffff:0:a00:1", "::ffff:0:808:808",           // IPv4-translated
+                "64:ff9b:1::a00:1", "64:ff9b:1:ffff::808:808",  // the local-use translation prefix
+                "2001:0:808:808::f5ff:fffe", "2001::1"}) {      // Teredo
+            assertTrue(NiordIntegrationUrlValidator.isNonPublicAddress(InetAddress.getByName(host)), host);
+        }
+        for (String host : new String[]{"0:0:0:0:0:1:a00:1", "::1:ffff:0:a00:1", "64:ff9b:2::a00:1",
+                "2001:1::a00:1", "64:ff9b:0:0:0:1:a00:1", "2003:a00:1::1"}) {
+            assertFalse(NiordIntegrationUrlValidator.isNonPublicAddress(InetAddress.getByName(host)), host);
+        }
+    }
+
+    /** An ISATAP interface id carries an IPv4 address under any network prefix, and is judged by that address */
+    @Test
+    public void isNonPublicAddress_judgesAnIsatapInterfaceIdByItsIpv4Address() throws Exception {
+        for (String host : new String[]{"2a00:1450::5efe:a00:1", "2a00:1450::200:5efe:c0a8:101",
+                "2002:808:808::5efe:a00:1"}) {
+            assertTrue(NiordIntegrationUrlValidator.isNonPublicAddress(InetAddress.getByName(host)), host);
+        }
+        for (String host : new String[]{"2a00:1450::5efe:808:808", "2a00:1450::200:5efe:808:808",
+                "2a00:1450::5eff:a00:1", "2a00:1450::100:5efe:a00:1"}) {
+            assertFalse(NiordIntegrationUrlValidator.isNonPublicAddress(InetAddress.getByName(host)), host);
+        }
+    }
+
+    /** An IPv4-mapped address that reaches the check as IPv6 bytes is judged by the address inside, too */
+    @Test
+    public void isNonPublicAddress_judgesAnIpv4MappedAddressByItsIpv4Address() throws Exception {
+        byte[] mapped = {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, (byte) 0xFF, (byte) 0xFF, 10, 0, 0, 1};
+        assertTrue(NiordIntegrationUrlValidator.isNonPublicAddress(Inet6Address.getByAddress(null, mapped, -1)));
+        mapped[12] = 8;
+        assertFalse(NiordIntegrationUrlValidator.isNonPublicAddress(Inet6Address.getByAddress(null, mapped, -1)));
+    }
+
+    /** The ordinary public addresses of both kinds stay reachable */
+    @Test
+    public void isNonPublicAddress_letsOrdinaryPublicAddressesThrough() throws Exception {
+        for (String host : new String[]{"8.8.8.8", "2606:4700::1111", "2a00:1450:400f:80d::200e", "2001:4860::8888",
+                "2002:808:808::1"}) {
+            assertFalse(NiordIntegrationUrlValidator.isNonPublicAddress(InetAddress.getByName(host)), host);
+        }
     }
 
     /**

@@ -17,6 +17,7 @@ package org.niord.core.repo;
 
 import org.apache.commons.lang3.StringUtils;
 import org.niord.core.util.TextUtils;
+import org.niord.core.util.UidUtils;
 import org.niord.core.util.WebUtils;
 import org.springframework.web.util.UriUtils;
 
@@ -130,6 +131,15 @@ public final class RepoPaths {
     }
 
     /**
+     * Whether a path is an edit folder as the server gives them out ({@link RepositoryService#getNewTempDir}):
+     * {@code temp/} and a UUID in its full, lower-case form, and nothing after it. The path is not normalised first.
+     */
+    public static boolean isEditFolder(String path) {
+        String start = TEMP_ROOT + "/";
+        return path != null && path.startsWith(start) && UidUtils.isCanonicalUid(path.substring(start.length()));
+    }
+
+    /**
      * Whether a normalised path lies strictly below one of the roots {@code /rest/repo/*} serves. A root itself
      * is not served: it is nobody's folder, and a folder operation on it would reach every message's or every
      * publication's files.
@@ -230,6 +240,19 @@ public final class RepoPaths {
         String p = normalize(path);
         String f = normalize(folder);
         return p != null && f != null && !f.isEmpty() && isBelow(p, f);
+    }
+
+    /**
+     * Whether a path has a {@code .} or {@code ..} segment, written as it is or percent-encoded, between slashes or
+     * backslashes, plain or encoded. {@link #normalize} resolves such a segment as written; a browser resolves the
+     * encoded spellings too, before it asks for the file. So a path that is stored has none.
+     *
+     * @param path the path as written; null for none
+     * @return whether the path has such a segment
+     */
+    public static boolean hasDotSegment(String path) {
+        return path != null && Arrays.stream(path.replaceAll("(?i)%2e", ".").split("(?i)/|\\\\|%2f|%5c"))
+                .anyMatch(segment -> segment.equals(".") || segment.equals(".."));
     }
 
     /** The parent folder of a path, {@code ""} for a path directly under the root */

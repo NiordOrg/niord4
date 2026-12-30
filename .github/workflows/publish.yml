@@ -3,20 +3,24 @@ name: Publish
 # Publishes a versioned artefact set from main — the "every merge is a release candidate" half of
 # be/docs/cicd/design.md (§3 versioning, §5 pipelines):
 #
-#   build    first builds the base product's frontend source zip from fe/ with the kit's own code
+#   build    holds no login: no environment and no secret, since the reactor's plugins and scripts
+#            run here. It first builds the base product's frontend source zip from fe/ with the kit's own code
 #            (country-kit/source-zip.mjs, Node built-ins only, no npm): the files of fe/ the explicit
 #            include list country-kit/zip-include.json selects, with catalog.json at its root.
 #            It fails on any entry outside that list and on a country word in any entry (the
 #            country-word guard over the archive, country-kit/country-words.json, words only;
 #            test:guards checks the unused allow-list entries over fe/ and country-kit/, in Frontend
-#            CI and Info CI) before anything is deployed (web-publish and harbor wait for this
-#            job; web only builds the bundle beside it). It builds the country kit's package from
+#            CI and Info CI) before anything is deployed (packages, web-publish and harbor wait
+#            for this job; web only builds the bundle beside it). It builds the country kit's package from
 #            country-kit/ the same way (source-zip.mjs --package kit): the files
 #            country-kit/kit-include.json selects, plus docs/country-api.md (from be/docs) and the
 #            marker kit.json, checked by verify (the list, the marker, no import leaving the
 #            package) and the guard. Then it
-#            builds the whole reactor once as 4.0.<run> and deploys niord-parent + niord-base, and
-#            the base product's bootstrap as org.niord:niord-bootstrap:4.0.<run>:zip, to the GitHub
+#            builds the whole reactor once as 4.0.<run>, and hands the finished files of every
+#            package on in one run artifact with their SHA256SUMS, whose own hash is a job output.
+#   packages holds the publishing login and builds nothing: it restores no cache, checks each file
+#            against SHA256SUMS and SHA256SUMS against the build job's output, and uploads them:
+#            niord-parent + niord-base, and the base product's bootstrap as org.niord:niord-bootstrap:4.0.<run>:zip, to the GitHub
 #            Packages Maven registry of NiordOrg/niord, the product's public home (the library is
 #            the one Maven artefact anyone builds on; this repository's own registry holds the
 #            versions up to 4.0.54), the image tools — be/k8s/docker and the scripts a country
@@ -34,7 +38,7 @@ name: Publish
 #            secret: npm's install scripts run here.
 #   web-publish
 #            deploys that bundle to GitHub Packages as org.niord.web:niord-web-admin, a zip under
-#            the classifier en (versions published before P7 also carry dk and gl), once build has
+#            the classifier en (versions published before P7 also carry dk and gl), once packages has
 #            succeeded, and runs no npm. The generic image carries it, served at / by the backend.
 #            A country repository builds its own administration bundle from niord-fe-src, and
 #            nothing reads niord-web-admin's other classifiers.
@@ -48,18 +52,20 @@ name: Publish
 #            4.0.<run> and pushes it to oci://<registry>/<project>/charts. See
 #            docs/image-split-plan.md. Before it builds anything, it checks that the image's
 #            inputs carry nothing of the sample (be/niord/sample, loaded only into the loopback
-#            niord_sample), as the build job checks its jars before the first deploy.
-#   tag      deletes the jars and the bundle that build and web handed on, then tags the commit
+#            niord_sample), as the build job checks its jars before it hands them on.
+#   tag      deletes the jars, the bundle and the packages that build and web handed on, then tags the commit
 #            v4.0.<run> once all of that exists, and creates the GitHub release on that tag: its
-#            notes hold two lines, `<sha256>  niord-fe-src-4.0.<run>.zip` and
-#            `<sha256>  niord-country-kit-4.0.<run>.zip` (a record the registry token cannot
+#            notes hold three lines, `<sha256>  niord-fe-src-4.0.<run>.zip`,
+#            `<sha256>  niord-country-kit-4.0.<run>.zip` and `<sha256>  niord-parent-4.0.<run>.pom`,
+#            the parent as it was uploaded, which a country's Base bump workflow compares before
+#            Maven reads it (a record the registry token cannot
 #            rewrite, docs/fe-country-split-plan.md §4.11 rule 2), and a sentence naming the
-#            version's Maven packages, and both zips are attached to it. The source zip's
+#            version's Maven packages, and the two zips are attached to it. The source zip's
 #            attachment is what Frontend CI's upgrade test reads: the publish token is main-only,
 #            so a pull request's run cannot read the registry with it, while a release asset of
 #            this repository is readable with the workflow's own `contents: read` (decided
 #            2026-10-22, §4.8 of that plan).
-#   bump     once the release exists, has the Niord base bump app (a GitHub App of this repository's
+#   bump     once the release exists, has the Niord base bump app (a GitHub App of the SIFA-DK
 #            organisation, installed by each country repository that wants it) open the pull request
 #            base-bump/4.0.<run> in each country repository it is installed on, moving that
 #            repository's be/pom.xml <parent> to the new version, or move the one bump pull request
@@ -117,7 +123,10 @@ name: Publish
 #    minutes) instead of skipping, since that run's completion starts a publish run for the
 #    backend merge alone. A gate that would publish a commit while a publish run of a later commit
 #    that contains it is not yet finished skips instead: the later commit's run, which has the
-#    lower number, publishes both, and no higher version follows it that carries less.
+#    lower number, publishes both, and no higher version follows it that carries less. Nor is a
+#    commit published when a later commit of main has its version tag already: an ordinary run
+#    skips, a break-glass run fails. Only the commits of main itself count, so a version made from
+#    a branch neither stops a commit of main nor is asked about.
 #    `workflow_run` only fires for a workflow file on the default branch.
 #
 # 2. `workflow_dispatch` — the BREAK-GLASS path (design §5): publish after UNIT tests only, for
@@ -150,7 +159,7 @@ name: Publish
 # The one job that pushes to Harbor declares `environment: harbor` and logs in with the
 # environment secrets HARBOR_ROBOT_USER / HARBOR_ROBOT_PASSWORD. GitHub Packages is another
 # organisation's registry, NiordOrg/niord's, which no token of this repository can write: the
-# build and web-publish jobs declare `environment: publish` and deploy with its secrets
+# packages and web-publish jobs declare `environment: publish` and deploy with its secrets
 # NIORDORG_PACKAGES_USER / NIORDORG_PACKAGES_TOKEN (a classic personal access token of a NiordOrg
 # account with write:packages), handed to the deploy steps as NIORD_PUBLISH_USER /
 # NIORD_PUBLISH_TOKEN, the names setup-java writes into the settings.xml server `github`. The
@@ -158,13 +167,13 @@ name: Publish
 # the country split; the token has since moved to that environment (main only) and is nowhere
 # else. Still to come: a NiordOrg machine user's
 # publish-only token as the secret NIORD_PUBLISH_TOKEN of `publish` (its login in the variable
-# NIORD_PUBLISH_USER), the deploy steps moved to those names, its delete-only token as
-# NIORD_DELETE_TOKEN of `retract`, both rotated yearly (docs/fe-country-split-plan.md §4.11
-# rule 1). `publish` itself, main only, is required already: the gate checks it. Until `retract`
-# exists, main only, and holds NIORD_DELETE_TOKEN, retract-version.yml refuses every run, before
-# it deletes anything. Decided 2026-10-06 (be/pom.xml,
-# github.repository): the Maven registry is repository-scoped, so packages published here, from a
-# private repository, were readable by no other repository's workflow; packages of the public
+# NIORD_PUBLISH_USER), the deploy steps moved to those names, the token rotated yearly
+# (docs/fe-country-split-plan.md §4.11 rule 1). `publish` itself, main only, is required already:
+# the gate checks it. No delete token is made, so retract-version.yml refuses every run before it
+# deletes anything, and a version is withdrawn by hand
+# (guides/dev-guide-v4/08-ReleasesImagesDeployment.adoc). Decided 2026-10-06 (be/pom.xml,
+# github.repository): the Maven registry is repository-scoped, so packages published by the earlier
+# private repository were readable by no other repository's workflow; packages of the public
 # NiordOrg/niord are readable with any token and cost no storage. Apart from the bump job, nothing
 # else needs more than the workflow token: the tag job pushes the tag and creates the release with
 # its own GITHUB_TOKEN (contents: write).
@@ -188,7 +197,7 @@ name: Publish
 # be/k8s/scripts/publish-images.sh and split-jar.sh run in the harbor job with the robot's Docker
 # session, so a change to them is reviewed like a change to this file; they call nothing but
 # docker, java and coreutils.
-# The checkouts of the build, web, web-publish, harbor and bump jobs keep no git credential
+# The checkouts of the build, packages, web, web-publish, harbor and bump jobs keep no git credential
 # (persist-credentials: false); only the tag job, which pushes, keeps one.
 
 # The commit at the end of a workflow_run's name is what the gate of another publish run reads to
@@ -338,6 +347,38 @@ jobs:
             echo "  environment $1: main only"
           }
 
+          # Sets `released` to the version tag of a commit of main later than $sha, empty when there is
+          # none; fails when that cannot be told. The later commits are those on the way back from
+          # main's tip to $sha along each commit's first parent, so a tag on any other commit, a
+          # branch's, is never counted. main is read again: it may have moved while the gate waited.
+          find_later_release() {
+            local tip history later tags
+            released=""
+            tip=$(gh api "repos/$REPO/git/ref/heads/main" --jq .object.sha) || return 1
+            history=$(gh api --paginate "repos/$REPO/compare/$sha...$tip?per_page=100" \
+                        --jq '.commits[] | "\(.sha) \(.parents[0].sha // "")"') || return 1
+            later=$(printf '%s\n' "$history" | awk -v tip="$tip" -v sha="$sha" '
+              NF == 2 { parent[$1] = $2 }
+              END {
+                for (c = tip; c != sha; c = parent[c]) {
+                  if (!(c in parent) || steps++ > NR) exit 1
+                  print c
+                }
+              }') || return 1
+            [ -n "$later" ] || return 0
+            tags=$(gh api --paginate "repos/$REPO/git/matching-refs/tags/v4.0." \
+                     --jq '.[] | "\(.object.sha) \(.ref)"') || return 1
+            released=$(awk 'NR == FNR { later[$1]; next } NF == 2 && $2 != "" && ($1 in later) { ref = $2 } END { print ref }' \
+                         <(printf '%s\n' "$later") <(printf '%s\n' "$tags")) || return 1
+            released=${released#refs/tags/}
+          }
+          require_known_later_release() {
+            if ! find_later_release; then
+              echo "::error::Could not tell whether a commit of main later than $sha is released already. Nothing is published; run it again."
+              exit 1
+            fi
+          }
+
           if [ "$EVENT" = "workflow_dispatch" ]; then
             # Break-glass publishes main and nothing else, started by a maintainer. A failure, not
             # a skip: somebody asked for a publish, and a refusal must show red.
@@ -386,6 +427,12 @@ jobs:
           fi
 
           if [ "$break_glass" = "true" ]; then
+            # A failure, not a skip: somebody asked for a publish.
+            require_known_later_release
+            if [ -n "$released" ]; then
+              echo "::error::A commit of main later than $sha is already released as $released. Publishing $sha now would give a higher version that carries less; start the run again from the tip of main."
+              exit 1
+            fi
             # Before any job enters them (here and before the normal path's publish=true below).
             require_main_only publish
             require_main_only harbor
@@ -491,6 +538,12 @@ jobs:
             fi
           done <<< "$others"
 
+          # After the loop above, so a later commit's run that finished meanwhile is seen by its tag.
+          require_known_later_release
+          if [ -n "$released" ]; then
+            skip "A commit of main later than $sha is already released as $released, which carries its changes. Nothing is published for $sha on its own."
+          fi
+
           require_main_only publish
           require_main_only harbor
           {
@@ -502,19 +555,18 @@ jobs:
 
   # ---------------------------------------------------------------------------
   # Build and check the frontend source zip and the kit package, build the
-  # reactor once as 4.0.<run>, deploy the library, the bootstrap, the image
-  # tools, the local-run zip, the source zip and the kit package to GitHub
-  # Packages, and hand the deployable jars to the Harbor job and the source zip
-  # and the kit package to the tag job (for the release).
+  # reactor once as 4.0.<run>, and hand on the finished files: every package's
+  # to the packages job, the deployable jars to the Harbor job, and the source
+  # zip and the kit package to the tag job (for the release). No environment
+  # and no secret: every Maven plugin and script of the build runs here, so no
+  # login is ever in reach of them (packages uploads the files).
   # ---------------------------------------------------------------------------
   build:
-    name: Build jars, deploy niord-base
+    name: Build jars and packages
     needs: gate
     if: needs.gate.outputs.publish == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 45
-    # The publishing token lives on this environment (main only) and nowhere else.
-    environment: publish
     permissions:
       contents: read
     defaults:
@@ -528,6 +580,10 @@ jobs:
       # The tag job checks each zip it receives against these before it makes the release.
       fe_src_sha256: ${{ steps.fe-src.outputs.sha256 }}
       kit_sha256: ${{ steps.kit.outputs.sha256 }}
+      # The niord-parent pom's, for the release notes, and that of the SHA256SUMS of the files the
+      # packages job uploads.
+      parent_sha256: ${{ steps.packages.outputs.parent_sha256 }}
+      sums_sha256: ${{ steps.packages.outputs.sums_sha256 }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -539,11 +595,11 @@ jobs:
             /*
             !/guides/**/images/
           sparse-checkout-cone-mode: false
-          # Nothing here pushes to git; the build runs Maven plugins with the publishing token in reach.
+          # Nothing here pushes to git, and the build runs Maven plugins.
           persist-credentials: false
 
       # Node for the kit's zip build below. No npm cache and no `npm ci`: the kit is Node built-ins
-      # only, so no dependency's install script runs in a job that holds the publishing token.
+      # only.
       - uses: actions/setup-node@v4
         with:
           node-version-file: fe/.nvmrc
@@ -555,7 +611,7 @@ jobs:
       # Written so that two builds of the same tree give the same bytes.
       # `build` refuses a country word in any entry; `verify` reads the archive back as a
       # country's set-up does and fails on any entry outside the include list; `guard` runs the
-      # country-word guard (country-kit/country-words.json) over the archive that is deployed and
+      # country-word guard (country-kit/country-words.json) over the archive that is handed on and
       # refuses a word. It checks words only: an allow-list entry that permits nothing fails
       # test:guards, which runs the guard over fe/ and country-kit/ in Frontend CI and Info CI.
       # The kit runs as ../country-kit/ from fe/, the step's working directory, and $out is
@@ -586,8 +642,7 @@ jobs:
       # same bytes. `verify` reads it back and fails on an entry outside the list, a missing or
       # wrong kit.json, a missing docs/country-api.md and an import that leaves the package (the
       # kit reaches the base product only through its resolved base); `guard` runs the
-      # country-word guard over its entries. Node built-ins only, as above: the job holds the
-      # publishing token. Before setup-java and the reactor build, so a failure publishes nothing.
+      # country-word guard over its entries. Node built-ins only, as above. Before setup-java and the reactor build, so a failure publishes nothing.
       # The sha256 goes to the tag job, which records it in the release notes beside the source
       # zip's.
       - name: Build and check the kit package ${{ env.VERSION }}
@@ -607,16 +662,12 @@ jobs:
           fi
           echo "sha256=$sha" >> "$GITHUB_OUTPUT"
 
-      # server-id `github` matches be/pom.xml's distributionManagement; setup-java writes a
-      # settings.xml whose server reads the two named environment variables, set on the deploy step.
-      - name: Set up JDK 25 (Temurin) + GitHub Packages credentials
+      # No credentials: this job uploads nothing to a registry.
+      - name: Set up JDK 25 (Temurin)
         uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: '25'
-          server-id: github
-          server-username: NIORD_PUBLISH_USER
-          server-password: NIORD_PUBLISH_TOKEN
 
       # The same cache as be-ci.yml (see its unit-tests job for why it has a fallback), so this job
       # starts from what Backend CI on main just saved for the same poms.
@@ -630,7 +681,7 @@ jobs:
             setup-java-${{ runner.os }}-x64-maven-
 
       # -DskipTests, not -Dmaven.test.skip: the test classes are still compiled, so niord-base's
-      # test-jar (the shared IT harness) is built for the deploy below. Break-glass runs the unit
+      # test-jar (the shared IT harness) is built for the upload. Break-glass runs the unit
       # tests here instead, since it skipped the gate's Backend CI checks.
       - name: Build reactor as ${{ env.VERSION }}
         run: |
@@ -644,8 +695,8 @@ jobs:
 
       # Each executable jar is unpacked into the thin jar, niord-base and the third-party jars
       # (be/k8s/scripts/split-jar.sh): the pieces the Dockerfile puts into separate layers, so the
-      # dependency layer is the same bytes on every publish and Harbor stores it once. Before the
-      # deploy, so a split that fails publishes nothing. One deps/<hash>/ directory per distinct
+      # dependency layer is the same bytes on every publish and Harbor stores it once. Before
+      # anything is handed on, so a split that fails publishes nothing. One deps/<hash>/ directory per distinct
       # dependency set.
       - name: Split the deployable jars
         run: |
@@ -657,164 +708,82 @@ jobs:
       # The sample (be/niord/sample/) is loaded only into the loopback database niord_sample and
       # never travels in a jar or an image — the safety rule of docs/fe-country-split-plan.md P9
       # (2026-10-19). The check Backend CI runs after its build (be/k8s/scripts/check-no-sample.sh),
-      # here over what this job deploys and hands on: niord-base and its test-jar, the base
+      # here over what this job hands on: niord-base and its test-jar, the base
       # product's bootstrap zip, and dist/, the split jars the Harbor job builds the image from.
-      # Before the deploy, so a jar that carries the sample publishes nothing.
+      # Before the packages are collected, so a jar that carries the sample publishes nothing.
       - name: No jar carries the sample
         run: k8s/scripts/check-no-sample.sh niord/sample niord/target/*.jar niord-bootstrap/target/*.zip dist
 
       # The local-run zip, org.niord:niord-local-run:4.0.<run> (be/scripts/local-run-zip.sh, header:
       # its layout and why it is deterministic): the files a country's launcher takes for a local
       # run. It carries the sample by design, the one carrier P9 allows, for a local run only, so
-      # the step above is not given it; it is deployed below and never handed to the web-publish or
-      # harbor job, nor uploaded as a run artifact. Built here, before the first deploy, so a
-      # failure publishes nothing. No token in reach: it only copies and zips files of the tree.
+      # the step above is not given it. It leaves this job in the run artifact maven-packages alone,
+      # which the packages job fetches and no job that makes an image or a bundle does. A failure
+      # here publishes nothing.
       - name: Build the local-run zip ${{ env.VERSION }}
         run: |
           set -euo pipefail
           bash scripts/local-run-zip.sh "$RUNNER_TEMP/niord-local-run.zip"
           unzip -l "$RUNNER_TEMP/niord-local-run.zip"
 
-      # Only the parent pom, niord-base (with its test-jar) and the base product's bootstrap go out:
-      # the library is the one Maven artefact anyone builds on, and the bootstrap
-      # (org.niord:niord-bootstrap:4.0.<run>:zip, be/niord/bootstrap zipped by the be/niord-bootstrap
-      # module) is the data a new deployment, or a country's pipeline, applies once
-      # (docs/code-data-config-plan.md §7.1). Every deployable, niord-app included, ships as a
-      # container image and never as a jar (the executable fat jars are ~160 MB each).
-      - name: Deploy niord-parent, niord-base, niord-bootstrap ${{ env.VERSION }} to GitHub Packages of NiordOrg/niord
-        env:
-          NIORD_PUBLISH_USER: ${{ secrets.NIORDORG_PACKAGES_USER }}
-          NIORD_PUBLISH_TOKEN: ${{ secrets.NIORDORG_PACKAGES_TOKEN }}
-        run: |
-          set -euo pipefail
-          # Without -ntp on purpose: the "Uploaded to github:" transfer lines are the evidence of
-          # what was published, and they go into the summary. The registry is the pom's
-          # github.repository (NiordOrg/niord), not this repository's.
-          ./mvnw -B -e deploy -DskipTests \
-            -pl :niord-parent,:niord-base,:niord-bootstrap \
-            -Drevision="$VERSION" 2>&1 | tee deploy.log
-          {
-            echo "### GitHub Packages of NiordOrg/niord"
-            echo ""
-            echo '```'
-            grep -E "Uploaded to github: .*\.(jar|pom|zip) " deploy.log | sed -E 's/.*Uploaded to github: //; s/ \(.*//' || echo "(no upload lines found in deploy.log)"
-            echo '```'
-          } >> "$GITHUB_STEP_SUMMARY"
-
-      # The image tools, as org.niord:niord-image-tools:4.0.<run> (type zip) in the same registry:
-      # be/k8s/docker (the Dockerfile and its .dockerignore) and the scripts a country pipeline
-      # runs: the two it builds its image with, split-jar.sh and publish-images.sh, and the backend
-      # override check a country build runs over its jar, check-overrides.sh with the
-      # CheckOverrides.java it launches (docs/fe-country-split-plan.md §4.9). A country repository
-      # uses the tools of the base version it pins and copies nothing (docs/image-split-plan.md
-      # §7.2.1) — and it cannot check this private repository out, while a package of
-      # NiordOrg/niord needs no credential of it. The zip keeps the k8s/ layout, docker/ and
-      # scripts/ side by side, because publish-images.sh finds the Dockerfile at ../docker.
-      # deploy-file generates the pom.
-      - name: Deploy niord-image-tools ${{ env.VERSION }} to GitHub Packages of NiordOrg/niord
-        env:
-          NIORD_PUBLISH_USER: ${{ secrets.NIORDORG_PACKAGES_USER }}
-          NIORD_PUBLISH_TOKEN: ${{ secrets.NIORDORG_PACKAGES_TOKEN }}
+      # The image tools, org.niord:niord-image-tools:4.0.<run> (type zip): be/k8s/docker (the
+      # Dockerfile and its .dockerignore) and the scripts a country pipeline runs: the two it builds
+      # its image with, split-jar.sh and publish-images.sh, and the backend override check a country
+      # build runs over its jar, check-overrides.sh with the CheckOverrides.java it launches
+      # (docs/fe-country-split-plan.md §4.9). A country repository uses the tools of the base version
+      # it pins and copies nothing (docs/image-split-plan.md §7.2.1). The zip keeps the k8s/ layout,
+      # docker/ and scripts/ side by side, because publish-images.sh finds the Dockerfile at ../docker.
+      - name: Build the image tools zip ${{ env.VERSION }}
         run: |
           set -euo pipefail
           rm -f "$RUNNER_TEMP/niord-image-tools.zip"
           (cd k8s && zip -q -X "$RUNNER_TEMP/niord-image-tools.zip" \
              docker/Dockerfile docker/.dockerignore scripts/split-jar.sh scripts/publish-images.sh \
              scripts/check-overrides.sh scripts/CheckOverrides.java)
-          ./mvnw -B -e -N deploy:deploy-file \
-            -Durl="https://maven.pkg.github.com/NiordOrg/niord" -DrepositoryId=github \
-            -DgroupId=org.niord -DartifactId=niord-image-tools -Dversion="$VERSION" \
-            -Dpackaging=zip -Dfile="$RUNNER_TEMP/niord-image-tools.zip" -DgeneratePom=true 2>&1 | tee tools.log
-          {
-            echo "### GitHub Packages of NiordOrg/niord (image tools)"
-            echo ""
-            echo '```'
-            grep -E "Uploaded to github: .*\.(zip|pom) " tools.log | sed -E 's/.*Uploaded to github: //; s/ \(.*//' || echo "(no upload lines found in tools.log)"
-            echo '```'
-          } >> "$GITHUB_STEP_SUMMARY"
 
-      # The local-run zip built above, as org.niord:niord-local-run:4.0.<run> (type zip) in the same
-      # registry: scripts/ with the launcher library local-run-lib.sh, bootstrap.sh beside it and
-      # load-sample.sh, sample/ with the sample's SQL and attachments, docker-compose.yml and the
-      # local realm keycloak/niord-realm-local.json. The backend contract, country-api.md, is not in
-      # it: its one published home is the kit package, org.niord:niord-country-kit, below. A
-      # country's launcher fetches it at the version it pins with `dependency:copy`, beside
-      # niord-bootstrap. For a local run only: it holds known passwords (the sample users',
-      # Keycloak's admin, the database's), and is never an image input. deploy-file generates the
-      # pom, as for the image tools.
-      - name: Deploy niord-local-run ${{ env.VERSION }} to GitHub Packages of NiordOrg/niord
-        env:
-          NIORD_PUBLISH_USER: ${{ secrets.NIORDORG_PACKAGES_USER }}
-          NIORD_PUBLISH_TOKEN: ${{ secrets.NIORDORG_PACKAGES_TOKEN }}
+      # Every file the packages job uploads, in one folder under its published name, with their
+      # SHA256SUMS. That file's own hash goes on as a job output, which nothing that fetches or
+      # writes a run artifact can change. The poms are the flattened ones (be/pom.xml,
+      # flatten-maven-plugin): the version written out, as a consumer outside the reactor needs it.
+      # The parent's hash is the release notes' third line.
+      - name: Collect the packages ${{ env.VERSION }}
+        id: packages
         run: |
           set -euo pipefail
-          ./mvnw -B -e -N deploy:deploy-file \
-            -Durl="https://maven.pkg.github.com/NiordOrg/niord" -DrepositoryId=github \
-            -DgroupId=org.niord -DartifactId=niord-local-run -Dversion="$VERSION" \
-            -Dpackaging=zip -Dfile="$RUNNER_TEMP/niord-local-run.zip" -DgeneratePom=true 2>&1 | tee local-run.log
+          out="$RUNNER_TEMP/maven-packages"
+          rm -rf "$out"
+          mkdir -p "$out"
+          cp .flattened-pom.xml "$out/niord-parent-$VERSION.pom"
+          cp niord/.flattened-pom.xml "$out/niord-base-$VERSION.pom"
+          cp "niord/target/niord-base-$VERSION.jar" "niord/target/niord-base-$VERSION-tests.jar" "$out/"
+          cp niord-bootstrap/.flattened-pom.xml "$out/niord-bootstrap-$VERSION.pom"
+          cp "niord-bootstrap/target/niord-bootstrap-$VERSION.zip" "$out/"
+          cp "$RUNNER_TEMP/niord-image-tools.zip" "$out/niord-image-tools-$VERSION.zip"
+          cp "$RUNNER_TEMP/niord-local-run.zip" "$out/niord-local-run-$VERSION.zip"
+          cp "$RUNNER_TEMP/niord-fe-src-$VERSION.zip" "$RUNNER_TEMP/niord-country-kit-$VERSION.zip" "$out/"
+          cd "$out"
+          for pom in *.pom; do
+            if ! grep -Fq "<version>$VERSION</version>" "$pom"; then
+              echo "::error::$pom does not name the version $VERSION: it is not the flattened pom."
+              exit 1
+            fi
+          done
+          sha256sum -- *.jar *.pom *.zip > SHA256SUMS
+          cat SHA256SUMS
           {
-            echo "### GitHub Packages of NiordOrg/niord (local run)"
-            echo ""
-            echo '```'
-            grep -E "Uploaded to github: .*\.(zip|pom) " local-run.log | sed -E 's/.*Uploaded to github: //; s/ \(.*//' || echo "(no upload lines found in local-run.log)"
-            echo '```'
-          } >> "$GITHUB_STEP_SUMMARY"
+            echo "parent_sha256=$(sha256sum "niord-parent-$VERSION.pom" | cut -d' ' -f1)"
+            echo "sums_sha256=$(sha256sum SHA256SUMS | cut -d' ' -f1)"
+          } >> "$GITHUB_OUTPUT"
 
-      # The source zip the first step built and checked, as org.niord.web:niord-fe-src:4.0.<run>
-      # (type zip) in the same registry: the base product's frontend sources — the files of fe/
-      # that the explicit include list country-kit/zip-include.json selects and catalog.json at
-      # the root; no entry outside the list and no country word (the guard above). A country's set-up fetches it at the version it pins with `dependency:copy`
-      # and verifies it by its sha256 (docs/fe-country-split-plan.md §3.1-§3.2). deploy-file
-      # generates the pom, as for the image tools; the sha256 line goes into the summary beside
-      # the upload lines.
-      - name: Deploy niord-fe-src ${{ env.VERSION }} to GitHub Packages of NiordOrg/niord
-        env:
-          NIORD_PUBLISH_USER: ${{ secrets.NIORDORG_PACKAGES_USER }}
-          NIORD_PUBLISH_TOKEN: ${{ secrets.NIORDORG_PACKAGES_TOKEN }}
-          FE_SRC_SHA256: ${{ steps.fe-src.outputs.sha256 }}
-        run: |
-          set -euo pipefail
-          ./mvnw -B -e -N deploy:deploy-file \
-            -Durl="https://maven.pkg.github.com/NiordOrg/niord" -DrepositoryId=github \
-            -DgroupId=org.niord.web -DartifactId=niord-fe-src -Dversion="$VERSION" \
-            -Dpackaging=zip -Dfile="$RUNNER_TEMP/niord-fe-src-$VERSION.zip" -DgeneratePom=true 2>&1 | tee fe-src.log
-          {
-            echo "### GitHub Packages of NiordOrg/niord (frontend source zip)"
-            echo ""
-            echo '```'
-            grep -E "Uploaded to github: .*\.(zip|pom) " fe-src.log | sed -E 's/.*Uploaded to github: //; s/ \(.*//' || echo "(no upload lines found in fe-src.log)"
-            echo ""
-            echo "$FE_SRC_SHA256  niord-fe-src-$VERSION.zip"
-            echo '```'
-          } >> "$GITHUB_STEP_SUMMARY"
-
-      # The kit package the second step built and checked, as org.niord:niord-country-kit:4.0.<run>
-      # (type zip) in the same registry, the groupId of the other whole-repository packages: the
-      # country kit (set-up, the guides, the templates and the example country) with the backend
-      # contract as docs/country-api.md and the marker kit.json, no entry outside
-      # country-kit/kit-include.json, no import leaving the package and no country word. Published
-      # beside niord-fe-src, which carries nothing of the kit. deploy-file generates the pom; the
-      # sha256 line goes into the summary beside the upload lines.
-      - name: Deploy niord-country-kit ${{ env.VERSION }} to GitHub Packages of NiordOrg/niord
-        env:
-          NIORD_PUBLISH_USER: ${{ secrets.NIORDORG_PACKAGES_USER }}
-          NIORD_PUBLISH_TOKEN: ${{ secrets.NIORDORG_PACKAGES_TOKEN }}
-          KIT_SHA256: ${{ steps.kit.outputs.sha256 }}
-        run: |
-          set -euo pipefail
-          ./mvnw -B -e -N deploy:deploy-file \
-            -Durl="https://maven.pkg.github.com/NiordOrg/niord" -DrepositoryId=github \
-            -DgroupId=org.niord -DartifactId=niord-country-kit -Dversion="$VERSION" \
-            -Dpackaging=zip -Dfile="$RUNNER_TEMP/niord-country-kit-$VERSION.zip" -DgeneratePom=true 2>&1 | tee kit.log
-          {
-            echo "### GitHub Packages of NiordOrg/niord (country kit)"
-            echo ""
-            echo '```'
-            grep -E "Uploaded to github: .*\.(zip|pom) " kit.log | sed -E 's/.*Uploaded to github: //; s/ \(.*//' || echo "(no upload lines found in kit.log)"
-            echo ""
-            echo "$KIT_SHA256  niord-country-kit-$VERSION.zip"
-            echo '```'
-          } >> "$GITHUB_STEP_SUMMARY"
+      # For the packages job alone: it carries the local-run zip, which no image job may be given.
+      - name: Hand the packages to the packages job
+        uses: actions/upload-artifact@v4
+        with:
+          name: maven-packages
+          path: ${{ runner.temp }}/maven-packages/
+          if-no-files-found: error
+          retention-days: 1
+          compression-level: 0   # jars and zips already
 
       # The split jars, ~185 MB (the third-party jars once, niord-base and a thin jar per module).
       - name: Hand the jars to the Harbor job
@@ -846,6 +815,239 @@ jobs:
           if-no-files-found: error
           retention-days: 1
           compression-level: 0   # a zip already
+
+  # ---------------------------------------------------------------------------
+  # Upload the packages the build job finished to GitHub Packages. The one job
+  # that uploads them, and it builds nothing: no build goal, no cache, no
+  # script of the tree but the Maven wrapper, and be/ is checked out for that
+  # wrapper and the reactor pom (the managed version of the deploy plugin)
+  # only. The files are checked before the login is given to a step, and
+  # anything but exactly the expected files, each with the hash the build job
+  # gave, uploads nothing.
+  #
+  # The registry refuses a version's file it has already, so a run of this job
+  # that failed half-way cannot be finished by "Re-run failed jobs": the next
+  # publish carries the changes, or retract-version.yml removes what went up.
+  # ---------------------------------------------------------------------------
+  packages:
+    name: Upload the packages
+    needs: [ gate, build ]
+    if: needs.gate.outputs.publish == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    # The publishing token lives on this environment (main only) and nowhere else.
+    environment: publish
+    permissions:
+      contents: read
+    defaults:
+      run:
+        working-directory: be
+    env:
+      VERSION: ${{ needs.gate.outputs.version }}
+    outputs:
+      # The hash of the parent pom as this job uploaded it, which the tag job holds to the build
+      # job's before it writes the release notes.
+      parent_sha256: ${{ steps.check.outputs.parent_sha256 }}
+    steps:
+      # be/ only, for the Maven wrapper and the reactor pom the deploy reads.
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.gate.outputs.sha }}
+          sparse-checkout: be
+          persist-credentials: false
+
+      - name: Fetch the packages
+        uses: actions/download-artifact@v4
+        with:
+          name: maven-packages
+          path: ${{ runner.temp }}/maven-packages
+
+      # SHA256SUMS against the build job's output, each file against SHA256SUMS, and the folder
+      # against the list of what is published: a file more or less stops the job too. The folder
+      # reaches the upload steps as $PACKAGES.
+      - name: Check the packages against the build job's hashes
+        id: check
+        env:
+          SUMS_SHA256: ${{ needs.build.outputs.sums_sha256 }}
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP/maven-packages"
+          if ! [[ "$SUMS_SHA256" =~ ^[0-9a-f]{64}$ ]]; then
+            echo "::error::The build job gave no sha256 of SHA256SUMS. Nothing is uploaded."
+            exit 1
+          fi
+          actual=$(sha256sum SHA256SUMS | cut -d' ' -f1)
+          if [ "$actual" != "$SUMS_SHA256" ]; then
+            echo "::error::SHA256SUMS has sha256 $actual, but the build job wrote $SUMS_SHA256. Nothing is uploaded."
+            exit 1
+          fi
+          expected=$(printf '%s\n' \
+            "niord-parent-$VERSION.pom" \
+            "niord-base-$VERSION.pom" "niord-base-$VERSION.jar" "niord-base-$VERSION-tests.jar" \
+            "niord-bootstrap-$VERSION.pom" "niord-bootstrap-$VERSION.zip" \
+            "niord-image-tools-$VERSION.zip" "niord-local-run-$VERSION.zip" \
+            "niord-fe-src-$VERSION.zip" "niord-country-kit-$VERSION.zip" | LC_ALL=C sort)
+          listed=$(sed -E 's/^[0-9a-f]{64} [ *]//' SHA256SUMS | LC_ALL=C sort)
+          found=$(find . -mindepth 1 ! -name SHA256SUMS | sed 's#^\./##' | LC_ALL=C sort)
+          if [ "$listed" != "$expected" ] || [ "$found" != "$expected" ]; then
+            echo "::error::The packages are not exactly the files this version publishes. Nothing is uploaded."
+            printf 'expected:\n%s\nin SHA256SUMS:\n%s\nfetched:\n%s\n' "$expected" "$listed" "$found"
+            exit 1
+          fi
+          if ! sha256sum -c --strict SHA256SUMS; then
+            echo "::error::A package is not the file the build job made. Nothing is uploaded."
+            exit 1
+          fi
+          echo "parent_sha256=$(sha256sum "niord-parent-$VERSION.pom" | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
+          echo "PACKAGES=$RUNNER_TEMP/maven-packages" >> "$GITHUB_ENV"
+
+      # server-id `github` matches -DrepositoryId below; setup-java writes a settings.xml whose
+      # server reads the two named environment variables, set on the upload steps. No Maven cache.
+      - name: Set up JDK 25 (Temurin) + GitHub Packages credentials
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '25'
+          server-id: github
+          server-username: NIORD_PUBLISH_USER
+          server-password: NIORD_PUBLISH_TOKEN
+
+      # Only the parent pom, niord-base (with its test-jar) and the base product's bootstrap go out
+      # of the reactor: the library is the one Maven artefact anyone builds on, and the bootstrap
+      # (org.niord:niord-bootstrap:4.0.<run>:zip, be/niord/bootstrap zipped by the be/niord-bootstrap
+      # module) is the data a new deployment, or a country's pipeline, applies once
+      # (docs/code-data-config-plan.md §7.1). Every deployable, niord-app included, ships as a
+      # container image and never as a jar (the executable fat jars are ~160 MB each).
+      # deploy:deploy-file takes everything from its parameters; -N reads the reactor pom for the
+      # wrapper and the managed plugin version only. Without -ntp on purpose, in every upload step:
+      # the "Uploaded to github:" transfer lines are the evidence of what was published, and they go
+      # into the summary. The registry is the pom's github.repository (NiordOrg/niord), not this
+      # repository's.
+      - name: Upload niord-parent, niord-base, niord-bootstrap ${{ env.VERSION }} to GitHub Packages of NiordOrg/niord
+        env:
+          NIORD_PUBLISH_USER: ${{ secrets.NIORDORG_PACKAGES_USER }}
+          NIORD_PUBLISH_TOKEN: ${{ secrets.NIORDORG_PACKAGES_TOKEN }}
+        run: |
+          set -euo pipefail
+          ./mvnw -B -e -N deploy:deploy-file \
+            -Durl="https://maven.pkg.github.com/NiordOrg/niord" -DrepositoryId=github \
+            -DgroupId=org.niord -DartifactId=niord-parent -Dversion="$VERSION" \
+            -Dpackaging=pom -Dfile="$PACKAGES/niord-parent-$VERSION.pom" \
+            -DpomFile="$PACKAGES/niord-parent-$VERSION.pom" 2>&1 | tee deploy.log
+          ./mvnw -B -e -N deploy:deploy-file \
+            -Durl="https://maven.pkg.github.com/NiordOrg/niord" -DrepositoryId=github \
+            -DgroupId=org.niord.base -DartifactId=niord-base -Dversion="$VERSION" \
+            -Dpackaging=jar -Dfile="$PACKAGES/niord-base-$VERSION.jar" \
+            -DpomFile="$PACKAGES/niord-base-$VERSION.pom" \
+            -Dfiles="$PACKAGES/niord-base-$VERSION-tests.jar" -Dclassifiers=tests -Dtypes=jar 2>&1 | tee -a deploy.log
+          ./mvnw -B -e -N deploy:deploy-file \
+            -Durl="https://maven.pkg.github.com/NiordOrg/niord" -DrepositoryId=github \
+            -DgroupId=org.niord -DartifactId=niord-bootstrap -Dversion="$VERSION" \
+            -Dpackaging=zip -Dfile="$PACKAGES/niord-bootstrap-$VERSION.zip" \
+            -DpomFile="$PACKAGES/niord-bootstrap-$VERSION.pom" 2>&1 | tee -a deploy.log
+          {
+            echo "### GitHub Packages of NiordOrg/niord"
+            echo ""
+            echo '```'
+            grep -E "Uploaded to github: .*\.(jar|pom|zip) " deploy.log | sed -E 's/.*Uploaded to github: //; s/ \(.*//' || echo "(no upload lines found in deploy.log)"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      # The image tools (the build job says what is in them): a package of NiordOrg/niord needs no
+      # credential of this repository to read. deploy-file generates the pom.
+      - name: Upload niord-image-tools ${{ env.VERSION }} to GitHub Packages of NiordOrg/niord
+        env:
+          NIORD_PUBLISH_USER: ${{ secrets.NIORDORG_PACKAGES_USER }}
+          NIORD_PUBLISH_TOKEN: ${{ secrets.NIORDORG_PACKAGES_TOKEN }}
+        run: |
+          set -euo pipefail
+          ./mvnw -B -e -N deploy:deploy-file \
+            -Durl="https://maven.pkg.github.com/NiordOrg/niord" -DrepositoryId=github \
+            -DgroupId=org.niord -DartifactId=niord-image-tools -Dversion="$VERSION" \
+            -Dpackaging=zip -Dfile="$PACKAGES/niord-image-tools-$VERSION.zip" -DgeneratePom=true 2>&1 | tee tools.log
+          {
+            echo "### GitHub Packages of NiordOrg/niord (image tools)"
+            echo ""
+            echo '```'
+            grep -E "Uploaded to github: .*\.(zip|pom) " tools.log | sed -E 's/.*Uploaded to github: //; s/ \(.*//' || echo "(no upload lines found in tools.log)"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      # The local-run zip, type zip: scripts/ with the launcher library local-run-lib.sh, bootstrap.sh
+      # beside it and load-sample.sh, sample/ with the sample's SQL and attachments,
+      # docker-compose.yml and the local realm keycloak/niord-realm-local.json. The backend contract,
+      # country-api.md, is not in it: its one published home is the kit package. A country's launcher
+      # fetches it at the version it pins with `dependency:copy`, beside niord-bootstrap. For a local
+      # run only: it holds known passwords (the sample users', Keycloak's admin, the database's), and
+      # is never an image input.
+      - name: Upload niord-local-run ${{ env.VERSION }} to GitHub Packages of NiordOrg/niord
+        env:
+          NIORD_PUBLISH_USER: ${{ secrets.NIORDORG_PACKAGES_USER }}
+          NIORD_PUBLISH_TOKEN: ${{ secrets.NIORDORG_PACKAGES_TOKEN }}
+        run: |
+          set -euo pipefail
+          ./mvnw -B -e -N deploy:deploy-file \
+            -Durl="https://maven.pkg.github.com/NiordOrg/niord" -DrepositoryId=github \
+            -DgroupId=org.niord -DartifactId=niord-local-run -Dversion="$VERSION" \
+            -Dpackaging=zip -Dfile="$PACKAGES/niord-local-run-$VERSION.zip" -DgeneratePom=true 2>&1 | tee local-run.log
+          {
+            echo "### GitHub Packages of NiordOrg/niord (local run)"
+            echo ""
+            echo '```'
+            grep -E "Uploaded to github: .*\.(zip|pom) " local-run.log | sed -E 's/.*Uploaded to github: //; s/ \(.*//' || echo "(no upload lines found in local-run.log)"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      # The base product's frontend sources, type zip, as the build job built and checked them: no
+      # entry outside country-kit/zip-include.json and no country word. A country's set-up fetches it
+      # at the version it pins with `dependency:copy` and verifies it by its sha256
+      # (docs/fe-country-split-plan.md §3.1-§3.2), whose line goes into the summary beside the upload
+      # lines.
+      - name: Upload niord-fe-src ${{ env.VERSION }} to GitHub Packages of NiordOrg/niord
+        env:
+          NIORD_PUBLISH_USER: ${{ secrets.NIORDORG_PACKAGES_USER }}
+          NIORD_PUBLISH_TOKEN: ${{ secrets.NIORDORG_PACKAGES_TOKEN }}
+          FE_SRC_SHA256: ${{ needs.build.outputs.fe_src_sha256 }}
+        run: |
+          set -euo pipefail
+          ./mvnw -B -e -N deploy:deploy-file \
+            -Durl="https://maven.pkg.github.com/NiordOrg/niord" -DrepositoryId=github \
+            -DgroupId=org.niord.web -DartifactId=niord-fe-src -Dversion="$VERSION" \
+            -Dpackaging=zip -Dfile="$PACKAGES/niord-fe-src-$VERSION.zip" -DgeneratePom=true 2>&1 | tee fe-src.log
+          {
+            echo "### GitHub Packages of NiordOrg/niord (frontend source zip)"
+            echo ""
+            echo '```'
+            grep -E "Uploaded to github: .*\.(zip|pom) " fe-src.log | sed -E 's/.*Uploaded to github: //; s/ \(.*//' || echo "(no upload lines found in fe-src.log)"
+            echo ""
+            echo "$FE_SRC_SHA256  niord-fe-src-$VERSION.zip"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      # The country kit's package, type zip, in the groupId of the other whole-repository packages:
+      # set-up, the guides, the templates and the example country, with the backend contract as
+      # docs/country-api.md and the marker kit.json. Published beside niord-fe-src, which carries
+      # nothing of the kit.
+      - name: Upload niord-country-kit ${{ env.VERSION }} to GitHub Packages of NiordOrg/niord
+        env:
+          NIORD_PUBLISH_USER: ${{ secrets.NIORDORG_PACKAGES_USER }}
+          NIORD_PUBLISH_TOKEN: ${{ secrets.NIORDORG_PACKAGES_TOKEN }}
+          KIT_SHA256: ${{ needs.build.outputs.kit_sha256 }}
+        run: |
+          set -euo pipefail
+          ./mvnw -B -e -N deploy:deploy-file \
+            -Durl="https://maven.pkg.github.com/NiordOrg/niord" -DrepositoryId=github \
+            -DgroupId=org.niord -DartifactId=niord-country-kit -Dversion="$VERSION" \
+            -Dpackaging=zip -Dfile="$PACKAGES/niord-country-kit-$VERSION.zip" -DgeneratePom=true 2>&1 | tee kit.log
+          {
+            echo "### GitHub Packages of NiordOrg/niord (country kit)"
+            echo ""
+            echo '```'
+            grep -E "Uploaded to github: .*\.(zip|pom) " kit.log | sed -E 's/.*Uploaded to github: //; s/ \(.*//' || echo "(no upload lines found in kit.log)"
+            echo ""
+            echo "$KIT_SHA256  niord-country-kit-$VERSION.zip"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
 
   # ---------------------------------------------------------------------------
   # The administration web app, the generic production build. The image
@@ -914,14 +1116,14 @@ jobs:
   #
   # A job of its own, apart from web: the publishing token is in the same job
   # as Maven and zip only, never as npm's install scripts, which could read it
-  # and publish a poisoned version for every country. It waits for build as
-  # harbor does, so a version whose source zip or kit package check or reactor
-  # build fails gets no bundle either, and runs beside harbor, so a publish
-  # takes no longer.
+  # and publish a poisoned version for every country. It waits for packages as
+  # harbor does, so a version whose source zip or kit package check, reactor
+  # build or upload fails gets no bundle either, and runs beside harbor, so a
+  # publish takes no longer.
   # ---------------------------------------------------------------------------
   web-publish:
     name: Deploy the web app bundle
-    needs: [ gate, web, build ]
+    needs: [ gate, web, packages ]
     if: needs.gate.outputs.publish == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -970,7 +1172,7 @@ jobs:
           ls -l pkg
 
       # server-id `github` matches -DrepositoryId below; setup-java writes a settings.xml whose
-      # server reads the two named environment variables, set on the deploy step, as in the build job.
+      # server reads the two named environment variables, set on the deploy step, as in the packages job.
       - name: Set up JDK 25 (Temurin) + GitHub Packages credentials
         uses: actions/setup-java@v4
         with:
@@ -981,7 +1183,7 @@ jobs:
           server-password: NIORD_PUBLISH_TOKEN
 
       # deploy:deploy-file takes everything from its parameters; -N reads the reactor pom for the
-      # wrapper and the managed plugin version only. Without -ntp on purpose, as in the build job:
+      # wrapper and the managed plugin version only. Without -ntp on purpose, as in the packages job:
       # the "Uploaded to github:" lines are the evidence of what was published and go into the
       # summary.
       - name: Deploy niord-web-admin ${{ env.VERSION }} to GitHub Packages of NiordOrg/niord
@@ -992,7 +1194,7 @@ jobs:
         run: |
           set -euo pipefail
           pkg="$GITHUB_WORKSPACE/fe/pkg"
-          # The same registry as the build job's deploy: the reactor pom's github.repository.
+          # The same registry as the packages job's uploads: the reactor pom's github.repository.
           ./mvnw -B -e -N deploy:deploy-file \
             -Durl="https://maven.pkg.github.com/NiordOrg/niord" -DrepositoryId=github \
             -DgroupId=org.niord.web -DartifactId=niord-web-admin -Dversion="$VERSION" \
@@ -1013,7 +1215,8 @@ jobs:
   # ---------------------------------------------------------------------------
   harbor:
     name: Push images + chart to Harbor
-    needs: [ gate, build, web ]
+    # packages: an image never appears in Harbor for a version whose library did not go up.
+    needs: [ gate, build, packages, web ]
     runs-on: ubuntu-latest
     timeout-minutes: 20
     # The Harbor robot credentials live on this environment and nowhere else.
@@ -1135,29 +1338,28 @@ jobs:
   # push the tag by hand and then make the release. Everything else is already
   # published; until the tag exists, the gate does not know this commit is.
   #
-  # After the tag, the GitHub release on it: its notes carry two lines,
-  # `<sha256>  niord-fe-src-4.0.<run>.zip` and
-  # `<sha256>  niord-country-kit-4.0.<run>.zip` (sha256sum's form, which a
-  # country's pins and Frontend CI's upgrade test read, one line per zip) and,
-  # after them, a sentence naming the version's Maven packages (not of that
+  # After the tag, the GitHub release on it: its notes carry three lines,
+  # `<sha256>  niord-fe-src-4.0.<run>.zip`,
+  # `<sha256>  niord-country-kit-4.0.<run>.zip` and
+  # `<sha256>  niord-parent-4.0.<run>.pom` (sha256sum's form, one line per
+  # file: a country's pins and Frontend CI's upgrade test read the zips', a
+  # country's Base bump workflow all three) and, after them, a sentence naming the version's Maven packages (not of that
   # form), and both zips are attached. A release made by hand from a failure
-  # summary below carries the two sha256 lines only, which is all any reader
+  # summary below carries the three sha256 lines only, which is all any reader
   # needs. The zips come from the build job as the run artifacts niord-fe-src
   # and niord-country-kit and are each checked against the sha256 the build
   # job computed; those artifacts are deleted only once the release exists, so
   # after a refused tag the by-hand commands can still take them from this
   # run, within its day.
   #
-  # First, though, the jars and the bundle go. They reached the harbor job (and
-  # the bundle the web-publish job) as artifacts of this run, which GitHub
+  # First, though, the jars, the bundle and the packages go. They reached the
+  # harbor, web-publish and packages jobs as artifacts of this run, which GitHub
   # keeps for at least a day (retention-days: 1 is its minimum). They are
-  # ~0.2 GB a run (~0.5 GB before the jars were
-  # split), and the Free plan gives the organisation 0.5 GB of Actions storage
-  # for a whole month across all its private repositories, billed by the hour:
-  # the five publish runs of 2026-09-29 held 2.5 GB at once, and 90 % of the
-  # month was gone in four days (a third of it spent by another repository). So they are deleted as
-  # soon as harbor and web-publish are done with them — here, because this job
-  # already runs only after both succeeded (after a failure they stay their
+  # ~0.2 GB a run, and nobody needs them after it. A public repository's
+  # artifacts cost no storage; in the earlier private repository they did, and
+  # the deletion was made for that. They are deleted as
+  # soon as those jobs are done with them — here, because this job
+  # already runs only after all three succeeded (after a failure they stay their
   # day, so "Re-run failed jobs" still finds them), and runs nothing but gh
   # and git, so the token that may delete artifacts never reaches a
   # third-party CLI. Not the harbor job's token, for that reason, and not a
@@ -1166,7 +1368,7 @@ jobs:
   # ---------------------------------------------------------------------------
   tag:
     name: Tag
-    needs: [ gate, build, web-publish, harbor ]
+    needs: [ gate, build, packages, web-publish, harbor ]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
@@ -1179,8 +1381,8 @@ jobs:
       # A failure here costs storage, not the release: everything is published by now, so each
       # artifact that could not be deleted is a warning annotation and the step goes red without
       # the job (continue-on-error) — the tag is still pushed, and the artifacts expire in a day.
-      # No `set -e`: one failed call must not skip the other artifact.
-      - name: Delete deployable-jars and web-bundles
+      # No `set -e`: one failed call must not skip the other artifacts.
+      - name: Delete deployable-jars, web-bundles and maven-packages
         continue-on-error: true
         env:
           GH_TOKEN: ${{ github.token }}
@@ -1189,8 +1391,8 @@ jobs:
         run: |
           set -uo pipefail
           if ! artifacts=$(gh api "repos/$REPO/actions/runs/$RUN_ID/artifacts?per_page=100" \
-                 --jq '.artifacts[] | select(.name == "deployable-jars" or .name == "web-bundles") | "\(.id) \(.name)"'); then
-            echo "::warning title=Artifacts not deleted::could not list this run's artifacts; deployable-jars and web-bundles stay until they expire"
+                 --jq '.artifacts[] | select(.name == "deployable-jars" or .name == "web-bundles" or .name == "maven-packages") | "\(.id) \(.name)"'); then
+            echo "::warning title=Artifacts not deleted::could not list this run's artifacts; deployable-jars, web-bundles and maven-packages stay until they expire"
             exit 1
           fi
           failed=0
@@ -1213,6 +1415,7 @@ jobs:
         env:
           FE_SRC_SHA256: ${{ needs.build.outputs.fe_src_sha256 }}
           KIT_SHA256: ${{ needs.build.outputs.kit_sha256 }}
+          PARENT_SHA256: ${{ needs.build.outputs.parent_sha256 }}
         run: |
           set -euo pipefail
           git tag "v$VERSION" "$SHA"
@@ -1243,14 +1446,15 @@ jobs:
             echo "create releases. They are this run's artifacts \`niord-fe-src\` and \`niord-country-kit\`"
             echo "for a day; after that, fetch \`org.niord.web:niord-fe-src:$VERSION:zip\` and"
             echo "\`org.niord:niord-country-kit:$VERSION:zip\` from the registry with \`dependency:copy\`."
-            echo "Their sha256 must be \`$FE_SRC_SHA256\` and \`$KIT_SHA256\`:"
+            echo "Their sha256 must be \`$FE_SRC_SHA256\` and \`$KIT_SHA256\`. The notes' third"
+            echo "line, \`$PARENT_SHA256\`, is the niord-parent pom's, uploaded by this run:"
             echo ""
             echo '```bash'
             echo "gh run download $GITHUB_RUN_ID --repo $GITHUB_REPOSITORY -n niord-fe-src -D fe-src"
             echo "gh run download $GITHUB_RUN_ID --repo $GITHUB_REPOSITORY -n niord-country-kit -D kit"
             echo "sha256sum fe-src/niord-fe-src-$VERSION.zip"
             echo "sha256sum kit/niord-country-kit-$VERSION.zip"
-            echo "gh release create v$VERSION fe-src/niord-fe-src-$VERSION.zip kit/niord-country-kit-$VERSION.zip --repo $GITHUB_REPOSITORY --verify-tag --title v$VERSION --notes \"\$(printf '%s  %s\\n' $FE_SRC_SHA256 niord-fe-src-$VERSION.zip $KIT_SHA256 niord-country-kit-$VERSION.zip)\""
+            echo "gh release create v$VERSION fe-src/niord-fe-src-$VERSION.zip kit/niord-country-kit-$VERSION.zip --repo $GITHUB_REPOSITORY --verify-tag --title v$VERSION --notes \"\$(printf '%s  %s\\n' $FE_SRC_SHA256 niord-fe-src-$VERSION.zip $KIT_SHA256 niord-country-kit-$VERSION.zip $PARENT_SHA256 niord-parent-$VERSION.pom)\""
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
           exit 1
@@ -1267,12 +1471,13 @@ jobs:
           name: niord-country-kit
           path: kit
 
-      # Each zip is checked against the sha256 the build job computed before the zip it deployed;
-      # the notes hold the two sha256s in sha256sum's form, one line per zip, and no other line of
-      # that shape, since Frontend CI's upgrade test and a country's pins read exactly one line for
-      # each zip's name. Then one sentence names the version's Maven packages, the ones the build
-      # and web-publish jobs deployed (release-workflows.test.mjs holds it to their deploys and to
-      # retract-version.yml's list). The by-hand command of a failure summary gives the two sha256
+      # Each zip is checked against the sha256 the build job computed of the zip it handed on, and
+      # the sha256 of the parent pom the packages job uploaded against the build job's. The notes
+      # hold the three sha256s in sha256sum's form, one line per file, and no other line of that
+      # shape: Frontend CI's upgrade test, a country's pins and its Base bump workflow read exactly
+      # one line for each name. Then one sentence names the version's Maven packages, the ones the
+      # packages and web-publish jobs deployed (release-workflows.test.mjs holds it to their deploys and to
+      # retract-version.yml's list). The by-hand command of a failure summary gives the three sha256
       # lines only, which is all any reader needs. --verify-tag: the release is made on the tag
       # pushed above, never a new one.
       - name: Release v${{ env.VERSION }}
@@ -1281,6 +1486,8 @@ jobs:
           REPO: ${{ github.repository }}
           FE_SRC_SHA256: ${{ needs.build.outputs.fe_src_sha256 }}
           KIT_SHA256: ${{ needs.build.outputs.kit_sha256 }}
+          PARENT_SHA256: ${{ needs.build.outputs.parent_sha256 }}
+          UPLOADED_PARENT_SHA256: ${{ needs.packages.outputs.parent_sha256 }}
         run: |
           set -euo pipefail
           zip="fe-src/niord-fe-src-$VERSION.zip"
@@ -1290,15 +1497,20 @@ jobs:
           for check in "$zip $sha $FE_SRC_SHA256" "$kit $kit_sha $KIT_SHA256"; do
             read -r file actual built <<< "$check"
             if [ -z "${built:-}" ] || [ "$actual" != "$built" ]; then
-              echo "::error::$file has sha256 $actual, but the build job built and deployed '${built:-}'."
+              echo "::error::$file has sha256 $actual, but the build job built '${built:-}'."
               exit 1
             fi
           done
+          if ! [[ "$PARENT_SHA256" =~ ^[0-9a-f]{64}$ ]] || [ "$UPLOADED_PARENT_SHA256" != "$PARENT_SHA256" ]; then
+            echo "::error::The niord-parent pom that was uploaded has sha256 '$UPLOADED_PARENT_SHA256', but the build job made '$PARENT_SHA256'."
+            exit 1
+          fi
           {
             echo "The base product's frontend sources for $VERSION, org.niord.web:niord-fe-src:$VERSION:zip, and its country kit, org.niord:niord-country-kit:$VERSION:zip, in the GitHub Packages registry of NiordOrg/niord, both attached here as well."
             echo ""
             echo "$sha  niord-fe-src-$VERSION.zip"
             echo "$kit_sha  niord-country-kit-$VERSION.zip"
+            echo "$PARENT_SHA256  niord-parent-$VERSION.pom"
             echo ""
             echo "The same version's Maven packages in that registry: org.niord:niord-parent, org.niord.base:niord-base, org.niord:niord-bootstrap (zip), org.niord:niord-image-tools (zip), org.niord:niord-local-run (zip; a local run only, never an image input), org.niord.web:niord-web-admin, org.niord.web:niord-fe-src (zip) and org.niord:niord-country-kit (zip)."
           } > notes.md
@@ -1314,7 +1526,7 @@ jobs:
               echo "gh run download $GITHUB_RUN_ID --repo $REPO -n niord-country-kit -D kit"
               echo "sha256sum fe-src/niord-fe-src-$VERSION.zip   # $sha"
               echo "sha256sum kit/niord-country-kit-$VERSION.zip   # $kit_sha"
-              echo "gh release create v$VERSION fe-src/niord-fe-src-$VERSION.zip kit/niord-country-kit-$VERSION.zip --repo $REPO --verify-tag --title v$VERSION --notes \"\$(printf '%s  %s\\n' $sha niord-fe-src-$VERSION.zip $kit_sha niord-country-kit-$VERSION.zip)\""
+              echo "gh release create v$VERSION fe-src/niord-fe-src-$VERSION.zip kit/niord-country-kit-$VERSION.zip --repo $REPO --verify-tag --title v$VERSION --notes \"\$(printf '%s  %s\\n' $sha niord-fe-src-$VERSION.zip $kit_sha niord-country-kit-$VERSION.zip $PARENT_SHA256 niord-parent-$VERSION.pom)\""
               echo '```'
             } >> "$GITHUB_STEP_SUMMARY"
             exit 1
@@ -1324,6 +1536,8 @@ jobs:
             echo ""
             echo "- \`niord-fe-src-$VERSION.zip\`, sha256 \`$sha\`"
             echo "- \`niord-country-kit-$VERSION.zip\`, sha256 \`$kit_sha\`"
+            echo ""
+            echo "Its notes also name the \`niord-parent-$VERSION.pom\` that was uploaded, sha256 \`$PARENT_SHA256\`."
           } >> "$GITHUB_STEP_SUMMARY"
 
       # As the deletion of the jars and the bundle above: a failure costs storage for a day, not the

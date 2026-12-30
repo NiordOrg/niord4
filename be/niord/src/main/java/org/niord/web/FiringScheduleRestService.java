@@ -24,6 +24,7 @@ import org.niord.core.schedule.FiringScheduleService;
 import org.niord.core.schedule.vo.FiringAreaPeriodsVo;
 import org.niord.core.schedule.vo.FiringScheduleVo;
 import org.niord.core.user.Roles;
+import org.niord.core.user.UserService;
 import org.niord.model.IJsonSerializable;
 import org.niord.model.message.MessageVo;
 import org.slf4j.Logger;
@@ -70,12 +71,15 @@ public class FiringScheduleRestService {
 
     private final MessageTagService messageTagService;
 
-    FiringScheduleRestService(FiringScheduleService firingScheduleService, FiringExerciseService firingExerciseService, DomainService domainService, MessageSeriesService messageSeriesService, MessageTagService messageTagService) {
+    private final UserService userService;
+
+    FiringScheduleRestService(FiringScheduleService firingScheduleService, FiringExerciseService firingExerciseService, DomainService domainService, MessageSeriesService messageSeriesService, MessageTagService messageTagService, UserService userService) {
         this.firingScheduleService = firingScheduleService;
         this.firingExerciseService = firingExerciseService;
         this.domainService = domainService;
         this.messageSeriesService = messageSeriesService;
         this.messageTagService = messageTagService;
+        this.userService = userService;
     }
 
     /***************************************/
@@ -87,6 +91,7 @@ public class FiringScheduleRestService {
      * @return all firing schedules
      */
     @GetMapping(value = "/all", produces = "application/json;charset=UTF-8")
+    @RolesAllowed(Roles.USER)
     public List<FiringScheduleVo> getFiringSchedules() {
         return firingScheduleService.getFiringSchedules().stream()
                 .map(FiringSchedule::toVo)
@@ -163,18 +168,23 @@ public class FiringScheduleRestService {
     }
 
     /**
-     * Updates the firing exercises based on the currently active firing schedules: the hourly run, run now. The
-     * call answers when the run has finished; a run of the hourly job or of another press on the same schedule is
-     * waited for.
+     * Updates the firing exercises based on the currently active firing schedules: the hourly run, run now. An editor
+     * or administrator runs the schedule of the current domain, a system administrator every active schedule, from
+     * any domain. The call answers when the run has finished; a run of the hourly job or of another press on the same
+     * schedule is waited for.
      *
      * @return what the run left undone: the failed schedules, areas and cancellations, all 0 when it did everything
      */
     @PutMapping(value = "/update-firing-exercises", produces = "application/json;charset=UTF-8")
     @RolesAllowed(Roles.EDITOR)
     public FiringExerciseService.FiringRunResult updateFiringExercises() {
-        log.info("Updating firing exercises based on active schedules");
         // null: every active schedule
-        return firingExerciseService.updateFiringExercises(null);
+        Set<Integer> scheduleIds = userService.isCallerInRole(Roles.SYSADMIN)
+                ? null
+                : Set.of(firingScheduleService.requireCurrentDomainsSchedule().getId());
+        log.info("Updating firing exercises based on " + (scheduleIds == null ? "every active schedule"
+                : "schedule " + scheduleIds));
+        return firingExerciseService.updateFiringExercises(scheduleIds);
     }
 
     /***************************************/
@@ -182,7 +192,8 @@ public class FiringScheduleRestService {
     /***************************************/
 
     /**
-     * Fetches the firing area periods, i.e. all firing areas and their firing periods that matches the parameters
+     * Fetches the firing area periods, i.e. all firing areas and their firing periods that matches the parameters.
+     * Only the editors of a domain that owns a firing schedule read them, for the areas of that domain.
      *
      * @param date the date
      * @param query a search query
@@ -192,6 +203,7 @@ public class FiringScheduleRestService {
      * @return the firing area periods that matches the parameters
      */
     @GetMapping(value = "/search-firing-area-periods", produces = "application/json;charset=UTF-8")
+    @RolesAllowed(Roles.EDITOR)
     public List<FiringAreaPeriodsVo> searchFiringAreaPeriods(
             @RequestParam(name = "date", required = false) Long date,
             @RequestParam(name = "query", required = false) String query,
@@ -199,12 +211,15 @@ public class FiringScheduleRestService {
             @RequestParam(name = "inactive", defaultValue = "false") Boolean inactive,
             @RequestParam(name = "lang", required = false) String lang) {
 
+        firingScheduleService.requireCurrentDomainsSchedule();
+
         Date searchDate = date != null ? new Date(date) : new Date();
         return firingScheduleService.searchFiringAreaPeriods(searchDate, query, areaIds, inactive, lang);
     }
 
     /**
-     * Updates the firing area periods, i.e. the list of firing periods for an area at the given date
+     * Updates the firing area periods, i.e. the list of firing periods for an area at the given date. Only the
+     * editors of a domain that owns a firing schedule change them, for the areas of that domain.
      * @param firingAreaPeriods the firing area periods to update
      * @param date the date to update the firing periods for
      * @param lang the language to filter areas by
@@ -218,6 +233,8 @@ public class FiringScheduleRestService {
             @RequestParam(name = "date", required = false) Long date,
             @RequestParam(name = "lang", required = false) String lang,
             @RequestBody FiringAreaPeriodsVo firingAreaPeriods) {
+
+        firingScheduleService.requireCurrentDomainsSchedule();
 
         if (date == null) {
             throw new NiordWebException("The date must be specified", 400);
@@ -257,6 +274,13 @@ public class FiringScheduleRestService {
 
         MessageSeries messageSeries = messageSeriesService.findBySeriesId(params.getSeriesId());
         MessageTag tag = messageTagService.findTag(domainService.currentDomain(), params.getTagId());
+
+        // The drafts are added to the tag, so a PUBLIC tag of another domain is refused, as the tag endpoints refuse
+        // it. The tag's lock needs no check of its own: an administrator may change a locked tag, and only an
+        // administrator gets here
+        if (messageTagService.belongsToAnotherDomain(tag)) {
+            throw new NiordWebException("The tag belongs to another domain", 403);
+        }
 
         log.info("Generating firing area message templates. Message Series: "
                 + params.getSeriesId() + ". Message Tag: " + params.getTagId());

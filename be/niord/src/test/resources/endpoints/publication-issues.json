@@ -41,7 +41,7 @@
       "guard": "RolesAllowed(USER)",
       "codeCheck": "none-found",
       "codeCheckEvidence": [
-        "not followed: CompilationResolver, EffectiveCriteria, IssueOverride, MemberDecision, MemberResolutionService, MembershipPredicate, MembershipRegime, MessageFacts, MessageIssueLookup, PublicationIssue, PublicationSeries, TimeRelation"
+        "not followed: CompilationResolver, EffectiveCriteria, IssueOverride, IssueResolutionService, MemberDecision, MemberResolutionService, MembershipPredicate, MembershipRegime, MessageFacts, MessageIssueLookup, PublicationIssue, PublicationSeries, TimeRelation"
       ],
       "params": ["messageUid"],
       "rules": [],
@@ -69,7 +69,11 @@
       "params": ["publicId"],
       "rules": [],
       "realmRole": null,
-      "answers": {"editor": {"status": 403, "detail": null}, "adminElsewhere": {"status": 403, "detail": null}, "admin": "ok"},
+      "answers": {
+        "editor": {"status": 403, "detail": null},
+        "adminElsewhere": {"status": 403, "detail": null},
+        "admin": "ok"
+      },
       "case": "PublicationIssuesSweepGroup#getEditable",
       "coveredBy": null,
       "expect": {"rows": ["sweep-publication-issues-open"]},
@@ -216,7 +220,8 @@
         "assertWritable in PublicationDomainGuard.assertWritable",
         "currentDomain() in PublicationDomainGuard.assertWritable",
         "requireReason in IssuePublishService.amend",
-        "not followed: CompilationResolver, DataFilter, Domain, DomainService, EffectiveCriteria, EffectiveReport, IssueArchiveService, IssueAuditService, IssueFileNaming, IssueLifecycleService, IssueMember, IssueMemberListService, IssueMessageLoader, IssueOrdering, IssueOverride, IssuePublishService, IssueRenderService, MainType, MemberResolutionService, MembershipPredicate, MembershipRegime, Message, PageOrientation, PageSize, PrintedNumbering, PublicationIssue, PublicationIssueDesc, PublicationSeries, PublicationTxRunner, RepoPaths, RepoStore, ResolutionWarningCode, ResolvedCriteria, Status, Type, VersionedEntity, WebUtils"
+        "requireBareFileName in IssuePublishService.writeFiles",
+        "not followed: CompilationResolver, DataFilter, Domain, DomainService, EffectiveCriteria, EffectiveReport, IssueArchiveService, IssueAuditService, IssueFileNaming, IssueLifecycleService, IssueMember, IssueMemberListService, IssueMessageLoader, IssueOrdering, IssueOverride, IssuePublishService, IssueRenderService, MainType, MemberResolutionService, MembershipPredicate, MembershipRegime, Message, MessageVisibility, PageOrientation, PageSize, PrintedNumbering, PublicationIssue, PublicationIssueDesc, PublicationSeries, PublicationSeriesDesc, PublicationTxRunner, RepoPaths, RepoStore, ResolutionWarningCode, ResolvedCriteria, Status, Type, VersionedEntity, WebUtils"
       ],
       "params": ["publicId"],
       "rules": ["domain"],
@@ -284,7 +289,11 @@
       "params": ["publicId"],
       "rules": [],
       "realmRole": null,
-      "answers": {"editor": {"status": 403, "detail": null}, "adminElsewhere": {"status": 403, "detail": null}, "admin": "ok"},
+      "answers": {
+        "editor": {"status": 403, "detail": null},
+        "adminElsewhere": {"status": 403, "detail": null},
+        "admin": "ok"
+      },
       "case": "PublicationIssuesSweepGroup#auditTrail",
       "coveredBy": null,
       "expect": {"rows": ["sweep-publication-issues-amended"]},
@@ -403,12 +412,16 @@
       "guard": "RolesAllowed(ADMIN)",
       "codeCheck": "none-found",
       "codeCheckEvidence": [
-        "not followed: ActorName, CompilationResolver, Domain, IssueListService, IssueMember, IssueMemberListService, IssueOrdering, IssueOverride, IssueResolutionService, MemberResolutionService, MemberSource, MembershipReason, MessageNaming, OverrideKind, PublicationIssue, PublicationSeries, Status"
+        "not followed: ActorName, CompilationResolver, Domain, IssueListService, IssueMember, IssueMemberListService, IssueOrdering, IssueOverride, IssueResolutionService, MemberResolutionService, MemberSource, MembershipReason, MessageNaming, OverrideKind, PrintedNumbering, PublicationIssue, PublicationSeries, Status"
       ],
       "params": ["publicId", "lang"],
       "rules": [],
       "realmRole": null,
-      "answers": {"editor": {"status": 403, "detail": null}, "adminElsewhere": {"status": 403, "detail": null}, "admin": "ok"},
+      "answers": {
+        "editor": {"status": 403, "detail": null},
+        "adminElsewhere": {"status": 403, "detail": null},
+        "admin": "ok"
+      },
       "case": "PublicationIssuesSweepGroup#members",
       "coveredBy": null,
       "expect": {"minBytes": 50},
@@ -463,7 +476,11 @@
       "params": ["publicId", "lang"],
       "rules": [],
       "realmRole": null,
-      "answers": {"editor": {"status": 403, "detail": null}, "adminElsewhere": {"status": 403, "detail": null}, "admin": "ok"},
+      "answers": {
+        "editor": {"status": 403, "detail": null},
+        "adminElsewhere": {"status": 403, "detail": null},
+        "admin": "ok"
+      },
       "case": "PublicationIssuesSweepGroup#overrides",
       "coveredBy": null,
       "expect": {"rows": ["sweep-publication-issues-decision"]},
@@ -599,7 +616,8 @@
         "assertWritable in PublicationIssueRestService.generatePreview",
         "assertWritable in PublicationDomainGuard.assertWritable",
         "currentDomain() in PublicationDomainGuard.assertWritable",
-        "not followed: CompilationResolver, CutoffDefault, DataFilter, Domain, DomainService, EffectiveCriteria, EffectiveReport, IssueFileNaming, IssueMemberListService, IssueMessageLoader, IssueOrdering, IssueOverride, IssuePreviewService, IssueRenderService, MemberResolutionService, MembershipRegime, Message, PageOrientation, PageSize, PrintedNumbering, PublicationIssue, PublicationIssueDesc, PublicationSeries"
+        "requireBareFileName in IssuePublishService.preview",
+        "not followed: CompilationResolver, CutoffDefault, DataFilter, Domain, DomainService, EffectiveCriteria, EffectiveReport, IssueFileNaming, IssueMemberListService, IssueMessageLoader, IssueOrdering, IssueOverride, IssuePreviewService, IssueRenderService, MemberResolutionService, MembershipRegime, Message, MessageVisibility, PageOrientation, PageSize, PrintedNumbering, PublicationIssue, PublicationIssueDesc, PublicationSeries, PublicationSeriesDesc, WebUtils"
       ],
       "params": ["publicId"],
       "rules": ["domain"],
@@ -653,7 +671,8 @@
         "currentUser() in PublicationIssueRestService.publish",
         "assertWritable in PublicationDomainGuard.assertWritable",
         "currentDomain() in PublicationDomainGuard.assertWritable",
-        "not followed: CompilationResolver, DataFilter, Domain, DomainService, EffectiveCriteria, EffectiveReport, GapDetection, IssueArchiveService, IssueAuditService, IssueFileNaming, IssueMember, IssueMemberListService, IssueMessageLoader, IssueOrdering, IssueOverride, IssuePublishService, IssueRenderService, IssueShape, MainType, MemberResolutionService, MembershipPredicate, MembershipRegime, Message, PageOrientation, PageSize, PrintedNumbering, PublicationIssue, PublicationIssueDesc, PublicationSeries, PublicationTxRunner, PublishChecklistService, RepoPaths, RepoStore, ResolutionWarningCode, ResolvedCriteria, SeriesCadence, Status, TimeRelation, Type, VersionedEntity, WebUtils"
+        "requireBareFileName in IssuePublishService.writeFiles",
+        "not followed: CompilationResolver, DataFilter, Domain, DomainService, EffectiveCriteria, EffectiveReport, GapDetection, IssueArchiveService, IssueAuditService, IssueFileNaming, IssueMember, IssueMemberListService, IssueMessageLoader, IssueOrdering, IssueOverride, IssuePublishService, IssueRenderService, IssueShape, MainType, MemberResolutionService, MembershipPredicate, MembershipRegime, Message, MessageVisibility, PageOrientation, PageSize, PrintedNumbering, PublicationIssue, PublicationIssueDesc, PublicationSeries, PublicationSeriesDesc, PublicationTxRunner, PublishChecklistService, RepoPaths, RepoStore, ResolutionWarningCode, ResolvedCriteria, SeriesCadence, Status, TimeRelation, Type, VersionedEntity, WebUtils"
       ],
       "params": ["publicId"],
       "rules": ["domain"],
@@ -710,6 +729,7 @@
         "currentUser() in PublicationIssueRestService.reactivate",
         "assertWritable in PublicationDomainGuard.assertWritable",
         "currentDomain() in PublicationDomainGuard.assertWritable",
+        "assertPeriodNotCovered in IssueLifecycleService.reactivate",
         "not followed: ActorName, Domain, DomainService, EffectiveCriteria, EffectiveReport, FileSource, IntervalBoundSource, IssueAuditService, IssueFileNaming, IssuePublicationMapping, IssuePublishService, IssueStatus, MembershipProvenance, PrintedNumbering, PublicationIssue, PublicationIssueDesc, PublicationSeries, TimeRelation, VersionedEntity"
       ],
       "params": ["publicId", "reason", "version"],
@@ -884,7 +904,7 @@
       "guard": "RolesAllowed(ADMIN)",
       "codeCheck": "none-found",
       "codeCheckEvidence": [
-        "not followed: GapDetection, GapSynthesis, IntervalBoundSource, IssueListService, IssueMemberListService, IssueShape, PublicationIssue, PublicationSeries, PublicationSeriesDesc, SeriesCadence"
+        "not followed: GapDetection, GapSynthesis, IntervalBoundSource, IssueListService, IssueMemberListService, IssuePublishService, IssueShape, PublicationIssue, PublicationSeries, PublicationSeriesDesc, SeriesCadence"
       ],
       "params": ["seriesId", "page", "maxSize"],
       "rules": [],

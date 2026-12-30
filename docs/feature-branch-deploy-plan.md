@@ -54,8 +54,7 @@ binds only a copy that still contains it (`publish.yml:101-109`, `require_main_o
 (`:401`, `:783`). The security review records that publishing starts only from `main` and that the `harbor`
 environment allows `main` only (`docs/security-review-2026-09.md:402-406`), and the country-split plan's rule 1
 asks the same of every repository's `harbor` environment (`docs/fe-country-split-plan.md` §4.11 rule 1, the
-`harbor` environments' deployment-branch policy; the countries' rule waits for the owner's go, the same bullet's
-_Not yet_).
+`harbor` environments' deployment-branch policy; the countries' `harbor` environments have the rule too).
 
 **What a publish makes.** One version, `4.0.<run>` from this workflow's run number (`publish.yml:65-69`,
 `:212`): `niord-parent`, `niord-base` and `niord-bootstrap` to the GitHub Packages registry of `NiordOrg/niord`
@@ -68,8 +67,8 @@ jars, the bootstrap zip and the image inputs are checked to carry nothing of the
 
 **A country image comes only from its `main`.** Since 2026-10-08 a country's `image.yml` builds after a green
 CI run of a pin bump pushed to its `main`, tagged `<base>.<run>` (`docs/pipeline-latency-plan.md:71-75`); the
-kit's template pushes only from `main` (`country-kit/templates/image.yml:41`) in the `harbor` environment
-(`:44`) and only a tag of digits and dots (`:79`).
+kit's template pushes only from `main` (`country-kit/templates/image.yml`, the `push` job) in the `harbor`
+environment and only a tag `4.0.<base>.<run>`.
 
 **Staging pins published builds.** A staging deploy is `devops-niord`'s promote job with `TARGET=staging`
 (`scripts/staging_bump.py`, since 2026-11-19): it reads the country images in Harbor's release project, takes the
@@ -200,9 +199,9 @@ pushes preview tags only. It keeps the release jobs' split (`docs/fe-country-spl
 unprivileged job and the push job, and _As built_): npm and the country's code run only in the unprivileged frontend job, with no environment and no
 secret; the push job runs no npm and no kit code, verifies the hashes, logs in only to `REGISTRY` and pushes only
 `<REGISTRY>/<preview project>/…`, refusing any other reference. The existing push job stays on `main` and the
-`harbor` environment and refuses a pre-release base: the template's tag check already refuses anything but digits
-and dots for the public site's image (`country-kit/templates/image.yml:79`); the backend image step each
-country writes into it (`:86-94`, `niord-dk`'s `image.yml` the model, as the country-split plan's §5 step 10 says; not in this repository) gets the same check,
+`harbor` environment and refuses a pre-release base: the template's version check already refuses anything but
+`4.0.<base>.<run>` for both images (`country-kit/templates/image.yml`, `Decide the two names`; since 2026-12-29
+the backend image is built in the job `app-image`, which has no secret and runs from any branch),
 and the country's `ci.yml` on `main` fails a `<parent>` version that is not `4.0.N`.
 
 ### 3.3 Deploying
@@ -271,6 +270,9 @@ read as fresh"; §7.2).
   versions the environment runs. Or, when a human asks for it, with a copy of staging's data made by a human;
   whether that is allowed, and with which scrub (design §9's `scrub.sql`, `be/docs/cicd/design.md:272`), is open
   (§6).
+- Its values name a database Secret of its own (`postgres.existingSecret`, `postgres.admin.existingSecret`), or say
+  that it takes the chart's default logins, which are public: `postgres.defaultLoginOffLocalhost: true`. The chart
+  fails the render without one of the two. Staging and production never set the switch.
 - Never the P9 sample: it reaches no jar, image or deployed environment (`be/niord/sample/README.md:1-10`, its
   loader refuses any but a loopback database `niord_sample`, `:78`; the checks in
   `docs/code-data-config-plan.md` §8).

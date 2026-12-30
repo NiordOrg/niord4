@@ -201,13 +201,17 @@ describe('the backend files the kit package carries', () => {
     }
   };
 
-  it("names the six files, each in the base product's be/, and only the shell wrapper executable", () => {
+  it("names the ten files, each in the base product's be/, and only the shell wrapper executable", () => {
     assert.deepEqual(
       Object.values(KIT_BACKEND).map(({ entry }) => entry),
       [
         'backend/mvnw',
         'backend/mvnw.cmd',
         'backend/maven-wrapper.properties',
+        'backend/maven.config',
+        'backend/rrf/groupId-osgeo.txt',
+        'backend/rrf/groupId-grad.txt',
+        'backend/rrf/groupId-jitpack.io.txt',
         'backend/defaults/base/settings.json',
         'backend/defaults/base/settings-catalog.json',
         'backend/img/company-logo.png',
@@ -217,6 +221,10 @@ describe('the backend files the kit package carries', () => {
       'mvnw',
       'mvnwCmd',
       'wrapperProperties',
+      'mavenConfig',
+      'filterOsgeo',
+      'filterGrad',
+      'filterJitpack',
       'baseSettings',
       'settingsCatalog',
       'companyLogo',
@@ -234,7 +242,7 @@ describe('the backend files the kit package carries', () => {
     );
     assert.deepEqual(
       Object.values(KIT_BACKEND).map(({ eol }) => eol),
-      ['lf', 'crlf', 'lf', 'lf', 'lf', null],
+      ['lf', 'crlf', 'lf', 'lf', 'lf', 'lf', 'lf', 'lf', 'lf', null],
     );
     assert.ok(Object.isFrozen(KIT_BACKEND));
   });
@@ -292,7 +300,7 @@ describe('the backend files the kit package carries', () => {
       ({ from }) => from,
       () => 'be\r\n',
     );
-    assert.equal(Object.keys(KIT_BACKEND).length, 6);
+    assert.equal(Object.keys(KIT_BACKEND).length, 10);
     for (const [key, { entry, eol }] of Object.entries(KIT_BACKEND)) {
       assert.equal(kitBackendFile(key, kit), path.join(kit, ...entry.split('/')), key);
       const bytes = kitBackendBytes(key, kit);
@@ -307,7 +315,7 @@ describe('the backend files the kit package carries', () => {
         () => lookup('pom'),
         (error) =>
           error.message ===
-          `"pom" is not one of the kit package's backend files (mvnw, mvnwCmd, wrapperProperties, baseSettings, settingsCatalog, companyLogo)`,
+          `"pom" is not one of the kit package's backend files (mvnw, mvnwCmd, wrapperProperties, mavenConfig, filterOsgeo, filterGrad, filterJitpack, baseSettings, settingsCatalog, companyLogo)`,
       );
     const { kit } = marked('c/.niord/kit', markerText('4.0.0-test'));
     const file = path.join(kit, 'backend', 'mvnw.cmd');
@@ -316,7 +324,7 @@ describe('the backend files the kit package carries', () => {
     });
   });
 
-  it("gives the package's six entries of a be/ folder, and refuses one without a file", () => {
+  it("gives the package's ten entries of a be/ folder, and refuses one without a file", () => {
     const entries = backendEntries(BE);
     assert.deepEqual(
       entries.map(({ name }) => name),

@@ -28,7 +28,7 @@ In this guide `<cc>` is your country's ISO 3166-1 alpha-2 code, two letters in l
 ## What init wrote, file by file
 
 **Mandatory.** Every country starts from what `init` wrote, and this section says why each part is
-there. `init` writes 23 files from your answers: the backend `be/` whole, the manifest
+there. `init` writes 28 files from your answers: the backend `be/` whole, the manifest
 `fe/niord-country.json`, the public site's configuration `fe/info/app/info.config.ts`,
 `.github/CODEOWNERS`, the workflows `.github/workflows/image.yml` and `.github/workflows/ci.yml`,
 and the root `README.md`. Beside them it writes the skeleton every country shares: `start-local.sh`,
@@ -47,7 +47,7 @@ At its root your repository then has:
 | `fe/`            | the frontend: your manifest, packs, branding, seams and code                              |
 | `.github/`       | your owners and your workflows; `init` writes them                                        |
 | `start-local.sh` | the local launcher; `init` writes it, and every bump copies the kit's template over it    |
-| `.niord/`        | the release's two zips, their two lines and the kit unzipped; never committed             |
+| `.niord/`        | the release's two zips, their two zip lines and the kit unzipped; never committed         |
 
 ### The backend
 
@@ -60,7 +60,8 @@ say what each part is for. Why each part is there:
 - **The `<artifactId>`**, `niord-<cc>`, is the deployable's name, the jar's name and the `MODULE`
   of `image.yml`. The pom has no `<version>`: it inherits the parent's.
 - **The `github` repository** is here, not in the parent, because Maven resolves the parent with
-  the child's repositories.
+  the child's repositories. Maven Central stands before it, so the registry is not asked for what
+  Central has.
 - **The properties:** `artemis.version`, because the Spring Boot BOM's older Artemis fails to start
   on Java 25; `testcontainers-keycloak.version`, because nothing manages that library and without
   its version the pom fails `validate`; and `maven.deploy.skip`, since a country ships an image,
@@ -89,6 +90,11 @@ which `init` copied from the kit's `.niord/kit/backend/mvnw`, `.niord/kit/backen
 `.niord/kit/backend/maven-wrapper.properties`: the same as the base product's, wrapper 3.3.4 with
 Maven 3.9.16. `be/mvnw` has LF line ends and mode 0755, `be/mvnw.cmd` CRLF. You need no Maven
 install: the first run of `be/mvnw` fetches Maven itself into `~/.m2/wrapper/`.
+
+**Maven's options:** `be/.mvn/maven.config` stops a build at a download with a wrong checksum, and
+the files `be/.mvn/rrf/groupId-<repository id>.txt` name the groups each repository beside Maven
+Central is asked for. A library you add from one of those repositories needs its group in the file
+([Maven's downloads](../README.md#mavens-downloads)).
 
 **`be/.gitignore`:** `target/` and `.flattened-pom.xml`. The build writes `target/`, and
 `niord-parent`'s flatten plugin writes `.flattened-pom.xml` beside your pom. Neither is committed.
@@ -273,6 +279,9 @@ check holds the file to:
   images and tiles) and its batch jobs' files outside the folder you meant. With it, a backend
   started without `NIORD_HOME` (or `-Dniord.home`) does not start: its log says
   `niord.home cannot be resolved` and how to set it.
+- A `${...}` token in a value may name `niord.home`, `NIORD_HOME` or `user.home`, and nothing else:
+  any other name reads as empty text, with a WARN in the log. A password is used as it is written.
+  On the Settings page, only a password may hold such a token.
 - No secret. A password setting stays empty here; the real value is set on the Settings page.
 - Your own settings are declared in your code, with keys in your namespace (`<cc>.…`).
 - Every value is a default: start-up adds a key a deployment lacks and never changes one it has.
@@ -881,7 +890,9 @@ The base product's bootstrap is applied first, in the same run, and then yours. 
 An upload is limited to 50 MB a part and 50 MB a request, niord-base's defaults, which match the
 body limit of the chart's proxy. A deployment whose archive is larger raises Spring's
 `spring.servlet.multipart.max-file-size` and `max-request-size`, and its proxy's body limit with
-them.
+them. What later uploads may take together, in the database and in the batch job folder, is set by
+the `niord.repo.*` and `niord.batch.*` properties that the
+[operator's guide](operators-guide.md) lists.
 
 ### Release folders
 
@@ -1019,7 +1030,7 @@ template, the upgrade report lists it under To look at, as a merge into
 
 ### The image workflow
 
-`.github/workflows/image.yml`, as `init` wrote it, has four jobs:
+`.github/workflows/image.yml`, as `init` wrote it, has five jobs:
 
 - **gate** decides the commit both build jobs check out. Run with no input, it is the commit the run
   is on. Given a `commit` (the Base bump workflow's merge gives one, with a `reason`), it builds
@@ -1029,9 +1040,15 @@ template, the upgrade report lists it under To look at, as a merge into
   the build, and the public site's image built and checked in a browser.
 - **backend**, with no secret beyond the workflow's token: set-up before Maven, the jar, the
   override check over it, and the split the image is built from.
-- **push**, in the `harbor` environment and on `main` only: it verifies the three artifacts by their
-  SHA-256 and the version, then pushes. Its last step is a placeholder that fails until you write
-  the step that builds and pushes your administration bundle's image.
+- **app-image**, with no secret: it builds your administration bundle's image from what the two
+  build jobs hand on. The step that builds it is a placeholder that fails until you write it; the
+  comment above it says what it must do.
+- **push**, in the `harbor` environment and on `main` only: it takes the two finished images,
+  compares each with the SHA-256 its job gave, checks its name and version, and only then logs in
+  and pushes both. An image the registry has already with the same content is skipped, so _Re-run
+  failed jobs_ finishes a push that stopped half-way; a tag that is there with other content stops
+  the job, and a new run makes a new version. It runs nothing the other jobs made, and while the
+  placeholder stands it pushes nothing.
 
 Set `REGISTRY` and `HARBOR_PROJECT` in its `env`; `init` filled `MODULE` with your pom's
 artifactId. While one is empty, the job that needs it fails with a message. It runs on demand; add
@@ -1047,21 +1064,21 @@ publishes and withdraws your home packs
 ### The Base bump workflow
 
 `.github/workflows/base-bump.yml`, as `init` wrote it, carries each base bump. When the Niord base
-bump app is installed on your repository
-([Install the Niord base bump app](responsibilities-and-upgrades.md#install-the-niord-base-bump-app)),
-the bump is its pull request on a `base-bump/<version>` branch, opened minutes after each release
-and moved to each newer one; without it, and whenever you want one, it is a pull request you open
-from a `base-bump/<version>` branch. The workflow checks release `v<version>`'s notes against the
-two downloads, and only then pins the lock, sets the workspace up, copies the stub and the launcher,
-moves every pinned pack to its home's newest pack in the same pull request, commits, dispatches CI
-and posts one comment with the upgrade report and `## Human actions`. A move posts the comment
-again, and a box keeps its tick when the thing it is about is unchanged: its text, and for a
-template its content in the kit. The status `niord/upgrade-actions` stays
-red while a box of that comment is unticked. You do the report's To do and each item, tick each
-box, then review, merge and deploy; a repository that has switched it on lets the workflow merge a
-green bump that asks for nothing, and dispatch Image for it
-([A bump that merges itself](responsibilities-and-upgrades.md#a-bump-that-merges-itself)). The workflow reads the release notes of the public base
-product's repository with your repository's own token, and needs no secret.
+bump app is installed on your repository ([Install the Niord base bump
+app](responsibilities-and-upgrades.md#install-the-niord-base-bump-app)), the bump is its pull
+request on a `base-bump/<version>` branch, opened minutes after each release and moved to each newer
+one; without it, and whenever you want one, it is a pull request you open from a
+`base-bump/<version>` branch. The workflow checks release `v<version>`'s notes against the two zips
+and the parent pom it downloads, and only then pins the lock, sets the workspace up, copies the stub
+and the launcher, moves every pinned pack to its home's newest pack in the same pull request,
+commits, dispatches CI and posts one comment with the upgrade report and `## Human actions`. A move
+posts the comment again, and a box keeps its tick when the thing it is about is unchanged: its text,
+and for a template its content in the kit. The status `niord/upgrade-actions` stays red while a box
+of that comment is unticked. You do the report's To do and each item, tick each box, then review,
+merge and deploy; a repository that has switched it on lets the workflow merge a green bump that
+asks for nothing, and dispatch Image for it ([A bump that merges
+itself](responsibilities-and-upgrades.md#a-bump-that-merges-itself)). The workflow reads the release
+notes of the public base product's repository with your repository's own token, and needs no secret.
 [How an upgrade works today](responsibilities-and-upgrades.md#how-an-upgrade-works-today) gives the
 steps, and [The base bump workflow](../README.md#the-base-bump-workflow) the detail.
 

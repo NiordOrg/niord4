@@ -44,8 +44,8 @@ import static org.junit.jupiter.api.Assertions.fail;
 
 /**
  * Integration tests for {@link AtonRestService}: the HTTP contract of the {@code /rest/atons}
- * endpoints. The resource class is annotated {@code @PermitAll}, so every endpoint is reachable
- * without an authentication token — all tests therefore issue token-less requests.
+ * endpoints. Every endpoint requires the {@code editor} role: the message editor and the AtoN
+ * editor are their only callers.
  *
  * <p>Two families of behaviour are exercised:
  *
@@ -152,7 +152,7 @@ class AtonRestServiceITTest extends ITTest {
     private List<String> awaitNodeTypesLoaded() throws Exception {
         long deadline = System.currentTimeMillis() + 30_000L;
         while (System.currentTimeMillis() < deadline) {
-            Response resp = given()
+            Response resp = given().auth().oauth2(accessToken("editor"))
                     .when().get("/rest/atons/defaults/node-types")
                     .then().extract().response();
             if (resp.statusCode() == 200) {
@@ -174,7 +174,7 @@ class AtonRestServiceITTest extends ITTest {
     @Test
     void getAtonsWithUnknownUidReturnsEmptyArray() {
         // No AtoN carries this seamark:ref, so the lookup yields an empty JSON array (200, not 404).
-        given()
+        given().auth().oauth2(accessToken("editor"))
                 .when().get("/rest/atons/aton/NO-SUCH-UID-" + System.nanoTime())
                 .then().statusCode(200)
                 .contentType(ContentType.JSON)
@@ -189,7 +189,7 @@ class AtonRestServiceITTest extends ITTest {
                 tag(NAME_KEY, "Buoy " + ref),
                 tag(TYPE_KEY, "buoy_cardinal"));
 
-        given()
+        given().auth().oauth2(accessToken("editor"))
                 .when().get("/rest/atons/aton/" + ref)
                 .then().statusCode(200)
                 .contentType(ContentType.JSON)
@@ -209,7 +209,7 @@ class AtonRestServiceITTest extends ITTest {
         int idA = createCommittedAton(55.0, 11.0, tag(UID_KEY, refA), tag(NAME_KEY, "A " + refA));
         int idB = createCommittedAton(56.0, 12.0, tag(UID_KEY, refB), tag(NAME_KEY, "B " + refB));
 
-        List<Integer> ids = given()
+        List<Integer> ids = given().auth().oauth2(accessToken("editor"))
                 .when().get("/rest/atons/aton/" + refA + "," + refB)
                 .then().statusCode(200)
                 .contentType(ContentType.JSON)
@@ -226,7 +226,7 @@ class AtonRestServiceITTest extends ITTest {
 
     @Test
     void searchNameWithNoMatchReturnsEmptyArray() {
-        given()
+        given().auth().oauth2(accessToken("editor"))
                 .queryParam("name", "ZZZ-UNIQUE-" + System.nanoTime())
                 .queryParam("maxAtonNo", 1000)
                 .when().get("/rest/atons/search-name")
@@ -245,7 +245,7 @@ class AtonRestServiceITTest extends ITTest {
                 tag(NAME_KEY, "Lighthouse " + nameToken),
                 tag(TYPE_KEY, "light_major"));
 
-        List<Integer> ids = given()
+        List<Integer> ids = given().auth().oauth2(accessToken("editor"))
                 .queryParam("name", nameToken)
                 .queryParam("maxAtonNo", 1000)
                 .when().get("/rest/atons/search-name")
@@ -266,7 +266,7 @@ class AtonRestServiceITTest extends ITTest {
                 tag(UID_KEY, "REF-" + present),
                 tag(NAME_KEY, "Beacon " + present));
 
-        List<Integer> ids = given()
+        List<Integer> ids = given().auth().oauth2(accessToken("editor"))
                 .queryParam("name", absent)
                 .queryParam("maxAtonNo", 1000)
                 .when().get("/rest/atons/search-name")
@@ -284,7 +284,7 @@ class AtonRestServiceITTest extends ITTest {
     @Test
     void searchByExtentFarFromEverythingReturnsTotalZero() {
         // A small South-Pacific extent contains none of the Danish seed/test AtoNs.
-        given()
+        given().auth().oauth2(accessToken("editor"))
                 .queryParam("minLat", -40)
                 .queryParam("minLon", -120)
                 .queryParam("maxLat", -39)
@@ -306,7 +306,7 @@ class AtonRestServiceITTest extends ITTest {
 
         // Box (54,7)-(57,13) contains (55,11); restrict the assertion to the id we created since the
         // search spans the whole table (the shared DB may hold other AtoNs inside Denmark).
-        Response resp = given()
+        Response resp = given().auth().oauth2(accessToken("editor"))
                 .queryParam("minLat", 54)
                 .queryParam("minLon", 7)
                 .queryParam("maxLat", 57)
@@ -332,7 +332,7 @@ class AtonRestServiceITTest extends ITTest {
                 tag(NAME_KEY, "FarNE " + ref));
 
         // The same Denmark box does NOT contain (80,80).
-        List<Integer> dataIds = given()
+        List<Integer> dataIds = given().auth().oauth2(accessToken("editor"))
                 .queryParam("minLat", 54)
                 .queryParam("minLon", 7)
                 .queryParam("maxLat", 57)
@@ -368,7 +368,7 @@ class AtonRestServiceITTest extends ITTest {
     void nodeTypesFilteredByNameContainsOnlyMatchingNamesCaseInsensitively() throws Exception {
         awaitNodeTypesLoaded();
 
-        List<String> names = given()
+        List<String> names = given().auth().oauth2(accessToken("editor"))
                 .queryParam("name", "buoy")
                 .when().get("/rest/atons/defaults/node-types")
                 .then().statusCode(200)
@@ -386,7 +386,7 @@ class AtonRestServiceITTest extends ITTest {
     void nodeTypesFilteredByNonsenseNameReturnsEmptyArray() throws Exception {
         awaitNodeTypesLoaded();
 
-        given()
+        given().auth().oauth2(accessToken("editor"))
                 .queryParam("name", "zzzqqq-no-such-node-type")
                 .when().get("/rest/atons/defaults/node-types")
                 .then().statusCode(200)
@@ -414,7 +414,7 @@ class AtonRestServiceITTest extends ITTest {
                 "aton", aton,
                 "nodeTypeNames", List.of("North Cardinal Buoy"));
 
-        Response resp = given()
+        Response resp = given().auth().oauth2(accessToken("editor"))
                 .contentType(ContentType.JSON)
                 .body(body)
                 .when().post("/rest/atons/defaults/merge-with-node-types")
@@ -446,7 +446,7 @@ class AtonRestServiceITTest extends ITTest {
                 "aton", aton,
                 "nodeTypeNames", List.of("No Such Node Type " + System.nanoTime()));
 
-        Response resp = given()
+        Response resp = given().auth().oauth2(accessToken("editor"))
                 .contentType(ContentType.JSON)
                 .body(body)
                 .when().post("/rest/atons/defaults/merge-with-node-types")
@@ -474,7 +474,7 @@ class AtonRestServiceITTest extends ITTest {
                 "visible", true,
                 "tags", Map.of(TYPE_KEY, "buoy_cardinal"));
 
-        List<String> keys = given()
+        List<String> keys = given().auth().oauth2(accessToken("editor"))
                 .contentType(ContentType.JSON)
                 .queryParam("key", "seamark")
                 .body(aton)
@@ -502,7 +502,7 @@ class AtonRestServiceITTest extends ITTest {
                 "tags", Map.of(TYPE_KEY, "buoy_cardinal"));
 
         // computeKeysForAton short-circuits to an empty list for a blank key.
-        given()
+        given().auth().oauth2(accessToken("editor"))
                 .contentType(ContentType.JSON)
                 .queryParam("key", "")
                 .body(aton)
@@ -528,7 +528,7 @@ class AtonRestServiceITTest extends ITTest {
 
         // seamark:type explicitly defines its value as "buoy_cardinal" in the presets, so a "buoy"
         // fragment must surface it (substring, case-insensitive).
-        List<String> values = given()
+        List<String> values = given().auth().oauth2(accessToken("editor"))
                 .contentType(ContentType.JSON)
                 .queryParam("key", TYPE_KEY)
                 .queryParam("value", "buoy")
@@ -559,7 +559,7 @@ class AtonRestServiceITTest extends ITTest {
                 "tags", Map.of(TYPE_KEY, "buoy_cardinal"));
 
         // getValuesForAtonAndKey short-circuits to an empty list for a blank key.
-        given()
+        given().auth().oauth2(accessToken("editor"))
                 .contentType(ContentType.JSON)
                 .queryParam("key", "")
                 .queryParam("value", "buoy")
@@ -568,5 +568,32 @@ class AtonRestServiceITTest extends ITTest {
                 .then().statusCode(200)
                 .contentType(ContentType.JSON)
                 .body("size()", org.hamcrest.Matchers.is(0));
+    }
+
+    // ------------------------------------------------------------------------------------------- //
+    // The number of AtoNs a search returns: from 1 to 1,000, whatever is asked for
+    // ------------------------------------------------------------------------------------------- //
+
+    @Test
+    void theNumberOfAtonsIsKeptWithinItsLimits() {
+        String nameToken = uniqueToken();
+        for (int i = 0; i < 2; i++) {
+            createCommittedAton(55.5, 10.5, tag(UID_KEY, "REF" + i + "-" + nameToken), tag(NAME_KEY, nameToken));
+        }
+
+        for (Map.Entry<Object, Integer> asked : Map.<Object, Integer>of(-5, 1, 0, 1, 1, 1, 1001, 2, 2147483647, 2)
+                .entrySet()) {
+            given().auth().oauth2(accessToken("editor")).queryParam("name", nameToken).queryParam("maxAtonNo", asked.getKey())
+                    .when().get("/rest/atons/search-name")
+                    .then().statusCode(200).body("size()", org.hamcrest.Matchers.is(asked.getValue()));
+            given().auth().oauth2(accessToken("editor")).queryParam("name", nameToken).queryParam("maxAtonNo", asked.getKey())
+                    .when().get("/rest/atons/search")
+                    .then().statusCode(200)
+                    .body("data.size()", org.hamcrest.Matchers.is(asked.getValue()))
+                    .body("total", org.hamcrest.Matchers.is(2));
+        }
+        given().auth().oauth2(accessToken("editor")).queryParam("name", nameToken)
+                .when().get("/rest/atons/search")
+                .then().statusCode(200).body("data.size()", org.hamcrest.Matchers.is(2));
     }
 }

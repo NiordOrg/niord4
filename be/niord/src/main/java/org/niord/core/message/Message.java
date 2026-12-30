@@ -67,12 +67,18 @@ import java.util.stream.Stream;
                 query="SELECT msg FROM Message msg where msg.legacyId = :legacyId"),
         @NamedQuery(name="Message.findByShortId",
                 query="SELECT msg FROM Message msg where lower(msg.shortId) = lower(:shortId)"),
-        @NamedQuery(name="Message.findByMessageId",
-                query="select distinct msg from Message msg where lower(msg.uid) = :msgId "
-                        + " or lower(msg.shortId) = :msgId"),
-        @NamedQuery(name="Message.findByReference",
-                query="select distinct msg from Message msg join msg.references ref where "
+        @NamedQuery(name="Message.countOtherSeriesByShortId",
+                query="SELECT count(msg) FROM Message msg where lower(msg.shortId) = lower(:shortId) "
+                        + " and msg.uid <> :uid and msg.status in (:statuses) and msg.messageSeries.seriesId <> :seriesId"),
+        @NamedQuery(name="Message.findIdsByMessageIds",
+                query="select msg.id, msg.uid, msg.shortId from Message msg where lower(msg.uid) in (:messageIds) "
+                        + " or lower(msg.shortId) in (:messageIds)"),
+        @NamedQuery(name="Message.findIdsByReferences",
+                query="select distinct msg.id, msg.uid, msg.shortId from Message msg join msg.references ref where "
                         + " lower(ref.messageId) in (:messageIds)"),
+        @NamedQuery(name="Message.findReferencedMessageIds",
+                query="select distinct ref.messageId from Message msg join msg.references ref where "
+                        + " msg.id in (:ids)"),
         @NamedQuery(name="Message.maxNumberInPeriod",
                 query="SELECT coalesce(max(msg.number), 0) FROM Message msg where msg.messageSeries = :series and "
                         + " msg.publishDateFrom between :fromDate and :toDate and msg.number is not null"),

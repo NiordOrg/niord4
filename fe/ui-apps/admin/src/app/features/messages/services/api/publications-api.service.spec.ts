@@ -440,6 +440,17 @@ describe('PublicationsApiService.getByIds', () => {
     expect(received?.map((p) => p.publicationId)).toEqual(['a']);
   });
 
+  it('asks the legacy lookup for no id that cannot be a path segment', () => {
+    const { service, httpTesting } = setup();
+    let received: readonly PublicationRef[] | undefined;
+    service.getByIds(['..']).subscribe((r) => (received = r));
+
+    httpTesting.expectOne((req) => req.url === '/rest/publication-issues/by-ids').flush([]);
+
+    httpTesting.verify();
+    expect(received).toEqual([]);
+  });
+
   it('an empty id list short-circuits without a request', () => {
     const { service, httpTesting } = setup();
     let received: readonly PublicationRef[] | undefined;

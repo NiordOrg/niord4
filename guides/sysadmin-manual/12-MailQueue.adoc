@@ -32,9 +32,17 @@ a mail of any other status, _Held_ included, is deleted by its age.
 === Sending Mails
 
 A new mail in the queue is _Pending_. Every minute, Niord sends the pending mails that are due, at most as many as
-the setting `mailMaxPerMinute` allows. A mail the mail server accepts becomes _Sent_. When sending fails, Niord
-keeps the error with the mail and tries again later: after 1, 5, 15 and then 60 minutes. When the fifth attempt
-fails too, the mail becomes _Error_, and Niord does not try again.
+the setting `mailMaxPerMinute` allows. The mails of the mailing lists, and Niord's own, which have no sender, go
+first; the mails people send from the _Messages_ page or with a comment follow. So a mail to many recipients never
+keeps a warning to a mailing list waiting. Within each kind the mail due first goes first.
+
+A mail the mail server accepts becomes _Sent_. When sending fails, Niord keeps the error with the mail and tries
+again later: after 1, 5, 15 and then 60 minutes. Until then the mail stands aside, so the next mails go out. When the
+fifth attempt fails too, the mail becomes _Error_, and Niord does not try again.
+
+The pictures of a message are sent inside the mail, within limits: at most 100 pictures, 10 MB for one picture and
+20 MB for all of them together. A picture over a limit does not stop the mail. The mail links to it instead, and the
+server log has a line that says so. A subject longer than 255 characters is shortened.
 
 So check the queue now and then for mails with the status _Error_, and put right what caused them, such as a
 mistyped address of a user or a contact. A failed mail can then be sent again (see <<send-again,Sending a Mail
@@ -51,6 +59,11 @@ A mailing-list trigger that fails also leaves a mail with the status _Error_, wh
 starts "Not sent: mailing list", and names the list and either the message (a status change trigger) or the trigger
 (a scheduled trigger); its last error says why it failed. A scheduled trigger is tried again within the hour, and
 leaves at most one such mail a day while it keeps failing.
+
+When Niord cannot publish a message at its publish-from date, it makes the message a draft again and queues one mail
+to the users who created and last changed it, whose subject starts "Not published: message". When neither has an
+e-mail address, the mail is left in the queue with the status _Error_ and is never sent: tell the editors
+yourself. The cause of the failure is in the server log.
 
 After a restart, the server builds its text search index again, which takes some minutes on a large database. A
 scheduled trigger whose message query has a text term (`query=`) and that runs in those minutes would find only the
@@ -102,6 +115,9 @@ for each mail when Niord sends it, not when the mail is made:
   held until they are sent again.
 * An empty value sends nothing either, but as a failure: every attempt fails, and the mail becomes _Error_ after the
   fifth.
+* Any other value, such as a mistyped `LOG`, is refused when it is saved. Where a restored database or an environment
+  variable still gives one, no mail is sent: the mails become _Held_, as under `LOG`, and the server log has a WARN
+  naming the setting. Correct the setting, and send the held mails again.
 
 A mail with some recipients on the list and some not is _Held_, although the recipients on the list did get it. When
 it is sent again after the setting is opened, those recipients get it a second time; the confirmation lists every
@@ -169,6 +185,13 @@ mailing-list trigger's failure record shows no such row, since it was never trie
 sent again (_Sent again_, only for a mail that was), the last error and the number of attempts when sending failed,
 its subject and its content.
 
+A mail that a person sent, with _E-mail selection..._ or with a comment, also shows the person's _User name_, the login
+the mail was sent with, which stays the same when the person's address changes. The mail itself starts with the line
+"Sent through Niord by" and the person's name, so that the recipients see who sent it: every mail leaves from the
+address of the setting `mailSender`. The line is the text `mail.sent_by` of the _mail_ dictionary, in the language of
+the mail. A mail no person sent, such as a mailing list's, has neither, and a mail made before Niord stored the user
+name does not show it.
+
 image::MailQueueDetails.png[Mail Details Dialog, 400]
 
 [#send-again]
@@ -203,13 +226,13 @@ Some mails are not sent again:
   recipients a second time. The page says "The mail filter would keep this mail from its recipients. Open the filter
   first." A held or failed mail is sent again under the list as usual, and becomes _Sent_ or _Held_ again by the
   rule above.
-* A mailing-list trigger's failure record ("Not sent: ...", "Delayed: ...", or a status change that was given up)
-  is not a mail, and has no *Send again* button; _Send all matching again..._ leaves it out.
+* A mailing-list trigger's failure record ("Not sent: ...", "Delayed: ...", or a status change that was given up),
+  or the record of a failed publication that nobody could be told of ("Not published: ..."), is not a mail, and has no *Send again* button; _Send all matching again..._ leaves it out.
 * A mail that changed after the list was read, because it was sent again by someone else, was being sent, or was
   deleted, is left as it was. The message after the confirmation says how many mails were queued and how many were
   left.
 
-Mails sent again go out at the pace of the setting `mailMaxPerMinute`, after the mails Niord makes itself: 500 mails
+Mails sent again go out at the pace of the setting `mailMaxPerMinute`, after all new mails: 500 mails
 at 10 a minute take 50 minutes, and a new warning's mails are not held back by them. A held mail that is never sent
 again is deleted by its age, like any other mail.
 

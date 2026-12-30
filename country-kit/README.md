@@ -86,8 +86,8 @@ npm run e2e        # the country's Playwright specs in e2e/, against a running s
 ```
 
 `start:admin` and `start:info` run the development servers (the administration app on 4200, the public
-site on 4400, `/rest` proxied as in the base product), `audit` runs the npm audit alone, as the
-country's weekly workflow does ([npm audit](#npm-audit)), and `bundle:info` the public site's bundle
+site on 4400, `/rest` proxied as in the base product), `audit` runs the npm audit alone
+([npm audit](#npm-audit)), and `bundle:info` the public site's bundle
 report alone ([The checks on every country build](#the-checks-on-every-country-build)). Run `node setup.mjs` again after any change to
 the manifest, a pack, the branding, a text override, a seam file, an override or the country's
 packages, and after a version bump, which also writes the upgrade report
@@ -279,13 +279,14 @@ workflow with the pull request's number as `pr` (Actions, Base bump, Run workflo
 four jobs:
 
 - `compute`, read-only, works out the versions (the `<parent>` of `be/pom.xml`, and the version the
-  base branch's lock pins), fetches the two zips and compares them with release `v<version>`'s notes
-  before any of the kit's code runs, makes the set-up record of the old version by a set-up at the
-  base branch (when that fails, set-up runs with `--previous` and the report compares by version),
-  writes the lock, runs set-up, copies a changed stub and the launcher, moves every pinned pack to
-  its home's newest pack (`node setup.mjs --update-pins`), compares the workflow files with the
-  kit's, lists the bootstrap's new release folders and the country's bootstrap templates whose base
-  product template changed, and builds the comment.
+  base branch's lock pins), fetches the two zips and the parent pom and compares them with release
+  `v<version>`'s notes before any of the kit's code runs and before Maven reads the new parent (it
+  fetches them with a small pom of its own), makes the set-up record of the old version by a set-up
+  at the base branch (when that fails, set-up runs with `--previous` and the report compares by
+  version), writes the lock, runs set-up, copies a changed stub and the launcher, moves every pinned
+  pack to its home's newest pack (`node setup.mjs --update-pins`), compares the workflow files with
+  the kit's, lists the bootstrap's new release folders and the country's bootstrap templates whose
+  base product template changed, and builds the comment.
 - `apply`, with the write token and no code of the kit, verifies the artifact `base-bump` by the
   SHA-256 `compute` gave, commits the lock, `fe/setup.mjs` and `start-local.sh` as
   `github-actions[bot]` and pushes them, sets the status pending, cancels the branch's CI runs and
@@ -302,13 +303,15 @@ value in it that changes when that repository moves. A
 country takes the new value with the template at its bump, and the comment lists a copy that differs
 from the kit's as an item.
 
-The release notes decide the pin. Their two lines, `<sha256>  niord-fe-src-<version>.zip` and
-`<sha256>  niord-country-kit-<version>.zip`, equal to the downloads' hashes: the workflow pins
-them. Different: the run fails, and nothing is pinned or run; tell the base product's maintainers.
-Unreadable (`release not found` for a release not made yet, a rate limit, a server error): the run
-fails and nothing is pinned; run it again (Actions, Base bump, Run workflow, `pr <n>`). The
-workflow reads the notes with its own token, since the base product's repository is public, and
-needs no secret: it reads GitHub Packages and writes to the pull request with its own token too.
+The release notes decide the pin. Their three lines, `<sha256>  niord-fe-src-<version>.zip`,
+`<sha256>  niord-country-kit-<version>.zip` and `<sha256>  niord-parent-<version>.pom`, equal to the
+downloads' hashes: the workflow pins the two zips and goes on with that parent. Different, or a line
+missing (a version published before the notes had the third one): the run fails, and nothing is
+pinned or run; tell the base product's maintainers. Unreadable (`release not found` for a release
+not made yet, a rate limit, a server error): the run fails and nothing is pinned; run it again
+(Actions, Base bump, Run workflow, `pr <n>`). The workflow reads the notes with its own token, since
+the base product's repository is public, and needs no secret: it reads GitHub Packages and writes to
+the pull request with its own token too.
 
 The comment is one per pull request, found by its marker `<!-- niord-base-bump -->` and edited in
 place: `## Base bump: <old> to <new>` with the pins and where they came from (each moved pack pin,
@@ -1100,7 +1103,9 @@ or `… was withdrawn already`; dispatching again is safe, since a digest listed
 The marker keeps the reason as given, and it is the record: every consumer's next set-up fails on a
 pin that names it, with the date and the reason, until the consumer moves the pin
 (`node setup.mjs --update-pins`, to the home's next pack or back to the last good one), and
-`--update-pins` refuses a withdrawn tag named to it, with the same reason. Each withdrawal leaves
+`--update-pins` refuses a withdrawn tag named to it, with the same reason. An image that is already
+running keeps the pack, and the consumer's next build is where the withdrawal shows: tell the people
+who keep the countries that use the pack before you withdraw it. Each withdrawal leaves
 the previous `:withdrawn` manifest as an untagged version of the package: harmless, and the owner
 may delete it on the package's page. The
 withdrawal's validate job runs set-up to obtain the verified client, so it needs set-up green on
@@ -1179,7 +1184,8 @@ the other fails.
 After each change to `package.json`, make the lock with `node setup.mjs --update-country-lock`. It
 copies the merged manifest, the base product's lockfile and `.npmrc` into `.niord/country-lock/`,
 runs `npm install --package-lock-only --ignore-scripts --no-audit --no-fund` there (the registry is
-needed) and writes `country/package-lock.json` with `packages[""]` and exactly the entries the
+needed; npm's waiting time in that `.npmrc` holds here too, so it resolves no version published less
+than seven days ago) and writes `country/package-lock.json` with `packages[""]` and exactly the entries the
 country adds to the base product's tree — a lock made by npm alone would hoist shared packages at its
 own versions. Set-up merges both into the generated `package.json` and lockfile. Every set-up fails:
 
@@ -1217,8 +1223,9 @@ lock fails set-up until `--update-country-lock` is run on its branch.
 
 ## npm audit
 
-`npm run build` runs the audit before both builds, and the generated `audit` script runs it alone,
-as the country's weekly workflow does: `node ../.niord/kit/audit.mjs`, which runs
+`npm run build` runs the audit before both builds, and the generated `audit` script runs it alone:
+`node ../.niord/kit/audit.mjs`. No workflow the kit writes runs it on a schedule, so between two
+builds a new advisory is found only when somebody runs it, or by a schedule the country adds. It runs
 `npm audit --omit=dev --audit-level=high` and `npm audit signatures` over the installed tree. An
 advisory of severity high or critical, or a package whose registry signature is invalid or missing,
 fails it unless `fe/audit-accepted.json` lists it with a reason:
@@ -1476,7 +1483,28 @@ names exactly the paths the pom copies, and a `backend` line for such a pack fai
 set-up. An English-only country stages no pack and needs neither the copies nor the
 check, until its first pack.
 
-**In the image workflow** the backend job `init` writes
+### Maven's downloads
+
+`be/.mvn/maven.config` holds the options every run of `be/mvnw` in `be/` takes, the same as the base
+product's: `--strict-checksums`, so that a download whose checksum is wrong or missing stops the
+build instead of a warning, and Maven's repository filter by group. For a repository with a file
+`be/.mvn/rrf/groupId-<repository id>.txt`, Maven asks it only for the groups the file lists, one per
+line and each exactly (a subgroup is a line of its own); a repository without a file is asked for
+everything. The files for `osgeo`, `grad` and `jitpack.io`, which `niord-parent` declares, are the
+base product's; the one for `github`, the base product's registry, lists Niord's own groups. The pom
+declares Maven Central before `github`, and Maven asks a country's repositories before its parent's.
+
+When a build cannot find a library that is in its repository, that repository's file lacks the
+library's group:
+
+- a library the country adds from one of these repositories needs its group in that file;
+- a repository the country adds needs a file of its own, or it is asked for every library too;
+- when a new base version takes a library of a new group from `osgeo`, `grad` or `jitpack.io`, the
+  country copies the changed file from `.niord/kit/backend/rrf/`.
+
+### The jobs of the image workflow
+
+The backend job `init` writes
 ([Starting a country](#starting-a-country--init)) runs, after the checkout and in this order: the
 JDK (`setup-java`, with GitHub Packages' credentials), the Maven repository cache,
 `Read the base version` (which refuses an empty `MODULE` and a `<parent>` that is not `4.0.<n>`,
@@ -1484,13 +1512,14 @@ and makes the run's version `<base>.<run number>`), Node (`setup-node`, without 
 job runs no npm), `Set up the workspace` in `fe/`, `Build the jar`
 (`./mvnw $MVN_FLAGS package -DskipTests`), `Fetch the image tools`, `Override check`,
 `Split the jar`, `Pack the split jar and the image tools with their SHA-256`, and the upload of
-`backend-dist.tar` with its `.sha256` as the artifact `backend-dist`. The workflow's token is bound
+`backend-dist.tar` with its `.sha256` as the artifact `backend-dist`; the hash is an output of the
+job too. The workflow's token is bound
 on `Set up the workspace`, `Build the jar` and `Fetch the image tools`, the three steps that run
-Maven, and nowhere else in the job. Every run block starts `set -euo pipefail`. The push job needs
-the gate job, the frontend job and this one, verifies `backend-dist.tar.sha256` beside the frontend's two artifacts,
-and runs `Check the version` — the backend job's version is `4.0.<base>.<run>` and the public site's
-image carries that tag — before it pushes anything
-([image:info](#the-public-site-image--imageinfo)).
+Maven, and nowhere else in the job. Every run block starts `set -euo pipefail`. The `app-image` job
+needs the gate job, the frontend job and this one: it checks `frontend-dist.tar` and
+`backend-dist.tar` against the hashes those jobs gave as their outputs, and builds the
+administration bundle's image from them, without a secret. The push job takes the finished images
+only ([image:info](#the-public-site-image--imageinfo)).
 
 **In the country's CI** `init` writes `ci.yml` from `templates/ci.yml` when none exists, with Node
 and set-up before Maven; a country that keeps a `ci.yml` of its own adds them itself, after its JDK
@@ -1592,22 +1621,36 @@ first push, and the probes come back with the files.
 `image:info` never pushes, and leaves the tag for the push. The frontend job `init` writes into
 `image.yml` builds and checks the image, names it
 `<REGISTRY>/<HARBOR_PROJECT>/<repository>-info:<base version>.<run number>` (the repository's name
-in lower case, as a Docker reference needs) and hands it on as a `docker save` archive with its
-SHA-256. `REGISTRY` and `HARBOR_PROJECT` are the workflow's own `env`, empty in the template until
-the country sets them, which fails the frontend job and the push job. The push job, in the `harbor`
-environment on `main` only, trusts nothing from the build jobs but the bytes it verifies: it checks
-the three artifacts' hashes, checks that the backend job's version is `4.0.<base>.<run>` and that
-the image carries it as its tag ([The backend build](#the-backend-build)), refuses an image name
-other than `<REGISTRY>/<HARBOR_PROJECT>/<repository>-info:` with a numeric tag before it loads
-anything, loads the image, logs in to the workflow's `REGISTRY` with the repository's Harbor
-robot and pushes only that reference, and runs no npm, no Maven and no kit code. Its last step is a
-placeholder that fails until the country replaces it with the step that builds and pushes its
-administration bundle's image (niord-dk's `image.yml` is the model), labelled with the gate's
-commit (`needs.gate.outputs.commit`, the commit both build jobs checked out; `github.sha` is the
-tip of `main` on a dispatch, which may be a later commit); the public site's image is
-already pushed when it runs. Every run block of the three jobs starts `set -euo pipefail`. The CSP,
-the other security headers, the proxy allow-list and the query maps are the base product's and
-never parameters: a feature that needs another backend path or CSP source is a base product change.
+in lower case, as a Docker reference needs) and hands it on as a `docker save` archive, whose
+SHA-256 is an output of the job. `REGISTRY` and `HARBOR_PROJECT` are the workflow's own `env`, empty
+in the template until the country sets them, which fails the frontend job, so that no later job
+runs.
+
+The `app-image` job builds the administration bundle's image, with no environment and no secret,
+and hands it on the same way. Its step `Build the administration bundle's image` is a placeholder
+that fails until the country replaces it with its own: it copies `dist/niord-app/browser` to
+`$WEB_DIR/$MODULE/` and runs `target/k8s/scripts/publish-images.sh "$MODULE"` with the environment
+the step has, whose `PUSH: '0'` builds the image and checks its content only. The image is labelled
+with the gate's commit (`needs.gate.outputs.commit`, the commit both build jobs checked out;
+`github.sha` is the tip of `main` on a dispatch, which may be a later commit). While the placeholder
+stands, nothing is pushed, the public site's image included.
+
+The push job, in the `harbor` environment on `main` only, is the only job that can log in, and it
+runs nothing the other jobs made: no npm, no Maven, no kit code and no script from an artifact. It
+makes the two names itself, `<REGISTRY>/<HARBOR_PROJECT>/<repository>-info:<version>` and
+`<REGISTRY>/<HARBOR_PROJECT>/niord/niord-app-<cc>:<version>`, where the version is the backend job's
+and must be `4.0.<base>.<run number>`; compares the two image archives with the hashes their jobs
+gave as outputs; loads them and refuses an archive that holds anything but the one image expected of
+it; and only then logs in to the workflow's `REGISTRY` with the repository's Harbor robot, pushes
+the two, writes their digests in the run's summary and logs out. Before it pushes, it asks the
+registry for both tags: an image that is there with the same content is not pushed again, so
+_Re-run failed jobs_ finishes a push that stopped half-way, also in a registry whose release tags
+cannot be overwritten. When a tag is there with other content, as after _Re-run all jobs_, which
+builds the images anew under the same version, or when the registry does not say, it pushes neither
+and says so: start a new run, which gets a new version. Every run block of the jobs starts
+`set -euo pipefail`. The CSP, the other security headers, the proxy allow-list and the query maps
+are the base product's and never parameters: a feature that needs another backend path or CSP source
+is a base product change.
 
 ## Paused until production
 
@@ -1791,19 +1834,20 @@ unzip -q .niord/niord-country-kit-<version>.zip -d .niord/kit
 node .niord/kit/init.mjs <cc> --sha256-file .niord/SHA256SUMS
 ```
 
-The `sha256sum -c` line is the first pins' check, and it refuses: `SHA256SUMS` holds the two lines
-exactly as the notes of the base product's GitHub release `v<version>` give them,
+The `sha256sum -c` line is the first pins' check, and it refuses: `SHA256SUMS` holds the two zip
+lines exactly as the notes of the base product's GitHub release `v<version>` give them,
 `<sha256>  niord-fe-src-<version>.zip` and `<sha256>  niord-country-kit-<version>.zip`
 (`gh release view v<version> --repo NiordOrg/niord4`; release notes exist from 4.0.182), and
 `sha256sum -c` fails unless each downloaded zip has its line's hash. Run nothing from either zip
-before both say OK: `unzip` and
-`init` come after. The publish workflow writes both lines when it publishes the zips, and the
-registry's token cannot change them ([Publishing](#publishing)). `init`'s own hash checks run from
-the unpacked kit, so they pin the hashes they are given and catch a wrong version or a broken
-download; they do not authenticate the zips. Nothing of `.niord/` is committed: it ignores itself
-through the `.gitignore`, holding `*`, that `init` and set-up write into it, and `fe/.gitignore`
-names `fe/.niord/`. The kit's unzip writes no marker, so the first `node setup.mjs` fetches both
-packages once more through `be/mvnw` and marks them.
+before both say OK: `unzip` and `init` come after. The notes' third line,
+`<sha256>  niord-parent-<version>.pom`, is the Base bump workflow's and is left out here. The
+publish workflow writes the lines when it publishes the version, and the registry's token cannot
+change them ([Publishing](#publishing)). `init`'s own hash checks run from the unpacked kit, so they
+pin the hashes they are given and catch a wrong version or a broken download; they do not
+authenticate the zips. Nothing of `.niord/` is committed: it ignores itself through the
+`.gitignore`, holding `*`, that `init` and set-up write into it, and `fe/.gitignore` names
+`fe/.niord/`. The kit's unzip writes no marker, so the first `node setup.mjs` fetches both packages
+once more through `be/mvnw` and marks them.
 
 The command line, from the repository root:
 
@@ -1815,7 +1859,7 @@ node .niord/kit/init.mjs [<cc>] [--answers <file>] \
 - `<cc>`, given first, presets the country: its question is skipped
   (`init: country: <cc>, from the command line`); with `--answers` it fills a missing `country` and
   refuses a different one.
-- `--sha256-file <file>` takes the release notes' two lines exactly: `<sha256>  <name>`, 64
+- `--sha256-file <file>` takes the release notes' two zip lines exactly: `<sha256>  <name>`, 64
   lower-case hex digits and two spaces, the names `niord-fe-src-<version>.zip` and
   `niord-country-kit-<version>.zip` once each; a CR at a line's end is stripped and a blank line
   ignored. `sha256sum`'s binary form (` *<name>`), upper case, a third name, a name twice, another
@@ -1850,13 +1894,14 @@ refused before anything is typed. Every file is computed in memory before the fi
 sha256, and the kit's sha256) and writes, each as `init: wrote <file>` and never over an existing
 file, which it lists as `init: kept <file>, which exists`:
 
-- **the scaffold**, 23 files from the answers ([lib/scaffold.mjs](lib/scaffold.mjs)): `be/pom.xml`
-  from `templates/be/pom.xml.tmpl` (on the base product's parent, with the country build group's test
-  dependencies and each answered language's pack copies), `be/mvnw`, `be/mvnw.cmd` and
-  `be/.mvn/wrapper/maven-wrapper.properties` (the base product's wrapper, from the kit's `backend/`),
-  `be/.gitattributes`, `be/.gitignore`, `be/.java-version`, the application class in
-  `be/src/main/java/org/niord/<cc>/`, `be/src/main/resources/application.yml` (with
-  `niord.s124.enabled: true`, and the producer code when one was answered) and
+- **the scaffold**, 28 files from the answers ([lib/scaffold.mjs](lib/scaffold.mjs)): `be/pom.xml`
+  from `templates/be/pom.xml.tmpl` (on the base product's parent, with the country build group's
+  test dependencies and each answered language's pack copies), `be/mvnw`, `be/mvnw.cmd` and
+  `be/.mvn/wrapper/maven-wrapper.properties` (the base product's wrapper, from the kit's
+  `backend/`), `be/.mvn/maven.config` and the four filters in `be/.mvn/rrf/` ([Maven's
+  downloads](#mavens-downloads)), `be/.gitattributes`, `be/.gitignore`, `be/.java-version`, the
+  application class in `be/src/main/java/org/niord/<cc>/`, `be/src/main/resources/application.yml`
+  (with `niord.s124.enabled: true`, and the producer code when one was answered) and
   `application-local.yml`, `be/src/main/resources/defaults/country/settings.json` (from the kit's
   `backend/defaults/base/settings.json` and its catalog) and its `README.md`,
   `be/bootstrap/README.md` (which also says what each release folder
@@ -1866,19 +1911,16 @@ file, which it lists as `init: kept <file>, which exists`:
   `fe/niord-country.json` (English, and every answered language pinned), the public site's
   `fe/info/app/info.config.ts` (with the answered time zone), `.github/CODEOWNERS` with the answered
   owners (for the override, escape-hatch, dependency and pin files, the country's URL allow-list and
-  branding-unaccepted lists, `fe/packs/`, `pack.yml` and the Base bump
-  workflow), `.github/workflows/image.yml` with the gate job
-  ([Merging a green bump](#merging-a-green-bump)), the frontend job, the backend job
-  ([The backend build](#the-backend-build)) and the push job, whose last step is the placeholder for
-  the administration bundle's image above, and `MODULE` filled (when the repository has an
-  `image.yml`, it prints both build jobs to add, and what the push job of
-  `.niord/kit/templates/image.yml` adds: the gate job and both build jobs as its needs, the image
-  labelled with the gate's commit, the `backend-dist` download and its
-  SHA-256, and `Check the version`; and that both build jobs need its gate job and check out its
-  commit, with the dispatch inputs `commit` and `reason`), `.github/workflows/ci.yml` from
-  `templates/ci.yml` with the bump-merge job from `templates/ci-bump-merge-job.yml` written in
-  (when the repository has a `ci.yml` without that job, it prints the job to add), and the root
-  `README.md`;
+  branding-unaccepted lists, `fe/packs/`, `pack.yml` and the Base bump workflow),
+  `.github/workflows/image.yml` with the gate job ([Merging a green bump](#merging-a-green-bump)),
+  the frontend job, the backend job ([The backend build](#the-backend-build)), the job `app-image`,
+  which holds the placeholder for the administration bundle's image above, and the push job, and
+  `MODULE` filled (when the repository has an `image.yml`, it prints both build jobs to add, and
+  what the `app-image` and push jobs of `.niord/kit/templates/image.yml` do; and that both build
+  jobs need its gate job and check out its commit, with the dispatch inputs `commit` and `reason`),
+  `.github/workflows/ci.yml` from `templates/ci.yml` with the bump-merge job from
+  `templates/ci-bump-merge-job.yml` written in (when the repository has a `ci.yml` without that job,
+  it prints the job to add), and the root `README.md`;
 - **the skeleton**: `fe/setup.mjs`, the branding the schema requires (each required key in the
   application's `en.json`, each required file as the base product's default copy; optional entries
   are left out, because an empty value would blank the bundle's text), `fe/styles/tokens.<cc>.css`
@@ -1935,13 +1977,15 @@ inputs change (the harness's untouched init, below). `init` writes no `fe/countr
 
 For the workflows `init` writes, the country then sets `REGISTRY` and `HARBOR_PROJECT` in
 `image.yml`'s `env:` (`init` filled `MODULE`, the `artifactId` of its deployable, the jar's name) —
-the frontend job and the push job fail while `REGISTRY` or `HARBOR_PROJECT` is empty, the backend
-job while `MODULE` is — and creates the `harbor` environment, restricted to `main`, with the secrets
-`HARBOR_ROBOT_USER` and `HARBOR_ROBOT_PASSWORD`. In CI the build jobs read GitHub Packages with the
-workflow's own token, bound to the frontend job's `Set up the workspace` and to the backend job's
-`Set up the workspace`, `Build the jar` and `Fetch the image tools`, and nowhere else. `ci.yml`
-takes `workflow_dispatch:` in its `on:`, on a line of its own, since the Base bump workflow
-dispatches it ([The base bump workflow](#the-base-bump-workflow)); that workflow needs no secret.
+the frontend job fails while `REGISTRY` or `HARBOR_PROJECT` is empty, the backend job while `MODULE`
+is, and no later job runs then — and creates the `harbor` environment, restricted to `main`, with
+the secrets `HARBOR_ROBOT_USER` and `HARBOR_ROBOT_PASSWORD`: a Harbor robot account that may pull as
+well as push on the two image repositories, since the push job reads both tags before it pushes. In
+CI the build jobs read GitHub Packages with the workflow's own token, bound to the frontend job's
+`Set up the workspace` and to the backend job's `Set up the workspace`, `Build the jar` and `Fetch
+the image tools`, and nowhere else. `ci.yml` takes `workflow_dispatch:` in its `on:`, on a line of
+its own, since the Base bump workflow dispatches it ([The base bump
+workflow](#the-base-bump-workflow)); that workflow needs no secret.
 
 **A pin by hand.** A bump made without the Base bump workflow, before that workflow is on `main`,
 pins on the bump branch. There `be/pom.xml`'s `<parent>` already names the new version, so the
@@ -2205,20 +2249,20 @@ Then come the new-country acceptance tests, against the same two packages (`exam
   `SHA256SUMS` in `yy/.niord/`, only the kit package unzipped, into `.niord/kit/`, the answers in
   `.niord/init-answers.json` (`yy`, `Europe/London`, a map centre, the producer code `YY00`, the
   owner `@example`, no languages, the domain's and the series' standard defaults), and
-  `node .niord/kit/init.mjs --answers .niord/init-answers.json --sha256-file .niord/SHA256SUMS`
-  from `yy/` — and never edited. `init` must print no `kept` line, and the Maven wrapper it wrote
-  must equal the base product's `be/` wrapper byte for byte (off Windows, with its exec bit). It sets
-  up pinned by those hashes, never through `NIORD_BASE`. With `--backend`, before the frontend steps,
-  the harness installs `niord-parent` and `niord-base` with its test-jar from the working tree as
-  `4.0.0-example` into the scratch Maven repository, runs `yy`'s `be/mvnw verify` with Docker (on
-  Windows with `NIORD_HOME` written with forward slashes), `be/scripts/check-country-build-group.sh`,
-  which must count more than 0 integration tests, and the override check over
-  `target/niord-yy-4.0.0-example.jar`; without Docker it refuses, and never skips them.
-  `--skip-frontend`, only with `--backend`, leaves out the example `xx`, `yy`'s frontend steps and the
-  upgrade test. Then, in `yy`'s `fe/`: `npm ci`;
-  `npm run build` must print check-build's warning that it has no bundle baseline yet; `npm test`,
-  `npm run lint` and `npm run e2e -- --list` pass; the baseline is started as that warning says,
-  after which check-build passes without it; and with `--image` its image is built and checked as
+  `node .niord/kit/init.mjs --answers .niord/init-answers.json --sha256-file .niord/SHA256SUMS` from
+  `yy/` — and never edited. `init` must print no `kept` line, and the Maven wrapper it wrote, with
+  Maven's options and the parent's repository filters, must equal the base product's in `be/` byte
+  for byte (off Windows, with its exec bit). It sets up pinned by those hashes, never through
+  `NIORD_BASE`. With `--backend`, before the frontend steps, the harness installs `niord-parent` and
+  `niord-base` with its test-jar from the working tree as `4.0.0-example` into the scratch Maven
+  repository, runs `yy`'s `be/mvnw verify` with Docker (on Windows with `NIORD_HOME` written with
+  forward slashes), `be/scripts/check-country-build-group.sh`, which must count more than 0
+  integration tests, and the override check over `target/niord-yy-4.0.0-example.jar`; without Docker
+  it refuses, and never skips them. `--skip-frontend`, only with `--backend`, leaves out the example
+  `xx`, `yy`'s frontend steps and the upgrade test. Then, in `yy`'s `fe/`: `npm ci`; `npm run build`
+  must print check-build's warning that it has no bundle baseline yet; `npm test`, `npm run lint`
+  and `npm run e2e -- --list` pass; the baseline is started as that warning says, after which
+  check-build passes without it; and with `--image` its image is built and checked as
   `niord-yy-info:example`, with `image:info`'s warnings of no legal document and no branding text,
   and that tag removed at the end. Frontend CI's Example job, when it runs, passes `--backend` on a
   pull request that changes the scaffold's inputs; Backend CI's Generated country job runs
@@ -2351,21 +2395,21 @@ Installing it into a Maven repository, where a country's set-up finds it — run
 ### The kit package
 
 The kit is published as a package of its own, `org.niord:niord-country-kit`, at the same version as
-the source zip. It holds
-what `kit-include.json` selects of this folder: everything the kit runs or reads — its scripts and
-`lib/`, every data file, both include lists, the guides, `API-CHANGES.md`, this README, the templates
-and the example country's `example/fe/` and `example/be/` — and never the kit's tests and fixtures,
-`country-words.json`, `source-zip.mjs` (the base product's publish tool), the example harness
-(`example/*.mjs`, which runs only in the base product's tree) or the tooling of the kit's folder there
-(`.gitattributes`, `.prettierrc`, `eslint.config.mjs`). Its paths are relative to this folder, with
-no `country-kit/` before them, since a country unpacks it into `<root>/.niord/kit`, and the build adds
-two entries at the top, `docs/country-api.md`, the backend contract, copied from the base product's
-`be/docs/country-api.md` with LF line ends, and `kit.json`, the marker that tells the kit it is the
-package (`lib/where.mjs`), and six under `backend/` that `init` copies: `backend/mvnw` (LF; the
-package holds every entry as 0644, and `init` writes it as `be/mvnw` with 0755), `backend/mvnw.cmd`
-(CRLF), `backend/maven-wrapper.properties`,
-`backend/defaults/base/settings.json`, `backend/defaults/base/settings-catalog.json` and
-`backend/img/company-logo.png`, from `be/`.
+the source zip. It holds what `kit-include.json` selects of this folder: everything the kit runs or
+reads — its scripts and `lib/`, every data file, both include lists, the guides, `API-CHANGES.md`,
+this README, the templates and the example country's `example/fe/` and `example/be/` — and never the
+kit's tests and fixtures, `country-words.json`, `source-zip.mjs` (the base product's publish tool),
+the example harness (`example/*.mjs`, which runs only in the base product's tree) or the tooling of
+the kit's folder there (`.gitattributes`, `.prettierrc`, `eslint.config.mjs`). Its paths are
+relative to this folder, with no `country-kit/` before them, since a country unpacks it into
+`<root>/.niord/kit`, and the build adds two entries at the top, `docs/country-api.md`, the backend
+contract, copied from the base product's `be/docs/country-api.md` with LF line ends, and `kit.json`,
+the marker that tells the kit it is the package (`lib/where.mjs`), and ten under `backend/` that
+`init` copies: `backend/mvnw` (LF; the package holds every entry as 0644, and `init` writes it as
+`be/mvnw` with 0755), `backend/mvnw.cmd` (CRLF), `backend/maven-wrapper.properties`,
+`backend/maven.config`, `backend/rrf/groupId-osgeo.txt`, `backend/rrf/groupId-grad.txt`,
+`backend/rrf/groupId-jitpack.io.txt`, `backend/defaults/base/settings.json`,
+`backend/defaults/base/settings-catalog.json` and `backend/img/company-logo.png`, from `be/`.
 
 ```bash
 node ../country-kit/source-zip.mjs build --package kit --version <version> --out <file>   # from fe/; npm run kit:package -- …
@@ -2388,10 +2432,11 @@ coordinates for `install:install-file` are `-DgroupId=org.niord -DartifactId=nio
 
 The base product's publish workflow (`.github/workflows/publish.yml`) builds the source zip and the
 kit package in its build job with `build`, then runs `verify` and `guard` on each file written, before
-the build job builds the reactor or deploys anything of its own (the library, the image tools and the
-two zips), so a path outside a list, an import leaving the kit package or a country word fails that
-job before it deploys anything. It then deploys both zips with the same coordinates to the registry,
-as it deploys the administration bundles:
+the build job builds the reactor, so a path outside a list, an import leaving the kit package or a
+country word fails that job, and nothing is deployed. The build job has no login. The `packages` job,
+which has it and runs nothing the build made, then compares the files with the hashes the build job
+gave as its output and deploys both zips with the same coordinates to the registry, as it deploys
+the library and as `web-publish` deploys the administration bundles:
 
 ```bash
 ./mvnw -B -e -N deploy:deploy-file \
@@ -2405,15 +2450,16 @@ as it deploys the administration bundles:
 ```
 
 After it has tagged the commit `v<version>`, it creates the GitHub release of that tag with the
-workflow's own token. Its notes hold two lines in the form `sha256sum` prints, one per zip,
-`<sha256>  niord-fe-src-<version>.zip` and `<sha256>  niord-country-kit-<version>.zip` — the record a
-first pin is checked against ([Starting a country](#starting-a-country--init)), which the registry's
-token cannot rewrite — and it carries both zips as assets; the base product's own Frontend CI reads
-the source zip for the upgrade test with no token beyond its own. The run summary shows the same
-lines.
+workflow's own token. Its notes hold three lines in the form `sha256sum` prints,
+`<sha256>  niord-fe-src-<version>.zip`, `<sha256>  niord-country-kit-<version>.zip` and
+`<sha256>  niord-parent-<version>.pom` — the record a first pin ([Starting a
+country](#starting-a-country--init)) and a base bump are checked against, which the registry's token
+cannot rewrite — and it carries both zips as assets; the base product's own Frontend CI reads the
+source zip for the upgrade test with no token beyond its own. The run summary shows the same lines.
 
-A version the base product retracts (`.github/workflows/retract-version.yml`: the packages, the
-release and the tag) keeps building where it is pinned: a country's Maven cache and its unpacked
+A version the base product retracts (the packages, the release and the tag, deleted by hand: an owner
+of the organisation deletes the packages with their own sign-in, and no workflow or token does it)
+keeps building where it is pinned: a country's Maven cache and its unpacked
 `.niord/base/` and the root's `.niord/kit/` still hold the two packages, and their hashes still match
 the pins, as the country's backend keeps
 building against the same version from its cache. Retracting stops new fetches only, so a country

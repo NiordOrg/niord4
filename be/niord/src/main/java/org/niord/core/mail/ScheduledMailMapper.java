@@ -53,6 +53,7 @@ public class ScheduledMailMapper {
         mail.setSendDate(mailEntity.getSendDate());
         mail.setStatus(mailEntity.getStatus());
         mail.setSender(mailEntity.getSender());
+        mail.setSenderUsername(mailEntity.getSenderUsername());
         mail.setSubject(mailEntity.getSubject());
         mail.setAttempts(mailEntity.getAttempts());
         mail.setLastError(mailEntity.getLastError());
@@ -100,6 +101,7 @@ public class ScheduledMailMapper {
         mail.setSendDate(vo.getSendDate());
         mail.setStatus(vo.getStatus());
         mail.setSender(vo.getSender());
+        mail.setSenderUsername(vo.getSenderUsername());
         mail.setSubject(vo.getSubject());
         mail.setAttempts(vo.getAttempts());
         mail.setLastError(vo.getLastError());

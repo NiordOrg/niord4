@@ -328,6 +328,53 @@ public class NiordDomainFilterTest {
         assertNull(seen.get());
     }
 
+    /** Signs a user in and returns the login that the log lines of a request without a domain name */
+    private String userInTheLogOf(String username) throws Exception {
+        Jwt token = Jwt.withTokenValue("the-token").header("alg", "none").subject("id-of-the-user")
+                .claim("preferred_username", username).build();
+        SecurityContextHolder.getContext().setAuthentication(new JwtAuthenticationToken(token, List.of()));
+        AtomicReference<String> seen = new AtomicReference<>();
+        filter.doFilter(new MockHttpServletRequest(), new MockHttpServletResponse(),
+                (req, res) -> seen.set(MDC.get(MdcContext.USER)));
+        assertNull(MDC.get(MdcContext.USER), "the login must not leak onto the next request served by this thread");
+        return seen.get();
+    }
+
+    @Test
+    public void putsTheLoginInTheMdcDuringTheRequest_andRemovesItAfterwards() throws Exception {
+        assertEquals("alice", userInTheLogOf("alice"));
+        assertEquals("alice.b+duty@example.com", userInTheLogOf("alice.b+duty@example.com"));
+        assertEquals("s\u00f8ren", userInTheLogOf("s\u00f8ren"));
+    }
+
+    @Test
+    public void keepsALoginThatIsNoPlainNameOutOfTheMdc() throws Exception {
+        assertNull(userInTheLogOf("alice\nb"));
+        assertNull(userInTheLogOf("alice dom=other"));
+        assertNull(userInTheLogOf("a".repeat(255)));
+    }
+
+    @Test
+    public void removesTheLoginFromTheMdc_evenWhenTheChainThrows() {
+        SecurityContextHolder.getContext().setAuthentication(new JwtAuthenticationToken(jwt(Map.of()), List.of()));
+
+        assertThrows(ServletException.class,
+                () -> filter.doFilter(new MockHttpServletRequest(), new MockHttpServletResponse(),
+                        (req, res) -> { throw new ServletException("boom"); }));
+
+        assertNull(MDC.get(MdcContext.USER));
+    }
+
+    @Test
+    public void withoutASignedInUser_noLoginIsPutInTheMdc() throws Exception {
+        AtomicReference<String> seen = new AtomicReference<>("sentinel");
+
+        filter.doFilter(new MockHttpServletRequest(), new MockHttpServletResponse(),
+                (req, res) -> seen.set(MDC.get(MdcContext.USER)));
+
+        assertNull(seen.get());
+    }
+
     // ------------------------------------------------------------------------------------------------
     // Role augmentation of the authenticated JWT
     // ------------------------------------------------------------------------------------------------

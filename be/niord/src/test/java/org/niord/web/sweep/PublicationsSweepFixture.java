@@ -15,9 +15,8 @@
  */
 package org.niord.web.sweep;
 
-import org.niord.core.settings.SettingsService;
-import org.niord.test.Tx;
-import org.springframework.core.env.Environment;
+import org.niord.core.publication.PublicationService;
+import org.niord.test.LegacyPublicationRows;
 import org.springframework.jdbc.core.JdbcTemplate;
 
 import java.util.ArrayList;
@@ -30,10 +29,11 @@ import java.util.Set;
 import java.util.UUID;
 
 /**
- * The fixture of {@link PublicationsSweepGroup}: the rows it makes through the API, the bodies its cases send, the
+ * The fixture of {@link PublicationsSweepGroup}: the rows it makes, the bodies its cases send, the
  * helpers that read and remove publication rows, and the tear-down.
  *
- * <p>Rows (each made through the API as the identity whose desk it belongs to):
+ * <p>Rows (each made through the API as the identity whose desk it belongs to, but the legacy publications, which no
+ * endpoint makes or removes: those go through {@link LegacyPublicationRows}):
  * <ul>
  *   <li>a publication category (admin), which every other row is filed under;</li>
  *   <li>an ACTIVE weekly query-backed series of niord-nw (admin) and one of niord-nm (adminElsewhere, sitting at
@@ -46,10 +46,8 @@ import java.util.UUID;
  *       publication collects the published messages of its domain's series);</li>
  *   <li>the private message tag of the recording publication.</li>
  * </ul>
- * Four rows name an existing row for another purpose: {@code ...-series-nm-from-nm} and {@code ...-oneoff-nm-from-nm}
- * are the niord-nm rows called with {@code NiordDomain: niord-nm} (the desk that owns them), {@code ...-filter} is the
- * DRAFT publication sent with a message tag filter only a system administrator may set, and {@code ...-folder} is the
- * ACTIVE publication's committed repository folder (not a temporary one).
+ * Two rows name an existing row for another purpose: {@code ...-series-nm-from-nm} and {@code ...-oneoff-nm-from-nm}
+ * are the niord-nm rows called with {@code NiordDomain: niord-nm} (the desk that owns them).
  *
  * <p>Publication refusals are not problem details: {@code PublicationExceptionAdvice} answers {@code {code, message}},
  * a published contract. A table cell of such a refusal is therefore {@code {"status": 403, "detail": null}}, and the
@@ -79,18 +77,11 @@ final class PublicationsSweepFixture {
     static final String PUBLICATION = "sweep-publications-publication";
     static final String PUBLICATION_DRAFT = "sweep-publications-publication-draft";
     static final String RECORDING = "sweep-publications-recording";
-    /** The DRAFT publication, sent with a message tag filter only a system administrator may set (its id) */
-    static final String FILTER = "sweep-publications-filter";
     /** tagId */
     static final String TAG = "sweep-publications-tag";
-    /** The ACTIVE publication's committed repository folder (a repository path) */
-    static final String FOLDER = "sweep-publications-folder";
 
     static final Set<String> ROWS = Set.of(CATEGORY, SERIES_NW, SERIES_NM, SERIES_NM_FROM_NM, ONE_OFF, ONE_OFF_NM,
-            ONE_OFF_NM_FROM_NM, PUBLICATION, PUBLICATION_DRAFT, RECORDING, FILTER, TAG, FOLDER);
-
-    /** A message tag filter no legacy publication stores, so only a system administrator may set it */
-    static final String SCRIPT_FILTER = "msg.type == Type.SWEEP_PUBLICATIONS";
+            ONE_OFF_NM_FROM_NM, PUBLICATION, PUBLICATION_DRAFT, RECORDING, TAG);
 
     /** 2026-01-01T00:00:00Z: the first issue start of the sweep's weekly series */
     static final long FIRST_START = 1_767_225_600_000L;
@@ -136,17 +127,7 @@ final class PublicationsSweepFixture {
     static final String P_ALL = "/rest/publications/all";
     static final String P_GET = "/rest/publications/publication/{publicationIds}";
     static final String P_EDITABLE = "/rest/publications/editable-publication/{publicationId}";
-    static final String P_NEW_TEMPLATE = "/rest/publications/new-publication-template";
-    static final String P_COPY = "/rest/publications/copy-publication-template/{publicationId}";
-    static final String P_CREATE = "/rest/publications/publication";
-    static final String P_CREATE_ALIAS = "/rest/publications/publication/";
-    static final String P_ONE = "/rest/publications/publication/{publicationId}";
-    static final String P_STATUS = "/rest/publications/update-status";
-    static final String P_GENERATE = "/rest/publications/generate-publication-report/{*folder}";
-    static final String P_RELEASE = "/rest/publications/release-publication/{publicationId}";
-    static final String P_UPLOAD_FILE = "/rest/publications/upload-publication-file/{*folder}";
     static final String P_EXPORT = "/rest/publications/export";
-    static final String P_UPLOAD = "/rest/publications/upload-publications";
 
     static final String I_ONE = "/rest/publication-issues/issue/{publicId}";
     static final String TAGS_SEARCH = "/rest/tags/search";
@@ -173,17 +154,14 @@ final class PublicationsSweepFixture {
         ctx.putRow(ONE_OFF_NM, findOrCreateOneOff(ctx, ONE_OFF_NM, NM, "adminElsewhere"));
         ctx.putRow(ONE_OFF_NM_FROM_NM, ONE_OFF_NM);
         ctx.putRow(TAG, findOrCreateTag(ctx, TAG));
-        String active = findOrCreatePublication(ctx, PUBLICATION, "LINK", "ACTIVE", null);
-        ctx.putRow(PUBLICATION, active);
+        ctx.putRow(PUBLICATION, findOrCreatePublication(ctx, PUBLICATION, "LINK", "ACTIVE", null));
         ctx.putRow(PUBLICATION_DRAFT, findOrCreatePublication(ctx, PUBLICATION_DRAFT, "LINK", "DRAFT", null));
-        ctx.putRow(FILTER, ctx.row(PUBLICATION_DRAFT));
         ctx.putRow(RECORDING, findOrCreatePublication(ctx, RECORDING, "MESSAGE_REPORT", "RECORDING",
                 (String) ctx.row(TAG)));
-        ctx.putRow(FOLDER, editablePublication(ctx, active).json().getString("repoPath"));
     }
 
     private static String findOrCreateCategory(SweepContext ctx) {
-        SweepResponse found = ctx.send("anonymous", SweepRequest.get(C_ONE).var("categoryId", CATEGORY)
+        SweepResponse found = ctx.send("user", SweepRequest.get(C_ONE).var("categoryId", CATEGORY)
                 .note("the fixture looks its category up"));
         if (found.status() != 200) {
             ctx.ok("admin", SweepRequest.post(C_CREATE).json(categoryBody(CATEGORY, 900, true)));
@@ -254,8 +232,15 @@ final class PublicationsSweepFixture {
         if (id != null) {
             return id;
         }
-        id = UUID.randomUUID().toString();
-        ctx.ok("admin", SweepRequest.post(P_CREATE).json(publicationBody(id, title, type, status, tagId)));
+        // No endpoint makes a legacy publication: through the service, as the import job does. The service looks the
+        // message tag up in the current domain, and there is none outside a request, so the tag is set on the row.
+        id = LegacyPublicationRows.create(ctx.bean(PublicationService.class),
+                publicationBody(UUID.randomUUID().toString(), title, type, status, tagId));
+        if (tagId != null) {
+            ctx.bean(JdbcTemplate.class).update("UPDATE public.\"Publication\" SET \"messageTag_id\" ="
+                    + " (SELECT t.id FROM public.\"MessageTag\" t WHERE t.\"tagId\" = ?) WHERE \"publicationId\" = ?",
+                    tagId, id);
+        }
         return id;
     }
 
@@ -478,8 +463,7 @@ final class PublicationsSweepFixture {
 
     /** Removes a legacy publication and answers whether it is gone */
     static boolean removePublication(SweepContext ctx, String publicationId) {
-        ctx.send("admin", SweepRequest.delete(P_ONE).var("publicationId", publicationId)
-                .note("the removal of a sweep publication"));
+        LegacyPublicationRows.remove(ctx.bean(PublicationService.class), publicationId);
         SweepResponse after = ctx.send("admin", SweepRequest.get(P_EDITABLE).var("publicationId", publicationId)
                 .note("read after the removal"));
         return SweepEngine.matches(Cell.status(404, "No such publication: " + publicationId), after);
@@ -489,7 +473,7 @@ final class PublicationsSweepFixture {
     static boolean removeCategory(SweepContext ctx, String categoryId) {
         ctx.send("admin", SweepRequest.delete(C_ONE).var("categoryId", categoryId)
                 .note("the removal of a sweep category"));
-        SweepResponse after = ctx.send("anonymous", SweepRequest.get(C_ONE).var("categoryId", categoryId)
+        SweepResponse after = ctx.send("user", SweepRequest.get(C_ONE).var("categoryId", categoryId)
                 .note("read after the removal"));
         return after.status() == 404 && "CATEGORY_NOT_FOUND".equals(codeOf(after));
     }
@@ -501,26 +485,6 @@ final class PublicationsSweepFixture {
         SweepResponse after = ctx.send("admin", SweepRequest.get(TAGS_READ).var("tagIds", tagId)
                 .note("read after the removal"));
         return after.is2xx() && !after.text().contains(tagId);
-    }
-
-    /**
-     * Runs the step with the {@code baseUri} setting pointed at this server. The report generator and the release
-     * fetch {@code /rest/message-reports/report.pdf} from the backend itself at the base URI; the IT context's
-     * {@code niord.json} sets {@code http://localhost:8888}, where nothing listens. Restored in {@code finally}, and
-     * the cache evicted after each commit (the setting service evicts inside its transaction).
-     */
-    static void withReachableBaseUri(SweepContext ctx, SweepCase.Step step, SweepIdentity as) throws Exception {
-        SettingsService settings = ctx.bean(SettingsService.class);
-        String before = settings.getString("baseUri");
-        String port = ctx.bean(Environment.class).getProperty("local.server.port");
-        Tx.requiringNew().run(() -> settings.set("baseUri", "http://localhost:" + port));
-        settings.evictFromCache("baseUri");
-        try {
-            step.run(ctx, as);
-        } finally {
-            Tx.requiringNew().run(() -> settings.set("baseUri", before));
-            settings.evictFromCache("baseUri");
-        }
     }
 
     // ------------------------------------------------------------------------------------------- //
@@ -570,7 +534,7 @@ final class PublicationsSweepFixture {
                 left.add("a tag a case left: " + tag.get("name") + " (removed by the tear-down)");
             }
         }
-        for (String categoryId : strays(ctx.ok("anonymous", SweepRequest.get(C_ALL)).json()
+        for (String categoryId : strays(ctx.ok("user", SweepRequest.get(C_ALL)).json()
                 .getList("categoryId", String.class), known)) {
             removeCategory(ctx, categoryId);
             left.add("a category a case left: " + categoryId + " (removed by the tear-down)");

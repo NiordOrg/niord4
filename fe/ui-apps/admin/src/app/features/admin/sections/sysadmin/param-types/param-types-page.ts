@@ -178,7 +178,7 @@ export class ParamTypesPage {
   }
 
   private export(): void {
-    this.downloads.openPublic(this.api.exportUrl());
+    void this.downloads.openTicketed(this.api.exportUrl(), 'sysadmin');
   }
 
   protected onEditorSaved(): void {

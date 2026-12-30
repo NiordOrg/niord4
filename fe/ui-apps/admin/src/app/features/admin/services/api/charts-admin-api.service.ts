@@ -44,7 +44,7 @@ const fromVo = (vo: ChartVo): Chart => ({
  *   and its payload includes each chart's `geometry` (the overview map needs it);
  * - the PUT/DELETE path id is the URL-encoded `chartNumber` and must equal the
  *   body's (the backend 400s a mismatch);
- * - the export URL is the bare PermitAll list endpoint — no ticket;
+ * - the export URL is the bare list endpoint, opened with a `user` ticket;
  * - `geometry` stays a bare GeoJSON `Geometry` on the wire (the editor-side
  *   FeatureCollection wrapping is the chart editor's concern, never the adapter's).
  */

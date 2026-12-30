@@ -18,6 +18,7 @@ package org.niord.web.aton;
 import org.apache.commons.lang3.StringUtils;
 import org.niord.core.aton.AtonNode;
 import org.niord.core.aton.vo.AtonNodeVo;
+import org.niord.core.user.Roles;
 import org.niord.core.util.WebUtils;
 import org.niord.core.web.NiordWebException;
 import org.slf4j.Logger;
@@ -33,6 +34,7 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 import jakarta.annotation.security.PermitAll;
+import jakarta.annotation.security.RolesAllowed;
 import jakarta.servlet.http.HttpServletRequest;
 import java.io.ByteArrayOutputStream;
 import java.util.concurrent.TimeUnit;
@@ -62,9 +64,10 @@ public class AtonIconRestService {
      *
      * The width and height must lie within 1 to {@link #MAX_SVG_SIZE} pixels and the scale within
      * (0, {@link #MAX_SVG_SCALE}]; anything else is refused with 400 before the icon is rendered. An AtoN without
-     * tags is refused with 400 as well.
+     * tags is refused with 400 as well, and so is one above the limits of {@link AtonRestService#checkTags}.
      */
     @PostMapping(value = "/svg", consumes = "application/json;charset=UTF-8", produces = "image/svg+xml")
+    @RolesAllowed(Roles.EDITOR)
     public ResponseEntity<byte[]> createSvgForAton(
             @RequestParam(name = "width", defaultValue = "100") int width,
             @RequestParam(name = "height", defaultValue = "100") int height,
@@ -79,6 +82,7 @@ public class AtonIconRestService {
         if (aton == null || aton.getTags() == null) {
             throw new NiordWebException("No AtoN tags to render", 400);
         }
+        AtonRestService.checkTags(aton);
 
         long t0 = System.currentTimeMillis();
 
@@ -110,6 +114,7 @@ public class AtonIconRestService {
      * Without a {@code seamark:type} the answer is a redirect to the static placeholder icon.
      */
     @GetMapping("/overview")
+    @RolesAllowed(Roles.EDITOR)
     public ResponseEntity<byte[]> getAtonOverviewIcon(HttpServletRequest request) throws Exception {
 
         long t0 = System.currentTimeMillis();
@@ -117,7 +122,7 @@ public class AtonIconRestService {
         String type = request.getParameter("seamark:type");
         if (StringUtils.isBlank(type)) {
             return ResponseEntity.status(HttpStatus.TEMPORARY_REDIRECT)
-                    .location(WebUtils.absoluteUrl("/img/aton/aton.png"))
+                    .location(WebUtils.rootRelativeLocation("/img/aton/aton.png"))
                     .build();
         }
 

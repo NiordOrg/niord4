@@ -128,9 +128,12 @@ public class IssueArchiveService extends BaseService {
      * Keyed by issue and language and stamped, because an issue can be amended
      * more than once and every generation is kept indefinitely -- an archive
      * that overwrites is not an archive.
+     *
+     * @throws IllegalArgumentException when the language is not a plain folder name
      */
     public static String archivePathFor(String issuePublicId, String lang, String fileName, long stampedAt) {
-        return archiveFolderFor(issuePublicId) + "/" + lang + "/" + stampedName(stampedAt, fileName);
+        return archiveFolderFor(issuePublicId) + "/" + PublicationPathService.languageFolder(lang)
+                + "/" + stampedName(stampedAt, fileName);
     }
 
     /** The row's name column holds 255 characters; a name the stamp pushes past it loses the end of its base */

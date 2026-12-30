@@ -1,12 +1,14 @@
+import { HttpErrorResponse } from '@angular/common/http';
 import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { Router } from '@angular/router';
 import { TranslocoService } from '@jsverse/transloco';
-import { of } from 'rxjs';
+import { of, throwError } from 'rxjs';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { APP_CONFIG } from '../../../../core/config/app-config.token';
 import { ConfirmService } from '../../../../shared/services/confirm.service';
+import { NotificationService } from '../../../../core/notifications/notification.service';
 import { LanguageService } from '../../../../core/main-shell/services/language.service';
 import { LastMessagesViewService } from '../../../messages/services/last-messages-view.service';
 import { provideTestTransloco } from '../../../../shared/testing/transloco-testing';
@@ -199,6 +201,35 @@ describe('EditorViewHeader', () => {
     expect(facade.validateForSave).toHaveBeenCalled();
     expect(facade.save).toHaveBeenCalled();
     expect(router.navigate).toHaveBeenCalledWith(['/editor/edit', 'm-1']);
+  });
+
+  it('a refused save shows the reason, and any other failure the general text', async () => {
+    const { fixture, facade } = setup();
+    const error = vi.spyOn(TestBed.inject(NotificationService), 'error');
+    facade.userTouchedState.set(true);
+    await fixture.whenStable();
+    const saveButton = (fixture.nativeElement as HTMLElement).querySelector<HTMLButtonElement>(
+      '.btn-primary',
+    )!;
+    const failWith = (status: number, body: unknown) =>
+      facade.save.mockReturnValueOnce(
+        throwError(() => new HttpErrorResponse({ status, error: body })),
+      );
+
+    failWith(400, { detail: 'too many positions' });
+    saveButton.click();
+    expect(error).toHaveBeenLastCalledWith('editor.save.refused', {
+      detail: 'too many positions',
+    });
+
+    failWith(400, null);
+    saveButton.click();
+    expect(error).toHaveBeenLastCalledWith('editor.save.error');
+
+    failWith(500, { detail: 'internal' });
+    saveButton.click();
+    expect(error).toHaveBeenLastCalledWith('editor.save.error');
+    expect(error).toHaveBeenCalledTimes(3);
   });
 
   it('Save from the status tab stays put (no tab switch)', async () => {

@@ -27,9 +27,10 @@ import { MessagePrintDialogService } from './message-print-dialog.service';
  * message with 403. A guest, or a signed-in user with no role in the session domain, asks with no
  * role, since the backend refuses a role the caller does not hold.
  *
- * A guest prints only with a report the settings chose for them (`MessagePrintSettings`, which offers
- * a guest only what the backend prints for one); until then, or when the deployment has no such
- * report, Print is disabled, since a print without a report would end on the backend's error page.
+ * The backend prints for a signed-in user with no role in the session domain as for a guest. Both print
+ * only with a report the settings chose for them (`MessagePrintSettings`, which offers them only what
+ * the backend prints for them); until then, or when the deployment has no such report, Print is
+ * disabled, since the backend would refuse the print.
  *
  * A host that goes away while the dialog is open dismisses it, so its caller resolves with
  * `undefined` and the next host does not open it unasked.
@@ -75,10 +76,10 @@ export class MessagePrintDialog {
         };
   });
 
-  /** Whether Print may be pressed: always for a signed-in user, for a guest once a report is set. */
+  /** Whether Print may be pressed: always with the role in the session domain, else once a report is set. */
   protected readonly canPrint = computed(
     () =>
-      this.auth.isAuthenticated() ||
+      this.auth.hasDomainUserRole() ||
       this.hardcodedReport() !== undefined ||
       !!this.printSettings().report,
   );

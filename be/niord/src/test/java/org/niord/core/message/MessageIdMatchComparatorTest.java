@@ -17,6 +17,7 @@ package org.niord.core.message;
 
 import org.junit.jupiter.api.Test;
 import org.niord.core.domain.Domain;
+import org.niord.core.message.vo.SystemMessageSeriesVo.NumberSequenceType;
 import org.niord.model.message.Status;
 
 import java.util.ArrayList;
@@ -29,14 +30,16 @@ import static org.junit.jupiter.api.Assertions.*;
  * Unit tests for {@link MessageIdMatchComparator}, the {@link java.util.Comparator} used when several
  * messages match the same message ID and a single best match must be ranked first.
  *
- * <p>The comparator enforces two rules, in priority order:
+ * <p>The comparator enforces these rules, in priority order:
  * <ol>
  *     <li>A message whose message series belongs to the comparator's domain is preferred over one that
  *         does not (regardless of status).</li>
  *     <li>When both (or neither) messages are in-domain, the message with the higher status sort order
  *         is preferred: PUBLISHED(4) &gt; EXPIRED/CANCELLED(3) &gt; DRAFT/VERIFIED(2) &gt; DELETED(1) &gt;
  *         no/null status(0).</li>
- *     <li>When the domain and the status rank tie, the newer {@code publishDateFrom} is preferred (a message
+ *     <li>When the domain and the status rank tie, a message of a series that numbers its messages itself is
+ *         preferred.</li>
+ *     <li>When that ties too, the newer {@code publishDateFrom} is preferred (a message
  *         without one last), then the higher id (a message without one last), so a short id two messages share
  *         resolves to the same message whatever order the database returns them in (MSG11). Messages built
  *         without a date or an id still tie.</li>
@@ -152,6 +155,39 @@ public class MessageIdMatchComparatorTest {
         // A message with a null series can never be in-domain, so in-domain wins.
         assertTrue(cmp.compare(inDomain, noSeries) < 0);
         assertTrue(cmp.compare(noSeries, inDomain) > 0);
+    }
+
+    // ------------------------------------------------------------------
+    // The numbering of the series, after domain and status
+    // ------------------------------------------------------------------
+
+    private Message numbered(String seriesId, NumberSequenceType numbering, Status status, Date from) {
+        Message m = message(seriesId, status);
+        m.getMessageSeries().setNumberSequenceType(numbering);
+        m.setPublishDateFrom(from);
+        return m;
+    }
+
+    @Test
+    public void ofEqualDomainAndStatusTheSeriesThatNumbersItselfComesFirst() {
+        MessageIdMatchComparator cmp = comparatorWithDomain();
+        for (NumberSequenceType own : List.of(NumberSequenceType.YEARLY, NumberSequenceType.CONTINUOUS)) {
+            Message automatic = numbered("a", own, Status.PUBLISHED, new Date(1000));
+            // The newer publish date does not put the hand-given id first
+            Message byHand = numbered("b", NumberSequenceType.MANUAL, Status.PUBLISHED, new Date(2000));
+
+            assertTrue(cmp.compare(automatic, byHand) < 0);
+            assertTrue(cmp.compare(byHand, automatic) > 0);
+        }
+    }
+
+    @Test
+    public void domainAndStatusStillComeBeforeTheNumbering() {
+        MessageIdMatchComparator cmp = comparatorWithDomain();
+        Message automatic = numbered("a", NumberSequenceType.YEARLY, Status.EXPIRED, null);
+
+        assertTrue(cmp.compare(numbered(IN_DOMAIN_SERIES, NumberSequenceType.MANUAL, Status.DRAFT, null), automatic) < 0);
+        assertTrue(cmp.compare(numbered("b", NumberSequenceType.MANUAL, Status.PUBLISHED, null), automatic) < 0);
     }
 
     // ------------------------------------------------------------------

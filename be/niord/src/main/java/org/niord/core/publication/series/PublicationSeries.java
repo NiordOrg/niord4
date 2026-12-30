@@ -710,8 +710,10 @@ public class PublicationSeries extends VersionedEntity<Integer> implements ILoca
         if (vo.getLanguageSpecific() != null) {
             languageSpecific = vo.getLanguageSpecific();
         }
-        legacyTemplateId = vo.getLegacyTemplateId();
-        importSource = vo.getImportSource();
+        // legacyTemplateId and importSource are deliberately NOT read here either.
+        // They say the legacy importer made this row, and undoing that import
+        // removes every series carrying them, so only the importer sets them. A
+        // client sends back the ones it read, which changes nothing.
 
         criteria = criteriaOf(vo.getCriteria());
 

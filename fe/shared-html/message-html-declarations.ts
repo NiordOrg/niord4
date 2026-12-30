@@ -21,13 +21,19 @@ const ALIGNMENTS = new Set(['left', 'right', 'center', 'justify']);
 /** A plain, non-negative length with one of the units a word processor emits. */
 const LENGTH = /^(\d+(?:\.\d+)?)(px|rem|em|pt|cm)$/;
 
-/** How many CSS pixels one of those units is worth, so one cap covers them all. */
-const PIXELS_PER_UNIT = new Map<string, number>([
+/**
+ * How many CSS pixels a unit is worth, so one cap covers them all: the units of an indent, and
+ * those a width or a height may have beside them (`message-html-attributes.ts`).
+ */
+export const PIXELS_PER_UNIT: ReadonlyMap<string, number> = new Map([
   ['px', 1],
   ['rem', 16],
   ['em', 16],
   ['pt', 96 / 72],
   ['cm', 96 / 2.54],
+  ['mm', 96 / 25.4],
+  ['in', 96],
+  ['pc', 16],
 ]);
 
 /**

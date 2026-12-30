@@ -19,6 +19,7 @@ import static org.niord.core.settings.Setting.Type.Boolean;
 import static org.niord.core.settings.Setting.Type.Password;
 
 import java.awt.image.BufferedImage;
+import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
@@ -36,10 +37,15 @@ import java.util.stream.Collectors;
 
 import javax.imageio.ImageIO;
 import javax.imageio.stream.ImageOutputStream;
+import javax.imageio.stream.MemoryCacheImageInputStream;
 import javax.imageio.stream.MemoryCacheImageOutputStream;
 
 import org.apache.commons.lang3.StringUtils;
 import org.niord.core.settings.annotation.Setting;
+import org.niord.core.user.CurrentUserContext;
+import org.niord.core.user.Roles;
+import org.niord.core.util.ImageLimits;
+import org.niord.core.util.LimitedInputStream;
 import org.niord.core.util.WebUtils;
 import org.slf4j.Logger;
 
@@ -59,13 +65,17 @@ import jakarta.servlet.http.HttpServletResponse;
  * "${niord.home}/niord.json". The former "wmsLogin" and "wmsServiceName" are no longer read, and no catalog declares
  * them.
  *
- * When the tile cache is switched on ({@link WmsTileCache}, the "wmsCacheDays" setting), a request that has a user
- * and asks for a tile of a web map's grid ({@link WmsTileKey}) is answered from the cache, which fetches from the
+ * When the tile cache is switched on ({@link WmsTileCache}, the "wmsCacheDays" setting), a request of a user
+ * who asks for a tile of a web map's grid ({@link WmsTileKey}) is answered from the cache, which fetches from the
  * provider what it lacks. Every other request - an anonymous one when "wmsProtected" is off, one for another
  * image size or projection - is proxied as it is without the cache.
  *
  * On either path a browser may keep a tile for a day, and the blank image that answers "no tile" for five minutes
  * ({@link #RETRY_TIMEOUT}): a blank means no tile just now, not that the place has none.
+ *
+ * A request for a picture wider or higher than {@link #MAX_SIZE} is refused with 400 and never sent on. The provider's
+ * answer is bounded too, in bytes and in the size its header declares, and one above the bounds is no tile; nor is a
+ * redirect, which is not followed: the provider's address is the setting's.
  *
  * A save of one of these settings takes effect at the next request: the save sets the fields again
  * ({@code SettingsRefresher}). A request reads the fields, once each, and no setting through the settings service,
@@ -87,6 +97,14 @@ public class WmsProxyServlet extends HttpServlet {
             "SERVICE", "VERSION", "REQUEST", "FORMAT", "TRANSPARENT", "STYLES",
             "WIDTH", "HEIGHT", "BBOX", "CRS", "SRS");
     static final String     LAYERS          = "LAYERS";
+    /** The parameters that say how large a picture is asked for */
+    private static final Set<String> SIZE_PARAMS = Set.of("WIDTH", "HEIGHT");
+
+    /** The widest and highest picture asked of the provider, or taken from it, in pixels; a map asks for 256 */
+    static final int        MAX_SIZE        = 2048;
+    /** The most bytes taken of one answer: a raw picture of the largest size, at 4 bytes a pixel, is 16 MB */
+    static final int        MAX_ANSWER_BYTES = 20 * 1024 * 1024;
+    private static final ImageLimits ANSWER_LIMITS = new ImageLimits((long) MAX_SIZE * MAX_SIZE, MAX_SIZE);
     static final String     TOKEN           = "TOKEN";
     /** What the logs show in place of the WMS token */
     static final String     TOKEN_MASK      = "***";
@@ -134,6 +152,9 @@ public class WmsProxyServlet extends HttpServlet {
     @Inject
     WmsTileCache cache;
 
+    @Inject
+    CurrentUserContext currentUserContext;
+
     /**
      * Main GET method
      * <p>
@@ -155,20 +176,30 @@ public class WmsProxyServlet extends HttpServlet {
         String token = wmsPassword;
         String layers = wmsLayers;
 
-        // Enforce "wmsProtected" flag. If set, only authenticated users can load the tiles.
+        // Enforce "wmsProtected" flag. If set, only users of the current domain can load the tiles: a signed-in
+        // account without a role there is answered as an anonymous visitor.
         // On the client level, the tiles are loaded through the host's HttpClient in protected
         // mode (see fe/shared-map/layers/ol-wms-layer.ts), so its interceptors pass the
         // credentials along
-        if (isProtected(wmsProtected) && request.getUserPrincipal() == null) {
+        boolean staff = isStaff(request);
+        if (isProtected(wmsProtected) && !staff) {
             response.setStatus(HttpServletResponse.SC_FORBIDDEN);
             response.getWriter().println("<html><body><p>WMS service only available to authenticated users</p></body></html>");
             return;
         }
 
+        // The size is checked as it would be sent on, before the provider is asked for anything
+        Map<String, String> forwarded = forwardedParams(request.getParameterMap(), layers);
+        if (!hasAcceptedSize(forwarded)) {
+            response.setStatus(HttpServletResponse.SC_BAD_REQUEST);
+            response.setContentType("text/plain");
+            response.getWriter().println("WIDTH and HEIGHT must be whole numbers from 1 to " + MAX_SIZE);
+            return;
+        }
+
         // A tile of a web map's grid that a user asks for comes from the tile cache, when that is switched on
         if (cache != null && cache.enabled() && StringUtils.isNotBlank(provider)) {
-            Map<String, String> forwarded = forwardedParams(request.getParameterMap(), layers);
-            WmsTileKey key = request.getUserPrincipal() == null
+            WmsTileKey key = !staff
                     ? null
                     : WmsTileKey.of(provider, forwarded).orElse(null);
             if (key != null) {
@@ -222,6 +253,28 @@ public class WmsProxyServlet extends HttpServlet {
     }
 
     /**
+     * Whether the size a request asks for is one the proxy sends on: {@code WIDTH} and {@code HEIGHT}, each where it
+     * is given, a whole number from 1 to {@link #MAX_SIZE}. A request that gives none passes, and the check of the
+     * provider's answer bounds it.
+     *
+     * @param forwarded the parameters as they would be sent
+     */
+    static boolean hasAcceptedSize(Map<String, String> forwarded) {
+        return SIZE_PARAMS.stream()
+                .map(forwarded::get)
+                .allMatch(size -> size == null || size.matches("[0-9]{1,4}")
+                        && Integer.parseInt(size) >= 1 && Integer.parseInt(size) <= MAX_SIZE);
+    }
+
+    /**
+     * Whether the request comes from a signed-in user who holds the user role in the current domain. The roles are
+     * those of the token, read without a service that opens a transaction, so a tile costs the database nothing.
+     */
+    private boolean isStaff(HttpServletRequest request) {
+        return request.getUserPrincipal() != null && currentUserContext.currentUserRoles().contains(Roles.USER);
+    }
+
+    /**
      * Whether a value of the {@code wmsProtected} setting protects the tiles. Only {@code false}, as a boolean or
      * as a text in any case, switches the protection off; anything else protects, null and a stored text
      * {@code "true"} included. So a value that is missing or cannot be read fails safe.
@@ -238,7 +291,7 @@ public class WmsProxyServlet extends HttpServlet {
 
     /**
      * Answers a tile request from the tile cache, which fetches the tile from the provider when it has no fresh
-     * copy. Only called for a request that has a user.
+     * copy. Only called for a request of a user of the current domain.
      * <p>
      * A browser may keep a fresh tile for a day, as it may keep a proxied one, and an older copy served because the
      * provider fails for five minutes; no cache between the browser and here may keep either
@@ -371,11 +424,35 @@ public class WmsProxyServlet extends HttpServlet {
      *
      * @param url the request, token included
      * @return the image, or null when the provider's answer is no image
+     * @throws IOException when the provider fails or redirects, or its answer is above the bounds
      */
     private static BufferedImage fetchImage(String url) throws IOException {
         URLConnection con = connectionTo(url);
-        try (InputStream in = con.getInputStream()) {
-            return ImageIO.read(in);
+        refuseRedirect(con);
+        return readImage(con);
+    }
+
+    /**
+     * Reads the provider's answer, at most {@link #MAX_ANSWER_BYTES} of it, and decodes it when the size its header
+     * declares is within {@link #MAX_SIZE}.
+     *
+     * @return the image, or null when the answer is no image
+     * @throws LimitedInputStream.LimitException when the answer has more bytes
+     * @throws ImageLimits.ImageTooLargeException when the image is larger
+     */
+    private static BufferedImage readImage(URLConnection con) throws IOException {
+        byte[] answer;
+        try (InputStream in = new LimitedInputStream(con.getInputStream(), MAX_ANSWER_BYTES)) {
+            answer = in.readAllBytes();
+        }
+        return ANSWER_LIMITS.decode(new MemoryCacheImageInputStream(new ByteArrayInputStream(answer))).orElse(null);
+    }
+
+    /** Fails on a redirect: only the provider of the setting is asked, never an address its answer names */
+    private static void refuseRedirect(URLConnection con) throws IOException {
+        if (con instanceof HttpURLConnection http && http.getResponseCode() / 100 == 3) {
+            throw new IOException("the provider answered with a redirect (HTTP " + http.getResponseCode()
+                    + "), which is not followed");
         }
     }
 
@@ -384,6 +461,9 @@ public class WmsProxyServlet extends HttpServlet {
         URLConnection con = urlUrl.openConnection();
         con.setConnectTimeout(20 * 1000);
         con.setReadTimeout(20 * 1000);
+        if (con instanceof HttpURLConnection http) {
+            http.setInstanceFollowRedirects(false);
+        }
         return con;
     }
 
@@ -402,7 +482,7 @@ public class WmsProxyServlet extends HttpServlet {
      * @param url the request, token included
      * @return the PNG
      * @throws WmsTileCache.NotATileException when the provider refuses the request or its answer is no image of
-     *         a tile's size: the caller gets no tile, and the provider is not taken to be failing, so a caller
+     *         a tile's size, one above the bounds included: the caller gets no tile, and the provider is not taken to be failing, so a caller
      *         who asks for what the provider does not have cannot pause it for everybody
      */
     private static byte[] fetchTile(String url) throws IOException {
@@ -415,9 +495,12 @@ public class WmsProxyServlet extends HttpServlet {
             }
             throw new WmsTileCache.NotATileException("the provider refused the request: HTTP " + status);
         }
+        refuseRedirect(con);
         BufferedImage image;
-        try (InputStream in = con.getInputStream()) {
-            image = ImageIO.read(in);
+        try {
+            image = readImage(con);
+        } catch (LimitedInputStream.LimitException | ImageLimits.ImageTooLargeException e) {
+            throw new WmsTileCache.NotATileException("the provider's answer is too large: " + e.getMessage());
         }
         if (image == null) {
             throw new WmsTileCache.NotATileException("the provider's answer is not an image");

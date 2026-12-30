@@ -242,7 +242,7 @@ describe('MessagesActionMenu permission visibility', () => {
     expect(labels(component)).not.toContain('menu.action.mail');
   });
 
-  it('signed in without a role in the domain: no Print selection, Report, tag actions or Export selection', () => {
+  it('signed in without a role in the domain: no Print selection, Report, tag actions or Export', () => {
     const { component } = setup({
       isLoggedIn: true,
       isEditor: false,
@@ -257,10 +257,10 @@ describe('MessagesActionMenu permission visibility', () => {
     expect(ls).not.toContain('menu.action.tag.add_selection');
     expect(ls).not.toContain('menu.action.tag.remove_selection');
     expect(ls).not.toContain('messages.shell.action.tagManage');
+    expect(ls).not.toContain('menu.action.export');
     expect(ls).not.toContain('menu.action.export_selection');
     // What the backend serves to any caller stays.
     expect(ls).toContain('menu.action.print');
-    expect(ls).toContain('menu.action.export');
     expect(ls).toContain('menu.action.message.compare');
   });
 

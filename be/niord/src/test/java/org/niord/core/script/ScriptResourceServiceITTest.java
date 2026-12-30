@@ -15,6 +15,11 @@
  */
 package org.niord.core.script;
 
+import ch.qos.logback.classic.Logger;
+import ch.qos.logback.classic.spi.ILoggingEvent;
+import ch.qos.logback.core.read.ListAppender;
+import org.niord.core.script.vo.ScriptResourceVo;
+import org.slf4j.LoggerFactory;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.beans.factory.annotation.Autowired;
 import jakarta.persistence.EntityManager;
@@ -357,4 +362,28 @@ class ScriptResourceServiceITTest extends ITTest {
                 "the rejection must mention the existing id");
     }
 
+    /** The history is bookkeeping: its failure is logged with what is needed to find the resource, and thrown nowhere */
+    @Test
+    void aHistoryThatCannotBeSavedIsLoggedWithThePathAndTheUser() {
+        authenticateAs("it-history-editor");
+        ScriptResource resource = new ScriptResource() {
+            @Override
+            public ScriptResourceVo toVo() {
+                throw new IllegalStateException("no snapshot");
+            }
+        };
+        resource.setPath("it/history.ftl");
+        Logger logger = (Logger) LoggerFactory.getLogger(ScriptResourceService.class);
+        ListAppender<ILoggingEvent> appender = new ListAppender<>();
+        appender.start();
+        logger.addAppender(appender);
+        try {
+            service.saveScriptResourceHistory(resource);
+        } finally {
+            logger.detachAppender(appender);
+        }
+
+        assertEquals(List.of("Error saving a history entry for resource it/history.ftl, version 1, by it-history-editor"),
+                appender.list.stream().map(ILoggingEvent::getFormattedMessage).toList());
+    }
 }

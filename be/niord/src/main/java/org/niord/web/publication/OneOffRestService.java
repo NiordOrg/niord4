@@ -434,6 +434,8 @@ public class OneOffRestService {
         PublicationIssue issue = lifecycle.create(saved, new Date(), IntervalBoundSource.MANUAL,
                 userService.currentUser());
         applyLinks(issue, request);
+        // As the update does: a link in a language the one-off does not have leaves no desc.
+        dropLanguagesTheSeriesLeft(issue, saved.getLanguages());
 
         if (request.active) {
             activate(saved);
@@ -831,6 +833,10 @@ public class OneOffRestService {
     /**
      * The links from the body, onto the issue's descs.
      *
+     * A link whose language is not a language code is left out: the code names a
+     * folder of the publication's files (S-26), and an issue desc is held to that
+     * as the series is, also on a draft that lists no language yet.
+     *
      * Package-private so what a save does and does not store can be asserted: the
      * body it receives is the body this endpoint just handed out.
      */
@@ -839,7 +845,7 @@ public class OneOffRestService {
             return;
         }
         for (LangText link : request.links) {
-            if (link == null || link.lang == null) {
+            if (link == null || !SeriesValidator.isLanguageCode(link.lang)) {
                 continue;
             }
             // FOUND, not created. createDesc always makes a new row, and the issue

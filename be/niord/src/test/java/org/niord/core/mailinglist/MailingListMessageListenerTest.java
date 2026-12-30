@@ -772,7 +772,7 @@ public class MailingListMessageListenerTest {
         // (UserService, ContactService); the test never used those collaborators, so we
         // forward nulls — the overridden findStatusChangeTriggers never touches them.
         RecordingMailingListService() {
-            super(null, null);
+            super(null, null, null);
         }
 
         @Override
@@ -928,10 +928,10 @@ public class MailingListMessageListenerTest {
 
         // PORT: MailingListExecutionService now has only a constructor-injection constructor
         // (NiordApp, MessageSearchService, MessageLuceneIndex, MessageQueryService, FmTemplateService, JsResourceService,
-        // DictionaryService, MessageSeriesService, MailingListStatusChangeOutbox, IndexIncompleteNotice); the test never used those
+        // DictionaryService, MessageSeriesService, MailingListStatusChangeOutbox, IndexIncompleteNotice, MessageVisibility); the test never used those
         // collaborators, so we forward nulls — the overridden methods never touch them.
         RecordingMailingListExecutionService(MailingListStatusChangeOutbox outbox) {
-            super(null, null, null, null, null, null, null, null, null, null);
+            super(null, null, null, null, null, null, null, null, null, null, null);
             this.outbox = outbox;
         }
 

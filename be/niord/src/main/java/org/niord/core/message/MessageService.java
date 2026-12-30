@@ -47,6 +47,7 @@ import java.util.Set;
 import java.util.stream.Collectors;
 
 import org.apache.commons.lang3.StringUtils;
+import org.hibernate.Hibernate;
 import org.hibernate.dialect.Dialect;
 import org.hibernate.engine.spi.SessionFactoryImplementor;
 import org.locationtech.jts.geom.Geometry;
@@ -55,11 +56,13 @@ import org.niord.core.area.Area;
 import org.niord.core.area.AreaService;
 import org.niord.core.category.Category;
 import org.niord.core.category.CategoryService;
+import org.niord.core.changes.ChangeActors;
 import org.niord.core.chart.Chart;
 import org.niord.core.chart.ChartService;
 import org.niord.core.dictionary.DictionaryService;
 import org.niord.core.db.CriteriaHelper;
 import org.niord.core.db.SpatialIntersectsPredicate;
+import org.niord.core.defaults.DefaultsLedger;
 import org.niord.core.domain.Domain;
 import org.niord.core.domain.DomainService;
 import org.niord.core.geojson.Feature;
@@ -70,6 +73,7 @@ import org.niord.core.mailinglist.MailingListStatusChangeOutbox;
 import org.niord.core.message.MessageSearchParams.DateType;
 import org.niord.core.message.MessageSearchParams.UserType;
 import org.niord.core.message.vo.SystemMessageVo;
+import org.niord.core.model.BaseEntity;
 import org.niord.core.promulgation.BaseMessagePromulgation;
 import org.niord.core.promulgation.PromulgationManager;
 import org.niord.core.promulgation.PromulgationType;
@@ -81,6 +85,8 @@ import org.niord.core.user.Roles;
 import org.niord.core.user.User;
 import org.niord.core.user.UserService;
 import org.niord.core.util.TextUtils;
+import org.niord.core.util.UidUtils;
+import org.niord.core.web.NiordWebException;
 import org.niord.model.DataFilter;
 import org.niord.model.geojson.FeatureCollectionVo;
 import org.niord.model.message.AreaVo;
@@ -193,6 +199,9 @@ public class MessageService extends BaseService {
     @Inject
     MailingListStatusChangeOutbox mailingListStatusChangeOutbox;
 
+    @Inject
+    ChangeActors changeActors;
+
     /***************************************/
     /** Message Look-up                   **/
     /***************************************/
@@ -298,12 +307,14 @@ public class MessageService extends BaseService {
      * @param maxGroupCount the max number of matching message IDs to return.
      * @param includeText whether to include the search text as a match
      * @param includeDeleted whether to include deleted messages in the result
-     * @param publicOnly whether to match only publicly visible messages ({@link Status#isPublic()}):
-     *                   set for a caller that may not see drafts, and then overrides includeDeleted
+     * @param ownSeriesIds the message series whose messages the caller reads in every status
+     *                     ({@link MessageVisibility#ownSeriesIds()}); of any other series only a publicly visible
+     *                     message ({@link Status#isPublic()}) is matched, so an empty set matches public messages
+     *                     only and overrides includeDeleted
      * @return the search result
      */
     public List<MessageIdMatch> searchMessageIds(String lang, String txt, int maxGroupCount, boolean includeText,
-                                                 boolean includeDeleted, boolean publicOnly) {
+                                                 boolean includeDeleted, Set<String> ownSeriesIds) {
         List<MessageIdMatch> result = new ArrayList<>();
         if (StringUtils.isBlank(txt)) {
             return result;
@@ -314,26 +325,29 @@ public class MessageService extends BaseService {
             result.add(new MessageIdMatch(txt, TEXT, null));
         }
 
-        // Check for a matching UID. A match carries the title and status, so a caller limited to
-        // public messages only learns of a uid that belongs to one.
+        // Check for a matching UID. A match carries the title and status, so a caller only learns of a
+        // uid that belongs to a message the caller may read.
         Message message = messageQueryService.findByUid(txt);
-        if (message != null && (!publicOnly || (message.getStatus() != null && message.getStatus().isPublic()))) {
+        if (message != null && ((message.getStatus() != null && message.getStatus().isPublic())
+                || (message.getMessageSeries() != null
+                        && ownSeriesIds.contains(message.getMessageSeries().getSeriesId())))) {
             result.add(new MessageIdMatch(txt, UID, message, lang));
         }
 
         // Search shortIds. The text is data, not a pattern: its LIKE wildcards are escaped, so a
         // lone "%" or "_" matches only a short id that contains that character.
-        String searchShortIdSql = "select distinct m from Message m where lower(m.shortId) like lower(:term) escape '!' ";
-        if (publicOnly) {
-            searchShortIdSql += "and m.status in (:publicStatuses) ";
-        } else if (!includeDeleted) {
-            searchShortIdSql += "and m.status != 'DELETED' ";
+        String searchShortIdSql = "select distinct m from Message m left join m.messageSeries s "
+                + "where lower(m.shortId) like lower(:term) escape '!' and (m.status in (:publicStatuses) ";
+        if (!ownSeriesIds.isEmpty()) {
+            searchShortIdSql += "or (s.seriesId in (:ownSeriesIds)"
+                    + (includeDeleted ? "" : " and m.status != 'DELETED'") + ")";
         }
+        searchShortIdSql += ")";
         TypedQuery<Message> shortIdQuery = em.createQuery(searchShortIdSql, Message.class)
-                .setParameter("term", "%" + TextUtils.escapeLike(txt) + "%");
-        if (publicOnly) {
-            shortIdQuery.setParameter("publicStatuses",
-                    Arrays.stream(Status.values()).filter(Status::isPublic).toList());
+                .setParameter("term", "%" + TextUtils.escapeLike(txt) + "%")
+                .setParameter("publicStatuses", MessageVisibility.PUBLIC_STATUSES);
+        if (!ownSeriesIds.isEmpty()) {
+            shortIdQuery.setParameter("ownSeriesIds", ownSeriesIds);
         }
         shortIdQuery
                 .setMaxResults(maxGroupCount)
@@ -384,6 +398,21 @@ public class MessageService extends BaseService {
         if (message.isPersisted()) {
             throw new Exception("Message already persisted");
         }
+
+        // The uid gives the message its folder: a new message has it in the one full form, or gets one when saved
+        if (message.getUid() != null && !UidUtils.isCanonicalUid(message.getUid())) {
+            throw new IllegalArgumentException("The id of a new message must be a UUID in its full, lower-case form");
+        }
+
+        // The geometry of a new message is its own
+        checkGeometryOwnership(message, null);
+
+        // The parts, attachments, references and promulgations of a new message are new: an id they were given has
+        // no meaning
+        message.getParts().forEach(p -> p.setId(null));
+        message.getAttachments().forEach(a -> a.setId(null));
+        message.getReferences().forEach(r -> r.setId(null));
+        message.getPromulgations().forEach(p -> p.setId(null));
 
         // Register who originally created the message
         message.setCreatedBy(userService.currentUser());
@@ -447,6 +476,11 @@ public class MessageService extends BaseService {
         log.info("Saved message " + message.getUid());
 
         em.flush();
+
+        // Every message starts as a draft but the imported ones, the firing exercises and the cancellation warnings
+        if (message.getStatus() != Status.DRAFT) {
+            logStatusChange(message, null);
+        }
         return message;
     }
 
@@ -474,6 +508,17 @@ public class MessageService extends BaseService {
         if (original.getKind() != MessageKind.WARNING) {
             throw new Exception("Message " + original.getUid() + " of kind " + original.getKind() + " cannot be edited");
         }
+
+        // The parts, attachments, references, promulgations and geometry must be the message's own. Checked before the
+        // message is changed, while its lists still hold what is stored
+        Map<Integer, MessagePart> ownParts =
+                checkOwnership("parts", message.getParts(), original.getParts());
+        Map<Integer, Attachment> ownAttachments =
+                checkOwnership("attachments", message.getAttachments(), original.getAttachments());
+        Map<Integer, Reference> ownReferences =
+                checkOwnership("references", message.getReferences(), original.getReferences());
+        Map<Object, BaseMessagePromulgation> ownPromulgations = checkPromulgationOwnership(message, original);
+        checkGeometryOwnership(message, original);
 
         // Register who last updated he message
         original.setLastUpdatedBy(userService.currentUser());
@@ -512,6 +557,7 @@ public class MessageService extends BaseService {
         // If a verified message is updated, it will become draft again
         if (original.getStatus() == Status.VERIFIED) {
             original.setStatus(Status.DRAFT);
+            logStatusChange(original, Status.VERIFIED);
         }
 
         original.setHorizontalDatum(message.getHorizontalDatum());
@@ -539,7 +585,7 @@ public class MessageService extends BaseService {
 
         original.getReferences().clear();
         message.getReferences().stream()
-                .map(this::updateReference)
+                .map(r -> updateReference(r, ownReferences))
                 .filter(Objects::nonNull)
                 .forEach(original::addReference);
 
@@ -547,7 +593,7 @@ public class MessageService extends BaseService {
 
         original.getParts().clear();
         message.getParts().stream()
-                .map(this::updateMessagePart)
+                .map(p -> updateMessagePart(p, ownParts))
                 .filter(Objects::nonNull)
                 .forEach(original::addPart);
         original.getParts().removeIf(part -> !part.partDefined());
@@ -558,7 +604,7 @@ public class MessageService extends BaseService {
 
         original.getAttachments().clear();
         message.getAttachments().stream()
-                .map(this::updateAttachment)
+                .map(a -> updateAttachment(a, ownAttachments))
                 .filter(Objects::nonNull)
                 .forEach(original::addAttachment);
 
@@ -573,7 +619,7 @@ public class MessageService extends BaseService {
         promulgationManager.onUpdateMessage(message);
         original.getPromulgations().clear();
         message.getPromulgations().stream()
-                .map(this::updatePromulgation)
+                .map(p -> updatePromulgation(p, ownPromulgations))
                 .filter(Objects::nonNull)
                 .forEach(original::addPromulgation);
 
@@ -585,42 +631,48 @@ public class MessageService extends BaseService {
         return original;
     }
 
-    /** Called upon saving a message. Updates the message part **/
-    private MessagePart updateMessagePart(MessagePart part) {
+    /**
+     * Called upon saving a message. Updates the message part
+     * @param part the part to save
+     * @param ownParts the stored parts of the message by id, as checkOwnership gave them
+     */
+    private MessagePart updateMessagePart(MessagePart part, Map<Integer, MessagePart> ownParts) {
 
         part.setGeometry(featureService.updateFeatureCollection(part.getGeometry()));
 
         if (part.isNew()) {
             return part;
         }
-        MessagePart original = getByPrimaryKey(MessagePart.class, part.getId());
-        if (original != null) {
-            original.updateMessagePart(part);
-        }
+        MessagePart original = ownParts.get(part.getId());
+        original.updateMessagePart(part);
         return original;
     }
 
-    /** Upon saving a message, the attachment captions may have been updated **/
-    private Attachment updateAttachment(Attachment attachment) {
+    /**
+     * Upon saving a message, the attachment captions may have been updated
+     * @param attachment the attachment to save
+     * @param ownAttachments the stored attachments of the message by id, as checkOwnership gave them
+     */
+    private Attachment updateAttachment(Attachment attachment, Map<Integer, Attachment> ownAttachments) {
         if (attachment.isNew()) {
             return attachment;
         }
-        Attachment original = getByPrimaryKey(Attachment.class, attachment.getId());
-        if (original != null) {
-            original.updateAttachment(attachment);
-        }
+        Attachment original = ownAttachments.get(attachment.getId());
+        original.updateAttachment(attachment);
         return original;
     }
 
-    /** Called upon saving a message. Updates the reference **/
-    private Reference updateReference(Reference reference) {
+    /**
+     * Called upon saving a message. Updates the reference
+     * @param reference the reference to save
+     * @param ownReferences the stored references of the message by id, as checkOwnership gave them
+     */
+    private Reference updateReference(Reference reference, Map<Integer, Reference> ownReferences) {
         if (reference.isNew()) {
             return reference;
         }
-        Reference original = getByPrimaryKey(Reference.class, reference.getId());
-        if (original != null) {
-            original.updateReference(reference);
-        }
+        Reference original = ownReferences.get(reference.getId());
+        original.updateReference(reference);
         return original;
     }
 
@@ -636,16 +688,130 @@ public class MessageService extends BaseService {
         return original;
     }
 
-    /** Called upon saving a message. Updates the promulgation **/
-    private BaseMessagePromulgation updatePromulgation(BaseMessagePromulgation promulgation) {
+    /**
+     * Called upon saving a message. Updates the promulgation
+     * @param promulgation the promulgation to save
+     * @param ownPromulgations the stored promulgations of the message by id, as checkPromulgationOwnership gave them
+     */
+    private BaseMessagePromulgation updatePromulgation(BaseMessagePromulgation promulgation,
+                                                       Map<Object, BaseMessagePromulgation> ownPromulgations) {
         if (promulgation.isNew()) {
             return promulgation;
         }
-        BaseMessagePromulgation original = getByPrimaryKey(promulgation.getClass(), promulgation.getId());
-        if (original != null) {
-            original.update(promulgation);
-        }
+        BaseMessagePromulgation original = ownPromulgations.get(promulgation.getId());
+        original.update(promulgation);
         return original;
+    }
+
+    /**
+     * Checks that each part, attachment or reference with an id is one of the stored message's own, and named once.
+     *
+     * @param kind what the entities are, for the refusal
+     * @param entities the entities of the message to update
+     * @param stored the entities of the stored message, not changed yet
+     * @return the stored message's entities by id
+     * @throws NiordWebException 400 when an entity is not the message's own
+     */
+    private static <E extends BaseEntity<Integer>> Map<Integer, E> checkOwnership(String kind, List<E> entities,
+                                                                                   List<E> stored) {
+        Map<Integer, E> own = new HashMap<>();
+        stored.forEach(e -> own.put(e.getId(), e));
+        Set<Integer> named = new HashSet<>();
+        for (E entity : entities) {
+            if (!entity.isNew() && (!own.containsKey(entity.getId()) || !named.add(entity.getId()))) {
+                throw new NiordWebException("The " + kind + " of the message have changed meanwhile. "
+                        + "Load the message again before you save it", 400);
+            }
+        }
+        return own;
+    }
+
+    /**
+     * Checks that each promulgation with an id is one of the stored message's own, of the same kind, and named once.
+     *
+     * @param message the template for the message to update
+     * @param original the stored message, not changed yet
+     * @return the stored message's promulgations by id
+     * @throws NiordWebException 400 when a promulgation is not the message's own
+     */
+    private Map<Object, BaseMessagePromulgation> checkPromulgationOwnership(Message message, Message original) {
+        Map<Object, BaseMessagePromulgation> own = new HashMap<>();
+        for (BaseMessagePromulgation promulgation : original.getPromulgations()) {
+            own.put(promulgation.getId(), promulgation);
+        }
+        Set<Object> named = new HashSet<>();
+        for (BaseMessagePromulgation promulgation : message.getPromulgations()) {
+            if (promulgation.isNew()) {
+                continue;
+            }
+            BaseMessagePromulgation stored = own.get(promulgation.getId());
+            if (stored == null || Hibernate.getClass(stored) != promulgation.getClass()
+                    || !named.add(promulgation.getId())) {
+                throw new NiordWebException("The promulgations of the message have changed meanwhile. "
+                        + "Load the message again before you save it", 400);
+            }
+        }
+        return own;
+    }
+
+    /**
+     * Checks that the feature collections and features of the message are its own or new. The uid of a new one may be
+     * given by the client, so a uid that is not stored is accepted; the message's own may move between its parts.
+     * A blank uid counts as none: it is cleared here, and the collection or feature gets a uid of its own.
+     *
+     * @param message the template for the message to create or update
+     * @param original the stored message, not changed yet, or null for a new message
+     * @throws NiordWebException 400 when a uid is stored and is not the message's own
+     */
+    private void checkGeometryOwnership(Message message, Message original) {
+        clearBlankGeometryUids(message);
+        Set<String> collectionUids = new HashSet<>();
+        Set<String> featureUids = new HashSet<>();
+        collectGeometryUids(message, collectionUids, featureUids);
+        if (original != null) {
+            Set<String> ownCollectionUids = new HashSet<>();
+            Set<String> ownFeatureUids = new HashSet<>();
+            collectGeometryUids(original, ownCollectionUids, ownFeatureUids);
+            collectionUids.removeAll(ownCollectionUids);
+            featureUids.removeAll(ownFeatureUids);
+        }
+        if (featureService.hasFeatureCollections(collectionUids) || featureService.hasFeatures(featureUids)) {
+            throw new NiordWebException("The geometry of the message holds a position that is not the message's own. "
+                    + "Load the message again before you save it", 400);
+        }
+    }
+
+    /** Sets the blank uids of the message's feature collections and features to null **/
+    private static void clearBlankGeometryUids(Message message) {
+        for (MessagePart part : message.getParts()) {
+            FeatureCollection geometry = part.getGeometry();
+            if (geometry == null) {
+                continue;
+            }
+            if (StringUtils.isBlank(geometry.getUid())) {
+                geometry.setUid(null);
+            }
+            geometry.getFeatures().stream()
+                    .filter(f -> StringUtils.isBlank(f.getUid()))
+                    .forEach(f -> f.setUid(null));
+        }
+    }
+
+    /** Adds the uids of the message's feature collections and features to the two sets **/
+    private static void collectGeometryUids(Message message, Set<String> collectionUids, Set<String> featureUids) {
+        for (MessagePart part : message.getParts()) {
+            FeatureCollection geometry = part.getGeometry();
+            if (geometry == null) {
+                continue;
+            }
+            if (geometry.getUid() != null) {
+                collectionUids.add(geometry.getUid());
+            }
+            geometry.getFeatures().stream()
+                    .map(Feature::getUid)
+                    .filter(Objects::nonNull)
+                    .forEach(featureUids::add);
+        }
     }
 
     /**
@@ -717,11 +883,33 @@ public class MessageService extends BaseService {
         message = saveMessage(message);
 
         em.flush();
-        
+
+        logStatusChange(message, prevStatus);
+
         // Broadcast the status change to any listener
         sendStatusUpdate(message, prevStatus);
         
         return message;
+    }
+
+    /**
+     * Writes who changed the status of a message to the log, once the change is committed: a change that is refused
+     * or taken back leaves no line.
+     *
+     * @param message    the message with its new status
+     * @param prevStatus the status before, or null for a message created in its status
+     */
+    private void logStatusChange(Message message, Status prevStatus) {
+        Status status = message.getStatus();
+        String user = changeActors.label();
+        // The short id is read at the commit: a cancellation warning gets its own after it is created
+        DefaultsLedger.afterCommit(() -> log.info("Message {} ({}) changed status from {} to {} by {}",
+                message.getUid(), shortIdLabel(message), prevStatus == null ? "none" : prevStatus, status, user));
+    }
+
+    /** How a log line writes the short id of a message */
+    private static String shortIdLabel(Message message) {
+        return StringUtils.defaultIfBlank(message.getShortId(), "no short id");
     }
 
     /** How a refused status change names its message: the short id when it has one, otherwise the UID */
@@ -1186,7 +1374,9 @@ public class MessageService extends BaseService {
             saveEntity(hist);
 
         } catch (Exception e) {
-            log.error("Error saving a history entry for message " + message.getId(), e);
+            log.error("Error saving a history entry for message {} ({}), status {}, version {}, by {}",
+                    message.getUid(), shortIdLabel(message), message.getStatus(), message.getVersion() + 1,
+                    changeActors.label(), e);
             // NB: Don't propagate errors
         }
     }
@@ -1267,8 +1457,27 @@ public class MessageService extends BaseService {
     /**
      * Update the message repository folder from a temporary repository folder used whilst editing the message
      * @param message the message
+     * @throws NiordWebException 403 when the message's repository folder is not the one its uid gives
      */
     public void updateMessageFromTempRepoFolder(SystemMessageVo message) throws IOException {
-        repositoryService.updateRepoFolderFromTempEditFolder(message);
+        updateMessageFromTempRepoFolder(message, message.getRevision(), message.getRevision());
+    }
+
+    /**
+     * Update the message repository folder from a temporary repository folder used whilst editing the message
+     * @param message the message
+     * @param editRevision the revision sub-folder of the temporary folder that holds the new files
+     * @param revision the revision sub-folder of the message's folder they are copied to
+     * @throws NiordWebException 403 when the message's repository folder is not the one its uid gives
+     */
+    public void updateMessageFromTempRepoFolder(SystemMessageVo message, int editRevision, int revision)
+            throws IOException {
+        // The files go to the message's own folder and no other
+        if (StringUtils.isNotBlank(message.getEditRepoPath()) && StringUtils.isNotBlank(message.getRepoPath())
+                && !message.getRepoPath().equals(
+                        UidUtils.uidToHashedFolderPath(Message.MESSAGE_REPO_FOLDER, message.getId()))) {
+            throw new NiordWebException("The repository folder is not the message's own", 403);
+        }
+        repositoryService.updateRepoFolderFromTempEditFolder(message, editRevision, revision);
     }
 }

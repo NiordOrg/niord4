@@ -69,8 +69,8 @@ import static org.junit.jupiter.api.Assertions.fail;
  * {@code /rest/message-io} endpoints.
  *
  * <p><b>Authorization model under test.</b> The class itself is {@code @PermitAll}, but each endpoint
- * has its own contract. {@code GET /export.zip} is genuinely {@code @PermitAll}: an anonymous caller
- * reaches the handler and receives the ZIP archive of the (possibly empty) search result. The
+ * has its own contract. {@code GET /export.zip} is opened as a link, so its handler checks the USER
+ * role of the signed-in user, or of the ticket the link carries, and answers {@code 403} without it. The
  * {@code POST /import} multipart endpoint is {@code @RolesAllowed(ADMIN)}: a request with no token is
  * rejected by the container with {@code 401}, and an authenticated identity one tier too low (an
  * {@code editor}) is rejected with {@code 403}.
@@ -85,9 +85,8 @@ import static org.junit.jupiter.api.Assertions.fail;
  * <p><b>Export oracle.</b> {@code GET /export.zip} streams {@code application/zip} with a fixed
  * {@code Content-Disposition: attachment; filename="messages.zip"} header regardless of caller, so the
  * test asserts {@code 200}, the content type, and that the disposition header names {@code messages.zip}.
- * The archive's {@code messages.json} is read back to check its shape: an anonymous caller gets the public
- * details without promulgations or the unacknowledged-comment count, a signed-in caller keeps the
- * promulgations, and so does the role-less ticket the admin export sends.
+ * The archive's {@code messages.json} is read back to check its shape: it holds the
+ * promulgations, for a signed-in caller and for the ticket the admin export sends.
  *
  * <p><b>Import validation oracle.</b> {@code AbstractBatchableRestService.executeBatchJobFromUploadedFile}
  * invokes {@code checkBatchJob} as a guard <em>before</em> launching any batch job. The guard streams the
@@ -115,41 +114,34 @@ class MessageExportRestServiceITTest extends ITTest {
     }
 
     // ------------------------------------------------------------------------------------------- //
-    // GET /export.zip — genuinely @PermitAll: anonymous caller gets the zip stream with a fixed
-    // attachment filename and an application/zip content type.
+    // GET /export.zip — for a USER, signed in or by the ticket of the link: the archive under a fixed
+    // attachment filename, with the promulgations, which the archive import reads back.
     // ------------------------------------------------------------------------------------------- //
 
     @Test
-    void exportZip_allowsAnonymousAndStreamsZipArchive() {
-        given().when().get(EXPORT_ZIP)
+    void exportZip_refusesACallerWithoutTheUserRole() {
+        given().when().get(EXPORT_ZIP).then().statusCode(403);
+        // A ticket asked for without a role names the user but grants no role
+        given().queryParam("ticket", ticket(null)).when().get(EXPORT_ZIP).then().statusCode(403);
+    }
+
+    @Test
+    void exportZip_streamsAZipArchiveToAUser() {
+        as(accessToken("user")).when().get(EXPORT_ZIP)
                 .then().statusCode(200)
                 .contentType("application/zip")
                 .header("Content-Disposition", containsString("messages.zip"));
     }
 
-    // ------------------------------------------------------------------------------------------- //
-    // GET /export.zip — the JSON shape. An anonymous export carries the public message details: no
-    // promulgations (internal texts and settings) and no unacknowledged-comment count. A signed-in
-    // export keeps the promulgations, which the archive import reads back.
-    // ------------------------------------------------------------------------------------------- //
-
-    @Test
-    void exportZip_anonymousArchiveCarriesNoPromulgationsOrCommentCount() throws Exception {
-        String token = "zzexp" + System.nanoTime();
-        Message published = createPublishedWithNavtex(token);
-        MessageTag tag = createPublicTag("IT-export-anon-" + token, published);
-
-        byte[] zip = given()
-                .queryParam("tag", tag.getTagId())
-                .when().get(EXPORT_ZIP)
+    /** A ticket of the user in the nw domain, asked for with the given role as a link of the application is */
+    private static String ticket(String role) {
+        RequestSpecification request = as(accessToken("user"));
+        if (role != null) {
+            request.queryParam("role", role);
+        }
+        return request.when().get("/rest/tickets/ticket")
                 .then().statusCode(200)
-                .extract().asByteArray();
-
-        JsonNode message = exportedMessage(zip, published.getUid());
-        assertFalse(message.has("promulgations"), "an anonymous export must not carry promulgations");
-        assertFalse(message.has("unackComments"), "an anonymous export must not carry the comment count");
-        assertFalse(readEntry(zip, "messages-preview.html").contains(token + " NAVTEX"),
-                "the preview page is built from the same JSON and carries no promulgation text either");
+                .extract().asString().trim();
     }
 
     @Test
@@ -171,17 +163,12 @@ class MessageExportRestServiceITTest extends ITTest {
     }
 
     @Test
-    void exportZip_roleLessTicketArchiveKeepsPromulgations() throws Exception {
-        // The admin export is a plain navigation carrying a role-less ticket and no token. The ticket
-        // names the signed-in user but grants no role, so the shape must follow the caller's identity,
-        // not the USER role: the archive import reads the promulgations back from this JSON.
+    void exportZip_ticketedArchiveKeepsPromulgations() throws Exception {
+        // The admin export is a plain navigation carrying a ticket of the user role and no token
         String token = "zzexp" + System.nanoTime();
         Message published = createPublishedWithNavtex(token);
         MessageTag tag = createPublicTag("IT-export-ticket-" + token, published);
-        String ticket = as(accessToken())
-                .when().get("/rest/tickets/ticket")
-                .then().statusCode(200)
-                .extract().asString().trim();
+        String ticket = ticket("user");
 
         byte[] zip = given()
                 .queryParam("ticket", ticket)
@@ -278,7 +265,7 @@ class MessageExportRestServiceITTest extends ITTest {
         return created;
     }
 
-    /** A committed, ownerless PUBLIC tag holding the given message - reachable by an anonymous caller. */
+    /** A committed, ownerless PUBLIC tag holding the given message. */
     private MessageTag createPublicTag(String name, Message message) {
         MessageTag template = new MessageTag();
         template.setType(MessageTagType.PUBLIC);

@@ -228,7 +228,8 @@ chart owns its routes, devops-niord chooses internal or public.
 - **The chart's routes use no filters and only plain Service backends.** The fence enforces
   it (3.2, rules 3 and 4): the 403 route matches the original path, so a rewrite filter in
   a public namespace could turn `/kc-admin` into `/auth/admin/` behind its back.
-- **Test users keep their passwords** (the owner's ruling, unchanged by this plan).
+- **This plan does not touch the users of a realm.** The test users it left have
+  since been removed from the running environments.
 
 ### 2.6 What the first attempt at step 2 found (2026-10-01)
 

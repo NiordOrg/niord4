@@ -10,6 +10,7 @@ import {
   switchMap,
 } from 'rxjs/operators';
 
+import { DomainFacade } from '../../core/domain/facades/domain.facade';
 import { LanguageService } from '../../core/main-shell/services/language.service';
 import { topAreaWithinLevels } from '../../shared/utils/group-by-top-area';
 import { latchWhileSettled } from '../../shared/utils/latch-while-settled';
@@ -29,6 +30,7 @@ interface ScheduleState {
 }
 
 const LOADING: ScheduleState = { items: [], loading: true, error: false };
+const NONE: ScheduleState = { items: [], loading: false, error: false };
 
 /** A schedule table row, with the area-group heading set on the first row of each top-area. */
 export interface ScheduleRow {
@@ -46,6 +48,7 @@ export interface ScheduleRow {
 export class ScheduleFacade {
   private readonly api = inject(ScheduleApiService);
   private readonly language = inject(LanguageService);
+  private readonly domain = inject(DomainFacade);
 
   /**
    * The selected schedule day, held at browser-local noon. It travels to the server as an
@@ -61,6 +64,8 @@ export class ScheduleFacade {
   private readonly retryTick = signal(0);
 
   private readonly trigger = computed(() => ({
+    // The backend gives the periods only in a domain with a firing schedule (403 in another).
+    hasSchedule: this.domain.capabilities().firingSchedule,
     date: this.date().valueOf(),
     query: this.query().trim(),
     areaIds: this.selectedAreas().map((a) => a.id),
@@ -73,6 +78,7 @@ export class ScheduleFacade {
       debounceTime(SEARCH_DEBOUNCE_MS),
       distinctUntilChanged(
         (a, b) =>
+          a.hasSchedule === b.hasSchedule &&
           a.date === b.date &&
           a.query === b.query &&
           a.lang === b.lang &&
@@ -81,18 +87,20 @@ export class ScheduleFacade {
           a.areaIds.every((id, i) => id === b.areaIds[i]),
       ),
       switchMap((t) =>
-        this.api
-          .searchFiringAreaPeriods({
-            date: t.date,
-            query: t.query || undefined,
-            areaIds: t.areaIds,
-            language: t.lang,
-          })
-          .pipe(
-            map((items): ScheduleState => ({ items, loading: false, error: false })),
-            catchError(() => of<ScheduleState>({ items: [], loading: false, error: true })),
-            startWith(LOADING),
-          ),
+        t.hasSchedule
+          ? this.api
+              .searchFiringAreaPeriods({
+                date: t.date,
+                query: t.query || undefined,
+                areaIds: t.areaIds,
+                language: t.lang,
+              })
+              .pipe(
+                map((items): ScheduleState => ({ items, loading: false, error: false })),
+                catchError(() => of<ScheduleState>({ items: [], loading: false, error: true })),
+                startWith(LOADING),
+              )
+          : of(NONE),
       ),
     ),
     { initialValue: LOADING },

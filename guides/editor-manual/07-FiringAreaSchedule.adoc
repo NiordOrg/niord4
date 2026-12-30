@@ -33,7 +33,8 @@ chapter of the system administrator manual.
 To open the page, choose the domain of the firing areas in the domain menu of the header, and click
 *Schedule* in the main menu. *Schedule* is in the menu when you have the editor, administrator or
 system administrator role and the current domain has a firing schedule. In another domain the page
-says "Domain has no firing schedule".
+says "Domain has no firing schedule". Only the editors of the domain that has the firing schedule see
+its firing periods and change them.
 
 image::FiringAreaSchedule.png[The Firing Area Schedule page, 800]
 
@@ -112,7 +113,9 @@ after it starts. It runs past midnight: to keep firing after midnight, end it at
 period from 00:00 on the next day." Times and dates are shown on both ends of such a period, and of
 a period until midnight. A period you do not change is saved as it was. When Niord cannot store the
 periods it says "Error updating firing periods", and the row stays open with the lines as you left
-them, so you can click *Save* again.
+them, so you can click *Save* again. That also happens when a colleague has deleted one of the periods
+since you opened the day: nothing is saved then, so cancel, reload the page, and enter your change
+again.
 
 The times are read in the time zone of the domain you are working in. When the domain has no time
 zone, the pencil cannot be used ("No time zone — choose a domain first").
@@ -140,12 +143,16 @@ Each time it runs, Niord compares the messages it would make with those already 
 * an area whose periods have changed gets a new message, and the old one is cancelled;
 * an area without periods any more has its message cancelled.
 
+Niord replaces and cancels only the messages it made itself. A message that a person wrote in the
+receiving domain is left alone, also when it has a firing area among its areas.
+
 A change to a firing area message alone, with the same periods, does not change a firing exercise
 message already published; it reaches the firing exercises with the next change of that area's
 periods.
 
 Niord does this by itself once an hour. *Update Firing Exercises…* on the _Schedule_ page does it
-at once, for every active firing schedule: Niord asks first ("Firing exercises are automatically
+at once, for the firing schedule of the current domain (for every active firing schedule, when a system
+administrator does it): Niord asks first ("Firing exercises are automatically
 updated from the schedule every hour. Do you wish to update them now?"), and *Yes* updates the
 messages ("Firing Exercises have been updated"), *No* does nothing.
 

@@ -63,8 +63,7 @@ jobs:
       - name: Build the HTML and the PDFs, then check the links
         run: guides/build.sh --pdf
 
-      # Kept 7 days: the Free plan's Actions storage is small and billed by the hour (see the
-      # artifact deletion in publish.yml); the site is about 25 MB.
+      # Kept 7 days, enough to read a pull request's site; it is about 25 MB.
       - name: Upload the built site
         uses: actions/upload-artifact@v4
         with:

@@ -29,7 +29,7 @@ BEGIN
         RAISE EXCEPTION 'niord-sample: the bootstrap marker of % does not read applied: the sample is loaded after the base product''s bootstrap (./start-local.sh --sample)', current_database();
     END IF;
     IF (SELECT string_agg(id, ',' ORDER BY id) FROM public.databasechangelog)
-            IS DISTINCT FROM '001-baseline-schema,002-message-search-text,003-secom,004-publication-series,005-retire-map-image-settings,006-defaults-ledger,007-bootstrap-state,008-script-resource-history-source,009-repo-files,010-message-list-index-default,011-message-filter-parameters-text,012-mailing-list-status-change,013-user-username-case-insensitive,014-scheduled-mail-held' THEN
+            IS DISTINCT FROM '001-baseline-schema,002-message-search-text,003-secom,004-publication-series,005-retire-map-image-settings,006-defaults-ledger,007-bootstrap-state,008-script-resource-history-source,009-repo-files,010-message-list-index-default,011-message-filter-parameters-text,012-mailing-list-status-change,013-user-username-case-insensitive,014-scheduled-mail-held,015-scheduled-mail-sender-username,016-change-record' THEN
         RAISE EXCEPTION 'niord-sample: the schema''s Liquibase changesets are not the ones the sample was made on; %', stale;
     END IF;
     IF EXISTS (SELECT 1 FROM public."Area" WHERE id >= 1000001) OR (SELECT last_value FROM public."Area_SEQ") >= 1000001 THEN
@@ -1940,8 +1940,7 @@ INSERT INTO public."ScriptResource" (id, created, updated, version, content, pat
         Ved <@areaLineage area=fe.area />
         <#list fe.times as t>
             <#if !t?is_first>og igen</#if>
-            fra kl ${t.fromDate?string["HHmm"]}
-            til kl ${t.toDate?string["HHmm"]}<#if t?is_last>.</#if>
+            <#if t.fromDate??>fra kl ${t.fromDate?string["HHmm"]}</#if><#if t.fromDate?? && t.toDate??> </#if><#if t.toDate??>til kl ${t.toDate?string["HHmm"]}</#if><#if t?is_last>.</#if>
         </#list>
     </p>
     </#list>
@@ -2012,9 +2011,10 @@ for (var x = 0; x < searchResult.size; x++) {
         if (part.eventDates && part.eventDates.length > 0) {
             for (var d = 0; d < part.eventDates.length; d++) {
                 var evtDate = part.eventDates[d];
-                if (evtDate.fromDate !== undefined && evtDate.toDate !== undefined &&
-                    evtDate.fromDate.before(toDate) &&
-                    evtDate.toDate.after(fromDate)) {
+                // A period may have a start or an end only, and is then open at the other; one with neither is left out
+                var from = evtDate.fromDate;
+                var to = evtDate.toDate;
+                if ((from || to) && (!from || from.before(toDate)) && (!to || to.after(fromDate))) {
                     times.add(evtDate.toVo());
                 }
             }

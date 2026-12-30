@@ -24,28 +24,29 @@ import org.apache.commons.io.FileUtils;
 import org.apache.commons.io.FilenameUtils;
 import org.apache.commons.lang3.StringUtils;
 import org.niord.core.settings.annotation.Setting;
+import org.niord.core.util.ImageLimits;
 import org.niord.core.util.MdcContext;
 import org.slf4j.Logger;
 
 import javax.imageio.ImageIO;
-import javax.imageio.ImageReadParam;
-import javax.imageio.ImageReader;
 import javax.imageio.stream.ImageInputStream;
 import java.nio.file.StandardCopyOption;
 import java.awt.*;
 import java.awt.geom.AffineTransform;
 import java.awt.image.BufferedImage;
-import java.io.BufferedReader;
 import java.io.File;
 import java.io.IOException;
-import java.io.InputStreamReader;
+import java.io.InputStream;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.nio.file.attribute.FileTime;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.HashSet;
-import java.util.Iterator;
+import java.util.List;
+import java.util.Locale;
 import java.util.Set;
 import java.util.concurrent.ArrayBlockingQueue;
 import java.util.concurrent.Callable;
@@ -62,10 +63,9 @@ import java.util.concurrent.TimeUnit;
  *     finds the queue full gets no thumbnail, which the caller answers with the file-type icon.
  * </p>
  * <p>
- *     The plain-Java path reads an image's dimensions from its header and refuses one above
- *     {@link #DEFAULT_MAX_THUMBNAIL_SOURCE_PIXELS} pixels before decoding it, and decodes a large image
- *     subsampled, so neither a file that declares huge dimensions nor a genuinely large image makes
- *     the thumbnail endpoint allocate a raster of the whole image.
+ *     An image's dimensions are read from its header first, and one above {@link ImageLimits} is refused before it is
+ *     decoded or given to vips. The plain-Java path decodes a large image subsampled, so neither a file that declares
+ *     huge dimensions nor a genuinely large image makes the thumbnail endpoint allocate a raster of the whole image.
  * </p>
  */
 @Service
@@ -76,19 +76,16 @@ public class ThumbnailService {
     /** Thumbnail jobs that may wait for one of the pool's threads; more are refused */
     private static final int EXECUTOR_QUEUE_CAPACITY = 100;
 
-    /**
-     * The largest image, in pixels, the plain-Java path makes a thumbnail of: 100 megapixels, which covers
-     * camera photos and scanned charts.
-     */
-    static final long DEFAULT_MAX_THUMBNAIL_SOURCE_PIXELS = 100_000_000L;
+    /** The longest vips may take for one image; a thumbnail takes far less */
+    private static final Duration VIPS_TIMEOUT = Duration.ofSeconds(30);
 
-    /** A large image is decoded subsampled to about this many times the thumbnail size */
-    private static final int SUBSAMPLED_SIZE_FACTOR = 4;
+    /** The most bytes of what vips says that are logged */
+    private static final int MAX_LOGGED_OUTPUT = 4096;
 
     org.slf4j.Logger log = org.slf4j.LoggerFactory.getLogger(ThumbnailService.class);
 
-    /** The pixel cap of the plain-Java path; package-private so a test can lower it */
-    long maxThumbnailSourcePixels = DEFAULT_MAX_THUMBNAIL_SOURCE_PIXELS;
+    /** The pixel cap of a source image; package-private so a test can lower it */
+    long maxThumbnailSourcePixels = ImageLimits.MAX_PIXELS;
 
         @Setting(value = "vipsPath", editable = false,
             description = "Path to vips command on Linux. Use for faster thumbnail generation. Deployment configuration, not on the Settings page: set by an environment variable or system property of this name, or the settings file.")
@@ -184,7 +181,7 @@ public class ThumbnailService {
 
         try {
             // The thumbnail is a cached file on the volume, named by the row's content, so it is the row's as long
-            // as it exists; a refused image (above the pixel cap, undecodable) left a marker, so it is not read again
+            // as it exists; a refused image (above the limits, undecodable) left a marker, so it is not read again
             Path thumbFile = cache.thumbnailFor(file, size);
             if (Files.isRegularFile(thumbFile)) {
                 return thumbFile;
@@ -209,7 +206,7 @@ public class ThumbnailService {
             try {
                 return drawThumbnail(spool, file.updated(), thumbFile, type, size);
             } catch (ImageRefusedException e) {
-                // The image itself is refused (above the pixel cap, or no reader decodes it): remembered, so the
+                // The image itself is refused (above the limits, or no reader decodes it): remembered, so the
                 // row is not read and decoded on every request. Any other failure of the drawing -- vips missing or
                 // failing, a full volume, an interrupted thread -- is the deployment's, and is tried again
                 Files.createDirectories(refused.getParent());
@@ -241,7 +238,7 @@ public class ThumbnailService {
      * @param size the size of the thumbnail
      * @return the thumbnail file
      * @throws IOException when the thumbnail cannot be drawn or written; an {@link ImageRefusedException} when the
-     *         image itself is refused (no reader decodes it; above the pixel cap, an {@link ImageTooLargeException})
+     *         image itself is refused (no reader decodes it; above the limits, an {@link ImageTooLargeException})
      */
     Path createThumbnailFile(Path file, Instant fileTime, Path thumbFile, String type, IconSize size)
             throws IOException {
@@ -257,23 +254,49 @@ public class ThumbnailService {
                 && Files.getLastModifiedTime(thumbFile).toMillis() >= fileTime.toEpochMilli();
     }
 
-    /** Draws the thumbnail with vips or Java, and stamps it with the source's time */
+    /**
+     * Draws the thumbnail with vips or Java, and stamps it with the source's time. A drawing that fails leaves no
+     * file: what it had written is no thumbnail, and would be served as one.
+     */
     private Path drawThumbnail(Path file, Instant fileTime, Path thumbFile, String type, IconSize size)
             throws IOException {
         Path folder = thumbFile.getParent();
         if (folder != null) {
             Files.createDirectories(folder);
         }
-        if (StringUtils.isNotBlank(vipsCmd) && vipsFileTypes.contains(type.toLowerCase())) {
-            createThumbnailUsingVips(file, thumbFile, size);
-        } else {
-            createThumbnailUsingJava(file, thumbFile, size);
+        boolean drawn = false;
+        try {
+            if (StringUtils.isNotBlank(vipsCmd) && vipsFileTypes.contains(type.toLowerCase())) {
+                // vips checks no size of its own, so it only gets a file whose header says it is within the limits
+                readImage(file, in -> limits().check(in) ? Boolean.TRUE : null);
+                createThumbnailUsingVips(file, thumbFile, size);
+            } else {
+                createThumbnailUsingJava(file, thumbFile, size);
+            }
+            // Stamped with the later of the source's time and now: fresh against the source, and aged from the drawing
+            // for the temp cache's sweep, so an edit session's copies of old files are not drawn again every hour
+            Instant now = Instant.now();
+            Files.setLastModifiedTime(thumbFile, FileTime.from(now.isAfter(fileTime) ? now : fileTime));
+            drawn = true;
+            return thumbFile;
+        } catch (ImageRefusedException e) {
+            // The image's own refusal, which createThumbnail remembers with a marker: one line, no stack trace
+            log.warn(e.getMessage());
+            throw e;
+        } finally {
+            if (!drawn) {
+                deleteUnfinished(thumbFile);
+            }
         }
-        // Stamped with the later of the source's time and now: fresh against the source, and aged from the drawing
-        // for the temp cache's sweep, so an edit session's copies of old files are not drawn again every hour
-        Instant now = Instant.now();
-        Files.setLastModifiedTime(thumbFile, FileTime.from(now.isAfter(fileTime) ? now : fileTime));
-        return thumbFile;
+    }
+
+    /** Deletes what a failed drawing has written; a fault of the deletion does not hide the drawing's own */
+    private void deleteUnfinished(Path thumbFile) {
+        try {
+            Files.deleteIfExists(thumbFile);
+        } catch (IOException e) {
+            log.warn("Could not delete the unfinished thumbnail " + thumbFile + ": " + e);
+        }
     }
 
     /**
@@ -303,40 +326,103 @@ public class ThumbnailService {
     private void createThumbnailUsingVips(Path file, Path thumbFile, IconSize size) throws IOException {
 
         // Example command: vipsthumbnail -s 64 -p bilinear -o thumb.png image2.jpg
-        final Process proc = new ProcessBuilder(
-                vipsCmd,
-                "-s", String.valueOf(size.getSize()),
-                "-p", "bilinear",
-                "-o", thumbFile.toString(),
-                file.toString())
-                .directory(new File(System.getProperty("user.dir")))
-                .redirectErrorStream(true)
-                .start();
-
         try {
-            // What vips says goes to the log, read before the wait: a process whose output nobody reads blocks on
-            // a full pipe
-            try (BufferedReader br = new BufferedReader(new InputStreamReader(proc.getInputStream()))) {
-                String line;
-                while ((line = br.readLine()) != null) {
-                    log.debug(line);
-                }
-            }
-            int exitValue = proc.waitFor();
-            log.debug("Exit Value is " + exitValue);
+            int exitValue = run(List.of(
+                    vipsCmd,
+                    "-s", String.valueOf(size.getSize()),
+                    "-p", "bilinear",
+                    "-o", thumbFile.toString(),
+                    file.toString()), VIPS_TIMEOUT);
             if (exitValue != 0) {
                 throw new IOException("vips exited " + exitValue + " for " + file);
             }
-        } catch (InterruptedException e) {
-            // The pool is shutting down: vips does not outlive it, and the flag stays set so the worker's loop
-            // sees the interrupt too
-            proc.destroyForcibly();
-            Thread.currentThread().interrupt();
-            throw new IOException("Interrupted while vips drew the thumbnail of " + file, e);
         } catch (IOException e) {
-            log.error("Error creating thumbnail for image " + file, e);
+            if (!(e instanceof ImageRefusedException)) {
+                log.error("Error creating thumbnail for image " + file, e);
+            }
             throw e;
         }
+    }
+
+    /**
+     * Runs a command to its end, or stops it when it takes longer than the given time. What it says goes to a
+     * temporary file and from there to the log: a pipe would hold the wait, or the command, until it was read.
+     *
+     * @param command the command and its arguments
+     * @param limit how long it may run
+     * @return its exit value
+     * @throws ImageRefusedException when it was stopped
+     */
+    int run(List<String> command, Duration limit) throws IOException {
+        Path output = Files.createTempFile("niord-thumb-", ".log");
+        try {
+            Process proc = new ProcessBuilder(command)
+                    .directory(new File(System.getProperty("user.dir")))
+                    .redirectErrorStream(true)
+                    .redirectOutput(output.toFile())
+                    .start();
+            try {
+                if (!proc.waitFor(limit.toMillis(), TimeUnit.MILLISECONDS)) {
+                    proc.destroyForcibly();
+                    throw new ImageRefusedException(command.get(0) + " was stopped: it had not drawn the thumbnail"
+                            + " within " + limit.toSeconds() + " s");
+                }
+            } catch (InterruptedException e) {
+                // The pool is shutting down: the command does not outlive it, and the flag stays set so the worker's
+                // loop sees the interrupt too
+                proc.destroyForcibly();
+                Thread.currentThread().interrupt();
+                throw new IOException("Interrupted while " + command.get(0) + " drew a thumbnail", e);
+            }
+            if (log.isDebugEnabled()) {
+                try (InputStream in = Files.newInputStream(output)) {
+                    log.debug("Exit value " + proc.exitValue() + ": "
+                            + new String(in.readNBytes(MAX_LOGGED_OUTPUT), StandardCharsets.UTF_8));
+                }
+            }
+            return proc.exitValue();
+        } finally {
+            Files.deleteIfExists(output);
+        }
+    }
+
+    /** The limits of a source image, on the pixel cap in force */
+    private ImageLimits limits() {
+        return new ImageLimits(maxThumbnailSourcePixels, ImageLimits.MAX_SIDE);
+    }
+
+    /**
+     * Reads the image file, its header or its pixels, and turns every fault of the image into its refusal: one above
+     * the limits, one no reader takes, one that cannot be decoded, and one that needs more memory than there is.
+     */
+    private static <T> T readImage(Path file, ImageRead<T> read) throws IOException {
+        // Opened outside the try: a file that cannot be opened is no fault of the image
+        ImageInputStream in = ImageIO.createImageInputStream(file.toFile());
+        T result;
+        try {
+            result = read.apply(in);
+        } catch (ImageLimits.ImageTooLargeException e) {
+            throw new ImageTooLargeException("Image " + file + " gets no thumbnail: " + e.getMessage());
+        } catch (IOException | RuntimeException e) {
+            // The header or the pixels cannot be read, which a retry would repeat
+            throw new ImageRefusedException("Image " + file + " cannot be decoded: " + e);
+        } catch (OutOfMemoryError e) {
+            throw outOfMemory(file);
+        }
+        if (result == null) {
+            throw new ImageRefusedException("No image reader for " + file);
+        }
+        return result;
+    }
+
+    private static ImageRefusedException outOfMemory(Path file) {
+        return new ImageRefusedException("Image " + file + " needs more memory than the server has");
+    }
+
+    /** What is read of an image: null when no reader takes it */
+    @FunctionalInterface
+    private interface ImageRead<T> {
+        T apply(ImageInputStream in) throws IOException;
     }
 
     /**
@@ -347,48 +433,13 @@ public class ThumbnailService {
      */
     private void createThumbnailUsingJava(Path file, Path thumbFile, IconSize size) throws IOException {
 
-        ImageReader reader = null;
-        try (ImageInputStream in = ImageIO.createImageInputStream(file.toFile())) {
-            Iterator<ImageReader> readers = (in != null) ? ImageIO.getImageReaders(in) : null;
-            if (readers == null || !readers.hasNext()) {
-                throw new ImageRefusedException("No image reader for " + file);
-            }
-            reader = readers.next();
-            reader.setInput(in, true, true);
-
-            // The dimensions come from the header alone. A small file can declare an image far larger than
-            // it holds, and decoding it would allocate the whole raster, so refuse one above the pixel cap
-            // before anything is decoded. createThumbnail turns the refusal into the file-type icon.
-            int w;
-            int h;
-            int subsampling;
-            BufferedImage image;
-            try {
-                w = reader.getWidth(0);
-                h = reader.getHeight(0);
-                if ((long) w * (long) h > maxThumbnailSourcePixels) {
-                    throw new ImageTooLargeException("Image " + file + " is " + w + "x" + h
-                            + " pixels, above the thumbnail limit of " + maxThumbnailSourcePixels + " pixels");
-                }
-
-                // Decode only every n-th pixel of a large image, so the decoded raster stays a few times the
-                // thumbnail box whatever the size of the source. An image up to that size is decoded whole.
-                ImageReadParam param = reader.getDefaultReadParam();
-                subsampling = Math.max(1, Math.max(w, h) / (size.getSize() * SUBSAMPLED_SIZE_FACTOR));
-                if (subsampling > 1) {
-                    param.setSourceSubsampling(subsampling, subsampling, 0, 0);
-                }
-                image = reader.read(0, param);
-            } catch (ImageRefusedException e) {
-                throw e;
-            } catch (IOException | RuntimeException e) {
-                // The header or the pixels cannot be read: the image's own fault, which a retry would repeat
-                throw new ImageRefusedException("Image " + file + " cannot be decoded: " + e);
-            }
-            if (image == null) {
-                throw new ImageRefusedException("Image " + file + " cannot be decoded");
-            }
-
+        // The dimensions come from the header alone, and an image above the limits is refused before anything is
+        // decoded; createThumbnail turns the refusal into the file-type icon
+        ImageLimits.Decoded source = readImage(file, in -> limits().decodeFor(in, size.getSize()).orElse(null));
+        BufferedImage image = source.image();
+        int w = source.width();
+        int h = source.height();
+        try {
             // Never scale up
             if (w <= size.getSize() && h <= size.getSize()) {
                 FileUtils.copyFile(file.toFile(), thumbFile.toFile());
@@ -398,8 +449,9 @@ public class ThumbnailService {
                 double dx = (double)size.getSize() / (double)w;
                 double dy = (double)size.getSize() / (double)h;
                 double d = Math.min(dx, dy);
-                int thumbWidth = (int)Math.round(w * d);
-                int thumbHeight = (int)Math.round(h * d);
+                // A very thin image is still one pixel across
+                int thumbWidth = Math.max(1, (int)Math.round(w * d));
+                int thumbHeight = Math.max(1, (int)Math.round(h * d));
 
                 // Create the thumbnail. A subsampled image is scaled to the thumbnail's exact dimensions,
                 // so the thumbnail comes out the size it would have had from the whole image.
@@ -408,18 +460,19 @@ public class ThumbnailService {
                         thumbHeight,
                         BufferedImage.TYPE_INT_RGB);
                 Graphics2D g2d = thumbImage.createGraphics();
-                AffineTransform at = (subsampling > 1)
+                AffineTransform at = source.subsampled()
                         ? AffineTransform.getScaleInstance(
                                 (double) thumbWidth / image.getWidth(), (double) thumbHeight / image.getHeight())
                         : AffineTransform.getScaleInstance(d, d);
                 g2d.drawRenderedImage(image, at);
                 g2d.dispose();
 
-                // Save the thumbnail
-                ImageIO.write(
-                        thumbImage,
-                        FilenameUtils.getExtension(thumbFile.getFileName().toString()),
-                        thumbFile.toFile());
+                // Save the thumbnail. A format is known by its lower-case name; one that has no writer never gets one
+                String format = FilenameUtils.getExtension(thumbFile.getFileName().toString()).toLowerCase(Locale.ROOT);
+                if (!ImageIO.write(thumbImage, format, thumbFile.toFile())) {
+                    throw new ImageRefusedException("Image " + file + " gets no thumbnail: no writer for the format "
+                            + format);
+                }
 
                 // Releas resources
                 thumbImage.flush();
@@ -427,22 +480,18 @@ public class ThumbnailService {
             image.flush();
 
         } catch (ImageRefusedException e) {
-            // The image's own refusal, which createThumbnail remembers with a marker: one line, no stack trace
-            log.warn(e.getMessage());
             throw e;
+        } catch (OutOfMemoryError e) {
+            throw outOfMemory(file);
         } catch (Exception e) {
             // The drawing's failure (the scaling, the write), which is tried again on the next request
             log.error("Error creating thumbnail for image " + file, e);
             throw new IOException(e);
-        } finally {
-            if (reader != null) {
-                reader.dispose();
-            }
         }
     }
 
     /**
-     * The image itself is refused -- no reader decodes it, or it is above the pixel cap -- which a retry would only
+     * The image itself is refused -- no reader decodes it, or it is above the limits -- which a retry would only
      * repeat, so {@link #createThumbnail} remembers it with a marker. Any other failure of the drawing is not one
      * of these, and is tried again on the next request.
      */
@@ -452,7 +501,7 @@ public class ThumbnailService {
         }
     }
 
-    /** An image whose header declares more pixels than the thumbnail limit */
+    /** An image whose header declares more than the limits */
     static class ImageTooLargeException extends ImageRefusedException {
         ImageTooLargeException(String message) {
             super(message);

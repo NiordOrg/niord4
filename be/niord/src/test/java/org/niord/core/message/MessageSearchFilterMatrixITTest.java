@@ -19,6 +19,8 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.beans.factory.annotation.Autowired;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
+import org.hibernate.Session;
+import org.hibernate.stat.Statistics;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.niord.core.area.Area;
@@ -38,6 +40,7 @@ import org.niord.model.search.PagedSearchParamsVo.SortOrder;
 import org.niord.model.search.PagedSearchResultVo;
 import org.niord.test.ITTest;
 
+import java.util.ArrayList;
 import java.util.Date;
 import java.util.List;
 import java.util.Set;
@@ -65,7 +68,7 @@ import static org.niord.core.message.MessageSearchParams.UserType.UPDATED_BY;
  * <ul>
  *   <li><b>Comments filter</b> ({@code OWN}, {@code OWN_UNACK}, {@code ANY}, {@code ANY_UNACK}) and the
  *       interaction with the current user resolved from the {@link TicketService} thread-local.</li>
- *   <li><b>Referenced-message recursion</b> — {@code findReferencedMessageIds} /
+ *   <li><b>Referenced-message levels</b> — {@code findReferencedMessageIds} /
  *       {@code findReferencingMessageIds} reachable from {@code messageId} within a clamped
  *       {@code referenceLevels} (0..N).</li>
  *   <li><b>Area lineage-prefix matching</b> — a child-area message matched when searching by the
@@ -403,7 +406,7 @@ class MessageSearchFilterMatrixITTest extends ITTest {
     @Transactional
     void referencedMessageSearchIncludesReferencingMessages() {
         // A -> B. Searching by B's uid must also return A, because A *references* B
-        // (findReferencingMessageIds walks the inverse direction via Message.findByReference).
+        // (findReferencingMessageIds walks the inverse direction via Message.findIdsByReferences).
         Message b = createNw("refing-target-B");
         Message a = createReferencing("refing-source-A", b.getUid());
         em.flush();
@@ -495,6 +498,129 @@ class MessageSearchFilterMatrixITTest extends ITTest {
         assertTrue(ids.contains(b.getId()), "searching by short id must include the message with that short id");
         assertTrue(ids.contains(a.getId()),
                 "searching by short id must include a message referencing it by short id");
+    }
+
+    /** Adds a reference from the message to each of the others */
+    private void refer(Message from, List<Message> others) {
+        for (Message to : others) {
+            Reference ref = new Reference();
+            ref.setMessageId(to.getUid());
+            ref.setType(ReferenceType.REFERENCE);
+            from.addReference(ref);
+        }
+        em.flush();
+    }
+
+    /** Creates layers of messages, each message referring to every message of the next layer */
+    private List<List<Message>> layers(String title, int layers, int width) {
+        List<List<Message>> result = new ArrayList<>();
+        for (int layer = 0; layer < layers; layer++) {
+            List<Message> messages = new ArrayList<>();
+            for (int i = 0; i < width; i++) {
+                messages.add(createNw(title + "-" + layer + "-" + i));
+            }
+            result.add(messages);
+        }
+        for (int layer = 0; layer < layers - 1; layer++) {
+            for (Message message : result.get(layer)) {
+                refer(message, result.get(layer + 1));
+            }
+        }
+        return result;
+    }
+
+    /** The reference search from the message, as a set of database ids */
+    private Set<Integer> referenceSearch(Message from, int levels) {
+        PagedSearchResultVo<Message> result = messageSearchService.search(new MessageSearchParams()
+                .messageId(from.getUid())
+                .referenceLevels(levels));
+        return result.getData().stream().map(Message::getId).collect(Collectors.toSet());
+    }
+
+    /** The database ids of the layers from and to, both included, of the layers there are */
+    private static Set<Integer> idsOfLayers(List<List<Message>> layers, int from, int to) {
+        return layers.subList(Math.max(0, from), Math.min(layers.size(), to + 1)).stream()
+                .flatMap(List::stream)
+                .map(Message::getId)
+                .collect(Collectors.toSet());
+    }
+
+    @Test
+    @Transactional
+    void referenceLevelsReachBothWaysAlongAChain() {
+        List<List<Message>> chain = layers("chain", 9, 1);
+        for (int start : new int[]{0, 4, 8}) {
+            for (int levels = 0; levels <= 5; levels++) {
+                assertEquals(idsOfLayers(chain, start - levels, start + levels),
+                        referenceSearch(chain.get(start).get(0), levels),
+                        "from message " + start + " of the chain, " + levels + " levels");
+            }
+        }
+    }
+
+    @Test
+    @Transactional
+    void referenceLevelsEndInARing() {
+        List<List<Message>> ring = layers("ring", 5, 1);
+        refer(ring.get(4).get(0), ring.get(0));
+
+        Message start = ring.get(0).get(0);
+        assertEquals(idsOfLayers(ring, 0, 0), referenceSearch(start, 0));
+        Set<Integer> oneLevel = Set.of(ring.get(4).get(0).getId(), start.getId(), ring.get(1).get(0).getId());
+        assertEquals(oneLevel, referenceSearch(start, 1), "the next message and the one before");
+        for (int levels = 2; levels <= 5; levels++) {
+            assertEquals(idsOfLayers(ring, 0, 4), referenceSearch(start, levels), levels + " levels go all round");
+        }
+    }
+
+    @Test
+    @Transactional
+    void referenceLevelsReachBothWaysThroughANet() {
+        List<List<Message>> net = layers("net", 7, 3);
+        for (int start : new int[]{0, 3, 6}) {
+            Message from = net.get(start).get(0);
+            for (int levels = 0; levels <= 5; levels++) {
+                // Its own layer's other messages are neither above nor below it
+                Set<Integer> expected = idsOfLayers(net, start - levels, start - 1);
+                expected.add(from.getId());
+                expected.addAll(idsOfLayers(net, start + 1, start + levels));
+                assertEquals(expected, referenceSearch(from, levels),
+                        "from layer " + start + " of the net, " + levels + " levels");
+            }
+        }
+    }
+
+    /** Each message is looked up once: a net with many ways through it costs the statements of a plain chain */
+    @Test
+    @Transactional
+    void theReferenceSearchRunsNoMoreStatementsWhenThereAreMoreWaysToAMessage() throws Exception {
+        List<List<Message>> chain = layers("cost-chain", 7, 1);
+        List<List<Message>> net = layers("cost-net", 7, 3);
+        em.flush();
+
+        for (int start : new int[]{0, 3, 6}) {
+            long chainCost = referenceSearchStatements(chain.get(start).get(0));
+            long netCost = referenceSearchStatements(net.get(start).get(0));
+            assertTrue(chainCost > 1, "the statements are counted: " + chainCost);
+            assertEquals(chainCost, netCost, "from layer " + start);
+        }
+    }
+
+    /** The number of SQL statements that finding the ids of a reference search over five levels prepares */
+    private long referenceSearchStatements(Message from) throws Exception {
+        em.clear();
+        Statistics stats = em.unwrap(Session.class).getSessionFactory().getStatistics();
+        boolean wasEnabled = stats.isStatisticsEnabled();
+        stats.setStatisticsEnabled(true);
+        try {
+            long before = stats.getPrepareStatementCount();
+            messageSearchService.searchPagedMessageIds(
+                    new MessageSearchParams().messageId(from.getUid()).referenceLevels(5),
+                    new PagedSearchResultVo<>());
+            return stats.getPrepareStatementCount() - before;
+        } finally {
+            stats.setStatisticsEnabled(wasEnabled);
+        }
     }
 
     @Test
@@ -667,7 +793,7 @@ class MessageSearchFilterMatrixITTest extends ITTest {
         assertTrue(expectedTotal >= 5, "the unpaged total must include at least our five rows");
 
         // Walk every maxSize=2 page and reconstruct the full result; total must never change.
-        List<Integer> reconstructed = new java.util.ArrayList<>();
+        List<Integer> reconstructed = new ArrayList<>();
         int pageCount = (expectedTotal + 1) / 2;   // ceil(total / 2)
         for (int p = 0; p < pageCount; p++) {
             MessageSearchParams pageParams = new MessageSearchParams().seriesIds(Set.of("dma-nw"));

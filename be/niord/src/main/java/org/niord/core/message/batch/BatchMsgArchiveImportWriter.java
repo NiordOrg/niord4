@@ -17,6 +17,7 @@ package org.niord.core.message.batch;
 
 import org.springframework.stereotype.Component;
 
+import org.niord.core.changes.ChangeActors;
 import org.niord.core.message.Message;
 import org.niord.core.message.MessageService;
 import org.niord.core.message.MessageTag;
@@ -55,7 +56,7 @@ public class BatchMsgArchiveImportWriter extends AbstractMessageImportWriter {
             Message message = extractedMsg.getMessage();
 
             // Persist the message
-            messageService.createMessage(message);
+            ChangeActors.asImporter(job, () -> messageService.createMessage(message));
 
             // Add the message to the tag
             tag = checkAddMessageToTag(message, tag);

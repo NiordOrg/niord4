@@ -21,6 +21,8 @@
 //   - default-deny (2026-11-14, scrub.sql): any other address outside example.org that is neither on the functional
 //     list nor made of scrub-lists.mjs's role words only becomes scrub.sql's contact<N>@example.org for it (one
 //     scrub.sql never saw, in a snapshot only, a new contact<N>@example.org);
+//   - the internal publication line (internalPublication, which only the editors see) is emptied, and a journal
+//     number, in a bracket or not, is taken out of the publication line, as scrub.sql does in the current texts;
 // and written back, gzip-compressed, when it changed. Reads and writes niord_guides, through psql in the database
 // container (GUIDES_DB_CONTAINER, by default niord-db), and prints what it changed. It reads the persons' addresses
 // from niord_test (GUIDES_SOURCE_DB), only reads, into memory: they are never written or printed; the invented address
@@ -34,8 +36,8 @@
 // transaction the snapshots are read in, which is rolled back; the script then writes nothing back.
 //
 // The self-check (the fifth check, 2026-11-11), as english.sql's for the current texts: the editor's History page shows
-// every snapshot of a live message, so after the rewrite no snapshot of a message now in DRAFT, VERIFIED or PUBLISHED
-// may hold an English text or English position name that looks Danish (guides.looks_danish, or the colour words gul,
+// every snapshot of a live message, so after the rewrite no snapshot of a message now PUBLISHED (scrub.sql deletes the
+// drafts and the verified ones) may hold an English text or English position name that looks Danish (guides.looks_danish, or the colour words gul,
 // grøn, rød, hvid, 'Tlf.', or an abbreviation with the Danish definite ending, "USV'en"), unless the message is in
 // guides.names_only. The script then exits 1 and names the
 // messages and texts, after writing what it rewrote, so that a rule is added to english.sql and the script run again.
@@ -371,7 +373,15 @@ function danishInEnglish(x) {
   return `"${match[0].trim()}" in ...${t.slice(from, match.index + match[0].length + 60)}...`;
 }
 
-/** The snapshot made English; `stats` counts what changed. */
+// scrub.sql's pg_temp.g_scrub_journal: a journal number, in a bracket or not, goes with the link around it.
+const JOURNAL_LINK =
+  /<(a|span)\b[^>]*>\s*\[?\s*j\.?\s*n[ro](?![\p{L}\p{N}_])[^\]<]*\]?\s*\.?\s*<\/\1>\s*/giu;
+const JOURNAL = /\[\s*j\.?\s*n[ro](?![\p{L}\p{N}_])[^\]]*\]\s*\.?\s*/giu;
+const JOURNAL_BARE = /(?<![\p{L}\p{N}_])j\.\s*n[ro](?![\p{L}\p{N}_])\.?\s*[0-9][0-9 /-]*\.?\s*/giu;
+const withoutJournal = (text) =>
+  text.replace(JOURNAL_LINK, '').replace(JOURNAL, '').replace(JOURNAL_BARE, '');
+
+/** The snapshot made English, without its journal numbers; `stats` counts what changed. */
 function rewrite(node, stats) {
   if (Array.isArray(node)) {
     const kept = node.filter(
@@ -390,9 +400,14 @@ function rewrite(node, stats) {
         stats.danish++;
         continue;
       }
-      if (typeof value === 'string' && node.lang === 'en' && key !== 'lang') {
-        const changed = english(value);
-        if (changed !== value) stats.english++;
+      if (key === 'internalPublication' && typeof value === 'string') {
+        if (value !== '') stats.journal++;
+        out[key] = '';
+      } else if (typeof value === 'string' && node.lang === 'en' && key !== 'lang') {
+        const cited = key === 'publication' ? withoutJournal(value) : value;
+        if (cited !== value) stats.journal++;
+        const changed = english(cited);
+        if (changed !== cited) stats.english++;
         out[key] = changed;
       } else if (key === 'text' && typeof value === 'string' && node.type?.typeId === 'navtex') {
         const changed = englishNavtex(value);
@@ -431,6 +446,7 @@ const totals = {
   shapeSnapshots: 0,
   deny: 0,
   denySnapshots: 0,
+  journal: 0,
 };
 // The second self-check's findings: history rows (ids) whose snapshot still holds a person's address.
 const mailLeft = [];
@@ -454,7 +470,7 @@ const copy = spawn(
     ...(PROOF_SQL ? ['-q', '-c', 'BEGIN', '-c', PROOF_SQL] : []),
     '-c',
     `COPY (SELECT h.id, h.message_id, replace(encode(h.snapshot, 'base64'), E'\\n', ''), ` +
-      `coalesce(m.status IN ('DRAFT', 'VERIFIED', 'PUBLISHED'), false) ` +
+      `coalesce(m.status = 'PUBLISHED', false) ` +
       `AND NOT EXISTS (SELECT 1 FROM guides.names_only n WHERE n.message_id = h.message_id) ` +
       `FROM "MessageHistory" h LEFT JOIN "Message" m ON m.id = h.message_id ` +
       `WHERE h.snapshot IS NOT NULL ORDER BY h.id) TO STDOUT`,
@@ -471,7 +487,7 @@ for await (const line of createInterface({ input: copy.stdout, crlfDelay: Infini
   if (!b64) continue;
   totals.read++;
   let json = gunzipSync(Buffer.from(b64, 'base64')).toString('utf8');
-  const stats = { danish: 0, english: 0, audio: 0, mail: 0, shape: 0, deny: 0 };
+  const stats = { danish: 0, english: 0, audio: 0, mail: 0, shape: 0, deny: 0, journal: 0 };
   // A person's address: the invented one (an address holds no character JSON escapes)
   if (json.includes('@')) {
     const lower = json.toLowerCase();
@@ -526,7 +542,14 @@ for await (const line of createInterface({ input: copy.stdout, crlfDelay: Infini
     }
   }
   const changed =
-    stats.danish + stats.english + stats.audio + stats.mail + stats.shape + stats.deny > 0;
+    stats.danish +
+      stats.english +
+      stats.audio +
+      stats.mail +
+      stats.shape +
+      stats.deny +
+      stats.journal >
+    0;
   const written = changed ? JSON.stringify(snapshot) : json;
   // The second self-check, on the snapshot as written back: a person's address, an address of the person's form
   // outside example.org, or (2026-11-14, default-deny) any address that is neither on the functional list nor made of
@@ -548,6 +571,7 @@ for await (const line of createInterface({ input: copy.stdout, crlfDelay: Infini
   totals.mail += stats.mail;
   totals.shape += stats.shape;
   totals.deny += stats.deny;
+  totals.journal += stats.journal;
   if (stats.mail > 0) totals.mailSnapshots++;
   if (stats.shape > 0) totals.shapeSnapshots++;
   if (stats.deny > 0) totals.denySnapshots++;
@@ -598,7 +622,8 @@ rmSync(dir, { recursive: true, force: true });
 
 console.log(
   `english-history: ${totals.read} snapshots read, ${totals.changed} rewritten: ${totals.danish} Danish entries ` +
-    `dropped, ${totals.english} English texts corrected, ${totals.audio} Danish audio texts blanked`,
+    `dropped, ${totals.english} English texts corrected, ${totals.audio} Danish audio texts blanked, ` +
+    `${totals.journal} internal publication lines or journal numbers taken out`,
 );
 console.log(
   `english-history: ${totals.mail} persons' addresses replaced by the invented ones in ${totals.mailSnapshots} ` +
@@ -622,7 +647,7 @@ console.log(
 for (const sample of stillDanishSamples) console.log(`  ${sample}`);
 
 console.log(
-  `english-history: live messages (draft, verified, published; not in guides.names_only) whose history still holds ` +
+  `english-history: live messages (published; not in guides.names_only) whose history still holds ` +
     `a Danish English text: ${liveDanish.size}`,
 );
 if (liveDanish.size > 0) {

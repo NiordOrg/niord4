@@ -220,6 +220,8 @@ every navigation, `/silent-check-sso.html`) carry a Content-Security-Policy the 
 current tile settings (`osmUrl`, `openSeaMapUrl`) and the token issuer. niord-base's `WebAppConfig`
 builds it, and no country can replace that class or its bean (`CountryContractGuard`); a country filter
 that rewrites the header is refused by review (`../docs/fe-country-split-plan.md` §4.11 rule 3). The
+same documents carry `Referrer-Policy: strict-origin-when-cross-origin` and a `Permissions-Policy` that
+switches off the camera, the microphone, the position, payment and USB, which the app does not use. The
 files under `/assets/legal/` and `/assets/branding/` also carry `X-Content-Type-Options: nosniff`.
 
 The `adminAppUrl` setting (empty by default) names the URL of the administration app:
@@ -228,10 +230,12 @@ The `adminAppUrl` setting (empty by default) names the URL of the administration
   `<baseUri>/messages?messageId=<id>` while `adminAppUrl` is empty. A template stored in a database
   may still render the form `<baseUri>/#/message/<id>`; the backend rewrites such links before it
   stores a mail or sends a tweet.
-- With `adminAppUrl` set, `GET /` on the backend answers `302 Found` with `Location: <adminAppUrl>/`
+- With `adminAppUrl` set, `GET /` on a backend that does not serve the administration app itself answers `302 Found` with `Location: <adminAppUrl>/`
   and the original query string. Older mails and tweets carry `<baseUri>/#/message/<id>` links: the
   browser keeps the fragment across the redirect, and the administration app forwards it to
-  `/messages?messageId=<id>`. There is no redirect when `adminAppUrl` has the backend's own origin.
+  `/messages?messageId=<id>`. There is no redirect when `adminAppUrl` has the backend's own origin,
+  and never one on a backend that serves the app (`niord.web-app.dir`): the setting then decides the
+  message links only.
 
 A same-origin deployment — the image serves the administration app at `/`, and nginx routes
 everything but `/auth` to the backend — leaves `adminAppUrl` empty, and `baseUri` is that origin.

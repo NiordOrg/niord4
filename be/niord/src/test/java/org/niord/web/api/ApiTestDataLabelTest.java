@@ -20,6 +20,7 @@ import org.niord.core.NiordApp;
 import org.niord.core.TestDataLabel;
 import org.niord.core.message.Message;
 import org.niord.core.message.MessageService;
+import org.niord.core.message.MessageVisibility;
 import org.niord.model.message.MessageDescVo;
 import org.niord.model.message.MessageVo;
 import org.niord.model.message.Status;
@@ -112,6 +113,7 @@ class ApiTestDataLabelTest {
         ApiWebService service = new ApiWebService();
         service.messageService = mock(MessageService.class);
         when(service.messageService.resolveMessage("id")).thenReturn(message);
+        service.messageVisibility = mock(MessageVisibility.class);
         service.app = mock(NiordApp.class);
         when(service.app.isNonProduction()).thenReturn(nonProduction);
         return service;

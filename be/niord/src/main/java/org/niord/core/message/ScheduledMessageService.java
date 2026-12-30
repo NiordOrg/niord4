@@ -67,11 +67,11 @@ import static org.niord.model.message.Status.VERIFIED;
  * own, through {@link MessageTxRunner}: a message whose change fails is rolled back alone and logged, and every other
  * due message of the minute is published or expired, committed and broadcast. A message whose publication fails is
  * set back to DRAFT, so it does not fail again every minute and a duty officer finds it among the drafts, with a DRAFT
- * entry in its history. A publication that fails because it crossed another transaction (a deadlock or a lock
- * timeout, a version conflict on the message or on a recording publication's tag, or no database connection in time)
- * is the exception: the message stays VERIFIED and the next minute tries it again, since a due warning must not end
- * among the drafts because two transactions crossed. A message whose expiry fails stays PUBLISHED and is
- * tried again the next minute.
+ * entry in its history, and the users who created and last changed it are told by mail. A publication that fails
+ * because it crossed another transaction (a deadlock or a lock timeout, a version conflict on the message or on a
+ * recording publication's tag, or no database connection in time) is the exception: the message stays VERIFIED and the
+ * next minute tries it again, since a due warning must not end among the drafts because two transactions crossed. A
+ * message whose expiry fails stays PUBLISHED and is tried again the next minute.
  * <p>
  * Each unit waits at most {@code niord.schedule.lock-timeout} (20 seconds by default) for a lock another transaction
  * holds, such as a series' number row taken by a publication over REST that has not committed: the sweep runs on one
@@ -99,6 +99,10 @@ public class ScheduledMessageService extends BaseService {
 
     private final MessageTxRunner txRunner;
 
+    private final PublicationFailureNotice failureNotice;
+
+    private final MessagePublishGate publishGate;
+
     /**
      * How long one message's unit waits for a lock another transaction holds (a series' number row taken by a
      * publication that has not committed, a message row) before it gives up with a lock timeout: the message is then
@@ -109,11 +113,14 @@ public class ScheduledMessageService extends BaseService {
     Duration lockTimeout = Duration.ofSeconds(20);
 
     ScheduledMessageService(DomainService domainService, MessageService messageService,
-                            MessageSearchService messageSearchService, MessageTxRunner txRunner) {
+                            MessageSearchService messageSearchService, MessageTxRunner txRunner,
+                            PublicationFailureNotice failureNotice, MessagePublishGate publishGate) {
         this.domainService = domainService;
         this.messageService = messageService;
         this.messageSearchService = messageSearchService;
         this.txRunner = txRunner;
+        this.failureNotice = failureNotice;
+        this.publishGate = publishGate;
     }
 
     /**
@@ -181,6 +188,8 @@ public class ScheduledMessageService extends BaseService {
      * a version conflict, no connection in time) is rolled back and not set back to DRAFT: the message
      * stays VERIFIED and the next sweep tries it again.
      * <p>
+     * The people who worked on a message that is set back to DRAFT get one mail ({@link PublicationFailureNotice}).
+     * <p>
      * The sweep's seam: the integration tests call it with domains of their own, never with {@code null}.
      *
      * @param domainIds the domains to sweep, or {@code null} for every active domain
@@ -217,13 +226,18 @@ public class ScheduledMessageService extends BaseService {
                     }
                     log.error("Scheduled publication of message " + m.label() + " failed; it is set back to DRAFT", ex);
 
-                    // Change status to DRAFT so we do not fail on the same message every minute
+                    // Change status to DRAFT so we do not fail on the same message every minute, and tell the people
+                    // who worked on it. Who they are is read first: the change to DRAFT is the system's own
+                    PublicationFailureNotice.FailedPublication notice = readNotice(m);
                     try {
                         changeStatus(m.uid(), Status.DRAFT);
                     } catch (Exception e) {
                         log.error("Setting message " + m.label() + " back to DRAFT failed too; it stays VERIFIED"
                                 + " and is tried again next minute", e);
+                        // No mail: the next minute may fail the same way, and a mail each minute would follow
+                        continue;
                     }
+                    queueNotice(m, notice);
                 }
             }
         }
@@ -233,6 +247,28 @@ public class ScheduledMessageService extends BaseService {
                     + failed);
         }
         return failed;
+    }
+
+    /** Reads what the mail about a failed publication needs, or null when it cannot be read: that stops nothing */
+    private PublicationFailureNotice.FailedPublication readNotice(DueMessage m) {
+        try {
+            return failureNotice.read(m.uid());
+        } catch (Exception e) {
+            log.error("Nobody is told that message " + m.label() + " was not published: it cannot be read", e);
+            return null;
+        }
+    }
+
+    /** Queues the mail about a failed publication; a failure to queue it is logged and stops nothing */
+    private void queueNotice(DueMessage m, PublicationFailureNotice.FailedPublication notice) {
+        if (notice == null) {
+            return;
+        }
+        try {
+            failureNotice.queue(notice);
+        } catch (Exception e) {
+            log.error("Nobody is told that message " + m.label() + " was not published: the mail cannot be queued", e);
+        }
     }
 
     /**
@@ -276,12 +312,20 @@ public class ScheduledMessageService extends BaseService {
 
     /**
      * One message's status change, in a transaction of its own: committed (and then broadcast) when it succeeds,
-     * rolled back alone, for any exception, when it fails
+     * rolled back alone, for any exception, when it fails. The short id a message is published with is held to the
+     * publish gate's rule, as when a person publishes it: another series may have published the same one since the
+     * message was verified, and the message's own series may have made it at this publication.
      */
     private void changeStatus(String uid, Status status) throws Exception {
         txRunner.call(() -> {
             limitLockWaits();
-            return messageService.updateStatus(uid, status);
+            Message message = messageService.updateStatus(uid, status);
+            MessagePublishGate.Refusal refusal =
+                    status == PUBLISHED ? publishGate.checkPublishedShortId(message) : null;
+            if (refusal != null) {
+                throw new IllegalStateException(refusal.describe());
+            }
+            return message;
         });
     }
 

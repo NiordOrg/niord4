@@ -276,7 +276,9 @@ _Deleted_. _All_ picks every status and _Reset_ none.
 
 When you are logged in with a role in the current domain, the _Tag_ and _Publication_ filters are
 an exception: with either of them on and no status picked, the list holds the messages of the tag
-or the publication in every status, drafts and deleted messages included.
+or the publication in every status, drafts and deleted messages included. That goes for the messages
+of the current domain; of another domain's messages, only the published, cancelled and expired ones
+are listed.
 
 Every status is offered when you are logged in with a role in the current domain. Without logging
 in, in a domain where you hold no role, or with the _Domain_ filter set to another domain, only the
@@ -422,6 +424,7 @@ Your saved filters are listed at the top of the _Filter_ menu. Click one to set 
 or click the bin next to it to delete it. Saved filters are yours: nobody else sees them.
 
 Without logging in, _Clear Filters_ and _Save Filter..._ are greyed out and cannot be used.
+In a domain where you have no role, your saved filters are not listed and _Save Filter..._ is greyed out.
 
 [#message-actions]
 === Message Actions
@@ -435,9 +438,8 @@ Which actions the menu holds depends on your role and on whether you have select
 
 * Everyone can print the list, select all messages, compare two selected messages and sort the
   list.
-* When you are logged in, you can also export the messages the filter has found.
-* When you are logged in with a role in the current domain, you can also print and export the
-  selection, run a report, tag messages and manage tags.
+* When you are logged in with a role in the current domain, you can also export the messages the
+  filter has found, print and export the selection, run a report, tag messages and manage tags.
 * Editors can also mail the selection, change the status of the selected messages and sort the
   messages of an area.
 * Administrators can also import messages.
@@ -464,12 +466,18 @@ messages_ for two messages, has these settings:
 * Some reports have settings of their own, listed below the others, such as the _Week_ and the
   _Year_ of a weekly report. A setting the report names in its own way is listed by that name.
 
+When you are not logged in, or have no role in the current domain, Niord prints for you as it does for
+the readers of the public site. The dialog then offers one report: _Public_ for a list, which is the
+_Standard_ report without its front page, and _Standard_ for a single message. It offers no
+thumbnails and no settings of the report. To print with the domain's other reports, log in and switch
+to a domain you have a role in.
+
 Click _Print_ to make the PDF; the browser downloads it when it is ready, which for a long list can
 take a while. When the PDF cannot be made, for example because a message was deleted in the
 meantime, Niord says so instead: _The document could not be generated._ The browser remembers the
-layout, the paper size and the thumbnails for the next time; the report and its settings start
-afresh each time. On a test system the PDF is marked as test data (see
-<<test-system,Test System>>).
+layout, the paper size and the thumbnails for the next time. The report you chose is kept only until
+you leave the page, and only while the dialog offers it; what you typed in its settings is not kept.
+On a test system the PDF is marked as test data (see <<test-system,Test System>>).
 
 [#print-selection-action]
 ==== Print Selection Action
@@ -490,6 +498,10 @@ _Report..._ opens the dialog _Execute Mailing List Report_, which lists the repo
 on demand, with their schedules. Click _Execute_ next to a report to see its result below the list.
 To print the result, or keep it open, click _Open in new window_.
 
+A report holds published messages, unless it is set up to ask for other statuses. Of the messages
+that are not public, such as drafts, it shows you only those of the current domain. The reports of a
+mailing list that is not active are not listed.
+
 [#e-mail-selection-action]
 ==== E-mail Selection Action
 
@@ -501,11 +513,13 @@ selected messages_ asks for:
 * _Output language_: the language of the messages in the mail.
 * _To_: the recipients. Type in _Select e-mail addresses_ and pick from the list: part of a name
   finds Niord's users with that name, and a whole e-mail address is offered as it is, so you can
-  also mail someone who is not a user of Niord.
+  also mail someone who is not a user of Niord. One mail can go to at most 50 recipients; with more,
+  Niord sends nothing and says so, and the dialog stays open.
 * _Subject_, which is required, and an optional _Message_ to the recipients.
 
 Click _Send Mail_ to mail the details of the selected messages. This can be useful when, for
-example, you follow up on the work a Notice to Mariners describes. Niord queues the mail and sends
+example, you follow up on the work a Notice to Mariners describes. The mail starts with a line that
+says it was sent through Niord by you, with your name. Niord queues the mail and sends
 it shortly after, as the message on the screen says. _My mails..._ in the same menu shows whether it
 was sent (see <<my-mails-action>>), and Niord warns you when a mail of yours could not be sent after
 its retries. On a test system the mail leaves with the test-data label in its subject and at the
@@ -596,11 +610,12 @@ _Export..._ downloads the messages the filter has found as a zip archive. The ar
 messages, a page that shows them, and the files attached to them, such as the pictures of a Notice
 to Mariners. It can be read back into Niord with the <<import-action,Import Action>>. An archive holds at
 most 1,000 messages: when the filter has found more, Niord says so as the download starts, and the archive
-holds the first 1,000 in the order of the list.
+holds the first 1,000 in the order of the list. The server makes a few archives at a time: when it answers that
+too many are being made, go back and export again a little later.
 
 On a test system (see <<test-system,Test System>>), the PDF files in the archive carry the test-data marks, and a
-PDF that cannot be marked, because it is password-protected or damaged, is left out of the archive. The other files
-are exported as they are stored.
+PDF that cannot be marked, because it is password-protected or damaged, is left out of the archive. So is a PDF
+the server is too busy to mark at that moment; export again to get it. The other files are exported as they are stored.
 
 [#export-selection-action]
 ==== Export Selection Action
@@ -615,7 +630,9 @@ image::ImportDialog.png[Message Import Dialog, 440]
 
 _Import..._ is offered to administrators only, because it can change many messages at once. It
 reads a zip archive made by the <<export-action,Export Action>>. Click _Choose file_, or drop the
-archive on the dialog, and choose how to import it:
+archive on the dialog, and choose how to import it. The archive can hold at most 20,000 files and folders, take at
+most 200 MB when it is unpacked, and have a "messages.json" (the list of its messages) of at most 50 MB. Niord refuses
+a larger one and says which limit it is above: export fewer messages at a time then.
 
 [cols="30,70",options="header"]
 |===
@@ -636,6 +653,37 @@ _Default message series_.
 
 |Tag|When you pick a tag, every imported message is added to it.
 |===
+
+Categories are managed by system administrators, so _Create non-existing areas, categories and charts_
+creates a category only when a system administrator imports the archive. For anyone else, a category that
+Niord does not have is left out of the message, and the log of the batch job names it; the areas and
+charts are created.
+
+A promulgation channel that the domains of the message's series do not use is left out of the imported
+message, and the log of the batch job names it.
+
+With _Preserve status for messages_, a verified or published message is held to the same checks as when
+you verify or publish it yourself (<<message-statuses>>): a title, every mandatory promulgation
+channel ticked, an ID given by hand that is free, and, for a published message, no publish-from date
+in the future. A message that lacks something is imported as a draft without publish dates, and the
+log of the batch job says why. Cancelled and expired messages keep their status. So does a published
+cancellation warning without a mandatory promulgation channel, since nobody can edit it: the log names
+the channel.
+
+In a message series that numbers its messages itself, a message imported as draft or verified comes in
+without the number and the ID it has in the archive, and gets the next number of the series when it is
+published. A published, cancelled or expired message keeps both, and so does every message of a series
+where the ID is given by hand. The number and the ID a published message of a self-numbering series
+keeps, and those of a cancelled or expired message of any series, are taken from the archive as they
+are: Niord does not compare them with the messages it already holds, so check an archive from another
+system for IDs that are in use before you import it.
+
+A message whose positions are over the <<position-editor-limits,limits>> is refused, and the import
+stops there: the messages before it have been imported, and the log of the batch job says why.
+
+An import does not itself set off the mailing lists that send a mail when a message changes its status.
+A message imported as verified with a publish-from date is published by Niord at that date, or within
+a minute when the date has passed, and that publication sets off the mailing lists as any other.
 
 Click _Import_ to start. The import runs as a batch job in the background: the dialog shows the
 answer under _Result_, with a _View batch job_ link to follow the job. The link opens the batch job
@@ -731,7 +779,7 @@ At the bottom of the panel:
    with _Copy Message_ in the dialog _Copy Message?_. For a Notice to Mariners, the dialog also
    offers _Include reference to copied message_.
 ** _Print_ prints this message, with the same dialog as the <<print-messages,Print Action>>. It is
-   offered to everyone.
+   offered to everyone; without a role in the current domain you print with the _Standard_ report.
 ** _Add to tag…_ opens the tag picker for this message. _Add to_ followed by a tag's name adds the
    message to the tag you used last, in one click. _Remove from…_ lists the tags the message is in,
    to take it out of one. These items are offered when you are logged in with a role in the current
@@ -768,7 +816,8 @@ A tag is one of three kinds:
 
 * A _private_ tag is yours: only you see it and use it.
 * A _domain_ tag belongs to a domain and is shared by everyone who works in that domain.
-* A _public_ tag is shared by every domain.
+* A _public_ tag is shared by every domain. A draft in it is seen in its own domain only: users of
+  other domains see it in the tag once it is published.
 
 A tag can have an expiry date; within an hour after it, Niord deletes the tag, but not its
 messages. A tag can also be _locked_: no messages can be added to a locked tag or removed from it,

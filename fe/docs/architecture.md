@@ -338,7 +338,8 @@ content-projected components that register themselves with `MapShellService`; th
 coordinate readout read the same shell.
 
 **What the kit holds, and how to import it.** `ol-map`, `map-shell.service`, `tile-load-gate`,
-`ol-layer-switcher`, `map-projection.service`, `map-styles`, `hit-detection` (what a pointer is
+`ol-layer-switcher`, `map-projection.service`, `map-styles`, `drawable-feature` (a GeoJSON feature as
+OpenLayers can read it), `hit-detection` (what a pointer is
 on: the hit tolerance, and the unfilled surfaces it lies inside), `map-hover` (when a hover is
 resolved and when it ends), `css-tokens`, `tile-sources` (the deployment's tile addresses, below)
 and `layers/{ol-tile-layer, ol-openseamap-layer, ol-wms-layer}`, plus the portrayal definition
@@ -443,8 +444,8 @@ ships, not after. The public site's first-visit transfer is the measurement that
   OpenSeaMap is registered but hidden, and only offered in the switcher when enabled by
   configuration — a host whose map should never offer it at all suppresses the layer with
   `[openSeaMap]="false"`; the WMS layer renders only when it is enabled and has a URL — and, for a
-  protected WMS, only for an authenticated user, tracked reactively so the entry appears after a
-  mid-session login.
+  protected WMS, only for a user with the `user` role in the session domain, tracked reactively so
+  the entry follows a mid-session login and a change of domain.
 - **Protected WMS.** In protected mode tiles load through `HttpClient` so the auth interceptor can
   attach the token, and the layer caps its resolution at 1000 m/px so a world view cannot spawn
   dozens of authenticated requests. Known deployment issue: where the WMS answers no-data tiles
@@ -488,17 +489,24 @@ tsconfigs include it, both projects run its specs and lint it, and its ESLint bl
   change how the rest parses, so the warning is left for markup nobody expected. The pass is
   guarded by `ngDevMode`, which a production build folds to false: neither application ships it,
   and the public site's first visit does not pay for it.
-- **Lets Angular's sanitiser decide everything else.** Elements, attributes and URLs are its call,
-  unchanged: `class`, `rel` and `target` survive, `<script>`, event attributes and `javascript:`
-  URLs do not.
-- **Narrows what the sanitiser keeps verbatim.** A `class` keeps only the vocabulary the shared
+- **Runs Angular's sanitiser.** It is the maintained control and the first step for every text:
+  `<script>` and event attributes end there.
+- **Narrows its result to the product's own list.** `shared-html/message-html-elements.ts` names the
+  elements a message may hold, the attributes of each and the link schemes (`http`, `https`,
+  `mailto`, `tel`, and relative addresses); `message-html-attributes.ts` holds the values and limits
+  of the attributes. An element that is not on the list loses its tag and keeps its content, as a
+  `div` when it is a block; a drawing or an embedded document goes with its content; a link of
+  another scheme keeps its text. The pass runs only when the sanitiser's output holds an attribute or
+  an element that is not on the list, so a text of plain paragraphs is parsed once. A
+  `class` keeps only the vocabulary the shared
   message-HTML stylesheet styles (`MESSAGE_HTML_CLASSES` in `shared-html/message-html-classes.ts`,
   with `allowedClasses` beside it: the editor's table, row and cell classes,
   the backend's position lists and tables, `no-wrap`); both applications' stylesheets carry global
   utilities such as `fixed inset-0 z-50`, and a class from a message reaches them as surely as one
-  from a template. The backend's mails keep the same class names (`MailHtml` in `be/niord`), and its
-  `MailHtmlTest` reads `message-html-classes.ts` and fails when the two lists differ, so a change to
-  the vocabulary changes both and runs Backend CI. Every element with a `target` gets
+  from a template. The backend's mails and printed reports keep the same class names
+  (`MessageHtmlCleaner` in `be/niord`), and its `MessageHtmlCleanerTest` reads
+  `message-html-classes.ts`, and the backend's list of elements in `message-html-elements.ts`, and
+  fails when they differ, so a change to either changes both sides and runs Backend CI. Every element with a `target` gets
   `rel="noopener noreferrer"`, whatever `rel` it carried, so a page a message link opens cannot
   reach back through `window.opener`.
 - **Puts the two declarations back.** A recorded declaration travels through the sanitiser as a
@@ -507,6 +515,17 @@ tsconfigs include it, both projects run its specs and lint it, and its ESLint bl
   shifts, and an element it removes has to take its indent with it. A `data-` attribute cannot carry the mark, because the sanitiser's attribute
   allow-list has no `data-*` in it. The value is rebuilt from the validated property and value, so
   nothing is copied out of the input.
+
+A text costs at most its own formatting, never the page and never its words. It is shown as its words,
+escaped and without markup, with one console warning that does not quote the text, in three cases:
+Angular's sanitiser throws for markup it cannot read reliably; the text is nested deeper than 50
+elements; or it leaves a comment, a script, a style, an embedded page or a template open before some
+of its words, which the browser would otherwise take along unseen. The backend prints and mails such a
+text as its words too. A drawing or an embedded document that is never closed costs only its tag.
+
+`repo-path.ts` beside it writes a repository path as an address. `encodeRepoPath` leaves out a `.` or
+`..` segment, which no encoding changes and the browser would resolve; `hasDotSegment` finds one in
+any spelling, by the rule of the backend's `RepoPaths`, and a delete of a file asks it first.
 
 The result is marked safe, and this is the one place in the workspace that may say so about message
 HTML: a plain string bound with `[innerHTML]` is sanitised a second time at the binding, which would

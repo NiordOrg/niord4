@@ -1,0 +1,3 @@
+# What the repository jitpack.io is asked for (.mvn/maven.config): the NiordOrg libraries built from GitHub.
+com.github.NiordOrg
+com.github.NiordOrg.niord-xml-bindings

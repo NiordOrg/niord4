@@ -7,3 +7,7 @@ org.niord.core.conf.NiordCoreDefaultsEnvironmentPostProcessor
 # so it applies whatever packages a deployable scans.
 org.springframework.context.ApplicationContextInitializer=\
 org.niord.core.conf.CountryContractInitializer
+
+# The log's output: Boot's own, with each message on one line (org.niord.core.logging.NiordLoggingSystem).
+org.springframework.boot.logging.LoggingSystemFactory=\
+org.niord.core.logging.NiordLoggingSystem$Factory

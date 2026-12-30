@@ -21,9 +21,13 @@ import org.junit.jupiter.api.Test;
 import org.niord.test.ITTest;
 import org.niord.test.KeycloakTestTokens;
 
+import java.util.Collections;
+import java.util.List;
 import java.util.Map;
+import java.util.stream.IntStream;
 
 import static io.restassured.RestAssured.given;
+import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.greaterThanOrEqualTo;
 import static org.hamcrest.Matchers.is;
 
@@ -31,11 +35,11 @@ import static org.hamcrest.Matchers.is;
  * Integration tests for {@link TemplateExecutionRestService}: the HTTP contract and authorization of the
  * {@code /rest/templates} endpoints.
  *
- * <p><b>Authorization model under test.</b> The class is annotated {@code @PermitAll}, so unless an
- * endpoint declares its own {@code @RolesAllowed}, anyone (including anonymous callers) may reach it.
- * The parameter-type read endpoints ({@code /parameter-types}, {@code /parameter-types/export}) and the
- * two field-validation endpoints ({@code /validate-light-character}, {@code /validate-call-sign})
- * therefore answer anonymous callers with {@code 200}. The parameter-type write endpoints
+ * <p><b>Authorization model under test.</b> The parameter types ({@code /parameter-types}) are read by a
+ * {@code USER} and the two field-validation endpoints ({@code /validate-light-character},
+ * {@code /validate-call-sign}) by an {@code EDITOR}. The export ({@code /parameter-types/export}) is opened as a
+ * link and checks the SYSADMIN role of the caller, or of the ticket the link carries, in its handler. The
+ * parameter-type write endpoints
  * ({@code POST /parameter-type/}, {@code PUT}/{@code DELETE /parameter-type/{id}} and the multipart
  * {@code /upload-param-types} import) carry {@code @RolesAllowed(SYSADMIN)}; template execution
  * ({@code PUT /execute}) carries {@code @RolesAllowed(USER)}.
@@ -81,23 +85,23 @@ class TemplateExecutionRestServiceITTest extends ITTest {
     }
 
     // ------------------------------------------------------------------------------------------- //
-    // GET /parameter-types — @PermitAll. Anonymous reaches the handler and gets the seeded list.
+    // GET /parameter-types — a USER reads the seeded list.
     // ------------------------------------------------------------------------------------------- //
 
     @Test
-    void getParamTypes_allowsAnonymousAndReturnsSeededTypes() {
-        given().when().get(PARAM_TYPES)
+    void getParamTypes_returnsSeededTypes() {
+        given().auth().oauth2(accessToken("user")).header("NiordDomain", "niord-nw").when().get(PARAM_TYPES)
                 .then().statusCode(200).contentType(ContentType.JSON)
                 .body("size()", greaterThanOrEqualTo(1));
     }
 
     // ------------------------------------------------------------------------------------------- //
-    // GET /parameter-types/export — @PermitAll. Standard types removed, ids reset; still a JSON list.
+    // GET /parameter-types/export — SYSADMIN, or its ticket. Standard types removed, ids reset; still a JSON list.
     // ------------------------------------------------------------------------------------------- //
 
     @Test
-    void exportParamTypes_allowsAnonymousAndReturnsJsonList() {
-        given().when().get(PARAM_TYPES_EXPORT)
+    void exportParamTypes_returnsJsonList() {
+        given().auth().oauth2(accessToken()).when().get(PARAM_TYPES_EXPORT)
                 .then().statusCode(200).contentType(ContentType.JSON)
                 .body("size()", greaterThanOrEqualTo(0));
     }
@@ -166,12 +170,12 @@ class TemplateExecutionRestServiceITTest extends ITTest {
     }
 
     // ------------------------------------------------------------------------------------------- //
-    // POST /validate-light-character — @PermitAll. Echoes value; isValid reflects the parser.
+    // POST /validate-light-character — EDITOR. Echoes value; isValid reflects the parser.
     // ------------------------------------------------------------------------------------------- //
 
     @Test
     void validateLightCharacter_validInputReportsValidTrue() {
-        given().contentType(ContentType.JSON).body(Map.of("value", "Iso G 4s"))
+        given().auth().oauth2(accessToken("editor")).contentType(ContentType.JSON).body(Map.of("value", "Iso G 4s"))
                 .when().post(VALIDATE_LIGHT)
                 .then().statusCode(200).contentType(ContentType.JSON)
                 .body("value", is("Iso G 4s"))
@@ -180,22 +184,51 @@ class TemplateExecutionRestServiceITTest extends ITTest {
 
     @Test
     void validateLightCharacter_garbageInputReportsValidFalse() {
-        given().contentType(ContentType.JSON).body(Map.of("value", "not a light zzz"))
+        given().auth().oauth2(accessToken("editor")).contentType(ContentType.JSON).body(Map.of("value", "not a light zzz"))
                 .when().post(VALIDATE_LIGHT)
                 .then().statusCode(200).contentType(ContentType.JSON)
                 .body("isValid", is(false));
     }
 
     // ------------------------------------------------------------------------------------------- //
-    // POST /validate-call-sign — @PermitAll. Echoes the upper-cased value; isValid reflects the parser.
+    // POST /validate-call-sign — EDITOR. Echoes the upper-cased value; isValid reflects the parser.
     // ------------------------------------------------------------------------------------------- //
 
     @Test
     void validateCallSign_validInputReportsValidTrue() {
-        given().contentType(ContentType.JSON).body(Map.of("value", "OUXR2"))
+        given().auth().oauth2(accessToken("editor")).contentType(ContentType.JSON).body(Map.of("value", "OUXR2"))
                 .when().post(VALIDATE_CALLSIGN)
                 .then().statusCode(200).contentType(ContentType.JSON)
                 .body("value", is("OUXR2"))
                 .body("isValid", is(true));
+    }
+
+    @Test
+    void validateCallSign_oneTooLongToSpellOutIsInvalid() {
+        given().auth().oauth2(accessToken("editor")).contentType(ContentType.JSON).body(Map.of("value", "A".repeat(51)))
+                .when().post(VALIDATE_CALLSIGN)
+                .then().statusCode(200).contentType(ContentType.JSON)
+                .body("isValid", is(false));
+    }
+
+    // ------------------------------------------------------------------------------------------- //
+    // PUT /execute — the limits on the parameters and on the categories of the message
+    // ------------------------------------------------------------------------------------------- //
+
+    @Test
+    void execute_refusesParametersAndCategoriesAboveTheLimits() {
+        refusedExecution(List.of(), List.of(Map.of("name", "x".repeat(5001))), "at most 5000 characters");
+        refusedExecution(List.of(), Collections.nCopies(41, Map.of("name", "x".repeat(5000))),
+                "at most 200000 characters together");
+        refusedExecution(IntStream.rangeClosed(1, 101).mapToObj(id -> Map.of("id", id)).toList(), List.of(),
+                "at most 100 categories");
+    }
+
+    private void refusedExecution(List<?> categories, List<?> templateParams, String reason) {
+        as(accessToken("user")).contentType(ContentType.JSON)
+                .body(Map.of("message", Map.of("mainType", "NW", "type", "LOCAL_WARNING", "categories", categories),
+                        "templateParams", templateParams))
+                .when().put(EXECUTE)
+                .then().statusCode(400).body("detail", containsString(reason));
     }
 }

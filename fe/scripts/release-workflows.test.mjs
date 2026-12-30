@@ -1,14 +1,14 @@
 /**
  * The release workflows' own bash, run with a fake `gh` first on PATH (workflow-step.mjs): the
- * publish gate, the release notes the tag job writes (one sha256 line for the source zip and one
- * for the kit package), the by-hand release texts and the clean-up of the zips' artifacts, the
+ * publish gate, the release notes the tag job writes (one sha256 line for the source zip, one for
+ * the kit package and one for the parent pom), the by-hand release texts and the clean-up of the zips' artifacts, the
  * parser Frontend CI's upgrade test reads the notes with (both lines, and notes without the kit
  * package's line refused), web-publish's zip and deploy of the
  * administration bundle (one en zip, with a fake zip and a stub ./mvnw), the published packages
  * (what publish.yml deploys is what retract-version.yml retracts and the release notes name,
- * niord-local-run and niord-country-kit among them; the local-run zip no image job is given, and
- * the kit package is built and checked before the first deploy; both deploys with a stub
- * ./mvnw), the authorisation, validation and package steps of the retraction (a run refused
+ * niord-local-run and niord-country-kit among them; the local-run zip no image job is given), the
+ * build job that holds no login and the packages job that only checks and uploads what it was
+ * handed (its uploads with a stub ./mvnw), the authorisation, validation and package steps of the retraction (a run refused
  * whole, before any deleting step, without its delete token or when someone other than the login
  * authorise checked started the attempt), the bump job (its shape read
  * from the text, its skip without the app's id or key, its one command, and once against the fake
@@ -51,6 +51,8 @@ const sha256 = (bytes) => crypto.createHash('sha256').update(bytes).digest('hex'
 
 const LATER = 'd'.repeat(40);
 const EARLIER = 'e'.repeat(40);
+const MIDDLE = '1'.repeat(40);
+const ON_BRANCH = '2'.repeat(40);
 const RUN_ID = '5000';
 const ANCESTOR_RUN = '4242';
 
@@ -75,6 +77,9 @@ function pollAnswers(polls) {
  * `ancestor` is the status and conclusion of the nearest backend ancestor's Backend CI run as the
  * list of runs gives it, `polls` that run's answers when the gate asks it again, and
  * `publishRuns` the publish runs not yet finished, `<id> <name>` per line (null: the list fails).
+ * `tip` is main's commit when the gate looks for a released later commit, `history` the commits
+ * from this one to it, `<sha> <first parent>` per line, and `tags` the version tags,
+ * `<sha> <ref>` per line (null: that answer fails).
  */
 function gateGh({
   runs = {},
@@ -83,9 +88,26 @@ function gateGh({
   ancestor = 'completed success',
   polls = [],
   publishRuns = '',
+  tip = SHA,
+  history = '',
+  tags = '',
 } = {}) {
+  const unreadable = { err: 'gh: Bad Gateway (HTTP 502)\n', exit: 1 };
+  const readable = (out) => (out === null ? unreadable : { out });
   const answers = [
-    { match: `api repos/${REPO}/git/ref/heads/main *`, out: `${MAIN}\n` },
+    // main at the start of the gate, and again when it looks for a released later commit
+    {
+      match: `api repos/${REPO}/git/ref/heads/main *`,
+      script: [
+        `    if [ -e "$FAKE_BIN/main-read" ]; then echo ${tip}; else echo ${MAIN}; fi`,
+        '    : > "$FAKE_BIN/main-read"',
+      ].join('\n'),
+    },
+    {
+      match: `api --paginate repos/${REPO}/compare/${SHA}...${tip}?per_page=100 *`,
+      ...readable(history),
+    },
+    { match: `api --paginate repos/${REPO}/git/matching-refs/tags/v4.0. *`, ...readable(tags) },
     { match: `api repos/${REPO}/compare/${SHA}...${MAIN} *`, out: 'identical\n' },
     { match: `api repos/${REPO}/compare/${ANCESTOR}...${SHA} *`, out: 'ahead\n' },
     { match: `api repos/${REPO}/compare/${SHA}...${LATER} *`, out: 'ahead\n' },
@@ -350,6 +372,94 @@ describe('publish.yml: the gate', () => {
     assert.match(result.stdout, /::warning::Could not list the publish runs not yet finished/);
   });
 
+  // main as this commit, then MIDDLE, then the merge LATER, whose second parent is ON_BRANCH.
+  const LATER_ON_MAIN = {
+    tip: LATER,
+    history: `${MIDDLE} ${SHA}\n${ON_BRANCH} ${SHA}\n${LATER} ${MIDDLE}\n`,
+  };
+  const BREAK_GLASS = { EVENT: 'workflow_dispatch', REASON: 'prod is down' };
+
+  for (const [what, released] of [
+    ['the next commit', MIDDLE],
+    ["main's newest commit", LATER],
+  ])
+    it(`skips a commit of main when ${what} of main is released already, and names its tag`, () => {
+      const result = gate({
+        ...LATER_ON_MAIN,
+        tags: `${EARLIER} refs/tags/v4.0.200\n${released} refs/tags/v4.0.257\n`,
+      });
+      assert.equal(result.status, 0, show(result));
+      assert.equal(result.outputs.publish, 'false', show(result));
+      assert.match(
+        result.stdout,
+        new RegExp(
+          `::notice::A commit of main later than ${SHA} is already released as v4\\.0\\.257`,
+        ),
+      );
+      assert.ok(!result.calls.some((call) => call.includes('environments/')), show(result));
+    });
+
+  it('fails a break-glass run of a commit when a later commit of main is released already', () => {
+    const result = gate({
+      ...LATER_ON_MAIN,
+      tags: `${LATER} refs/tags/v4.0.257\n`,
+      env: BREAK_GLASS,
+    });
+    assert.equal(result.status, 1, show(result));
+    assert.notEqual(result.outputs.publish, 'true');
+    assert.match(
+      result.stdout,
+      /::error::A commit of main later than \S+ is already released as v4\.0\.257/,
+    );
+    assert.ok(!result.calls.some((call) => call.startsWith('gh workflow run')), show(result));
+  });
+
+  it('publishes when only an earlier commit of main is released, by itself and by break-glass', () => {
+    for (const env of [{}, BREAK_GLASS]) {
+      const result = gate({
+        ...LATER_ON_MAIN,
+        tags: `${EARLIER} refs/tags/v4.0.257\n`,
+        env,
+      });
+      assert.equal(result.status, 0, show(result));
+      assert.equal(result.outputs.publish, 'true', show(result));
+    }
+  });
+
+  it('publishes when the tag is on a commit that only a merged branch brought to main, or on no commit of main', () => {
+    const result = gate({
+      ...LATER_ON_MAIN,
+      tags: `${ON_BRANCH} refs/tags/v4.0.257\n${'9'.repeat(40)} refs/tags/v4.0.256\n`,
+    });
+    assert.equal(result.status, 0, show(result));
+    assert.equal(result.outputs.publish, 'true', show(result));
+  });
+
+  it('looks for a released later commit after the runs not yet finished, so one that ends meanwhile is seen', () => {
+    const { calls } = gate(LATER_ON_MAIN);
+    const at = (part) => calls.findIndex((call) => call.includes(part));
+    assert.ok(at('publish.yml/runs?event=workflow_run') >= 0, calls.join('\n'));
+    assert.ok(
+      at('api --paginate repos/NiordOrg/niord4/git/matching-refs') >
+        at('publish.yml/runs?event=workflow_run'),
+      calls.join('\n'),
+    );
+  });
+
+  for (const [what, answers] of [
+    ["main's commits cannot be read", { history: null }],
+    ['the tags cannot be read', { tags: null }],
+    ["main's commits do not lead back to this one", { history: `${LATER} ${MIDDLE}\n` }],
+  ])
+    it(`fails, publishing nothing, when ${what}`, () => {
+      for (const env of [{}, BREAK_GLASS]) {
+        const result = gate({ ...LATER_ON_MAIN, ...answers, env });
+        assert.equal(result.status, 1, show(result));
+        assert.notEqual(result.outputs.publish, 'true');
+        assert.match(result.stdout, /::error::Could not tell whether a commit of main later than /);
+      }
+    });
+
   it("names a workflow_run's publish run after the commit it publishes, as the gate reads it", () => {
     const runName = /^run-name: >-\r?\n((?: {2}.*\r?\n)+)/m.exec(PUBLISH);
     assert.ok(runName, 'publish.yml has a run-name');
@@ -420,14 +530,23 @@ const ZIP_SHA = sha256(ZIP);
 const KIT_NAME = `niord-country-kit-${VERSION}.zip`;
 const KIT = Buffer.from('the country kit package');
 const KIT_SHA = sha256(KIT);
+const PARENT_NAME = `niord-parent-${VERSION}.pom`;
+const PARENT_SHA = sha256('the flattened parent pom');
 const RELEASE = stepRun(PUBLISH, { job: 'tag', step: 'Release v' });
 
 /**
  * Runs the tag job's release step on a source zip of ZIP's bytes and a kit package of KIT's, with
- * the build job's sha256 of each given as `feSrc` and `kit`; `created` false makes the release
+ * the build job's sha256 of each given as `feSrc` and `kit`, its sha256 of the parent pom as
+ * `parent` and the packages job's of the pom it uploaded as `uploadedParent`; `created` false makes the release
  * fail. Returns the result and the notes.
  */
-function release({ feSrc = ZIP_SHA, kit = KIT_SHA, created = true } = {}) {
+function release({
+  feSrc = ZIP_SHA,
+  kit = KIT_SHA,
+  parent = PARENT_SHA,
+  uploadedParent = parent,
+  created = true,
+} = {}) {
   const cwd = fs.mkdtempSync(path.join(os.tmpdir(), 'niord-release-'));
   try {
     fs.mkdirSync(path.join(cwd, 'fe-src'));
@@ -442,6 +561,8 @@ function release({ feSrc = ZIP_SHA, kit = KIT_SHA, created = true } = {}) {
         VERSION,
         FE_SRC_SHA256: feSrc,
         KIT_SHA256: kit,
+        PARENT_SHA256: parent,
+        UPLOADED_PARENT_SHA256: uploadedParent,
         GITHUB_RUN_ID: '4242',
       },
       fakes: {
@@ -586,8 +707,8 @@ function byHandRelease(summary) {
   }
 }
 
-/** The by-hand commands' assertions: both downloads, both files and two notes lines. */
-function assertByHand(summary, { feSrc, kit }) {
+/** The by-hand commands' assertions: both downloads, both files and three notes lines. */
+function assertByHand(summary, { feSrc, kit, parent }) {
   assert.match(summary, / -n niord-fe-src -D fe-src$/m, summary);
   assert.match(summary, / -n niord-country-kit -D kit$/m, summary);
   const { line, notes } = byHandRelease(summary);
@@ -597,19 +718,28 @@ function assertByHand(summary, { feSrc, kit }) {
     line,
   );
   assert.match(line, / --verify-tag /, line);
-  assert.equal(notes, `${feSrc}  ${ZIP_NAME}\n${kit}  ${KIT_NAME}`, line);
+  assert.equal(
+    notes,
+    `${feSrc}  ${ZIP_NAME}\n${kit}  ${KIT_NAME}\n${parent}  ${PARENT_NAME}`,
+    line,
+  );
 }
 
 describe("publish.yml's release notes", () => {
-  it("gives the tag and release steps the build job's sha256 of each zip", () => {
+  it("gives the tag and release steps the build job's sha256 of each file", () => {
     for (const step of ['Tag v', 'Release v']) {
       const env = stepEnv(PUBLISH, { job: 'tag', step });
       assert.equal(env.FE_SRC_SHA256, '${{ needs.build.outputs.fe_src_sha256 }}', step);
       assert.equal(env.KIT_SHA256, '${{ needs.build.outputs.kit_sha256 }}', step);
+      assert.equal(env.PARENT_SHA256, '${{ needs.build.outputs.parent_sha256 }}', step);
     }
+    assert.equal(
+      stepEnv(PUBLISH, { job: 'tag', step: 'Release v' }).UPLOADED_PARENT_SHA256,
+      '${{ needs.packages.outputs.parent_sha256 }}',
+    );
   });
 
-  it("records each zip on a line of its own in sha256sum's form, and makes the release on the tag", () => {
+  it("records each zip and the parent pom on a line of its own in sha256sum's form, and makes the release on the tag", () => {
     const { result, notes } = release();
     assert.equal(result.status, 0, show(result));
     const lines = notes.split('\n');
@@ -618,12 +748,17 @@ describe("publish.yml's release notes", () => {
     assert.equal(lines[1], '');
     assert.equal(lines[2], `${ZIP_SHA}  ${ZIP_NAME}`);
     assert.equal(lines[3], `${KIT_SHA}  ${KIT_NAME}`);
-    assert.equal(lines[4], '');
-    assert.match(lines[5], /^The same version's Maven packages in that registry: /);
-    assert.equal(lines.slice(6).join(''), '');
-    // Frontend CI's upgrade test and a country's pins read exactly one line of this shape per zip
+    assert.equal(lines[4], `${PARENT_SHA}  ${PARENT_NAME}`);
+    assert.equal(lines[5], '');
+    assert.match(lines[6], /^The same version's Maven packages in that registry: /);
+    assert.equal(lines.slice(7).join(''), '');
+    // Frontend CI's upgrade test, a country's pins and its Base bump read exactly one line per file
     const fingerprints = lines.filter((line) => /^[0-9a-f]{64} {2}/.test(line));
-    assert.deepEqual(fingerprints, [`${ZIP_SHA}  ${ZIP_NAME}`, `${KIT_SHA}  ${KIT_NAME}`], notes);
+    assert.deepEqual(
+      fingerprints,
+      [`${ZIP_SHA}  ${ZIP_NAME}`, `${KIT_SHA}  ${KIT_NAME}`, `${PARENT_SHA}  ${PARENT_NAME}`],
+      notes,
+    );
     const create = result.calls.find((call) => call.startsWith('gh release create'));
     assert.ok(create, show(result));
     assert.match(create, / --verify-tag /);
@@ -649,21 +784,36 @@ describe("publish.yml's release notes", () => {
     assert.ok(!result.calls.some((call) => call.startsWith('gh release create')));
   });
 
-  it('gives, when the release cannot be made, the by-hand commands for both zips and both lines', () => {
+  it("refuses an uploaded parent pom that is not the build job's, or no hash of it, making no release", () => {
+    for (const hashes of [
+      { uploadedParent: 'f'.repeat(64) },
+      { uploadedParent: '' },
+      { parent: '' },
+    ]) {
+      const { result, notes } = release(hashes);
+      assert.equal(result.status, 1, show(result));
+      assert.match(result.stdout, /::error::The niord-parent pom that was uploaded has sha256 /);
+      assert.equal(notes, undefined);
+      assert.ok(!result.calls.some((call) => call.startsWith('gh release create')));
+    }
+  });
+
+  it('gives, when the release cannot be made, the by-hand commands for both zips and the three lines', () => {
     const { result } = release({ created: false });
     assert.equal(result.status, 1, show(result));
     assert.match(result.summary, new RegExp(`sha256sum fe-src/${ZIP_NAME} .*${ZIP_SHA}`));
     assert.match(result.summary, new RegExp(`sha256sum kit/${KIT_NAME} .*${KIT_SHA}`));
-    assertByHand(result.summary, { feSrc: ZIP_SHA, kit: KIT_SHA });
+    assertByHand(result.summary, { feSrc: ZIP_SHA, kit: KIT_SHA, parent: PARENT_SHA });
   });
 
-  it('gives, when the tag is refused, the by-hand release of both zips with both lines', () => {
+  it('gives, when the tag is refused, the by-hand release of both zips with the three lines', () => {
     const result = runBash(stepRun(PUBLISH, { job: 'tag', step: 'Tag v' }), {
       env: {
         VERSION,
         SHA,
         FE_SRC_SHA256: ZIP_SHA,
         KIT_SHA256: KIT_SHA,
+        PARENT_SHA256: PARENT_SHA,
         GITHUB_RUN_ID: '4242',
         GITHUB_REPOSITORY: REPO,
       },
@@ -683,22 +833,25 @@ describe("publish.yml's release notes", () => {
     assert.match(result.summary, /org\.niord:niord-country-kit:4\.0\.12:zip/);
     assert.match(result.summary, new RegExp(`^sha256sum fe-src/${ZIP_NAME}$`, 'm'));
     assert.match(result.summary, new RegExp(`^sha256sum kit/${KIT_NAME}$`, 'm'));
-    assertByHand(result.summary, { feSrc: ZIP_SHA, kit: KIT_SHA });
+    assertByHand(result.summary, { feSrc: ZIP_SHA, kit: KIT_SHA, parent: PARENT_SHA });
   });
 });
 
-describe("publish.yml's clean-up of the zips' artifacts", () => {
-  it('deletes niord-fe-src and niord-country-kit once the release exists, and no other artifact', () => {
+describe("publish.yml's clean-up of the run's artifacts", () => {
+  /** Runs the tag job's clean-up `step` on every artifact of a run: the result and what it deleted. */
+  function cleanUp(step) {
     const artifacts = [
       [11, 'niord-fe-src'],
       [12, 'niord-country-kit'],
       [13, 'web-bundles'],
+      [14, 'deployable-jars'],
+      [15, 'maven-packages'],
     ];
     // The list as gh's --jq selects it: an artifact is printed when the filter names it.
     const list = artifacts
       .map(([id, name]) => `    case "$*" in *'.name == "${name}"'*) echo "${id} ${name}" ;; esac`)
       .join('\n');
-    const result = runBash(stepRun(PUBLISH, { job: 'tag', step: 'Delete niord-fe-src' }), {
+    const result = runBash(stepRun(PUBLISH, { job: 'tag', step }), {
       env: { GH_TOKEN: 'fake', REPO, RUN_ID: '4242' },
       fakes: {
         gh: [
@@ -711,12 +864,20 @@ describe("publish.yml's clean-up of the zips' artifacts", () => {
       },
     });
     assert.equal(result.status, 0, show(result));
-    const deleted = result.calls.filter((call) => call.includes('-X DELETE'));
-    assert.deepEqual(
-      deleted,
-      [11, 12].map((id) => `gh api -X DELETE repos/${REPO}/actions/artifacts/${id}`),
-      show(result),
-    );
+    const deleted = result.calls
+      .filter((call) => call.includes('-X DELETE'))
+      .map((call) => Number(call.split('/').at(-1)));
+    return { result, deleted };
+  }
+
+  it('deletes the jars, the bundle and the packages first, and keeps the zips the release needs', () => {
+    const { result, deleted } = cleanUp('Delete deployable-jars');
+    assert.deepEqual(deleted, [13, 14, 15], show(result));
+  });
+
+  it('deletes niord-fe-src and niord-country-kit once the release exists, and no other artifact', () => {
+    const { result, deleted } = cleanUp('Delete niord-fe-src');
+    assert.deepEqual(deleted, [11, 12], show(result));
     assert.match(result.stdout, /Deleted niord-fe-src \(artifact 11\)/);
     assert.match(result.stdout, /Deleted niord-country-kit \(artifact 12\)/);
   });
@@ -960,7 +1121,7 @@ const listArgument = (args, name) =>
     .split(',');
 
 /**
- * Writes `be/mvnw` under `tmp`: a stub that records its arguments one per line in $MVNW_ARGS and
+ * Writes `be/mvnw` under `tmp`: a stub that adds its arguments, one per line, to $MVNW_ARGS and
  * prints the upload line Maven prints for `file`, the path under the registry.
  */
 function mvnwStub(tmp, file) {
@@ -970,7 +1131,7 @@ function mvnwStub(tmp, file) {
     mvnw,
     [
       '#!/usr/bin/env bash',
-      'printf \'%s\\n\' "$@" > "$MVNW_ARGS"',
+      'printf \'%s\\n\' "$@" >> "$MVNW_ARGS"',
       `echo "Uploaded to github: https://maven.pkg.github.com/NiordOrg/niord/${file} (1 B at 1 B/s)"`,
       '',
     ].join('\n'),
@@ -1111,25 +1272,23 @@ const MODULES = new Map(
 const key = ({ group, artifact }) => `${group}.${artifact}`;
 
 /**
- * What publish.yml deploys: the modules of the build job's `-pl` list, by their poms'
- * coordinates, and every `deploy:deploy-file` invocation's -DgroupId and -DartifactId.
+ * What publish.yml deploys: every `deploy:deploy-file` invocation's -DgroupId and -DartifactId,
+ * a module of be/ under its own pom's coordinates. Nothing is deployed any other way.
  */
 function publishedPackages() {
-  const lists = [...code(jobText(PUBLISH, 'build')).matchAll(/ -pl (:[\w-]+(?:,:[\w-]+)*)/g)];
-  assert.equal(lists.length, 1, 'the build job deploys one -pl list');
-  const packages = lists[0][1].split(',').map((module) => {
-    const coordinates = MODULES.get(module.slice(1));
-    assert.ok(coordinates, `-pl names ${module}, which is no module of be/`);
-    return coordinates;
-  });
+  const packages = [];
   const deploys = code(PUBLISH).split('deploy:deploy-file').slice(1);
-  assert.ok(deploys.length >= 5, `${deploys.length} deploy-file invocations`);
+  assert.ok(deploys.length >= 8, `${deploys.length} deploy-file invocations`);
+  assert.doesNotMatch(code(PUBLISH), /mvnw[^\n]* deploy\b(?!:deploy-file)/);
   for (const invocation of deploys) {
     const group = /-DgroupId=([\w.-]+)/.exec(invocation)?.[1];
     const artifact = /-DartifactId=([\w-]+)/.exec(invocation)?.[1];
     assert.ok(group && artifact, `a deploy-file without coordinates: ${invocation.slice(0, 300)}`);
+    if (MODULES.has(artifact)) assert.deepEqual({ group, artifact }, MODULES.get(artifact));
     packages.push({ group, artifact });
   }
+  for (const module of ['niord-parent', 'niord-base', 'niord-bootstrap'])
+    assert.ok(MODULES.has(module), `be/ has no module ${module}`);
   return packages;
 }
 
@@ -1177,12 +1336,24 @@ describe('the published packages', () => {
     assert.deepEqual(named, published.sort(), line);
   });
 
-  it('never hand the local-run zip to an image: no image job, artifact or no-sample check names it', () => {
+  it('never hand the local-run zip to an image: only the packages job fetches it, and no no-sample check names it', () => {
     for (const job of ['harbor', 'web', 'web-publish'])
-      assert.doesNotMatch(jobText(PUBLISH, job), /local-run/, `the ${job} job`);
+      assert.doesNotMatch(jobText(PUBLISH, job), /local-run|maven-packages/, `the ${job} job`);
     const paths = uploadPaths(PUBLISH);
-    assert.ok(paths.length >= 4, `the upload-artifact paths: ${paths}`);
+    assert.ok(paths.length >= 5, `the upload-artifact paths: ${paths}`);
     for (const value of paths) assert.doesNotMatch(value, /local-run/);
+    // Fetched whole, a run's artifacts would include it: each download names the one it takes.
+    const downloads = new Map(
+      ['gate', 'build', 'packages', 'web', 'web-publish', 'harbor', 'tag', 'bump'].map((job) => [
+        job,
+        downloadNames(jobText(PUBLISH, job)),
+      ]),
+    );
+    assert.deepEqual(downloads.get('packages'), ['maven-packages']);
+    assert.deepEqual(downloads.get('harbor'), ['deployable-jars', 'web-bundles']);
+    assert.deepEqual(downloads.get('web-publish'), ['web-bundles']);
+    for (const [job, names] of downloads)
+      if (job !== 'packages') assert.ok(!names.includes('maven-packages'), `${job}: ${names}`);
     for (const [name, text, least] of [
       ['publish.yml', PUBLISH, 2],
       ['be-ci.yml', BE_CI, 1],
@@ -1195,25 +1366,7 @@ describe('the published packages', () => {
     }
   });
 
-  it('build the local-run zip before the first deploy, without the publishing token', () => {
-    const build = jobText(PUBLISH, 'build');
-    const step = stepRun(PUBLISH, { job: 'build', step: 'Build the local-run zip' });
-    assert.match(step, /scripts\/local-run-zip\.sh "\$RUNNER_TEMP\/niord-local-run\.zip"/);
-    const env = stepEnv(PUBLISH, { job: 'build', step: 'Build the local-run zip' });
-    assert.deepEqual(Object.keys(env), [], 'no env, so no token');
-    const at = build.indexOf('- name: Build the local-run zip');
-    const deploy = build.indexOf('- name: Deploy ');
-    assert.ok(at >= 0 && deploy > at, 'built before the first deploy step');
-  });
-
-  it('deploy the local-run zip with deploy-file beside the image tools', () => {
-    const where = { job: 'build', step: 'Deploy niord-local-run' };
-    deployFile(where, { artifact: 'niord-local-run', file: 'niord-local-run.zip' });
-    const env = stepEnv(PUBLISH, where);
-    assert.deepEqual(Object.keys(env).sort(), ['NIORD_PUBLISH_TOKEN', 'NIORD_PUBLISH_USER']);
-  });
-
-  it('build and check the kit package before setup-java and the first deploy, without the publishing token', () => {
+  it('build and check the kit package before setup-java and the reactor', () => {
     const build = jobText(PUBLISH, 'build').replaceAll('\r', '');
     const name = 'Build and check the kit package';
     // Each line trimmed: the run block keeps its indent relative to the comments that follow it.
@@ -1236,34 +1389,15 @@ describe('the published packages', () => {
         ),
       );
     assert.match(step, /^echo "sha256=\$sha" >> "\$GITHUB_OUTPUT"$/m);
-    assert.deepEqual(Object.keys(stepEnv(PUBLISH, { job: 'build', step: name })), [], 'no env');
     const at = build.indexOf(`- name: ${name}`);
     assert.ok(at >= 0, `the build job has no step ${name}`);
     const block = build.slice(at, build.indexOf('\n      - ', at + 1));
     assert.match(block, /^ {8}id: kit$/m, block);
     assert.match(block, /^ {8}working-directory: fe$/m, block);
     const setupJava = build.indexOf('uses: actions/setup-java');
-    const deploy = build.indexOf('- name: Deploy ');
-    assert.ok(at >= 0 && setupJava > at && deploy > at, 'built before setup-java and the deploys');
+    assert.ok(setupJava > at, 'built before setup-java');
     assert.match(build, /^ {6}kit_sha256: \$\{\{ steps\.kit\.outputs\.sha256 \}\}$/m);
     assert.match(build, /^ {6}fe_src_sha256: \$\{\{ steps\.fe-src\.outputs\.sha256 \}\}$/m);
-  });
-
-  it('deploy the kit package with deploy-file, its sha256 in the summary', () => {
-    const where = { job: 'build', step: 'Deploy niord-country-kit' };
-    const { deploy } = deployFile(where, {
-      artifact: 'niord-country-kit',
-      file: `niord-country-kit-${VERSION}.zip`,
-      env: { KIT_SHA256: KIT_SHA },
-    });
-    assert.ok(deploy.summary.includes(`${KIT_SHA}  ${KIT_NAME}`), deploy.summary);
-    const env = stepEnv(PUBLISH, where);
-    assert.deepEqual(Object.keys(env).sort(), [
-      'KIT_SHA256',
-      'NIORD_PUBLISH_TOKEN',
-      'NIORD_PUBLISH_USER',
-    ]);
-    assert.equal(env.KIT_SHA256, '${{ steps.kit.outputs.sha256 }}');
   });
 
   it('hand the kit package to the tag job as the artifact niord-country-kit, which it fetches into kit/', () => {
@@ -1282,50 +1416,309 @@ describe('the published packages', () => {
   });
 });
 
-/**
- * Runs the build job's deploy step `where` with a stub ./mvnw (mvnwStub) in a folder of its own,
- * the zip `file` under RUNNER_TEMP, and checks the deploy-file arguments for org.niord:`artifact`
- * and the upload line in the summary. Returns the result and the arguments.
- */
-function deployFile(where, { artifact, file, env = {} }) {
-  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), `${artifact}-`));
+/** The artifact each actions/download-artifact step of a job's text names, undefined for none. */
+function downloadNames(text) {
+  return code(text)
+    .replaceAll('\r', '')
+    .split(/^ {6}- /m)
+    .filter((step) => step.includes('actions/download-artifact'))
+    .map((step) => /^ {10}name: (\S+)$/m.exec(step)?.[1]);
+}
+
+// ---------------------------------------------------------------------------------------------
+// publish.yml: the build job without a login, and the packages job that only uploads
+// ---------------------------------------------------------------------------------------------
+
+/** The files a version's packages are uploaded from, with stand-in bytes. */
+const PACKAGE_FILES = [
+  PARENT_NAME,
+  `niord-base-${VERSION}.pom`,
+  `niord-base-${VERSION}.jar`,
+  `niord-base-${VERSION}-tests.jar`,
+  `niord-bootstrap-${VERSION}.pom`,
+  `niord-bootstrap-${VERSION}.zip`,
+  `niord-image-tools-${VERSION}.zip`,
+  `niord-local-run-${VERSION}.zip`,
+  ZIP_NAME,
+  KIT_NAME,
+].sort();
+const slashed = (file) => file.replaceAll('\\', '/');
+
+/** Runs `use` with a temporary folder, removed afterwards. */
+function withFolder(use) {
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'niord-packages-'));
   try {
-    mvnwStub(tmp, `org/niord/${artifact}/${VERSION}/${artifact}-${VERSION}.zip`);
-    const runnerTemp = path.join(tmp, 'runner-temp');
-    fs.mkdirSync(runnerTemp);
-    const argsFile = path.join(tmp, 'mvnw-args');
-    const deploy = runBash(stepRun(PUBLISH, where), {
-      cwd: path.join(tmp, 'be'),
-      env: {
-        VERSION,
-        RUNNER_TEMP: runnerTemp.replaceAll('\\', '/'),
-        MVNW_ARGS: argsFile.replaceAll('\\', '/'),
-        ...env,
-      },
-    });
-    assert.equal(deploy.status, 0, show(deploy));
-    const args = mvnwArgs(argsFile);
-    for (const arg of [
-      '-N',
-      'deploy:deploy-file',
-      '-Durl=https://maven.pkg.github.com/NiordOrg/niord',
-      '-DrepositoryId=github',
-      '-DgroupId=org.niord',
-      `-DartifactId=${artifact}`,
-      `-Dversion=${VERSION}`,
-      '-Dpackaging=zip',
-      '-DgeneratePom=true',
-      `-Dfile=${runnerTemp.replaceAll('\\', '/')}/${file}`,
-    ])
-      assert.ok(args.includes(arg), `${arg} missing from:\n${args.join('\n')}`);
-    assert.match(
-      deploy.summary,
-      new RegExp(`org/niord/${artifact}/${VERSION.replaceAll('.', '[.]')}/${artifact}-`),
-    );
-    return { deploy, args };
+    return use(tmp);
   } finally {
     fs.rmSync(tmp, { recursive: true, force: true });
   }
+}
+
+/** Runs the build job's Collect step over a tree as the build leaves it; `pomVersion` is the poms'. */
+function collect(tmp, { pomVersion = VERSION } = {}) {
+  const write = (name, text) => {
+    const file = path.join(tmp, name);
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    fs.writeFileSync(file, text);
+  };
+  for (const module of ['', 'niord/', 'niord-bootstrap/'])
+    write(`be/${module}.flattened-pom.xml`, `${module}<version>${pomVersion}</version>\n`);
+  write(`be/niord/target/niord-base-${VERSION}.jar`, 'jar');
+  write(`be/niord/target/niord-base-${VERSION}-tests.jar`, 'tests');
+  write(`be/niord-bootstrap/target/niord-bootstrap-${VERSION}.zip`, 'bootstrap');
+  write('temp/niord-image-tools.zip', 'tools');
+  write('temp/niord-local-run.zip', 'local run');
+  write(`temp/${ZIP_NAME}`, ZIP);
+  write(`temp/${KIT_NAME}`, KIT);
+  const result = runBash(stepRun(PUBLISH, { job: 'build', step: 'Collect the packages' }), {
+    cwd: path.join(tmp, 'be'),
+    env: { VERSION, RUNNER_TEMP: slashed(path.join(tmp, 'temp')) },
+  });
+  return { result, folder: path.join(tmp, 'temp', 'maven-packages') };
+}
+
+/** Runs the packages job's check on the collected folder in `tmp`, given `sums` as the build's hash. */
+const check = (tmp, sums) =>
+  runBash(stepRun(PUBLISH, { job: 'packages', step: 'Check the packages' }), {
+    env: { VERSION, SUMS_SHA256: sums, RUNNER_TEMP: slashed(path.join(tmp, 'temp')) },
+  });
+
+describe("publish.yml's build job", () => {
+  it('holds no login: no environment, no secret and nothing it uploads to a registry', () => {
+    const build = code(jobText(PUBLISH, 'build'));
+    assert.doesNotMatch(build, /^ {4}environment:/m);
+    assert.doesNotMatch(build, /secrets\.|github\.token|GITHUB_TOKEN|NIORD_PUBLISH/);
+    assert.doesNotMatch(build, /\bdeploy\b(?!able)|docker login/);
+    assert.match(build, /^ {10}persist-credentials: false\r?$/m);
+  });
+
+  it("collects each package's files under their published names, with the hashes the later jobs check", () =>
+    withFolder((tmp) => {
+      const { result, folder } = collect(tmp);
+      assert.equal(result.status, 0, show(result));
+      assert.deepEqual(fs.readdirSync(folder).sort(), ['SHA256SUMS', ...PACKAGE_FILES].sort());
+      const sums = fs.readFileSync(path.join(folder, 'SHA256SUMS'));
+      assert.equal(result.outputs.sums_sha256, sha256(sums));
+      assert.equal(
+        result.outputs.parent_sha256,
+        sha256(fs.readFileSync(path.join(tmp, 'be', '.flattened-pom.xml'))),
+      );
+      const build = jobText(PUBLISH, 'build');
+      for (const name of ['parent_sha256', 'sums_sha256'])
+        assert.ok(build.includes(`${name}: \${{ steps.packages.outputs.${name} }}`), name);
+    }));
+
+  it('hands on no pom whose version is not written out', () =>
+    withFolder((tmp) => {
+      const { result } = collect(tmp, { pomVersion: '${revision}' });
+      assert.equal(result.status, 1, show(result));
+      assert.match(result.stdout, /::error::niord-\S+\.pom does not name the version 4\.0\.12/);
+      assert.equal(result.outputs.sums_sha256, undefined);
+    }));
+});
+
+describe("publish.yml's packages job", () => {
+  const job = code(jobText(PUBLISH, 'packages')).replaceAll('\r', '');
+
+  it('uploads only: no build goal, no script, no npm and no cache, on the publish environment', () => {
+    assert.match(job, /^ {4}environment: publish$/m);
+    assert.match(job, /^ {4}permissions:\n {6}contents: read\n {4}\S/m);
+    assert.match(job, /^ {10}persist-credentials: false$/m);
+    assert.doesNotMatch(job, /cache|\bnpm\b|\bnode\b|setup-node|\.sh\b/);
+    const runs = [...job.matchAll(/^\s*\.\/mvnw (.*)$/gm)].map((match) => match[1]);
+    assert.equal(runs.length, 7, runs.join('\n'));
+    for (const run of runs) assert.equal(run, '-B -e -N deploy:deploy-file \\');
+  });
+
+  it('gives the login to its upload steps only, after the check', () => {
+    const steps = job.split(/^ {6}- /m).slice(1);
+    const checked = steps.findIndex((step) => step.startsWith('name: Check the packages'));
+    assert.ok(checked > 0, steps.join('\n'));
+    steps.forEach((step, i) => {
+      const uploads = step.startsWith('name: Upload ');
+      assert.equal(/secrets\./.test(step), uploads, step);
+      assert.equal(/deploy-file/.test(step), uploads, step);
+      if (uploads) assert.ok(i > checked, step);
+      // Every step runs only after the ones before it succeeded.
+      assert.doesNotMatch(step, /^ {8}(if|continue-on-error):/m);
+    });
+  });
+
+  it('comes before the bundle, the image and the tag, so none of them appears without the library', () => {
+    for (const name of ['web-publish', 'harbor', 'tag'])
+      assert.match(jobText(PUBLISH, name), /^ {4}needs: \[[^\]]*\bpackages\b[^\]]*\]/m, name);
+    assert.equal(
+      stepEnv(PUBLISH, { job: 'packages', step: 'Check the packages' }).SUMS_SHA256,
+      '${{ needs.build.outputs.sums_sha256 }}',
+    );
+    assert.match(job, /^ {6}parent_sha256: \$\{\{ steps\.check\.outputs\.parent_sha256 \}\}$/m);
+  });
+
+  it('accepts exactly what the build job collected, and names the parent pom it uploads', () =>
+    withFolder((tmp) => {
+      const { result: collected } = collect(tmp);
+      const result = check(tmp, collected.outputs.sums_sha256);
+      assert.equal(result.status, 0, show(result));
+      assert.equal(result.outputs.parent_sha256, collected.outputs.parent_sha256);
+    }));
+
+  for (const [what, change, message] of [
+    [
+      'a file that differs from its hash',
+      (folder) => fs.writeFileSync(path.join(folder, `niord-base-${VERSION}.jar`), 'other'),
+      /A package is not the file the build job made/,
+    ],
+    [
+      "sums that are not the build job's",
+      (folder) => {
+        fs.writeFileSync(path.join(folder, KIT_NAME), 'other');
+        const file = path.join(folder, 'SHA256SUMS');
+        fs.writeFileSync(file, fs.readFileSync(file, 'utf8').replace(KIT_SHA, sha256('other')));
+      },
+      /SHA256SUMS has sha256 [0-9a-f]{64}, but the build job wrote/,
+    ],
+    [
+      'a file more',
+      (folder) => fs.writeFileSync(path.join(folder, 'niord-app.jar'), 'more'),
+      /not exactly the files this version publishes/,
+    ],
+    [
+      'a file less',
+      (folder) => fs.rmSync(path.join(folder, `niord-bootstrap-${VERSION}.zip`)),
+      /not exactly the files this version publishes/,
+    ],
+  ])
+    it(`uploads nothing on ${what}`, () =>
+      withFolder((tmp) => {
+        const { result: collected, folder } = collect(tmp);
+        change(folder);
+        const result = check(tmp, collected.outputs.sums_sha256);
+        assert.equal(result.status, 1, show(result));
+        assert.match(result.stdout, message);
+        assert.equal(result.outputs.parent_sha256, undefined);
+      }));
+
+  it('uploads nothing when the build job gave no hash', () =>
+    withFolder((tmp) => {
+      collect(tmp);
+      const result = check(tmp, '');
+      assert.equal(result.status, 1, show(result));
+      assert.match(result.stdout, /The build job gave no sha256 of SHA256SUMS/);
+    }));
+
+  it('uploads the parent, niord-base with its test-jar and the bootstrap, each with the pom the build made', () => {
+    const { deploy, calls } = uploads({
+      step: 'Upload niord-parent, niord-base, niord-bootstrap',
+      file: `org/niord/niord-parent/${VERSION}/${PARENT_NAME}`,
+    });
+    const file = (name) => `/packages/${name}`;
+    assert.deepEqual(
+      calls.map((args) => ({
+        artifact: argument(args, 'artifactId'),
+        group: argument(args, 'groupId'),
+        packaging: argument(args, 'packaging'),
+        file: argument(args, 'file'),
+        pom: argument(args, 'pomFile'),
+        more: ['files', 'classifiers', 'types'].map((name) => argument(args, name)),
+      })),
+      [
+        {
+          artifact: 'niord-parent',
+          group: 'org.niord',
+          packaging: 'pom',
+          file: file(PARENT_NAME),
+          pom: file(PARENT_NAME),
+          more: [undefined, undefined, undefined],
+        },
+        {
+          artifact: 'niord-base',
+          group: 'org.niord.base',
+          packaging: 'jar',
+          file: file(`niord-base-${VERSION}.jar`),
+          pom: file(`niord-base-${VERSION}.pom`),
+          more: [file(`niord-base-${VERSION}-tests.jar`), 'tests', 'jar'],
+        },
+        {
+          artifact: 'niord-bootstrap',
+          group: 'org.niord',
+          packaging: 'zip',
+          file: file(`niord-bootstrap-${VERSION}.zip`),
+          pom: file(`niord-bootstrap-${VERSION}.pom`),
+          more: [undefined, undefined, undefined],
+        },
+      ],
+    );
+    assert.equal(deploy.summary.split(PARENT_NAME).length - 1, 3, deploy.summary);
+  });
+
+  for (const [artifact, group, hash] of [
+    ['niord-image-tools', 'org.niord'],
+    ['niord-local-run', 'org.niord'],
+    ['niord-fe-src', 'org.niord.web', ['FE_SRC_SHA256', ZIP_SHA]],
+    ['niord-country-kit', 'org.niord', ['KIT_SHA256', KIT_SHA]],
+  ])
+    it(`uploads ${artifact} as a zip with a generated pom${hash ? ', its sha256 in the summary' : ''}`, () => {
+      const step = `Upload ${artifact}`;
+      const name = `${artifact}-${VERSION}.zip`;
+      const { deploy, calls } = uploads({
+        step,
+        file: `${group.replaceAll('.', '/')}/${artifact}/${VERSION}/${name}`,
+        env: hash ? { [hash[0]]: hash[1] } : {},
+      });
+      assert.equal(calls.length, 1);
+      for (const [key, value] of [
+        ['groupId', group],
+        ['artifactId', artifact],
+        ['packaging', 'zip'],
+        ['generatePom', 'true'],
+        ['file', `/packages/${name}`],
+      ])
+        assert.equal(argument(calls[0], key), value, calls[0].join('\n'));
+      if (hash) assert.ok(deploy.summary.includes(`${hash[1]}  ${name}`), deploy.summary);
+      const env = stepEnv(PUBLISH, { job: 'packages', step });
+      assert.deepEqual(
+        Object.keys(env).sort(),
+        ['NIORD_PUBLISH_TOKEN', 'NIORD_PUBLISH_USER', ...(hash ? [hash[0]] : [])].sort(),
+      );
+      if (hash) assert.equal(env[hash[0]], `\${{ needs.build.outputs.${hash[0].toLowerCase()} }}`);
+    });
+});
+
+/** The value of a call's `-D<name>=`, or undefined when it is not given. */
+const argument = (args, name) =>
+  args.find((arg) => arg.startsWith(`-D${name}=`))?.slice(name.length + 3);
+
+/**
+ * Runs the packages job's upload `step` with a stub ./mvnw (mvnwStub) that prints the upload line
+ * of `file`, and checks what every call has: the registry, its server id and the version. Returns
+ * the result and each call's arguments.
+ */
+function uploads({ step, file, env = {} }) {
+  return withFolder((tmp) => {
+    mvnwStub(tmp, file);
+    const argsFile = path.join(tmp, 'mvnw-args');
+    const deploy = runBash(stepRun(PUBLISH, { job: 'packages', step }), {
+      cwd: path.join(tmp, 'be'),
+      env: { VERSION, PACKAGES: '/packages', MVNW_ARGS: slashed(argsFile), ...env },
+    });
+    assert.equal(deploy.status, 0, show(deploy));
+    assert.ok(deploy.summary.includes(file), deploy.summary);
+    const calls = [];
+    for (const arg of mvnwArgs(argsFile)) {
+      if (arg === '-B') calls.push([]);
+      calls.at(-1).push(arg);
+    }
+    for (const args of calls)
+      for (const arg of [
+        '-N',
+        'deploy:deploy-file',
+        '-Durl=https://maven.pkg.github.com/NiordOrg/niord',
+        '-DrepositoryId=github',
+        `-Dversion=${VERSION}`,
+      ])
+        assert.ok(args.includes(arg), `${arg} missing from:\n${args.join('\n')}`);
+    return { deploy, calls };
+  });
 }
 
 // ---------------------------------------------------------------------------------------------

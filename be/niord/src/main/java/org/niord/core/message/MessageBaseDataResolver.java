@@ -69,11 +69,24 @@ public class MessageBaseDataResolver {
      *         example {@code area 'North Sea > Dogger Bank' (en)}, {@code category 'Wrecks' (en)} or {@code chart '101'}
      */
     public List<String> resolve(Message message, boolean createBaseData) {
+        return resolve(message, createBaseData, createBaseData);
+    }
+
+    /**
+     * As {@link #resolve(Message, boolean)}, with the categories decided apart from the areas and charts: a category
+     * is created by a system administrator only, an area or a chart by an administrator too.
+     *
+     * @param message the message whose references are resolved in place
+     * @param createAreasAndCharts whether an area or a chart this Niord does not have is created
+     * @param createCategories whether a category this Niord does not have is created
+     * @return one plain description per reference left out, as {@link #resolve(Message, boolean)} returns them
+     */
+    public List<String> resolve(Message message, boolean createAreasAndCharts, boolean createCategories) {
         List<String> leftOut = new ArrayList<>();
 
         List<Area> areas = new ArrayList<>();
         for (Area area : message.getAreas()) {
-            Area resolved = areaService.importArea(area, createBaseData, false);
+            Area resolved = areaService.importArea(area, createAreasAndCharts, false);
             if (resolved != null) {
                 areas.add(resolved);
             } else if (area != null) {
@@ -84,7 +97,7 @@ public class MessageBaseDataResolver {
 
         List<Category> categories = new ArrayList<>();
         for (Category category : message.getCategories()) {
-            Category resolved = categoryService.importCategory(category, createBaseData, false);
+            Category resolved = categoryService.importCategory(category, createCategories, false);
             if (resolved != null) {
                 categories.add(resolved);
             } else if (category != null) {
@@ -98,7 +111,7 @@ public class MessageBaseDataResolver {
             if (chart == null) {
                 continue;
             }
-            Chart resolved = chartService.importChart(chart, createBaseData, false);
+            Chart resolved = chartService.importChart(chart, createAreasAndCharts, false);
             if (resolved != null) {
                 charts.add(resolved);
             } else {

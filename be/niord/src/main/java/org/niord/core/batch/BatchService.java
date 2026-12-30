@@ -18,7 +18,9 @@ package org.niord.core.batch;
 import org.springframework.stereotype.Service;
 
 import tools.jackson.core.type.TypeReference;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.scheduling.annotation.Scheduled;
+import org.springframework.util.unit.DataSize;
 import org.apache.commons.io.FileUtils;
 import org.apache.commons.lang3.StringUtils;
 import org.niord.core.batch.vo.BatchExecutionVo;
@@ -34,6 +36,7 @@ import org.niord.core.service.BaseService;
 import org.niord.core.settings.Setting.Type;
 import org.niord.core.settings.SettingValueCheck;
 import org.niord.core.settings.annotation.Setting;
+import org.niord.core.user.User;
 import org.niord.core.user.UserService;
 import org.niord.core.util.JsonUtils;
 import org.niord.core.util.WebUtils;
@@ -112,6 +115,14 @@ public class BatchService extends BaseService implements SettingValueCheck {
         @Setting(value="batchFileExpiryDays", defaultValue="10", description="Number of days after which batch job files are deleted.", type = Type.Integer)
     private volatile int batchFileExpiryDays;
 
+    /** The size of all files under the batch job root above which an upload is refused */
+    @Value("${niord.batch.upload-limit}")
+    DataSize uploadLimit;
+
+    /** The space an upload leaves free on the volume of the batch job root */
+    @Value("${niord.batch.upload-min-free}")
+    DataSize uploadMinFree;
+
     /**
      * Refuses a save of {@code batchFileExpiryDays} below 1: the hourly pass would delete the files of every batch job,
      * a running job's too
@@ -159,11 +170,13 @@ public class BatchService extends BaseService implements SettingValueCheck {
 
     /**
      * Creates and initializes a new batch job data entity
+     *
+     * @param user the person who starts the job, or null when there is none
      */
-    private BatchData initBatchData(String jobName, Map<String, Object> properties) throws IOException {
+    private BatchData initBatchData(String jobName, Map<String, Object> properties, User user) {
         // Construct a new batch data entity
         BatchData job = new BatchData();
-        job.setUser(userService.currentUser());
+        job.setUser(user);
         job.setDomain(domainService.currentDomain());
         job.setJobName(jobName);
         job.setJobNo(getNextJobNo(jobName));
@@ -182,7 +195,7 @@ public class BatchService extends BaseService implements SettingValueCheck {
     // PORT: dropped CDI @ActivateRequestContext (no Spring analog).
     public long startBatchJobWithJsonData(String jobName, Object data, String dataFileName, Map<String, Object> properties) throws Exception {
 
-        BatchData job = initBatchData(jobName, properties);
+        BatchData job = initBatchData(jobName, properties, userService.currentUser());
 
         if (data != null) {
             dataFileName = StringUtils.isNotBlank(dataFileName) ? dataFileName : "batch-data.json";
@@ -205,8 +218,23 @@ public class BatchService extends BaseService implements SettingValueCheck {
     @Transactional
     // PORT: dropped CDI @ActivateRequestContext (no Spring analog).
     public long startBatchJobWithDataFile(String jobName, InputStream in, String dataFileName, Map<String, Object> properties) throws IOException {
+        return startBatchJobWithDataFile(jobName, in, dataFileName, properties, userService.currentUser());
+    }
 
-        BatchData job = initBatchData(jobName, properties);
+    /**
+     * Starts a new file-based batch job in the name of the given person, for a caller whose thread has no signed-in
+     * user. The name is for the Batch Jobs page and the record of changes; it gives the job no right.
+     *
+     * @param jobName the batch job name
+     * @param user the person who starts the job, or null when there is none
+     * @throws IllegalArgumentException when the data file name does not name a file directly inside the
+     *                                  job's execution folder
+     */
+    @Transactional
+    public long startBatchJobWithDataFile(String jobName, InputStream in, String dataFileName, Map<String, Object> properties,
+                                          User user) throws IOException {
+
+        BatchData job = initBatchData(jobName, properties, user);
 
         if (in != null) {
             job.setDataFileName(dataFileName);
@@ -237,6 +265,70 @@ public class BatchService extends BaseService implements SettingValueCheck {
                     file.getFileName().toString(),
                     properties);
         }
+    }
+
+    /**
+     * Refuses an uploaded batch file when the files under the batch job root would take more than
+     * {@code niord.batch.upload-limit} together, or when less than {@code niord.batch.upload-min-free} would be left
+     * on their volume. The files stay for {@code batchFileExpiryDays}, so uploads add up. Only the upload endpoints
+     * ask: a job the server starts itself is never refused.
+     *
+     * @param size the size of the upload in bytes
+     * @throws NiordWebException 413 when there is no room for the upload
+     */
+    public void checkRoomForUpload(long size) {
+        long used = sizeOfFilesBelow(batchJobRoot);
+        if (used + size > uploadLimit.toBytes()) {
+            log.warn("Refused a batch upload of {} bytes: the batch job files take {} bytes, and"
+                    + " niord.batch.upload-limit is {}", size, used, uploadLimit);
+            throw new NiordWebException("There is no room for the upload: the files of earlier batch jobs take up the"
+                    + " space the server has for them. They are deleted after " + batchFileExpiryDays + " days", 413);
+        }
+        long free = usableSpace(batchJobRoot);
+        if (free - size < uploadMinFree.toBytes()) {
+            log.warn("Refused a batch upload of {} bytes: the volume of {} has {} bytes free, and"
+                    + " niord.batch.upload-min-free is {}", size, batchJobRoot, free, uploadMinFree);
+            throw new NiordWebException("There is no room for the upload: the server's disk is nearly full", 413);
+        }
+    }
+
+    /** The bytes of all files below a folder; a file that goes while they are counted, or cannot be read, counts none */
+    private static long sizeOfFilesBelow(Path folder) {
+        if (!Files.isDirectory(folder)) {
+            return 0;
+        }
+        long[] bytes = {0};
+        try {
+            Files.walkFileTree(folder, new SimpleFileVisitor<>() {
+                @Override
+                public FileVisitResult visitFile(Path file, BasicFileAttributes attrs) {
+                    bytes[0] += attrs.size();
+                    return FileVisitResult.CONTINUE;
+                }
+
+                @Override
+                public FileVisitResult visitFileFailed(Path file, IOException e) {
+                    return FileVisitResult.CONTINUE;
+                }
+
+                @Override
+                public FileVisitResult postVisitDirectory(Path dir, IOException e) {
+                    return FileVisitResult.CONTINUE;
+                }
+            });
+        } catch (IOException e) {
+            log.warn("Could not count the batch job files below {}: {}", folder, e.toString());
+        }
+        return bytes[0];
+    }
+
+    /** The space free on the volume of a folder, which may not have been made yet */
+    private static long usableSpace(Path folder) {
+        Path existing = folder.toAbsolutePath().normalize();
+        while (existing.getParent() != null && !Files.exists(existing)) {
+            existing = existing.getParent();
+        }
+        return existing.toFile().getUsableSpace();
     }
 
     /**

@@ -45,6 +45,7 @@ import org.niord.core.publication.vo.PublicationMainType;
 import org.niord.core.publication.vo.PublicationStatus;
 import org.niord.core.report.FmReportService;
 import org.niord.core.service.BaseService;
+import org.niord.core.web.NiordWebException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -58,6 +59,7 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 /**
  * The legacy importer: plan it all, then write it all, or write none of it.
@@ -127,6 +129,9 @@ public class LegacyImportService extends BaseService {
     @Inject
     org.niord.core.publication.series.IssueAuditService audit;
 
+    /** Whether a dry run is under way on this server */
+    private final AtomicBoolean dryRunning = new AtomicBoolean();
+
     /** Everything one import run would write, plus everything wrong with it. */
     public static class Plan {
 
@@ -191,11 +196,23 @@ public class LegacyImportService extends BaseService {
      * short of what a full estate needs, so the reaper aborted the transaction
      * mid-read and the commit afterwards failed with "the transaction is not
      * active". Read-only work should not be able to fail that way.
+     *
+     * One at a time: it holds a database connection for as long as it takes, and a
+     * second one beside it would report the same.
+     *
+     * @throws NiordWebException (409) while another dry run is under way
      */
     // Its own transaction and no other; see the class comment on transactions.
     @Transactional(propagation = Propagation.NOT_SUPPORTED)
     public LegacyImportReportVo dryRun() {
-        return txRunner.callWithImportBudget(this::dryRunInTransaction);
+        if (!dryRunning.compareAndSet(false, true)) {
+            throw new NiordWebException("A check of the legacy import is already running; wait for it to end", 409);
+        }
+        try {
+            return txRunner.callWithImportBudget(this::dryRunInTransaction);
+        } finally {
+            dryRunning.set(false);
+        }
     }
 
     private LegacyImportReportVo dryRunInTransaction() {

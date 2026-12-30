@@ -21,7 +21,7 @@
       "handler": "AtonIconRestService.getAtonOverviewIcon",
       "alsoAt": [],
       "kind": "read",
-      "guard": "PermitAll",
+      "guard": "RolesAllowed(EDITOR)",
       "codeCheck": "none-found",
       "codeCheckEvidence": ["not followed: AtonTag"],
       "params": "*",
@@ -41,7 +41,7 @@
       "handler": "AtonIconRestService.createSvgForAton",
       "alsoAt": [],
       "kind": "compute",
-      "guard": "PermitAll",
+      "guard": "RolesAllowed(EDITOR)",
       "codeCheck": "none-found",
       "codeCheckEvidence": [],
       "params": ["width", "height", "scale"],
@@ -61,7 +61,7 @@
       "handler": "AtonTileRestService.streamTile",
       "alsoAt": [],
       "kind": "read",
-      "guard": "PermitAll",
+      "guard": "RolesAllowed(EDITOR)",
       "codeCheck": "none-found",
       "codeCheckEvidence": ["not followed: AtonSearchParams, CriteriaHelper, JtsConverter, LuceneUtils, SettingsService"],
       "params": ["z", "x", "y"],
@@ -81,7 +81,7 @@
       "handler": "AtonRestService.getAtons",
       "alsoAt": [],
       "kind": "read",
-      "guard": "PermitAll",
+      "guard": "RolesAllowed(EDITOR)",
       "codeCheck": "none-found",
       "codeCheckEvidence": ["not followed: AtonTag"],
       "params": ["atonUids"],
@@ -101,7 +101,7 @@
       "handler": "AtonRestService.autoCompleteKey",
       "alsoAt": [],
       "kind": "compute",
-      "guard": "PermitAll",
+      "guard": "RolesAllowed(EDITOR)",
       "codeCheck": "none-found",
       "codeCheckEvidence": ["not followed: AtonDefaultsService, AtonNode, AtonTag"],
       "params": ["key"],
@@ -121,7 +121,7 @@
       "handler": "AtonRestService.autoCompleteValue",
       "alsoAt": [],
       "kind": "compute",
-      "guard": "PermitAll",
+      "guard": "RolesAllowed(EDITOR)",
       "codeCheck": "none-found",
       "codeCheckEvidence": ["not followed: AtonDefaultsService, AtonNode, AtonTag"],
       "params": ["key", "value"],
@@ -141,7 +141,7 @@
       "handler": "AtonRestService.mergeAtonWithNodeTypes",
       "alsoAt": [],
       "kind": "compute",
-      "guard": "PermitAll",
+      "guard": "RolesAllowed(EDITOR)",
       "codeCheck": "none-found",
       "codeCheckEvidence": ["not followed: AtonDefaultsService, AtonNode, AtonTag"],
       "params": [],
@@ -161,7 +161,7 @@
       "handler": "AtonRestService.getNodeTypeNames",
       "alsoAt": [],
       "kind": "read",
-      "guard": "PermitAll",
+      "guard": "RolesAllowed(EDITOR)",
       "codeCheck": "none-found",
       "codeCheckEvidence": ["not followed: AtonDefaultsService"],
       "params": ["name"],
@@ -181,7 +181,7 @@
       "handler": "AtonRestService.search",
       "alsoAt": [],
       "kind": "read",
-      "guard": "PermitAll",
+      "guard": "RolesAllowed(EDITOR)",
       "codeCheck": "none-found",
       "codeCheckEvidence": ["not followed: AtonSearchParams, AtonTag, CriteriaHelper, JtsConverter, LuceneUtils"],
       "params": ["name", "chart", "area", "minLat", "minLon", "maxLat", "maxLon", "maxAtonNo", "emptyOnOverflow"],
@@ -201,7 +201,7 @@
       "handler": "AtonRestService.searchAtons",
       "alsoAt": [],
       "kind": "read",
-      "guard": "PermitAll",
+      "guard": "RolesAllowed(EDITOR)",
       "codeCheck": "none-found",
       "codeCheckEvidence": ["not followed: AtonSearchParams, AtonTag, CriteriaHelper, LuceneUtils"],
       "params": ["name", "maxAtonNo"],
@@ -221,7 +221,7 @@
       "handler": "FiringScheduleRestService.getFiringSchedules",
       "alsoAt": [],
       "kind": "read",
-      "guard": "PermitAll",
+      "guard": "RolesAllowed(USER)",
       "codeCheck": "none-found",
       "codeCheckEvidence": ["not followed: Domain, MessageSeries"],
       "params": [],
@@ -230,8 +230,7 @@
       "answers": {},
       "case": "DeliverySweepGroup#getFiringSchedules",
       "coveredBy": null,
-      "expect": null,
-      "emptyByDesign": "The seed has no firing schedule and the fixture keeps none: a domain holds one schedule, and a fixture schedule in niord-fa would make the group's own create sweeps (niord-fa schedules) answer 409. The create's, update's and delete's sweeps read their own schedule back through this read, so an empty or wrong answer fails them.",
+      "expect": {"minBytes": 50},
       "expectedLog": [],
       "knownFault": [],
       "exempt": null,
@@ -243,15 +242,25 @@
       "alsoAt": [],
       "kind": "write",
       "guard": "RolesAllowed(EDITOR)",
-      "codeCheck": "none-found",
+      "codeCheck": "found",
       "codeCheckEvidence": [
+        "requireCurrentDomainsSchedule in FiringScheduleRestService.updateFiringAreaPeriodsForDate",
+        "status 401/403 in FiringScheduleService.requireCurrentDomainsSchedule",
+        "currentDomain() in FiringScheduleService.requireCurrentDomainsSchedule",
+        "currentDomain() in FiringScheduleService.updateFiringAreaPeriodsForDate",
         "currentDomain() in FiringScheduleService.searchFiringAreaPeriods",
-        "not followed: Area, AreaSearchParams, AreaService, BaseEntity, DataFilter, Domain, DomainService, FiringPeriod, TimeUtils"
+        "currentDomain() in FiringScheduleService.keyOf",
+        "not followed: Area, AreaSearchParams, AreaService, BaseEntity, ChangeRecordService, DataFilter, Domain, DomainService, FiringPeriod, TimeUtils"
       ],
       "params": ["date", "lang"],
-      "rules": [],
+      "rules": ["domain"],
       "realmRole": null,
-      "answers": {},
+      "answers": {
+        "anonymous": {"status": 401, "detail": null},
+        "user": {"status": 403, "detail": null},
+        "editor": "ok",
+        "domainEditor@sweep-delivery-domain-without-schedule": {"status": 403, "detail": "The domain has no firing schedule"}
+      },
       "case": "DeliverySweepGroup#updateFiringAreaPeriods",
       "coveredBy": null,
       "expect": null,
@@ -268,7 +277,7 @@
       "guard": "RolesAllowed(SYSADMIN)",
       "codeCheck": "none-found",
       "codeCheckEvidence": [
-        "not followed: BaseEntity, Domain, DomainLookupService, FiringSchedule, MessageSeries, MessageSeriesService"
+        "not followed: BaseEntity, ChangeRecordService, Domain, DomainLookupService, FiringSchedule, MessageSeries, MessageSeriesService"
       ],
       "params": [],
       "rules": [],
@@ -289,7 +298,7 @@
       "kind": "write",
       "guard": "RolesAllowed(SYSADMIN)",
       "codeCheck": "none-found",
-      "codeCheckEvidence": ["not followed: Domain, FiringSchedule"],
+      "codeCheckEvidence": ["not followed: ChangeRecordService, Domain, FiringSchedule, MessageSeries"],
       "params": ["id"],
       "rules": [],
       "realmRole": null,
@@ -310,7 +319,7 @@
       "guard": "RolesAllowed(SYSADMIN)",
       "codeCheck": "none-found",
       "codeCheckEvidence": [
-        "not followed: BaseEntity, Domain, DomainLookupService, FiringSchedule, MessageSeries, MessageSeriesService"
+        "not followed: BaseEntity, ChangeRecordService, Domain, DomainLookupService, FiringSchedule, MessageSeries, MessageSeriesService"
       ],
       "params": ["id"],
       "rules": [],
@@ -335,6 +344,7 @@
         "status 401/403 in FiringScheduleRestService.generateFiringAreaMessages",
         "currentDomain() in FiringScheduleRestService.generateFiringAreaMessages",
         "currentUser() in MessageTagService.findTags",
+        "currentDomain() in MessageTagService.belongsToAnotherDomain",
         "currentDomain() in FiringScheduleService.generateFiringAreaMessages",
         "not followed: Area, AreaDesc, AreaSearchParams, AreaService, Attachment, BaseEntity, BaseMessagePromulgation, Category, CategoryService, Chart, ChartService, Comment, DataFilter, Domain, DomainService, Feature, FeatureCollection, Message, MessageDesc, MessagePart, MessageSeries, MessageService, MessageTag, Reference, User, UserService"
       ],
@@ -353,7 +363,7 @@
       "expectedLog": [],
       "knownFault": [],
       "exempt": null,
-      "note": "Global: refused cells only (an allowed call drafts a message for every firing area). No test calls the handler as an allowed identity over HTTP; FiringScheduleServiceGapITTest covers the service's generation, not this handler (so no coveredBy).",
+      "note": "Global: refused cells only (an allowed call drafts a message for every firing area). The cells show the message series' domain; a public tag of another domain is refused by FiringScheduleRestServiceITTest#generatedMessagesAreNotPutInAPublicTagOfAnotherDomain. No test calls the handler as an allowed identity over HTTP; FiringScheduleServiceGapITTest covers the service's generation, not this handler (so no coveredBy).",
       "reviewed": true
     },
     {
@@ -361,16 +371,24 @@
       "handler": "FiringScheduleRestService.searchFiringAreaPeriods",
       "alsoAt": [],
       "kind": "read",
-      "guard": "PermitAll",
-      "codeCheck": "none-found",
+      "guard": "RolesAllowed(EDITOR)",
+      "codeCheck": "found",
       "codeCheckEvidence": [
+        "requireCurrentDomainsSchedule in FiringScheduleRestService.searchFiringAreaPeriods",
+        "status 401/403 in FiringScheduleService.requireCurrentDomainsSchedule",
+        "currentDomain() in FiringScheduleService.requireCurrentDomainsSchedule",
         "currentDomain() in FiringScheduleService.searchFiringAreaPeriods",
         "not followed: Area, AreaSearchParams, AreaService, DataFilter, Domain, DomainService, FiringPeriod, TimeUtils"
       ],
       "params": ["date", "query", "area", "inactive", "lang"],
-      "rules": [],
+      "rules": ["domain"],
       "realmRole": null,
-      "answers": {},
+      "answers": {
+        "anonymous": {"status": 401, "detail": null},
+        "user": {"status": 403, "detail": null},
+        "editor": "ok",
+        "domainEditor@sweep-delivery-domain-without-schedule": {"status": 403, "detail": "The domain has no firing schedule"}
+      },
       "case": "DeliverySweepGroup#searchFiringAreaPeriods",
       "coveredBy": null,
       "expect": {"minBytes": 100},
@@ -385,21 +403,29 @@
       "alsoAt": [],
       "kind": "global",
       "guard": "RolesAllowed(EDITOR)",
-      "codeCheck": "none-found",
+      "codeCheck": "found",
       "codeCheckEvidence": [
-        "not followed: Area, AreaDesc, AreaSearchParams, AreaService, BaseEntity, DateInterval, Dictionary, DictionaryEntry, DictionaryEntryDesc, DictionaryService, Domain, FeatureService, FiringExerciseService, FiringPeriod, FiringSchedule, FiringScheduleService, Message, MessagePart, MessagePartDesc, MessageSearchParams, MessageSearchService, MessageSeries, MessageService, MessageTxRunner, TimeUtils"
+        "isCallerInRole(SYSADMIN) in FiringScheduleRestService.updateFiringExercises",
+        "requireCurrentDomainsSchedule in FiringScheduleRestService.updateFiringExercises",
+        "status 401/403 in FiringScheduleService.requireCurrentDomainsSchedule",
+        "currentDomain() in FiringScheduleService.requireCurrentDomainsSchedule",
+        "not followed: Area, AreaDesc, AreaSearchParams, AreaService, BaseEntity, DateInterval, Dictionary, DictionaryEntry, DictionaryEntryDesc, DictionaryService, Domain, DomainService, FeatureService, FiringExerciseService, FiringPeriod, FiringSchedule, FiringScheduleService, Message, MessagePart, MessagePartDesc, MessageSearchParams, MessageSearchService, MessageSeries, MessageService, MessageTxRunner, Status, TimeUtils"
       ],
       "params": [],
-      "rules": [],
+      "rules": ["domain"],
       "realmRole": null,
-      "answers": {},
+      "answers": {
+        "anonymous": {"status": 401, "detail": null},
+        "user": {"status": 403, "detail": null},
+        "domainEditor@sweep-delivery-domain-without-schedule": {"status": 403, "detail": "The domain has no firing schedule"}
+      },
       "case": "DeliverySweepGroup#updateFiringExercises",
       "coveredBy": null,
       "expect": null,
       "expectedLog": [],
       "knownFault": [],
       "exempt": null,
-      "note": "Global: refused cells only (an allowed call runs every active schedule in the database, the firing tests' committed ones included). FiringExerciseRunLockITTest#theUpdateCallAnswersTheRunsFailures calls the handler as an editor over HTTP (200 and the run's three failure counts), with the schedule list narrowed to its own schedule by a spy in a context of its own, which the sweep's shared context cannot do (so no coveredBy); FiringExerciseServiceITTest calls the service's updateFiringExercises(ids).",
+      "note": "Global: refused cells only. An editor's or administrator's call runs the schedule of the current domain only, and answers 403 in a domain without one; a system administrator's runs every active schedule in the database, the firing tests' committed ones included. FiringScheduleRestServiceITTest#anEditorStartsTheRunOfTheOwnDomainsScheduleOnly calls the handler as an editor over HTTP with a schedule of its own, and FiringExerciseRunLockITTest#aSystemAdministratorsUpdateRunsEveryActiveScheduleFromAnyDomain as the system administrator, with the schedule list narrowed by a spy in a context of its own, which the sweep's shared context cannot do (so no coveredBy); FiringExerciseServiceITTest calls the service's updateFiringExercises(ids).",
       "reviewed": true
     },
     {
@@ -412,7 +438,7 @@
       "codeCheckEvidence": [
         "status 401/403 in MailingListRestService.executeMailingListReport",
         "isCallerInRole(USER) in MailingListRestService.executeMailingListReport",
-        "not followed: DescEntity, FmTemplateService, JsResourceService, MailHtml, MailingListTrigger, Message, MessageSearchParams, MessageSearchService, NiordApp, ScriptResource"
+        "not followed: DescEntity, FmTemplateService, IndexIncompleteNotice, JsResourceService, MailHtml, MailingList, MailingListTrigger, Message, MessageSearchParams, MessageSearchService, MessageVisibility, NiordApp, ScriptResource"
       ],
       "params": ["triggerId", "lang"],
       "rules": ["ticket"],
@@ -473,7 +499,7 @@
       "guard": "RolesAllowed(SYSADMIN)",
       "codeCheck": "none-found",
       "codeCheckEvidence": [
-        "not followed: BaseEntity, Contact, DataFilter, MailingList, MailingListDesc, MailingListTrigger, User, UserService"
+        "not followed: BaseEntity, ChangeRecordService, Contact, DataFilter, MailingList, MailingListDesc, MailingListTrigger, MailingListTriggerDesc, User, UserService"
       ],
       "params": [],
       "rules": [],
@@ -494,7 +520,9 @@
       "kind": "write",
       "guard": "RolesAllowed(SYSADMIN)",
       "codeCheck": "none-found",
-      "codeCheckEvidence": [],
+      "codeCheckEvidence": [
+        "not followed: ChangeRecordService, Contact, DataFilter, MailingList, MailingListDesc, MailingListTrigger, MailingListTriggerDesc, User"
+      ],
       "params": ["mailingListId"],
       "rules": [],
       "realmRole": null,
@@ -535,7 +563,7 @@
       "guard": "RolesAllowed(SYSADMIN)",
       "codeCheck": "none-found",
       "codeCheckEvidence": [
-        "not followed: BaseEntity, Contact, DataFilter, MailingList, MailingListDesc, MailingListTrigger, User"
+        "not followed: BaseEntity, ChangeRecordService, Contact, DataFilter, MailingList, MailingListDesc, MailingListTrigger, MailingListTriggerDesc, User"
       ],
       "params": ["mailingListId"],
       "rules": [],
@@ -577,7 +605,7 @@
       "guard": "RolesAllowed(ADMIN)",
       "codeCheck": "none-found",
       "codeCheckEvidence": [
-        "not followed: BaseEntity, Contact, DataFilter, IMailable, MailingList, MailingListDesc, MailingListTrigger, User, UserService"
+        "not followed: BaseEntity, ChangeRecordService, Contact, DataFilter, IMailable, MailingList, MailingListDesc, MailingListTrigger, User, UserService"
       ],
       "params": ["mailingListId"],
       "rules": [],
@@ -599,7 +627,7 @@
       "guard": "RolesAllowed(ADMIN)",
       "codeCheck": "none-found",
       "codeCheckEvidence": [
-        "not followed: BaseEntity, Contact, DataFilter, MailingList, MailingListDesc, MailingListTrigger, User, UserService"
+        "not followed: BaseEntity, ChangeRecordService, Contact, DataFilter, MailingList, MailingListDesc, MailingListTrigger, User, UserService"
       ],
       "params": ["mailingListId"],
       "rules": [],
@@ -641,7 +669,7 @@
       "guard": "RolesAllowed(ADMIN)",
       "codeCheck": "none-found",
       "codeCheckEvidence": [
-        "not followed: BaseEntity, Contact, DataFilter, IMailable, MailingList, MailingListDesc, MailingListTrigger, User, UserService"
+        "not followed: BaseEntity, ChangeRecordService, Contact, DataFilter, IMailable, MailingList, MailingListDesc, MailingListTrigger, User, UserService"
       ],
       "params": ["mailingListId"],
       "rules": [],
@@ -706,7 +734,7 @@
       "codeCheck": "none-found",
       "codeCheckEvidence": [
         "currentDomain() in MessageService.resolveMessage",
-        "not followed: BaseEntity, Contact, DataFilter, DescEntity, DictionaryService, DomainService, FmTemplateService, GzipUtils, IMailable, JsResourceService, MailHtml, MailingList, MailingListTrigger, MailingListTriggerDesc, Message, MessageFilter, MessageQueryService, MessageSearchParams, MessageSearchService, MessageTokenExpander, NiordApp, ScheduledMail, ScheduledMailRecipient, ScriptResource, User"
+        "not followed: BaseEntity, Contact, DataFilter, DescEntity, DictionaryService, DomainService, FmTemplateService, GzipUtils, IMailable, JsResourceService, MailHtml, MailingList, MailingListTrigger, MailingListTriggerDesc, Message, MessageFilter, MessageLuceneIndex, MessageQueryService, MessageSearchParams, MessageSearchService, MessageSeriesService, MessageTokenExpander, MessageVisibility, NiordApp, ScheduledMail, ScheduledMailRecipient, ScriptResource, TimeUtils, User"
       ],
       "params": ["messageId", "triggerIndex"],
       "rules": [],
@@ -728,7 +756,7 @@
       "guard": "RolesAllowed(SYSADMIN)",
       "codeCheck": "none-found",
       "codeCheckEvidence": [
-        "currentUser() in BatchService.initBatchData",
+        "currentUser() in BatchService.startBatchJobWithDataFile",
         "currentDomain() in BatchService.initBatchData",
         "not followed: BatchData, DomainService, SequenceService, UserService, WebUtils"
       ],
@@ -1334,7 +1362,7 @@
       "guard": "RolesAllowed(SYSADMIN)",
       "codeCheck": "none-found",
       "codeCheckEvidence": [
-        "currentUser() in BatchService.initBatchData",
+        "currentUser() in BatchService.startBatchJobWithDataFile",
         "currentDomain() in BatchService.initBatchData",
         "not followed: BatchData, DomainService, SequenceService, UserService, WebUtils"
       ],
@@ -1426,7 +1454,7 @@
       "codeCheckEvidence": [
         "status 401/403 in ScheduledMailRestService.sendAgain",
         "currentUser() in ScheduledMailRestService.sendAgain",
-        "not followed: ScheduledMail, SettingsService, ValidMailRecipients"
+        "not followed: Mail, ScheduledMail, ScheduledMailRecipient, SettingsService, ValidMailRecipients"
       ],
       "params": [],
       "rules": [],
@@ -1460,7 +1488,7 @@
         "isCallerInRole(USER) in MessageRestService.checkMessageEditingAccess",
         "isCallerInRole(EDITOR) in MessageRestService.checkMessageEditingAccess",
         "isCallerInRole(ADMIN) in MessageRestService.checkMessageEditingAccess",
-        "not followed: Category, CategoryService, CurrentUserContext, DataFilter, Domain, DomainService, EditorFieldsService, Message, MessageSeries, MessageService, NiordApp, PromulgationManager, PromulgationType, PromulgationTypeService, ScriptExecutionService, Status, UserService"
+        "not followed: Category, CategoryService, CurrentUserContext, DataFilter, Domain, DomainService, EditorFieldsService, Message, MessageSeries, MessageService, NiordApp, PromulgationManager, PromulgationType, PromulgationTypeService, ScriptExecutionService, Status, TemplateExecutionService, UserService"
       ],
       "params": [],
       "rules": ["domain"],
@@ -1531,7 +1559,7 @@
       "handler": "TemplateExecutionRestService.getParamType",
       "alsoAt": [],
       "kind": "read",
-      "guard": "PermitAll",
+      "guard": "RolesAllowed(USER)",
       "codeCheck": "none-found",
       "codeCheckEvidence": ["not followed: ParamType, SettingsService"],
       "params": ["id", "lang"],
@@ -1573,7 +1601,7 @@
       "handler": "TemplateExecutionRestService.getParamTypes",
       "alsoAt": [],
       "kind": "read",
-      "guard": "PermitAll",
+      "guard": "RolesAllowed(USER)",
       "codeCheck": "none-found",
       "codeCheckEvidence": ["not followed: ParamType, SettingsService"],
       "params": ["lang"],
@@ -1594,12 +1622,25 @@
       "alsoAt": [],
       "kind": "read",
       "guard": "PermitAll",
-      "codeCheck": "none-found",
-      "codeCheckEvidence": ["not followed: ParamType, SettingsService"],
+      "codeCheck": "found",
+      "codeCheckEvidence": [
+        "status 401/403 in TemplateExecutionRestService.exportParamTypes",
+        "isCallerInRole(SYSADMIN) in TemplateExecutionRestService.exportParamTypes",
+        "not followed: ParamType, SettingsService"
+      ],
       "params": [],
-      "rules": [],
+      "rules": ["ticket"],
       "realmRole": null,
-      "answers": {},
+      "answers": {
+        "anonymous": {"status": 403, "detail": null},
+        "user": {"status": 403, "detail": null},
+        "editor": {"status": 403, "detail": null},
+        "admin": {"status": 403, "detail": null},
+        "sysadmin": "ok",
+        "ticket(sysadmin:sysadmin)": "ok",
+        "ticket(admin:admin)": {"status": 403, "detail": null},
+        "ticket(sysadmin)": {"status": 403, "detail": null}
+      },
       "case": "DeliverySweepGroup#exportParamTypes",
       "coveredBy": null,
       "expect": {"rows": ["sweep-delivery-param-type"]},
@@ -1616,7 +1657,7 @@
       "guard": "RolesAllowed(SYSADMIN)",
       "codeCheck": "none-found",
       "codeCheckEvidence": [
-        "currentUser() in BatchService.initBatchData",
+        "currentUser() in BatchService.startBatchJobWithDataFile",
         "currentDomain() in BatchService.initBatchData",
         "not followed: BatchData, DomainService, SequenceService, UserService, WebUtils"
       ],
@@ -1637,7 +1678,7 @@
       "handler": "TemplateExecutionRestService.validateCallSign",
       "alsoAt": [],
       "kind": "compute",
-      "guard": "PermitAll",
+      "guard": "RolesAllowed(EDITOR)",
       "codeCheck": "none-found",
       "codeCheckEvidence": [],
       "params": [],
@@ -1657,7 +1698,7 @@
       "handler": "TemplateExecutionRestService.validateLightCharacter",
       "alsoAt": [],
       "kind": "compute",
-      "guard": "PermitAll",
+      "guard": "RolesAllowed(EDITOR)",
       "codeCheck": "none-found",
       "codeCheckEvidence": ["not followed: LightCharacterModel"],
       "params": [],

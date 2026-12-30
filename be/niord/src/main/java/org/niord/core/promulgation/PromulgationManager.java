@@ -26,6 +26,7 @@ import org.niord.core.message.vo.SystemMessageVo;
 import org.niord.core.promulgation.PromulgationType.Requirement;
 import org.niord.core.promulgation.vo.BaseMessagePromulgationVo;
 import org.niord.core.promulgation.vo.PromulgationServiceVo;
+import org.niord.core.web.NiordWebException;
 import org.slf4j.Logger;
 
 import jakarta.inject.Inject;
@@ -152,10 +153,80 @@ public class PromulgationManager {
     /**
      * When a message is created as a copy of another message, let the registered promulgation services
      * check up on promulgations.
+     * <p>
+     * The copy keeps only the promulgations whose type is active in the current domain: the copied message may be
+     * another domain's, with channels this domain does not use.
      *
      * @param message the message value object
      */
     public void onCopyMessage(SystemMessageVo message) throws PromulgationException {
+        if (message.getPromulgations() != null) {
+            Set<String> activeTypeIds = promulgationTypeService.getActivePromulgationTypes(null).stream()
+                    .map(PromulgationType::getTypeId)
+                    .collect(Collectors.toSet());
+            message.getPromulgations().removeIf(p -> !activeTypeIds.contains(p.getType().getTypeId()));
+        }
+        resetCopiedPromulgations(message);
+    }
+
+    /**
+     * When a message is imported from an archive, let the registered promulgation services check up on promulgations,
+     * as for a copy. An import has no current domain: when its message series is resolved, the promulgations of types
+     * the series does not have are left out with {@link #removeInactivePromulgations(Message)}.
+     *
+     * @param message the message value object
+     */
+    public void onImportMessage(SystemMessageVo message) throws PromulgationException {
+        resetCopiedPromulgations(message);
+    }
+
+    /**
+     * Removes the promulgations whose type is not active in a domain that holds the message's series.
+     *
+     * @param message the message, with its message series resolved
+     * @return the type IDs of the promulgations removed
+     */
+    public List<String> removeInactivePromulgations(Message message) {
+        String seriesId = message.getMessageSeries().getSeriesId();
+        List<String> removed = new ArrayList<>();
+        message.getPromulgations().removeIf(p -> {
+            String typeId = p.getType().getTypeId();
+            if (promulgationTypeService.isActiveForMessageSeries(typeId, seriesId)) {
+                return false;
+            }
+            removed.add(typeId);
+            return true;
+        });
+        return removed;
+    }
+
+    /**
+     * Checks the promulgation types of a message a person saves: each must be active in a domain that holds the
+     * message's series, or be on the stored message already, so that a message stays editable when a type it has
+     * is deactivated or moved to another domain.
+     *
+     * @param message the message about to be saved
+     * @param original the stored message, or null for a new message
+     * @throws NiordWebException 400 when a type is neither
+     */
+    public void checkPromulgationTypes(Message message, Message original) {
+        Set<String> storedTypeIds = new HashSet<>();
+        if (original != null) {
+            original.getPromulgations().forEach(p -> storedTypeIds.add(p.getType().getTypeId()));
+        }
+        String seriesId = message.getMessageSeries().getSeriesId();
+        message.getPromulgations().forEach(p -> {
+            String typeId = p.getType().getTypeId();
+            if (!storedTypeIds.contains(typeId)
+                    && !promulgationTypeService.isActiveForMessageSeries(typeId, seriesId)) {
+                throw new NiordWebException("The promulgation type " + typeId
+                        + " is not active for the message series " + seriesId, 400);
+            }
+        });
+    }
+
+    /** Resets the ids of copied promulgations, and lets the registered promulgation services check up on them **/
+    private void resetCopiedPromulgations(SystemMessageVo message) throws PromulgationException {
         if (message.getPromulgations() != null) {
             // Always reset the ID of the copied promulgation
             message.getPromulgations().forEach(p -> p.setId(null));

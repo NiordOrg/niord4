@@ -15,8 +15,12 @@
  */
 package org.niord.web.aton;
 
+import org.apache.commons.lang3.StringUtils;
 import org.niord.core.aton.*;
 import org.niord.core.aton.vo.AtonNodeVo;
+import org.niord.core.aton.vo.AtonTagVo;
+import org.niord.core.message.MessageSearchParams;
+import org.niord.core.user.Roles;
 import org.niord.core.web.NiordWebException;
 import org.niord.model.IJsonSerializable;
 import org.niord.model.search.PagedSearchResultVo;
@@ -30,6 +34,7 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 import jakarta.annotation.security.PermitAll;
+import jakarta.annotation.security.RolesAllowed;
 import java.util.*;
 import java.util.stream.Collectors;
 
@@ -54,21 +59,30 @@ public class AtonRestService {
 
     /** Returns the AtoN with the given comma-separated IDs */
     @GetMapping(value = "/aton/{atonUids}", produces = "application/json;charset=UTF-8")
+    @RolesAllowed(Roles.EDITOR)
     public List<AtonNodeVo> getAtons(@PathVariable("atonUids") String atonUids) {
         return atonService.findByAtonUids(atonUids.split(",")).stream()
                 .map(AtonNode::toVo)
                 .collect(Collectors.toList());
     }
 
+    /** The number of AtoNs a search returns at most: what was asked for, from 1 to a page of any search */
+    private static int maxRows(Integer requested) {
+        return requested == null
+                ? MessageSearchParams.MAX_PAGE_SIZE
+                : Math.clamp(requested, 1, MessageSearchParams.MAX_PAGE_SIZE);
+    }
+
     /** Returns the AtoNs within the given bounds */
     @GetMapping(value = "/search-name", produces = "application/json;charset=UTF-8")
+    @RolesAllowed(Roles.EDITOR)
     public List<AtonNodeVo> searchAtons(
             @RequestParam(name = "name", defaultValue = "") String name,
             @RequestParam(name = "maxAtonNo", defaultValue = "1000") int maxAtonNo
     ) {
         AtonSearchParams param = new AtonSearchParams();
         param.name(name);
-        param.maxSize(maxAtonNo);
+        param.maxSize(maxRows(maxAtonNo));
 
         return atonService.search(param)
                 .map(AtonNode::toVo)
@@ -77,6 +91,7 @@ public class AtonRestService {
 
     /** Returns the AtoNs within the given bounds */
     @GetMapping(value = "/search", produces = "application/json;charset=UTF-8")
+    @RolesAllowed(Roles.EDITOR)
     public PagedSearchResultVo<AtonNodeVo> search(
             @RequestParam(name = "name", required = false) String name,
             @RequestParam(name = "chart", required = false) Set<String> charts,
@@ -95,7 +110,7 @@ public class AtonRestService {
             .chartNumbers(charts)
             .areaIds(areas)
             .emptyOnOverflow(emptyOnOverflow);
-        param.maxSize(maxAtonNo);
+        param.maxSize(maxRows(maxAtonNo));
 
         PagedSearchResultVo<AtonNode> atons = atonService.search(param);
 
@@ -109,12 +124,46 @@ public class AtonRestService {
      * @return the name of all node types where the name matches the parameter
      */
     @GetMapping(value = "/defaults/node-types", produces = "application/json;charset=UTF-8")
+    @RolesAllowed(Roles.EDITOR)
     public List<String> getNodeTypeNames(@RequestParam(name = "name", required = false) String name) {
         return atonDefaultsService.getNodeTypeNames(name);
     }
 
+    /** The most tags of an AtoN sent to be drawn or merged; a real one has a few dozen */
+    static final int MAX_TAGS = 500;
+
+    /** The most characters of a tag's key, and of its value: what OpenStreetMap allows */
+    static final int MAX_TAG_LENGTH = 255;
+
+    /** The most node types an AtoN is merged with in one request */
+    static final int MAX_NODE_TYPES = 100;
+
     /**
-     * Merges the given AtoN with the tags of the node types with the given names
+     * Refuses an AtoN with more than {@link #MAX_TAGS} tags, or with a key or a value of more than
+     * {@link #MAX_TAG_LENGTH} characters.
+     *
+     * @param aton the AtoN, whose tags may be null
+     * @throws NiordWebException 400 when the AtoN is above a limit
+     */
+    static void checkTags(AtonNodeVo aton) {
+        if (aton.getTags() == null) {
+            return;
+        }
+        if (aton.getTags().length > MAX_TAGS) {
+            throw new NiordWebException("An AtoN may have at most " + MAX_TAGS + " tags", 400);
+        }
+        for (AtonTagVo tag : aton.getTags()) {
+            if (tag != null && (StringUtils.length(tag.getK()) > MAX_TAG_LENGTH
+                    || StringUtils.length(tag.getV()) > MAX_TAG_LENGTH)) {
+                throw new NiordWebException("The key and the value of an AtoN tag may hold at most " + MAX_TAG_LENGTH
+                        + " characters", 400);
+            }
+        }
+    }
+
+    /**
+     * Merges the given AtoN with the tags of the node types with the given names. More than {@link #MAX_NODE_TYPES}
+     * names, or an AtoN above the limits of {@link #checkTags}, is refused with 400.
      *
      * @param atonNodeTypeParam the AtoN and node type names
      * @return the updated AtoN
@@ -122,9 +171,16 @@ public class AtonRestService {
     @PostMapping(value = "/defaults/merge-with-node-types",
             consumes = "application/json;charset=UTF-8",
             produces = "application/json;charset=UTF-8")
+    @RolesAllowed(Roles.EDITOR)
     public AtonNodeVo mergeAtonWithNodeTypes(@RequestBody AtonNodeTypeParam atonNodeTypeParam) throws Exception {
         if (atonNodeTypeParam.getAton() == null) {
             throw new NiordWebException("No AtoN to merge", 400);
+        }
+        checkTags(atonNodeTypeParam.getAton());
+        if (atonNodeTypeParam.getNodeTypeNames() != null
+                && atonNodeTypeParam.getNodeTypeNames().size() > MAX_NODE_TYPES) {
+            throw new NiordWebException("An AtoN can be merged with at most " + MAX_NODE_TYPES + " node types at once",
+                    400);
         }
         AtonNode aton = new AtonNode(atonNodeTypeParam.getAton());
         // No node type names is the AtoN unchanged
@@ -145,6 +201,7 @@ public class AtonRestService {
     @PostMapping(value = "/defaults/auto-complete-key",
             consumes = "application/json;charset=UTF-8",
             produces = "application/json;charset=UTF-8")
+    @RolesAllowed(Roles.EDITOR)
     public List<String> autoCompleteKey(
             @RequestParam(name = "key", required = false) String key,
             @RequestBody AtonNodeVo aton) throws Exception {
@@ -163,6 +220,7 @@ public class AtonRestService {
     @PostMapping(value = "/defaults/auto-complete-value",
             consumes = "application/json;charset=UTF-8",
             produces = "application/json;charset=UTF-8")
+    @RolesAllowed(Roles.EDITOR)
     public List<String> autoCompleteValue(
             @RequestParam(name = "key", required = false) String key,
             @RequestParam(name = "value", required = false) String value,

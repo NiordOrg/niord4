@@ -21,6 +21,7 @@ import jakarta.annotation.Resource;
 import org.apache.commons.lang3.StringUtils;
 import org.niord.core.NiordApp;
 import org.niord.core.service.BaseService;
+import org.niord.core.settings.SettingValueCheck;
 import org.niord.core.settings.SettingsService;
 import org.niord.core.settings.annotation.Setting;
 import org.slf4j.Logger;
@@ -44,7 +45,7 @@ import java.util.stream.Collectors;
  */
 @Service
 @SuppressWarnings("unused")
-public class MailService extends BaseService {
+public class MailService extends BaseService implements SettingValueCheck {
 
     private final Session mailSession;
     
@@ -76,6 +77,19 @@ public class MailService extends BaseService {
         this.mailAttachmentCache = mailAttachmentCache;
         this.app = app;
         this.settingsService = settingsService;
+    }
+
+    /**
+     * Refuses a mail filter that is none of what it can be: a mistyped word would otherwise read as a list of
+     * addresses. An empty filter is saved, and sends nothing ({@link #deliver}).
+     */
+    @Override
+    public String refusal(String key, Object value) {
+        if (!VALID_RECIPIENTS_KEY.equals(key) || SettingsService.isBlank(value)
+                || ValidMailRecipients.isValid(value.toString())) {
+            return null;
+        }
+        return key + " takes ALL, LOG or a comma-separated list of e-mail addresses";
     }
 
     /**
@@ -121,8 +135,8 @@ public class MailService extends BaseService {
      * the same either way.
      * @param mail the mail to send
      * @return true when the mail reached all of its own recipients: it was handed to the mail server and the filter
-     *         redirected none of them. False when the filter kept it from its recipients: the filter is LOG, so
-     *         nothing left the server, or it is a list of addresses that does not name every recipient, so their
+     *         redirected none of them. False when the filter kept it from its recipients: the filter is LOG, or a
+     *         value it cannot use, which counts as LOG, so nothing left the server, or it is a list of addresses that does not name every recipient, so their
      *         copies went to the first listed address ({@link ValidMailRecipients#redirects})
      */
     boolean deliver(Mail mail) throws MessagingException {
@@ -148,6 +162,12 @@ public class MailService extends BaseService {
             String recipientsSetting = settingsService.getString(VALID_RECIPIENTS_KEY);
             if (StringUtils.isBlank(recipientsSetting)) {
                 throw new MessagingException("No valid recipient: the setting " + VALID_RECIPIENTS_KEY + " is empty");
+            }
+            // Refused by a save, but a restored database or an environment variable can still give one
+            boolean usable = ValidMailRecipients.isValid(recipientsSetting);
+            if (!usable) {
+                log.warn("The setting " + VALID_RECIPIENTS_KEY + " is neither ALL, LOG nor a list of e-mail "
+                        + "addresses: the mail is held, as under LOG");
             }
             ValidMailRecipients recipientHandling = new ValidMailRecipients(recipientsSetting);
             List<Address> redirected = mail.filterRecipients(recipientHandling);
@@ -181,7 +201,7 @@ public class MailService extends BaseService {
                     .map(r -> r.getAddress().toString())
                     .collect(Collectors.joining(", "));
             if (simulated) {
-                log.info("Held, not sent (" + VALID_RECIPIENTS_KEY + " is LOG): mail to " + recipients + " in "
+                log.info("Held, not sent (" + VALID_RECIPIENTS_KEY + " is " + (usable ? "LOG" : "not valid") + "): mail to " + recipients + " in "
                         + (System.currentTimeMillis() - t0) + " ms");
             } else if (!redirected.isEmpty()) {
                 log.info("Held, sent only to listed addresses (" + VALID_RECIPIENTS_KEY + " redirected "
@@ -201,49 +221,65 @@ public class MailService extends BaseService {
 
     /**
      * Sends the scheduled mail with the given ID and updates the status of the scheduled mail entity
+     * <p>
+     * A failure to send is recorded on the mail. A failure to read or save the mail itself is thrown, so that the
+     * caller can set the mail aside ({@link #setAside(Integer, String)}).
      * @param scheduledMailId the ID of the scheduled mail to send
-     * @return the updated mail entity
+     * @return the updated mail entity, or null if there is none with the ID
      */
     @Transactional(propagation = Propagation.REQUIRES_NEW)
     public ScheduledMail sendScheduledMail(Integer scheduledMailId) {
-        try {
-            // Claim the mail with a pessimistic write lock (SELECT ... FOR UPDATE). This turns the
-            // "still pending" re-check below into a cluster-safe claim: when several schedulers race
-            // (e.g. more than one application replica), the losers block until the winner commits the
-            // status change and then re-read the latest committed row as SENT, so each mail is
-            // delivered exactly once.
-            ScheduledMail scheduledMail = em.find(ScheduledMail.class, scheduledMailId, LockModeType.PESSIMISTIC_WRITE);
+        // Claim the mail with a pessimistic write lock (SELECT ... FOR UPDATE). This turns the
+        // "still pending" re-check below into a cluster-safe claim: when several schedulers race
+        // (e.g. more than one application replica), the losers block until the winner commits the
+        // status change and then re-read the latest committed row as SENT, so each mail is
+        // delivered exactly once.
+        ScheduledMail scheduledMail = em.find(ScheduledMail.class, scheduledMailId, LockModeType.PESSIMISTIC_WRITE);
 
-            // Double-check that the scheduled mail is still pending
-            if (scheduledMail != null && scheduledMail.getStatus() == ScheduledMail.Status.PENDING) {
+        // Double-check that the scheduled mail is still pending
+        if (scheduledMail != null && scheduledMail.getStatus() == ScheduledMail.Status.PENDING) {
 
-                try {
-                    Mail mail = scheduledMail.toMail(app.getBaseUri(), HtmlMail.StyleHandling.INLINE_STYLES, false);
+            try {
+                Mail mail = scheduledMail.toMail(app.getBaseUri(), HtmlMail.StyleHandling.INLINE_STYLES, false);
 
-                    defaultReplyTo(mail, scheduledMail.getSender(), mailSender);
+                defaultReplyTo(mail, scheduledMail.getSender(), mailSender);
 
-                    // Send the mail, and register that it was sent, or held: the mail filter kept it from its
-                    // recipients (LOG, or a list that redirected one of them)
-                    if (deliver(mail)) {
-                        scheduledMail.registerMailSent();
-                    } else {
-                        scheduledMail.registerMailHeld();
-                    }
-
-                } catch (Exception e) {
-
-                    // Register that the mail failed being sent
-                    scheduledMail.registerMailErrorAttempt(e.getMessage());
-                    log.error("Error sending mail " + scheduledMailId + ", attempt " + scheduledMail.getAttempts(), e);
+                // Send the mail, and register that it was sent, or held: the mail filter kept it from its
+                // recipients (LOG, or a list that redirected one of them)
+                if (deliver(mail)) {
+                    scheduledMail.registerMailSent();
+                } else {
+                    scheduledMail.registerMailHeld();
                 }
-                saveEntity(scheduledMail);
+
+            } catch (Exception e) {
+
+                // Register that the mail failed being sent
+                scheduledMail.registerMailErrorAttempt(e.getMessage());
+                log.error("Error sending mail " + scheduledMailId + ", attempt " + scheduledMail.getAttempts(), e);
             }
+            saveEntity(scheduledMail);
+        }
 
-            return scheduledMail;
+        return scheduledMail;
+    }
 
-        } catch (Exception e) {
-            log.error("Error finding scheduled mail " + scheduledMailId, e);
-            return null;
+    /**
+     * Records a failed attempt of a mail whose own transaction could not: {@link #sendScheduledMail(Integer)} ended in
+     * an exception or an error and was rolled back. The mail is due again later, behind the others, and ends as failed
+     * after its last attempt ({@link ScheduledMail#registerMailErrorAttempt(String)}). A mail that is gone or no longer
+     * pending is left as it is.
+     * <p>
+     * To be called from another bean once the failed transaction is over, so that it runs in a new one.
+     * @param scheduledMailId the ID of the scheduled mail
+     * @param error the error to store with the mail
+     */
+    @Transactional(propagation = Propagation.REQUIRES_NEW)
+    public void setAside(Integer scheduledMailId, String error) {
+        ScheduledMail scheduledMail = em.find(ScheduledMail.class, scheduledMailId, LockModeType.PESSIMISTIC_WRITE);
+        if (scheduledMail != null && scheduledMail.getStatus() == ScheduledMail.Status.PENDING) {
+            scheduledMail.registerMailErrorAttempt(error);
+            saveEntity(scheduledMail);
         }
     }
 

@@ -6,6 +6,7 @@ import { By } from '@angular/platform-browser';
 import { provideRouter } from '@angular/router';
 import { describe, expect, it, vi } from 'vitest';
 
+import { TicketedDownloadService } from '../../../../../core/auth/services/ticketed-download.service';
 import { APP_CONFIG } from '../../../../../core/config/app-config.token';
 import { DomainFacade } from '../../../../../core/domain/facades/domain.facade';
 import type { Domain } from '../../../../../core/domain/models/domain.model';
@@ -238,6 +239,9 @@ function settled(): Promise<void> {
  */
 const sessionDomain = signal<Domain | undefined>(undefined);
 
+/** Where a document that needs a sign-in is opened. */
+const downloads = { openTicketed: vi.fn(() => Promise.resolve()) };
+
 function setup(issue?: Partial<PublicationIssue>, apiBaseUrl = '/rest') {
   vi.clearAllMocks();
   discardAnswer = true;
@@ -285,6 +289,7 @@ function setup(issue?: Partial<PublicationIssue>, apiBaseUrl = '/rest') {
         },
       },
       { provide: DiscardConfirmService, useValue: { confirmDiscard } },
+      { provide: TicketedDownloadService, useValue: downloads },
       // The publish dialog asks the server for the rail of a chosen cut-off, so
       // the API service it injects has to be constructible here.
       { provide: APP_CONFIG, useValue: { apiBaseUrl, appName: 'Niord', helpUrls: {} } },
@@ -356,6 +361,7 @@ describe('IssueDetail — the document panel', () => {
   it('points the link and the copy control at the API’s own origin', () => {
     const { fixture, detail } = setup(
       {
+        status: 'PUBLISHED',
         descs: [
           { lang: 'da', name: 'Uge 1', fileName: 'EfS.pdf', href: '/rest/repo/file/x/EfS.pdf' },
         ],
@@ -372,6 +378,36 @@ describe('IssueDetail — the document panel', () => {
     expect(row.querySelector('a')!.getAttribute('href')).toBe(absolute);
     // The copy control hands over the same address the link points at.
     expect(row.querySelector('app-copy-link-button button')).not.toBeNull();
+  });
+
+  /**
+   * Before the release the file is given to a user of the owning domain only, and
+   * a followed link carries no sign-in — so the name opens it with a ticket. The
+   * address stays on offer: from the release on it is the document's own.
+   */
+  it('opens the document of an open issue with a ticket, and offers its address', () => {
+    const { fixture } = setup(
+      {
+        status: 'OPEN',
+        descs: [
+          { lang: 'da', name: 'Uge 1', fileName: 'EfS.pdf', href: '/rest/repo/file/x/EfS.pdf' },
+        ],
+      },
+      'https://niord.example.org/rest',
+    );
+
+    const row = (fixture.nativeElement as HTMLElement).querySelector(
+      '[data-testid="issue-document-row"]',
+    )!;
+    expect(row.querySelector('a')).toBeNull();
+    expect(row.querySelector('app-copy-link-button button')).not.toBeNull();
+    const open = row.querySelector<HTMLButtonElement>('[data-testid="issue-document-open"]')!;
+    expect(open.textContent?.trim()).toBe('EfS.pdf');
+    open.click();
+    expect(downloads.openTicketed).toHaveBeenCalledWith(
+      'https://niord.example.org/rest/repo/file/x/EfS.pdf',
+      'user',
+    );
   });
 
   /**
@@ -443,6 +479,7 @@ describe('IssueDetail — the document panel', () => {
    */
   it('orders a document row as flag, name, provenance, then the copy control', () => {
     const { fixture } = setup({
+      status: 'PUBLISHED',
       descs: [
         {
           lang: 'da',

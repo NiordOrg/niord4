@@ -21,6 +21,7 @@ import jakarta.persistence.PersistenceContext;
 import org.junit.jupiter.api.Test;
 import org.niord.core.message.Message;
 import org.niord.core.message.MessageSeries;
+import org.niord.core.message.Reference;
 import org.niord.core.publication.PublicationCategory;
 import org.niord.core.publication.TestIds;
 import org.niord.core.publication.series.criteria.IssueCriteriaVo;
@@ -31,6 +32,7 @@ import org.niord.core.publication.series.resolve.ResolutionWarningCode;
 import org.niord.core.publication.series.resolve.TimeRelation;
 import org.niord.core.publication.vo.MessagePublication;
 import org.niord.model.message.MainType;
+import org.niord.model.message.ReferenceType;
 import org.niord.model.message.Status;
 import org.niord.model.message.Type;
 import org.niord.test.ITTest;
@@ -806,6 +808,31 @@ public class IssuePublishITTest extends ITTest {
                         + "saw them at all, which is materially different from a human confirming them");
         assertEquals(result.unacknowledgedWarnings().size(),
                 ((List<?>) detail.get("unacknowledgedWarnings")).size());
+    }
+
+    /**
+     * The entry names the members the released document does not print, once each
+     * though two languages leave them out, and has no such key when there are none.
+     */
+    @Test
+    @Transactional
+    public void thePublishAuditNamesTheMembersTheReportDoesNotPrint() {
+        for (List<String> names : List.of(List.of("NM-B", "NM-A"), List.<String>of())) {
+            PublicationSeries s = series(SeriesCadence.WEEKLY, TimeRelation.PUBLISHED_IN_INTERVAL,
+                    ReleaseMode.MANUAL_GATE, NextIssueCreation.MANUAL, SeriesStatus.ACTIVE);
+            PublicationIssue i = issue(s, new Date(1_699_000_000_000L));
+            em.flush();
+            StubIssueRenderService.leavesOut(names.toArray(String[]::new));
+
+            publishService.publish(i.getId(), new IssuePublishService.PublishRequest(
+                    IssuePublishService.PublishRequest.ALL_WARNINGS, null, new Date(1_700_000_000_000L)));
+            em.flush();
+            em.clear();
+
+            @SuppressWarnings("unchecked")
+            Map<String, Object> detail = (Map<String, Object>) publishedEntry(i.getId()).getDetail();
+            assertEquals(names.isEmpty() ? null : names, detail.get("notPrinted"));
+        }
     }
 
     /**
@@ -1753,6 +1780,44 @@ public class IssuePublishITTest extends ITTest {
         assertEquals(request.orderedMessages().stream().map(m -> m.getId()).toList(),
                 groups.stream().flatMap(g -> g.messageIds().stream()).toList(),
                 "the sections and the printed list are two different documents");
+    }
+
+    /**
+     * The document is read by the public, so a message in it names no message that is not published yet. A
+     * reference to an id nobody holds stays, and the stored message keeps every reference it has.
+     */
+    @Test
+    @Transactional
+    public void theDocumentNamesOnlyReferencesToMessagesThatArePublic() {
+        Compiled e = compiledEstate();
+        Message draft = compiledMessage(TestIds.id("draft-"));
+        draft.setStatus(Status.DRAFT);
+        refer(e.a(), draft.getUid());
+        refer(e.a(), e.b().getUid());
+        refer(e.a(), "NM-001-70");
+        PublicationIssue annualIssue = issue(e.annual(), new Date(1_698_900_000_000L));
+        em.flush();
+
+        StubIssueRenderService.reset();
+        publishService.publish(annualIssue.getId(),
+                new IssuePublishService.PublishRequest(IssuePublishService.PublishRequest.ALL_WARNINGS,
+                        null, new Date(1_699_300_000_000L)));
+        em.flush();
+
+        assertEquals(List.of(e.b().getUid(), "NM-001-70"),
+                StubIssueRenderService.lastRequest().orderedMessages().stream()
+                        .filter(m -> e.a().getUid().equals(m.getId()))
+                        .flatMap(m -> m.getReferences().stream()).map(r -> r.getMessageId()).toList(),
+                "the document names a message that is not public, or lacks a reference it may give");
+        em.refresh(e.a());
+        assertEquals(3, e.a().getReferences().size(), "the release changed the stored message");
+    }
+
+    private static void refer(Message message, String messageId) {
+        Reference reference = new Reference();
+        reference.setMessageId(messageId);
+        reference.setType(ReferenceType.REFERENCE);
+        message.addReference(reference);
     }
 
     /**

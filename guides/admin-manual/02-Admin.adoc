@@ -42,6 +42,10 @@ administrator of the "NW" domain can therefore change the charts while working i
 while working in "NM", although they are the same charts. In practice an administrator of one
 domain is usually an administrator of all of them, but it is worth knowing.
 
+The same goes for the users and contacts and for the recipients of the mailing lists: they belong to no
+domain, so an administrator of one domain manages them for all domains. A user who holds a role above
+your own in any domain is the exception (see <<users-contacts>>).
+
 A system administrator sees a second item, *Sysadmin*, with the settings of the system itself; it is
 described in the link:../sysadmin-manual/manual.html#sysadmin-page[System Administrator Manual].
 Some actions in the _Admin_ area are for system administrators only, such as creating mailing

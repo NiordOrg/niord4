@@ -18,12 +18,15 @@ package org.niord.web;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.transaction.annotation.Transactional;
 import io.restassured.http.ContentType;
+import io.restassured.response.Response;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.niord.core.defaults.DefaultTexts;
 import org.niord.core.defaults.DefaultsLedger;
+import org.niord.core.dictionary.DictionaryService;
+import org.niord.core.dictionary.vo.DictionaryEntryDescVo;
 import org.niord.core.script.ScriptResource;
 import org.niord.test.ITTest;
 import org.niord.test.KeycloakTestTokens;
@@ -34,6 +37,7 @@ import java.io.InputStream;
 import java.io.InputStreamReader;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 import java.util.Properties;
@@ -56,7 +60,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * endpoints, including the authorization matrix exercised against a real Keycloak token (see
  * {@link KeycloakTestTokens}).
  *
- * <p>The read endpoints (names/dictionary/entries/exports) are {@code @PermitAll}; entry create/update/delete
+ * <p>The entries are open ({@code @PermitAll}), the other reads (names, dictionary, exports) require
+ * {@code sysadmin}; entry create/update/delete
  * and the dictionary upload require {@code sysadmin}, and so does {@code key-users}, which the delete confirmation
  * reads — dictionaries are shared by every domain, so an admin, whose role is granted per domain, is refused with
  * 403 (checked for the upload and key-users);
@@ -90,6 +95,9 @@ class DictionaryRestServiceITTest extends ITTest {
 
     @Autowired
     DefaultsLedger ledger;
+
+    @Autowired
+    DictionaryService dictionaryService;
 
     @PersistenceContext
     EntityManager em;
@@ -138,12 +146,12 @@ class DictionaryRestServiceITTest extends ITTest {
     }
 
     // ------------------------------------------------------------------------------------------- //
-    // Unauthenticated reads (@PermitAll)
+    // Reads
     // ------------------------------------------------------------------------------------------- //
 
     @Test
     void getNamesReturnsSeededDictionaries() {
-        given()
+        given().auth().oauth2(accessToken())
                 .when().get("/rest/dictionaries/names")
                 .then().statusCode(200)
                 .body("size()", greaterThan(0))
@@ -153,7 +161,7 @@ class DictionaryRestServiceITTest extends ITTest {
 
     @Test
     void getDictionaryReturnsNamedDictionaryWithEntries() {
-        given()
+        given().auth().oauth2(accessToken())
                 .when().get("/rest/dictionaries/dictionary/" + SEEDED_DICT)
                 .then().statusCode(200)
                 .body("name", is(SEEDED_DICT))
@@ -249,10 +257,47 @@ class DictionaryRestServiceITTest extends ITTest {
         return descs == null ? List.of() : (List<Map<String, Object>>) descs;
     }
 
+    /** Each read sorts its own language first, and the cached dictionary, which every request shares, keeps its order */
+    @Test
+    void getDictionaryEntriesSortsEachReadApartFromTheCachedDictionary() {
+        String key = "IT-REST-order-" + System.nanoTime();
+        given().auth().oauth2(accessToken())
+                .contentType(ContentType.JSON)
+                .body(Map.of("key", key, "descs", List.of(
+                        Map.of("lang", "en", "value", "Text"),
+                        Map.of("lang", "da", "value", "Tekst"))))
+                .when().post("/rest/dictionaries/dictionary/" + SEEDED_DICT)
+                .then().statusCode(200);
+        createdKeys.add(key);
+
+        List<String> cached = cachedLanguages(key);
+        assertEquals(2, cached.size(), "the cached entry holds both translations: " + cached);
+
+        for (String lang : List.of("en", "da", "en")) {
+            List<Map<String, Object>> entries = given()
+                    .queryParam("lang", lang)
+                    .when().get("/rest/dictionaries/dictionary/" + SEEDED_DICT + "/entries")
+                    .then().statusCode(200)
+                    .extract().jsonPath().getList("$");
+            Map<String, Object> entry = entries.stream()
+                    .filter(e -> key.equals(e.get("key"))).findFirst().orElseThrow();
+            assertEquals(lang, descs(entry).get(0).get("lang"), "the language asked for is first");
+            assertEquals(2, descs(entry).size(), "both translations are sent");
+            assertEquals(cached, cachedLanguages(key), "the read in " + lang + " left the cached order as it was");
+        }
+    }
+
+    /** The languages of the key's translations in the cached dictionary, in its order */
+    private List<String> cachedLanguages(String key) {
+        return dictionaryService.getCachedDictionary(SEEDED_DICT).getEntries().get(key).getDescs().stream()
+                .map(DictionaryEntryDescVo::getLang)
+                .toList();
+    }
+
     @Test
     void exportDictionaryAsPropertyFileReturnsKeyValueText() {
         // The exported property file lists "key = value" lines for the requested language.
-        String body = given()
+        String body = given().auth().oauth2(accessToken())
                 .when().get("/rest/dictionaries/dictionary/" + SEEDED_DICT + "_en.properties")
                 .then().statusCode(200)
                 .contentType(containsString("text/plain"))
@@ -264,7 +309,7 @@ class DictionaryRestServiceITTest extends ITTest {
 
     @Test
     void exportDictionaryAsJsonReturnsNamedDictionary() {
-        given()
+        given().auth().oauth2(accessToken())
                 .when().get("/rest/dictionaries/dictionary/" + SEEDED_DICT + ".json")
                 .then().statusCode(200)
                 .body("size()", is(1))
@@ -278,7 +323,7 @@ class DictionaryRestServiceITTest extends ITTest {
      */
     @Test
     void exportDictionaryAsJsonCarriesNoAsAddedAndLeavesTheCacheAsItIs() {
-        String body = given()
+        String body = given().auth().oauth2(accessToken())
                 .when().get("/rest/dictionaries/dictionary/" + SEEDED_DICT + ".json")
                 .then().statusCode(200)
                 .extract().asString();
@@ -295,11 +340,19 @@ class DictionaryRestServiceITTest extends ITTest {
     @Test
     void exportDictionaryAsJsonSkipsUnknownNames() {
         // Unknown dictionary names are filtered out, so only the seeded one remains.
-        given()
+        given().auth().oauth2(accessToken())
                 .when().get("/rest/dictionaries/dictionary/" + SEEDED_DICT + ",IT-REST-no-such-dict.json")
                 .then().statusCode(200)
                 .body("size()", is(1))
                 .body("[0].name", is(SEEDED_DICT));
+    }
+
+    @Test
+    void exportDictionaryAsJsonExportsEachNamedDictionaryOnceInTheOrderAsked() {
+        given().auth().oauth2(accessToken())
+                .when().get("/rest/dictionaries/dictionary/message,web,message.json")
+                .then().statusCode(200)
+                .body("name", is(List.of("message", "web")));
     }
 
     // ------------------------------------------------------------------------------------------- //
@@ -412,7 +465,7 @@ class DictionaryRestServiceITTest extends ITTest {
         createEntryAsSysadmin(key, "IT-REST Created");
 
         // The new entry must be visible via the (cache-invalidating) read endpoint.
-        given()
+        given().auth().oauth2(accessToken())
                 .when().get("/rest/dictionaries/dictionary/" + SEEDED_DICT)
                 .then().statusCode(200)
                 .body("entries.'" + key + "'.key", is(key))
@@ -438,7 +491,7 @@ class DictionaryRestServiceITTest extends ITTest {
         createdKeys.add(key);
 
         // Side-effect: the created entry is readable, with its key, language and value intact.
-        given()
+        given().auth().oauth2(accessToken())
                 .when().get("/rest/dictionaries/dictionary/" + SEEDED_DICT)
                 .then().statusCode(200)
                 .body("entries.'" + key + "'.key", is(key))
@@ -461,7 +514,7 @@ class DictionaryRestServiceITTest extends ITTest {
                 .body("descs[0].value", is("After"));
 
         // Side-effect: the persisted/cached value reflects the update.
-        given()
+        given().auth().oauth2(accessToken())
                 .when().get("/rest/dictionaries/dictionary/" + SEEDED_DICT)
                 .then().statusCode(200)
                 .body("entries.'" + key + "'.descs[0].value", is("After"));
@@ -495,7 +548,7 @@ class DictionaryRestServiceITTest extends ITTest {
         assertEquals("true", body);
 
         // Side-effect: the deleted entry is no longer present in the dictionary.
-        given()
+        given().auth().oauth2(accessToken())
                 .when().get("/rest/dictionaries/dictionary/" + SEEDED_DICT)
                 .then().statusCode(200)
                 .body("entries.'" + key + "'", is(nullValue()));
@@ -629,9 +682,33 @@ class DictionaryRestServiceITTest extends ITTest {
                 .then().statusCode(204);
 
         // The server still answers
-        given()
+        given().auth().oauth2(accessToken())
                 .when().get("/rest/dictionaries/names")
                 .then().statusCode(200)
                 .body("$", hasItem(SEEDED_DICT));
+    }
+
+    @Test
+    void matchesAtonRefusesMoreThanAThousandFilters() {
+        Map<String, Object> aton = Map.of("tags", Map.of("seamark:type", "light_minor"));
+        Map<String, Object> plain = Map.of("key", "IT-REST-plain");
+        Map<String, Object> filtered = Map.of("key", "IT-REST-buoy",
+                "atonFilter", "aton.kv('seamark:type', 'buoy.*')");
+
+        // Entries without a filter do not count: a thousand with one are matched, here to no entry
+        List<Map<String, Object>> values = new ArrayList<>(Collections.nCopies(1000, filtered));
+        values.addAll(Collections.nCopies(10, plain));
+        matchAton(aton, values).then().statusCode(204);
+
+        values.add(filtered);
+        matchAton(aton, values).then().statusCode(400).body("detail", containsString("At most 1000 entries"));
+    }
+
+    private Response matchAton(Map<String, Object> aton, List<Map<String, Object>> values) {
+        return given().auth().oauth2(accessToken())
+                .header("NiordDomain", "niord-nw")
+                .contentType(ContentType.JSON)
+                .body(Map.of("aton", aton, "values", values))
+                .when().put("/rest/dictionaries/matches-aton");
     }
 }

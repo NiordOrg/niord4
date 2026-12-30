@@ -18,8 +18,11 @@ package org.niord.core.script.pdf;
 import com.itextpdf.awt.PdfGraphics2D;
 import com.itextpdf.text.pdf.PdfContentByte;
 import com.itextpdf.text.pdf.PdfTemplate;
+import org.apache.batik.transcoder.SVGAbstractTranscoder;
 import org.apache.batik.transcoder.TranscoderInput;
 import org.apache.batik.transcoder.print.PrintTranscoder;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.w3c.dom.Document;
 import org.xhtmlrenderer.css.style.CalculatedStyle;
 import org.xhtmlrenderer.layout.LayoutContext;
@@ -39,6 +42,8 @@ import java.awt.print.Paper;
  * http://www.samuelrossille.com/posts/2013-08-13-render-html-with-svg-to-pdf-with-flying-saucer.html
  */
 public class SVGReplacedElement implements ITextReplacedElement {
+
+    private static final Logger log = LoggerFactory.getLogger(SVGReplacedElement.class);
 
     private Point location = new Point(0, 0);
     private Document svg;
@@ -109,17 +114,14 @@ public class SVGReplacedElement implements ITextReplacedElement {
         float height = cssHeight / outputDevice.getDotsPerPoint();
 
         PdfTemplate template = cb.createTemplate(width, height);
-        Graphics2D g2d = new PdfGraphics2D(template, width, height);
-        PrintTranscoder prm = new PrintTranscoder();
-        TranscoderInput ti = new TranscoderInput(svg);
-        prm.transcode(ti, null);
-        PageFormat pg = new PageFormat();
-        Paper pp = new Paper();
-        pp.setSize(width, height);
-        pp.setImageableArea(0, 0, width, height);
-        pg.setPaper(pp);
-        prm.print(g2d, pg, 0);
-        g2d.dispose();
+        try {
+            draw(template, width, height);
+        } catch (RuntimeException | StackOverflowError e) {
+            // The drawing costs itself only: the page is made without it, and what was drawn of it is dropped
+            log.warn("An SVG drawing could not be drawn and is left out of the PDF: {}", e.toString());
+            template.reset(false);
+            return;
+        }
 
         PageBox page = renderingContext.getPage();
         float x = blockBox.getAbsX() + page.getMarginBorderPadding(renderingContext, CalculatedStyle.LEFT);
@@ -129,5 +131,21 @@ public class SVGReplacedElement implements ITextReplacedElement {
         y /= outputDevice.getDotsPerPoint();
 
         cb.addTemplate(template, x, y);
+    }
+
+    /** Draws the SVG into the template, which is not on the page yet */
+    private void draw(PdfTemplate template, float width, float height) {
+        Graphics2D g2d = new PdfGraphics2D(template, width, height);
+        PrintTranscoder prm = new PrintTranscoder();
+        prm.addTranscodingHint(SVGAbstractTranscoder.KEY_ALLOW_EXTERNAL_RESOURCES, Boolean.FALSE);
+        TranscoderInput ti = new TranscoderInput(svg);
+        prm.transcode(ti, null);
+        PageFormat pg = new PageFormat();
+        Paper pp = new Paper();
+        pp.setSize(width, height);
+        pp.setImageableArea(0, 0, width, height);
+        pg.setPaper(pp);
+        prm.print(g2d, pg, 0);
+        g2d.dispose();
     }
 }

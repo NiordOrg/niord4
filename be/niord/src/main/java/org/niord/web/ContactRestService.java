@@ -47,6 +47,7 @@ import java.util.Objects;
 import java.util.stream.Collectors;
 
 import static org.niord.core.util.TextUtils.encodeCVSLine;
+import static org.niord.core.util.TextUtils.spreadsheetText;
 
 /**
  * REST interface for accessing contacts.
@@ -132,7 +133,8 @@ public class ContactRestService {
         }
 
         return contactService.getAllContacts().stream()
-                .map(c -> encodeCVSLine(separator, c.getEmail(), c.getName(), c.getLanguage()))
+                .map(c -> encodeCVSLine(separator,
+                        spreadsheetText(c.getEmail()), spreadsheetText(c.getName()), spreadsheetText(c.getLanguage())))
                 .collect(Collectors.joining(System.lineSeparator()));
     }
 

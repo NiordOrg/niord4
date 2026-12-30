@@ -24,8 +24,8 @@ import java.util.UUID;
 import java.util.concurrent.Callable;
 
 /**
- * Carries the SLF4J {@link MDC} correlation context ({@code requestId}, {@code domain}) across
- * thread hand-offs, so a log line written on a worker thread still names the request or job it
+ * Carries the SLF4J {@link MDC} correlation context ({@code requestId}, {@code domain},
+ * {@code user}) across thread hand-offs, so a log line written on a worker thread still names the request or job it
  * belongs to. The keys are rendered on every log line by {@code logging.pattern.level} in
  * {@code config/niord-core-defaults.yml}.
  *
@@ -67,6 +67,9 @@ public final class MdcContext {
 
     /** MDC key for the Niord domain (Keycloak client). Set by {@code NiordDomainFilter}. */
     public static final String DOMAIN = "domain";
+
+    /** MDC key for the login of the signed-in user of a request. Set by {@code NiordDomainFilter}. */
+    public static final String USER = "user";
 
     private MdcContext() {
     }

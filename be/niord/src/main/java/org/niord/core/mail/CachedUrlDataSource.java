@@ -15,7 +15,6 @@
  */
 package org.niord.core.mail;
 
-import org.apache.commons.io.IOUtils;
 import org.apache.commons.lang3.StringUtils;
 import org.infinispan.Cache;
 import org.niord.core.util.SameOriginFetch;
@@ -39,11 +38,16 @@ import java.net.URL;
  * To alleviate this behavior, this DataSource can
  * be used to wrap the original data source.
  * The content is only loaded once and then cached. 
+ * <p></p>
+ * A resource of more than {@link #MAX_BYTES} is not taken into memory: it has no content, like one that
+ * cannot be fetched, and the cache remembers that it is too large.
  */
 public class CachedUrlDataSource implements DataSource {
 	
 	final static String DEFAULT_CONTENT_TYPE 	= "application/octet-stream";
 	final static String DEFAULT_NAME 			= "unknown";
+	/** The most bytes of one resource taken into a mail: 10 MB */
+	final static int MAX_BYTES = 10 * 1024 * 1024;
 	final static Logger log = LoggerFactory.getLogger(CachedUrlDataSource.class);
 
 	private Cache<URL, CachedUrlData> cache;
@@ -71,9 +75,11 @@ public class CachedUrlDataSource implements DataSource {
     		return data;
     	}
     	
-    	// Check if the attachment is stored in the global attachment cache
-    	if (cache != null && cache.containsKey(url)) {
-    		data = cache.get(url);
+    	// Check if the attachment is stored in the global attachment cache. Asked for once: the cache holds a
+    	// limited number of entries, so one that is there now may be gone a moment later
+    	CachedUrlData cached = cache != null ? cache.get(url) : null;
+    	if (cached != null) {
+    		data = cached;
     		return data;
     	}
 
@@ -97,9 +103,18 @@ public class CachedUrlDataSource implements DataSource {
     		// Fetch the content type from the header
     		data.setContentType(urlc.getHeaderField("Content-Type"));
     		
-    		// Load the content
+    		// Load the content, and stop at the limit: the bytes are counted, since the length the answer names
+    		// may be missing or wrong
             try (InputStream in = urlc.getInputStream()) {
-                data.setContent(IOUtils.toByteArray(in));
+                byte[] content = in.readNBytes(MAX_BYTES + 1);
+                if (content.length > MAX_BYTES) {
+                    data.setTooLarge(true);
+                    log.warn("Not taken into the mail, larger than " + MAX_BYTES + " bytes: " + url);
+                    // Do not wait for the rest
+                    urlc.disconnect();
+                } else {
+                    data.setContent(content);
+                }
             }
     	} catch (Exception ex) {
             // We don't really want to fail the mail if an attachment fails...

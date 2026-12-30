@@ -147,4 +147,20 @@ public class IMailableTest {
         // A null email is normalised to "" and therefore sorts ahead of "a@x.com" — no NPE.
         assertEquals(Arrays.asList(noEmail, a), sorted);
     }
+
+    // The Mail Queue stores the address in a column of 255 characters
+
+    @Test
+    public void computeInternetAddress_nameTooLongForTheQueue_returnsEmailOnly() {
+        String longestName = "n".repeat(255 - " <j@example.com>".length());
+        assertEquals(longestName + " <j@example.com>",
+                new TestMailable(longestName, "j@example.com").computeInternetAddress());
+        assertEquals("j@example.com",
+                new TestMailable(longestName + "n", "j@example.com").computeInternetAddress());
+    }
+
+    @Test
+    public void computeInternetAddress_longNameWithoutEmail_isShortened() {
+        assertEquals(255, new TestMailable("n".repeat(400), null).computeInternetAddress().length());
+    }
 }

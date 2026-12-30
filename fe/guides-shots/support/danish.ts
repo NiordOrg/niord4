@@ -162,7 +162,7 @@ export const DANISH_CONTENT_WORDS: readonly string[] = [
   'soemil',
   'isbilag*',
   // The fifth check (2026-11-11): words the guard passed in older versions of live messages (the
-  // editor's History page: 'Tlf. 3915 7315', 'Kronløb N-lige, N-enden af Marmorkaj'), and the
+  // editor's History page: 'Tlf.' before a number, 'N-lige', 'N-enden af' a quay), and the
   // local realm's group 'MAS-vagt' (vagt: watch, duty), which the Users drawer's Groups tab lists.
   // 'lige' and 'enden' also refuse a List of Lights name that holds them ('Skagen N-lige
   // indermole'): a spec allows such a name by its own allowDanish entry.

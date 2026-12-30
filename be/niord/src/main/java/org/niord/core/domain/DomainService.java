@@ -20,7 +20,11 @@ import org.springframework.stereotype.Service;
 import org.apache.commons.lang3.StringUtils;
 import org.niord.core.area.Area;
 import org.niord.core.category.Category;
+import org.niord.core.changes.ChangeAction;
+import org.niord.core.changes.ChangeKind;
+import org.niord.core.changes.ChangeRecordService;
 import org.niord.core.keycloak.KeycloakIntegrationService;
+import org.niord.core.message.MessageSeries;
 import org.niord.core.message.MessageSeriesService;
 import org.niord.core.service.BaseService;
 import org.niord.core.user.TicketService;
@@ -32,7 +36,9 @@ import org.springframework.transaction.annotation.Transactional;
 import java.time.ZoneId;
 import java.time.ZoneOffset;
 import java.util.Collections;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.TimeZone;
@@ -63,6 +69,9 @@ public class DomainService extends BaseService {
 
     @Inject
     TicketService ticketService;
+
+    @Inject
+    ChangeRecordService changeRecordService;
 
     /**
      * Returns the current domain or null if none are set.
@@ -287,6 +296,8 @@ public class DomainService extends BaseService {
         checkTimeZone(domain.getTimeZone());
         checkName(domain.getName());
 
+        Map<String, Object> before = valuesOf(original);
+
         // Copy the domain data
         original.setActive(domain.isActive());
         original.setSortOrder(domain.getSortOrder());
@@ -310,7 +321,50 @@ public class DomainService extends BaseService {
         // Substitute the message series with the persisted ones
         original.setMessageSeries(messageSeriesService.persistedMessageSeries(domain.getMessageSeries()));
 
-        return saveEntity(original);
+        Domain saved = saveEntity(original);
+        changeRecordService.recordUpdate(ChangeKind.DOMAIN, saved.getDomainId(), before, valuesOf(saved));
+        return saved;
+    }
+
+    /** What a change record holds of a domain: the areas and categories by id, the message series by series id */
+    private static Map<String, Object> valuesOf(Domain domain) {
+        Map<String, Object> values = new LinkedHashMap<>();
+        values.put("active", domain.isActive());
+        values.put("sortOrder", domain.getSortOrder());
+        values.put("name", domain.getName());
+        values.put("timeZone", domain.getTimeZone());
+        values.put("latitude", domain.getLatitude());
+        values.put("longitude", domain.getLongitude());
+        values.put("zoomLevel", domain.getZoomLevel());
+        values.put("messageSortOrder", domain.getMessageSortOrder());
+        values.put("color", domain.getColor());
+        values.put("publish", domain.getPublish());
+        values.put("atons", domain.getAtons());
+        values.put("templates", domain.getTemplates());
+        values.put("areas", domain.getAreas().stream().map(Area::getId).sorted().toList());
+        values.put("categories", domain.getCategories().stream().map(Category::getId).sorted().toList());
+        values.put("messageSeries", domain.getMessageSeries().stream().map(MessageSeries::getSeriesId).sorted().toList());
+        return values;
+    }
+
+    /**
+     * Saves a domain of an import: a new one, or a stored one whose active flag the import has turned, the only
+     * change an import makes to a stored domain ({@code BatchDomainImportProcessor})
+     *
+     * @param domain the domain
+     * @return the saved domain
+     */
+    @Transactional
+    public Domain saveImportedDomain(Domain domain) {
+        boolean created = domain.isNew();
+        Domain saved = saveEntity(domain);
+        if (created) {
+            changeRecordService.record(ChangeKind.DOMAIN, saved.getDomainId(), ChangeAction.CREATED, valuesOf(saved));
+        } else {
+            changeRecordService.recordUpdate(ChangeKind.DOMAIN, saved.getDomainId(),
+                    Map.of("active", !saved.isActive()), Map.of("active", saved.isActive()));
+        }
+        return saved;
     }
 
     /**
@@ -346,11 +400,14 @@ public class DomainService extends BaseService {
         // The insert reaches the database now, not at the commit: a row it refuses (a value longer than its column)
         // fails here, before Keycloak is asked to make the domain's client (DOMAIN4)
         em.flush();
+        changeRecordService.record(ChangeKind.DOMAIN, domain.getDomainId(), ChangeAction.CREATED, valuesOf(domain));
 
         // If request, create the domain in Keycloak - but do not throw an error in case of an error
         if (createInKeycloak) {
             try {
-                keycloakService.createKeycloakDomain(domain);
+                if (keycloakService.createKeycloakDomain(domain)) {
+                    recordKeycloakClient(domain);
+                }
             } catch (Exception e) {
                 log.error("Error creating new domain in Keycloak", e);
             }
@@ -369,10 +426,16 @@ public class DomainService extends BaseService {
 
         Domain domain = domainLookupService.findByDomainId(domainId);
         if (domain != null) {
+            changeRecordService.record(ChangeKind.DOMAIN, domainId, ChangeAction.DELETED, valuesOf(domain));
             remove(domain);
             return true;
         }
         return false;
+    }
+
+    private void recordKeycloakClient(Domain domain) {
+        changeRecordService.recordMade(ChangeKind.DOMAIN, domain.getDomainId(), ChangeAction.UPDATED,
+                Map.of("keycloakClient", "created"));
     }
 
     /**
@@ -384,6 +447,9 @@ public class DomainService extends BaseService {
         long t0 = System.currentTimeMillis();
 
         boolean result = keycloakService.createKeycloakDomain(domain);
+        if (result) {
+            recordKeycloakClient(domain);
+        }
 
         log.info(String.format("Created domain %s in Keycloak in %d ms. Result: %s",
                 domain.getDomainId(), System.currentTimeMillis() - t0, result));

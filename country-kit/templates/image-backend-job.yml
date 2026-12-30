@@ -3,8 +3,9 @@
 # pack the country takes, pinned or its own, into fe/.niord/packs/<lang>/; the country's pom
 # copies each pack's backend half and flag from there into the jar, and the pom's check refuses a
 # build in which one of them is missing, so set-up runs before Maven. The split jar and the image
-# tools leave this job only as backend-dist.tar with its SHA-256 (a tar keeps the scripts' modes,
-# which an Actions artifact does not), which the push job verifies. The jar's name is the MODULE
+# tools leave this job only as backend-dist.tar (a tar keeps the scripts' modes, which an Actions
+# artifact does not), whose SHA-256 is this job's output: the app-image job checks it and builds the
+# image from it. The jar's name is the MODULE
 # of this workflow's env, the artifactId of the country's deployable, which the country sets.
 backend:
   name: Backend (set-up, jar, override check, split)
@@ -16,6 +17,7 @@ backend:
     packages: read
   outputs:
     version: ${{ steps.base.outputs.version }}
+    dist-sha256: ${{ steps.pack.outputs.sha256 }}
   defaults:
     run:
       working-directory: be
@@ -103,10 +105,12 @@ backend:
         set -euo pipefail
         target/k8s/scripts/split-jar.sh "target/$MODULE-$BASE.jar" target/dist "$MODULE"
     - name: Pack the split jar and the image tools with their SHA-256
+      id: pack
       run: |
         set -euo pipefail
         tar -cf backend-dist.tar target/dist target/k8s
         sha256sum backend-dist.tar | tee backend-dist.tar.sha256
+        echo "sha256=$(cut -d' ' -f1 backend-dist.tar.sha256)" >> "$GITHUB_OUTPUT"
     - uses: actions/upload-artifact@v4
       with:
         name: backend-dist

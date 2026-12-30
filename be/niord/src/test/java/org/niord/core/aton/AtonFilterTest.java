@@ -19,6 +19,7 @@ package org.niord.core.aton;
 import org.junit.jupiter.api.Test;
 import org.niord.core.aton.vo.AtonNodeVo;
 import org.niord.core.aton.vo.AtonTagVo;
+import org.niord.core.web.NiordWebException;
 
 import javax.script.ScriptException;
 import java.util.ArrayList;
@@ -30,7 +31,10 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicLong;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -377,13 +381,13 @@ public class AtonFilterTest {
 
     @Test
     public void aSlowMatchDoesNotHoldUpOtherMatches() throws Exception {
-        // The patterns are regular expressions from the filter text, and a match has no time limit. One slow
-        // match must occupy only its own thread: nothing is shared between matches.
+        // The patterns are regular expressions from the filter text, and a match may take up to the time limit of
+        // its request. One slow match must occupy only its own thread: nothing is shared between requests.
         CountDownLatch inSlowMatch = new CountDownLatch(1);
         CountDownLatch release = new CountDownLatch(1);
         AtonNodeVo slowAton = new AtonNodeVo() {
             @Override
-            public boolean k(String keyPattern) {
+            public boolean k(String keyPattern, MatchDeadline deadline) {
                 inSlowMatch.countDown();
                 try {
                     release.await(30, TimeUnit.SECONDS);
@@ -408,6 +412,50 @@ public class AtonFilterTest {
         } finally {
             release.countDown();
             executor.shutdownNow();
+        }
+    }
+
+    @Test
+    public void aMatchPastItsDeadlineIsRefusedAndNotAnsweredFalse() throws ScriptException {
+        AtomicLong nanos = new AtomicLong();
+        MatchDeadline deadline = MatchDeadline.start(nanos::get);
+        String text = "aton.kv('seamark:type', 'buoy.*')";
+        AtonFilter filter = AtonFilter.getInstance(text);
+
+        nanos.set(MatchDeadline.MAX_TIME.toNanos());
+        assertTrue(filter.matches(createBuoyAton(), deadline), "within the time a filter answers as always");
+
+        nanos.incrementAndGet();
+        NiordWebException refused = assertThrows(NiordWebException.class,
+                () -> filter.matches(createBuoyAton(), deadline));
+        assertEquals(400, refused.getStatusCode().value());
+        assertTrue(refused.getReason().contains(text), "the sentence names the filter: " + refused.getReason());
+        // The deadline is the request's: the AtoNs of a list and the next filter are refused by it too
+        assertThrows(NiordWebException.class, () -> filter.matches(List.of(createBuoyAton()), deadline));
+        assertThrows(NiordWebException.class,
+                () -> AtonFilter.getInstance("!aton.k('none')").matches(createBuoyAton(), deadline));
+    }
+
+    @Test
+    public void theClockIsLookedAtWhileAMatchReadsAText() {
+        // The clock moves past the deadline at its third reading: the start, the start of the match, and then only
+        // a reading while the text is matched can end it
+        AtomicInteger readings = new AtomicInteger();
+        MatchDeadline deadline = MatchDeadline.start(
+                () -> readings.incrementAndGet() < 3 ? 0 : MatchDeadline.MAX_TIME.toNanos() + 1);
+
+        assertThrows(MatchDeadline.PassedException.class, () -> deadline.matches("a".repeat(5000), "a*"));
+        assertEquals(3, readings.get());
+    }
+
+    @Test
+    public void aMatchWithADeadlineAnswersAsStringMatches() {
+        MatchDeadline deadline = MatchDeadline.start(() -> 0);
+        for (String text : List.of("", "light_minor", "Grå Bøje", "a\nb", "aa", "x".repeat(3000))) {
+            for (String pattern : List.of("", ".*", "light.*", "(?i)grå bøje", "(a)\\1", "(?s)a.b", "^x+$", "[^x]*",
+                    "\\bGrå\\b.*", "(?=x).*")) {
+                assertEquals(text.matches(pattern), deadline.matches(text, pattern), pattern + " on " + text);
+            }
         }
     }
 

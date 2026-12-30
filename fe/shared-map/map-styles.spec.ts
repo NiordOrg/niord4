@@ -8,7 +8,7 @@ import Polygon from 'ol/geom/Polygon';
 import Circle from 'ol/style/Circle';
 import Icon from 'ol/style/Icon';
 import Style from 'ol/style/Style';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
 import { type PortrayalSelectRow, selectStyleId, styleForMessageFeature } from './map-styles';
 
@@ -241,10 +241,14 @@ function expectAnchor(actual: readonly number[], expected: readonly [number, num
   expect(actual[1]).toBeCloseTo(expected[1], 6);
 }
 
-function tagXs(style: Style, feature: Feature): number[] {
+function tagPositions(style: Style, feature: Feature): number[][] {
   const geometry = style.getGeometryFunction()(feature) as Geometry;
   expect(geometry).toBeInstanceOf(MultiPoint);
-  return (geometry as MultiPoint).getCoordinates().map(([x]) => x);
+  return (geometry as MultiPoint).getCoordinates();
+}
+
+function tagXs(style: Style, feature: Feature): number[] {
+  return tagPositions(style, feature).map(([x]) => x);
 }
 
 const PEN_COLOUR = '#c045d1';
@@ -303,6 +307,64 @@ describe.each([
     const coarse = tagXs(styleForMessageFeature(feature, BASE, 100)[1], feature);
     expect(coarse).toHaveLength(7);
     expect(coarse[0]).toBeCloseTo(7000, 6);
+  });
+
+  it('places the tags of a line with several segments by the length along it', () => {
+    const line = new LineString([
+      [0, 0],
+      [300, 400],
+      [300, 400],
+      [300, 1000],
+      [-200, 1000],
+      [-200, 990],
+    ]);
+    const feature = feat(line, { mainType });
+    const total = line.getLength();
+    for (const resolution of [0.05, 0.5, 2, 3]) {
+      const spacing = 140 * resolution;
+      const tags = tagPositions(styleForMessageFeature(feature, BASE, resolution)[1], feature);
+      const expected: number[][] = [];
+      for (let d = spacing / 2; d < total; d += spacing) {
+        expected.push(line.getCoordinateAt(d / total));
+      }
+      expect(tags).toHaveLength(expected.length);
+      tags.forEach(([x, y], i) => {
+        expect(Math.abs(x - expected[i][0])).toBeLessThan(1e-6);
+        expect(Math.abs(y - expected[i][1])).toBeLessThan(1e-6);
+      });
+    }
+  });
+
+  it('gives a line shorter than half the spacing one tag, at its middle', () => {
+    const feature = feat(LINE(), { mainType });
+    expect(tagXs(styleForMessageFeature(feature, BASE, 5000)[1], feature)).toEqual([50000]);
+  });
+
+  it('gives a very long line 2000 tags far in, evenly spaced', () => {
+    const line = new LineString([
+      [-10_000_000, 0],
+      [10_000_000, 0],
+    ]);
+    const feature = feat(line, { mainType });
+    const xs = tagXs(styleForMessageFeature(feature, BASE, 0.5)[1], feature);
+    expect(xs).toHaveLength(2000);
+    expect(xs[0]).toBeCloseTo(-9_995_000, 3);
+    expect(xs[1999]).toBeCloseTo(9_995_000, 3);
+  });
+
+  it('draws a shape whose tag cannot be placed without the tag, and logs it once', () => {
+    const logged = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const area = POLY();
+    vi.spyOn(area, 'getInteriorPoint').mockImplementation(() => {
+      throw new Error('no interior point');
+    });
+    const feature = feat(area, { mainType });
+    const place = styleForMessageFeature(feature, BASE)[1].getGeometryFunction();
+
+    expect(place(feature)).toBeUndefined();
+    expect(place(feature)).toBeUndefined();
+    expect(logged).toHaveBeenCalledTimes(1);
+    logged.mockRestore();
   });
 
   it('rings the point symbol with the selection halo at 17 px and the hover halo at 21 px', () => {

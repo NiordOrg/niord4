@@ -27,12 +27,14 @@ import org.niord.core.message.MessageSearchParams;
 import org.niord.core.message.MessageSearchService;
 import org.niord.core.message.MessageSeries;
 import org.niord.core.message.MessageService;
+import org.niord.core.message.MessageVisibility;
 import org.niord.core.publication.PublicationResolver;
 import org.niord.core.publication.series.PublicationPublicAdapter;
 import org.niord.core.message.MemberSetDesignation;
 import org.niord.core.message.PublicationMemberSetSource;
 import org.niord.model.publication.PublicationVo;
 import org.niord.model.message.MainType;
+import org.niord.model.message.MessageVo;
 import org.niord.model.message.Status;
 import org.niord.model.search.PagedSearchResultVo;
 import org.slf4j.Logger;
@@ -65,6 +67,9 @@ public abstract class AbstractApiService {
     MessageSearchService messageSearchService;
 
     @Inject
+    MessageVisibility messageVisibility;
+
+    @Inject
     PublicationResolver publicationResolver;
 
     @Inject
@@ -94,6 +99,16 @@ public abstract class AbstractApiService {
         return message != null && message.getStatus().isPublic()
                 ? message
                 : null;
+    }
+
+    /**
+     * Leaves out of the messages of an answer the references to messages that are not public, whoever asks: this is
+     * the public API. Called once for the whole answer.
+     *
+     * @param messages the value objects of the answer
+     */
+    void dropHiddenReferences(List<MessageVo> messages) {
+        messageVisibility.dropHiddenReferences(messages, Set.of());
     }
 
     /**

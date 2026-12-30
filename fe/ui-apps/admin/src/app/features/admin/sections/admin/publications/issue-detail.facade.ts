@@ -599,7 +599,16 @@ export class IssueDetailFacade {
             // frozen issue answers with none, which is exactly the moment the rows
             // from the sitting before must stop being offered.
             tap((workbench) => {
-              this.previews.set(workbench.previews ?? []);
+              // What a render did not print is known to the render's own answer alone, so it is
+              // carried over to the row of that same render.
+              this.previews.update((shown) =>
+                (workbench.previews ?? []).map((row) => {
+                  const same = shown.find(
+                    (other) => other.lang === row.lang && other.renderedAt === row.renderedAt,
+                  );
+                  return same?.notPrinted ? { ...row, notPrinted: same.notPrinted } : row;
+                }),
+              );
               // Kept outside the state for the reason given where it is declared:
               // it keys the read, and a key that empties while its own request is
               // in flight re-keys the request.

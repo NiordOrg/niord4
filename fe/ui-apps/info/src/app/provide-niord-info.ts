@@ -1,7 +1,8 @@
 import { isDevMode, makeEnvironmentProviders } from '@angular/core';
-import { provideTransloco } from '@jsverse/transloco';
+import { provideTransloco, provideTranslocoTranspiler } from '@jsverse/transloco';
 import { NiordInfoConfig, NIORD_INFO_CONFIG } from './niord-info.config';
 import { NiordTranslocoLoader } from './i18n/niord-transloco-loader';
+import { SinglePassTranspiler } from './i18n/single-pass-transpiler';
 
 export function provideNiordInfo(config: NiordInfoConfig) {
   return makeEnvironmentProviders([
@@ -18,5 +19,6 @@ export function provideNiordInfo(config: NiordInfoConfig) {
       },
       loader: NiordTranslocoLoader,
     }),
+    provideTranslocoTranspiler(SinglePassTranspiler),
   ]);
 }

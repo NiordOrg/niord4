@@ -96,6 +96,7 @@ import org.niord.core.publication.series.vo.PublicationIssueVo;
 import org.niord.core.publication.series.vo.SystemPublicationIssueVo;
 
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.Date;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -975,6 +976,12 @@ public class PublicationIssueRestService {
      * that is not a number, is refused as INVALID_INSTANT. No body, or no `at`,
      * keeps the series' default instant, so older clients and scripts are
      * answered as before.
+     *
+     * WHAT THE REPORT LEAVES OUT. Each row's `notPrinted` names the members the
+     * report's template does not print, by short id, else title; empty when it
+     * prints them all. Some reports leave members out on purpose, so it is told
+     * and not refused. A member the template wrote and the finished document does
+     * not hold is refused, as the release refuses it: DOCUMENT_INCOMPLETE.
      */
     @PostMapping(value = "/issue/{publicId}/preview", produces = MediaType.APPLICATION_JSON_VALUE)
     @RolesAllowed(Roles.ADMIN)
@@ -992,6 +999,7 @@ public class PublicationIssueRestService {
             Map<String, Object> row = new LinkedHashMap<>();
             row.put("lang", p.lang());
             row.put("renderedAt", p.renderedAt().getTime());
+            row.put("notPrinted", p.notPrinted());
             out.add(row);
         }
         return out;
@@ -1513,17 +1521,21 @@ public class PublicationIssueRestService {
     @VersionChecked
     public SystemPublicationIssueVo uploadFile(@PathVariable("publicId") String publicId,
                                                @PathVariable("lang") String lang,
-                                               @RequestParam(name = "version", required = false)
-                                               Integer version,
                                                MultipartHttpServletRequest request) throws Exception {
+        // The revision the caller composed the upload against travels as ?version=, since a
+        // multipart body carries no place for it. Read from the address rather than bound as a
+        // @RequestParam: Spring would look for it in the body too, and so take the upload in
+        // before the caller's role is checked.
+        Integer version = StaleVersionGuard.versionOf(Collections.singletonMap("version",
+                WebUtils.queryParameter(request.getQueryString(), "version")));
+
         PublicationIssue issue = required(publicId);
         // Before a byte is read: an upload onto a released issue replaces the
         // document the public is downloading.
         domainGuard.assertWritable(issue);
-        // A multipart body carries no place for a revision, so it travels as a
-        // parameter. Worth asking for here more than anywhere: the upload archives
-        // whatever it replaces, and replacing a file somebody else already
-        // corrected buries their correction in the archive.
+        // Worth asking for here more than anywhere: the upload archives whatever it
+        // replaces, and replacing a file somebody else already corrected buries
+        // their correction in the archive.
         StaleVersionGuard.check(issue, version);
 
         Map<String, InputStream> files = WebUtils.getMultipartFiles(request);

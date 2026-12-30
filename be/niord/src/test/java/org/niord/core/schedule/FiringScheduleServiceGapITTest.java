@@ -441,6 +441,118 @@ class FiringScheduleServiceGapITTest extends ITTest {
     }
 
     // ------------------------------------------------------------------------------------------- //
+    // A period is changed as a period of its own area only, and its legacy id is the stored one
+    // ------------------------------------------------------------------------------------------- //
+
+    private static final Date SAVED_DAY = new Date(1_600_000_000_000L);
+
+    /** A period of the saved day, the given number of hours after its noon */
+    private static Date hour(int hours) {
+        return new Date(SAVED_DAY.getTime() + hours * 3_600_000L);
+    }
+
+    private static FiringPeriodVo periodVo(Integer id, Date from, Date to, String legacyId) {
+        FiringPeriodVo vo = new FiringPeriodVo();
+        vo.setId(id);
+        vo.setFromDate(from);
+        vo.setToDate(to);
+        vo.setLegacyId(legacyId);
+        return vo;
+    }
+
+    /** The save of the area's periods on the saved day */
+    private FiringAreaPeriodsVo save(Area area, FiringPeriodVo... periods) {
+        FiringAreaPeriodsVo update = new FiringAreaPeriodsVo();
+        update.setArea(new org.niord.core.area.vo.SystemAreaVo());
+        update.getArea().setId(area.getId());
+        update.setFiringPeriods(new ArrayList<>(List.of(periods)));
+        return service.updateFiringAreaPeriodsForDate(update, SAVED_DAY, "en");
+    }
+
+    /** The stored periods of the area, each as its id, from, to and legacy id */
+    private List<List<Object>> stored(Area area) {
+        em.flush();
+        em.clear();
+        return em.createNamedQuery("FiringPeriod.findByArea", FiringPeriod.class)
+                .setParameter("area", em.find(Area.class, area.getId()))
+                .getResultList().stream()
+                .map(fp -> java.util.Arrays.<Object>asList(fp.getId(), fp.getFromDate().getTime(),
+                        fp.getToDate().getTime(), fp.getLegacyId()))
+                .toList();
+    }
+
+    @Test
+    @Transactional
+    void aSaveThatNamesAPeriodOfAnotherAreaOrOneThatIsGoneIsRefusedAndChangesNothing() {
+        Area area = newFiringArea("IT FA own " + System.nanoTime());
+        Area other = newFiringArea("IT FA other " + System.nanoTime());
+        Integer own = service.addFiringPeriod(newPeriod(area, hour(1), hour(2))).getId();
+        Integer others = service.addFiringPeriod(newPeriod(other, hour(1), hour(2))).getId();
+        // One that began the day before: a save that sends it back unchanged leaves it as stored
+        Integer othersOfTheDayBefore = service.addFiringPeriod(newPeriod(other, hour(-30), hour(3))).getId();
+        Integer gone = service.addFiringPeriod(newPeriod(area, hour(5), hour(6))).getId();
+        service.deleteFiringPeriod(gone);
+        List<List<Object>> areaBefore = stored(area);
+        List<List<Object>> otherBefore = stored(other);
+        assertEquals(1, areaBefore.size());
+        assertEquals(2, otherBefore.size());
+
+        for (FiringPeriodVo refused : List.of(
+                periodVo(others, hour(8), hour(9), null),
+                periodVo(othersOfTheDayBefore, hour(-30), hour(3), null),
+                periodVo(gone, hour(5), hour(6), null))) {
+            // The refused period comes last, after a new one and a change of the area's own
+            NiordWebException ex = assertThrows(NiordWebException.class, () -> save(area,
+                    periodVo(null, hour(10), hour(11), null), periodVo(own, hour(3), hour(4), null), refused));
+            assertEquals(409, ex.getStatusCode().value());
+            assertEquals("Firing period " + refused.getId() + " is not among the periods of area " + area.getId()
+                    + "; load the day again", ex.getReason(), "one text, whether the period is gone or another area's");
+            assertEquals(areaBefore, stored(area), "the area's periods are as before, and none is added");
+            assertEquals(otherBefore, stored(other), "and so are the other area's");
+        }
+    }
+
+    @Test
+    @Transactional
+    void aSinglePeriodIsUpdatedInItsOwnAreaOnly() {
+        Area area = newFiringArea("IT FA own " + System.nanoTime());
+        Area other = newFiringArea("IT FA other " + System.nanoTime());
+        Integer others = service.addFiringPeriod(newPeriod(other, hour(1), hour(2))).getId();
+        List<List<Object>> before = stored(other);
+
+        FiringPeriod template = newPeriod(area, hour(8), hour(9));
+        template.setId(others);
+        NiordWebException ex = assertThrows(NiordWebException.class, () -> service.updateFiringPeriod(template));
+
+        assertEquals(409, ex.getStatusCode().value());
+        assertEquals(before, stored(other));
+    }
+
+    @Test
+    @Transactional
+    void aSaveKeepsTheStoredLegacyIdAndGivesANewPeriodNone() {
+        Area area = newFiringArea("IT FA legacy " + System.nanoTime());
+        FiringPeriod withLegacyId = newPeriod(area, hour(1), hour(2));
+        withLegacyId.setLegacyId("IT-stored");
+        Integer first = service.addFiringPeriod(withLegacyId).getId();
+        Integer second = service.addFiringPeriod(newPeriod(area, hour(3), hour(4))).getId();
+        em.flush();
+
+        save(area,
+                periodVo(first, hour(1), hour(3), "IT-sent"),
+                periodVo(second, hour(4), hour(5), "IT-sent"),
+                periodVo(null, hour(6), hour(7), "IT-sent"));
+
+        List<List<Object>> after = stored(area);
+        assertEquals(3, after.size());
+        assertEquals(java.util.Arrays.<Object>asList(first, hour(1).getTime(), hour(3).getTime(), "IT-stored"),
+                after.get(0), "the stored legacy id is kept");
+        assertEquals(java.util.Arrays.<Object>asList(second, hour(4).getTime(), hour(5).getTime(), null),
+                after.get(1), "a stored period without one gets none");
+        assertNull(after.get(2).get(3), "and neither does a new period");
+    }
+
+    // ------------------------------------------------------------------------------------------- //
     // generateFiringAreaMessages - message tag wiring
     // ------------------------------------------------------------------------------------------- //
 

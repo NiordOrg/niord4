@@ -92,7 +92,10 @@ export class SourcesPage {
   private readonly importLabel = translateSignal('admin.sources.menu.import');
 
   protected readonly cogItems = computed<MenuItem[]>(() => [
-    { label: this.exportLabel(), command: () => this.downloads.openPublic(this.api.exportUrl()) },
+    {
+      label: this.exportLabel(),
+      command: () => this.downloads.openTicketed(this.api.exportUrl(), 'user'),
+    },
     { label: this.importLabel(), command: () => this.importDialog().open() },
   ]);
 

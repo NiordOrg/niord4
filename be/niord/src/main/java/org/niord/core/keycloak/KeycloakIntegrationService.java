@@ -19,14 +19,19 @@ import org.springframework.stereotype.Service;
 
 import java.io.InputStream;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
+import java.util.function.Function;
 import java.util.stream.Collectors;
 
 import org.apache.commons.lang3.StringUtils;
+import org.keycloak.admin.client.CreatedResponseUtil;
 import org.keycloak.admin.client.Keycloak;
 import org.keycloak.admin.client.resource.ClientResource;
 import org.keycloak.admin.client.resource.RealmResource;
+import org.keycloak.admin.client.resource.RoleMappingResource;
 import org.keycloak.admin.client.resource.UserResource;
 import org.keycloak.representations.idm.ClientRepresentation;
 import org.keycloak.representations.idm.CredentialRepresentation;
@@ -34,6 +39,9 @@ import org.keycloak.representations.idm.GroupRepresentation;
 import org.keycloak.representations.idm.RoleRepresentation;
 import org.keycloak.representations.idm.UserRepresentation;
 import org.niord.core.NiordApp;
+import org.niord.core.changes.ChangeAction;
+import org.niord.core.changes.ChangeKind;
+import org.niord.core.changes.ChangeRecordService;
 import org.niord.core.domain.Domain;
 import org.niord.core.settings.Setting.Type;
 import org.niord.core.settings.annotation.Setting;
@@ -104,6 +112,10 @@ public class KeycloakIntegrationService {
 
     @Inject
     NiordApp app;
+
+    /** An account is recorded here, step by step: a password Keycloak refuses leaves the account changed */
+    @Inject
+    ChangeRecordService changeRecordService;
 
     private Logger log = LoggerFactory.getLogger(KeycloakIntegrationService.class);
 
@@ -255,6 +267,16 @@ public class KeycloakIntegrationService {
     }
 
     /**
+     * Returns the id Keycloak knows each client by, keyed by the client id (a domain's client id is the domain's id).
+     * Keycloak leaves out the clients the caller may not view.
+     */
+    public Map<String, String> getKeycloakClientUuids() throws Exception {
+        return adminCall(realm -> realm.clients().findAll()
+                .stream()
+                .collect(Collectors.toMap(ClientRepresentation::getClientId, ClientRepresentation::getId)));
+    }
+
+    /**
      * Creates a new Keycloak client based on the given domain template
      * @param domain the domain template
      * @return if the domain was successfully created
@@ -330,12 +352,15 @@ public class KeycloakIntegrationService {
     /******************************/
 
     /**
-     * Adds the user to Keycloak and the local Niord DB
+     * Adds the user to Keycloak. The password is set on the account Keycloak answers it created; a Keycloak id in the
+     * template is ignored.
      * @param user the template user to add
      */
     public void addKeycloakUser(UserVo user) throws Exception {
 
-        adminCall(realm -> {
+        boolean withPassword = StringUtils.isNotBlank(user.getKeycloakPassword());
+
+        String createdId = adminCall(realm -> {
             UserRepresentation userRep = new UserRepresentation();
             userRep.setUsername(user.getUsername());
             userRep.setEmail(user.getEmail());
@@ -354,15 +379,21 @@ public class KeycloakIntegrationService {
                     throw new Exception("Unable to create Keycloak user " + user.getUsername()
                             + ", status = " + response.getStatus());
                 }
-                // The Location header carries the new user id; the local DB tracks users by username,
-                // so the reset-password path (below) looks the user up by username when a password
-                // was supplied.
+                // The Location header carries the new account's id, which only the password step needs
+                if (!withPassword) {
+                    return null;
+                }
+                return response.getLocation() != null
+                        ? CreatedResponseUtil.getCreatedId(response)
+                        : findUserId(realm, user.getUsername());
             }
-            return null;
         });
 
-        // Check if we need to reset the user password
-        resetKeycloakPassword(user);
+        changeRecordService.recordMade(ChangeKind.USER, user.getUsername(), ChangeAction.CREATED, null);
+
+        if (withPassword) {
+            resetKeycloakPassword(createdId, user.getUsername(), user.getKeycloakPassword());
+        }
     }
 
     /**
@@ -371,11 +402,12 @@ public class KeycloakIntegrationService {
      */
     public void updateKeycloakUser(UserVo user) throws Exception {
 
-        adminCall(realm -> {
+        List<String> changedFields = adminCall(realm -> {
             UserResource userResource = realm.users().get(user.getKeycloakId());
 
             // Look up the original user
             UserRepresentation origUser = userResource.toRepresentation();
+            List<String> changed = changedFields(origUser, user);
 
             // Update the user
             origUser.setUsername(user.getUsername());
@@ -388,38 +420,73 @@ public class KeycloakIntegrationService {
             }
 
             userResource.update(origUser);
-            return null;
+            return changed;
         });
-
-        // Check if we need to reset the user password
-        resetKeycloakPassword(user);
-    }
-
-    /** Resets the user password **/
-    private void resetKeycloakPassword(UserVo user) throws Exception {
-
-        if (StringUtils.isBlank(user.getKeycloakPassword())) {
-            return;
+        if (!changedFields.isEmpty()) {
+            changeRecordService.recordMade(ChangeKind.USER, user.getUsername(), ChangeAction.UPDATED,
+                    Map.of("changed", changedFields));
         }
 
-        adminCall(realm -> {
-            String userId = user.getKeycloakId();
-            if (StringUtils.isBlank(userId)) {
-                List<UserRepresentation> users = realm.users().search(user.getUsername(), true);
-                if (users.isEmpty()) {
-                    throw new Exception("No user with username " + user.getUsername());
-                }
-                userId = users.get(0).getId();
-            }
+        if (StringUtils.isNotBlank(user.getKeycloakPassword())) {
+            resetKeycloakPassword(user.getKeycloakId(), user.getUsername(), user.getKeycloakPassword());
+        }
+    }
 
+    /**
+     * The names of the account's fields that the update changes. A change record holds the names only: the name and
+     * the address of a person are not kept past the account.
+     */
+    private static List<String> changedFields(UserRepresentation account, UserVo user) {
+        List<String> changed = new ArrayList<>();
+        if (differs(account.getEmail(), user.getEmail())) {
+            changed.add("email");
+        }
+        if (differs(account.getFirstName(), user.getFirstName())) {
+            changed.add("firstName");
+        }
+        if (differs(account.getLastName(), user.getLastName())) {
+            changed.add("lastName");
+        }
+        if (Boolean.FALSE.equals(account.isEnabled())) {
+            changed.add("enabled");
+        }
+        if (user.getKeycloakActions() != null && !Set.copyOf(user.getKeycloakActions()).equals(
+                account.getRequiredActions() == null ? Set.of() : Set.copyOf(account.getRequiredActions()))) {
+            changed.add("requiredActions");
+        }
+        return changed;
+    }
+
+    private static boolean differs(String before, String after) {
+        return !StringUtils.defaultString(before).equals(StringUtils.defaultString(after));
+    }
+
+    /** Returns the id of the account with exactly this username; Keycloak does not tell letter case apart **/
+    private String findUserId(RealmResource realm, String username) throws Exception {
+        return realm.users().searchByUsername(username, true).stream()
+                .filter(u -> u.getUsername().equalsIgnoreCase(username))
+                .map(UserRepresentation::getId)
+                .findFirst()
+                .orElseThrow(() -> new Exception("Keycloak user " + username + " was created but is not found"));
+    }
+
+    /**
+     * Sets the password of the account with the given Keycloak id. The log says whose password was set and by whom,
+     * never the password.
+     */
+    private void resetKeycloakPassword(String userId, String username, String password) throws Exception {
+        adminCall(realm -> {
             CredentialRepresentation credential = new CredentialRepresentation();
             credential.setType(CredentialRepresentation.PASSWORD);
-            credential.setValue(user.getKeycloakPassword());
+            credential.setValue(password);
             credential.setTemporary(false);
 
             realm.users().get(userId).resetPassword(credential);
             return null;
         });
+        log.info("Password of Keycloak user " + username + " set by "
+                + currentUserContext.getCallerPrincipal().getClaimAsString("preferred_username"));
+        changeRecordService.recordMade(ChangeKind.USER, username, ChangeAction.UPDATED, Map.of("password", "set"));
     }
 
     /**
@@ -501,6 +568,15 @@ public class KeycloakIntegrationService {
     }
 
     /**
+     * Returns the path of the group in Keycloak's group tree
+     * @param groupId the Keycloak group ID
+     * @return the path, which ends with the group's name
+     */
+    public String getKeycloakGroupPath(String groupId) throws Exception {
+        return adminCall(realm -> realm.groups().group(groupId).toRepresentation().getPath());
+    }
+
+    /**
      * Assign the user to the given group
      * @param userId the Keycloak user ID
      * @param groupId the Keycloak group ID
@@ -524,14 +600,53 @@ public class KeycloakIntegrationService {
         });
     }
 
-    /** Returns the Keycloak client (domain) roles for the given group */
-    public List<String> getKeycloakRoles(Domain domain, String groupId) throws Exception {
+    /**
+     * Returns the roles of the client that are mapped to the group itself: not those of a parent group, and a
+     * composite role by its own name only
+     * @param clientUuid the id Keycloak knows the client by, see {@link #getKeycloakClientUuids()}
+     * @param groupId the Keycloak group ID
+     */
+    public List<String> getKeycloakRoles(String clientUuid, String groupId) throws Exception {
+        return adminCall(realm -> realm.groups().group(groupId).roles().clientLevel(clientUuid).listAll()
+                .stream()
+                .map(RoleRepresentation::getName)
+                .collect(Collectors.toList()));
+    }
+
+    /**
+     * Returns the roles a member of the group gets on each of the clients: the group's own and its parent groups',
+     * with the roles inside a composite role
+     * @param groupId the Keycloak group ID
+     * @param clientUuids the clients to read, client id to the id Keycloak knows the client by
+     * @return the role names by client id
+     */
+    public Map<String, Set<String>> getEffectiveGroupRoles(String groupId, Map<String, String> clientUuids)
+            throws Exception {
+        return effectiveRoles(realm -> realm.groups().group(groupId).roles(), clientUuids);
+    }
+
+    /**
+     * Returns the roles the account holds on each of the clients: its own and its groups', with the roles inside a
+     * composite role
+     * @param userId the Keycloak user ID
+     * @param clientUuids the clients to read, client id to the id Keycloak knows the client by
+     * @return the role names by client id
+     */
+    public Map<String, Set<String>> getEffectiveUserRoles(String userId, Map<String, String> clientUuids)
+            throws Exception {
+        return effectiveRoles(realm -> realm.users().get(userId).roles(), clientUuids);
+    }
+
+    private Map<String, Set<String>> effectiveRoles(Function<RealmResource, RoleMappingResource> holder,
+                                                    Map<String, String> clientUuids) throws Exception {
         return adminCall(realm -> {
-            ClientRepresentation client = getKeycloakDomainClient(realm, domain.getDomainId());
-            return realm.groups().group(groupId).roles().clientLevel(client.getId()).listAll()
+            RoleMappingResource mappings = holder.apply(realm);
+            Map<String, Set<String>> roles = new HashMap<>();
+            clientUuids.forEach((clientId, uuid) -> roles.put(clientId, mappings.clientLevel(uuid).listEffective()
                     .stream()
                     .map(RoleRepresentation::getName)
-                    .collect(Collectors.toList());
+                    .collect(Collectors.toSet())));
+            return roles;
         });
     }
 }

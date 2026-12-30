@@ -15,6 +15,16 @@
  */
 package org.niord.core.message;
 
+import ch.qos.logback.classic.Level;
+import ch.qos.logback.classic.Logger;
+import ch.qos.logback.classic.spi.ILoggingEvent;
+import ch.qos.logback.core.read.ListAppender;
+import org.niord.model.DataFilter;
+import org.niord.model.message.MessageVo;
+import org.slf4j.LoggerFactory;
+import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.security.oauth2.jwt.Jwt;
+import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.ApplicationContext;
 import jakarta.jms.ConnectionFactory;
@@ -40,6 +50,7 @@ import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
@@ -72,8 +83,13 @@ class MessageStatusPublishITTest extends ITTest {
 
     private static final long RECEIVE_TIMEOUT_MS = 15_000;
 
+    private static final String LOGIN = "it-status-line-editor";
+
     @Autowired
     MessageService messageService;
+
+    @Autowired
+    MessageQueryService messageQueryService;
 
     @PersistenceContext
     EntityManager em;
@@ -92,6 +108,7 @@ class MessageStatusPublishITTest extends ITTest {
     /** Removes the committed messages the broadcast tests create, keeping the suite independent. */
     @AfterEach
     void cleanup() {
+        SecurityContextHolder.clearContext();
         for (Integer id : createdMessageIds) {
             Tx.requiringNew().run(() -> {
                 em.createQuery("delete from MessageHistory mh where mh.message.id = :id")
@@ -188,6 +205,149 @@ class MessageStatusPublishITTest extends ITTest {
                 "TwitterMessageListener must subscribe to the same topic the publisher broadcasts on (JMS1)");
     }
 
+    // ------------------------------------------------------------------------------------------- //
+    // The log: who changed the status of which message
+    // ------------------------------------------------------------------------------------------- //
+
+    /** The lines the message service writes while the work runs, at the level */
+    private static List<String> logOf(Level level, String part, Tx.ThrowingRunnable work) throws Exception {
+        Logger logger = (Logger) LoggerFactory.getLogger(MessageService.class);
+        ListAppender<ILoggingEvent> appender = new ListAppender<>();
+        appender.start();
+        logger.addAppender(appender);
+        try {
+            work.run();
+        } finally {
+            logger.detachAppender(appender);
+        }
+        return List.copyOf(appender.list).stream()
+                .filter(event -> event.getLevel() == level)
+                .map(ILoggingEvent::getFormattedMessage)
+                .filter(line -> line.contains(part))
+                .toList();
+    }
+
+    private static final String STATUS_LINE = " changed status from ";
+
+    private static void signIn(String username) {
+        Jwt jwt = Jwt.withTokenValue("token").header("alg", "none").subject("id-" + username)
+                .claim("preferred_username", username).build();
+        SecurityContextHolder.getContext().setAuthentication(new JwtAuthenticationToken(jwt, List.of()));
+    }
+
+    /** A committed message at the status, made by nobody */
+    private String committed(String title, Status status) {
+        return Tx.requiringNew().call(() -> {
+            Message created = createDraftNw(title, FUTURE_PUBLISH_DATE);
+            createdMessageIds.add(created.getId());
+            if (status == Status.VERIFIED) {
+                messageService.updateStatus(created.getUid(), Status.VERIFIED);
+            }
+            return created.getUid();
+        });
+    }
+
+    @Test
+    void aPublicationWritesOneLineWithTheMessageTheStatusesAndTheUser() throws Exception {
+        String uid = Tx.requiringNew().call(() -> {
+            Message created = createDraftNw("Line on publish");
+            createdMessageIds.add(created.getId());
+            messageService.updateStatus(created.getUid(), Status.VERIFIED);
+            return created.getUid();
+        });
+        signIn(LOGIN);
+
+        List<String> lines = logOf(Level.INFO, STATUS_LINE,
+                () -> Tx.requiringNew().run(() -> messageService.updateStatus(uid, Status.PUBLISHED)));
+
+        String shortId = Tx.requiringNew().call(() -> messageQueryService.findByUid(uid).getShortId());
+        assertNotNull(shortId, "the published message has a short id");
+        assertEquals(List.of("Message " + uid + " (" + shortId + ") changed status from VERIFIED to PUBLISHED by "
+                + LOGIN), lines);
+    }
+
+    @Test
+    void aStatusChangeNoPersonMadeNamesTheSystem() throws Exception {
+        String uid = committed("Line of the system", Status.DRAFT);
+
+        assertEquals(List.of("Message " + uid + " (no short id) changed status from DRAFT to VERIFIED by system"),
+                logOf(Level.INFO, STATUS_LINE,
+                        () -> Tx.requiringNew().run(() -> messageService.updateStatus(uid, Status.VERIFIED))));
+    }
+
+    @Test
+    void aListOfTwoWritesTwoLines() throws Exception {
+        String first = committed("Line one of two", Status.DRAFT);
+        String second = committed("Line two of two", Status.DRAFT);
+
+        List<String> lines = logOf(Level.INFO, STATUS_LINE, () -> Tx.requiringNew().run(() -> {
+            messageService.updateStatus(first, Status.VERIFIED);
+            messageService.updateStatus(second, Status.VERIFIED);
+        }));
+
+        assertEquals(2, lines.size());
+        assertTrue(lines.get(0).contains(first) && lines.get(1).contains(second), lines.toString());
+    }
+
+    @Test
+    void aRefusedChangeAndOneThatIsTakenBackWriteNoLine() throws Exception {
+        String uid = committed("No line", Status.DRAFT);
+
+        assertEquals(List.of(), logOf(Level.INFO, STATUS_LINE, () -> {
+            assertThrows(IllegalStateException.class,
+                    () -> Tx.requiringNew().run(() -> messageService.updateStatus(uid, Status.PUBLISHED)));
+            assertThrows(IllegalStateException.class, () -> Tx.requiringNew().run(() -> {
+                messageService.updateStatus(uid, Status.VERIFIED);
+                throw new IllegalStateException("taken back");
+            }));
+        }));
+    }
+
+    @Test
+    void aVerifiedMessageThatIsEditedWritesItsReturnToDraft() throws Exception {
+        String uid = committed("Line on edit", Status.VERIFIED);
+
+        List<String> lines = logOf(Level.INFO, STATUS_LINE, () -> Tx.requiringNew().run(() -> {
+            Message template = draftNw("Line on edit, edited", FUTURE_PUBLISH_DATE);
+            template.setUid(uid);
+            template.setStatus(Status.VERIFIED);
+            messageService.updateMessage(template);
+        }));
+
+        assertEquals(List.of("Message " + uid + " (no short id) changed status from VERIFIED to DRAFT by system"), lines);
+    }
+
+    @Test
+    void aMessageCreatedInAnotherStatusThanDraftWritesItsLine() throws Exception {
+        List<String> lines = logOf(Level.INFO, STATUS_LINE, () -> Tx.requiringNew().run(() -> {
+            Message born = draftNw("Line on creation", FUTURE_PUBLISH_DATE);
+            born.setStatus(Status.VERIFIED);
+            createdMessageIds.add(messageService.createMessage(born).getId());
+        }));
+
+        assertEquals(1, lines.size());
+        assertTrue(lines.getFirst().endsWith(" changed status from none to VERIFIED by system"), lines.toString());
+    }
+
+    /** The history is bookkeeping: its failure is logged with what is needed to find the message, and thrown nowhere */
+    @Test
+    void aHistoryThatCannotBeSavedIsLoggedWithTheMessageAndTheUser() throws Exception {
+        signIn(LOGIN);
+        Message message = new Message() {
+            @Override
+            public <M extends MessageVo> M toVo(Class<M> type, DataFilter filter) {
+                throw new IllegalStateException("no snapshot");
+            }
+        };
+        message.setUid("11ecb8e0-a234-4de8-9c88-1dd0e4f4c11d");
+        message.setShortId("NW-014-17");
+        message.setStatus(Status.PUBLISHED);
+
+        assertEquals(List.of("Error saving a history entry for message 11ecb8e0-a234-4de8-9c88-1dd0e4f4c11d"
+                        + " (NW-014-17), status PUBLISHED, version 1, by " + LOGIN),
+                logOf(Level.ERROR, "history entry", () -> messageService.saveHistory(message)));
+    }
+
     /** Reads the private {@code messageStatusTopic} field a status listener subscribes to. */
     private static String topicFieldOf(Object listener) throws Exception {
         java.lang.reflect.Field f = listener.getClass().getDeclaredField("messageStatusTopic");
@@ -231,6 +391,10 @@ class MessageStatusPublishITTest extends ITTest {
     }
 
     private Message createDraftNw(String title, Date publishDateFrom) throws Exception {
+        return messageService.createMessage(draftNw(title, publishDateFrom));
+    }
+
+    private static Message draftNw(String title, Date publishDateFrom) {
         Message msg = new Message();
         MessageSeries series = new MessageSeries("dma-nw");
         series.setMainType(Type.COASTAL_WARNING.getMainType());
@@ -245,6 +409,6 @@ class MessageStatusPublishITTest extends ITTest {
         msg.addPart(part);
         MessageDesc d = msg.createDesc("en");
         d.setTitle(title);
-        return messageService.createMessage(msg);
+        return msg;
     }
 }

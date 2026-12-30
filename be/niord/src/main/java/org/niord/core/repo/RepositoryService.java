@@ -21,6 +21,8 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import org.apache.commons.lang3.StringUtils;
 import org.niord.core.NiordApp;
+import org.niord.core.publication.series.UnreleasedDocuments;
+import org.niord.core.publication.series.UnreleasedDocuments.Access;
 import org.niord.core.TestDataLabel;
 import org.niord.core.settings.annotation.Setting;
 import org.niord.core.user.Roles;
@@ -28,14 +30,17 @@ import org.niord.core.util.WebUtils;
 import org.niord.core.web.NiordWebException;
 import org.niord.core.web.ServedContentHeaders;
 import org.slf4j.Logger;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.core.io.FileSystemResource;
 import org.springframework.core.io.Resource;
+import org.springframework.http.CacheControl;
 import org.springframework.http.ContentDisposition;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.scheduling.annotation.Scheduled;
+import org.springframework.util.unit.DataSize;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -63,6 +68,7 @@ import java.util.ArrayList;
 import java.util.Date;
 import java.util.List;
 import java.util.Locale;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -79,10 +85,13 @@ import static org.niord.core.settings.Setting.Type;
  * <p>
  * The repository is public in as much as everybody can download every file under the served roots
  * ({@code messages/}, {@code publications/}, {@code temp/}; the archive of superseded publication editions,
- * {@code archive/}, answers like a missing file). Registered users with the "editor" role can upload files to a
- * sub-root of the repository, the temp root, and only there: both upload endpoints are confined to it. A temp
- * row expires a day after it was made and the hourly sweep deletes it. Files reach the committed folders only
- * when a message or publication is saved, through {@link #updateRepoFolderFromTempEditFolder}.
+ * {@code archive/}, answers like a missing file), except the files of a publication issue that is not released yet,
+ * which only a user of the issue's domain is given ({@link UnreleasedDocuments}).
+ * <p>
+ * Registered users with the "editor" role can upload files to a sub-root of the repository, the temp root, and only
+ * there: both upload endpoints are confined to it. A temp row expires a day after it was made and the hourly sweep
+ * deletes it. Files reach the committed folders only when a message or publication is saved, through
+ * {@link #updateRepoFolderFromTempEditFolder}.
  * <p>
  * Every path a request names is normalised through {@link #resolveInRepo} or {@link #validateTempRepoPath},
  * which collapse {@code .} and {@code ..} and refuse a path that leaves the repository (respectively the temp
@@ -100,6 +109,15 @@ public class RepositoryService {
 
     private static final Logger log = org.slf4j.LoggerFactory.getLogger(RepositoryService.class);
 
+    /** The most files an edit folder holds, far above what a message carries */
+    static final int MAX_EDIT_FOLDER_FILES = 200;
+
+    /** The most bytes an edit folder holds: ten uploads of the largest size */
+    static final long MAX_EDIT_FOLDER_BYTES = 500L << 20;
+
+    /** The most characters of a requested path that a log line holds */
+    private static final int MAX_LOGGED_PATH = 200;
+
     private final RepoStore store;
 
     private final RepoCache cache;
@@ -112,14 +130,27 @@ public class RepositoryService {
 
     private final TestDataPdfStamp testDataStamp;
 
+    private final UnreleasedDocuments unreleasedDocuments;
+
+    /** The size of all temporary files together above which an upload is refused */
+    private final DataSize tempUploadLimit;
+
+    /** The size of all temporary files together above which a message with files is not copied; the higher of the two */
+    private final DataSize tempCopyLimit;
+
     RepositoryService(RepoStore store, RepoCache cache, FileTypes fileTypes, ThumbnailService thumbnailService,
-                      NiordApp app, TestDataPdfStamp testDataStamp) {
+                      NiordApp app, TestDataPdfStamp testDataStamp, UnreleasedDocuments unreleasedDocuments,
+                      @Value("${niord.repo.temp-upload-limit}") DataSize tempUploadLimit,
+                      @Value("${niord.repo.temp-copy-limit}") DataSize tempCopyLimit) {
         this.store = store;
         this.cache = cache;
         this.fileTypes = fileTypes;
         this.thumbnailService = thumbnailService;
         this.app = app;
         this.testDataStamp = testDataStamp;
+        this.unreleasedDocuments = unreleasedDocuments;
+        this.tempUploadLimit = tempUploadLimit;
+        this.tempCopyLimit = tempCopyLimit;
     }
 
     /**
@@ -144,15 +175,14 @@ public class RepositoryService {
         String path = WebUtils.trimLeadingSlash(filePath);
         Optional<RepoFileInfo> file = servedFile(path);
 
-        // A path outside the repository, or outside the served roots, answers exactly like a missing file
-        if (file.isEmpty()) {
-            log.warn("Failed streaming file: " + path);
+        // A path outside the repository, or outside the served roots, answers exactly like a missing file, and so does
+        // the document of an unreleased issue to a caller from outside its domain: asked before the ETag is compared
+        Access access = file.map(f -> unreleasedDocuments.accessTo(f.path())).orElse(Access.HIDDEN);
+        if (file.isEmpty() || access == Access.HIDDEN) {
+            log.warn("Failed streaming file: " + StringUtils.abbreviate(path, MAX_LOGGED_PATH));
             return fileNotFound();
         }
         RepoFileInfo info = file.get();
-
-        // Set expiry to cacheTimeout minutes
-        Date expirationDate = new Date(System.currentTimeMillis() + 1000L * 60L * cacheTimeout);
 
         // FileTypes.getContentType returns null for an unknown extension; JAX-RS defaulted such a file to
         // application/octet-stream, so reproduce that (MediaType.parseMediaType(null) would otherwise throw).
@@ -162,7 +192,7 @@ public class RepositoryService {
         // a PDF by its name, or by its first bytes where the name does not say what the file is. Such a file keeps the
         // headers and the download name its own name gives it; only its bytes are the copy's.
         if (app.isNonProduction() && (isPdf(mediaType) || testDataStamp.looksLikePdf(info))) {
-            return streamTestDataCopy(info, mediaType, expirationDate, request, response);
+            return streamTestDataCopy(info, mediaType, access, request, response);
         }
 
         // Check for an ETag match — a WEAK validator of the form W/"<updatedMillis>_<size>", matching
@@ -170,15 +200,13 @@ public class RepositoryService {
         // The 304 carries the same security headers as the 200, since a cache replaces the stored ones with them.
         String etag = info.etag();
         if (new ServletWebRequest(request, response).checkNotModified(etag)) {
-            // ETag match -> checkNotModified already set 304 + the ETag header; add the Expires header.
+            // ETag match -> checkNotModified already set 304 + the ETag header; add the caching headers.
             log.trace("File unchanged. Return code 304");
-            HttpHeaders headers = fileSecurityHeaders(mediaType, info.name());
-            headers.setExpires(expirationDate.getTime());
+            HttpHeaders headers = fileHeaders(mediaType, info.name(), access);
             return ResponseEntity.status(HttpStatus.NOT_MODIFIED).headers(headers).build();
         }
 
-        HttpHeaders headers = fileSecurityHeaders(mediaType, info.name());
-        headers.setExpires(expirationDate.getTime());
+        HttpHeaders headers = fileHeaders(mediaType, info.name(), access);
         if ("HEAD".equals(request.getMethod())) {
             // The headers alone: Spring would run this handler for a HEAD and drop the body, after reading it all
             return ResponseEntity.ok()
@@ -197,12 +225,31 @@ public class RepositoryService {
     }
 
     /**
+     * The headers of a served file: the security headers, and how long it may be kept. A public file is kept for the
+     * cache timeout; the document of an unreleased issue is kept by nobody, since it is this caller's alone.
+     */
+    private HttpHeaders fileHeaders(MediaType mediaType, String fileName, Access access) {
+        HttpHeaders headers = fileSecurityHeaders(mediaType, fileName);
+        setCaching(headers, access == Access.PUBLIC ? Duration.ofMinutes(cacheTimeout) : null);
+        return headers;
+    }
+
+    /** Sets the time an answer expires; without one, the answer is not to be stored */
+    private static void setCaching(HttpHeaders headers, Duration expiry) {
+        if (expiry != null) {
+            headers.setExpires(System.currentTimeMillis() + expiry.toMillis());
+        } else {
+            headers.setCacheControl(CacheControl.noStore());
+        }
+    }
+
+    /**
      * Streams the copy of a stored PDF that carries the test-data mark ({@link TestDataPdfStamp}), as a file of the
      * cache tree: its length, a {@code HEAD} and a {@code Range} request come from the copy. The download keeps the
      * row's name; the ETag is the copy's own ({@link TestDataPdfStamp#etag}), which is never the row's. A PDF that
      * cannot carry the mark is refused ({@link #testDataRefusal()}).
      */
-    private ResponseEntity<?> streamTestDataCopy(RepoFileInfo info, MediaType mediaType, Date expirationDate,
+    private ResponseEntity<?> streamTestDataCopy(RepoFileInfo info, MediaType mediaType, Access access,
                                                  HttpServletRequest request, HttpServletResponse response)
             throws IOException {
         Optional<Path> stamped = testDataStamp.stamped(info);
@@ -211,8 +258,7 @@ public class RepositoryService {
         }
         Path copy = stamped.get();
         String etag = TestDataPdfStamp.etag(copy);
-        HttpHeaders headers = fileSecurityHeaders(mediaType, info.name());
-        headers.setExpires(expirationDate.getTime());
+        HttpHeaders headers = fileHeaders(mediaType, info.name(), access);
         if (new ServletWebRequest(request, response).checkNotModified(etag)) {
             return ResponseEntity.status(HttpStatus.NOT_MODIFIED).headers(headers).build();
         }
@@ -384,25 +430,27 @@ public class RepositoryService {
         IconSize iconSize = IconSize.getIconSize(size);
         Optional<RepoFileInfo> file = servedFile(path);
 
-        // A path outside the repository answers exactly like a missing file
-        if (file.isEmpty()) {
-            log.warn("Failed streaming file: " + path);
+        // A path outside the repository answers exactly like a missing file, and so does the document of an unreleased
+        // issue to a caller from outside its domain
+        Access access = file.map(f -> unreleasedDocuments.accessTo(f.path())).orElse(Access.HIDDEN);
+        if (file.isEmpty() || access == Access.HIDDEN) {
+            log.warn("Failed streaming file: " + StringUtils.abbreviate(path, MAX_LOGGED_PATH));
             return fileNotFound();
         }
 
         // An image's thumbnail is a cached file on the volume, made on a miss, and is served from there
         Path thumbFile = thumbnailService.getThumbnail(file.get(), iconSize);
         if (thumbFile != null) {
-            return cachedFile(thumbFile, request, response);
+            return cachedFile(thumbFile, access == Access.PUBLIC ? Duration.ofMinutes(cacheTimeout) : null,
+                    request, response);
         }
 
-        // Fall back to file type icons: getIcon returns a root-relative path ("/img/..."); JAX-RS prepended "../"
-        // so Jersey would re-resolve against /rest. Under Spring MVC, build an absolute Location URL directly from
-        // the root-relative path (resolving "../" against the request URI yields a wrong, double-slashed URL).
+        // Fall back to file type icons: the icon path is root-relative (/img/filetypes/...), and so is the
+        // redirect's Location
         String thumbUri = fileTypes.getIcon(Paths.get(file.get().name()), iconSize);
         log.trace("Redirecting to thumbnail: " + thumbUri);
         return ResponseEntity.status(HttpStatus.TEMPORARY_REDIRECT)
-                .location(WebUtils.absoluteUrl(thumbUri))
+                .location(WebUtils.rootRelativeLocation(thumbUri))
                 .build();
     }
 
@@ -421,7 +469,7 @@ public class RepositoryService {
         return cachedFile(file, Duration.ofMinutes(cacheTimeout), request, response);
     }
 
-    /** As {@link #cachedFile(Path, HttpServletRequest, HttpServletResponse)}, with the given expiry */
+    /** As {@link #cachedFile(Path, HttpServletRequest, HttpServletResponse)}, with the given expiry; null: not to be stored */
     public ResponseEntity<?> cachedFile(Path file, Duration expiry, HttpServletRequest request, HttpServletResponse response)
             throws IOException {
         if (!Files.isRegularFile(file)) {
@@ -434,9 +482,8 @@ public class RepositoryService {
         // current one from one URL, both with the message's time, and a tag with the name as text would need quoting
         String etag = "W/\"" + Files.getLastModifiedTime(file).toMillis() + "_" + size + "_"
                 + Integer.toHexString(name.hashCode()) + "\"";
-        Date expirationDate = new Date(System.currentTimeMillis() + expiry.toMillis());
         HttpHeaders headers = fileSecurityHeaders(mediaType, name);
-        headers.setExpires(expirationDate.getTime());
+        setCaching(headers, expiry);
         if (new ServletWebRequest(request, response).checkNotModified(etag)) {
             return ResponseEntity.status(HttpStatus.NOT_MODIFIED).headers(headers).build();
         }
@@ -453,6 +500,7 @@ public class RepositoryService {
      * @return the list of files in the folder specified by the path
      */
     @GetMapping(value = "/list/{*folder}", produces = "application/json;charset=UTF-8")
+    @RolesAllowed(Roles.EDITOR)
     public List<RepoFileVo> listFiles(@PathVariable("folder") String folderPath) {
 
         final String path = WebUtils.trimLeadingSlash(folderPath);
@@ -471,6 +519,10 @@ public class RepositoryService {
         if (!RepoPaths.isServed(folder)) {
             // Nothing is ever written outside the served roots, so such a folder lists empty, as any folder
             // without files does
+            return result;
+        }
+        if (unreleasedDocuments.accessTo(folder) == Access.HIDDEN) {
+            // The folder of an unreleased issue lists empty to a caller from outside its domain
             return result;
         }
         // Filter out hidden files, thumbnails and map images
@@ -539,8 +591,16 @@ public class RepositoryService {
      * @param folder the normalised temp folder
      * @param request the multipart request
      * @return the rows of the uploaded files
+     * @throws NiordWebException 413 when there is no room for the files ({@link #checkRoomForUpload}); none of them
+     *                           is written then
      */
     public List<RepoFileInfo> uploadRows(String folder, MultipartHttpServletRequest request) throws IOException {
+        List<MultipartFile> uploads = request.getMultiFileMap().values().stream()
+                .flatMap(List::stream)
+                .filter(Objects::nonNull)
+                .toList();
+        checkRoomForUpload(folder, uploads.size(), uploads.stream().mapToLong(MultipartFile::getSize).sum());
+
         List<RepoFileInfo> result = new ArrayList<>();
         Instant now = Instant.now();
         for (List<MultipartFile> files : request.getMultiFileMap().values()) {
@@ -566,6 +626,41 @@ public class RepositoryService {
             }
         }
         return result;
+    }
+
+    /**
+     * Refuses an upload that would bring its edit folder above {@link #MAX_EDIT_FOLDER_FILES} files or
+     * {@link #MAX_EDIT_FOLDER_BYTES}, or all temporary files together above {@code niord.repo.temp-upload-limit}: they
+     * are rows of the database, whose volume every other part of the system writes to as well. The edit folder is the
+     * folder directly below the temp root, with everything in it, the files copied in when it was made for a copy of a
+     * message included. Uploads that arrive at the same moment do not count each other.
+     *
+     * @param folder the normalised temp folder the files go to
+     * @param files the number of files
+     * @param bytes their size together
+     * @throws NiordWebException 413 when there is no room
+     */
+    public void checkRoomForUpload(String folder, int files, long bytes) {
+        String[] segments = folder.split("/", 3);
+        // A file directly in the temp root is in no edit folder; the total alone bounds those
+        if (segments.length > 1) {
+            RepoStore.Usage usage = store.usageBelow(RepoPaths.join(segments[0], segments[1]));
+            if (usage.files() + files > MAX_EDIT_FOLDER_FILES) {
+                throw new NiordWebException("There is no room for the upload: a message can hold at most "
+                        + MAX_EDIT_FOLDER_FILES + " files while it is edited", 413);
+            }
+            if (usage.bytes() + bytes > MAX_EDIT_FOLDER_BYTES) {
+                throw new NiordWebException("There is no room for the upload: the files of a message can take at most "
+                        + DataSize.ofBytes(MAX_EDIT_FOLDER_BYTES).toMegabytes() + " MB together while it is edited", 413);
+            }
+        }
+        long temporary = store.temporaryBytes();
+        if (temporary + bytes > tempUploadLimit.toBytes()) {
+            log.warn("Refused an upload of {} bytes: the temporary files take {} bytes, and niord.repo.temp-upload-limit"
+                    + " is {}", bytes, temporary, tempUploadLimit);
+            throw new NiordWebException("There is no room for the upload: the files being edited take up the space the"
+                    + " server has for them. It is freed as they expire, a day after they were uploaded", 413);
+        }
     }
 
     /**
@@ -599,7 +694,18 @@ public class RepositoryService {
      * @return a new unique "temp" directory
      */
     @GetMapping(value = "/new-temp-dir", produces = "application/json;charset=UTF-8")
+    @RolesAllowed(Roles.EDITOR)
     public RepoFileVo getNewTempDir() {
+        return newTempDir();
+    }
+
+    /**
+     * As {@link #getNewTempDir()}, for the server's own code: a batch job has no signed-in user to hold the role
+     * the endpoint asks for.
+     *
+     * @return a new unique "temp" directory
+     */
+    public static RepoFileVo newTempDir() {
 
         // Construct a unique directory name
         String name = UUID.randomUUID().toString();// test "f823b7d5-9559-4a76-b3a3-6d32f2bf55f2";
@@ -701,10 +807,13 @@ public class RepositoryService {
      * Creates a temporary repository folder for the given repository-backed value object
      * @param vo the message
      * @param copyToTemp whether to copy all resources to the associated temporary directory or not
+     * @throws NiordWebException 503 when there are files to copy and the temporary files together are above
+     *                           {@code niord.repo.temp-copy-limit}: a copy opened with some of its files missing
+     *                           would be saved without them
      */
     public void createTempEditRepoFolder(IRepoBackedVo vo, boolean copyToTemp) {
 
-        String editRepoPath = getNewTempDir().getPath();
+        String editRepoPath = newTempDir().getPath();
         vo.setEditRepoPath(editRepoPath);
 
         if (copyToTemp) {
@@ -714,6 +823,7 @@ public class RepositoryService {
             if (StringUtils.isNotBlank(vo.getRepoPath())) {
                 String srcPath = resolveInRepo(vo.getRepoPath());
                 if (srcPath != null && !srcPath.isEmpty() && store.hasAny(srcPath)) {
+                    checkRoomForCopy();
                     log.info("Copy folder " + srcPath + " to temporary folder " + editRepoPath);
                     store.copyFolder(srcPath, editRepoPath);
                 }
@@ -724,11 +834,47 @@ public class RepositoryService {
         }
     }
 
+    /** Refuses to copy a message's files while the temporary files are above the higher of the two totals */
+    private void checkRoomForCopy() {
+        long temporary = store.temporaryBytes();
+        if (temporary > tempCopyLimit.toBytes()) {
+            log.warn("Refused to copy files for editing: the temporary files take {} bytes, and"
+                    + " niord.repo.temp-copy-limit is {}", temporary, tempCopyLimit);
+            throw new NiordWebException("The files cannot be opened for editing now: the files being edited take up"
+                    + " the space the server has for them. Try again later", 503);
+        }
+    }
+
+    /**
+     * Whether the repository holds a file anywhere below the folder
+     * @param folder the repository-relative folder
+     * @return whether the folder holds files
+     */
+    public boolean folderHasFiles(String folder) {
+        return store.hasAny(folder);
+    }
+
     /**
      * Copy new files from the temporary edit-repo path to the actual repo folder associated with the value object
      * @param vo the value object to update
      */
     public void updateRepoFolderFromTempEditFolder(IRepoBackedVo vo) {
+        if (vo != null) {
+            updateRepoFolderFromTempEditFolder(vo, vo.getRevision(), vo.getRevision());
+        }
+    }
+
+    /**
+     * Copy new files from the temporary edit-repo path to the actual repo folder associated with the value object.
+     * <p>
+     * The two revisions differ when the value object was loaded before somebody else saved it: its new files lie in
+     * the edit folder under the revision it was loaded for, and belong to the revision that is stored now.
+     *
+     * @param vo the value object to update
+     * @param editRevision the revision sub-folder of the edit folder that holds the new files
+     * @param revision the revision sub-folder of the actual repo folder they are copied to
+     */
+    public void updateRepoFolderFromTempEditFolder(IRepoBackedVo vo, int editRevision, int revision) {
 
         if (vo != null && StringUtils.isNotBlank(vo.getRepoPath()) && StringUtils.isNotBlank(vo.getEditRepoPath())) {
 
@@ -742,7 +888,8 @@ public class RepositoryService {
                 throw new NiordWebException("Invalid edit folder", 403);
             }
             String dstPath = validateRepoFolderPath(vo.getRepoPath());
-            String revision = String.valueOf(vo.getRevision());
+            String srcRevisionPath = srcPath + "/" + editRevision;
+            String dstRevisionPath = dstPath + "/" + revision;
 
             if (store.hasAny(srcPath)) {
 
@@ -750,11 +897,16 @@ public class RepositoryService {
                 if (!store.hasAny(dstPath)) {
                     log.info("Syncing folder " + srcPath + " with " + dstPath);
                     store.copyFolder(srcPath, dstPath);
+                    if (editRevision != revision) {
+                        // The new files belong to the stored revision only
+                        store.deleteFolder(dstPath + "/" + editRevision);
+                        store.copyFolder(srcRevisionPath, dstRevisionPath);
+                    }
 
                     // Case 2: Copy the latest revision sub-folder back to the source folder
-                } else if (store.hasAny(srcPath + "/" + revision)) {
-                    log.info("Syncing revision " + revision + " of folder " + srcPath + " with folder " + dstPath);
-                    store.copyFolder(srcPath + "/" + revision, dstPath + "/" + revision);
+                } else if (store.hasAny(srcRevisionPath)) {
+                    log.info("Syncing folder " + srcRevisionPath + " with folder " + dstRevisionPath);
+                    store.copyFolder(srcRevisionPath, dstRevisionPath);
                 } else {
                     log.info("No new revision files to sync");
                 }

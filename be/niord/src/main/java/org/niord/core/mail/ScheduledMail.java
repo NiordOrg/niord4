@@ -67,10 +67,10 @@ import jakarta.validation.constraints.NotNull;
 })
 @NamedQueries({
         @NamedQuery(name = "ScheduledMail.findPendingMails",
-                // The mails the system makes go before the mails sent again, so a large Send again never holds a
-                // new mail back; among the mails sent again in one request, the id keeps the order they were made in
-                query = "SELECT m FROM ScheduledMail m where m.status = 'PENDING' and m.sendDate <= :date " +
-                        " order by case when m.sentAgainAt is null then 0 else 1 end, m.sendDate asc, m.id asc"),
+                query = "SELECT m FROM ScheduledMail m " + ScheduledMail.PENDING_IN_SEND_ORDER),
+        // The ids alone, for the sender job: each mail's text is read by the thread that sends it
+        @NamedQuery(name = "ScheduledMail.findPendingMailIds",
+                query = "SELECT m.id FROM ScheduledMail m " + ScheduledMail.PENDING_IN_SEND_ORDER),
         // A pending mail is never deleted, however old: it may have been sent again and wait to be sent. In id order,
         // so the clean-up locks the rows in the order Send again locks them, and the two cannot deadlock
         @NamedQuery(name = "ScheduledMail.findExpiredMails",
@@ -82,6 +82,20 @@ import jakarta.validation.constraints.NotNull;
 })
 @SuppressWarnings("unused")
 public class ScheduledMail extends BaseEntity<Integer> {
+
+    /**
+     * The due mails in the order they are sent. New mails go before the mails sent again, so a large Send again never
+     * holds a new mail back. Among each of the two, the mails without a sender go first: those are the mailing lists'
+     * and the system's own, and a warning to a list must not wait for a mail a person sent to many
+     * ({@code MessageMailService} gives every mail a person sends a sender). Then the oldest due first; the id keeps
+     * the order in which the mails of one request were made.
+     */
+    static final String PENDING_IN_SEND_ORDER = "where m.status = 'PENDING' and m.sendDate <= :date "
+            + "order by case when m.sentAgainAt is null then 0 else 1 end, "
+            + "case when m.sender is null then 0 else 1 end, m.sendDate asc, m.id asc";
+
+    /** The most characters the columns of the sender, the subject, the last error and a recipient's address hold **/
+    public static final int MAX_TEXT_LENGTH = 255;
 
     /** In case of an error, how many minutes should the system wait before attempting to send the mail again **/
     public static final int[] DELAYS = {1, 5, 15, 60};
@@ -109,6 +123,9 @@ public class ScheduledMail extends BaseEntity<Integer> {
     List<ScheduledMailRecipient> recipients = new ArrayList<>();
 
     String sender;
+
+    /** The user name of the person who sent the mail, or null for a mail no person sent, such as a mailing list's */
+    String senderUsername;
 
     @NotNull
     String subject;
@@ -160,6 +177,7 @@ public class ScheduledMail extends BaseEntity<Integer> {
         mail.setSendDate(sendDate);
         mail.setStatus(status);
         mail.setSender(sender);
+        mail.setSenderUsername(senderUsername);
         mail.setSubject(subject);
         mail.setAttempts(attempts);
         mail.setLastError(lastError);
@@ -191,6 +209,7 @@ public class ScheduledMail extends BaseEntity<Integer> {
                     m.setSendDate(sendDate);
                     m.setCreated(created);
                     m.setSender(sender);
+                    m.setSenderUsername(senderUsername);
                     m.setSubject(subject);
                     m.setContents(contents);
                     return m;
@@ -200,8 +219,9 @@ public class ScheduledMail extends BaseEntity<Integer> {
 
     /**
      * When sending the mail has failed, call this method to register the error
-     * and schedule when to make another attempt
-     * @param error the error message
+     * and schedule when to make another attempt. An error text longer than its column is shortened, so that the
+     * failure can always be saved
+     * @param error the error message, or null
      */
     public void registerMailErrorAttempt(String error) {
         if (attempts < DELAYS.length) {
@@ -210,7 +230,24 @@ public class ScheduledMail extends BaseEntity<Integer> {
             status = Status.ERROR;
         }
         attempts++;
-        lastError = error;
+        lastError = shorten(error);
+    }
+
+    /**
+     * Shortens a text to what its column holds ({@link #MAX_TEXT_LENGTH}), with "..." at its end to show it, and
+     * never in the middle of a surrogate pair
+     * @param text the text, or null
+     * @return the text, shortened when it is too long
+     */
+    static String shorten(String text) {
+        if (text == null || text.length() <= MAX_TEXT_LENGTH) {
+            return text;
+        }
+        int end = MAX_TEXT_LENGTH - 3;
+        if (Character.isHighSurrogate(text.charAt(end - 1))) {
+            end--;
+        }
+        return text.substring(0, end) + "...";
     }
 
     /**
@@ -235,7 +272,8 @@ public class ScheduledMail extends BaseEntity<Integer> {
 
     /**
      * Whether this row is a record of a failure, not a mail: status ERROR with no attempt. Only
-     * {@code MailingListExecutionService.saveFailureRecord} makes such a row ("Not sent: ...", "Delayed: ..."), and it
+     * {@code MailingListExecutionService.saveFailureRecord} ("Not sent: ...", "Delayed: ...") and
+     * {@code PublicationFailureNotice} ("Not published: ...", when nobody can be told) make such a row, and it
      * is never sent, nor sent again. This is the one rule for it; the administration app's mail details
      * ({@code mail-details-dialog.ts}) tells a record by the same rule.
      *
@@ -307,7 +345,7 @@ public class ScheduledMail extends BaseEntity<Integer> {
             return null;
         }
         try {
-            InternetAddress address = new InternetAddress(sender);
+            InternetAddress address = StoredMailAddress.parse(sender);
             return StringUtils.contains(address.getAddress(), '@') ? address : null;
         } catch (AddressException e) {
             return null;
@@ -368,12 +406,21 @@ public class ScheduledMail extends BaseEntity<Integer> {
         this.sender = sender;
     }
 
+    public String getSenderUsername() {
+        return senderUsername;
+    }
+
+    public void setSenderUsername(String senderUsername) {
+        this.senderUsername = senderUsername;
+    }
+
     public String getSubject() {
         return subject;
     }
 
+    /** Sets the subject, shortened to what its column holds: a long title never stops a mail **/
     public void setSubject(String subject) {
-        this.subject = subject;
+        this.subject = shorten(subject);
     }
 
     public byte[] getContents() {

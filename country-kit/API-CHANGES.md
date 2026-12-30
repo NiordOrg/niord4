@@ -73,6 +73,21 @@ lead lists an entry again and a reused one hides a new entry. Each entry says:
 
 ## Unreleased
 
+**The public site's first visit carries the list of elements a message text may hold, past a
+country's bundle baseline.** A first visit to `/messages/details` now loads the product's own list of
+elements, attributes and link schemes, with which the public site shows a message text the way the
+backend prints and mails it, and the step that shows a text as its words when its markup cannot be
+read whole. The scripts of the landing route grow by about 1.7 kB transfer, which in the example
+country is 10.6 % over its baseline and past the bundle report's tolerance, so check 8 of the checks
+on every country build fails `npm run build`. The base product's own baseline,
+`ui-apps/info/bundle-baseline.json`, and the example's are recorded again for the same change. No
+export is added or removed. Why: the growth is the cost of this step on the first visit, not a change
+of the country's.
+
+What a country must do: at this bump, once `npm run build` has built the public site, record its
+baseline again with `npm run bundle:info -- --update-baseline` in `fe/` and commit
+`info/bundle-baseline.json`; the next build then passes check 8.
+
 **The public site's first visit carries the dialogs' keyboard and reading fixes, past a country's
 bundle baseline.** A first visit to `/messages/details` now loads what this version adds to the
 public site for its readers who use a keyboard or a screen reader: a dialog body that scrolls is a

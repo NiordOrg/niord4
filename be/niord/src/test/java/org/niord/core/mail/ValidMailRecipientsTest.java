@@ -135,6 +135,42 @@ public class ValidMailRecipientsTest {
         assertEquals("KEEP@ME.com", ((InternetAddress) result).getAddress());
     }
 
+    // ----- isValid(): what the setting takes ----------------------------------
+
+    @Test
+    public void isValid_takesTheTokensInAnyCaseAndWithSpaces() {
+        for (String value : new String[] {"ALL", "all", " ALL ", "LOG", "log", "\tLog "}) {
+            assertTrue(ValidMailRecipients.isValid(value), "'" + value + "'");
+        }
+        assertTrue(new ValidMailRecipients(" LOG ").simulate());
+        assertFalse(new ValidMailRecipients(" ALL ").simulate());
+    }
+
+    @Test
+    public void isValid_takesAListOfFullAddresses() {
+        for (String value : new String[] {"keep@example.org", "keep@example.org,other@example.org",
+                "  keep@example.org ,  other@mail.some-office.example.org  ", "keep@example.org,",
+                "first.last+niord@example.org", "o'neil@example.org"}) {
+            assertTrue(ValidMailRecipients.isValid(value), "'" + value + "'");
+            assertFalse(new ValidMailRecipients(value).simulate(), "'" + value + "' is a list, and mail is sent");
+        }
+    }
+
+    /** A value that is neither a token nor a list sends no mail, as LOG does: it is no list of one odd address */
+    @Test
+    public void isValid_refusesAnyOtherValueWhichThenCountsAsLog() throws Exception {
+        InternetAddress stranger = new InternetAddress("stranger@example.com");
+        for (String value : new String[] {null, "", " ", ",", "LGO", "LOG.", "ALLE", "ALL, LOG", "ALL,keep@example.org",
+                "keep@example.org, other", "keep@example.org,,other@example.org", "keep@example.org other@example.org",
+                "keep@example.org;other@example.org", "Keeper <keep@example.org>", "@example.org", "keep@"}) {
+            assertFalse(ValidMailRecipients.isValid(value), "'" + value + "'");
+            ValidMailRecipients filter = new ValidMailRecipients(value);
+            assertTrue(filter.simulate(), "'" + value + "' sends no mail");
+            assertSame(stranger, filter.filter(stranger), "and redirects nobody");
+            assertFalse(filter.redirects(stranger));
+        }
+    }
+
     // ----- redirects(): what makes a mail held under a list --------------------
 
     @Test

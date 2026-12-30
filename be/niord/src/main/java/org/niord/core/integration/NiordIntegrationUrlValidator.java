@@ -33,6 +33,7 @@ import java.net.InetAddress;
 import java.net.URI;
 import java.net.URISyntaxException;
 import java.net.UnknownHostException;
+import java.util.Arrays;
 import java.util.regex.Pattern;
 
 /**
@@ -175,8 +176,8 @@ public class NiordIntegrationUrlValidator {
      * <p>
      * Address literals in an unusual notation - the decimal form "2130706433", the short form "127.1",
      * IPv4-mapped IPv6 such as "::ffff:127.0.0.1" - need no handling of their own: they have all been
-     * parsed into an {@link InetAddress} by the time they get here. The two IPv6 notations that wrap an
-     * arbitrary IPv4 address do need handling, because the JDK does not collapse them the way it
+     * parsed into an {@link InetAddress} by the time they get here. The other IPv6 notations that carry an
+     * IPv4 address do need handling, because the JDK does not collapse them the way it
      * collapses "::ffff:x" - see {@link #isNonPublicIpv6(Inet6Address)}.
      * <p>
      * Public because the SECOM outbound client applies the same rule to the peer endpoints the
@@ -196,10 +197,17 @@ public class NiordIntegrationUrlValidator {
 
     /**
      * Returns whether the given IPv6 address is one the importer must never connect to. Beyond the
-     * unique local addresses (fc00::/7) this covers the two notations that wrap an arbitrary IPv4
-     * address in an IPv6 one - the NAT64 well-known prefix 64:ff9b::/96 and 6to4's 2002::/16 - which
-     * the JDK does NOT collapse to an {@link java.net.Inet4Address} the way it collapses "::ffff:x",
-     * so "64:ff9b::7f00:1" would otherwise reach 127.0.0.1 unchecked.
+     * unique local addresses (fc00::/7) this covers every notation that carries an IPv4 address in an
+     * IPv6 one, which the JDK does NOT collapse to an {@link java.net.Inet4Address} the way it
+     * collapses "::ffff:x":
+     * <ul>
+     *     <li>refused as a whole, because no Niord server is reached that way: IPv4-compatible (::/96),
+     *     IPv4-translated (::ffff:0:0:0/96), the local-use translation prefix (64:ff9b:1::/48) and
+     *     Teredo (2001::/32);</li>
+     *     <li>judged by the IPv4 address inside: IPv4-mapped (::ffff:0:0/96), the well-known translation
+     *     prefix NAT64 uses (64:ff9b::/96), 6to4 (2002::/16), and an ISATAP interface id
+     *     (0:5efe:a.b.c.d or 200:5efe:a.b.c.d) under any network prefix.</li>
+     * </ul>
      *
      * @param address the IPv6 address to check
      * @return whether the address is a non-public one
@@ -209,17 +217,51 @@ public class NiordIntegrationUrlValidator {
         if ((b[0] & 0xFE) == 0xFC) {                                    // fc00::/7 - unique local
             return true;
         }
-        byte[] embedded = null;
-        if (b[0] == 0x00 && b[1] == 0x64 && b[2] == (byte) 0xFF && b[3] == (byte) 0x9B) {
-            embedded = new byte[]{b[12], b[13], b[14], b[15]};          // 64:ff9b::/96 - NAT64
-        } else if (b[0] == 0x20 && b[1] == 0x02) {
-            embedded = new byte[]{b[2], b[3], b[4], b[5]};               // 2002::/16 - 6to4
+        if (startsWith(b, IPV4_COMPATIBLE) || startsWith(b, IPV4_TRANSLATED)
+                || startsWith(b, LOCAL_TRANSLATION) || startsWith(b, TEREDO)) {
+            return true;
         }
-        if (embedded == null) {
-            return false;
+        if ((startsWith(b, IPV4_MAPPED) || startsWith(b, WELL_KNOWN_TRANSLATION)) && isNonPublicIpv4(b, 12)) {
+            return true;
         }
+        if (startsWith(b, SIX_TO_FOUR) && isNonPublicIpv4(b, 2)) {
+            return true;
+        }
+        // An interface id stands under any network prefix, a 6to4 one too, so it is judged beside the prefix
+        boolean isatap = (b[8] & 0xFD) == 0 && b[9] == 0 && b[10] == 0x5E && b[11] == (byte) 0xFE;
+        return isatap && isNonPublicIpv4(b, 12);
+    }
+
+    /** ::/96 */
+    private static final byte[] IPV4_COMPATIBLE = new byte[12];
+
+    /** ::ffff:0:0/96 */
+    private static final byte[] IPV4_MAPPED = {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, (byte) 0xFF, (byte) 0xFF};
+
+    /** ::ffff:0:0:0/96 */
+    private static final byte[] IPV4_TRANSLATED = {0, 0, 0, 0, 0, 0, 0, 0, (byte) 0xFF, (byte) 0xFF, 0, 0};
+
+    /** 64:ff9b::/96 */
+    private static final byte[] WELL_KNOWN_TRANSLATION = {0, 0x64, (byte) 0xFF, (byte) 0x9B, 0, 0, 0, 0, 0, 0, 0, 0};
+
+    /** 64:ff9b:1::/48 */
+    private static final byte[] LOCAL_TRANSLATION = {0, 0x64, (byte) 0xFF, (byte) 0x9B, 0, 1};
+
+    /** 2001::/32 */
+    private static final byte[] TEREDO = {0x20, 0x01, 0, 0};
+
+    /** 2002::/16 */
+    private static final byte[] SIX_TO_FOUR = {0x20, 0x02};
+
+    /** Whether the address begins with the bytes of the prefix */
+    private static boolean startsWith(byte[] address, byte[] prefix) {
+        return Arrays.equals(address, 0, prefix.length, prefix, 0, prefix.length);
+    }
+
+    /** Whether the IPv4 address in the four bytes from the offset is a non-public one */
+    private static boolean isNonPublicIpv4(byte[] address, int offset) {
         try {
-            return isNonPublicAddress(InetAddress.getByAddress(embedded));
+            return isNonPublicAddress(InetAddress.getByAddress(Arrays.copyOfRange(address, offset, offset + 4)));
         } catch (UnknownHostException e) {
             return true;    // a four-byte array cannot fail; refuse to connect if it somehow does
         }

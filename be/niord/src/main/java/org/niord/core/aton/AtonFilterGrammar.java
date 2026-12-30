@@ -21,7 +21,7 @@ import org.niord.core.aton.vo.AtonNodeVo;
 import javax.script.ScriptException;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.function.Predicate;
+import java.util.function.BiPredicate;
 
 /**
  * The only expressions an AtoN filter may be, and the parser that turns one into a predicate. The filter
@@ -65,7 +65,7 @@ final class AtonFilterGrammar {
      * @return the predicate the filter stands for
      * @throws ScriptException if the filter is not an expression of the grammar above
      */
-    static Predicate<AtonNodeVo> parse(String atonFilter) throws ScriptException {
+    static BiPredicate<AtonNodeVo, MatchDeadline> parse(String atonFilter) throws ScriptException {
         if (atonFilter == null || atonFilter.isBlank()) {
             throw new ScriptException("Empty AtoN filter");
         }
@@ -73,7 +73,7 @@ final class AtonFilterGrammar {
             throw new ScriptException("AtoN filter longer than " + MAX_LENGTH + " characters");
         }
         AtonFilterGrammar grammar = new AtonFilterGrammar(atonFilter);
-        Predicate<AtonNodeVo> filter = grammar.expression();
+        BiPredicate<AtonNodeVo, MatchDeadline> filter = grammar.expression();
         grammar.skipWhitespace();
         if (grammar.pos != atonFilter.length()) {
             throw grammar.refused();
@@ -81,44 +81,44 @@ final class AtonFilterGrammar {
         return filter;
     }
 
-    private Predicate<AtonNodeVo> expression() throws ScriptException {
-        List<Predicate<AtonNodeVo>> alternatives = new ArrayList<>();
+    private BiPredicate<AtonNodeVo, MatchDeadline> expression() throws ScriptException {
+        List<BiPredicate<AtonNodeVo, MatchDeadline>> alternatives = new ArrayList<>();
         alternatives.add(conjunction());
         while (consume("||")) {
             alternatives.add(conjunction());
         }
         return alternatives.size() == 1
                 ? alternatives.getFirst()
-                : aton -> alternatives.stream().anyMatch(p -> p.test(aton));
+                : (aton, deadline) -> alternatives.stream().anyMatch(p -> p.test(aton, deadline));
     }
 
-    private Predicate<AtonNodeVo> conjunction() throws ScriptException {
-        List<Predicate<AtonNodeVo>> operands = new ArrayList<>();
+    private BiPredicate<AtonNodeVo, MatchDeadline> conjunction() throws ScriptException {
+        List<BiPredicate<AtonNodeVo, MatchDeadline>> operands = new ArrayList<>();
         operands.add(unary());
         while (consume("&&")) {
             operands.add(unary());
         }
         return operands.size() == 1
                 ? operands.getFirst()
-                : aton -> operands.stream().allMatch(p -> p.test(aton));
+                : (aton, deadline) -> operands.stream().allMatch(p -> p.test(aton, deadline));
     }
 
-    private Predicate<AtonNodeVo> unary() throws ScriptException {
+    private BiPredicate<AtonNodeVo, MatchDeadline> unary() throws ScriptException {
         boolean negated = false;
         while (consume("!")) {
             // Negations only repeat; they do not nest
             negated = !negated;
         }
-        Predicate<AtonNodeVo> operand = primary();
+        BiPredicate<AtonNodeVo, MatchDeadline> operand = primary();
         return negated ? operand.negate() : operand;
     }
 
-    private Predicate<AtonNodeVo> primary() throws ScriptException {
+    private BiPredicate<AtonNodeVo, MatchDeadline> primary() throws ScriptException {
         if (consume("(")) {
             if (++depth > MAX_DEPTH) {
                 throw refused();
             }
-            Predicate<AtonNodeVo> inner = expression();
+            BiPredicate<AtonNodeVo, MatchDeadline> inner = expression();
             expect(")");
             depth--;
             return inner;
@@ -126,7 +126,7 @@ final class AtonFilterGrammar {
         return term();
     }
 
-    private Predicate<AtonNodeVo> term() throws ScriptException {
+    private BiPredicate<AtonNodeVo, MatchDeadline> term() throws ScriptException {
         expect("aton");
         expect(".");
         skipWhitespace();
@@ -137,7 +137,7 @@ final class AtonFilterGrammar {
             expect(",");
             String valuePattern = string();
             expect(")");
-            return aton -> aton.kv(keyPattern, valuePattern);
+            return (aton, deadline) -> aton.kv(keyPattern, valuePattern, deadline);
         }
         boolean key = text.startsWith("k", pos);
         if (!key && !text.startsWith("v", pos)) {
@@ -147,7 +147,9 @@ final class AtonFilterGrammar {
         expect("(");
         String pattern = string();
         expect(")");
-        return key ? aton -> aton.k(pattern) : aton -> aton.v(pattern);
+        return key
+                ? (aton, deadline) -> aton.k(pattern, deadline)
+                : (aton, deadline) -> aton.v(pattern, deadline);
     }
 
     /** Consumes a string literal and returns the text between its quotes */

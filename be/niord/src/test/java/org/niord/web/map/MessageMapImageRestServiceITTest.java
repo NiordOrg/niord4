@@ -18,10 +18,18 @@ package org.niord.web.map;
 import io.restassured.http.ContentType;
 import io.restassured.specification.RequestSpecification;
 import org.junit.jupiter.api.Test;
+import org.niord.core.repo.RepoStore;
+import org.niord.core.util.ImageLimits;
 import org.niord.test.ITTest;
 import org.niord.test.KeycloakTestTokens;
+import org.springframework.beans.factory.annotation.Autowired;
+
+import java.awt.Color;
+import java.util.Base64;
 
 import static io.restassured.RestAssured.given;
+import static org.hamcrest.Matchers.containsString;
+import static org.junit.jupiter.api.Assertions.assertEquals;
 
 /**
  * Integration tests for {@link MessageMapImageRestService}: the HTTP contract and authorization of the
@@ -45,7 +53,9 @@ import static io.restassured.RestAssured.given;
  * {@code repositoryService.validateTempRepoPath(path)}, which only accepts a path that resolves under
  * {@code <repoRoot>/temp} and otherwise throws {@code NiordWebException(403)}. A {@code temp/...}
  * path therefore passes validation, after which the body must begin with the
- * {@code data:image/png;base64,} prefix; a non-data-URI body fails that check with {@code 400}.
+ * {@code data:image/png;base64,} prefix; a non-data-URI body fails that check with {@code 400}. A picture
+ * above the limits of {@link ImageLimits} is answered {@code 400} with the reason by both write endpoints, and
+ * nothing is stored.
  *
  * <p><b>Covered elsewhere.</b> The {@code GET} paths of a message that has geometry (which image is served, when
  * one is drawn, and the placeholder) are covered by {@link MessageMapImageRestGapITTest} with a stand-in for the
@@ -66,6 +76,9 @@ class MessageMapImageRestServiceITTest extends ITTest {
 
     /** A fixed, valid temporary-repository folder path used by the authorization checks. */
     private static final String TEMP_FOLDER = BASE + "/temp/it-map";
+
+    @Autowired
+    RepoStore store;
 
     /** A request carrying the given bearer token and the {@code NiordDomain} header (full role chain). */
     private static RequestSpecification as(String token) {
@@ -133,5 +146,25 @@ class MessageMapImageRestServiceITTest extends ITTest {
         as(accessToken("user")).multiPart("file", "x.png", new byte[]{1, 2, 3})
                 .when().post(TEMP_FOLDER)
                 .then().statusCode(403);
+    }
+
+    // ------------------------------------------------------------------------------------------- //
+    // A picture above the limits — 400 with the reason, and nothing stored in the edit folder
+    // ------------------------------------------------------------------------------------------- //
+
+    @Test
+    void aPictureAboveTheSideLimitIsRefusedWithTheReasonAndNothingIsStored() throws Exception {
+        byte[] picture = MapImageTestSupport.solidPng(ImageLimits.MAX_SIDE + 1, 1, Color.RED);
+        String folder = "temp/it-map-" + System.nanoTime();
+
+        as(accessToken("editor")).multiPart("file", "x.png", picture, "image/png")
+                .when().post(BASE + "/" + folder)
+                .then().statusCode(400).body(containsString("The picture is too large"));
+        as(accessToken("editor")).contentType(ContentType.JSON)
+                .body("data:image/png;base64," + Base64.getEncoder().encodeToString(picture))
+                .when().put(BASE + "/" + folder)
+                .then().statusCode(400).body(containsString("The picture is too large"));
+
+        assertEquals(0, store.usageBelow(folder).files(), "nothing is stored");
     }
 }

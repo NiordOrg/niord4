@@ -66,6 +66,12 @@ public class RepoCache {
     /** The characters of a row's hash a thumbnail's name carries */
     private static final int HASH_IN_NAME = 16;
 
+    /**
+     * The longest file name, in UTF-8 bytes, a thumbnail's name carries whole. A volume takes names of 255 bytes, and
+     * the thumbnail's adds up to 36: the size, the hash and the mark of a refusal
+     */
+    private static final int MAX_NAME_IN_NAME = 200;
+
     /** The start of the name of a stored PDF's copy with the test-data mark */
     static final String TEST_DATA_COPY = "testdata_";
 
@@ -133,11 +139,22 @@ public class RepoCache {
      * The name of the cached thumbnail of a row: {@code <name>_thumb_<size>_<hash>.<ext>}, the hash the start of the
      * row's content's. The thumbnail is the content's, so a file written again under its name, a save that copies
      * an older row over it, or a database restored to an earlier state names another thumbnail, drawn on request.
+     * A name too long for the volume is replaced by its hash ({@link #thumbnailBase}).
      */
     public static String thumbnailName(String fileName, IconSize size, String sha256) {
         String hash = sha256 == null ? "0" : sha256.substring(0, Math.min(HASH_IN_NAME, sha256.length()));
         return String.format("%s_thumb_%d_%s.%s",
-                FilenameUtils.removeExtension(fileName), size.getSize(), hash, FilenameUtils.getExtension(fileName));
+                thumbnailBase(fileName), size.getSize(), hash, FilenameUtils.getExtension(fileName));
+    }
+
+    /**
+     * The start of the name of a file's thumbnails: its name without the extension or, for a name above
+     * {@value #MAX_NAME_IN_NAME} bytes, the start of the hash of its name
+     */
+    private static String thumbnailBase(String fileName) {
+        return fileName.getBytes(StandardCharsets.UTF_8).length > MAX_NAME_IN_NAME
+                ? nameHash(fileName)
+                : FilenameUtils.removeExtension(fileName);
     }
 
     /** The thumbnail's name of the days the repository was on disk: {@code <name>_thumb_<size>.<ext>} */
@@ -176,9 +193,14 @@ public class RepoCache {
 
     /** The start of the name of every test-data copy of a file of the name: {@code testdata_<name hash>_} */
     static String testDataCopyPrefix(String fileName) {
+        return TEST_DATA_COPY + nameHash(fileName) + "_";
+    }
+
+    /** The start of the hash of a file's name, which stands for the name where it may be too long */
+    private static String nameHash(String fileName) {
         try {
             byte[] hash = MessageDigest.getInstance("SHA-256").digest(fileName.getBytes(StandardCharsets.UTF_8));
-            return TEST_DATA_COPY + HexFormat.of().formatHex(hash, 0, HASH_IN_NAME / 2) + "_";
+            return HexFormat.of().formatHex(hash, 0, HASH_IN_NAME / 2);
         } catch (NoSuchAlgorithmException e) {
             throw new IllegalStateException(e);
         }
@@ -205,8 +227,10 @@ public class RepoCache {
      */
     public List<Path> thumbnailsOf(String repoPath) {
         String name = RepoPaths.nameOf(repoPath);
-        String prefix = FilenameUtils.removeExtension(name) + "_thumb_";
-        return cachedFilesOf(repoPath, n -> n.startsWith(prefix)
+        String prefix = thumbnailBase(name) + "_thumb_";
+        // A thumbnail of the days on disk carries the name itself, also a long one
+        String legacyPrefix = FilenameUtils.removeExtension(name) + "_thumb_";
+        return cachedFilesOf(repoPath, n -> n.startsWith(prefix) || n.startsWith(legacyPrefix)
                 || n.startsWith(TEST_DATA_COPY) && n.startsWith(testDataCopyPrefix(name)));
     }
 

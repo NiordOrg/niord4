@@ -298,7 +298,8 @@ postgres:
   # The user the app connects as: the owner of `database`, and not a superuser. existingSecret
   # names a Secret with the keys `username` and `password` — in a cluster environment a
   # SealedSecret next to the values. "" = the chart renders one from username/password below,
-  # the local default. Required in keycloak.mode production, where the render fails without it.
+  # the local default. Required in keycloak.mode production, and wherever externalBaseUri is not on
+  # this workstation (defaultLoginOffLocalhost below): the render fails without it.
   #   A release that renders Postgres creates this user: an init container of the app pod, which
   #   connects as the superuser below, makes the user when it is missing, sets its password to
   #   the Secret's on every start, and sees to it that `database` and the tables in it belong to
@@ -309,6 +310,11 @@ postgres:
   existingSecret: ""
   username: niord_app
   password: niord_app
+  # The default logins here are printed in this public repository. Without existingSecret the render
+  # is refused when externalBaseUri names a host other than localhost, 127.0.0.1 or [::1], unless
+  # this is true: an environment that lost its Secret's name must not fall back to them. A
+  # throwaway test-<name> environment that wants them sets it; staging and production never do.
+  defaultLoginOffLocalhost: false
   # The superuser of the Postgres this release renders: the image creates it on first start, and
   # the init container above and the databases Job connect as it. Nothing else does. Its
   # existingSecret is a Secret with the keys `username` and `password`, like the app's; "" = the
@@ -333,6 +339,8 @@ postgres:
     port: 5432
   persistence:
     enabled: true
+    # The limits on files being edited suit a volume of 10Gi; with a smaller one, set both lower
+    # (NIORD_REPO_TEMP_UPLOAD_LIMIT, 2GB, and NIORD_REPO_TEMP_COPY_LIMIT, 3GB, the higher of the two).
     size: 2Gi
     storageClass: ""
     accessMode: ReadWriteOnce

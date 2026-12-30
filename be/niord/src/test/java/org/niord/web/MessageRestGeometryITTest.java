@@ -16,12 +16,18 @@
 package org.niord.web;
 
 import io.restassured.http.ContentType;
+import io.restassured.path.json.config.JsonPathConfig;
 import io.restassured.response.Response;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
 import org.junit.jupiter.api.Test;
+import org.locationtech.jts.geom.Geometry;
+import org.niord.core.geojson.Feature;
+import org.niord.core.geojson.JtsConverter;
+import org.niord.core.message.MessageShapeLimits;
 import org.niord.core.repo.RepoStore;
 import org.niord.core.util.UidUtils;
+import org.niord.model.geojson.LineStringVo;
 import org.niord.test.ITTest;
 import org.niord.test.Tx;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -31,6 +37,7 @@ import java.util.Arrays;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.stream.IntStream;
 
 import static io.restassured.RestAssured.given;
 import static org.hamcrest.Matchers.containsString;
@@ -39,14 +46,13 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * Integration tests for the {@code @PermitAll} geometry-conversion endpoints of
+ * Integration tests for the geometry-conversion endpoints of
  * {@link MessageRestService}: {@code parse-geometry}, {@code parse-utm}, {@code format-geometry} and
  * {@code format-message-geometry}.
  *
- * <p>These four endpoints carry no method-level {@code @RolesAllowed}; the resource class is
- * annotated {@code @PermitAll}, so they are reachable by an entirely anonymous caller. Every test
- * here therefore issues its request <em>without</em> a bearer token and still expects a 2xx/2xx-class
- * response, which both pins the public contract and proves the absence of an authorization gate.
+ * <p>The four endpoints serve the message editor and require the {@code user} role, which each request here carries;
+ * a caller without a token is refused with a 401. A text or a line above the lengths the parsers take is refused
+ * with a 400.
  *
  * <p>The endpoints are pure, stateless converters — they read the request body, run it through
  * {@code PlainTextConverter}/{@code GeometryFormatService} and return the result. They neither read
@@ -98,14 +104,41 @@ class MessageRestGeometryITTest extends ITTest {
         return n.doubleValue();
     }
 
+    @Test
+    void theGeometryEndpointsRefuseACallerWithoutAToken() {
+        for (String path : new String[] {"parse-geometry", "parse-utm", "format-geometry", "format-message-geometry"}) {
+            given()
+                    .contentType(ContentType.JSON)
+                    .body(path.startsWith("parse") ? "{\"geometryText\":\"\"}" : POINT_FEATURE_COLLECTION)
+                    .when().post("/rest/messages/" + path)
+                    .then().statusCode(401);
+        }
+    }
+
+    @Test
+    void aGeometryTextAboveTheLengthsIsRefused() {
+        String longLine = "x".repeat(MessageRestService.MAX_GEOMETRY_LINE_LENGTH + 1);
+        String longText = "x\\n".repeat(MessageRestService.MAX_GEOMETRY_TEXT_LENGTH / 2 + 1);
+        for (String path : new String[] {"parse-geometry", "parse-utm"}) {
+            for (String text : new String[] {longLine, longText}) {
+                given().auth().oauth2(accessToken("user")).header("NiordDomain", "niord-nw")
+                        .contentType(ContentType.JSON)
+                        .body("{\"geometryText\":\"" + text + "\"}")
+                        .when().post("/rest/messages/" + path)
+                        .then().statusCode(400)
+                        .body("detail", containsString("longer than"));
+            }
+        }
+    }
+
     // ------------------------------------------------------------------------------------------- //
-    // POST /parse-geometry  (@PermitAll, plain text -> GeoJSON)
+    // POST /parse-geometry  (user, plain text -> GeoJSON)
     // ------------------------------------------------------------------------------------------- //
 
     @Test
     void parseGeometryValidPositionReturnsFeatureCollectionWithParsedCoordinate() {
         // 54° 45,7' N 10° 29,1' E  ->  lon = 10 + 29.1/60 = 10.485,  lat = 54 + 45.7/60 = 54.76166...
-        Response response = given()
+        Response response = given().auth().oauth2(accessToken("user")).header("NiordDomain", "niord-nw")
                 .contentType(ContentType.JSON)
                 .body("{\"geometryText\":\"54\\u00b0 45,7' N 10\\u00b0 29,1' E\"}")
                 .when().post("/rest/messages/parse-geometry")
@@ -122,20 +155,10 @@ class MessageRestGeometryITTest extends ITTest {
     }
 
     @Test
-    void parseGeometryReachableAnonymouslyWithoutToken() {
-        // Pin the @PermitAll contract directly: no auth header at all, yet not a 401/403.
-        given()
-                .contentType(ContentType.JSON)
-                .body("{\"geometryText\":\"54\\u00b0 45,7' N 10\\u00b0 29,1' E\"}")
-                .when().post("/rest/messages/parse-geometry")
-                .then().statusCode(200);
-    }
-
-    @Test
     void parseGeometryGarbageInputReturnsNoContent() {
         // An unparseable line makes PlainTextConverter throw; the resource catches it and returns
         // null, which JAX-RS serializes as an empty 204 No Content (NOT a 400/500).
-        given()
+        given().auth().oauth2(accessToken("user")).header("NiordDomain", "niord-nw")
                 .contentType(ContentType.JSON)
                 .body("{\"geometryText\":\"this is not a coordinate\"}")
                 .when().post("/rest/messages/parse-geometry")
@@ -145,7 +168,7 @@ class MessageRestGeometryITTest extends ITTest {
     @Test
     void parseGeometryBlankInputReturnsNoContent() {
         // Blank text -> converter returns null up front -> 204.
-        given()
+        given().auth().oauth2(accessToken("user")).header("NiordDomain", "niord-nw")
                 .contentType(ContentType.JSON)
                 .body("{\"geometryText\":\"   \"}")
                 .when().post("/rest/messages/parse-geometry")
@@ -153,14 +176,14 @@ class MessageRestGeometryITTest extends ITTest {
     }
 
     // ------------------------------------------------------------------------------------------- //
-    // POST /parse-utm  (@PermitAll, UTM text -> GeoJSON)
+    // POST /parse-utm  (user, UTM text -> GeoJSON)
     // ------------------------------------------------------------------------------------------- //
 
     @Test
     void parseUtmValidLineReturnsPointInPlausibleDanishRange() {
         // Zone 32V over Denmark: the converter yields a single Point; assert the lat/lon land in a
         // sane northern/eastern window rather than pinning the projection maths exactly.
-        Response response = given()
+        Response response = given().auth().oauth2(accessToken("user")).header("NiordDomain", "niord-nw")
                 .contentType(ContentType.JSON)
                 .body("{\"geometryText\":\"32 V 624726 6207884\"}")
                 .when().post("/rest/messages/parse-utm")
@@ -176,19 +199,10 @@ class MessageRestGeometryITTest extends ITTest {
     }
 
     @Test
-    void parseUtmReachableAnonymouslyWithoutToken() {
-        given()
-                .contentType(ContentType.JSON)
-                .body("{\"geometryText\":\"32 V 624726 6207884\"}")
-                .when().post("/rest/messages/parse-utm")
-                .then().statusCode(200);
-    }
-
-    @Test
     void parseUtmGarbageInputReturnsNoContent() {
         // Non-UTM text: utm2LatLon throws per line, every coordinate is filtered out, the converter
         // returns null -> 204.
-        given()
+        given().auth().oauth2(accessToken("user")).header("NiordDomain", "niord-nw")
                 .contentType(ContentType.JSON)
                 .body("{\"geometryText\":\"definitely not a utm coordinate\"}")
                 .when().post("/rest/messages/parse-utm")
@@ -196,13 +210,13 @@ class MessageRestGeometryITTest extends ITTest {
     }
 
     // ------------------------------------------------------------------------------------------- //
-    // POST /format-geometry  (@PermitAll, GeoJSON -> plain text)
+    // POST /format-geometry  (user, GeoJSON -> plain text)
     // ------------------------------------------------------------------------------------------- //
 
     @Test
     void formatGeometryPointReturnsPlainTextWithFormattedPosition() {
         // PlainTextConverter.toPlainText({lon=10.5, lat=54.5}) -> "Point\n54° 30.000'N - 010° 30.000'E".
-        String body = given()
+        String body = given().auth().oauth2(accessToken("user")).header("NiordDomain", "niord-nw")
                 .contentType(ContentType.JSON)
                 .body("{\"type\":\"Point\",\"coordinates\":[10.5,54.5]}")
                 .when().post("/rest/messages/format-geometry")
@@ -218,19 +232,10 @@ class MessageRestGeometryITTest extends ITTest {
     }
 
     @Test
-    void formatGeometryReachableAnonymouslyWithoutToken() {
-        given()
-                .contentType(ContentType.JSON)
-                .body("{\"type\":\"Point\",\"coordinates\":[10.5,54.5]}")
-                .when().post("/rest/messages/format-geometry")
-                .then().statusCode(200);
-    }
-
-    @Test
     void formatGeometryUnsupportedTypeReturnsNoContent() {
         // toPlainText() throws for an unsupported geometry (GeometryCollection); the resource catches
         // it and returns null -> 204.
-        given()
+        given().auth().oauth2(accessToken("user")).header("NiordDomain", "niord-nw")
                 .contentType(ContentType.JSON)
                 .body("{\"type\":\"GeometryCollection\",\"geometries\":["
                         + "{\"type\":\"Point\",\"coordinates\":[10.5,54.5]}]}")
@@ -242,7 +247,7 @@ class MessageRestGeometryITTest extends ITTest {
     void formatGeometryPointWithoutCoordinatesReturnsNoContent() {
         // A Point with no coordinates makes toPlainText() throw "Point has no associated
         // coordinates"; the catch-all returns null -> 204.
-        given()
+        given().auth().oauth2(accessToken("user")).header("NiordDomain", "niord-nw")
                 .contentType(ContentType.JSON)
                 .body("{\"type\":\"Point\"}")
                 .when().post("/rest/messages/format-geometry")
@@ -250,14 +255,14 @@ class MessageRestGeometryITTest extends ITTest {
     }
 
     // ------------------------------------------------------------------------------------------- //
-    // POST /format-message-geometry  (@PermitAll, FeatureCollection -> HTML)
+    // POST /format-message-geometry  (user, FeatureCollection -> HTML)
     // ------------------------------------------------------------------------------------------- //
 
     @Test
     void formatMessageGeometryWithExistingTemplateReturnsHtmlWithPosition() {
         // The default template name "list" has no backing /templates/geometry/list.ftl (see the
         // _documentsBug test below), so this positive case uses an existing template: numbered-list.
-        String body = given()
+        String body = given().auth().oauth2(accessToken("user")).header("NiordDomain", "niord-nw")
                 .contentType(ContentType.JSON)
                 .queryParam("template", "numbered-list")
                 .body(POINT_FEATURE_COLLECTION)
@@ -281,7 +286,7 @@ class MessageRestGeometryITTest extends ITTest {
         for (String coordinates : new String[] {
                 "[[[10.0,55.0],[11.0,null],[11.0,56.0],[10.0,55.0]]]",
                 "[[[null,55.0],[11.0,55.0],[11.0,56.0],[null,55.0]]]"}) {
-            given()
+            given().auth().oauth2(accessToken("user")).header("NiordDomain", "niord-nw")
                     .contentType(ContentType.JSON)
                     .queryParam("template", "numbered-list")
                     .body("{\"type\":\"FeatureCollection\",\"features\":[{\"type\":\"Feature\",\"properties\":{},"
@@ -293,22 +298,12 @@ class MessageRestGeometryITTest extends ITTest {
     }
 
     @Test
-    void formatMessageGeometryReachableAnonymouslyWithoutToken() {
-        given()
-                .contentType(ContentType.JSON)
-                .queryParam("template", "numbered-list")
-                .body(POINT_FEATURE_COLLECTION)
-                .when().post("/rest/messages/format-message-geometry")
-                .then().statusCode(200);
-    }
-
-    @Test
     void formatMessageGeometryDefaultTemplateRendersNumberedListButExplicitListStillErrors() {
         // GEOM1 (fixed): the default template was "list", which resolved to /templates/geometry/list.ftl —
         // a resource that ships nowhere (only bullet-list, numbered-list, table, from-to-table and text
         // exist), so the DEFAULT (no-template) request 5xx'd. The default is now "numbered-list" (the UI's
         // rename of the old "list"), so a no-template request renders HTML positions with a 200.
-        String body = given()
+        String body = given().auth().oauth2(accessToken("user")).header("NiordDomain", "niord-nw")
                 .contentType(ContentType.JSON)
                 .body(POINT_FEATURE_COLLECTION)
                 .when().post("/rest/messages/format-message-geometry")
@@ -322,7 +317,7 @@ class MessageRestGeometryITTest extends ITTest {
 
         // Only the default name changed — list.ftl was intentionally NOT added, so an explicit
         // ?template=list is still an unknown template and is refused with a 404 (WEB17; it was a 5xx).
-        given()
+        given().auth().oauth2(accessToken("user")).header("NiordDomain", "niord-nw")
                 .contentType(ContentType.JSON)
                 .queryParam("template", "list")
                 .body(POINT_FEATURE_COLLECTION)
@@ -334,7 +329,7 @@ class MessageRestGeometryITTest extends ITTest {
     void formatMessageGeometryUnknownTemplateIsNotFound() {
         // A template that exists neither in the DB nor on the classpath cannot be loaded; the resource
         // answers 404 naming it (WEB17; the catch-all used to turn it into a 500), never a silent empty body.
-        given()
+        given().auth().oauth2(accessToken("user")).header("NiordDomain", "niord-nw")
                 .contentType(ContentType.JSON)
                 .queryParam("template", "no-such-template-" + System.nanoTime())
                 .body(POINT_FEATURE_COLLECTION)
@@ -352,7 +347,7 @@ class MessageRestGeometryITTest extends ITTest {
 
         for (String name : new String[] { "../geometry/numbered-list", "numbered-list/../text", "a/b",
                 "..", "numbered-list.ftl", "..\\geometry\\text" }) {
-            given()
+            given().auth().oauth2(accessToken("user")).header("NiordDomain", "niord-nw")
                     .contentType(ContentType.JSON)
                     .queryParam("template", name)
                     .body(POINT_FEATURE_COLLECTION)
@@ -485,6 +480,137 @@ class MessageRestGeometryITTest extends ITTest {
         }
     }
 
+    // ------------------------------------------------------------------------------------------- //
+    // Saving a message: the limits on its geometry
+    // ------------------------------------------------------------------------------------------- //
+
+    @Test
+    void geometryOverTheLimits_isRefusedOnCreateAndUpdateAndNothingIsStored() {
+        String uid = UidUtils.newUid();
+        String repoPath = UidUtils.uidToHashedFolderPath("messages", uid);
+        String editRepoPath = newTempDir();
+        String editRepoPath2 = newTempDir();
+        Map<Map<String, Object>, String> refused = Map.of(
+                lineFeature(MessageShapeLimits.MAX_POSITIONS + 1, Map.of()), "10000 positions; this one has 10001",
+                lineFeature(2, Map.of("geometry", "x")), "a property named \"geometry\"",
+                lineFeature(2, Map.of("x", nestedLists(MessageShapeLimits.MAX_PROPERTY_DEPTH + 1))),
+                "10 objects or lists inside each other");
+        try {
+            refused.forEach((feature, reason) -> save("post", "", draft(uid, repoPath, editRepoPath, feature))
+                    .then().statusCode(400)
+                    .body("detail", containsString(reason)));
+            assertEquals(0L, countMessages(uid), "a refused message must not be saved");
+
+            save("post", "", draft(uid, repoPath, editRepoPath, lineFeature(3, Map.of()))).then().statusCode(200);
+            refused.forEach((feature, reason) -> save("put", "/" + uid, draft(uid, repoPath, editRepoPath2, feature))
+                    .then().statusCode(400)
+                    .body("detail", containsString(reason)));
+            assertEquals(3, storedLine(uid).getNumPoints(), "a refused update must leave the stored geometry");
+        } finally {
+            deleteMessage(uid);
+            store.deleteFolder(repoPath);
+            store.deleteFolder(editRepoPath);
+            store.deleteFolder(editRepoPath2);
+        }
+    }
+
+    /** A message whose stored shape is over the limit, from before there was one, is edited as any other */
+    @Test
+    void aMessageWithAStoredShapeOverTheLimit_isSavedWhileTheShapeIsUnchanged() {
+        int positions = MessageShapeLimits.MAX_POSITIONS + 1;
+        String uid = UidUtils.newUid();
+        String repoPath = UidUtils.uidToHashedFolderPath("messages", uid);
+        String editRepoPath = newTempDir();
+        String editRepoPath2 = newTempDir();
+        try {
+            save("post", "", draft(uid, repoPath, editRepoPath, lineFeature(3, Map.of()))).then().statusCode(200);
+            Tx.requiringNew().run(() -> storedFeature(uid).setGeometry(
+                    JtsConverter.toJts(new LineStringVo(lineCoordinates(positions)))));
+
+            // The message as the editor gets it, with a new title
+            Map<String, Object> loaded = given().auth().oauth2(accessToken())
+                    .header("NiordDomain", "niord-nw")
+                    .when().get("/rest/messages/message/" + uid)
+                    .then().statusCode(200)
+                    .extract()
+                    .jsonPath(JsonPathConfig.jsonPathConfig().numberReturnType(JsonPathConfig.NumberReturnType.DOUBLE))
+                    .getMap("");
+            Map<String, Object> feature = firstFeature(loaded);
+            Map<String, Object> edited = draft(uid, repoPath, editRepoPath2, feature);
+            Map<String, Object> titleDesc = new HashMap<>(Map.of("lang", "en", "title", "A new title"));
+            edited.put("descs", new ArrayList<>(List.of(titleDesc)));
+            save("put", "/" + uid, edited).then().statusCode(200)
+                    .body("descs[0].title", containsString("A new title"));
+            assertEquals(positions, storedLine(uid).getNumPoints(), "the stored shape is kept");
+
+            // The same shape with one position moved
+            Map<String, Object> changed = new HashMap<>(feature);
+            double[][] coordinates = lineCoordinates(positions);
+            coordinates[0][1] = 55.5;
+            changed.put("geometry", Map.of("type", "LineString", "coordinates", coordinates));
+            save("put", "/" + uid, draft(uid, repoPath, editRepoPath2, changed)).then().statusCode(400)
+                    .body("detail", containsString("10000 positions"));
+        } finally {
+            deleteMessage(uid);
+            store.deleteFolder(repoPath);
+            store.deleteFolder(editRepoPath);
+            store.deleteFolder(editRepoPath2);
+        }
+    }
+
+    private Response save(String method, String path, Map<String, Object> body) {
+        return given().auth().oauth2(accessToken())
+                .header("NiordDomain", "niord-nw")
+                .contentType(ContentType.JSON)
+                .body(body)
+                .when().request(method, "/rest/messages/message" + path);
+    }
+
+    /** The draft of {@link #draftWithGeometry} with the feature as its only geometry */
+    @SuppressWarnings("unchecked")
+    private static Map<String, Object> draft(String uid, String repoPath, String editRepoPath,
+                                             Map<String, Object> feature) {
+        Map<String, Object> msg = draftWithGeometry(uid, repoPath, editRepoPath, Arrays.asList(10.0, 55.0));
+        Map<String, Object> part = ((List<Map<String, Object>>) msg.get("parts")).getFirst();
+        ((Map<String, Object>) part.get("geometry")).put("features", List.of(feature));
+        return msg;
+    }
+
+    @SuppressWarnings("unchecked")
+    private static Map<String, Object> firstFeature(Map<String, Object> message) {
+        Map<String, Object> part = ((List<Map<String, Object>>) message.get("parts")).getFirst();
+        return ((List<Map<String, Object>>) ((Map<String, Object>) part.get("geometry")).get("features")).getFirst();
+    }
+
+    private static Map<String, Object> lineFeature(int positions, Map<String, Object> properties) {
+        return Map.of("type", "Feature", "properties", properties,
+                "geometry", Map.of("type", "LineString", "coordinates", lineCoordinates(positions)));
+    }
+
+    private static double[][] lineCoordinates(int positions) {
+        return IntStream.range(0, positions)
+                .mapToObj(i -> new double[] { 10 + i * 1e-4, 55 + i % 2 * 1e-4 })
+                .toArray(double[][]::new);
+    }
+
+    private static Object nestedLists(int depth) {
+        Object value = "x";
+        for (int i = 0; i < depth; i++) {
+            value = List.of(value);
+        }
+        return value;
+    }
+
+    private Feature storedFeature(String uid) {
+        return em.createQuery("select f from Message m join m.parts p join p.geometry g join g.features f"
+                        + " where m.uid = :uid", Feature.class)
+                .setParameter("uid", uid).getSingleResult();
+    }
+
+    private Geometry storedLine(String uid) {
+        return Tx.requiringNew().call(() -> storedFeature(uid).getGeometry());
+    }
+
     /** A minimal NW draft with one DETAILS part whose geometry is one point at the given [lon, lat]. */
     private static Map<String, Object> draftWithGeometry(String uid, String repoPath, String editRepoPath,
                                                          List<Double> lonLat) {
@@ -557,7 +683,7 @@ class MessageRestGeometryITTest extends ITTest {
         // RESTEasy's body reader yields a 4xx for unreadable JSON, while a body that reaches the
         // resource and fails to render yields a 5xx. Either way the request must NOT succeed (no 2xx)
         // and must NOT be silently accepted — assert a >=400 error status.
-        given()
+        given().auth().oauth2(accessToken("user")).header("NiordDomain", "niord-nw")
                 .contentType(ContentType.JSON)
                 .queryParam("template", "numbered-list")
                 .body("{ this is not valid json ")

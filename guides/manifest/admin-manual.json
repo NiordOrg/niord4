@@ -255,7 +255,7 @@
     "note": "First Name and Last Name are separate fields. The password placeholder reads 'Leave blank to keep the current password'. Required actions: Update Profile, Update Password, Verify Email. One of the 12 old images opened."
   },
   {
-    "manual": "admin-manual", "chapterFile": "07-Users.adoc", "line": 97, "file": "UserGroupsPanel.png",
+    "manual": "admin-manual", "chapterFile": "07-Users.adoc", "line": 102, "file": "UserGroupsPanel.png",
     "caption": "The Groups tab of the Edit User drawer", "inline": false,
     "shows": "The user editor's Groups tab: Group membership (/Editors) and Available groups (Admins, Case Officers, MAS duty selectable; AOK Editor, FE Editors, Sysadmin greyed for an admin in NW)",
     "kind": "panel", "disposition": "retake", "app": "admin",
@@ -266,7 +266,7 @@
     "note": "A domain-scoped group tree; only groups whose roles in the current domain the admin holds can be joined. The test waits for MAS duty, so it fails on a Keycloak that still has MAS-vagt."
   },
   {
-    "manual": "admin-manual", "chapterFile": "07-Users.adoc", "line": 118, "file": "UserMailingListsPanel.png",
+    "manual": "admin-manual", "chapterFile": "07-Users.adoc", "line": 126, "file": "UserMailingListsPanel.png",
     "caption": "The Mailing lists tab of the Edit User drawer", "inline": false,
     "shows": "The user editor's Mailing lists tab: nine lists, two of them (Active coastal warnings, Navwarn updates) with a coloured Member dot and Leave, the others with a grey dot and Join",
     "kind": "panel", "disposition": "retake", "app": "admin",
@@ -277,7 +277,7 @@
     "note": "The local user 'editor' is a recipient of navwarn-overview and navwarn-update, made by data/seed-examples.mjs; the spec checks for the two Leave buttons."
   },
   {
-    "manual": "admin-manual", "chapterFile": "07-Users.adoc", "line": 145, "file": "ContactsPanel.png",
+    "manual": "admin-manual", "chapterFile": "07-Users.adoc", "line": 155, "file": "ContactsPanel.png",
     "caption": "The Contacts tab of the Users & Contacts page", "inline": false,
     "shows": "The Contacts tab: the first page of the contact list (20 rows), the count line 'Displaying 20 of 40 contacts matching search criteria' and the pager (1 / 2) below it",
     "kind": "panel", "disposition": "retake", "app": "admin",
@@ -288,7 +288,7 @@
     "note": "Server-paged, with a count line. The toolbar has 'Filter contacts', 'Add' and the cog 'Contact actions' (Export…, Import emails…)."
   },
   {
-    "manual": "admin-manual", "chapterFile": "07-Users.adoc", "line": 157, "file": "ContactDetailsPanel.png",
+    "manual": "admin-manual", "chapterFile": "07-Users.adoc", "line": 167, "file": "ContactDetailsPanel.png",
     "caption": "The Contact details tab of the Edit Contact drawer", "inline": false,
     "shows": "The contact editor's 'Contact details' tab for bianca.fisher@example.org",
     "kind": "panel", "disposition": "retake", "app": "admin",
@@ -299,7 +299,7 @@
     "note": ""
   },
   {
-    "manual": "admin-manual", "chapterFile": "07-Users.adoc", "line": 184, "file": "ContactMailingListsPanel.png",
+    "manual": "admin-manual", "chapterFile": "07-Users.adoc", "line": 194, "file": "ContactMailingListsPanel.png",
     "caption": "The Mailing lists tab of the Edit Contact drawer", "inline": false,
     "shows": "The contact editor's Mailing lists tab with Join and Leave per list (bianca.fisher@example.org is on four lists)",
     "kind": "panel", "disposition": "retake", "app": "admin",
@@ -472,7 +472,7 @@
     "steps": "NM domain, 'Weekly NtM': 'Settings', then the 'Content' tab",
     "crop": "the drawer's tab list and the open tab",
     "needsData": "the weekly series with a report template and a file name pattern",
-    "note": "Content type is on the Basics tab (series-editor.html:251), not on Content."
+    "note": "Content type is on the Basics tab (series-editor.html:251), not on Content. To be taken again: the text below Report parameters is new."
   },
   {
     "manual": "admin-manual", "chapterFile": "05-Publications.adoc", "line": 297, "file": "PublicationSeriesFrequency.png",
@@ -568,10 +568,10 @@
     "shows": "The 'Left out by the criteria' section opened: its heading and the first six messages with their reason",
     "kind": "panel", "disposition": "new", "app": "admin",
     "route": "/admin/publications/weekly-ntm-p-t?issue=<publicId>", "role": "admin",
-    "steps": "Open issue of 'Weekly NtM P&T': click 'Left out by the criteria (20)'",
+    "steps": "Open issue of 'Weekly NtM P&T': click 'Left out by the criteria'",
     "crop": "the section's heading row and its first six rows",
-    "needsData": "messages that the criteria reject",
-    "note": "All 20 left-out messages of the copy's in-force issue carry the same reason ('Not published'); a picture with several reasons needs an issue whose period holds messages published before or after it."
+    "needsData": "messages that the criteria reject (the six temporary 'Guide example' drafts of data/seed-examples.mjs, whose planned publish date has passed, and what the test data adds)",
+    "note": "The left-out messages of the copy's in-force issue carry the same reason ('Not published'); a picture with several reasons needs an issue whose period holds messages published before or after it."
   },
   {
     "manual": "admin-manual", "chapterFile": "05-Publications.adoc", "line": 541, "file": "PublicationTailorIssue.png",
@@ -719,13 +719,13 @@
   {
     "manual": "admin-manual", "chapterFile": "05-Publications.adoc", "line": 770, "file": "PublicationPublicPeriodDialog.png",
     "caption": "Public Period", "inline": false,
-    "shows": "The 'Public period' dialog with Public from and Public until",
+    "shows": "The 'Public period' dialog with Public from, the text below it on what the date decides, and Public until",
     "kind": "dialog", "disposition": "new", "app": "admin",
     "route": "/admin/publications/one-off/navigation-through-danish-waters", "role": "admin",
     "steps": "One-off page: click 'Edit public period'; never 'Save'",
     "crop": "the dialog",
     "needsData": "a published one-off",
-    "note": "A start in the future is allowed and shows the 'Scheduled' hint."
+    "note": "A start in the future is allowed and shows the 'Scheduled' hint. To be taken again: the text below Public from is new."
   },
   {
     "manual": "admin-manual", "chapterFile": "05-Publications.adoc", "line": 784, "file": "PublicationAvailabilityField.png",

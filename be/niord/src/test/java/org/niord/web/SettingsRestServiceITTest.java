@@ -267,6 +267,100 @@ class SettingsRestServiceITTest extends ITTest {
         }
     }
 
+    /** Saves the value, expects 400 and the reason, and that neither the answer nor the row holds the value */
+    private void refusedAndUnchanged(String key, Object value, String reason) {
+        Object stored = getSettingValue(key);
+        Map<String, Object> body = new LinkedHashMap<>();
+        body.put("key", key);
+        body.put("value", value);
+        given().auth().oauth2(accessToken())
+                .contentType(ContentType.JSON)
+                .body(body)
+                .when().put("/rest/settings/setting/" + key)
+                .then().statusCode(400)
+                .body("detail", containsString(key + " takes " + reason))
+                .body("detail", not(containsString("xyzzy")));
+        assertEquals(stored, getSettingValue(key), key + ": the row is unchanged");
+    }
+
+    /** Saves the value, reads it back, and puts the stored one back in the row, whatever it was */
+    private void savedAndReadBack(String key, Object value) {
+        Object stored = getSettingValue(key);
+        try {
+            putSettingValue(key, value);
+            assertEquals(value, getSettingValue(key));
+        } finally {
+            putSettingValue(key, stored);
+        }
+    }
+
+    /** An address setting takes an http or https address with a host, and only baseUri may not be empty */
+    @Test
+    void anAddressSettingIsSavedOnlyWithAnAddress() {
+        String reason = "an http or https address with a host";
+        for (String key : List.of("baseUri", "adminAppUrl", "documentationUrl", "wmsProvider", "osmUrl",
+                "openSeaMapUrl")) {
+            refusedAndUnchanged(key, "https://user:xyzzy@niord.example.org", reason);
+            refusedAndUnchanged(key, "xyzzy.example.org", reason);
+            savedAndReadBack(key, switch (key) {
+                case "osmUrl", "openSeaMapUrl" -> "http://127.0.0.1:9/it/{z}/{x}/{y}.png";
+                case "wmsProvider" -> "http://127.0.0.1:9/wms?map=it";
+                default -> "http://localhost:4200";
+            });
+        }
+        refusedAndUnchanged("baseUri", "", reason);
+        savedAndReadBack("adminAppUrl", "");
+    }
+
+    /** The mail filter takes ALL, LOG or a list of full addresses: a mistyped word is no list of one address */
+    @Test
+    void theMailFilterIsSavedOnlyAsATokenOrAListOfAddresses() {
+        String reason = "ALL, LOG or a comma-separated list of e-mail addresses";
+        refusedAndUnchanged("mailValidRecipients", "xyzzy", reason);
+        refusedAndUnchanged("mailValidRecipients", "it@example.org, xyzzy", reason);
+        savedAndReadBack("mailValidRecipients", " log ");
+        savedAndReadBack("mailValidRecipients", "it@example.org, it-other@example.org");
+    }
+
+    /** No setting of the page is saved with a token, in a text or anywhere in a json value; a password may hold one */
+    @Test
+    void aTokenIsSavedInNoSettingButAPassword() {
+        String reason = "no ${...} token";
+        refusedAndUnchanged("organisation", "xyzzy ${user.home}", reason);
+        refusedAndUnchanged("documentationUrl", "https://${xyzzy}/", reason);
+        refusedAndUnchanged("stdTemplateFields", List.of("type", "${xyzzy}"), reason);
+        refusedAndUnchanged("editorFieldsNw", Map.of("a", Map.of("b", "${xyzzy}")), reason);
+
+        String key = SEED_PASSWORD_KEY;
+        Object stored = Tx.requiringNew().call(() -> em.find(Setting.class, key).getValue());
+        try {
+            // The answer leaves a password's value out
+            putSettingValue(key, "it-${user.home}");
+            assertEquals("it-${user.home}", Tx.requiringNew().call(() -> em.find(Setting.class, key).getValue()));
+            assertEquals("it-${user.home}", settingsService.getString(key), "and it is read as it is stored");
+        } finally {
+            putSettingValue(key, stored);
+        }
+    }
+
+    /** A token in a row, as a restored database can hold one, never shows its value to the web applications */
+    @Test
+    void theWebSettingsNeverShowAnExpandedValue() {
+        String key = SEED_STRING_KEY;
+        Tx.requiringNew().run(() -> em.find(Setting.class, key).setValue("a-${java.version}-b"));
+        try {
+            settingsService.evictFromCache(key);
+            given()
+                    .when().get("/rest/settings/web")
+                    .then().statusCode(200)
+                    .body(key, not(containsString(System.getProperty("java.version"))));
+            assertEquals("a--b", settingsService.getString(key), "the server reads the token as empty text");
+        } finally {
+            Tx.requiringNew().run(() -> em.find(Setting.class, key).setValue(SEED_STRING_VALUE));
+            settingsService.evictFromCache(key);
+        }
+    }
+
     /**
      * A row whose type is String although the catalogue's is Integer, as a database restored from an older system can
      * hold, takes text, and the code parses it: so text that is a number outside the range, and text that is no

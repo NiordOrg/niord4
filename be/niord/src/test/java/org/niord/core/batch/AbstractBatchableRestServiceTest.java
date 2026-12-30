@@ -37,15 +37,17 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.function.Supplier;
 
+import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.never;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
-import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
@@ -61,8 +63,13 @@ import static org.mockito.Mockito.verifyNoInteractions;
  */
 class AbstractBatchableRestServiceTest {
 
-    /** An upload endpoint as the REST services are, with nothing of its own */
+    /** An upload endpoint as the REST services are, with one form field of its own */
     static class Upload extends AbstractBatchableRestService {
+        @Override
+        protected Set<String> acceptedFormFields() {
+            return Set.of("declared");
+        }
+
         String upload(MockMultipartHttpServletRequest request) throws Exception {
             return executeBatchJobFromUploadedFile(request, "chart-import");
         }
@@ -323,6 +330,11 @@ class AbstractBatchableRestServiceTest {
         java.util.List<String> checked = new java.util.ArrayList<>();
         Upload reading = new Upload() {
             @Override
+            protected Set<String> acceptedFormFields() {
+                return Set.of("refuse");
+            }
+
+            @Override
             protected void checkBatchJob(String batchJobName, String fileName, InputStream inputStream,
                                          Map<String, Object> params) throws Exception {
                 try (InputStream in = inputStream) {
@@ -346,7 +358,7 @@ class AbstractBatchableRestServiceTest {
         reading.batchService = refusedService;
         NiordWebException e = assertThrows(NiordWebException.class, () -> reading.upload(request(Map.of("refuse", "x"))));
         assertEquals(400, e.getStatusCode().value());
-        verifyNoInteractions(refusedService);
+        verify(refusedService, never()).startBatchJobWithDataFile(any(), any(InputStream.class), any(), any());
     }
 
     /**
@@ -484,12 +496,25 @@ class AbstractBatchableRestServiceTest {
     }
 
     @Test
-    void anUploadWithoutTheTokenStartsTheJobWithItsFields() throws Exception {
-        String answer = upload.upload(request(Map.of("other", "x")));
+    void anUploadStartsTheJobWithTheFieldsTheEndpointDeclaresAndNoOther() throws Exception {
+        String answer = upload.upload(request(Map.of("declared", "x", "tagId", "y")));
 
         assertTrue(answer.contains("Started batch job 'chart-import' with file charts.json"), answer);
         verify(batchService).startBatchJobWithDataFile(eq("chart-import"), any(InputStream.class), anyString(),
-                argThat(properties -> "x".equals(properties.get("other"))
-                        && !properties.containsKey(BootstrapRun.PROPERTY)));
+                eq(Map.of("declared", "x")));
+    }
+
+    /** An upload the batch job folder has no room for is refused with the service's own answer, and no job starts */
+    @Test
+    void anUploadThereIsNoRoomForIsRefusedAndStartsNoJob() throws Exception {
+        MockMultipartHttpServletRequest request = request(Map.of());
+        request.addFile(new MockMultipartFile("file", "more.json", "application/json",
+                "[1]".getBytes(StandardCharsets.UTF_8)));
+        doThrow(new NiordWebException("no room", 413)).when(batchService).checkRoomForUpload(5);
+
+        NiordWebException e = assertThrows(NiordWebException.class, () -> upload.upload(request));
+
+        assertEquals(413, e.getStatusCode().value(), "asked for the files of the upload together, 2 + 3 bytes");
+        verify(batchService, never()).startBatchJobWithDataFile(any(), any(InputStream.class), any(), any());
     }
 }

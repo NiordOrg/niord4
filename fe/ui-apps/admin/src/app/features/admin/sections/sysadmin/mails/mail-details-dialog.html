@@ -18,6 +18,14 @@
           </th>
           <td class="py-1">{{ m.sender }}</td>
         </tr>
+        @if (m.senderUsername) {
+          <tr>
+            <th class="py-1 pr-3 text-left font-medium text-fg-muted">
+              {{ 'admin.mails.details.senderUsername' | transloco }}
+            </th>
+            <td class="py-1">{{ m.senderUsername }}</td>
+          </tr>
+        }
         @if (to()) {
           <tr>
             <th class="py-1 pr-3 text-left font-medium text-fg-muted">

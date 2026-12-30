@@ -31,6 +31,7 @@ import org.niord.core.message.MessageTagService;
 import org.niord.model.message.MessagePartType;
 import org.niord.model.message.Status;
 import org.niord.model.message.Type;
+import org.niord.core.util.UidUtils;
 import org.niord.test.ITTest;
 import org.niord.test.KeycloakTestTokens;
 import org.niord.test.Tx;
@@ -55,8 +56,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * {@link KeycloakTestTokens}) and the tag-visibility rules enforced by
  * {@code MessageTagService.validateAccess}.
  *
- * <p>The read endpoints ({@code /search}, {@code /message/{uid}}, {@code /tag/{ids}}) are
- * {@code @PermitAll}; the create/update/delete/temp-tag/message-membership endpoints require the
+ * <p>The read endpoints {@code /search} and {@code /tag/{ids}} are {@code @PermitAll}, {@code /message/{uid}}
+ * requires the {@code user} role; the create/update/delete/temp-tag/message-membership endpoints require the
  * {@code user} role; {@code /unlock-tag/{id}} requires {@code admin}. The bare testuser token carries
  * no base role (its {@code user} is on {@code niord-nw}'s client), so the USER endpoints reject it (403)
  * until a {@code NiordDomain} header lets the augmentor grant that domain's roles; the sysadmin token's
@@ -273,6 +274,27 @@ class MessageTagRestServiceITTest extends ITTest {
                 .body("[0].tagId", is(tagId))
                 .body("[0].name", is(name))
                 .body("[0].type", is("PUBLIC"));
+    }
+
+    /** The server gives a new tag its id: one in the body is not used, also when a stored tag has it */
+    @Test
+    void createTagIgnoresTheIdInTheBodyAndLeavesAStoredTagUnchanged() {
+        String storedName = uniqueName("stored");
+        String stored = createTagAsUser(storedName, "PUBLIC", true);
+
+        for (String named : List.of(stored, "IT-REST-Tag-named-" + System.nanoTime())) {
+            String tagId = given().auth().oauth2(accessToken())
+                    .header("NiordDomain", NW_DOMAIN)
+                    .contentType(ContentType.JSON)
+                    .body(Map.of("tagId", named, "name", uniqueName("named"), "type", "PUBLIC", "locked", false))
+                    .when().post("/rest/tags/tag/")
+                    .then().statusCode(200)
+                    .extract().path("tagId");
+            createdTagIds.add(tagId);
+            assertTrue(UidUtils.isCanonicalUid(tagId) && !tagId.equals(named), "an id of the server: " + tagId);
+        }
+
+        assertTag(stored, storedName, true, 0);
     }
 
     @Test
@@ -701,19 +723,20 @@ class MessageTagRestServiceITTest extends ITTest {
     }
 
     @Test
-    void addMessagesWithDraftInPublicTagSucceedsCrossDomain() throws Exception {
+    void addMessagesWithDraftInPublicTagIsRefusedCrossDomain() throws Exception {
         String draftUid = createCommittedNwMessage(Status.DRAFT);
 
-        // The draft's own domain places it in a PUBLIC tag, making it viewable by everyone...
+        // The draft's own domain places it in a PUBLIC tag, which shares the list with every domain...
         String publicTagId = createTagAsUser(uniqueName("public-member"), "PUBLIC", false);
         addMessages(NW_DOMAIN, publicTagId, List.of(draftUid))
                 .then().statusCode(200);
 
-        // ...so a user of another domain may group it as well (viewing-access rule 3).
+        // ...but the draft stays its own domain's: a user of another domain puts it into no further tag.
         String otherDomainTagId = createTagInDomain(uniqueName("public-member-cross"), "PRIVATE", NM_DOMAIN);
         addMessages(NM_DOMAIN, otherDomainTagId, List.of(draftUid))
-                .then().statusCode(200)
-                .body("messageCount", is(1));
+                .then().statusCode(403);
+        assertTagMessageCount(otherDomainTagId, 0);
+        assertTagMessageCount(publicTagId, 1);
     }
 
     @Test
@@ -1023,8 +1046,7 @@ class MessageTagRestServiceITTest extends ITTest {
                 .body("size()", is(0));
         given().header("NiordDomain", NW_DOMAIN)
                 .when().get("/rest/tags/message/" + tag.messageUid())
-                .then().statusCode(200)
-                .body("tagId", not(hasItem(tag.tagId())));
+                .then().statusCode(401);
     }
 
     @Test
@@ -1218,5 +1240,19 @@ class MessageTagRestServiceITTest extends ITTest {
         putTag("sysadmin", NW_DOMAIN, tagId, "PRIVATE", " ", false)
                 .then().statusCode(400)
                 .body("detail", is("A tag must have a name"));
+    }
+
+    /** From 1 to 1,000 tags, whatever number is asked for */
+    @Test
+    void searchKeepsTheNumberOfTagsWithinItsLimits() {
+        String name = uniqueName("limit");
+        createTagAsUser(name + "-a", "PUBLIC", false);
+        createTagAsUser(name + "-b", "PUBLIC", false);
+
+        for (Map.Entry<Integer, Integer> asked : Map.of(-5, 1, 0, 1, 1, 1, 1001, 2, 2147483647, 2).entrySet()) {
+            given().queryParam("name", name).queryParam("limit", asked.getKey())
+                    .when().get("/rest/tags/search")
+                    .then().statusCode(200).body("size()", is(asked.getValue()));
+        }
     }
 }

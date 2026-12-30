@@ -266,8 +266,12 @@ links has only the file and link patterns.
 | Report parameters
 | Values handed to the report, as name and value pairs (_add parameter_). The values the issue
   supplies, `week`, `weekTo`, `weeks`, `year`, `edition`, `yearNumber` and `weekNumber`, are set
-  from the issue and cannot be typed here, nor for one issue under _Tailor issue_. Where the report
-  names parameters of its own, they are offered to add.
+  from the issue and cannot be typed here, nor for one issue under _Tailor issue_. Neither can the
+  names Niord sets itself for every document: `messages`, `groups`, `areaHeadings`,
+  `searchCriteria`, `pageSize`, `pageOrientation`, `mapThumbnails`, `frontPage`, `separatePageIds`
+  and `executionMode`. A parameter with one of these names that was stored earlier has no effect, and
+  must be removed before the series can be saved. Where the report names parameters of its own, they
+  are offered to add.
 
 | Sort messages by, Sort direction
 | The order of the messages in the document: by _Areas_, _Publish date_, _Event dates_,
@@ -541,7 +545,8 @@ Click _Left out by the criteria_ to see the messages that the criteria considere
 each with the reason: _Published before the period started_, _Published after the cut-off_, _Not
 in force at the cut-off_, _Not published_, _Does not match the criteria_ or _No publication date_.
 When the list is long, it shows the most recent and says so. Click a message to open it. A message
-left out wrongly can be added by hand (see <<publication-curation>>).
+left out wrongly can be added by hand (see <<publication-curation>>). A message of another domain
+that is not public, such as a draft, is counted but not listed.
 
 [#publication-issue-edit]
 ==== Editing the Period and Edition
@@ -590,8 +595,17 @@ The _Document_ card shows the issue's file in each language and where it came fr
   (_As of now_ or _As of the planned cut-off_), and _Download preview_ opens it. _Replace document…_
   lets you upload a file of your own instead; an uploaded file is kept as it is, and publishing
   does not generate over it.
++
+Niord checks that the generated document holds every message the report writes. If one is missing, the
+preview or the release stops with _The document does not hold every message of the issue, so it was not
+made._ and the issue stays as it was. The fault is in the report's template: tell your system
+administrator. A report that leaves messages out on purpose, such as a list of the temporary and
+preliminary notices, is not stopped; the messages it leaves out are named under the new preview.
 * For a series of uploaded files, _Upload file…_ adds the file, and _Clear file_ removes it
   again.
+* A file uploaded to an open issue already has the address it will keep, so you can copy it. Until
+  the issue is published, the file opens only for users of the series' own domain who are logged in;
+  to everybody else it does not exist yet.
 * For a series of links, type the address in _Link_ and click _Save link_.
 
 [#publication-curation]
@@ -735,7 +749,9 @@ image::PublicationAmendDialog.png[Amend Issue, 340]
   series that opens its next issue by itself, nor on a one-off publication.
 * *Withdraw* takes the issue off the public list, with a reason. Its file and links stay, so the
   messages that cite it keep working. A withdrawn issue offers *Reinstate*, which puts it back on
-  the public list with the public period it had.
+  the public list with the public period it had. In a series whose issues follow each other period
+  by period, a published issue that covers any part of the same period now, such as the
+  replacement, stops it: _Another issue already covers that period._ Withdraw that issue first.
 * *Delete issue…* removes an open or withdrawn issue for good, with its history. A published issue
   must be withdrawn first, and an issue that a message still cites cannot be deleted: Niord names
   the citing messages instead. The series keeps a one-line record of the deletion.
@@ -802,13 +818,16 @@ page, which opens when you click its name in the one-offs table:
 image::PublicationOneOffPage.png[A One-off Publication, 800]
 
 * *Document* shows the file or the link, with _Upload file…_ or _Replace file…_, and the
-  citation a message will show.
+  citation a message will show. Until the publication is published, its file opens only for users of
+  the publication's own domain who are logged in; the copied address works for others from then on.
 * *On the public site* says whether, and when, the publication is listed on the public site, with
   its status, its public period and its category. _Publish_ releases a draft publication;
   _Withdraw from the public site_ takes it off the site (with a reason), and _Publish again_ puts it
   back. Messages that cite the publication keep working either way.
 * _Edit public period_ sets when the publication is on the public site. A start in the future is
-  allowed: the publication is prepared now and appears on the day. A publication with no end stays
+  allowed: the publication is prepared now and appears on the day. The start only decides when the
+  public site lists the publication: the file itself is public as soon as the publication is
+  published, so do not publish a document that must not be read yet. A publication with no end stays
   on the site until somebody ends the period.
 +
 image::PublicationPublicPeriodDialog.png[Public Period, 380]

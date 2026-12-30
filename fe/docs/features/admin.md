@@ -93,7 +93,7 @@ provided per page, not globally.
 
 |                        | Export                        | Notes                                                                                    |
 | ---------------------- | ----------------------------- | ---------------------------------------------------------------------------------------- |
-| Charts, areas, sources | opened directly               | the read endpoints are public, so no ticket is fetched                                   |
+| Charts, areas, sources | one-time `user` ticket        | the endpoint checks the role programmatically and 403s without it                        |
 | Contacts               | one-time `admin` ticket       | the endpoint checks the role programmatically and 403s without it                        |
 | Mailing lists          | one-time `sysadmin` ticket    | a wrong-role ticket 403s                                                                 |
 | Publication categories | saved from the response bytes | the export _is_ an import file, so it is never re-serialized through this client's model |
@@ -198,7 +198,7 @@ Cog actions:
 
 | Action                        | Effect                                                                                                                                                                                                                                                                                                                                                                                                     |
 | ----------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Export                        | downloads the whole tree as JSON from the public areas endpoint                                                                                                                                                                                                                                                                                                                                            |
+| Export                        | opens the whole tree as JSON with a one-time `user` ticket                                                                                                                                                                                                                                                                                                                                                 |
 | Import                        | uploads a JSON file, which starts the backend area-import job                                                                                                                                                                                                                                                                                                                                              |
 | Re-index areas                | recomputes the tree's sort order                                                                                                                                                                                                                                                                                                                                                                           |
 | Re-index published messages   | recomputes the per-area order of every published message in the session domain's message series from the areas' strategies. **This overwrites every manual drag order an editor set**: where no strategy applies, or the message has no geometry, every such message gets the same value. The page asks first, with a destructive confirm that says the hand-made order is replaced and cannot be restored |
@@ -220,7 +220,7 @@ from. A flat, global catalogue; the endpoints ignore the domain header.
 - The active flag is the point of the section: the message editor's source picker offers active
   sources only (it filters client-side on the flag), so deactivating a source hides it from editors
   without touching historical references.
-- Export downloads the all-language catalogue from the public endpoint; import starts the
+- Export opens the all-language catalogue with a one-time `user` ticket; import starts the
   backend source-import job.
 
 ## Users and contacts
@@ -252,9 +252,14 @@ on the client; the realm holds operators, not end users, so one fetch is fine.
   server-side, so switching domain changes which groups and memberships are visible. Only active
   groups can be joined; groups the user already belongs to are pruned from the available tree, but
   a joined parent's still-unjoined children surface in its place. Re-parenting groups is not
-  possible here. A join or leave that Keycloak does not carry out is never shown as done: the
-  backend answers 403 (Keycloak refused), 404 (no such user or group) or 502 (Keycloak failed or
-  could not be reached) with a sentence, which the error toast shows.
+  possible here. A join or leave that is not carried out is never shown as done: the backend
+  answers 403 (the group or the user is above the caller's own roles, or Keycloak refused), 404 (no
+  such user or group) or 502 (Keycloak failed or could not be reached) with a sentence, which the
+  error toast shows.
+- **The caller's own roles are the limit**, decided by the backend: a group is active only when it
+  gives a role the caller holds in the session domain and nothing above the caller's roles in any
+  domain. Saving or deleting a user who holds more than the caller is refused (403) with a sentence,
+  which the toast shows; the list does not mark such users beforehand.
 - The **Mailing lists** tab toggles membership by `username`; a successful toggle is quiet and
   re-resolves the flags.
 

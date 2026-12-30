@@ -23,6 +23,7 @@ import org.niord.core.batch.AbstractItemHandler;
 import org.niord.core.bootstrap.BootstrapRun;
 import org.niord.core.category.Category;
 import org.niord.core.category.CategoryService;
+import org.niord.core.changes.ChangeActors;
 import org.niord.core.domain.Domain;
 import org.niord.core.domain.DomainLookupService;
 import org.niord.core.domain.DomainService;
@@ -99,7 +100,7 @@ public class BatchDomainImportProcessor extends AbstractItemHandler {
 
             // Make sure message series are resolved and/or created
             List<MessageSeries> series = domain.getMessageSeries().stream()
-                    .map(s -> messageSeriesService.findOrCreateMessageSeries(s))
+                    .map(s -> ChangeActors.asImporter(job, () -> messageSeriesService.findOrCreateMessageSeries(s)))
                     .filter(Objects::nonNull)
                     .collect(Collectors.toList());
             domain.setMessageSeries(series);

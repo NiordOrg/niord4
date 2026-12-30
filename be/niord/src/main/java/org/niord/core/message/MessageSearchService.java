@@ -152,19 +152,27 @@ public class MessageSearchService extends BaseService {
         return designation;
     }
 
+    /** The three ids of a message: the database ID, and the two other messages refer to it by */
+    private record MessageIds(Integer id, String uid, String shortId) {
+    }
+
     /**
-     * Returns the messages with the given UID or short ID.
+     * Runs a named query that selects the ids of messages by a set of UIDs and short IDs.
      *
-     * @param messageId the UID or short ID of the messages
-     * @return the messages with the given message ID
+     * @param query the name of the query
+     * @param messageIds the UIDs and short IDs; none finds nothing and runs no query
+     * @return the ids of the messages found
      */
-    private List<Message> findByMessageId(String messageId) {
-        if (StringUtils.isBlank(messageId)) {
+    private List<MessageIds> findMessageIds(String query, Set<String> messageIds) {
+        if (messageIds.isEmpty()) {
             return Collections.emptyList();
         }
-        return em.createNamedQuery("Message.findByMessageId", Message.class)
-                .setParameter("msgId", messageId.toLowerCase())
-                .getResultList();
+        return em.createNamedQuery(query, Tuple.class)
+                .setParameter("messageIds", messageIds)
+                .getResultList()
+                .stream()
+                .map(t -> new MessageIds(t.get(0, Integer.class), t.get(1, String.class), t.get(2, String.class)))
+                .collect(Collectors.toList());
     }
 
     /***************************************/
@@ -373,6 +381,17 @@ public class MessageSearchService extends BaseService {
             criteriaHelper.in(msgRoot.get("messageSeries").get("seriesId"), param.getSeriesIds());
         }
 
+        // Whatever the search names (a tag, a publication, a series, nothing), a message that is not public is given
+        // from the reader's own message series only. A left join: a public message without a series stays
+        if (param.getNonPublicSeriesIds() != null) {
+            Predicate readable = msgRoot.get("status").in(MessageVisibility.PUBLIC_STATUSES);
+            if (!param.getNonPublicSeriesIds().isEmpty()) {
+                Join<Message, MessageSeries> ownSeries = msgRoot.join("messageSeries", JoinType.LEFT);
+                readable = builder.or(readable, ownSeries.get("seriesId").in(param.getNonPublicSeriesIds()));
+            }
+            criteriaHelper.add(readable);
+        }
+
         // Filter by area, join over...
         if (!param.getAreaIds().isEmpty()) {
             Join<Message, Area> areas = msgRoot.join("areas", JoinType.LEFT);
@@ -554,10 +573,12 @@ public class MessageSearchService extends BaseService {
             int levels = param.getReferenceLevels() == null ? 1 : param.getReferenceLevels();
             // NB: This is expensive queries - limit the levels
             levels = Math.max(0, Math.min(5, levels));
+            List<MessageIds> start = findMessageIds("Message.findIdsByMessageIds",
+                    Set.of(param.getMessageId().toLowerCase()));
             // First, find messages referenced by the message ID
-            Set<Integer> referencedIds = findReferencedMessageIds(new HashSet<>(), param.getMessageId(), levels);
+            Set<Integer> referencedIds = findReferencedMessageIds(start, levels);
             // Next, add messages referencing the message ID
-            findReferencingMessageIds(referencedIds, param.getMessageId(), levels);
+            referencedIds.addAll(findReferencingMessageIds(start, levels));
             criteriaHelper.in(msgRoot.get("id"), referencedIds);
         }
 
@@ -708,59 +729,59 @@ public class MessageSearchService extends BaseService {
     }
 
     /**
-     * Resolves the IDs of all messages referenced by the given message ID within the given number of levels
-     * @param result the result
-     * @param messageId the message to find referenced messages for
+     * Resolves the IDs of the given messages and of all messages they refer to within the given number of levels.
+     * It goes level by level and follows each message once: the first level that reaches a message is the nearest,
+     * so the number of queries follows the levels and not the number of ways through the references.
+     * @param start the messages to start from
      * @param levels the levels
-     * @return the result
+     * @return the database IDs
      */
-    private Set<Integer> findReferencedMessageIds(Set<Integer> result, String messageId, int levels) {
-        for (Message message : findByMessageId(messageId)) {
-            result.add(message.getId());
-            if (levels > 0) {
-                for (Reference reference : message.getReferences()) {
-                    findReferencedMessageIds(result, reference.getMessageId(), levels - 1);
+    private Set<Integer> findReferencedMessageIds(List<MessageIds> start, int levels) {
+        Set<Integer> seen = new HashSet<>();
+        Set<Integer> level = addUnseen(seen, start).stream().map(MessageIds::id).collect(Collectors.toSet());
+        for (int i = 0; i < levels && !level.isEmpty(); i++) {
+            Set<String> references = em.createNamedQuery("Message.findReferencedMessageIds", String.class)
+                    .setParameter("ids", level)
+                    .getResultList()
+                    .stream()
+                    .filter(StringUtils::isNotBlank)
+                    .map(String::toLowerCase)
+                    .collect(Collectors.toSet());
+            level = addUnseen(seen, findMessageIds("Message.findIdsByMessageIds", references)).stream()
+                    .map(MessageIds::id)
+                    .collect(Collectors.toSet());
+        }
+        return seen;
+    }
+
+    /**
+     * Resolves the IDs of the given messages and of all messages that refer to them within the given number of
+     * levels, level by level as {@link #findReferencedMessageIds(List, int)} does. It keeps its own record of the
+     * messages seen: one the other direction found is still followed here.
+     * @param start the messages to start from
+     * @param levels the levels
+     * @return the database IDs
+     */
+    private Set<Integer> findReferencingMessageIds(List<MessageIds> start, int levels) {
+        Set<Integer> seen = new HashSet<>();
+        List<MessageIds> level = addUnseen(seen, start);
+        for (int i = 0; i < levels && !level.isEmpty(); i++) {
+            Set<String> messageIds = new HashSet<>();
+            for (MessageIds message : level) {
+                messageIds.add(message.uid());
+                if (message.shortId() != null) {
+                    messageIds.add(message.shortId().toLowerCase());
                 }
             }
+            level = addUnseen(seen, findMessageIds("Message.findIdsByReferences", messageIds));
         }
-        return result;
+        return seen;
     }
 
-    /**
-     * Resolves the IDs of all messages referencing the given message ID within the given number of levels
-     * @param result the result
-     * @param messageId the message to find referencing messages for
-     * @param levels the levels
-     * @return the result
-     * @noinspection all
-     */
-    private Set<Integer> findReferencingMessageIds(Set<Integer> result, String messageId, int levels) {
-        for (Message message : findByMessageId(messageId)) {
-            findReferencingMessageIds(result, message, levels);
-        }
-        return result;
-    }
-
-    /**
-     * Resolves the IDs of all messages referencing the given message ID within the given number of levels
-     * @param result the result
-     * @param message the message to find referencing messages for
-     * @param levels the levels
-     * @return the result
-     */
-    private Set<Integer> findReferencingMessageIds(Set<Integer> result, Message message, int levels) {
-        result.add(message.getId());
-        if (levels > 0) {
-            Set<String> messageIds = new HashSet<>();
-            messageIds.add(message.getUid());
-            if (message.getShortId() != null) {
-                messageIds.add(message.getShortId().toLowerCase());
-            }
-            em.createNamedQuery("Message.findByReference", Message.class)
-                    .setParameter("messageIds", messageIds)
-                    .getResultList()
-                    .forEach(msg -> findReferencingMessageIds(result, msg, levels - 1));
-        }
-        return result;
+    /** Adds the messages to those seen, and returns the ones that were not seen before */
+    private static List<MessageIds> addUnseen(Set<Integer> seen, List<MessageIds> messages) {
+        return messages.stream()
+                .filter(m -> seen.add(m.id()))
+                .collect(Collectors.toList());
     }
 }

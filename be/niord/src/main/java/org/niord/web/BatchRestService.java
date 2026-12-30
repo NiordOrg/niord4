@@ -31,6 +31,7 @@ import org.niord.core.web.NiordWebException;
 import org.niord.core.user.Roles;
 import org.niord.core.user.UserService;
 import org.niord.core.util.WebUtils;
+import org.niord.core.util.ZipUtils;
 import org.niord.model.IJsonSerializable;
 import org.niord.model.search.PagedSearchResultVo;
 import org.slf4j.Logger;
@@ -50,6 +51,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.multipart.MultipartFile;
 import org.springframework.web.multipart.MultipartHttpServletRequest;
 
 import org.springframework.transaction.annotation.Transactional;
@@ -108,7 +110,7 @@ public class BatchRestService {
      * @return the job names
      */
     @GetMapping(value = "/job-names", produces = "application/json;charset=UTF-8")
-    @PermitAll
+    @RolesAllowed(Roles.SYSADMIN)
     public List<String> getJobNames() {
         return batchService.getJobNames();
     }
@@ -168,18 +170,11 @@ public class BatchRestService {
     /**
      * Returns the status of the batch job system
      *
-     * NB: Since this gets called every 10 seconds, adding a @RolesAllowed(Roles.ADMIN) has
-     * the potential of filling up the server log.
-     * Instead, we allow all to call the endpoint, but return an empty result for non-admin users.
-     *
      * @return the status of the batch job system
      */
     @GetMapping(value = "/status", produces = "application/json;charset=UTF-8")
-    @PermitAll
+    @RolesAllowed(Roles.ADMIN)
     public BatchStatusVo getStatus() {
-        if (!userService.isCallerInRole(Roles.ADMIN)) {
-            return new BatchStatusVo();
-        }
         return batchService.getStatus();
     }
 
@@ -244,7 +239,7 @@ public class BatchRestService {
      * @return the thumbnail to use for the given batch job instance
      */
     @GetMapping("/instance/{instanceId}/thumbnail.png")
-    @PermitAll
+    @RolesAllowed(Roles.SYSADMIN)
     public ResponseEntity<Void> getBatchDataFileThumbnail(
             @PathVariable("instanceId") long instanceId,
             @RequestParam(name = "size", defaultValue = "32") int size) throws IOException, URISyntaxException {
@@ -255,9 +250,7 @@ public class BatchRestService {
         // Set expiry to 12 hours
         Date expirationDate = new Date(System.currentTimeMillis() + 1000L * 60L * 60L * 12L);
 
-        // The icon path is root-relative (e.g. /img/filetypes/...). JAX-RS Response.temporaryRedirect
-        // absolutized the Location against /rest; Spring MVC would emit the relative value verbatim (the
-        // client would resolve it against the request URI and 404), so build an absolute URL.
+        // The icon path is root-relative (/img/filetypes/...), and so is the redirect's Location
         String iconUri = fileTypes.getIcon(f, iconSize);
 
         log.trace("Redirecting to thumbnail: " + iconUri);
@@ -266,7 +259,7 @@ public class BatchRestService {
         return ResponseEntity
                 .status(HttpStatus.TEMPORARY_REDIRECT)
                 .headers(headers)
-                .location(WebUtils.absoluteUrl(iconUri))
+                .location(WebUtils.rootRelativeLocation(iconUri))
                 .build();
     }
 
@@ -304,10 +297,12 @@ public class BatchRestService {
      * set may name only the jobs of {@link org.niord.core.batch.BatchSetService#BATCH_SET_JOBS}; one that names any
      * other (the script-resource, dictionary or settings import, or script-executor), or whose item carries the
      * property {@code bootstrapRun} (the bootstrap runner's own token), is refused whole and schedules nothing, and
-     * the answer ends with the refusal.
+     * the answer ends with the refusal. The archives of one request share the limits of
+     * {@link ZipUtils.ArchiveLimits}, so that what a request unpacks to stays below the space left free for it.
      *
      * @param request the multi-part form data request
      * @return a status
+     * @throws org.niord.core.web.NiordWebException 413 when there is no room for the upload
      */
     @PostMapping(value = "/execute-batch-set",
             consumes = MediaType.MULTIPART_FORM_DATA_VALUE,
@@ -315,9 +310,14 @@ public class BatchRestService {
     @RolesAllowed(Roles.SYSADMIN)
     public String executeBatchSet(MultipartHttpServletRequest request) throws Exception {
 
+        batchService.checkRoomForUpload(WebUtils.getMultipartFileMap(request).values().stream()
+                .mapToLong(MultipartFile::getSize)
+                .sum());
+
         // Initialise the form parsing parameters
         final Map<String, InputStream> formFiles = WebUtils.getMultipartFiles(request);
         final StringBuilder txt = new StringBuilder();
+        final ZipUtils.ArchiveLimits limits = new ZipUtils.ArchiveLimits();
 
         // Start the batch job for each file item
         formFiles.entrySet()
@@ -327,7 +327,7 @@ public class BatchRestService {
                         txt.append("Processing batch-set zip-file: ")
                                 .append(item.getKey())
                                 .append("\n");
-                        batchSetService.extractAndExecuteBatchSetArchive(item.getValue(), txt);
+                        batchSetService.extractAndExecuteBatchSetArchive(item.getValue(), txt, limits);
                     } catch (Exception e) {
                         String errorMsg = "Error processing batch-set zip-file "
                                 + item.getKey()

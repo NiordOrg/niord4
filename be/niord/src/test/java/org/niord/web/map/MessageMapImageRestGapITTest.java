@@ -397,9 +397,7 @@ class MessageMapImageRestGapITTest extends ITTest {
     private void assertRedirectsTo(String repoPath, Response response) {
         String expected = repositoryService.getRepoUri(repoPath);
         assertEquals(307, response.statusCode(), "expected a redirect to " + expected);
-        String location = response.getHeader("Location");
-        assertNotNull(location, "a 307 redirect must carry a Location header");
-        assertTrue(location.endsWith(expected), "expected a redirect to " + expected + ", was: " + location);
+        assertEquals(expected, response.getHeader("Location"), "the redirect names the file and no host");
     }
 
 

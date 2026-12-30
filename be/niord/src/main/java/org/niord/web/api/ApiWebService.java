@@ -50,9 +50,12 @@ public class ApiWebService extends AbstractApiService {
 
         // The titles carry the test-data label on a deployment that is not production, as in ApiRestService
         boolean labelTestData = app.isNonProduction();
-        return searchMessages(language, domainIds, messageSeries, publicationIds, areaIds, mainTypes, wkt)
-                .map(m -> toVo(m, filter, labelTestData))
-                .getData();
+        List<MessageVo> messages =
+                searchMessages(language, domainIds, messageSeries, publicationIds, areaIds, mainTypes, wkt)
+                        .map(m -> toVo(m, filter, labelTestData))
+                        .getData();
+        dropHiddenReferences(messages);
+        return messages;
     }
 
     @WebMethod
@@ -66,7 +69,9 @@ public class ApiWebService extends AbstractApiService {
             throw new NiordWebException("No message found with id: " + messageId, 404);
         } else {
             DataFilter filter = Message.MESSAGE_DETAILS_FILTER.lang(language);
-            return toVo(message, filter, app.isNonProduction());
+            MessageVo result = toVo(message, filter, app.isNonProduction());
+            dropHiddenReferences(List.of(result));
+            return result;
         }
     }
 

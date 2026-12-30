@@ -615,4 +615,66 @@ class MessageMailServiceITTest extends ITTest {
         assertEquals(401, ex.getStatusCode().value(),
                 "no current user must be rejected with HTTP 401, not an opaque NPE/500");
     }
+
+    /**
+     * A staff member whose login has neither a name nor an e-mail address still gives the mail a sender, the user
+     * name: a mail without one is a mailing list's, and goes out before the mails people send.
+     */
+    @Test
+    @Transactional
+    void aMailFromAUserWithNeitherNameNorAddressCarriesTheUserName() throws Exception {
+        User user = new User();
+        user.setUsername("u-" + UUID.randomUUID());
+        em.persist(user);
+        em.flush();
+        loginAs(user);
+
+        String subject = "MSG-MAIL-USERNAME-" + UUID.randomUUID();
+        messageMailService.sendMessageMail(new MessageMailTemplate()
+                .subject(subject)
+                .mailMessage("body")
+                .messages(Collections.emptyList())
+                .recipients(List.of(toRecipient("username-sender@example.com")))
+                .language("en")
+                .templatePath(IT_TEMPLATE));
+
+        List<ScheduledMail> mails = mailsBySubject(subject);
+        assertEquals(1, mails.size());
+        assertEquals(user.getUsername(), mails.get(0).getSender());
+    }
+
+    /**
+     * The mail says who sent it, whichever template it was made from: its text starts with a line that names the
+     * current user, with the name as text and not as markup, and the stored mail holds the user name.
+     */
+    @Test
+    @Transactional
+    void aMailNamesTheCurrentUserAsItsSender() throws Exception {
+        User user = new User();
+        user.setUsername("u-" + UUID.randomUUID());
+        user.setFirstName("Ann <b>Bold</b>");
+        user.setLastName("O & P");
+        em.persist(user);
+        em.flush();
+        loginAs(user);
+
+        for (String template : List.of(IT_TEMPLATE, "/templates/messages/message-mail.ftl")) {
+            String subject = "MSG-MAIL-SENT-BY-" + UUID.randomUUID();
+            messageMailService.sendMessageMail(new MessageMailTemplate()
+                    .subject(subject)
+                    .mailMessage("body")
+                    .messages(Collections.emptyList())
+                    .recipients(List.of(toRecipient("sent-by@example.com")))
+                    .language("en")
+                    .templatePath(template));
+
+            List<ScheduledMail> mails = mailsBySubject(subject);
+            assertEquals(1, mails.size(), template);
+            assertEquals(user.getUsername(), mails.get(0).getSenderUsername(), template);
+            String html = mails.get(0).getHtmlContents();
+            assertTrue(html.contains(">Sent through Niord by Ann &lt;b&gt;Bold&lt;/b&gt; O &amp; P</p>"),
+                    template + ": " + html);
+            assertFalse(html.contains("<b>Bold</b>"), template + ": " + html);
+        }
+    }
 }

@@ -147,6 +147,7 @@ const CODE_KEYS: Readonly<Record<string, string>> = {
   ISSUE_IMPORTED: 'admin.publications.amend.imported',
   ARCHIVE_FAILED: 'admin.publications.amend.archiveFailed',
   RENDER_FAILED: 'admin.publications.amend.renderFailed',
+  DOCUMENT_INCOMPLETE: 'admin.publications.amend.documentIncomplete',
   PREDECESSOR_NOT_PUBLISHED: 'admin.publications.newEdition.notPublished',
   ISSUE_INTERVAL_OVERLAP: 'admin.publications.newEdition.overlap',
   SERIES_IS_ONE_OFF: 'admin.publications.newEdition.oneOff',

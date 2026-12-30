@@ -687,6 +687,75 @@ class BootstrapReportRenderITTest extends RoundTripSupport {
         }
     }
 
+    /** Sets the English details of a message's first part and the English name of its first area, committed */
+    private String[] textsOf(String shortId, String details, String areaName) {
+        return Tx.requiringNew().call(() -> {
+            org.niord.core.message.Message message = em.createQuery(
+                            "select m from org.niord.core.message.Message m where m.shortId = :id",
+                            org.niord.core.message.Message.class)
+                    .setParameter("id", shortId).getSingleResult();
+            var part = message.getParts().stream().filter(p -> p.getDesc("en") != null
+                    && p.getDesc("en").getDetails() != null).findFirst().orElseThrow().getDesc("en");
+            var area = message.getAreas().getFirst().getDesc("en");
+            String[] before = { part.getDetails(), area.getName() };
+            part.setDetails(details == null ? before[0] : details);
+            area.setName(areaName == null ? before[1] : areaName);
+            return before;
+        });
+    }
+
+    /**
+     * A message whose text closes a table it did not open and leaves another open, in an area whose name holds
+     * markup: the list a reader of the public site prints holds the messages after it all the same, and each mail
+     * holds the area's plain name.
+     */
+    @Test
+    void aTextThatLeavesMarkupOpen_staysInItsPlaceInThePublicListAndInTheMails() throws Exception {
+        String[] before = textsOf("NW-001-26", null, null);
+        try {
+            textsOf("NW-001-26", before[0] + "ITOPEN</td></tr></table><svg><!-- <table>", "<b>ITArea</b> & <i>Co");
+
+            byte[] pdf = given().header("NiordDomain", "niord-nw")
+                    .when().get("/rest/message-reports/report.pdf?lang=en")
+                    .then().statusCode(200).extract().asByteArray();
+            StringBuilder printed = new StringBuilder();
+            com.itextpdf.text.pdf.PdfReader reader = new com.itextpdf.text.pdf.PdfReader(pdf);
+            for (int page = 1; page <= reader.getNumberOfPages(); page++) {
+                printed.append(com.itextpdf.text.pdf.parser.PdfTextExtractor.getTextFromPage(reader, page)).append(' ');
+            }
+            reader.close();
+            String text = printed.toString().replaceAll("\\s+", " ");
+            assertTrue(text.contains("ITOPEN"), text);
+            assertTrue(text.contains("ITArea & Co"), text);
+            List<Map<String, Object>> messages = given().header("NiordDomain", "niord-nw")
+                    .when().get("/rest/messages/search?maxSize=1000&lang=en")
+                    .then().statusCode(200).extract().jsonPath().<Map<String, Object>>getList("data").stream()
+                    // A uid is not printed
+                    .filter(message -> message.get("shortId") != null).toList();
+            assertTrue(messages.size() > 1, "the public list holds other messages too");
+            int last = text.indexOf("ITOPEN");
+            assertTrue(messages.stream().map(BootstrapReportRenderITTest::idOf).anyMatch(id -> text.indexOf(id, last) > 0),
+                    "messages after the one with open markup: " + text);
+            for (Map<String, Object> message : messages) {
+                assertTrue(text.contains(idOf(message)), idOf(message) + " in: " + text);
+            }
+
+            String listId = mailingListWithAContact();
+            for (Map.Entry<String, Object[]> mail : MAIL_TEMPLATES.entrySet()) {
+                if (mail.getValue()[1] == null) {
+                    continue; // the scheduled list has a query of its own
+                }
+                String html = onlyMail(testExecute(listId, mail.getKey(), mail.getValue()), mail.getKey());
+                assertFalse(html.contains("<b>ITArea") || html.contains("<i>Co"), mail.getKey() + ": " + html);
+                if (mail.getKey().equals("publish-navwarn")) {
+                    assertTrue(html.contains("ITArea &amp; Co"), html);
+                }
+            }
+        } finally {
+            textsOf("NW-001-26", before[0], before[1]);
+        }
+    }
+
     @Test
     @SuppressWarnings("unchecked")
     void everyMailTemplate_rendersAMailForTheMessage_andLeavesNothingUnresolved() throws IOException {

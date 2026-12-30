@@ -40,6 +40,7 @@ import org.niord.core.repo.RepositoryService;
 import org.niord.core.user.CurrentUserContext;
 import org.niord.core.user.Roles;
 import org.niord.core.user.UserService;
+import org.niord.core.util.UidUtils;
 import org.niord.core.util.WebUtils;
 import org.niord.model.DataFilter;
 import org.niord.model.IJsonSerializable;
@@ -73,7 +74,6 @@ import java.util.*;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 
-import static org.niord.core.message.vo.MessageTagVo.MessageTagType.PUBLIC;
 import static org.niord.model.message.Status.*;
 
 /**
@@ -129,7 +129,9 @@ public class MessageRestService  {
 
     private final MessagePublishGate publishGate;
 
-    MessageRestService(FileTypes fileTypes, NiordApp app, RepositoryService repositoryService, MessageService messageService, MessageSearchService messageSearchService, MessageQueryService messageQueryService, DomainService domainService, UserService userService, FeatureService featureService, GeometryFormatService geometryFormatService, EditorFieldsService editorFieldsService, PublicationService publicationService, PublicationResolver publicationResolver, PromulgationManager promulgationManager, MessagePublishGate publishGate) {
+    private final MessageVisibility messageVisibility;
+
+    MessageRestService(FileTypes fileTypes, NiordApp app, RepositoryService repositoryService, MessageService messageService, MessageSearchService messageSearchService, MessageQueryService messageQueryService, DomainService domainService, UserService userService, FeatureService featureService, GeometryFormatService geometryFormatService, EditorFieldsService editorFieldsService, PublicationService publicationService, PublicationResolver publicationResolver, PromulgationManager promulgationManager, MessagePublishGate publishGate, MessageVisibility messageVisibility) {
         this.fileTypes = fileTypes;
         this.app = app;
         this.repositoryService = repositoryService;
@@ -145,6 +147,7 @@ public class MessageRestService  {
         this.publicationResolver = publicationResolver;
         this.promulgationManager = promulgationManager;
         this.publishGate = publishGate;
+        this.messageVisibility = messageVisibility;
     }
 
     /***************************
@@ -200,7 +203,8 @@ public class MessageRestService  {
      * Whether the message's series, as the current domain holds it, numbers its warnings itself (YEARLY or
      * CONTINUOUS). Publication takes a number from the series only for a message that has none, so the number of such
      * a message is never the request body's to give: the editor sends none, and a number a script sent would go out
-     * beside the warning that already has it. A MANUAL or NONE series keeps the body's number.
+     * beside the warning that already has it. The same goes for its short id. A MANUAL or NONE series keeps the body's
+     * number and short id.
      */
     private boolean autoNumbered(Message message) {
         Domain domain = domainService.currentDomain();
@@ -223,42 +227,22 @@ public class MessageRestService  {
     }
 
     /**
-     * Checks that the user has viewing access to the given message. The message must adhere to one of the following
-     * criteria:
+     * Checks that the user has viewing access to the given message ({@link MessageVisibility}). The message must
+     * adhere to one of the following criteria:
      * <ul>
      *     <li>The message is published, cancelled or expired.</li>
      *     <li>The current domain of the user matches the message series of the message, and the caller
      *         holds the user role.</li>
-     *     <li>The message is associated with a public tag, and the caller holds the user role.</li>
      * </ul>
+     * A public tag the message lies in gives no access: it shares a list, not the drafts in it.
      *
      * Throws a 403 response code error if no access.
      * @param message the message
      */
     private void checkMessageViewingAccess(Message message) {
-        // 1) Always grant access if the message is published, cancelled or expired
-        if (message.getStatus().isPublic()) {
-            return;
+        if (!messageVisibility.mayRead(message)) {
+            throw new NiordWebException(403);
         }
-
-        // 2) Grant access if the current domain of the user matches the message series of the message
-        Domain domain = domainService.currentDomain();
-        if (domain != null && domain.containsMessageSeries(message.getMessageSeries())
-                && userService.isCallerInRole(Roles.USER)) {
-            return;
-        }
-
-        // 3) Grant access if the message is associated with a public tag - to a USER only. A PUBLIC tag
-        //    shares a message with the staff of every domain; it does not publish it, and any USER may
-        //    create one. A caller without the user role (anonymous, or a role-less ticket) therefore only
-        //    ever sees the public statuses of rule 1 - the floor the message search applies (SECAUD-6).
-        if (userService.isCallerInRole(Roles.USER)
-                && message.getTags().stream().anyMatch(t -> t.getType() == PUBLIC)) {
-            return;
-        }
-
-        // No access
-        throw new NiordWebException(403);
     }
 
     /** Short-cut function that returns if the user has message viewing access **/
@@ -283,7 +267,8 @@ public class MessageRestService  {
      * Returns the message with the given message id, which may be either a UID,
      * or a short ID of a message.
      *
-     * If no message exists with the given ID, null is returned.
+     * If no message exists with the given ID, null is returned. A reference to a message the caller may not read
+     * is left out; {@link #getSystemMessage}, which the editor loads and saves, keeps every one.
      *
      * @param messageId the message ID
      * @param language the language of the returned data
@@ -306,7 +291,9 @@ public class MessageRestService  {
         DataFilter filter = Message.MESSAGE_DETAILS_FILTER
                 .lang(language)
                 .user(userService.userResolver());
-        return message.toVo(MessageVo.class, filter);
+        MessageVo messageVo = message.toVo(MessageVo.class, filter);
+        messageVisibility.dropHiddenReferences(List.of(messageVo), messageVisibility.ownSeriesIds());
+        return messageVo;
     }
 
     /**
@@ -449,6 +436,9 @@ public class MessageRestService  {
         // Create a system model version of the message - copy all repository resource to new temp folder
         SystemMessageVo editMessage = toSystemMessage(message, true);
 
+        // The copy takes along the references the caller may read
+        messageVisibility.dropHiddenReferences(List.of(editMessage), messageVisibility.ownSeriesIds());
+
         // Optionally, add a reference to the original message (before resetting IDs, etc)
         if (referenceType != null) {
             if (editMessage.getReferences() == null) {
@@ -542,10 +532,12 @@ public class MessageRestService  {
 
         // Return the result
         // Filter the messages by access (exclude - do not throw exception)
-        return referencedMessages.stream()
+        List<MessageVo> result = referencedMessages.stream()
                 .filter(msg -> messageViewingAccess(msg))
                 .map(msg -> msg.toVo(MessageVo.class, filter))
                 .collect(Collectors.toList());
+        messageVisibility.dropHiddenReferences(result, messageVisibility.ownSeriesIds());
+        return result;
     }
 
     /**
@@ -561,8 +553,18 @@ public class MessageRestService  {
     public MessageVo createMessage(@RequestBody SystemMessageVo message) throws Exception {
         log.debug("Creating message " + message);
 
-        // Point embedded links and images to the message repository folder
-        message.toMessageRepo();
+        // A new message has its id in the one full form, or gets one here. The id gives the message its folder, so it
+        // must name neither a stored message nor a folder that holds files already
+        if (StringUtils.isBlank(message.getId())) {
+            message.setId(UidUtils.newUid());
+        } else if (!UidUtils.isCanonicalUid(message.getId())) {
+            throw new NiordWebException("The id of a new message must be a UUID in its full, lower-case form", 400);
+        }
+        if (messageQueryService.findByUid(message.getId()) != null || repositoryService.folderHasFiles(
+                UidUtils.uidToHashedFolderPath(Message.MESSAGE_REPO_FOLDER, message.getId()))) {
+            throw new NiordWebException("The id of the new message is already in use", 409);
+        }
+        checkRevision(message);
 
         Message msg = new Message(message);
 
@@ -584,9 +586,19 @@ public class MessageRestService  {
         // Validate access to the message
         checkMessageEditingAccess(msg, EditOp.UPDATE);
 
-        // A series that numbers its warnings gives the number at publication, to a message that has none
+        // Point embedded links and images to the message's own repository folder
+        checkFolders(message);
+        message.toMessageRepo();
+        msg = new Message(message);
+
+        // The server dates a new message
+        msg.setCreated(null);
+        msg.setUpdated(null);
+
+        // A series that numbers its warnings gives the number and the short id at publication, to a message that has none
         if (autoNumbered(msg)) {
             msg.setNumber(null);
+            msg.setShortId(null);
         }
 
         // The attachments and thumbnail must name files in the message's own repository folder
@@ -595,12 +607,15 @@ public class MessageRestService  {
         // The short id and the referenced message ids hold no markup character
         checkMessageIds(msg, null);
 
+        // The geometry is within the limits
+        checkShapeLimits(msg, null);
+
+        // The promulgation types must be active for the message series
+        promulgationManager.checkPromulgationTypes(msg, null);
+
         msg = messageService.createMessage(msg);
 
-        // Copy resources from the temporary editing message folder to the message repository folder.
-        // The folder is the persisted message's own, derived from its UID, never the body's repoPath.
-        message.setId(msg.getUid());
-        message.setRepoPath(msg.getRepoPath());
+        // Copy resources from the temporary editing message folder to the message repository folder
         messageService.updateMessageFromTempRepoFolder(message);
 
         return getMessage(msg.getUid(), null);
@@ -622,25 +637,48 @@ public class MessageRestService  {
         }
         log.debug("Updating message " + message);
 
-        // Point embedded links and images to the message repository folder
-        message.toMessageRepo();
-
-        Message msg = new Message(message);
-
-        // Validate access to the message
-        checkMessageEditingAccess(msg, EditOp.UPDATE);
+        // Validate access to the stored message, before anything of the body is worked on
         Message original = messageQueryService.findByUid(messageId);
         checkMessageEditingAccess(original, EditOp.UPDATE);
 
         // System-managed messages (e.g. auto-created cancellation warnings) are read-only
-        if (original != null && original.getKind() != MessageKind.WARNING) {
+        if (original.getKind() != MessageKind.WARNING) {
             throw new NiordWebException("Message " + messageId + " of kind " + original.getKind() + " is read-only", 400);
         }
 
-        // A series that numbers its warnings gives the number at publication: a draft keeps none, and a warning keeps
-        // the number it was given, whatever the body says
+        // The server counts the revision. The body's number only names the sub-folder of the edit folder that holds
+        // the new files: when somebody else has saved the message since it was loaded, they belong to a later revision,
+        // and the files of the revisions before it stay as they are
+        checkRevision(message);
+        int editRevision = message.getRevision();
+        int revision = original.getRevision() + 1;
+
+        // Point embedded links and images to the message's own repository folder
+        checkFolders(message);
+        if (editRevision != revision && StringUtils.isNotBlank(message.getEditRepoPath())) {
+            message.rewriteRepoPath(message.getEditRepoPath() + "/" + editRevision + "/",
+                    message.getRepoPath() + "/" + revision + "/");
+        }
+        message.toMessageRepo();
+
+        Message msg = new Message(message);
+        msg.setRevision(revision);
+
+        // Validate access to the message as the body has it
+        checkMessageEditingAccess(msg, EditOp.UPDATE);
+
+        // A series that numbers its warnings gives the number and the short id at publication: a draft keeps no number,
+        // and a warning keeps the number and the short id it was given, whatever the body says. A draft moved here
+        // from a series numbered by hand leaves its hand-given short id behind
         if (autoNumbered(msg)) {
-            msg.setNumber(original.getStatus().isDraft() ? null : original.getNumber());
+            boolean draft = original.getStatus().isDraft();
+            boolean handGiven = original.getMessageSeries() != null && !original.getMessageSeries().isAutoNumbered();
+            msg.setNumber(draft ? null : original.getNumber());
+            msg.setShortId(draft && handGiven ? null : original.getShortId());
+        } else if (original.getStatus().isPublic() && !Objects.equals(msg.getShortId(), original.getShortId())
+                && messageQueryService.shortIdTaken(msg)) {
+            // The publish gate asks this of a draft; a warning that is out already is asked when its short id changes
+            throw new NiordWebException("Another message already has the ID " + msg.getShortId(), 400);
         }
 
         // The attachments and thumbnail must name files in the message's own repository folder
@@ -649,14 +687,46 @@ public class MessageRestService  {
         // A new short id or referenced message id holds no markup character
         checkMessageIds(msg, original);
 
+        // New and changed geometry is within the limits
+        checkShapeLimits(msg, original);
+
+        // A new promulgation type must be active for the message series
+        promulgationManager.checkPromulgationTypes(msg, original);
+
         msg = messageService.updateMessage(msg);
 
-        // Copy resources from the temporary editing message folder to the message repository folder.
-        // The folder is the persisted message's own, derived from its UID, never the body's repoPath.
-        message.setRepoPath(msg.getRepoPath());
-        messageService.updateMessageFromTempRepoFolder(message);
+        // Copy resources from the temporary editing message folder to the message repository folder
+        messageService.updateMessageFromTempRepoFolder(message, editRevision, revision);
 
         return getMessage(msg.getUid(), null);
+    }
+
+    /**
+     * Decides the two folders of a message about to be saved, before a text is rewritten from the one to the other.
+     * <p>
+     * The message's folder is the one its id gives, whatever the body names. The edit folder must be one the server
+     * gives out; without one, nothing is rewritten and nothing is copied.
+     *
+     * @param message the message about to be saved
+     * @throws NiordWebException 403 when the edit folder is not one the server gives out
+     */
+    private static void checkFolders(SystemMessageVo message) {
+        if (StringUtils.isNotBlank(message.getEditRepoPath()) && !RepoPaths.isEditFolder(message.getEditRepoPath())) {
+            throw new NiordWebException("Invalid edit folder", 403);
+        }
+        message.setRepoPath(UidUtils.uidToHashedFolderPath(Message.MESSAGE_REPO_FOLDER, message.getId()));
+    }
+
+    /**
+     * Refuses a negative revision, which names no sub-folder of the edit folder
+     *
+     * @param message the message about to be saved
+     * @throws NiordWebException 400 when the revision is negative
+     */
+    private static void checkRevision(SystemMessageVo message) {
+        if (message.getRevision() < 0) {
+            throw new NiordWebException("The revision of a message cannot be negative", 400);
+        }
     }
 
     /**
@@ -667,7 +737,9 @@ public class MessageRestService  {
      * anonymous message archive export among others. So an attachment's file name must be a bare name, and
      * an attachment's path and the thumbnail path must lie below the message's folder once normalised. The
      * folder is the one derived from the message UID; after {@code toMessageRepo()} the body's paths point
-     * into it. Blank values are left alone.
+     * into it. Neither may hold a {@code .} or {@code ..} segment, plain or encoded, though it would lead back
+     * into the folder: the admin app asks for and deletes the file by the path as it is stored, and a browser
+     * resolves such a segment itself. Blank values are left alone.
      *
      * @param message the message about to be saved
      * @throws NiordWebException 400 when a reference names anything else
@@ -678,14 +750,19 @@ public class MessageRestService  {
             if (StringUtils.isNotBlank(att.getFileName()) && !WebUtils.isBareFileName(att.getFileName())) {
                 throw new NiordWebException("Invalid attachment file name", 400);
             }
-            if (StringUtils.isNotBlank(att.getPath()) && !RepoPaths.isBelowFolder(att.getPath(), folder)) {
+            if (StringUtils.isNotBlank(att.getPath()) && !isFileBelow(att.getPath(), folder)) {
                 throw new NiordWebException("Invalid attachment path", 400);
             }
         }
         if (StringUtils.isNotBlank(message.getThumbnailPath())
-                && !RepoPaths.isBelowFolder(message.getThumbnailPath(), folder)) {
+                && !isFileBelow(message.getThumbnailPath(), folder)) {
             throw new NiordWebException("Invalid thumbnail path", 400);
         }
+    }
+
+    /** Whether a path names something below the folder, without a segment that leads up or nowhere */
+    private static boolean isFileBelow(String path, String folder) {
+        return !RepoPaths.hasDotSegment(path) && RepoPaths.isBelowFolder(path, folder);
     }
 
     /**
@@ -701,6 +778,22 @@ public class MessageRestService  {
      */
     static void checkMessageIds(Message message, Message stored) {
         String refusal = MessageIdMarkup.refusal(message, stored);
+        if (refusal != null) {
+            throw new NiordWebException(refusal, 400);
+        }
+    }
+
+    /**
+     * Refuses a message whose geometry is too large or nested too deep to be drawn on the maps and read in the lists,
+     * or has a feature property named like the shape itself, unless the stored message already has it; see
+     * {@link MessageShapeLimits}.
+     *
+     * @param message the message about to be saved
+     * @param stored the stored message it updates, or null when it is created
+     * @throws NiordWebException 400 when the geometry is refused
+     */
+    static void checkShapeLimits(Message message, Message stored) {
+        String refusal = MessageShapeLimits.refusal(message, stored);
         if (refusal != null) {
             throw new NiordWebException(refusal, 400);
         }
@@ -727,6 +820,19 @@ public class MessageRestService  {
     }
 
     /**
+     * Changes the status of a message the publish gate let pass. The short id a message is published with is held to
+     * the gate's rule once more, since the series may have made it at the publication; the 409 rolls it back.
+     */
+    private Message updateGatedStatus(String messageId, Status status) throws Exception {
+        Message message = messageService.updateStatus(messageId, status);
+        MessagePublishGate.Refusal refusal = status == PUBLISHED ? publishGate.checkPublishedShortId(message) : null;
+        if (refusal != null) {
+            throw publishGateConflict(List.of(refusal));
+        }
+        return message;
+    }
+
+    /**
      * The 409 of the publish gate: its detail names each refused message and why, and its ProblemDetail property
      * {@code refusals} lists them as {@code [{ messageId, shortId?, reasons: [{ code, types?, date? }] }]}, the
      * message named by its UID as the request names it.
@@ -748,9 +854,10 @@ public class MessageRestService  {
      * <p>
      * The request is one transaction, rolled back for any exception: a refused transition answers 409 and
      * changes nothing. VERIFIED and PUBLISHED are held to the editor's own Verify and Publish (MSG10): a message
-     * without a title, with a MANDATORY promulgation not ticked, or (for PUBLISHED) with a publish-from date still
-     * ahead is refused with 409 before anything changes, whose ProblemDetail property {@code refusals} gives the
-     * reasons ({@link MessagePublishGate}). When a message is published with {@code cancelReferencedMessages}, the
+     * without a title, with a MANDATORY promulgation not ticked, with a hand-given short id that a public message of
+     * another series has, or (for PUBLISHED) with a publish-from date still ahead is refused with 409, whose
+     * ProblemDetail property {@code refusals} gives the reasons ({@link MessagePublishGate}), and nothing is changed.
+     * When a message is published with {@code cancelReferencedMessages}, the
      * publication and the cancellation of every published message it cancels, repeats or updates are one act: a
      * referenced message the current domain cannot change is refused with 409 before anything changes, and a failure
      * to cancel one rolls the publication back too. The cascade cancels with {@code updateStatus}, issuing no cancellation
@@ -808,7 +915,7 @@ public class MessageRestService  {
         // for an NW warning of an auto-numbered series
         Message msg = newStatus == CANCELLED
                 ? messageService.cancelMessage(messageId)
-                : messageService.updateStatus(messageId, newStatus);
+                : updateGatedStatus(messageId, newStatus);
 
         // A failure to cancel one fails the whole request, the publication included
         for (Message refMsg : referencedMessages) {
@@ -873,10 +980,17 @@ public class MessageRestService  {
         // Perform the updates. Cancellations flow through cancelMessage(), which auto-creates a
         // cancellation warning for an NW warning of an auto-numbered series
         List<MessageVo> result = new ArrayList<>();
-        for (UpdateStatusParam update : updates) {
+        for (int i = 0; i < updates.size(); i++) {
+            UpdateStatusParam update = updates.get(i);
+            // Asked again as the list is applied: an earlier item may have published the short id of this one
+            MessagePublishGate.Refusal refusal =
+                    publishGateRefusal(stored.get(i), stored.get(i).getStatus(), update.getStatus());
+            if (refusal != null) {
+                throw publishGateConflict(List.of(refusal));
+            }
             Message message = update.getStatus() == CANCELLED
                     ? messageService.cancelMessage(update.getMessageId())
-                    : messageService.updateStatus(update.getMessageId(), update.getStatus());
+                    : updateGatedStatus(update.getMessageId(), update.getStatus());
             result.add(getMessage(message.getUid(), null));
         }
         return result;
@@ -984,6 +1098,11 @@ public class MessageRestService  {
         Set<String> messageSeries = domain.getMessageSeries().stream()
                 .map(MessageSeries::getSeriesId)
                 .collect(Collectors.toSet());
+
+        // A domain without message series has nothing to sort, and to the search no series means every series
+        if (messageSeries.isEmpty()) {
+            return;
+        }
 
         MessageSearchParams params = new MessageSearchParams();
         params.statuses(Collections.singleton(Status.PUBLISHED))
@@ -1144,6 +1263,7 @@ public class MessageRestService  {
     @PostMapping(value = "/format-message-geometry",
             consumes = "application/json;charset=UTF-8",
             produces = "text/html;charset=UTF-8")
+    @RolesAllowed(Roles.USER)
     public String formatGeometry(
             @RequestParam(name = "lang", defaultValue = "en") String language,
             @RequestParam(name = "template", defaultValue = "numbered-list") String template,
@@ -1170,14 +1290,45 @@ public class MessageRestService  {
         }
     }
 
+    /** The longest geometry text that is parsed: some eight thousand positions, one on each line */
+    static final int MAX_GEOMETRY_TEXT_LENGTH = 500_000;
+
+    /** The longest line of a geometry text: a position, or a type, with its names in every language */
+    static final int MAX_GEOMETRY_LINE_LENGTH = 2_000;
+
+    /**
+     * Refuses a geometry text longer than {@link #MAX_GEOMETRY_TEXT_LENGTH} characters, or with a line longer than
+     * {@link #MAX_GEOMETRY_LINE_LENGTH}.
+     *
+     * @param text the geometry text, may be null
+     * @throws NiordWebException 400 when the text or a line of it is too long
+     */
+    static void checkGeometryText(String text) {
+        if (text == null) {
+            return;
+        }
+        if (text.length() > MAX_GEOMETRY_TEXT_LENGTH) {
+            throw new NiordWebException("The geometry text is longer than " + MAX_GEOMETRY_TEXT_LENGTH
+                    + " characters", 400);
+        }
+        if (text.lines().anyMatch(line -> line.length() > MAX_GEOMETRY_LINE_LENGTH)) {
+            throw new NiordWebException("A line of the geometry text is longer than " + MAX_GEOMETRY_LINE_LENGTH
+                    + " characters", 400);
+        }
+    }
+
     /**
      * Converts a plain-text geometry representation into a GeoJSON representation.
-     * Returns null if the parsing fails.
+     * Returns null if the parsing fails. A text above the lengths of {@link #checkGeometryText} is refused with 400.
      */
     @PostMapping(value = "/parse-geometry",
             consumes = "application/json;charset=UTF-8",
             produces = "application/json;charset=UTF-8")
+    @RolesAllowed(Roles.USER)
     public FeatureCollectionVo parsePlainTextGeometry(@RequestBody PlainTextGeometryParam param) throws Exception {
+        // Before the try, whose catch-all would turn the refusal into an empty answer
+        checkGeometryText(param.getGeometryText());
+
         try {
             PlainTextConverter converter = PlainTextConverter.newInstance(app.getLanguages());
             return converter.fromPlainText(param.getGeometryText());
@@ -1193,6 +1344,7 @@ public class MessageRestService  {
     @PostMapping(value = "/format-geometry",
             consumes = "application/json;charset=UTF-8",
             produces = "plain/text;charset=UTF-8")
+    @RolesAllowed(Roles.USER)
     public String formatGeometryAsPlainText(
             @RequestParam(name = "lang", defaultValue = "en") String language,
             @RequestBody GeoJsonVo geoJson) throws Exception {
@@ -1213,12 +1365,16 @@ public class MessageRestService  {
 
     /**
      * Converts an UTM text representation into a GeoJSON representation.
-     * Returns null if the parsing fails.
+     * Returns null if the parsing fails. A text above the lengths of {@link #checkGeometryText} is refused with 400.
      */
     @PostMapping(value = "/parse-utm",
             consumes = "application/json;charset=UTF-8",
             produces = "application/json;charset=UTF-8")
+    @RolesAllowed(Roles.USER)
     public FeatureCollectionVo parseUtmGeometry(@RequestBody PlainTextGeometryParam param) throws Exception {
+        // Before the try, whose catch-all would turn the refusal into an empty answer
+        checkGeometryText(param.getGeometryText());
+
         try {
             PlainTextConverter converter = PlainTextConverter.newInstance(app.getLanguages());
             return converter.fromUtmText(param.getGeometryText());

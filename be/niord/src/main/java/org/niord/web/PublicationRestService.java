@@ -16,15 +16,10 @@
 
 package org.niord.web;
 
-import tools.jackson.databind.ObjectMapper;
-import tools.jackson.databind.json.JsonMapper;
 import jakarta.annotation.security.PermitAll;
 import jakarta.annotation.security.RolesAllowed;
-import org.apache.commons.lang3.StringUtils;
 import org.niord.core.NiordApp;
-import org.niord.core.batch.AbstractBatchableRestService;
 import org.niord.core.publication.Publication;
-import org.niord.core.domain.DomainService;
 import org.niord.core.publication.PublicationSearchParams;
 import org.niord.core.publication.PublicationService;
 import org.niord.core.message.MessageSearchParams;
@@ -34,69 +29,41 @@ import org.niord.core.publication.vo.MessagePublication;
 import org.niord.core.publication.vo.PublicationMainType;
 import org.niord.core.publication.vo.PublicationStatus;
 import org.niord.core.publication.vo.SystemPublicationVo;
-import org.niord.core.publication.series.criteria.LegacyFilterTranslator;
-import org.niord.core.repo.RepositoryService;
 import org.niord.core.user.Roles;
-import org.niord.core.user.TicketService;
 import org.niord.core.user.UserService;
 import org.niord.core.util.TextUtils;
-import org.niord.core.util.WebUtils;
 import org.niord.model.DataFilter;
-import org.niord.model.IJsonSerializable;
-import org.niord.model.publication.PublicationDescVo;
 import org.niord.model.publication.PublicationType;
 import org.niord.model.publication.PublicationVo;
 import org.niord.model.search.PagedSearchResultVo;
-import org.slf4j.Logger;
-import org.springframework.http.HttpStatus;
-import org.springframework.http.MediaType;
-import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
-import org.springframework.web.bind.annotation.PostMapping;
-import org.springframework.web.bind.annotation.PutMapping;
-import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
-import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
-import org.springframework.web.multipart.MultipartHttpServletRequest;
 
-import jakarta.servlet.http.HttpServletRequest;
 import org.springframework.transaction.annotation.Transactional;
 import org.niord.core.web.NiordWebException;
-import org.niord.core.repo.RepoPaths;
-import org.niord.core.repo.RepoStore;
-import java.time.Instant;
-import java.io.*;
-import java.net.HttpURLConnection;
-import java.net.URL;
-import org.niord.core.publication.series.IssueFileService;
 import org.niord.core.publication.series.IssuePublicationMapping;
 import org.niord.core.publication.series.PublicationIssue;
 import org.niord.core.publication.series.PublicationSearchAdapter;
 
 import java.util.*;
-import java.util.regex.Matcher;
-import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 
-import static org.niord.core.publication.Publication.DEFAULT_EDITION;
-import static org.niord.core.util.WebUtils.encodeURIComponent;
-
 /**
- * REST interface for accessing publications.
+ * REST interface for reading the publications of the old model.
+ * <p>
+ * Reads only, and it stays so ({@code PublicationRestServiceReadOnlyTest}): publications are made, changed,
+ * published and removed as publication series, issues and one-off publications. An issue imported from an old
+ * publication serves its files from that publication's folder, so nothing here may write a row or a file. The
+ * one writer of these rows is the {@code publication-import} batch job, run by the bootstrap and by batch sets.
  */
 @RestController
 @RequestMapping("/rest/publications")
 @Transactional
 @PermitAll
-public class PublicationRestService extends AbstractBatchableRestService {
-
-    // See http://stackoverflow.com/questions/8092244/regex-to-extract-filename
-    private static final Pattern FILE_NAME_HEADER_PATTERN = Pattern.compile("(?<=filename=\").*?(?=\")");
-
-    static final org.slf4j.Logger log = org.slf4j.LoggerFactory.getLogger(PublicationRestService.class);
+public class PublicationRestService {
 
     private final PublicationService publicationService;
 
@@ -106,25 +73,13 @@ public class PublicationRestService extends AbstractBatchableRestService {
 
     private final UserService userService;
 
-    private final RepositoryService repositoryService;
-
-    private final RepoStore store;
-
-    private final TicketService ticketService;
-
-    private final DomainService domainService;
-
     private final NiordApp app;
 
-    PublicationRestService(PublicationService publicationService, PublicationResolver publicationResolver, PublicationSearchAdapter publicationSearchAdapter, UserService userService, RepositoryService repositoryService, RepoStore store, TicketService ticketService, DomainService domainService, NiordApp app) {
+    PublicationRestService(PublicationService publicationService, PublicationResolver publicationResolver, PublicationSearchAdapter publicationSearchAdapter, UserService userService, NiordApp app) {
         this.publicationService = publicationService;
         this.publicationResolver = publicationResolver;
         this.publicationSearchAdapter = publicationSearchAdapter;
         this.userService = userService;
-        this.repositoryService = repositoryService;
-        this.store = store;
-        this.ticketService = ticketService;
-        this.domainService = domainService;
         this.app = app;
     }
 
@@ -392,56 +347,24 @@ public class PublicationRestService extends AbstractBatchableRestService {
     }
 
     /**
-     * Returns all publications up to the given limit.
-     * <p>
-     * The legacy rows only. A caller outside the signed-in tier reads the PUBLIC tier (see
-     * {@link #toPublicTier}), without the rows an issue has taken over and within the page-size ceiling
-     * (see {@link #publicTierMaxSize}); a signed-in user keeps every row.
+     * Returns all publications up to the given limit: every legacy row, whatever its status, type and category,
+     * so the list is an administrator's. No page of the applications reads it.
      */
     @GetMapping(value = "/all", produces = "application/json;charset=UTF-8")
+    @RolesAllowed(Roles.ADMIN)
     public List<PublicationVo> getAllPublications(
             @RequestParam(name = "lang", required = false) String lang,
             @RequestParam(name = "maxSize", defaultValue = "1000") int maxSize) {
 
         PublicationSearchParams params = new PublicationSearchParams()
                 .language(lang);
+        params.maxSize(maxSize).page(0);
 
         DataFilter dataFilter = DataFilter.get().defaultLanguage(app.getDefaultLanguage()).lang(lang);
 
-        if (!isPublicTier()) {
-            params.maxSize(maxSize).page(0);
-            return publicationService.searchPublications(params)
-                    .map(p -> p.toVo(PublicationVo.class, dataFilter))
-                    .getData();
-        }
-
-        // Fetched unpaged and cut after the taken-over rows are dropped, so the limit counts
-        // what is returned rather than what was dropped.
-        toPublicTier(params);
-        Set<String> takenOver = publicationSearchAdapter.legacyIdsTakenOver();
         return publicationService.searchPublications(params)
                 .map(p -> p.toVo(PublicationVo.class, dataFilter))
-                .getData().stream()
-                .filter(vo -> vo.getPublicationId() == null || !takenOver.contains(vo.getPublicationId()))
-                .limit(publicTierMaxSize(maxSize))
-                .collect(Collectors.toList());
-    }
-
-    /**
-     * Returns a system-model version of the publication, which has been associated with a temporary
-     * repository folder for new changes.
-     *
-     * @param publication the publication get an system-model version of
-     * @return the system-model version of the publication
-     */
-    private SystemPublicationVo toSystemPublication(Publication publication) throws IOException {
-        SystemPublicationVo publicationVo = publication
-                .toVo(SystemPublicationVo.class, DataFilter.get().defaultLanguage(app.getDefaultLanguage()));
-
-        // Create a temporary repository folder for the publication
-        publicationService.createTempPublicationRepoFolder(publicationVo);
-
-        return publicationVo;
+                .getData();
     }
 
     /**
@@ -474,7 +397,7 @@ public class PublicationRestService extends AbstractBatchableRestService {
         // (F-X121, cheap mitigation): the anonymous /search and /all now read the
         // public tier, so an id this endpoint would name is no longer discoverable
         // anonymously. Deriving the audience from the caller is the full fix when
-        // it is wanted: userService.currentUser() != null ? INTERNAL : PUBLIC.
+        // it is wanted: userService.isStaffCaller() ? INTERNAL : PUBLIC.
         //
         // What an anonymous caller is not handed is the ADDRESS of an unreleased
         // document (F-X85, cheap mitigation): the link and file name of an OPEN
@@ -489,510 +412,18 @@ public class PublicationRestService extends AbstractBatchableRestService {
     }
 
     /**
-     * Returns the editable publication with the given ID
+     * Returns the system model of the publication with the given ID, with the settings the lists leave out.
+     * <p>
+     * A read like the others here: the old publications are read-only, so no folder to edit in comes with it.
      */
     @GetMapping(value = "/editable-publication/{publicationId}", produces = "application/json;charset=UTF-8")
     @RolesAllowed(Roles.ADMIN)
-    public SystemPublicationVo getSystemPublication(@PathVariable("publicationId") String publicationId) throws Exception {
+    public SystemPublicationVo getSystemPublication(@PathVariable("publicationId") String publicationId) {
         Publication publication = publicationService.findByPublicationId(publicationId);
         if (publication == null) {
             throw new NiordWebException("No such publication: " + publicationId, 404);
         }
-        return toSystemPublication(publication);
-    }
-
-    /**
-     * Creates a new publication template with a temporary repository path
-     *
-     * @return the new publication template
-     */
-    @GetMapping(value = "/new-publication-template", produces = "application/json;charset=UTF-8")
-    @RolesAllowed(Roles.ADMIN)
-    public SystemPublicationVo newTemplatePublication(
-            @RequestParam(name = "mainType", required = false) PublicationMainType mainType) throws Exception {
-
-        log.info("Creating new publication template");
-
-        // Create a new template publication
-        Publication publication = publicationService.newTemplatePublication(mainType);
-
-        return toSystemPublication(publication);
-    }
-
-    /**
-     * Creates a new publication copy template with a temporary repository path
-     *
-     * @return the new publication copy template
-     */
-    @GetMapping(value = "/copy-publication-template/{publicationId}", produces = "application/json;charset=UTF-8")
-    @RolesAllowed(Roles.ADMIN)
-    public SystemPublicationVo copyPublicationTemplate(
-            @PathVariable("publicationId") String publicationId,
-            @RequestParam(name = "nextIssue", defaultValue = "false") boolean nextIssue) throws Exception {
-
-        log.info("Creating copy of publication " + publicationId);
-
-        Publication publication = publicationService.findByPublicationId(publicationId);
-        if (publication == null) {
-            return null;
-        }
-
-        // Create a system model version of the publication
-        SystemPublicationVo editPublication = toSystemPublication(publication);
-
-        // Assign a new ID and repoPath
-        editPublication.assignNewId();
-
-        // If nextIssue is requested, update accordingly
-        if (nextIssue) {
-            editPublication.nextIssue();
-        }
-
-        // Reset various fields
-        editPublication.setStatus(PublicationStatus.DRAFT);
-        editPublication.setMessageTag(null);
-        editPublication.setRevision(0);
-        editPublication.setEdition(DEFAULT_EDITION);
-        if (editPublication.getDescs() != null) {
-            editPublication.getDescs().forEach(desc -> {
-                desc.setLink(null);
-                desc.setFileName(null);
-            });
-        }
-
-        return editPublication;
-    }
-
-    /**
-     * Creates a new publication
-     * @noinspection all
-     */
-    @PostMapping(value = {"/publication", "/publication/"},
-            consumes = "application/json;charset=UTF-8",
-            produces = "application/json;charset=UTF-8")
-    @RolesAllowed(Roles.ADMIN)
-    public SystemPublicationVo createPublication(@RequestBody SystemPublicationVo publication) throws Exception {
-        // The category column is NOT NULL: a publication without one failed at the flush with a 500
-        if (publication.getCategory() == null || StringUtils.isBlank(publication.getCategory().getCategoryId())) {
-            throw new IllegalArgumentException("A publication must name its category");
-        }
-        // Publication(PublicationVo) copies the main type, type and status over the entity's defaults as they
-        // come, and the three columns are NOT NULL: a body without one failed at the flush with a 500 too
-        if (publication.getMainType() == null) {
-            throw new IllegalArgumentException("A publication must name its main type (mainType)");
-        }
-        if (publication.getType() == null) {
-            throw new IllegalArgumentException("A publication must name its type (type)");
-        }
-        if (publication.getStatus() == null) {
-            throw new IllegalArgumentException("A publication must name its status (status)");
-        }
-        checkMessageTagFilterChange(publication.getMessageTagFilter(), null);
-        return doCreatePublication(publication);
-    }
-
-    /** Creates the publication; the caller has checked the message tag filter */
-    private SystemPublicationVo doCreatePublication(SystemPublicationVo publication) throws Exception {
-
-        log.info("Creating publication " + publication);
-
-        // Point embedded links to the message repository folder
-        publication.toPublicationRepo();
-
-        // Persist the publication
-        Publication pub = publicationService.createPublication(new Publication(publication));
-
-        // Copy resources from the temporary editing folder to the repository folder.
-        // The folder is the persisted publication's own, derived from its id, never the body's repoPath.
-        publication.setPublicationId(publication.getPublicationId());
-        publication.setRepoPath(pub.getRepoPath());
-        publicationService.updatePublicationFromTempRepoFolder(publication);
-
-        return pub.toVo(SystemPublicationVo.class, DataFilter.get().defaultLanguage(app.getDefaultLanguage()));
-    }
-
-    /**
-     * Updates an existing publication
-     * @noinspection all
-     */
-    @PutMapping(value = "/publication/{publicationId}",
-            consumes = "application/json;charset=UTF-8",
-            produces = "application/json;charset=UTF-8")
-    @RolesAllowed(Roles.ADMIN)
-    public SystemPublicationVo updatePublication(
-            @PathVariable("publicationId") String publicationId,
-            @RequestBody SystemPublicationVo publication) throws Exception {
-
-        if (!Objects.equals(publicationId, publication.getPublicationId())) {
-            throw new NiordWebException(400);
-        }
-
-        Publication stored = publicationService.findByPublicationId(publicationId);
-        checkMessageTagFilterChange(publication.getMessageTagFilter(), stored != null ? stored.getMessageTagFilter() : null);
-        return doUpdatePublication(publicationId, publication);
-    }
-
-    /** Updates the publication; the caller has checked the id and the message tag filter */
-    private SystemPublicationVo doUpdatePublication(String publicationId, SystemPublicationVo publication) throws Exception {
-
-        // Point embedded links to the message repository folder
-        publication.toPublicationRepo();
-
-        log.info("Updating publication " + publicationId);
-        Publication pub = publicationService.updatePublication(new Publication(publication));
-
-        // Copy resources from the temporary editing folder to the repository folder.
-        // The folder is the persisted publication's own, derived from its id, never the body's repoPath.
-        publication.setRepoPath(pub.getRepoPath());
-        publicationService.updatePublicationFromTempRepoFolder(publication);
-
-        return pub.toVo(SystemPublicationVo.class, DataFilter.get().defaultLanguage(app.getDefaultLanguage()));
-    }
-
-    /**
-     * Refuses a message tag filter change by anyone but a system administrator.
-     * <p>
-     * The filter is run as script when the publication starts recording and on every message status change
-     * while it records. Recording publications are the obsolete legacy way of working, so the field is for
-     * system administrators. Anyone else may keep the stored filter or send one of the filters the legacy
-     * estate uses (blank included), which the copy and next-issue flows carry over.
-     *
-     * @param requested the filter in the request
-     * @param stored the filter stored on the publication, or null for a new one
-     */
-    private void checkMessageTagFilterChange(String requested, String stored) {
-        if (userService.isCallerInRole(Roles.SYSADMIN)
-                || StringUtils.normalizeSpace(StringUtils.defaultString(requested))
-                        .equals(StringUtils.normalizeSpace(StringUtils.defaultString(stored)))
-                || LegacyFilterTranslator.isKnown(requested)) {
-            return;
-        }
-        throw new NiordWebException("Only a system administrator may change the message tag filter", 403);
-    }
-
-    /**
-     * Deletes an existing publication
-     */
-    @DeleteMapping(value = "/publication/{publicationId}")
-    @RolesAllowed(Roles.ADMIN)
-    @ResponseStatus(HttpStatus.NO_CONTENT)
-    public void deletePublication(@PathVariable("publicationId") String publicationId) throws Exception {
-        log.info("Deleting publication " + publicationId);
-        publicationService.deletePublication(publicationId);
-    }
-
-    /**
-     * Updates the statuses of a publication. A body without a status or naming no publication answers 400, and a
-     * transition the publication's status does not allow 409 (both through {@code RestExceptionStatusAdvice}); any
-     * other failure is a server error.
-     *
-     * @param update the status updates
-     * @return the updated publication
-     */
-    @PutMapping(value = "/update-status",
-            consumes = "application/json;charset=UTF-8",
-            produces = "application/json;charset=UTF-8")
-    @RolesAllowed(Roles.ADMIN)
-    public SystemPublicationVo updatePublicationStatuses(@RequestBody UpdatePublicationStatusParam update) throws Exception {
-
-        log.info("Updating status " + update);
-
-        return publicationService
-                .updateStatus(update.getPublicationId(), update.getStatus())
-                .toVo(SystemPublicationVo.class, DataFilter.get().defaultLanguage(app.getDefaultLanguage()));
-    }
-
-    /**
-     * Generates a publication report based on the PDF print parameters passed along
-     *
-     *
-     * @param request the servlet request
-     * @return the updated publication descriptor
-     */
-    @PostMapping(value = "/generate-publication-report/{*folder}",
-            consumes = "application/json;charset=UTF-8",
-            produces = "application/json;charset=UTF-8")
-    @RolesAllowed(Roles.ADMIN)
-    public PublicationDescVo generatePublicationReport(
-            @PathVariable("folder") String path,
-            @RequestBody PublicationDescVo desc,
-            HttpServletRequest request) throws Exception {
-        // Multi-segment {*folder} capture-the-rest variable arrives with a leading '/'.
-        path = WebUtils.trimLeadingSlash(path);
-        return generatePublicationReport(path, desc, request.getQueryString());
-    }
-
-    private PublicationDescVo generatePublicationReport(String path, PublicationDescVo desc, String queryString) throws Exception {
-
-        // Validate that the path is a temporary repository folder path
-        String folder = repositoryService.validateTempRepoPath(path);
-
-        // A file name the descriptor names must be a bare name, checked before the report is rendered
-        requireBareDescriptorFileName(desc);
-
-        // The report parameters are the query string; without them the report was called with "?null"
-        if (StringUtils.isBlank(queryString)) {
-            throw new IllegalArgumentException("The report parameters are missing");
-        }
-
-        URL url = new URL(
-                app.getBaseUri()
-                + "/rest/message-reports/report.pdf?"
-                + queryString
-                + "&ticket=" + ticketService.createTicket(domainService.currentDomain(), userService.currentUser()));
-
-        HttpURLConnection httpConn = (HttpURLConnection) url.openConnection();
-        int responseCode = httpConn.getResponseCode();
-        if (responseCode != HttpURLConnection.HTTP_OK) {
-            httpConn.disconnect();
-            log.error("Error creating publication report " + queryString);
-            throw new NiordWebException("Error creating publication report: " + queryString, 500);
-        }
-
-        // If the file name has not been specified in the descriptor, extract it from the
-        // "Content-Disposition" header of the report connection
-        String fileName = desc.getFileName();
-        if (StringUtils.isBlank(fileName)) {
-            String disposition = httpConn.getHeaderField("Content-Disposition");
-            if (StringUtils.isNotBlank(disposition)) {
-                Matcher regexMatcher = FILE_NAME_HEADER_PATTERN.matcher(disposition);
-                if (regexMatcher.find()) {
-                    fileName = regexMatcher.group();
-                }
-            }
-        }
-        fileName = StringUtils.defaultIfBlank(fileName, "publication.pdf");
-
-        // The name comes from the descriptor or from the report's Content-Disposition, which echoes the
-        // caller's fileName parameter: reduce it to a bare name inside the temp folder
-        String destPath;
-        try {
-            destPath = folder + "/" + resolveTempFileName(fileName);
-        } catch (NiordWebException ex) {
-            httpConn.disconnect();
-            throw ex;
-        }
-        // The report's length is known when the renderer sent one; a chunked response is spooled by the store
-        long length = httpConn.getContentLengthLong();
-        try (InputStream is = httpConn.getInputStream()) {
-            Instant now = Instant.now();
-            if (length >= 0) {
-                store.write(destPath, is, length, now);
-            } else {
-                store.write(destPath, is, now);
-            }
-        } catch (IOException ex) {
-            log.error("Error generating publication report " + destPath, ex);
-            throw new NiordWebException("Error generating publication report: " + destPath, 500);
-        } finally {
-            httpConn.disconnect();
-        }
-
-        desc.setFileName(RepoPaths.nameOf(destPath));
-        desc.setLink(repositoryService.getRepoUri(destPath));
-
-        log.info("Generated publication report at destination " + destPath);
-
-        return desc;
-    }
-
-    /**
-     * Releases a publication, which involves the following steps
-     * <ul>
-     *     <li>Generate message reports for all languages</li>
-     *     <li>Change status from recording to active</li>
-     *     <li>Generate the publication to next week if the "nextIssue" parameter is set.</li>
-     * </ul>
-     *
-     * @param publicationId the ID of the publication
-     * @return the updated publication
-     */
-    // No consumes= : this endpoint has no @RequestBody, and a Spring consumes= would make a request whose
-    // Content-Type doesn't match (or is absent) miss this mapping. JAX-RS ignored @Consumes for such a call.
-    @PutMapping(value = "/release-publication/{publicationId}",
-            produces = "application/json;charset=UTF-8")
-    @RolesAllowed(Roles.ADMIN)
-    public PublicationVo releasePublication(
-            @PathVariable("publicationId") String publicationId,
-            @RequestParam(name = "nextIssue", defaultValue = "false") boolean nextIssue,
-            HttpServletRequest request) throws Exception {
-
-        Publication pub = publicationService.findByPublicationId(publicationId);
-        if (pub == null) {
-            throw new NiordWebException("Invalid publication ID " + publicationId, 400);
-        }
-
-        // Validate that we can release the publication
-        if (pub.getType() != PublicationType.MESSAGE_REPORT ||
-                pub.getStatus() != PublicationStatus.RECORDING ||
-                pub.getMessageTag() == null ||
-                pub.getPrintSettings() == null ||
-                pub.getPrintSettings().get("report") == null) {
-            throw new NiordWebException("Cannot release publication " + publicationId, 400);
-        }
-        Map<String, Object> printSettings = pub.getTemplate() != null ? pub.getTemplate().getPrintSettings() : pub.getPrintSettings();
-
-        long t0 = System.currentTimeMillis();
-
-        // Create an editable version of the publication, so that we e.g. work in a temporary folder
-        SystemPublicationVo publication = toSystemPublication(pub);
-
-        // The query string of the message-report print request: the tag, the print settings, the
-        // "param:"-prefixed report params (the edition among them), lang and fileName.
-        // A publication without any text holds no list of descriptions at all: it has no report to make, and is
-        // released without one
-        List<PublicationDescVo> updateDescs = new ArrayList<>();
-        List<PublicationDescVo> descs = publication.getDescs() != null ? publication.getDescs() : List.of();
-        for (PublicationDescVo desc : descs) {
-            String printParam = "tag=" + encodeURIComponent(pub.getMessageTag().getTagId());
-            for (Map.Entry<String, Object> e : printSettings.entrySet()) {
-                printParam = concatParam(printParam, e.getKey(), e.getValue());
-            }
-            for (Map.Entry<String, Object> e : pub.getReportParams().entrySet()) {
-                printParam = concatParam(printParam, "param:" + e.getKey(), e.getValue());
-            }
-            printParam = concatParam(printParam, "lang", desc.getLang());
-            printParam = concatParam(printParam, "param:edition", pub.getEdition());
-            printParam = concatParam(printParam, "fileName", desc.getFileName());
-
-            // Generate the report
-            String repoPath = publication.getEditRepoPath() + '/' + publication.getRevision();
-            updateDescs.add(generatePublicationReport(repoPath, desc, printParam));
-        }
-
-        // Having successfully generated reports, we update the editable publication and save it.
-        // Both writes below carry the stored message tag filter, so they skip the filter check.
-        publication.setDescs(updateDescs);
-        doUpdatePublication(publicationId, publication);
-
-        // Make the publication active
-        publication = updatePublicationStatuses(new UpdatePublicationStatusParam(publicationId, PublicationStatus.ACTIVE));
-
-        // Create the next issue
-        if (pub.getPeriodicalType() != null && nextIssue) {
-            SystemPublicationVo nextIssuePub = copyPublicationTemplate(publicationId, true);
-            nextIssuePub = doCreatePublication(nextIssuePub);
-            updatePublicationStatuses(new UpdatePublicationStatusParam(nextIssuePub.getPublicationId(), PublicationStatus.RECORDING));
-        }
-
-        log.info("Released publication " + publicationId + " in " + (System.currentTimeMillis() - t0) + " ms");
-        return publication;
-    }
-
-    /** Utility function for concatenating a key-value request parameter to the parameter string **/
-    private String concatParam(String param, Object k, Object v) {
-        param = param != null ? param : "";
-        if (k != null && v != null) {
-            param += (param.length() > 0) ? '&' : "";
-            param += encodeURIComponent(k.toString()) + '=' + encodeURIComponent(v.toString());
-        }
-        return param;
-    }
-
-    /**
-     * Uploads a publication file
-     *
-     * @param request the multi-part form data input request
-     * @return the updated publication descriptor
-     */
-    @PostMapping(value = "/upload-publication-file/{*folder}",
-            consumes = MediaType.MULTIPART_FORM_DATA_VALUE,
-            produces = "application/json;charset=UTF-8")
-    @RolesAllowed(Roles.ADMIN)
-    public PublicationDescVo uploadPublicationFile(@PathVariable("folder") String path, MultipartHttpServletRequest request) throws Exception {
-
-        // Multi-segment {*folder} capture-the-rest variable arrives with a leading '/'.
-        path = WebUtils.trimLeadingSlash(path);
-
-        // Initialise the form parsing parameters
-        final Map<String, Object> params = WebUtils.getMultipartFormParams(request);
-
-        // Get hold of the first uploaded publication file, with its size: a write to the store needs the length
-        org.springframework.web.multipart.MultipartFile inputFile = request.getMultiFileMap().values().stream()
-                .flatMap(List::stream)
-                .filter(java.util.Objects::nonNull)
-                .findFirst()
-                .orElseThrow(() -> new NiordWebException("No uploaded publication file", 400));
-        String inputFileName = WebUtils.bareFileName(inputFile.getOriginalFilename());
-        if (inputFileName == null) {
-            throw new NiordWebException("An uploaded file has no usable file name", 400);
-        }
-
-        // Check for the associated publication desc record
-        PublicationDescVo desc = Optional.of(params)
-                .map(map -> map.get("data"))
-                .filter(String.class::isInstance)
-                .map(String.class::cast)
-                .map(item -> {
-                    try {
-                        return JsonMapper.builderWithJackson2Defaults().build().readValue(item, PublicationDescVo.class);
-                    } catch (Exception ignored) {
-                        return null;
-                    }
-                })
-                .orElseThrow(() -> new NiordWebException("No publication descriptor found", 400));
-
-        // Validate that the path is a temporary repository folder path
-        String folder = repositoryService.validateTempRepoPath(path);
-
-        // Both names come from the request. The descriptor's must be a bare name; the uploaded part's is
-        // reduced to one (NB: IE includes the path in item.getName()!), inside the temp folder either way.
-        requireBareDescriptorFileName(desc);
-        String fileName = StringUtils.defaultIfBlank(desc.getFileName(), inputFileName);
-        String destPath = folder + "/" + resolveTempFileName(fileName);
-        try (InputStream in = inputFile.getInputStream()) {
-            store.write(destPath, in, inputFile.getSize(), Instant.now());
-        } catch (IOException ex) {
-            log.error("Error creating publication file " + destPath, ex);
-            throw new NiordWebException("Error creating destination file: " + destPath, 500);
-        }
-
-        desc.setFileName(RepoPaths.nameOf(destPath));
-        desc.setLink(repositoryService.getRepoUri(destPath));
-
-        log.info("Copied publication file " + inputFileName + " to destination " + destPath);
-
-        return desc;
-    }
-
-
-    /**
-     * Refuses a publication descriptor whose file name is not a bare name.
-     * <p>
-     * The descriptor's name is typed by a client and always stored as a bare name, so one that carries a
-     * path is refused outright, before anything is written or rendered. (The name of an uploaded part is
-     * reduced instead, by {@link #resolveTempFile}, because a browser may legitimately send a path there.)
-     *
-     * @param desc the publication descriptor
-     * @throws NiordWebException 400 when the descriptor names a file with a path, or nothing usable
-     */
-    private static void requireBareDescriptorFileName(PublicationDescVo desc) {
-        String fileName = desc.getFileName();
-        if (StringUtils.isNotBlank(fileName)
-                && !fileName.trim().equals(IssueFileService.bareFileName(fileName))) {
-            throw new NiordWebException("Invalid publication file name", 400);
-        }
-    }
-
-    /**
-     * Resolves the file a publication descriptor names inside a temporary repository folder.
-     * <p>
-     * The name comes from the request, so it is reduced to a bare name with the sanitiser the publication
-     * issues use for the same problem, and the result must still lie directly in the folder
-     * ({@link WebUtils#fileDirectlyIn}): a name carrying a path would otherwise place the file outside the
-     * temporary repository folder.
-     *
-     * @param folder the validated temporary repository folder
-     * @param fileName the requested file name
-     * @return the file inside the folder
-     * @throws NiordWebException 400 when no usable name is left
-     */
-    private String resolveTempFileName(String fileName) {
-        String bare = IssueFileService.bareFileName(fileName);
-        if (bare == null) {
-            throw new NiordWebException("Invalid publication file name", 400);
-        }
-        return bare;
+        return publication.toVo(SystemPublicationVo.class, DataFilter.get().defaultLanguage(app.getDefaultLanguage()));
     }
 
     /**
@@ -1022,18 +453,6 @@ public class PublicationRestService extends AbstractBatchableRestService {
                 .collect(Collectors.toList());
     }
 
-    /**
-     * Imports an uploaded Publications json file
-     *
-     * @param request the multi-part form data input request
-     * @return a status
-     */
-    @PostMapping(value = "/upload-publications", consumes = MediaType.MULTIPART_FORM_DATA_VALUE, produces = "text/plain")
-    @RolesAllowed(Roles.ADMIN)
-    public String importPublications(MultipartHttpServletRequest request) throws Exception {
-        return executeBatchJobFromUploadedFile(request, "publication-import");
-    }
-
     /** Returns a publication name comparator **/
     private Comparator<PublicationVo> publicationTitleComparator(String lang) {
         return (p1, p2) -> {
@@ -1042,45 +461,4 @@ public class PublicationRestService extends AbstractBatchableRestService {
             return TextUtils.compareIgnoreCase(n1, n2);
         };
     }
-
-    /***************************
-     * Helper classes
-     ***************************/
-
-    /** Encapsulates a status change for a publication */
-    @SuppressWarnings("unused")
-    public static class UpdatePublicationStatusParam implements IJsonSerializable {
-        String publicationId;
-        PublicationStatus status;
-
-        public UpdatePublicationStatusParam() {
-        }
-
-        public UpdatePublicationStatusParam(String publicationId, PublicationStatus status) {
-            this.publicationId = publicationId;
-            this.status = status;
-        }
-
-        @Override
-        public String toString() {
-            return "{publicationId='" + publicationId + "', status=" + status + "}";
-        }
-
-        public String getPublicationId() {
-            return publicationId;
-        }
-
-        public void setPublicationId(String publicationId) {
-            this.publicationId = publicationId;
-        }
-
-        public PublicationStatus getStatus() {
-            return status;
-        }
-
-        public void setStatus(PublicationStatus status) {
-            this.status = status;
-        }
-    }
-
 }

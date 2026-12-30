@@ -161,7 +161,8 @@ reads, a toast for mutation failures — lives in [coding-standards.md](coding-s
 The browser cannot attach a bearer token to a plain navigation, so the backend mints short-lived,
 **single-use** tickets: `GET /tickets/ticket` returns one as `text/plain`, with an optional
 `?role=` narrowing. Tickets expire in about a minute and are consumed on first use, so a URL carrying
-one is not shareable.
+one is not shareable. The backend reads the ticket from the address alone, wherever it stands in the
+query: a `ticket` field in a request body is ignored.
 
 A ticket carries exactly the roles named by its `role` parameters, and the backend refuses a role the
 caller does not hold when asking (**401** without credentials, **403** otherwise). A ticket asked for
@@ -175,7 +176,9 @@ the domain the download is for selected.
 `AuthTicketService` deliberately does **no caching** — one fetch per download. `TicketedDownloadService`
 is the only home for the pattern: `openTicketed(url, role?)` appends `?ticket=`/`&ticket=` and opens a
 new tab, and `openPublic(url)` is the explicit no-ticket mode for anonymous endpoints (adding a ticket
-there would misrepresent the endpoint's auth contract). Both live in `ui-apps/admin/src/app/core/auth/services/`.
+there would misrepresent the endpoint's auth contract); the domains export is the one left. The exports
+of areas, charts, sources and categories ask for a `user` ticket, those of dictionaries and parameter
+types for a `sysadmin` one; without the role each answers 403. Both methods live in `ui-apps/admin/src/app/core/auth/services/`.
 
 ---
 
@@ -214,28 +217,29 @@ The workhorse read, and the one that lies most quietly.
 - **Callers without an identity get plain-word free text.** For a request with no token and no ticket,
   `query=` is matched as literal words (no wildcards, regular expressions, phrases or `AND`/`OR`/`NOT`)
   and cut to 256 characters, and `username`, `userType` and `comments` are ignored. A ticketed request
-  (the print and export) keeps all three and the full query syntax, because the ticket names the user.
+  (a print) keeps all three and the full query syntax, because the ticket names the user.
 - The URL contract for filters — key order, repeated keys, which slices are emitted when — is owned by
   `messages-filter-params.serializer.ts` alone. See [features/messages.md](features/messages.md).
 
 **Two meanings of "anonymous", on purpose.** The backend tells a guest from a known caller by one of
-two tests, and a ticket without roles passes the first and not the second. The print and the export
-therefore ask for a `user` ticket whenever the user holds that role in the session domain, and a
-ticket with no role only for a guest or a signed-in user with no role there:
+two tests, and a ticket without roles passes the first and not the second. The print therefore asks
+for a `user` ticket whenever the user holds that role in the session domain, and for a ticket with no
+role only for a guest or a signed-in user with no role there. The export always asks for a `user`
+ticket, since it takes that role:
 
 - **Identity:** the request names a user (`userService.currentUser() != null`), through a token or a
   ticket, with or without roles. It decides the `username`, `userType` and `comments` filters and the
-  plain-word free text above, the tier a `publication=` filter resolves at, the details a message
-  export carries (promulgations, the unacknowledged-comment count), the anonymous PDF limit (a caller
-  without an identity takes one of a few concurrent permits and gets **503** when none is free) and
-  the print parameters (`debug`, `param:<name>`, map thumbnails, and which report a PDF may name).
+  plain-word free text above, and the tier a `publication=` filter resolves at.
 - **Role:** the caller holds the `user` role in the domain it names
   (`userService.isCallerInRole(USER)`; the `NiordDomain` header adds only the roles the token holds
   there, and a ticket carries only the roles it was asked for with). It decides the status floor
   (non-public statuses reach a user of the searched domain only), the public-only matching of
-  `search-message-ids`, the public tier of `/publications/search` and `/publications/all`, and whether
+  `search-message-ids`, the public tier of `/publications/search`, and whether
   `/publications/publication/{ids}` and `/publication-issues/by-ids` withhold the link of an
-  unreleased document.
+  unreleased document. For a print it decides (`userService.isStaffCaller()`) the report list, which
+  report a PDF may name, the print parameters (`debug`, `param:<name>`, map thumbnails) and the
+  anonymous PDF limit (a caller without the role takes one of a few concurrent permits and gets
+  **503** when none is free).
 
 **`publication=` refusals.** A publication that cannot be resolved to a message set answers **400 with
 an error code starting `PUBLICATION`**. That refusal is about one filter chip, not about the list:
@@ -258,6 +262,26 @@ are not wildcards) and `maxGroupCount` is kept within 1–50.
 | `GET /messages/editable-message/{id}`                     | The editor/system shape, including `editorFields`, `editRepoPath`, `revision`. **Empty body when unknown.**        |
 | `GET /messages/new-message-template?mainType=&populate=`  | A blank editable draft.                                                                                            |
 | `GET /messages/copy-message-template/{id}?referenceType=` | A copy as a new draft. Empty body when unknown.                                                                    |
+
+**Saving a message:** the server decides its id's form, its folder, its revision and its dates.
+
+- `POST /messages/message` takes an `id` that is a UUID in its full, lower-case form (`400` otherwise) and in use by
+  no message and no message folder (`409` otherwise); without one the server gives it. `created` and `updated` in the
+  body are ignored.
+- `editRepoPath` is sent back as the template or `GET /repo/new-temp-dir` gave it: `temp/` and a UUID, nothing after
+  it. Anything else is a `403`. Blank means no files to copy. `repoPath` in the body is ignored.
+- The server counts the revision on `PUT /messages/message/{id}`: the stored one plus one. The `revision` in the body
+  says only which sub-folder of `editRepoPath` holds the new files, so a message somebody else has saved meanwhile is
+  saved as the next revision, with its files in that revision's folder. A negative one is a `400`.
+
+- For a series that numbers its messages itself (`YEARLY`, `CONTINUOUS`) `number` and `shortId` in the body are
+  ignored. For the others `shortId` is the editor's; giving a message that is public already one that a public
+  message of another series has is a `400`.
+
+**Verify and Publish** (`PUT /messages/message/{id}/status`, `PUT /messages/update-statuses`) are refused with a
+`409` whose `refusals` list each message and its reasons, by code: `NO_TITLE`, `MANDATORY_PROMULGATION_OFF` (with
+`types`), `SHORT_ID_TAKEN` (a hand-given ID that a public message of another series has) and `SCHEDULED` (with
+`date`, for a publish only).
 
 `editorFields` is a server-derived `fieldId → shown` map (from the message's area, category and series
 plus a system setting) and is **consume-only** — never sent back as an authority.
@@ -308,6 +332,10 @@ list and the rendered HTML never comes back. See `MessagesApiService.publication
   and 415).
 - `POST /messages/format-message-geometry?lang=&template=&format=` answers **`text/html`**, so JSON
   parsing must be disabled.
+- The four geometry conversions (`parse-geometry`, `parse-utm`, `format-geometry` and
+  `format-message-geometry`) take the `user` role. The two that parse refuse a text of more than
+  500,000 characters, or with a line of more than 2,000, with **400**; a text they cannot read is still
+  an empty **204**.
 
 ### The public API's `externalize` parameter — `/public/v1/*`
 
@@ -353,15 +381,15 @@ Three things differ from the public API and each one is a wrong answer rather th
   criteria in the print's language, the number of messages and a table of contents. The backend
   creates a
   `public` report at start-up — the same template without that front page — and the public site
-  names it on its list sheet. The catalogue (`GET /message-reports/reports`) also answers
-  anonymously and offers a `draft` report, which renders every language variant of every message.
-  The `public` report belongs to no domain, so the catalogue lists it to every caller, and the
-  administration app's list print dialog offers it as "Public" next to the other two. For a caller
+  names it on its list sheet. The catalogue (`GET /message-reports/reports`) follows the same rule:
+  a caller with the `user` role in the session domain gets the domain's reports, `public` and the
+  `draft` report, which renders every language variant of every message, among them; anyone else
+  gets `public` alone. For a caller
   the backend knows, `report` is resolved by name alone: whichever domain a report belongs to, the
   endpoint renders it, and a name it does not know gets the standard report. An anonymous caller
-  — the public site's reader, and anyone who reaches `report.pdf` without a ticket on the
-  administration host, where no proxy stands in front of it — gets the `public` report whether the
-  request names it or names none, and a 403 for naming any other. Deleted on `/sysadmin/reports`,
+  — the public site's reader, a signed-in person without that role, and anyone who reaches
+  `report.pdf` without a ticket on the administration host, where no proxy stands in front of it —
+  gets the `public` report whether the request names it or names none, and a 403 for naming any other. Deleted on `/sysadmin/reports`,
   the `public` report is created again by the next anonymous list, and by the backend's next start;
   until then a signed-in request that names it gets the standard report. The public site's
   container requires `report=public` exactly once on the list and refuses every other value, and a
@@ -402,7 +430,7 @@ and says in a toast when one fails (`MessagePrintService`).
 the cheap way to see which messages a set of parameters actually selects — and the free-form
 `param:<name>` values reach the template after everything else. Both are for a caller the backend
 knows: signed in, or presenting a ticket issued to a signed-in user, as the administration app's
-print downloads and the publication release do. For anyone else the backend ignores both, and the
+print downloads do. For anyone else the backend ignores both, and the
 public site's container refuses such a query before it leaves the container. A `param:` value is
 text: the backend HTML-escapes it, so markup in it is printed rather than rendered, and it drops a
 `param:` named like a value the endpoint sets itself (`pageSize`, `pageOrientation`,
@@ -449,7 +477,8 @@ message language), and template/category details are fetched once per configured
 `POST /templates/validate-light-character` and `…/validate-call-sign` answer with **`isValid`**, not
 `valid` — the bean is named after its accessor. Reading the wrong key yields `undefined` for every
 answer, which is indistinguishable from "invalid", so correct input would be rejected. The adapter
-normalises it once.
+normalises it once. Both take the `editor` role, and a light character of more than 200 characters is
+not valid. `GET /templates/parameter-types` takes the `user` role.
 
 ---
 
@@ -505,11 +534,11 @@ must pass its own. The catalogue type-aheads pass small caps on purpose (`areas/
 
 ### The report catalogue
 
-| Endpoint                              | Who may call it                                                                      | Returns                                                                                         |
-| ------------------------------------- | ------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------- |
-| `GET /message-reports/reports`        | anyone — the endpoint requires no role; the list is scoped by the **session domain** | The reports this desk may print a **list** with: the public ones plus the current domain's own. |
-| `GET /message-reports/detail-reports` | anyone — no role, and no domain scoping either                                       | The two built-in **single-message** reports (standard and draft), a fixed pair.                 |
-| `GET /message-reports/all`            | sysadmin only — **403 for everyone else**                                            | The whole inventory, for report administration.                                                 |
+| Endpoint                              | Who may call it                                                       | Returns                                                                                                                                                                            |
+| ------------------------------------- | --------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `GET /message-reports/reports`        | anyone — the `user` role in the **session domain** decides the answer | The reports the caller may print a **list** with: those of every domain plus the current domain's own; without the role the `public` report alone.                                 |
+| `GET /message-reports/detail-reports` | anyone — no role, and no domain scoping either                        | The two built-in **single-message** reports (standard and draft), a fixed pair. Without the `user` role a message prints in `standard` only, and the print dialog offers no other. |
+| `GET /message-reports/all`            | sysadmin only — **403 for everyone else**                             | The whole inventory, for report administration.                                                                                                                                    |
 
 Any picker outside the report-administration screen must use the domain-scoped list, never `/all`. The
 publications series editor depends on this: a report is a precondition for activating a query-backed
@@ -534,7 +563,12 @@ tag when present. See `ui-apps/admin/src/app/features/messages/services/message-
 
 `GET /message-io/export.zip?lang=&ticket=` plus either `tag=<tempTagId>` (selection) or the filter
 query string (current search). The ZIP is an attachment, so the export navigates the current tab
-rather than opening one.
+rather than opening one. It takes the `user` role: a ticket without it, and a caller without a ticket,
+get **403**.
+
+The backend makes `niord.message-export.concurrency` archives at a time (3 by default). A further export
+is answered **503** at once with `Retry-After: 10`, before anything is searched; the same request a
+moment later can succeed.
 
 The matching import is `POST /message-io/import` — multipart with **two** parts, the archive under
 `file` and the import options as a JSON `data` part, answering a plain-text status line that must be
@@ -544,8 +578,9 @@ read as `text` (`ui-apps/admin/src/app/features/messages/dialogs/message-import-
 body (`{ mailTo: [..], mailSubject, mailMessage }`), while the selection (`tag=<tempTagId>`) and
 `lang` stay in the query, so a long text fits and none of the mail reaches an access log. The answer
 is a plain-text status line, so it must be read as `text`; the default JSON response type turns a
-real 200 into a parse failure. A missing, blank or malformed address answers 400 with a `detail`
-naming it, and nothing is scheduled. The older `GET /message-mail/send`, which carried everything in
+real 200 into a parse failure. A missing, blank, malformed or too long address (over 255 characters
+with its name) answers 400 with a `detail` naming it, and so do more than 50 different recipients, with
+a `detail` naming the limit; nothing is scheduled then. The older `GET /message-mail/send`, which carried everything in
 the query, is deprecated and goes in the next release; the admin app no longer calls it.
 
 ### The 1000-message caps
@@ -646,7 +681,8 @@ is whatever was serialised, including a parsed object for a `json` setting. No s
 
 Dictionary entries are the runtime override layer for UI text.
 
-- **Reads are anonymous**, which is what lets the override fetch resolve before login and before the
+- **The entries are read anonymously** (`GET /dictionaries/dictionary/{name}/entries`; the names, a whole
+  dictionary and the exports take `sysadmin`), which is what lets the override fetch resolve before login and before the
   domain is known. The editing screen lives in the sysadmin area.
 - **Only two dictionaries reach the frontend**: `web` and `message`. `pdf` and `mail` are rendered
   server-side, and `template` is the value pool for LIST parameter types — none of them are UI text.
@@ -736,7 +772,8 @@ given under repository files above.
 
 That one-part rule is the uploader's, not the API's: `POST /message-io/import` is multipart with two
 parts (see Export and mail), and the script-resource and dictionary imports carry their `add` and
-`overwrite` text fields beside the file (see Dictionaries and Script resources).
+`overwrite` text fields beside the file (see Dictionaries and Script resources). An import takes only the
+text fields named here; any other is left out, and the server's log says so.
 
 Upload **progress is not available**: Angular's fetch HTTP backend throws `NG02824` on
 `reportUploadProgress`, and switching the whole app to the XHR backend for a percentage is not worth it
@@ -747,12 +784,19 @@ The uploader sets no headers of its own; auth and domain headers come from the i
 
 ## Firing schedules — `/firing-schedules/*`
 
-`GET /firing-schedules/search-firing-area-periods?date=&lang=&query=&area=` returns every firing area
-with its periods for **one day**; `date` is epoch milliseconds, `area` repeats once per selected
-subtree, and `lang` drives the returned area descriptions. `PUT /firing-schedules/firing-area-periods?date=&lang=`
-saves one area's periods for that day. `PUT /firing-schedules/update-firing-exercises` regenerates the
-firing-exercise messages — the same job the server runs on an hourly schedule across every active
-firing schedule, so it is a re-run rather than a one-way action ([features/schedule.md](features/schedule.md)).
+The three calls below ask for the editor role, and for a session domain that has a firing schedule: only
+the domain that owns a schedule reads its periods, saves them and starts its run. In any other domain
+they answer 403 ("The domain has no firing schedule"), so `ScheduleFacade` sends no search there. An
+inactive schedule counts.
+
+`GET /firing-schedules/search-firing-area-periods?date=&lang=&query=&area=` returns every firing area of the
+domain with its periods for **one day**; `date` is epoch milliseconds, `area` repeats once per selected
+subtree and narrows the domain's areas, and `lang` drives the returned area descriptions. `PUT /firing-schedules/firing-area-periods?date=&lang=`
+saves one area's periods for that day; it answers 400 for an area outside the domain's, and 409, with
+nothing changed, when a period sent with an id is not (or no longer) a stored period of the area.
+`PUT /firing-schedules/update-firing-exercises` regenerates the firing-exercise messages of the session
+domain's schedule, or, for a system administrator in any domain, of every active schedule. It is the
+same job the server runs on an hourly schedule across every active firing schedule, so it is a re-run rather than a one-way action ([features/schedule.md](features/schedule.md)).
 It answers 200 when the run has finished, with `{ failedSchedules, failedAreas, failedCancellations }`
 (all 0 for a clean run); each schedule runs under a lock, so a call during another run of the same
 schedule waits for it. The `/firing-schedule/*` CRUD on the same resource is configuration and belongs to the

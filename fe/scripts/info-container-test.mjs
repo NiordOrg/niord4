@@ -1762,6 +1762,7 @@ async function runInBrowser(stubPort) {
       ['/?lang=da#/teaser', 'the teaser', '/teaser?lang=da'],
       ['/teaser.html#?lang=da', 'the teaser', '/teaser?lang=da'],
       ['/teaser#/messages/map', 'the teaser', '/teaser#/messages/map'],
+      ['/teaser?lang=%', 'the teaser', '/teaser'],
       ['/#/messages/map', 'nothing', '/#/messages/map'],
       ['/#/publications', 'nothing', '/#/publications'],
       ['/messages/details', 'a refusal'],

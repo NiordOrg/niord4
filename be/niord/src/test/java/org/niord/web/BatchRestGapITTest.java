@@ -53,7 +53,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  *       later fix that returns an empty paged envelope deliberately updates the expectation.</li>
  *   <li>{@code /instance/{id}/logs} for an unknown instance answers a 500 — a second documented bug
  *       ({@code IllegalArgumentException} for a missing instance is not mapped to 404/200).</li>
- *   <li>{@code /instance/{id}/thumbnail.png} is a {@code @PermitAll} endpoint that redirects (HTTP 307)
+ *   <li>{@code /instance/{id}/thumbnail.png} redirects a sysadmin (HTTP 307)
  *       to the generic file-type icon for an unknown instance; the {@code Location} resolves (after JAX-RS
  *       absolutises the {@code ".."}-relative URI) to {@code .../img/filetypes/generic-32_32.png}.</li>
  *   <li>{@code /status} with an admin token reports a non-empty {@code types} list (one entry per
@@ -118,10 +118,10 @@ class BatchRestGapITTest extends ITTest {
     // ------------------------------------------------------------------------------------------- //
 
     @Test
-    void jobNamesWithAdminTokenReturnsTheJobNamesOfTheBatchData() {
+    void jobNamesReturnsTheJobNamesOfTheBatchData() {
         // The distinct job-name list is backed by "SELECT DISTINCT jobName FROM BatchData", so it holds the job
         // name of the row this class committed.
-        List<String> names = given().auth().oauth2(accessToken("admin"))
+        List<String> names = given().auth().oauth2(accessToken())
                 .when().get("/rest/batch/job-names")
                 .then().statusCode(200)
                 .extract().jsonPath().getList(".", String.class);
@@ -170,46 +170,21 @@ class BatchRestGapITTest extends ITTest {
     }
 
     // ------------------------------------------------------------------------------------------- //
-    // /instance/{id}/thumbnail.png — @PermitAll redirect to the generic file-type icon
+    // /instance/{id}/thumbnail.png — sysadmin redirect to the generic file-type icon
     // ------------------------------------------------------------------------------------------- //
 
     @Test
     void thumbnailForUnknownInstanceRedirectsToGenericIcon() {
         // No data file exists for the unknown instance, so FileTypes resolves the generic icon and the
         // endpoint issues a temporary (307) redirect to it. RestAssured must not auto-follow the redirect.
-        Response resp = given().auth().oauth2(accessToken("admin"))
+        Response resp = given().auth().oauth2(accessToken())
                 .redirects().follow(false)
                 .when().get("/rest/batch/instance/" + UNKNOWN_INSTANCE_ID + "/thumbnail.png")
                 .then().statusCode(307)
                 .extract().response();
 
         String location = resp.getHeader("Location");
-        assertTrue(location != null && !location.isBlank(), "a redirect must carry a Location header");
-        // The endpoint prepends ".." to FileTypes.getIcon(...), which for a missing file resolves to the
-        // generic file-types icon under /img/filetypes (a .png).
-        assertTrue(location.contains("/img/filetypes/"),
-                "Location must point at the file-types icon folder: " + location);
-        assertTrue(location.endsWith(".png"), "Location must point at a PNG icon: " + location);
-    }
-
-    @Test
-    void thumbnailIsReadableAnonymously() {
-        // The endpoint is @PermitAll, so an anonymous caller also gets the 307 redirect (no auth needed).
-        // The endpoint builds the redirect from ".." + FileTypes.getIcon(...), but JAX-RS resolves that
-        // relative URI against the request base URI, so the emitted Location is an ABSOLUTE url like
-        // "http://localhost:PORT/img/filetypes/generic-32_32.png" — not a "../"-relative path. Assert that
-        // it resolves to the generic file-types PNG icon rather than asserting a literal "../" prefix.
-        Response resp = given()
-                .redirects().follow(false)
-                .when().get("/rest/batch/instance/" + UNKNOWN_INSTANCE_ID + "/thumbnail.png")
-                .then().statusCode(307)
-                .extract().response();
-
-        String location = resp.getHeader("Location");
-        assertTrue(location != null && !location.isBlank(),
-                "an anonymous caller must still receive a redirect Location header");
-        assertTrue(location.endsWith("/img/filetypes/generic-32_32.png"),
-                "Location must resolve to the generic file-types icon: " + location);
+        assertEquals("/img/filetypes/generic-32_32.png", location, "the generic icon, on no named host");
     }
 
     // ------------------------------------------------------------------------------------------- //

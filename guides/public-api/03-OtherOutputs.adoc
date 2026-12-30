@@ -92,10 +92,11 @@ named by its `id` (the UUID, not the short id). An unknown id is answered with `
 
 When an editor has given the message a picture of its own instead of the drawn map, the answer is
 a redirect (`307 Temporary Redirect`) to that file under `/rest/repo/file/`, so a client must
-follow redirects. Otherwise the map is drawn the first time it is asked for after the message was
-last changed, which can take a moment, and kept afterwards. For a message without a geometry, and
-whenever the map cannot be drawn, the picture is a placeholder, and the answer then carries the
-header `X-Niord-Map-Image: placeholder`.
+follow redirects. The `Location` header of the redirect holds the path alone, with no host name:
+the file is on the same host as the map. Otherwise the map is drawn the first time it is asked for
+after the message was last changed, which can take a moment, and kept afterwards. For a message
+without a geometry, and whenever the map cannot be drawn, the picture is a placeholder, and the
+answer then carries the header `X-Niord-Map-Image: placeholder`.
 
 The map is served from the system's own host only (for example niord.brs2.dk), not through the
 public site.

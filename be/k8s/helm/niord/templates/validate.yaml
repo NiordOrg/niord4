@@ -216,6 +216,22 @@ Keycloak that sets production mode is held to it as well.
 {{- fail "keycloak.mode production needs postgres.existingSecret: a staging or production release takes its database users from the environment's Secrets, never from postgres.username/password, postgres.admin or keycloak.db (README, \"The database users\")" }}
 {{- end }}
 {{- /*
+The same away from this workstation, whatever keycloak.mode says: the mode's default is dev, so a
+release on a shared Keycloak that leaves it out, or that lost the name of its Secret, would get the
+login printed in this repository. A throwaway test environment that wants that login says so
+(postgres.defaultLoginOffLocalhost). A value missing from an older release's values is nil, so the
+guard applies; a string such as "false" would read as true and switch the guard off, so it fails.
+*/ -}}
+{{- if not (or (kindIs "invalid" .Values.postgres.defaultLoginOffLocalhost) (kindIs "bool" .Values.postgres.defaultLoginOffLocalhost)) }}
+{{- fail (printf "postgres.defaultLoginOffLocalhost is %q: it is true or false" (toString .Values.postgres.defaultLoginOffLocalhost)) }}
+{{- end }}
+{{- if and (or .Values.app.enabled .Values.postgres.enabled (include "niord.cnpg.enabled" .)) (not .Values.postgres.existingSecret) (not .Values.postgres.defaultLoginOffLocalhost) }}
+{{- $host := regexReplaceAll ":[0-9]+$" (lower (index (urlParse (toString .Values.externalBaseUri)) "host")) "" }}
+{{- if not (has $host (list "localhost" "127.0.0.1" "[::1]")) }}
+{{- fail (printf "postgres.existingSecret is empty with externalBaseUri on %q: the chart's default database login is printed in its public repository, and is for this workstation only. Name the environment's own Secret in postgres.existingSecret, and the superuser's in postgres.admin.existingSecret where this release renders Postgres (README, \"The database users\"); a throwaway test environment that wants the default login sets postgres.defaultLoginOffLocalhost true" $host) }}
+{{- end }}
+{{- end }}
+{{- /*
 keycloak.database goes into the init container's SQL and Keycloak's JDBC URL, so it is a plain
 name, as postgres.databases are. It is never the app's database: Keycloak would put its tables,
 and its own Liquibase bookkeeping, into the app's schema.

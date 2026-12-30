@@ -361,11 +361,15 @@ export const keptLines = (output) =>
     .filter((line) => line.startsWith('init: kept '))
     .map((line) => line.trimEnd());
 
-/** The Maven wrapper's files in a country's be/, by their key in lib/where.mjs KIT_BACKEND. */
+/** The Maven wrapper's files, options and filters in a country's be/, by their key in lib/where.mjs KIT_BACKEND. */
 const WRAPPER = {
   mvnw: 'mvnw',
   mvnwCmd: 'mvnw.cmd',
   wrapperProperties: '.mvn/wrapper/maven-wrapper.properties',
+  mavenConfig: '.mvn/maven.config',
+  filterOsgeo: '.mvn/rrf/groupId-osgeo.txt',
+  filterGrad: '.mvn/rrf/groupId-grad.txt',
+  filterJitpack: '.mvn/rrf/groupId-jitpack.io.txt',
 };
 /** The files of a country's be/ that init writes with mode 0755. */
 const EXECUTABLES = ['mvnw', 'scripts/check-country-build-group.sh'];

@@ -30,10 +30,16 @@ import { MessageReportsApiService } from '../../services/api/message-reports-api
 import { LanguageService } from '../../../../core/main-shell/services/language.service';
 
 /**
- * The one list report the backend prints for a caller it does not know: `FmReportService.PUBLIC_REPORT_ID`
- * (`MessageReportRestService.listReport` refuses any other report to such a caller with 403).
+ * The one report the backend prints a list with for a guest (see `MessagePrintSettings.guest`):
+ * `FmReportService.PUBLIC_REPORT_ID`. `MessageReportRestService.listReport` refuses any other with 403.
  */
 export const GUEST_LIST_REPORT_ID = 'public';
+
+/**
+ * The one report the backend prints a single message with for a guest:
+ * `FmReportService.STANDARD_REPORT_ID`. `MessageReportRestService.messageReport` refuses any other with 403.
+ */
+export const GUEST_MESSAGE_REPORT_ID = 'standard';
 
 /**
  * The label of each report parameter the base product's report templates read (the weekly
@@ -82,6 +88,13 @@ export class MessagePrintSettings {
   readonly printSettings = model<PrintSettings>({ ...DEFAULT_PRINT_SETTINGS });
   readonly reportParams = model<ReportParams>({});
 
+  /**
+   * Whether the backend prints for this person as for the public: nobody is signed in, or the person
+   * holds no `user` role in the session domain. It then prints with one report only, without map
+   * thumbnails and without the report's own parameters, so the settings offer none of them.
+   */
+  private readonly guest = computed(() => !this.auth.hasDomainUserRole());
+
   protected readonly reports = signal<readonly MessageReport[]>([]);
   protected readonly loading = signal(false);
 
@@ -94,8 +107,12 @@ export class MessagePrintSettings {
     return this.reports().find((r) => r.reportId === id);
   });
 
-  /** Show the map-thumbnails checkbox unless the active report explicitly sets `mapThumbnails`. */
+  /**
+   * Show the map-thumbnails checkbox unless the active report explicitly sets `mapThumbnails`. A
+   * guest's print has no thumbnails.
+   */
   protected readonly showMapThumbnails = computed<boolean>(() => {
+    if (this.guest()) return false;
     const active = this.activeReport();
     if (!active) return true;
     return active.properties.mapThumbnails === undefined;
@@ -155,8 +172,8 @@ export class MessagePrintSettings {
     // Auto-load reports when no report is hardcoded. Re-fires when `list`,
     // `expandParams`, or the active language change — the backend localizes
     // `report.name`, so a language switch needs a fresh fetch to update
-    // labels in the dropdown — and when the user signs in or out, which
-    // changes the reports offered (see `loadReports`).
+    // labels in the dropdown — and when the user becomes a guest or stops
+    // being one, which changes the reports offered (see `loadReports`).
     effect(() => {
       const hardcoded = this.report();
       if (hardcoded) {
@@ -165,7 +182,7 @@ export class MessagePrintSettings {
       }
       const listMode = this.list();
       const expand = this.expandParams();
-      const guest = !this.auth.isAuthenticated();
+      const guest = this.guest();
       this.activeLang();
       untracked(() => {
         this.loadReports(listMode, expand, guest);
@@ -174,12 +191,13 @@ export class MessagePrintSettings {
 
     // On report change in the dropdown, reset reportParams to the new report's
     // defaults. Intentional: manual user edits to the previous report's params
-    // are discarded when the report changes.
+    // are discarded when the report changes. A guest's print takes no parameters.
     effect(() => {
       const active = this.activeReport();
+      const guest = this.guest();
       if (!active) return;
       untracked(() => {
-        this.reportParams.set({ ...active.params });
+        this.reportParams.set(guest ? {} : { ...active.params });
       });
     });
   }
@@ -196,8 +214,11 @@ export class MessagePrintSettings {
   }
 
   private applyHardcodedReport(report: MessageReport): void {
+    // An answer still under way is of the reports to choose from, and must not replace this one.
+    this.loadRequestId++;
     untracked(() => {
-      this.printSettings.update((s) => ({ ...s, report: report.reportId }));
+      this.loading.set(false);
+      this.setReport(report.reportId);
       this.reportParams.set({ ...report.params });
     });
   }
@@ -211,20 +232,27 @@ export class MessagePrintSettings {
    */
   private loadRequestId = 0;
 
+  /** Whether the reports offered now were loaded for a guest; undefined before the first answer. */
+  private loadedForGuest: boolean | undefined;
+
   /**
-   * Loads the reports the dialog offers. A signed-in user gets every report the endpoint lists, and
-   * a report the caller set is kept; the first report is picked only when none is set.
+   * Loads the reports the dialog offers. A user of the session domain gets every report the endpoint
+   * lists. A guest gets the one report the backend prints with for them, the public report for a list
+   * and the standard report for one message; when the deployment has none of that id nothing is
+   * offered, and the dialog then lets nothing be printed.
    *
-   * A guest is a caller the backend does not know, and it prints such a caller a list with the
-   * public report only, whatever `/reports` lists (and one message with the standard report only).
-   * Print sets the window's address to the PDF, so a refusal replaces the application with the
-   * backend's error. For a list the guest is therefore offered the public report alone (none
-   * when the deployment has no report of that id, and the dialog then lets nothing be printed);
-   * and a report set earlier that is not offered now — the public list report when the same dialog
-   * next prints one message — gives way to the first one offered.
+   * A report chosen earlier is kept only while it is among the reports offered now, or the select
+   * would show it empty: the public list report gives way when the same dialog next prints one
+   * message. So does the report picked for a guest once the person gets a role in the session domain,
+   * since it was not their choice. The first report offered is then picked.
    */
   private loadReports(forList: boolean, expandParams: number | undefined, guest: boolean): void {
     const requestId = ++this.loadRequestId;
+    const guestReport = forList ? GUEST_LIST_REPORT_ID : GUEST_MESSAGE_REPORT_ID;
+    if (guest && this.printSettings().report !== guestReport) {
+      // Nothing to print with until the reports are answered: the backend refuses the earlier report.
+      this.setReport(undefined);
+    }
     this.loading.set(true);
     this.api
       .listReports({ forList, expandParams })
@@ -233,18 +261,13 @@ export class MessagePrintSettings {
         next: (listed) => {
           if (requestId !== this.loadRequestId) return;
           this.loading.set(false);
-          const reports =
-            guest && forList ? listed.filter((r) => r.reportId === GUEST_LIST_REPORT_ID) : listed;
+          const reports = guest ? listed.filter((r) => r.reportId === guestReport) : listed;
+          const pickedForGuest = this.loadedForGuest === true && !guest;
+          this.loadedForGuest = guest;
           this.reports.set(reports);
           const current = this.printSettings().report;
-          const keep = guest
-            ? reports.some((r) => r.reportId === current)
-            : current !== undefined && current !== '';
-          if (!keep) {
-            const report = reports[0]?.reportId;
-            if (guest || report !== undefined) {
-              this.printSettings.update((s) => ({ ...s, report }));
-            }
+          if (pickedForGuest || !reports.some((r) => r.reportId === current)) {
+            this.setReport(reports[0]?.reportId);
           }
         },
         error: () => {
@@ -253,5 +276,9 @@ export class MessagePrintSettings {
           this.notifications.error('messages.print.settings.errorLoadingReports');
         },
       });
+  }
+
+  private setReport(report: string | undefined): void {
+    this.printSettings.update((s) => ({ ...s, report }));
   }
 }

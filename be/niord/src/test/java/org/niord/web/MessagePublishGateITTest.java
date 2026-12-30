@@ -46,7 +46,9 @@ import java.time.OffsetDateTime;
 import java.util.ArrayList;
 import java.util.Calendar;
 import java.util.Date;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 
 import static io.restassured.RestAssured.given;
 import static org.hamcrest.Matchers.contains;
@@ -372,6 +374,170 @@ class MessagePublishGateITTest extends ITTest {
     }
 
     // ------------------------------------------------------------------------------------------- //
+    // A short id given by hand
+    // ------------------------------------------------------------------------------------------- //
+
+    /** A committed notice of a series whose short ids are given by hand (dma-fa, dma-nm-annex, dma-nm-almanac) */
+    private String notice(String series, String shortId, Status status) {
+        String uid = Tx.requiringNew().call(() -> {
+            Message msg = new Message();
+            msg.setMessageSeries(new MessageSeries(series));
+            msg.setType(Type.PERMANENT_NOTICE);
+            msg.setShortId(shortId);
+            msg.setAutoTitle(false);
+            msg.setPublishDateFrom(past());
+            msg.createDesc("en").setTitle("IT gate notice");
+            String created = messageService.createMessage(msg).getUid();
+            if (status != Status.DRAFT) {
+                messageService.updateStatus(created, Status.VERIFIED);
+            }
+            if (status == Status.PUBLISHED) {
+                messageService.updateStatus(created, Status.PUBLISHED);
+            }
+            return created;
+        });
+        createdUids.add(uid);
+        return uid;
+    }
+
+    private ValidatableResponse faRequest(String method, String path, Object body) {
+        return given().auth().oauth2(accessToken())
+                .header("NiordDomain", "niord-fa")
+                .contentType(ContentType.JSON)
+                .body(body)
+                .when().request(method, "/rest/messages/" + path)
+                .then();
+    }
+
+    private ValidatableResponse putFaStatus(String uid, String status) {
+        return faRequest("put", "message/" + uid + "/status", status);
+    }
+
+    @Test
+    void aShortIdOfAPublicMessageOfAnotherSeriesIsRefusedVerifiedAndPublished() {
+        String shortId = "IT-GATE-" + System.nanoTime();
+        notice("dma-nm-annex", shortId, Status.PUBLISHED);
+        String draft = notice("dma-fa", shortId.toLowerCase(), Status.DRAFT);
+        String verified = notice("dma-fa", shortId, Status.VERIFIED);
+
+        putFaStatus(draft, "VERIFIED").statusCode(409)
+                .body("detail", containsString("another message already has this ID"))
+                .body("refusals[0].reasons.code", contains("SHORT_ID_TAKEN"));
+        putFaStatus(verified, "PUBLISHED").statusCode(409)
+                .body("refusals[0].reasons.code", contains("SHORT_ID_TAKEN"));
+
+        assertEquals(Status.DRAFT, statusOf(draft));
+        assertEquals(Status.VERIFIED, statusOf(verified));
+    }
+
+    @Test
+    void aShortIdOfTheSameSeriesOrOfADraftElsewherePasses() {
+        String shortId = "IT-GATE-" + System.nanoTime();
+        notice("dma-fa", shortId, Status.PUBLISHED);
+        notice("dma-nm-annex", shortId, Status.VERIFIED);
+        String uid = notice("dma-fa", shortId, Status.DRAFT);
+
+        putFaStatus(uid, "VERIFIED").statusCode(200);
+        putFaStatus(uid, "PUBLISHED").statusCode(200);
+
+        assertEquals(Status.PUBLISHED, statusOf(uid));
+    }
+
+    /** A warning of a series that numbers itself is never held back, whatever another message is called */
+    @Test
+    void aMessageOfASeriesThatNumbersItselfIsNotHeldBackForItsShortId() {
+        String shortId = "IT-GATE-" + System.nanoTime();
+        notice("dma-nm-annex", shortId, Status.PUBLISHED);
+        String uid = draft("IT gate automatic", past());
+        Tx.requiringNew().run(() -> messageQueryService.findByUid(uid).setShortId(shortId));
+
+        putStatus(uid, "VERIFIED").statusCode(200);
+
+        assertEquals(Status.VERIFIED, statusOf(uid));
+    }
+
+    /** An administrator's edit of a published message may not take another message's id; an unchanged id is kept */
+    @Test
+    void aPublishedMessageCannotBeGivenAShortIdAnotherSeriesHas() {
+        String taken = "IT-GATE-T-" + System.nanoTime();
+        String own = "IT-GATE-O-" + System.nanoTime();
+        notice("dma-nm-annex", taken, Status.PUBLISHED);
+        String uid = notice("dma-fa", own, Status.PUBLISHED);
+
+        faRequest("put", "message/" + uid, publishedBody(uid, taken)).statusCode(400)
+                .body("detail", containsString(taken));
+        assertEquals(own, shortIdOf(uid));
+
+        faRequest("put", "message/" + uid, publishedBody(uid, own + "-B")).statusCode(200);
+        assertEquals(own + "-B", shortIdOf(uid));
+
+        // A pair that is stored already stays editable
+        Tx.requiringNew().run(() -> messageQueryService.findByUid(uid).setShortId(taken));
+        faRequest("put", "message/" + uid, publishedBody(uid, taken)).statusCode(200);
+        assertEquals(taken, shortIdOf(uid));
+    }
+
+    /**
+     * A committed VERIFIED notice of dma-nm-almanac, numbered by hand with the short format "A/${number} ${year}",
+     * whose stored short id is not the one the format gives
+     */
+    private String almanacNotice(int number) {
+        String uid = notice("dma-nm-almanac", "IT-GATE-" + System.nanoTime(), Status.VERIFIED);
+        Tx.requiringNew().run(() -> messageQueryService.findByUid(uid).setNumber(number));
+        return uid;
+    }
+
+    /** The short id that is compared is the one the message is published with, which its series may make then */
+    @Test
+    void aShortIdMadeAtThePublicationIsRefusedWhenAnotherSeriesHasIt() {
+        notice("dma-fa", "A/98701 2001", Status.PUBLISHED);
+        String uid = almanacNotice(98701);
+        String stored = shortIdOf(uid);
+        int history = historyCount(uid);
+
+        almanacRequest("message/" + uid + "/status", "PUBLISHED").statusCode(409)
+                .body("detail", containsString("A/98701 2001"))
+                .body("refusals.messageId", contains(uid))
+                .body("refusals[0].reasons.code", contains("SHORT_ID_TAKEN"));
+        almanacRequest("update-statuses", List.of(Map.of("messageId", uid, "status", "PUBLISHED"))).statusCode(409)
+                .body("refusals[0].reasons.code", contains("SHORT_ID_TAKEN"));
+
+        assertEquals(Status.VERIFIED, statusOf(uid), "the publication is rolled back");
+        assertEquals(stored, shortIdOf(uid));
+        assertEquals(history, historyCount(uid), "no history entry of a refused change");
+    }
+
+    @Test
+    void aShortIdMadeAtThePublicationThatIsFreePasses() {
+        String uid = almanacNotice(98702);
+
+        almanacRequest("message/" + uid + "/status", "PUBLISHED").statusCode(200);
+
+        assertEquals(Status.PUBLISHED, statusOf(uid));
+        assertEquals("A/98702 2001", shortIdOf(uid));
+    }
+
+    private ValidatableResponse almanacRequest(String path, Object body) {
+        return given().auth().oauth2(accessToken())
+                .header("NiordDomain", "niord-almanac")
+                .contentType(ContentType.JSON)
+                .body(body)
+                .when().put("/rest/messages/" + path)
+                .then();
+    }
+
+    private static Map<String, Object> publishedBody(String uid, String shortId) {
+        return new HashMap<>(Map.of("id", uid, "shortId", shortId, "revision", 1, "mainType", "NM",
+                "type", "PERMANENT_NOTICE", "status", "PUBLISHED", "publishDateFrom", past().getTime(),
+                "messageSeries", Map.of("seriesId", "dma-fa", "mainType", "NM"),
+                "descs", List.of(Map.of("lang", "en", "title", "IT gate notice"))));
+    }
+
+    private String shortIdOf(String uid) {
+        return Tx.requiringNew().call(() -> messageQueryService.findByUid(uid).getShortId());
+    }
+
+    // ------------------------------------------------------------------------------------------- //
     // The bulk endpoint
     // ------------------------------------------------------------------------------------------- //
 
@@ -464,5 +630,31 @@ class MessagePublishGateITTest extends ITTest {
 
         assertEquals(Status.VERIFIED, statusOf(a));
         assertEquals(Status.PUBLISHED, statusOf(b));
+    }
+
+    /**
+     * An item is asked again when its turn comes: a list that publishes a warning whose series gives it an ID, and
+     * then a message with the same ID given by hand, is refused as a whole.
+     */
+    @Test
+    void aBulkChangeCannotPublishTheSameIdTwice() {
+        int year = 2001;
+        Integer number = Tx.requiringNew().call(() -> messageSeriesService.getNextMessageNumber("dma-nw", year));
+        String automatic = verified("IT gate bulk automatic", past());
+        String byHand = verified("IT gate bulk by hand", past());
+        Tx.requiringNew().run(() -> {
+            Message m = messageQueryService.findByUid(byHand);
+            m.setMessageSeries(messageSeriesService.findBySeriesId("dma-nw-local"));
+            m.setShortId(String.format("NW-%03d-01", number));
+        });
+
+        putStatuses(automatic, "PUBLISHED", byHand, "PUBLISHED")
+                .statusCode(409)
+                .body("refusals.messageId", contains(byHand))
+                .body("refusals[0].reasons.code", contains("SHORT_ID_TAKEN"));
+
+        assertEquals(Status.VERIFIED, statusOf(automatic), "the whole list is rolled back");
+        assertNull(numberOf(automatic));
+        assertEquals(Status.VERIFIED, statusOf(byHand));
     }
 }

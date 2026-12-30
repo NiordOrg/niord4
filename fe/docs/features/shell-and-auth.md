@@ -342,8 +342,9 @@ without it, a raw key could end up baked into the tab title with nothing to fix 
 Both message forms are share and bookmark URLs that stay in circulation. The message links the
 backend writes into mails and tweets are `/messages?messageId={id}` on the address of its
 `adminAppUrl` setting, or on `baseUri` when that setting is empty. Older mails and tweets carry the
-hash form `/#/message/{id}` on `baseUri`. Where that is the backend's own address, the backend
-redirects its root to `adminAppUrl` and the browser keeps the fragment across the redirect, so the
+hash form `/#/message/{id}` on `baseUri`. Where that is the backend's own address, a
+backend that does not serve this application itself redirects its root to `adminAppUrl`, and the
+browser keeps the fragment across the redirect, so the
 link arrives at this application's root either way. Under path routing such a URL parses as path `/`
 plus a fragment and would otherwise land on a bare home page. Any change to the shareable-message
 surface has to keep both forms working.

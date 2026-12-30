@@ -15,14 +15,24 @@
  */
 package org.niord.core.batch;
 
+import org.niord.core.util.ZipUtils;
 import ch.qos.logback.classic.Logger;
 import ch.qos.logback.classic.spi.ILoggingEvent;
 import ch.qos.logback.core.read.ListAppender;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.junit.jupiter.api.Test;
+import org.niord.core.changes.ChangeAction;
+import org.niord.core.changes.ChangeKind;
+import org.niord.core.changes.ChangeRecord;
+import org.niord.core.mailinglist.MailingListService;
+import org.niord.core.publication.series.ActorKind;
 import org.niord.core.repo.RepositoryService;
 import org.niord.test.ITTest;
+import org.niord.test.Tx;
+
+import jakarta.persistence.EntityManager;
+import jakarta.persistence.PersistenceContext;
 
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
@@ -38,6 +48,7 @@ import java.util.zip.ZipOutputStream;
 import static org.awaitility.Awaitility.await;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -49,10 +60,9 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * Quarkus integration test. Only the manifest-parsing paths are asserted: an <em>empty</em> manifest (which
  * schedules nothing), a <em>missing</em> manifest, an <em>invalid</em> manifest, and the allow-list
  * ({@link BatchSetService#BATCH_SET_JOBS}): a manifest naming another job is refused whole and schedules nothing, and
- * one of allowed jobs is scheduled. Archives that contain real batch-set items are deliberately not executed here,
- * because each item is dispatched on a {@link java.util.Timer} and would launch a real asynchronous JBeret job — the
- * allowed manifest's item is scheduled ten minutes out and names a file the archive does not hold, so it starts no
- * job when it fires, and only its scheduling is asserted; see
+ * one of allowed jobs is scheduled. One archive runs for real, a mailing list import with nobody signed in, and is
+ * awaited by the change record it leaves; the other items name a file the archive does not hold, or are scheduled ten
+ * minutes out, and start no job. An uploaded set is run by {@code AdminDataImportRoundTripITTest}; see
  * docs/untestable-code.md.
  *
  * <p>This is a framework-coupled test — see docs/framework-coupled-tests.md.
@@ -67,6 +77,12 @@ class BatchSetServiceITTest extends ITTest {
 
     @Autowired
     BatchService batchService;
+
+    @Autowired
+    MailingListService mailingListService;
+
+    @PersistenceContext
+    EntityManager em;
 
     /** The work folder a batch-set archive is unpacked into, below which an entry must land */
     private Path batchSetRoot() {
@@ -211,6 +227,40 @@ class BatchSetServiceITTest extends ITTest {
         }
     }
 
+    @Test
+    void aBatchSetWithNoPersonBehindItRunsAndItsRecordsNameNobody() throws Exception {
+        String listId = "it-batch-set-system-" + System.nanoTime();
+        String file = listId + ".json";
+        try {
+            batchSetService.extractAndExecuteBatchSetArchive(zip(java.util.Map.of(
+                    "batch-set.json", "[{\"jobName\": \"mailing-list-import\", \"fileName\": \"" + file + "\"}]",
+                    file, "[{\"mailingListId\": \"" + listId + "\", \"active\": true,"
+                            + " \"descs\": [{\"lang\": \"en\", \"name\": \"IT batch set\"}]}]")), new StringBuilder());
+
+            await().atMost(Duration.ofSeconds(60)).until(() -> !records(listId).isEmpty());
+
+            ChangeRecord record = records(listId).getFirst();
+            assertEquals(ChangeAction.CREATED, record.getAction());
+            assertEquals(ActorKind.IMPORT, record.getActorKind());
+            assertNull(record.getUsername(), "no person is made up");
+            BatchData job = em.createQuery("select b from BatchData b where b.dataFileName = :file", BatchData.class)
+                    .setParameter("file", file).getSingleResult();
+            assertNull(job.getUser());
+        } finally {
+            Tx.requiringNew().run(() -> {
+                if (mailingListService.findByMailingListId(listId) != null) {
+                    mailingListService.deleteMailingList(listId);
+                }
+            });
+        }
+    }
+
+    private java.util.List<ChangeRecord> records(String mailingListId) {
+        return em.createQuery("select c from ChangeRecord c where c.kind = :kind and c.objectKey = :key order by c.id",
+                        ChangeRecord.class)
+                .setParameter("kind", ChangeKind.MAILING_LIST).setParameter("key", mailingListId).getResultList();
+    }
+
     // ------------------------------------------------------------------------------------------- //
     // Every entry is extracted inside the temporary folder
     //
@@ -252,6 +302,49 @@ class BatchSetServiceITTest extends ITTest {
             assertFalse(Files.exists(outside), "an absolute entry must not be written where it points");
         } finally {
             Files.deleteIfExists(outside);
+        }
+    }
+
+    // ------------------------------------------------------------------------------------------- //
+    // What an archive may unpack to
+    // ------------------------------------------------------------------------------------------- //
+
+    @Test
+    void anArchiveAboveALimitIsRefusedLeavesNoFilesAndSchedulesNothing() throws Exception {
+        String manifest = "[{\"jobName\": \"domain-import\", \"fileName\": \"domains.json\", \"delay\": 600000}]";
+        java.util.Map<String, String> entries = new java.util.LinkedHashMap<>();
+        entries.put("domains.json", "[]");
+        entries.put("batch-set.json", manifest);
+        for (ZipUtils.ArchiveLimits limits : java.util.List.of(
+                new ZipUtils.ArchiveLimits(1, 1000, 1000), new ZipUtils.ArchiveLimits(2, manifest.length(), 1000))) {
+            java.util.Set<Path> before = unpackedFolders();
+            StringBuilder txt = new StringBuilder();
+
+            assertThrows(ZipUtils.ArchiveLimitException.class,
+                    () -> batchSetService.extractAndExecuteBatchSetArchive(zip(entries), txt, limits));
+
+            assertEquals(before, unpackedFolders(), "the half-unpacked folder is gone");
+            assertEquals("", txt.toString(), "nothing is scheduled");
+        }
+    }
+
+    @Test
+    void archivesUnpackedOnTheSameLimitsCountTogether() throws Exception {
+        ZipUtils.ArchiveLimits limits = new ZipUtils.ArchiveLimits(3, 1000, 1000);
+        java.util.Map<String, String> entries = java.util.Map.of("batch-set.json", "[]", "domains.json", "[]");
+        batchSetService.extractAndExecuteBatchSetArchive(zip(entries), new StringBuilder(), limits);
+        java.util.Set<Path> before = unpackedFolders();
+
+        assertThrows(ZipUtils.ArchiveLimitException.class, () -> batchSetService
+                .extractAndExecuteBatchSetArchive(zip(entries), new StringBuilder(), limits));
+
+        assertEquals(before, unpackedFolders(), "the second archive leaves no files");
+    }
+
+    private java.util.Set<Path> unpackedFolders() throws IOException {
+        Files.createDirectories(batchSetRoot());
+        try (java.util.stream.Stream<Path> folders = Files.list(batchSetRoot())) {
+            return folders.collect(java.util.stream.Collectors.toSet());
         }
     }
 }

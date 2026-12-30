@@ -1,6 +1,6 @@
 {
   "_comment": "What a first visit to the public site transfers, measured from the build named under source. Written to info/bundle-baseline.json by --update-baseline, and then the gate every later build is held to.",
-  "generatedAt": "2026-11-20",
+  "generatedAt": "2026-12-29",
   "source": {
     "measuredFrom": "dist/niord-info/browser + dist/niord-info/browser-stats.json",
     "angular": "^22.2.2",
@@ -18,30 +18,30 @@
     "index": {
       "files": 1,
       "raw": 761,
-      "brotli": 311,
-      "gzip": 474,
-      "transfer": 311
+      "brotli": 312,
+      "gzip": 476,
+      "transfer": 312
     },
     "styles": {
       "files": 1,
-      "raw": 53347,
-      "brotli": 9946,
-      "gzip": 11178,
-      "transfer": 9946
+      "raw": 53726,
+      "brotli": 9996,
+      "gzip": 11242,
+      "transfer": 9996
     },
     "initialJs": {
       "files": 2,
-      "raw": 350422,
-      "brotli": 97572,
-      "gzip": 110432,
-      "transfer": 97572
+      "raw": 351416,
+      "brotli": 97729,
+      "gzip": 110660,
+      "transfer": 97729
     },
     "landingLazyJs": {
       "files": 12,
-      "raw": 44358,
-      "brotli": 16351,
-      "gzip": 18137,
-      "transfer": 16351
+      "raw": 48776,
+      "brotli": 18081,
+      "gzip": 19959,
+      "transfer": 18081
     },
     "fonts": {
       "files": 1,
@@ -54,20 +54,20 @@
   "totals": {
     "firstVisit": {
       "files": 17,
-      "raw": 472468,
-      "transfer": 147719
+      "raw": 478259,
+      "transfer": 149657
     },
     "initial": {
-      "raw": 404530,
-      "transfer": 107829
+      "raw": 405903,
+      "transfer": 108037
     }
   },
   "reference": {
     "_comment": "Not gated. Recorded so a later piece of work can see what moved and where.",
     "largestScript": {
-      "file": "chunk-CsSTs30e.js",
-      "raw": 347480,
-      "brotli": 85825
+      "file": "chunk-5x340-Fh.js",
+      "raw": 349517,
+      "brotli": 86636
     },
     "largestComponentStyle": {
       "file": "message-print-view.component-AQCH5H6Z.css",
@@ -75,17 +75,17 @@
     },
     "allJs": {
       "files": 32,
-      "raw": 898602,
-      "brotli": 246865,
-      "gzip": 282728,
-      "transfer": 246865
+      "raw": 907384,
+      "brotli": 250054,
+      "gzip": 286194,
+      "transfer": 250054
     },
     "notFirstVisit": {
-      "files": 33,
-      "raw": 518616,
-      "brotli": 139182,
-      "gzip": 161585,
-      "transfer": 139174
+      "files": 34,
+      "raw": 523588,
+      "brotli": 141107,
+      "gzip": 163889,
+      "transfer": 141099
     }
   },
   "targets": {

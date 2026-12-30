@@ -27,6 +27,7 @@ import org.niord.core.category.CategoryService;
 import org.niord.core.chart.ChartService;
 import org.niord.core.geojson.FeatureService;
 import org.niord.core.message.Message;
+import org.niord.core.message.MessagePublishGate;
 import org.niord.core.message.MessageSeries;
 import org.niord.core.message.MessageQueryService;
 import org.niord.core.message.MessageSeriesService;
@@ -114,6 +115,9 @@ class BatchMsgArchiveImportProcessorGapITTest extends ITTest {
     @Autowired
     PromulgationManager promulgationManager;
 
+    @Autowired
+    MessagePublishGate publishGate;
+
     @PersistenceContext
     EntityManager em;
 
@@ -131,9 +135,9 @@ class BatchMsgArchiveImportProcessorGapITTest extends ITTest {
         { noop.setUseParentHandlers(false); }
         @Override protected java.util.logging.Logger getLog() { return noop; }
         void wire(MessageQueryService ms, MessageSeriesService mss, SettingsService ss, AreaService as, CategoryService cs,
-                  ChartService chs, FeatureService fs, PromulgationManager pm, BatchData j) {
+                  ChartService chs, FeatureService fs, PromulgationManager pm, MessagePublishGate pg, BatchData j) {
             this.messageQueryService=ms; this.messageSeriesService=mss; this.settingsService=ss; this.areaService=as;
-            this.categoryService=cs; this.chartService=chs; this.featureService=fs; this.promulgationManager=pm;
+            this.categoryService=cs; this.chartService=chs; this.featureService=fs; this.promulgationManager=pm; this.publishGate=pg;
             this.job=j;
         }
     }
@@ -142,7 +146,7 @@ class BatchMsgArchiveImportProcessorGapITTest extends ITTest {
     private TestableProcessor processor(BatchData job) {
         TestableProcessor p = new TestableProcessor();
         p.wire(messageQueryService, messageSeriesService, settingsService, areaService, categoryService,
-                chartService, featureService, promulgationManager, job);
+                chartService, featureService, promulgationManager, publishGate, job);
         return p;
     }
 

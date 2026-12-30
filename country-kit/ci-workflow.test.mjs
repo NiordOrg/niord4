@@ -382,7 +382,7 @@ describe('image.yml: the gate', () => {
   });
 
   it('decides the commit both build jobs check out, with no checkout and reading permissions only', () => {
-    assert.deepEqual(Object.keys(IMAGE.jobs), ['gate', 'frontend', 'backend', 'push']);
+    assert.deepEqual(Object.keys(IMAGE.jobs), ['gate', 'frontend', 'backend', 'app-image', 'push']);
     assert.deepEqual(IMAGE.jobs.gate.permissions, {
       contents: 'read',
       actions: 'read',
@@ -401,9 +401,9 @@ describe('image.yml: the gate', () => {
         'persist-credentials': false,
       });
     }
-    // The push job needs the gate too, so the image it writes is labelled with the commit built;
+    // The image job needs the gate too, so the image it makes is labelled with the commit built;
     // past the gate, no job reads the run's own commit.
-    assert.deepEqual(IMAGE.jobs.push.needs, ['gate', 'frontend', 'backend']);
+    assert.deepEqual(IMAGE.jobs['app-image'].needs, ['gate', 'frontend', 'backend']);
     for (const [job, { steps }] of Object.entries(IMAGE.jobs).filter(([name]) => name !== 'gate'))
       for (const step of steps)
         for (const [key, value] of Object.entries(step.env ?? {}))

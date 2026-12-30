@@ -68,6 +68,8 @@ export class MessageFeaturesLayer {
   private readonly nmSource = new VectorSource({ wrapX: false });
   private nwLayer: VectorLayer | undefined;
   private nmLayer: VectorLayer | undefined;
+  /** The messages whose style failed, so each is logged once and not at every frame. */
+  private readonly unstyled = new Set<string>();
 
   constructor() {
     // The layers register on the first effect run, which is also when the kit's own layers
@@ -138,12 +140,23 @@ export class MessageFeaturesLayer {
     return new VectorLayer({
       source,
       zIndex: FEATURE_LAYER_Z_INDEX,
-      style: (feature, resolution) =>
-        styleForMessageFeature(
-          feature as Feature,
-          { showOutline: false, isSelected: false },
-          resolution,
-        ),
+      style: (feature, resolution) => {
+        // A style that throws stops the drawing of the whole layer, every other message included.
+        try {
+          return styleForMessageFeature(
+            feature as Feature,
+            { showOutline: false, isSelected: false },
+            resolution,
+          );
+        } catch (error) {
+          const id = (feature.get(FEATURE_MESSAGE) as Message | undefined)?.id ?? '';
+          if (!this.unstyled.has(id)) {
+            this.unstyled.add(id);
+            console.error(`Message ${id} cannot be drawn on the map`, error);
+          }
+          return undefined;
+        }
+      },
     });
   }
 
@@ -153,12 +166,24 @@ export class MessageFeaturesLayer {
     this.nmSource.clear();
 
     // A message with no position has no feature to draw; the chart lists those beside itself.
+    // One that cannot be drawn is left out whole, and the others are drawn.
     for (const message of messages) {
-      for (const gjFeature of featuresForMessage(message)) {
-        const olFeature = this.maps.gjToOlFeature(gjFeature);
-        olFeature.set(FEATURE_MESSAGE, message);
-        olFeature.set(FEATURE_MAIN_TYPE, message.mainType);
-        this.sourceFor(message).addFeature(olFeature);
+      const source = this.sourceFor(message);
+      const added: Feature[] = [];
+      try {
+        const olFeatures = featuresForMessage(message).map((gjFeature) => {
+          const olFeature = this.maps.gjToOlFeature(gjFeature);
+          olFeature.set(FEATURE_MESSAGE, message);
+          olFeature.set(FEATURE_MAIN_TYPE, message.mainType);
+          return olFeature;
+        });
+        for (const olFeature of olFeatures) {
+          source.addFeature(olFeature);
+          added.push(olFeature);
+        }
+      } catch (error) {
+        for (const olFeature of added) source.removeFeature(olFeature);
+        console.error(`Message ${message.id} cannot be drawn on the map`, error);
       }
     }
 

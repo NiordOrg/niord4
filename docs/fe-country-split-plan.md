@@ -256,8 +256,8 @@ the pinned base product's lockfile (version, resolved URL, integrity); when a re
 no reason for one; when any entry the country's lock adds, a transitive one included, was published under 7 days
 ago (the registry's answer is cached in `.niord/` once it is older, so a repeated set-up needs no network for it). A country package names the application it is
 for and loads no remote code (§4.11). `npm audit --omit=dev --audit-level=high` and `npm audit signatures` run
-on every build (the generated `build` script runs them first) and weekly (`npm run audit`, scheduled by the
-country's workflow); a high or critical advisory, or an invalid or missing signature, fails unless listed with a
+on every build (the generated `build` script runs them first), and `npm run audit` runs them alone (no
+workflow runs it on a schedule); a high or critical advisory, or an invalid or missing signature, fails unless listed with a
 reason in `audit-accepted.json`, printed like the escape hatch. `npm audit signatures` exiting
 3221226505 (a Windows process crash) with no report is run once more with a fresh npm cache of its own, removed
 afterwards; a second crash fails, as any answer that is no report does. An answer of the registry's that npm
@@ -881,9 +881,9 @@ as its own package, `org.niord:niord-country-kit`, beside the source zip, which 
   parent's. The release — both zips against the two lines, a kept pom's parent — is checked, and the source zip read
   in memory, before the first question or write; every file is computed and the kept/written split decided before the
   first write, so a refusal writes nothing. `init` never overwrites a file: one that exists is kept and listed, and
-  the root `.gitignore` is the one existing file it changes. It writes the 23 files of `country-kit/lib/scaffold.mjs`,
+  the root `.gitignore` is the one existing file it changes. It writes the 28 files of `country-kit/lib/scaffold.mjs`,
   from `templates/be/` and `templates/ci.yml`: `be/pom.xml` from `templates/be/pom.xml.tmpl` (the parent with an empty
-  `relativePath`, the `github` repository, niord-base and its test-jar and the country build group's dependencies; per
+  `relativePath`, the repositories `central` and `github`, niord-base and its test-jar and the country build group's dependencies; per
   answered language the pack's two copies and the flag's `<available>` line only), the Maven wrapper from the kit
   package's `backend/` entries (`be/mvnw` 0755, `be/mvnw.cmd` CRLF), `be/.gitattributes`, `be/.gitignore`,
   `be/.java-version`, `be/overrides.json`, the application class (`org.niord.<cc>`; a code that is a Java keyword
@@ -1220,18 +1220,18 @@ country — hence split tokens, hash pins and, later, attestations.
      environment, no secret beyond the workflow token): `setup.mjs`, `npm ci --ignore-scripts` (a base product
      package that needs its install script is rebuilt alone from the kit's `scripts-allowed.json`), specs,
      lint, build, the info image and its container test. It hands `dist` and the image on as artifacts with
-     their sha256. The **push job** (environment `harbor`, `refs/heads/main` only, no npm and no kit code)
-     verifies the hashes, logs in and pushes. The base product's `publish.yml` keeps npm away from the
-     Harbor credential in the same way.
+     their sha256. The administration bundle's image is built in an unprivileged job too (`app-image`, since
+     2026-12-29). The **push job** (environment `harbor`, `refs/heads/main` only, no npm, no kit code and no
+     script from an artifact) compares the two finished images with the hashes their jobs gave as outputs,
+     logs in and pushes. The base product's `publish.yml` keeps npm away from the Harbor credential in the
+     same way, and since 2026-12-29 its whole build away from the publishing login: the `packages` job uploads
+     what the `build` job made.
    - Each repository's `harbor` environment has the deployment-branch policy `main` only, so a workflow run from
      another branch never gets its Harbor credential: the base product's has it (`.github/workflows/publish.yml`'s
      header on the deployment branch rule, enforced by the gate's `require_main_only`); a country's is proven by
      a dispatch from another branch that the
-     environment refuses (owner, 2026-10-21). As of 2026-10-24 `niord-dk`'s and `niord-gl`'s `harbor`
-     environments have no deployment-branch rule yet: the rule and its proof
-     wait for the owner's go, and until the deploy step
-     the owner keeps the countries' Image workflows disabled, so nothing pushes to Harbor. Write access only for
-     named maintainers; the host
+     environment refuses (owner, 2026-10-21). `niord-dk`'s and `niord-gl`'s `harbor` environments have the
+     rule; no such dispatch is on record. Write access only for named maintainers; the host
      is asked for tag immutability on `niord/niord-app-*` and `niord-*-info`. What stays accepted is the
      security review's caveat: the rule was checked on GitHub Free, so it is rechecked after any change of
      owner or plan. Main-only holds for
@@ -1255,8 +1255,8 @@ country — hence split tokens, hash pins and, later, attestations.
      effect who may write `main`: write access only for named maintainers carries the rule (required review
      with `CODEOWNERS` on `.github/` is a go-live item, `fe/docs/backlog.md`).
      `NIORD_PUBLISH_TOKEN` (`write:packages` only; the machine user's login in the variable
-     `NIORD_PUBLISH_USER`) is a secret of the environment `publish`, used by the build job and by the bundles'
-     deploy job `web-publish`, which runs no npm — the bundles are built in a job with no environment and no
+     `NIORD_PUBLISH_USER`) is a secret of the environment `publish`, used by the `packages` job (since 2026-12-29;
+     until then the build job) and by the bundles' deploy job `web-publish`, which run no npm — the bundles are built in a job with no environment and no
      secret; `NIORD_DELETE_TOKEN` (`delete:packages`, `read:packages`) is a secret of `retract`. Both
      environments allow `main` only, like `harbor`, and because GitHub creates an environment a job names
      without any rule, `publish.yml`'s gate and `retract-version.yml`'s first job fail a run while `publish`,
@@ -1264,7 +1264,7 @@ country — hence split tokens, hash pins and, later, attestations.
      `retract-version.yml` refuses a run whole, before it deletes anything, while `retract` holds no
      `NIORD_DELETE_TOKEN`.
    - **Until the country split (owner, 2026-10-22).** "When full repo is changed and everything is split up to
-     each country, then we will rotate keys and setup proper accounts": until then the build and `web-publish`
+     each country, then we will rotate keys and setup proper accounts": until then the `packages` and `web-publish`
      jobs deploy with the repository secrets `NIORDORG_PACKAGES_USER` / `NIORDORG_PACKAGES_TOKEN`,
      handed to the deploy steps under the names above. `publish` exists with its `main`-only rule
      and no secret, so the gate holds; `retract` does not exist yet, so `retract-version.yml` refuses every run
@@ -1277,14 +1277,17 @@ country — hence split tokens, hash pins and, later, attestations.
      name them; `retract` exists, main only, without `NIORD_DELETE_TOKEN`, so a run gets past `authorise` and
      the `retract` job's first step refuses it whole, before anything is deleted (since 2026-11-21; until then
      its Packages step failed for want of a token and the release and the tag still went); the machine user,
-     its two tokens and the steps' names are still to come.
+     its publishing token and the steps' names are still to come. No delete token is made (the owner,
+     2026-12-30): a version is withdrawn by hand, as _Withdrawing a published version_ in the development guide
+     (`guides/dev-guide-v4/08-ReleasesImagesDeployment.adoc`) says, and `retract-version.yml` goes on refusing.
    - **As built.** `publish.yml` starts after Backend CI, Frontend CI and Info CI,
      and its gate requires each that ran for the commit to have succeeded (one its path filter skipped counts as
      not run), because the zip carries the public site's sources: a merge confined to the public site
      publishes a version. In the kit's `templates/image.yml` the push job logs in only to the workflow-level
-     `REGISTRY` and pushes only `<REGISTRY>/<HARBOR_PROJECT>/<repository>-info:<version>`, refusing any other
-     reference before any `docker` call: it trusts nothing from the frontend job but the bytes whose hashes it
-     verifies. In each country workflow the set-up step alone (`Set up the workspace`; `Check the packs` in
+     `REGISTRY` and pushes only `<REGISTRY>/<HARBOR_PROJECT>/<repository>-info:<version>` and
+     `<REGISTRY>/<HARBOR_PROJECT>/niord/niord-app-<cc>:<version>`, two names it makes itself, refusing any other
+     reference before any `docker` call and an archive that holds another image before it logs in: it trusts
+     nothing from the other jobs but the bytes whose hashes it verifies. In each country workflow the set-up step alone (`Set up the workspace`; `Check the packs` in
      `pack.yml`) holds `GITHUB_TOKEN`, for the stub's Maven fetch, which GitHub Packages refuses without a
      token. `pack.yml`'s validate job binds it on its two Maven steps, `Set up the workspace` and
      `Fetch the latest base product catalog`, and on no other; `publish` and `withdraw` hold the run token as
@@ -1305,20 +1308,20 @@ country — hence split tokens, hash pins and, later, attestations.
      `<sha256>  niord-fe-src-4.0.<run>.zip` beside the deploy's upload lines; after the tag, the tag job — with its
      own `GITHUB_TOKEN`, no new secret — checks the zip it received from the build job against the build job's
      sha256 and creates the release with `gh release create --verify-tag` (never a new tag): its notes are one
-     sentence naming the coordinates, a blank line and that line, in `sha256sum`'s form, on its own, and the zip is
+     sentence naming the coordinates, a blank line and that line, in `sha256sum`'s form, on its own (the kit's and, since 2026-12-29, the parent pom's beside it), and the zip is
      attached as a release asset (§3.1 _Reading_, §4.8's upgrade test). When GitHub refuses the tag (a workflow
      change on `main` since the run's commit), or `gh release create` fails, the run summary gives the by-hand
      commands for the tag and the release, from the run's one-day artifact `niord-fe-src`, which is deleted only
-     once the release exists. A first pin is checked before it is committed — the zip's against these records, a foreign pack's against the summary of its home's Pack run that published the tag (§4.5) — by §5 steps 2 and 4; on a base bump the Base bump workflow (`.github/workflows/base-bump.yml`, §4.12) is its executor: it compares the two downloads with release `v<version>`'s notes, which are public, and commits the pin only when they agree; beyond that it is trust on first use, accepted until the attestations. They are not built yet: each artifact is to be attested (`actions/attest-build-provenance`) by the workflow
+     once the release exists. A first pin is checked before it is committed — the zip's against these records, a foreign pack's against the summary of its home's Pack run that published the tag (§4.5) — by §5 steps 2 and 4; on a base bump the Base bump workflow (`.github/workflows/base-bump.yml`, §4.12) is its executor: it compares the two zips and, since 2026-12-29, the parent pom with release `v<version>`'s notes, which are public, before Maven reads that parent, and commits the pin only when they agree; beyond that it is trust on first use, accepted until the attestations. They are not built yet: each artifact is to be attested (`actions/attest-build-provenance`) by the workflow
      that builds it — the zip by `publish.yml`, a pack by its home's `pack.yml`, an image by the country's push
      job — and verified by its consumer.
    - The kit uses Node built-ins only, is covered by the base product's lockfile and audit, and runs only after
      the hash check. `setup.mjs` is a stub that checks the kit's hash. What runs before that check, or holds a
      token without one, is accepted residual trust: Node, the Maven wrapper's distribution and Maven's plugins.
-     This repository's wrapper pins its distribution by `distributionSha256Sum`
-     (`be/.mvn/wrapper/maven-wrapper.properties`, since 2026-11-04); the country repositories' wrappers had no
-     checksum when last read, so theirs is pinned by TLS alone, and pinning it there is a go-live item
-     (`fe/docs/backlog.md`).
+     The Maven wrapper pins its distribution by `distributionSha256Sum`
+     (`be/.mvn/wrapper/maven-wrapper.properties`), here since 2026-11-04 and in both country repositories.
+     Set-up also trusts the parent pom, `niord-parent`, by its version alone: Maven reads it before it can fetch
+     the two zips. On a bump the Base bump workflow compares it with the release notes first (above).
    - Every build writes `niord-build-report.json` — base product version, packs, escape hatch, overrides (protected
      ones flagged), backend overrides, the bootstrap and release import files, the packs' backend half, country dependencies, the text overrides counted per language, the accepted audit findings counted (the entries stay in `audit-accepted.json` and in set-up's output: the report is served without sign-in), provenance (pinned, or
      `local: <path> @ <sha>`). Its one writer is `setup.mjs`, at step 4 (§3.2), into `fe/.niord/build/`: by then
@@ -1541,8 +1544,8 @@ country — hence split tokens, hash pins and, later, attestations.
      country-word guard over the zip. As built: its build job builds the zip
      with the kit's own code (`source-zip.mjs build`, Node built-ins only, no npm) right after the checkout and
      before Maven, then `verify` (any path outside the list) and `guard` (the country words, §4.8) on the archive
-     it deploys; a finding fails the run before anything is deployed (`web-publish`, `harbor` and `tag` wait for
-     the build job). `build` itself also verifies and guards,
+     it deploys; a finding fails the run before anything is deployed (every job that
+     deploys or pushes waits for the build job). `build` itself also verifies and guards,
      and writes nothing on a finding; `verify` stays word-blind, so a set-up never fails a published zip on a
      word added later. A finding names the file, the line and the word, never the line's text. Each allow-list
      entry of `country-kit/country-words.json` is one word and one path glob with a reason and, where the need
@@ -1886,16 +1889,16 @@ definition of done and _Before go-live_. An AI agent can do steps 1, 2 and 9 fro
     on the first pull request) and `image.yml` with `MODULE` filled. The pipeline runs `setup.mjs`, the checks,
     the country's specs and lint, builds the bundle into the country image and the info image, and its push job
     (§4.11 rule 1) pushes both to Harbor: the info image as `init` writes the job, and the administration bundle's
-    image by a step the country writes in place of the job's last step, a placeholder that fails until then
-    (`niord-dk`'s `image.yml` is the model: a `backend` job that packages, runs the override check and splits the jar,
-    and a push step that runs `publish-images.sh` over the verified artifacts). Before the first push: the
+    image, which the job `app-image` builds by a step the country writes in place of a placeholder that fails
+    until then (it runs `publish-images.sh` with `PUSH=0` over the verified artifacts, with no login; since
+    2026-12-29). Before the first push: the
     repository's own push robot under the Harbor project (`devops-shared` `runbooks/bootstrap.md`) as
     `HARBOR_ROBOT_USER` / `HARBOR_ROBOT_PASSWORD` on its `harbor` environment, restricted to `main`; the registry and
     project as `image.yml`'s `REGISTRY` and `HARBOR_PROJECT` (§4.8); and the image repositories `niord/niord-app-<cc>`
     and `niord-<cc>-info`, with tag immutability asked of the host (§4.11 rule 1). Until `REGISTRY` and
-    `HARBOR_PROJECT` are set the frontend job fails with a message; with them and without the robot the frontend job
-    is green and the push fails at the Harbor login; and the push job stays red at its placeholder until the country
-    has written its administration-bundle step.
+    `HARBOR_PROJECT` are set the frontend job fails with a message; with them the frontend job
+    is green, and the `app-image` job stays red at its placeholder, so nothing is pushed, until the country
+    has written its administration-bundle step; without the robot the push then fails at the Harbor login.
 11. **Deploy** (the reference chart, `be/k8s/README.md`; DK's and GL's way, in their deployment repository's own
     documents): in `devops-niord`, the namespace `niord-<cc>-staging` (one per
     environment and country) with its values — `global.imageRegistry`, `app.image.repository` set to
@@ -1933,7 +1936,7 @@ corrected in the steps above, the kit README, the guides and the prompt. Steps 1
 | DK has not translated a base product version's new keys | DK: its bump is red until it translates them in that PR (§4.12); GL and any other user of `da`: no complete Danish for that version until DK's pack is out | by design (R4): DK translates in its bump PR; GL waits for DK's pack, lists the keys in its escape hatch, or writes the Danish as text overrides (§4.6 step 3). |
 | GHCR or the home's own `pack.yml` is unavailable | a home cannot publish its pack | the home keeps building against its in-tree pack (home packs never need the registry); the path is proven by DK's first publish (2026-10-24). |
 | Actions minutes | the base product CI runs three country builds on a change to what the zip carries — the example, the untouched `init` and the upgrade test (§4.8), each of both applications, the example and the untouched `init` also their info images — as steps of one `Example country` job: one checkout, Maven restore and zip install; its timeout is 45 min, which leaves room for the generated country's backend (`--backend`, about ten minutes, §4.8). Before the job built that backend it took about 6 to 9 min on CI (measured 2026-10-25) | the base product builds no country variant; a country builds on a change or a pin bump, not on every base product publish. |
-| A writer of a private country repository obtains its Harbor credential (the `harbor` environment's `main`-only rule missing, or lost at a change of owner or plan) | a pushed image not built from `main` | the rule: the `harbor` environments of `niord-dk` and `niord-gl` allow deployments from `main` only, set and proven by a refused dispatch from another branch, as the base product's does (owner, 2026-10-21; §4.11 rule 1). Not yet: on 2026-10-26 neither country's `harbor` environment had a deployment-branch policy; until the rule is set and proven at the deploy step, on the owner's Harbor go, the countries' Image workflows are disabled, so nothing pushes to Harbor. Left once the rule holds is the security review's caveat, a recheck after any change of owner or plan; named writers only, Harbor tag immutability, the build/push split (§4.11). |
+| A writer of a private country repository obtains its Harbor credential (the `harbor` environment's `main`-only rule missing, or lost at a change of owner or plan) | a pushed image not built from `main` | the rule: the `harbor` environments of `niord-dk` and `niord-gl` allow deployments from `main` only, as the base product's does (owner, 2026-10-21; §4.11 rule 1); the refused dispatch from another branch that proves it is not on record. The countries' Image workflows run after every green CI run on `main` since 2026-11-19 ([public-site-deploy-plan.md](public-site-deploy-plan.md) §1). What is left is the security review's caveat, a recheck after any change of owner or plan; named writers only, Harbor tag immutability, the build/push split (§4.11). |
 | The sample reaches a deployment | fake warnings shown to mariners | the sample is never in a jar or image (§3.4, P9), checked in CI: `check-no-sample.sh` over the jars in Backend CI, over the jars and the image's inputs in `publish.yml` before anything is deployed or pushed. |
 | A home publishes a bad or compromised pack | wrong text or a malicious link in every consumer | digest pins, a printed diff, a first pin never merged without a person (a moved pin of a pack pinned before merges itself only where a country switched on its Base bump workflow's merge), the markup rule, the withdrawn marker on the pack's GHCR package (§4.5, §4.11). |
 | The administration app's policy blocks something a deployment loads (a tile host it cannot parse, an image linked from another site, a new third-party source) | a blank tile layer or image, console errors | the e2e run under the policy; the policy follows the tile settings at runtime and logs a warning for a value it cannot admit; another source is a base product change with its reason (§4.11 rule 5). |

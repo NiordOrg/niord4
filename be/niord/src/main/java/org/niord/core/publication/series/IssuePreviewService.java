@@ -61,13 +61,25 @@ public class IssuePreviewService extends BaseService {
     @Inject
     IssueAuditService audit;
 
-    /** One rendered generation. */
-    public record Preview(String lang, Path path, long generation, Date renderedAt) {
+    /**
+     * One rendered generation.
+     *
+     * @param notPrinted the members the report does not print, by short id, else title; known when the generation is
+     *                   made and not stored with it, so empty for one read back from the store
+     */
+    public record Preview(String lang, Path path, long generation, Date renderedAt, List<String> notPrinted) {
+    }
+
+    /** Writes a generation whose report prints every member, and returns where it went. */
+    @Transactional
+    public Preview record(PublicationIssue issue, String lang, String fileName, byte[] bytes) {
+        return record(issue, lang, fileName, bytes, List.of());
     }
 
     /** Writes a generation and returns where it went. */
     @Transactional
-    public Preview record(PublicationIssue issue, String lang, String fileName, byte[] bytes) {
+    public Preview record(PublicationIssue issue, String lang, String fileName, byte[] bytes,
+                          List<String> notPrinted) {
         long generation = System.currentTimeMillis();
         Path target = paths.previewPathFor(issue.getPublicId(), lang, generation, fileName);
         try {
@@ -77,18 +89,22 @@ public class IssuePreviewService extends BaseService {
             throw new IssueRenderService.RenderFailedException("could not write the preview to " + target, e);
         }
         audit.created(issue, null, AuditAction.PREVIEW_GENERATED);
-        return new Preview(lang, target, generation, new Date(generation));
+        return new Preview(lang, target, generation, new Date(generation), notPrinted);
     }
 
     /** The newest generation for a language, if there is one. */
     public Optional<Preview> newest(PublicationIssue issue, String lang) {
-        Path dir = paths.previewRoot().resolve(issue.getPublicId()).resolve(lang);
+        if (!PublicationPathService.isLanguageFolder(lang)) {
+            return Optional.empty();
+        }
+        Path dir = paths.previewFolderFor(issue.getPublicId(), lang);
         if (!Files.isDirectory(dir)) {
             return Optional.empty();
         }
         try (Stream<Path> files = Files.list(dir)) {
             return files.filter(Files::isRegularFile)
-                    .map(p -> new Preview(lang, p, generationOf(p), new Date(Math.max(0, generationOf(p)))))
+                    .map(p -> new Preview(lang, p, generationOf(p), new Date(Math.max(0, generationOf(p))),
+                            List.of()))
                     .filter(p -> p.generation() > 0)
                     .max(Comparator.comparingLong(Preview::generation));
         } catch (IOException e) {

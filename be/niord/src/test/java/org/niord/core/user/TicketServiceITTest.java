@@ -108,6 +108,23 @@ class TicketServiceITTest extends ITTest {
     }
 
     @Test
+    void aTicketSaysWhetherItWasIssuedToStaff() {
+        Domain domain = domainLookupService.findByDomainId("niord-nw");
+        User user = newUser("IT-staff-user");
+
+        assertTrue(isStaffTicket(ticketService.createTicket(domain, user, true)));
+        assertFalse(isStaffTicket(ticketService.createTicket(domain, user, false)));
+        // Without the answer a ticket is no staff ticket, unless the user role itself was checked for it
+        assertFalse(isStaffTicket(ticketService.createTicket(domain, user)));
+        assertTrue(isStaffTicket(ticketService.createTicket(domain, user, Roles.USER)));
+    }
+
+    private boolean isStaffTicket(String ticket) {
+        assertTrue(ticketService.resolveTicketForCurrentThread(ticket));
+        return ticketService.getTicketDataForCurrentThread().isStaff();
+    }
+
+    @Test
     void createTicketStoresDomainIdNotDomainObject() {
         // The TicketData persists the domain *id*, not a reference to the entity, so a different
         // Domain instance with the same id is indistinguishable.

@@ -25,6 +25,15 @@ describe('GeometryConversionService', () => {
     service = TestBed.inject(GeometryConversionService);
   });
 
+  it('keeps the shape of a feature with a property named geometry', () => {
+    const feature = service.gjToOlFeature(
+      pointFeature([12, 55], { geometry: 'x', 'name:en': 'Buoy' }),
+    );
+
+    expect(feature.getGeometry()).toBeInstanceOf(Point);
+    expect(feature.get('name:en')).toBe('Buoy');
+  });
+
   describe('olToGjFeature / olFeaturesToCollection (write-side, geometry-editor commit path)', () => {
     it('round-trips a Point feature back to 4326 GeoJSON', () => {
       const ol = service.gjToOlFeature(pointFeature([12, 55]));

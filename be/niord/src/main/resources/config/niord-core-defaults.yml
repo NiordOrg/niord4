@@ -14,7 +14,12 @@ spring:
     # command): Spring Boot's own 1 MB a part and 10 MB a request were below a publication PDF of a few
     # megabytes. 50 MB is the body limit of the chart's proxy, so the two refuse the same uploads; a
     # deployment that needs more raises both here and at its proxy.
+    # The parts are taken in when the handler asks for them, not before it is called: the roles are checked on the
+    # handler, so an upload from a caller who may not make it is answered without its body being read and stored. A handler
+    # that also binds a @RequestParam has the body taken in first all the same, to look for the parameter there: an
+    # upload's handler reads a parameter of the address with WebUtils.queryParameter instead.
     multipart:
+      resolve-lazily: true
       max-file-size: 50MB
       max-request-size: 50MB
   mvc:
@@ -141,10 +146,30 @@ niord:
     #                  the JVM's trust store; a relay with a private CA needs -Djavax.net.ssl.trustStore.
   # The message-report PDFs (/rest/message-reports/report.pdf and /message/{id}.pdf) made at once for
   # anonymous callers, the public site's readers among them; a further anonymous request is answered
-  # 503 until one of them is done. Signed-in and ticketed callers (the administration application,
-  # the publication release) are not counted. At least 1.
+  # 503 until one of them is done. Signed-in and ticketed callers (the administration application)
+  # are not counted. At least 1.
   reports:
     anonymous-pdf-concurrency: 3
+  # The message archives (/rest/message-io/export.zip: up to 1000 messages with their files) made at once; a
+  # further request is answered 503 until one of them is done. At least 1.
+  message-export:
+    concurrency: 3
+  # The files being edited (uploaded attachments, and the files copied when an editor copies a message)
+  # are rows of the database that live for a day. Together they may take this much of the database's volume:
+  # above temp-upload-limit an upload is answered 413; above temp-copy-limit, the higher of the two, a
+  # message with files cannot be copied either, since a copy must not open with some of them missing. The
+  # defaults suit a volume of 10 GiB; a deployment with another sets its own (NIORD_REPO_TEMP_UPLOAD_LIMIT,
+  # NIORD_REPO_TEMP_COPY_LIMIT).
+  repo:
+    temp-upload-limit: 2GB
+    temp-copy-limit: 3GB
+  # The files of the batch jobs (batchJobRootPath, on the home folder's volume) are kept for
+  # batchFileExpiryDays. An uploaded import file or batch set is answered 413 when they would take more than
+  # upload-limit together, or less than upload-min-free would be left on the volume. A job the server starts
+  # itself is never refused (NIORD_BATCH_UPLOAD_LIMIT, NIORD_BATCH_UPLOAD_MIN_FREE).
+  batch:
+    upload-limit: 500MB
+    upload-min-free: 256MB
   # Keycloak (SecurityConfig). base-client is the client whose roles form every caller's base
   # identity. A bearer token is accepted only when its azp claim - the client it was issued to - is
   # in allowed-clients; the default is niord-web (the admin application) plus the base client. A
@@ -327,7 +352,10 @@ logging:
     # re-sync) the full pattern on every Boot upgrade.
     #
     # requestId is set by RequestIdFilter for every HTTP request and by the MDC TaskDecorator
-    # (as job-<id>) for @Async/@Scheduled work; domain is set by NiordDomainFilter. %X{k:-}
-    # renders empty when the key is absent, so startup and un-instrumented background lines read
-    # "req= dom=" — a deliberate marker for "this is not request work", greppable as such.
-    level: "%5p req=%X{requestId:-} dom=%X{domain:-}"
+    # (as job-<id>) for @Async/@Scheduled work; domain is set by NiordDomainFilter, and so is
+    # user, the login of the signed-in user. %X{k:-} renders empty when the key is absent, so startup
+    # and un-instrumented background lines read "req= dom= user=" — a deliberate marker for "this is not request work", greppable as such.
+    #
+    # Each message, and the message of each logged exception, is written on one line, its control characters as
+    # visible escapes: org.niord.core.logging.NiordLoggingSystem, for Boot's console and file output alike.
+    level: "%5p req=%X{requestId:-} dom=%X{domain:-} user=%X{user:-}"
