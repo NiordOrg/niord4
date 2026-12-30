@@ -16,6 +16,7 @@
 package org.niord.web;
 
 import org.niord.core.user.TicketService;
+import org.niord.core.util.WebUtils;
 import org.slf4j.Logger;
 
 import jakarta.inject.Inject;
@@ -27,11 +28,8 @@ import jakarta.servlet.ServletRequest;
 import jakarta.servlet.ServletResponse;
 import jakarta.servlet.annotation.WebFilter;
 import jakarta.servlet.http.HttpServletRequest;
-import org.springframework.web.util.UriComponentsBuilder;
 
 import java.io.IOException;
-import java.net.URLDecoder;
-import java.nio.charset.StandardCharsets;
 
 /**
  * If the address of a request carries a "ticket" parameter, attempt to set the current ticket data (domain, user,
@@ -94,22 +92,6 @@ public class TicketServletFilter implements Filter {
      * @return the ticket, or null when the query names none or its value cannot be decoded
      */
     static String ticketOf(String queryString) {
-        if (queryString == null) {
-            return null;
-        }
-        return UriComponentsBuilder.newInstance().query(queryString).build().getQueryParams().entrySet().stream()
-                .filter(param -> TICKET_PARAM.equals(decode(param.getKey())))
-                .findFirst()
-                .map(param -> decode(param.getValue().getFirst()))
-                .orElse(null);
-    }
-
-    /** URL-decodes a name or value of the query; null when there is none or it is not valid URL encoding */
-    private static String decode(String encoded) {
-        try {
-            return encoded == null ? null : URLDecoder.decode(encoded, StandardCharsets.UTF_8);
-        } catch (IllegalArgumentException e) {
-            return null;
-        }
+        return WebUtils.queryParameter(queryString, TICKET_PARAM);
     }
 }

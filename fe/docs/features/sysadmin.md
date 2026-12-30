@@ -722,13 +722,13 @@ processed, its log files, bulk job start via an archive, and an escape hatch tha
 JavaScript server-side. The rail entry carries a running-count badge, polled every 10 s while the
 user is anywhere in `/sysadmin`.
 
-**The backend role split is not uniform and the page depends on it.** The status endpoint is public
-but returns an _empty_ status object to a caller without the `admin` role (deliberately, so a poll
-does not flood the server log); everything else — instances, logs, the data-file download, the
-stop/restart/abandon actions, the archive upload and execute-JavaScript — requires `sysadmin`, because
-job instances are not scoped to a domain while `admin` is granted per domain. The consequence is
-intended behaviour: a user holding `sysadmin` but not `admin` sees an empty job-type list, yet can
-still upload an archive and execute JavaScript. Do not "fix" that in the frontend.
+**The backend role split is not uniform and the page depends on it.** The status endpoint asks for the
+`admin` role and answers 401 without a sign-in and 403 to a caller without the role; everything else —
+instances, logs, the data-file download, the stop/restart/abandon actions, the archive upload and
+execute-JavaScript — requires `sysadmin`, because job instances are not scoped to a domain while
+`admin` is granted per domain. The status is only read by the two polls, which fail silently, so a user
+who holds `sysadmin` but not `admin` gets no error: the page shows no job types and the rail no count,
+yet the user can still upload an archive and execute JavaScript. Do not "fix" that in the frontend.
 
 - The per-execution action buttons render from **server-computed flags** (stoppable / restartable /
   abandonable) and must never be re-derived from the status: the server applies two instance-level
@@ -789,10 +789,10 @@ one-time ticket per click (never cached). The required role differs by section a
 | Domains            | public URL                              | JSON           |
 | Promulgation types | ticket, role `sysadmin`                 | JSON           |
 | Firing schedules   | —                                       | —              |
-| Dictionaries       | public URL                              | JSON           |
-| Parameter types    | public URL                              | JSON           |
+| Dictionaries       | ticket, role `sysadmin`                 | JSON           |
+| Parameter types    | ticket, role `sysadmin`                 | JSON           |
 | Script resources   | ticket, role `admin`                    | JSON           |
-| Categories         | public URL                              | JSON           |
+| Categories         | ticket, role `user`                     | JSON           |
 | Print reports      | ticket, role `sysadmin`                 | JSON           |
 | Mail queue         | —                                       | —              |
 | Niord integration  | —                                       | —              |

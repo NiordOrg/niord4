@@ -22,6 +22,7 @@ import org.springframework.web.context.request.RequestContextHolder;
 import org.springframework.web.context.request.ServletRequestAttributes;
 import org.springframework.web.multipart.MultipartFile;
 import org.springframework.web.multipart.MultipartHttpServletRequest;
+import org.springframework.web.util.UriComponentsBuilder;
 
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.Cookie;
@@ -125,6 +126,36 @@ public class WebUtils {
             return values == null || values.length == 0 ? null : values[0];
         }
         return null;
+    }
+
+    /**
+     * Returns the first value of a parameter of the query string, URL-decoded as any parameter's.
+     *
+     * <p>For code that runs before a request's body may be taken in: asking the request itself for a parameter makes
+     * the server read a form or multipart body to look for it there.
+     *
+     * @param queryString the query string as the client sent it, or null when the address has none
+     * @param name the name of the parameter
+     * @return the value, or null when the query names none or its value cannot be decoded
+     */
+    public static String queryParameter(String queryString, String name) {
+        if (queryString == null) {
+            return null;
+        }
+        return UriComponentsBuilder.newInstance().query(queryString).build().getQueryParams().entrySet().stream()
+                .filter(param -> name.equals(decodeOrNull(param.getKey())))
+                .findFirst()
+                .map(param -> decodeOrNull(param.getValue().getFirst()))
+                .orElse(null);
+    }
+
+    /** URL-decodes a name or value of the query; null when there is none or it is not valid URL encoding */
+    private static String decodeOrNull(String encoded) {
+        try {
+            return encoded == null ? null : URLDecoder.decode(encoded, StandardCharsets.UTF_8);
+        } catch (IllegalArgumentException e) {
+            return null;
+        }
     }
 
     /**

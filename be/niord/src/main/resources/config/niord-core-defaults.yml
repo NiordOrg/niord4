@@ -16,7 +16,8 @@ spring:
     # deployment that needs more raises both here and at its proxy.
     # The parts are taken in when the handler asks for them, not before it is called: the roles are checked on the
     # handler, so an upload from a caller who may not make it is answered without its body being read and stored. A handler
-    # that also binds a @RequestParam has the body taken in first all the same, to look for the parameter there.
+    # that also binds a @RequestParam has the body taken in first all the same, to look for the parameter there: an
+    # upload's handler reads a parameter of the address with WebUtils.queryParameter instead.
     multipart:
       resolve-lazily: true
       max-file-size: 50MB

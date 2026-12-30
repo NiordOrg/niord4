@@ -96,6 +96,7 @@ import org.niord.core.publication.series.vo.PublicationIssueVo;
 import org.niord.core.publication.series.vo.SystemPublicationIssueVo;
 
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.Date;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -1520,17 +1521,21 @@ public class PublicationIssueRestService {
     @VersionChecked
     public SystemPublicationIssueVo uploadFile(@PathVariable("publicId") String publicId,
                                                @PathVariable("lang") String lang,
-                                               @RequestParam(name = "version", required = false)
-                                               Integer version,
                                                MultipartHttpServletRequest request) throws Exception {
+        // The revision the caller composed the upload against travels as ?version=, since a
+        // multipart body carries no place for it. Read from the address rather than bound as a
+        // @RequestParam: Spring would look for it in the body too, and so take the upload in
+        // before the caller's role is checked.
+        Integer version = StaleVersionGuard.versionOf(Collections.singletonMap("version",
+                WebUtils.queryParameter(request.getQueryString(), "version")));
+
         PublicationIssue issue = required(publicId);
         // Before a byte is read: an upload onto a released issue replaces the
         // document the public is downloading.
         domainGuard.assertWritable(issue);
-        // A multipart body carries no place for a revision, so it travels as a
-        // parameter. Worth asking for here more than anywhere: the upload archives
-        // whatever it replaces, and replacing a file somebody else already
-        // corrected buries their correction in the archive.
+        // Worth asking for here more than anywhere: the upload archives whatever it
+        // replaces, and replacing a file somebody else already corrected buries
+        // their correction in the archive.
         StaleVersionGuard.check(issue, version);
 
         Map<String, InputStream> files = WebUtils.getMultipartFiles(request);

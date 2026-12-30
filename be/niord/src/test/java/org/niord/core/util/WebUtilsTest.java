@@ -38,6 +38,27 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 public class WebUtilsTest {
 
     // ------------------------------------------------------------------
+    // queryParameter(String, String)
+    // ------------------------------------------------------------------
+
+    @Test
+    public void queryParameterReturnsTheFirstDecodedValue() {
+        assertEquals("7", WebUtils.queryParameter("lang=en&version=7", "version"));
+        assertEquals("1", WebUtils.queryParameter("version=1&version=2", "version"));
+        assertEquals("a b+c", WebUtils.queryParameter("%6Eame=a+b%2Bc", "name"));
+        assertEquals("", WebUtils.queryParameter("version=", "version"));
+    }
+
+    @Test
+    public void queryParameterIsNullWithoutAUsableValue() {
+        assertNull(WebUtils.queryParameter(null, "version"));
+        assertNull(WebUtils.queryParameter("", "version"));
+        assertNull(WebUtils.queryParameter("subversion=7", "version"));
+        assertNull(WebUtils.queryParameter("version", "version"));
+        assertNull(WebUtils.queryParameter("version=%zz", "version"));
+    }
+
+    // ------------------------------------------------------------------
     // parseParameterMap(String)
     // ------------------------------------------------------------------
 

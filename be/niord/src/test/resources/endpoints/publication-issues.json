@@ -350,7 +350,7 @@
         "currentDomain() in PublicationDomainGuard.assertWritable",
         "not followed: ActorName, Domain, DomainService, EffectiveCriteria, EffectiveReport, FileSource, IntervalBoundSource, IssueArchiveService, IssueAuditEntry, IssueAuditService, IssueFileNaming, IssuePublicationMapping, IssuePublishService, IssueStatus, MembershipProvenance, PrintedNumbering, PublicationIssue, PublicationIssueDesc, PublicationSeries, RepoStore, StaleVersionGuard, TimeRelation, VersionedEntity, WebUtils"
       ],
-      "params": ["publicId", "lang", "version"],
+      "params": ["publicId", "lang"],
       "rules": ["domain"],
       "realmRole": null,
       "answers": {

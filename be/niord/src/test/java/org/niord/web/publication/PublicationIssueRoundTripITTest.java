@@ -34,6 +34,7 @@ import java.util.TreeSet;
 import static io.restassured.RestAssured.given;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -318,6 +319,25 @@ class PublicationIssueRoundTripITTest extends PublicationHttpFixture {
         Map<String, Object> replaced = entry(publicId, "FILE_REPLACED_MANUALLY");
         assertEquals("second", as("admin").get(ISSUES + "/issue/" + publicId + "/archive/" + replaced.get("id")
                 + "/da").then().statusCode(200).extract().asString(), "the replaced generation is archived");
+    }
+
+    /** The revision an upload was composed against is read from the address and compared before a file is stored */
+    @Test
+    void anUploadNamesTheRevisionItWasComposedAgainstInTheAddress() {
+        String publicId = createIssue(documentSeries("UPLOADED_FILE"), null, null);
+        int loaded = version(publicId);
+        upload(publicId, "da", "notice.pdf", "first", loaded);
+        assertNotEquals(loaded, version(publicId), "the upload moves the revision on");
+
+        refusedWith(uploadCall(publicId, "da", "notice.pdf", "stale", loaded), 409, "STALE_VERSION",
+                "an upload composed against the revision before the first");
+        refusedWith(uploadCall(publicId, "da", "notice.pdf", "refused", "seven"), 400, "INVALID_FILTER_VALUE",
+                "a revision that is not a number");
+        assertEquals("first", documentForStaff(publicId, "da"), "a refused upload leaves the document");
+
+        // An empty revision is no revision, as an absent one: the upload is not compared
+        object(uploadCall(publicId, "da", "notice.pdf", "second", ""));
+        assertEquals("second", documentForStaff(publicId, "da"), "the document of the upload without a revision");
     }
 
     /**
@@ -1014,7 +1034,7 @@ class PublicationIssueRoundTripITTest extends PublicationHttpFixture {
                 .orElseThrow(() -> new AssertionError("no " + action + " entry"));
     }
 
-    private Response uploadCall(String publicId, String lang, String fileName, String content, int version) {
+    private Response uploadCall(String publicId, String lang, String fileName, String content, Object version) {
         return given().auth().oauth2(accessToken("admin")).header("NiordDomain", DOMAIN)
                 .multiPart("file", fileName, content.getBytes(StandardCharsets.UTF_8), "application/pdf")
                 .post(ISSUES + "/issue/" + publicId + "/file/" + lang + "?version=" + version);

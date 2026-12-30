@@ -17,6 +17,11 @@ package org.niord.web;
 
 import org.junit.jupiter.api.Test;
 import org.niord.test.ITTest;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Qualifier;
+import org.springframework.http.MediaType;
+import org.springframework.web.multipart.MultipartRequest;
+import org.springframework.web.servlet.mvc.method.annotation.RequestMappingHandlerMapping;
 
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
@@ -24,6 +29,11 @@ import java.net.InetAddress;
 import java.net.Socket;
 import java.net.SocketTimeoutException;
 import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.List;
+import java.util.Set;
+import java.util.TreeSet;
 
 import static io.restassured.RestAssured.given;
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -51,18 +61,55 @@ class UploadBodyAfterRoleCheckITTest extends ITTest {
             + "it-content\r\n"
             + "--" + BOUNDARY + "--\r\n").getBytes(StandardCharsets.UTF_8);
 
+    @Autowired
+    @Qualifier("requestMappingHandlerMapping")
+    private RequestMappingHandlerMapping mapping;
+
     @Test
     void anUploadWithoutASignInIsRefusedBeforeItsBodyIsTakenIn() throws IOException {
-        try (Socket socket = sendHead(uploadPath(), null, BODY.length)) {
-            assertEquals(401, readStatus(socket));
-        }
+        assertEveryUploadIsRefusedWithoutItsBody(401, null);
     }
 
     @Test
     void anUploadFromACallerWithoutTheRoleIsRefusedBeforeItsBodyIsTakenIn() throws IOException {
-        try (Socket socket = sendHead(uploadPath(), accessToken("user"), BODY.length)) {
-            assertEquals(403, readStatus(socket));
+        assertEveryUploadIsRefusedWithoutItsBody(403, accessToken("user"));
+    }
+
+    /**
+     * Each upload address answers the head alone. One that does not binds something Spring looks for in the body, as a
+     * {@code @RequestParam} is: read it from the address in the handler, as
+     * {@code PublicationIssueRestService.uploadFile} reads its version.
+     */
+    private void assertEveryUploadIsRefusedWithoutItsBody(int status, String token) throws IOException {
+        List<String> failures = new ArrayList<>();
+        for (String path : uploadAddresses()) {
+            try (Socket socket = sendHead(path, token, BODY.length)) {
+                int answered = readStatus(socket);
+                if (answered != status) {
+                    failures.add(path + " answered " + answered);
+                }
+            } catch (SocketTimeoutException e) {
+                failures.add(path + " waited for the body");
+            }
         }
+        assertEquals(List.of(), failures, "every upload answers " + status + " to its head alone");
+    }
+
+    /** The address of every handler that takes a multipart body, its path variables filled in */
+    private Set<String> uploadAddresses() {
+        Set<String> addresses = new TreeSet<>();
+        mapping.getHandlerMethods().forEach((info, handler) -> {
+            boolean upload = info.getConsumesCondition().getConsumableMediaTypes()
+                    .contains(MediaType.MULTIPART_FORM_DATA)
+                    || Arrays.stream(handler.getMethod().getParameterTypes())
+                    .anyMatch(MultipartRequest.class::isAssignableFrom);
+            if (upload) {
+                info.getPatternValues().forEach(p -> addresses.add(p.replaceAll("\\{[^}]*}", "it-upload")));
+            }
+        });
+        assertTrue(addresses.containsAll(List.of("/rest/publication-issues/issue/it-upload/file/it-upload",
+                "/rest/repo/upload-temp/it-upload", "/rest/areas/upload-areas")), "the uploads found: " + addresses);
+        return addresses;
     }
 
     @Test
@@ -97,7 +144,8 @@ class UploadBodyAfterRoleCheckITTest extends ITTest {
 
     /** The address of an upload into a new temporary folder, for editors */
     private static String uploadPath() {
-        String folder = given().get("/rest/repo/new-temp-dir").then().statusCode(200).extract().path("path");
+        String folder = given().auth().oauth2(accessToken("editor")).get("/rest/repo/new-temp-dir")
+                .then().statusCode(200).extract().path("path");
         return "/rest/repo/upload-temp/" + folder;
     }
 
