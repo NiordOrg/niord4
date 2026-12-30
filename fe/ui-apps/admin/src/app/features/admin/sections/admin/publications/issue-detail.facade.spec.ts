@@ -294,6 +294,42 @@ describe('IssueDetailFacade', () => {
   });
 
   /**
+   * A check that does not concern the issue was never asked, so it warns of nothing.
+   *
+   * The server sends such a row as failed and not applicable: a series of uploads
+   * has no messages to resolve.
+   */
+  it('leaves out the rows the server marks as not applicable', () => {
+    const { facade, httpTesting } = setup();
+    load(facade);
+    flushAll(httpTesting, {
+      checklist: {
+        rows: [
+          {
+            code: 'MEMBERS_RESOLVED',
+            severity: 'WARN',
+            passed: false,
+            acknowledgeable: false,
+            applicable: false,
+          },
+          {
+            code: 'FEW_MEMBERS',
+            severity: 'WARN',
+            passed: false,
+            acknowledgeable: true,
+            applicable: false,
+          },
+        ],
+        canPublish: true,
+        blockingCodes: [],
+      },
+    });
+
+    expect(facade.informationalWarnings()).toEqual([]);
+    expect(facade.acknowledgeableWarnings()).toEqual([]);
+  });
+
+  /**
    * A failing warning nobody may tick is still not a blocker.
    *
    * Exactly ONE row is acknowledgeable, so "failing and not acknowledgeable"

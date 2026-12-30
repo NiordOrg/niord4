@@ -602,12 +602,6 @@ Background: [`features/admin.md`](features/admin.md), [`features/sysadmin.md`](f
   draws only the category's name as the heading of its publications (`ui-apps/info/src/app/features/publications/components/publication-list/publication-list.component.ts`
   32-37) and reads the description nowhere. Either the site shows it or the hint says it is kept with the
   category only. Found by the user guides' check (2026-11-12).
-- **A new issue of a series with no time relation is warned of as an in-force list.** The New issue dialog's
-  draft adds `IN_FORCE_HAS_NO_LOWER_BOUND` ("issues of this publication describe what is in force at an
-  instant") whenever the series' time relation does not tile (`be/.../publication/series/IssueDraftService.java`
-  134, 329-333). A series of uploaded files or links has no time relation at all, so it gets the warning too,
-  although it lists nothing in force. Seen on an uploaded series without a frequency by the user guides'
-  pictures (2026-11-12).
 - **A series with no issue hides its missing periods on its own page.** The backend lists a _Missing_ and an
   _Upcoming_ row for an active weekly series that has never had an issue
   (`GET /rest/publication-issues/series/{id}`, `gapCount` 1), and its card on the Publications page shows the

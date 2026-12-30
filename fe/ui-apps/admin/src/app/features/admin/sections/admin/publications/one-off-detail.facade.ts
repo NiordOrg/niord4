@@ -328,9 +328,11 @@ export class OneOffDetailFacade {
   /**
    * Send one write, and read the publication again after it.
    *
-   * After a refusal too, where the refusal says the page is behind: the sentence
-   * then says the publication was read again, and the next attempt carries the
-   * revision the server will accept. The refusal stays on the screen.
+   * After a refusal too, where the refusal says the page is behind, so the next
+   * attempt carries the revision the server will accept. The refusal stays on the
+   * screen: an out-of-date revision is answered with a sentence that says the
+   * publication was read again, and work already running with one that says to
+   * wait for it to finish.
    */
   private run(call: Observable<unknown>, fallbackKey: string, onDone?: () => void): void {
     this.busy.set(true);

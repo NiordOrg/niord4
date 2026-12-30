@@ -10,12 +10,14 @@ import type {
   PublishCheck,
 } from '../../../services/api/publication-series-api.service';
 import { PublicationAmendDialog } from './amend-dialog';
+import type { ReleaseDocument } from './release-document';
 
 @Component({
   imports: [PublicationAmendDialog],
   template: `
     <app-publication-amend-dialog
       [(visible)]="open"
+      [document]="document()"
       [warnings]="warnings()"
       [unacknowledged]="unacknowledged()"
       [working]="working()"
@@ -25,6 +27,8 @@ import { PublicationAmendDialog } from './amend-dialog';
 })
 class Host {
   readonly open = signal(false);
+  /** Where the issue's document comes from. */
+  readonly document = signal<ReleaseDocument | undefined>('generated');
   readonly warnings = signal<readonly PublishCheck[]>([]);
   readonly unacknowledged = signal<readonly string[]>([]);
   /** Whether the amend the screen started is still running. */
@@ -83,6 +87,23 @@ describe('PublicationAmendDialog', () => {
     expect(q<HTMLButtonElement>('.dialog-panel .btn-primary')!.disabled).toBe(true);
     await submit(fixture);
     expect(fixture.componentInstance.last()).toBeUndefined();
+  });
+
+  /** Only a generated document is replaced; the dialog promises no more than that. */
+  it.each([
+    ['generated', 'effect'],
+    ['uploadedAndGenerated', 'effectPartlyUploaded'],
+    ['uploaded', 'effectNotGenerated'],
+    ['link', 'effectNotGenerated'],
+    [undefined, 'effectNotGenerated'],
+  ] as const)('says what an amend does to a document that is %s', async (origin, key) => {
+    const fixture = await setup();
+    fixture.componentInstance.document.set(origin);
+    await open(fixture);
+
+    expect(q('[data-testid="amend-effect"]')!.textContent?.trim()).toBe(
+      `admin.publications.amend.${key}`,
+    );
   });
 
   /** The bounds are measured on the trimmed text, as the server measures them. */

@@ -1109,9 +1109,19 @@ export class IssueDetailFacade {
   /** OPEN is the only status whose membership can still be curated. */
   readonly curatable = computed(() => this.issue()?.status === 'OPEN');
 
+  /**
+   * The failing rows of the checks that concern this issue.
+   *
+   * A row the server marks as not applicable was never asked, and is sent as
+   * failed: a series of uploads has no messages to resolve. It warns of nothing.
+   */
+  private readonly failingRows = computed(() =>
+    (this.checklist()?.rows ?? []).filter((r) => !r.passed && r.applicable !== false),
+  );
+
   /** Warnings an admin may accept; a BLOCKER is never in here. */
   readonly acknowledgeableWarnings = computed(() =>
-    (this.checklist()?.rows ?? []).filter((r) => !r.passed && r.acknowledgeable),
+    this.failingRows().filter((r) => r.acknowledgeable),
   );
 
   /**
@@ -1125,9 +1135,7 @@ export class IssueDetailFacade {
    * rail said.
    */
   readonly informationalWarnings = computed(() =>
-    (this.checklist()?.rows ?? []).filter(
-      (r) => !r.passed && r.severity === 'WARN' && !r.acknowledgeable,
-    ),
+    this.failingRows().filter((r) => r.severity === 'WARN' && !r.acknowledgeable),
   );
 
   /**

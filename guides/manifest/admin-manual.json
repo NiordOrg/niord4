@@ -560,7 +560,7 @@
     "steps": "NM domain, 'Weekly NtM P&T' (the in-force series): 'Open the issue'",
     "crop": "viewport",
     "needsData": "an open weekly issue with members and at least one message published after the planned cut-off",
-    "note": "The issue opens on the series route with ?issue=<publicId> (publications-page.ts:548). The issue's History card is left out (hide): with one entry it reads '1 entries' (admin.publications.issue.historyCount has no singular), a slip of the application's English; PublicationIssueHistory.png shows the card."
+    "note": "The issue opens on the series route with ?issue=<publicId> (publications-page.ts:548). The issue's History card is left out (hide): with one entry it reads '1 entries' (admin.publications.issue.historyCount has no singular), a slip of the application's English; PublicationIssueHistory.png shows the card. To be taken again: the lines under 'Publish…' on the Checklist card read differently."
   },
   {
     "manual": "admin-manual", "chapterFile": "05-Publications.adoc", "line": 515, "file": "PublicationIssueLeftOut.png",
@@ -626,7 +626,7 @@
     "steps": "NM domain: the open 2026 issue of 'Accumulated Yearly NtM'; the 'Checklist' card",
     "crop": "the 'Checklist' card",
     "needsData": "an open issue that raises warnings",
-    "note": "The open compilation has two warnings (period not chained to the previous issue; a source issue still open)."
+    "note": "The open compilation has two warnings (period not chained to the previous issue; a source issue still open). To be taken again: the lines under 'Publish…' read differently."
   },
   {
     "manual": "admin-manual", "chapterFile": "05-Publications.adoc", "line": 650, "file": "PublicationPublishDialog.png",
@@ -637,7 +637,7 @@
     "steps": "Open issue of 'Weekly NtM P&T' (its planned cut-off has passed): click 'Publish…'; never 'Publish'",
     "crop": "the dialog",
     "needsData": "an open issue whose planned cut-off has passed",
-    "note": "Stop at the dialog. Clicking 'Publish' changes niord_guides."
+    "note": "Stop at the dialog. Clicking 'Publish' changes niord_guides. To be taken again: where the document comes from is a sentence of its own."
   },
   {
     "manual": "admin-manual", "chapterFile": "05-Publications.adoc", "line": 672, "file": "PublicationPublishedIssue.png",
@@ -648,7 +648,7 @@
     "steps": "NM domain, 'Weekly NtM': the latest published issue released in Niord itself with five or more messages (NtM Week 36 - 2026 in the copy)",
     "crop": "viewport",
     "needsData": "a published issue released in Niord itself",
-    "note": "Week 36 was amended once by data/seed-examples.mjs, so that PublicationIssueHistory.png shows a replaced document. Amending runs the selection again, so its members no longer carry the warning sign of a message changed after the cut-off (the picture before the amendment showed two); the text says so and describes the sign. The issues carried over from the old system still show the sign, but every row reads 'Carried over from the legacy issue' and they have no cog menu, so they are not used. A picture with the sign needs a second issue released in Niord with five or more members and drift, left unamended. To be taken again: the Content period of a published issue ends at the stamped cut-off, so the line 'Entered by hand' under it, which was about the planned end, is gone."
+    "note": "Week 36 was amended once by data/seed-examples.mjs, so that PublicationIssueHistory.png shows a replaced document. Amending runs the selection again, so its members no longer carry the warning sign of a message changed after the cut-off (the picture before the amendment showed two); the text says so and describes the sign. The issues carried over from the old system still show the sign, but every row reads 'Carried over from the legacy issue' and they have no cog menu, so they are not used. A picture with the sign needs a second issue released in Niord with five or more members and drift, left unamended. To be taken again: the Content period of a published issue ends at the stamped cut-off, so the line 'Entered by hand' under it, which was about the planned end, is gone. The Checklist card also shows when the issue was published now, no longer its cut-off."
   },
   {
     "manual": "admin-manual", "chapterFile": "05-Publications.adoc", "line": 694, "file": "PublicationAmendDialog.png",
@@ -692,7 +692,7 @@
     "steps": "NM domain, 'Accumulated Yearly NtM': its published issue (2019)",
     "crop": "viewport",
     "needsData": "a published compilation issue",
-    "note": "The published 2019 issue is frozen and cannot take a manual include (overrides need an open issue); PublicationCompilationOpen.png shows the 'Added by hand' group on the open 2026 issue."
+    "note": "The published 2019 issue is frozen and cannot take a manual include (overrides need an open issue); PublicationCompilationOpen.png shows the 'Added by hand' group on the open 2026 issue. To be taken again: the Checklist card shows when the issue was published, no longer its cut-off."
   },
   {
     "manual": "admin-manual", "chapterFile": "05-Publications.adoc", "line": 741, "file": "PublicationNewOneOffDialog.png",

@@ -111,6 +111,16 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 }
 
 /**
+ * Why the periods are not checked, as a translation key.
+ *
+ * The code of a series without a cadence has a key of its own: such a series is
+ * not a one-off, it only has no periods that could be missing.
+ */
+function gapReasonKey(code: string): string {
+  return `admin.publications.gapReason.${code === 'NO_CADENCE' ? 'NO_FIXED_FREQUENCY' : code}`;
+}
+
+/**
  * A stable handle for a row, real or synthesized.
  *
  * The same key the table tracks by: a synthesized row has no id, and keying
@@ -567,11 +577,15 @@ export class SeriesDetail {
       return undefined;
     }
     if (!detection.enabled) {
-      return { state: 'notChecked' as const, reasonCode: detection.reasonCode, count: 0 };
+      return {
+        state: 'notChecked' as const,
+        reasonKey: gapReasonKey(detection.reasonCode),
+        count: 0,
+      };
     }
     const count = this.facade.gapCount() ?? 0;
     return count > 0
-      ? { state: 'found' as const, reasonCode: detection.reasonCode, count }
+      ? { state: 'found' as const, reasonKey: gapReasonKey(detection.reasonCode), count }
       : undefined;
   });
 
@@ -807,6 +821,7 @@ export class SeriesDetail {
             issueStatus: issue.status,
             publicFrom: this.publicStart(issue),
             publicTo: this.publicEnd(issue),
+            publishedAt: issue.publishedAt,
             now,
           },
           (value) => this.date(value),
@@ -843,6 +858,7 @@ export class SeriesDetail {
         issueStatus: live.status,
         publicFrom: this.publicStart(live),
         publicTo: this.publicEnd(live),
+        publishedAt: live.publishedAt,
         now: this.now(),
       },
       (value) => this.date(value),

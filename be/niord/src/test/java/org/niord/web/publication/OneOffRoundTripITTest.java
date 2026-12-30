@@ -29,6 +29,8 @@ import java.util.Map;
 
 import static io.restassured.RestAssured.given;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
@@ -165,6 +167,7 @@ class OneOffRoundTripITTest extends PublicationHttpFixture {
         String seriesId = track((String) mapOf(created, "series").get("seriesId"));
         assertEquals(Boolean.FALSE, created.get("publishable"), "waiting for its file");
         assertEquals("OPEN", created.get("issueStatus"), "not released");
+        assertNull(created.get("publishedAt"), "and so without a time of release");
         String publicId = (String) created.get("issuePublicId");
 
         for (String lang : List.of("da", "en")) {
@@ -184,6 +187,11 @@ class OneOffRoundTripITTest extends PublicationHttpFixture {
         object(as("admin").body(Map.of("version", v)).put(ISSUES + "/issue/" + publicId + "/publish"));
         Map<String, Object> live = read(seriesId);
         assertEquals("PUBLISHED", live.get("issueStatus"), "released");
+        Object releasedAt = object(as("admin").get(ISSUES + "/editable-issue/" + publicId)).get("publishedAt");
+        assertNotNull(releasedAt, "the issue holds the time of its release");
+        assertEquals(millis(releasedAt), millis(live.get("publishedAt")), "and the publication reports the same");
+        assertTrue(millis(live.get("publicFrom")) <= millis(live.get("publishedAt")),
+                "a release made now never starts its public period after itself");
         assertEquals(Boolean.TRUE, live.get("active"), "live");
 
         // The read-back saved unchanged does not freeze the derived addresses into links

@@ -429,6 +429,56 @@ describe('SeriesDetailFacade', () => {
   });
 
   /**
+   * An issue published a moment ago is public now.
+   *
+   * Its period starts at the server's instant of the release, which this
+   * screen's clock may not have reached: it moves once a minute.
+   */
+  it('names an issue released a moment ago, though the clock here trails the release', () => {
+    const { facade, httpTesting } = setup();
+    loadWeekly(facade);
+    const released = Date.now() + 30_000;
+
+    answerSeries(httpTesting, { seriesId: 'weekly-ntm', descs: [] });
+    httpTesting.expectOne(ISSUES_URL).flush(
+      issueList([
+        issue({ publicId: 'released', publicFrom: released, publishedAt: released }),
+        // Published, with a start chosen by hand that is still to come.
+        issue({ publicId: 'later', publicFrom: released + 86_400_000, publishedAt: released }),
+      ]),
+    );
+
+    expect(facade.publicNowIssue()?.publicId).toBe('released');
+  });
+
+  /**
+   * An issue carried over from the previous system can have its public start as
+   * its release. One that is still to come does not take the place of the issue
+   * the public site serves now.
+   */
+  it('names the current issue, not one whose start and release are both still to come', () => {
+    const { facade, httpTesting } = setup();
+    loadWeekly(facade);
+    const now = Date.now();
+    const nextWeek = now + 7 * 86_400_000;
+
+    answerSeries(httpTesting, { seriesId: 'weekly-ntm', descs: [] });
+    httpTesting.expectOne(ISSUES_URL).flush(
+      issueList([
+        issue({ publicId: 'next', publicFrom: nextWeek, publishedAt: nextWeek }),
+        issue({
+          publicId: 'current',
+          publicFrom: now - 86_400_000,
+          publicTo: nextWeek,
+          publishedAt: now - 86_400_000,
+        }),
+      ]),
+    );
+
+    expect(facade.publicNowIssue()?.publicId).toBe('current');
+  });
+
+  /**
    * An issue still being recorded is not published, whatever its window says.
    *
    * On the real estate the OPEN issue is precisely the one whose window contains

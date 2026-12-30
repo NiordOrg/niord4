@@ -1,0 +1,51 @@
+import type {
+  PublicationIssue,
+  PublicationSeries,
+} from '../../../services/api/publication-series-api.service';
+
+/**
+ * Where the document of a release comes from.
+ *
+ * `uploadedAndGenerated` is one issue with both: a release keeps the languages
+ * somebody uploaded a file for and generates the others.
+ */
+export type ReleaseDocument = 'generated' | 'uploaded' | 'uploadedAndGenerated' | 'link';
+
+/**
+ * Where a release or an amend of this issue takes its document from, or
+ * `undefined` where it has none.
+ *
+ * The server generates a document where the issue or its series names a report,
+ * for every language whose file was not uploaded. A link does not stop it, so a
+ * link is the document only on a series of links, and not on an issue of one that
+ * was given a report of its own. A series of uploads needs a file in every
+ * language before a release, so there a report never comes into use.
+ */
+export function releaseDocument(
+  issue: PublicationIssue | undefined,
+  series: PublicationSeries | undefined,
+): ReleaseDocument | undefined {
+  const mode = series?.contentMode ?? 'GENERATED_FROM_QUERY';
+  if (mode === 'UPLOADED_FILE') {
+    return 'uploaded';
+  }
+  if (mode !== 'GENERATED_FROM_QUERY' && !issue?.reportId && !series?.reportId) {
+    return mode === 'EXTERNAL_LINK' ? 'link' : undefined;
+  }
+  const descs = issue?.descs ?? [];
+  const uploaded = descs.filter((desc) => desc.fileSourceSticky === true).length;
+  if (uploaded === 0) {
+    return 'generated';
+  }
+  return uploaded === descs.length ? 'uploaded' : 'uploadedAndGenerated';
+}
+
+/** Whether at least one language's document is generated. */
+export function generatesAny(document: ReleaseDocument | undefined): boolean {
+  return document === 'generated' || document === 'uploadedAndGenerated';
+}
+
+/** The sentence that says it, or `undefined` for a release without a document. */
+export function releaseDocumentKey(document: ReleaseDocument | undefined): string | undefined {
+  return document && `admin.publications.publish.document.${document}`;
+}

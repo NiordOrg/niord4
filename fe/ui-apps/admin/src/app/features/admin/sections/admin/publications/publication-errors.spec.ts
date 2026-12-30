@@ -354,6 +354,7 @@ describe('issueDraftWarningKey', () => {
       'INTERVAL_NOT_CHAINED',
       'SERIES_NOT_ACTIVE',
       'IN_FORCE_HAS_NO_LOWER_BOUND',
+      'NO_PERIOD_START',
       'NO_NOMINAL_CLOSE',
       'NO_ANCHOR',
       'NO_MEMBERSHIP_CRITERIA',

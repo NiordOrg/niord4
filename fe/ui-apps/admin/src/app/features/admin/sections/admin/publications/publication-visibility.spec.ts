@@ -6,6 +6,8 @@ import {
   oneOffStatusClass,
   oneOffStatusKey,
   publicationVisibility,
+  publicClock,
+  RELEASE_AHEAD_ALLOWANCE_MS,
   type PublicationVisibilityFacts,
 } from './publication-visibility';
 
@@ -399,5 +401,57 @@ describe('oneOffStatus', () => {
     expect(oneOffStatusClass('PUBLISHED')).toBe('is-issue-published');
     expect(oneOffStatusClass('WITHDRAWN')).toBe('is-cancelled');
     expect(oneOffStatusClass('UNKNOWN')).toBe('');
+  });
+});
+
+/**
+ * A release slightly ahead of the screen's clock has happened.
+ *
+ * That clock moves once a minute and may trail the server's, whose instant the
+ * public period starts at.
+ */
+describe('a publication released a moment ago', () => {
+  const RELEASED = NOW + 40_000;
+
+  it('is public where its period starts at the release', () => {
+    const line = publicationVisibility(facts({ publicFrom: RELEASED, publishedAt: RELEASED }), fmt);
+    expect(line.state).toBe('SINCE');
+  });
+
+  it('is still scheduled where a later start was chosen by hand', () => {
+    const line = publicationVisibility(
+      facts({ publicFrom: NEXT_YEAR, publishedAt: RELEASED }),
+      fmt,
+    );
+    expect(line.state).toBe('SCHEDULED');
+  });
+
+  /**
+   * A publication carried over from the previous system can have its public start
+   * as its release. One that is still to come has not happened.
+   */
+  it.each([
+    ['a week', 7 * 86_400_000],
+    ['a year', 365 * 86_400_000],
+  ])('is still scheduled where the release itself reads %s ahead', (_, ahead) => {
+    const start = NOW + ahead;
+    const line = publicationVisibility(facts({ publicFrom: start, publishedAt: start }), fmt);
+    expect(line.state).toBe('SCHEDULED');
+    expect(line.params).toEqual({ from: `d${start}` });
+  });
+
+  it('takes a release as happened up to the allowance ahead, and not beyond it', () => {
+    const last = NOW + RELEASE_AHEAD_ALLOWANCE_MS;
+    expect(publicClock(NOW, last)).toBe(last);
+    expect(publicClock(NOW, last + 1)).toBe(NOW);
+  });
+
+  /** An older release changes nothing: the screen's clock is then the later one. */
+  it('reads the period against the screen clock once that has passed the release', () => {
+    const line = publicationVisibility(
+      facts({ publicFrom: LAST_YEAR, publicTo: NOW, publishedAt: LAST_YEAR }),
+      fmt,
+    );
+    expect(line.state).toBe('HISTORIC');
   });
 });

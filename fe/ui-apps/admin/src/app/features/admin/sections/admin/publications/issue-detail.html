@@ -1895,10 +1895,14 @@
               <span>{{ 'admin.publications.issue.publish' | transloco }}</span>
             </button>
             <p class="text-center text-xs text-fg-subtle">
+              <span>{{ 'admin.publications.issue.publishFootCutoff' | transloco }}</span>
+              @if (releaseDocumentKey(); as key) {
+                &ngsp;<span>{{ key | transloco }}</span>
+              }
               @if (autoNextIssue() && successorName(); as next) {
-                {{ 'admin.publications.issue.publishFootNext' | transloco: { next } }}
-              } @else {
-                {{ 'admin.publications.issue.publishFoot' | transloco }}
+                &ngsp;<span>{{
+                  'admin.publications.issue.publishFootOpens' | transloco: { next }
+                }}</span>
               }
             </p>
           </div>
@@ -1922,7 +1926,9 @@
             <span>{{ statusKey(issue) | transloco }}</span>
           </p>
           <p class="flex flex-wrap items-baseline gap-1 text-xs text-fg-muted">
-            <span>{{ dateTime(issue.cutoffStampedAt ?? issue.publishedAt) }}</span>
+            <!-- When it was released. The stamped cut-off is the end of the period and can lie well
+                 before it; it answers only where no time of release is recorded. -->
+            <span>{{ dateTime(issue.publishedAt ?? issue.cutoffStampedAt) }}</span>
             @if (issue.publicFrom) {
               <span aria-hidden="true">·</span>
               <span>{{ 'admin.publications.issue.publicFrom' | transloco }}</span>
@@ -2293,6 +2299,8 @@
     [issue]="issue"
     [viewInstant]="facade.viewInstant()"
     [memberCount]="publishMemberCount()"
+    [selectsMessages]="generatesDocument()"
+    [document]="releaseDocument()"
     [opensSuccessor]="autoNextIssue()"
     [warnings]="facade.acknowledgeableWarnings()"
     [informational]="facade.informationalWarnings()"
@@ -2323,6 +2331,7 @@
   -->
   <app-publication-amend-dialog
     [(visible)]="amendDialogOpen"
+    [document]="releaseDocument()"
     [warnings]="facade.acknowledgeableWarnings()"
     [unacknowledged]="facade.unacknowledgedWarnings()"
     [working]="facade.working()"

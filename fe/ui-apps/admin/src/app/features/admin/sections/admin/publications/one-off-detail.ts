@@ -483,6 +483,7 @@ export class OneOffDetail {
         issueStatus: this.facade.publication()?.issueStatus ?? this.facade.issue()?.status,
         publicFrom: this.publicFrom(),
         publicTo: this.publicTo(),
+        publishedAt: this.facade.publication()?.publishedAt,
         categoryPublish: this.categoryPublish(),
         categoryName: this.categoryName(),
         now: this.now(),

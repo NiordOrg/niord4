@@ -162,6 +162,10 @@ class PublicationIssueRoundTripITTest extends PublicationHttpFixture {
         assertEquals("rendered", as("admin").get(ISSUES + "/issue/" + publicId + "/preview/da").then()
                 .statusCode(200).extract().asString(), "the Danish preview document");
         assertEquals(0, memberRows(publicId), "a preview freezes no member");
+        Map<String, Object> previewEntry = entry(publicId, "PREVIEW_GENERATED");
+        assertEquals("USER", previewEntry.get("actorKind"), "a person made the preview: " + previewEntry);
+        assertEquals(entry(publicId, "CREATED").get("actorLabel"), previewEntry.get("actorLabel"),
+                "the one who created the issue: " + previewEntry);
 
         // Publish, at the end of the period
         Map<String, Object> published = publish(publicId, SEP_30);

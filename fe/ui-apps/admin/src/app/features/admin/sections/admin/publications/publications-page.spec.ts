@@ -66,6 +66,8 @@ interface OneOffOverrides {
   readonly issueVersion?: number;
   readonly publicFrom?: number | null;
   readonly publicTo?: number | null;
+  /** When it was released, by the clock of the server. */
+  readonly publishedAt?: number | null;
   readonly categoryPublish?: boolean;
 }
 
@@ -849,6 +851,35 @@ describe('PublicationsPage — the one-off list', () => {
     );
     expect(cells).toEqual([
       'admin.publications.visibility.compact.draft',
+      'admin.publications.visibility.compact.scheduled',
+    ]);
+  });
+
+  /**
+   * Released a moment ago is public now, not scheduled.
+   *
+   * The release stamps the start of the period with the server's clock, and the
+   * table's own moves once a minute and may trail it. A start later than the
+   * release was chosen by hand and is still to come.
+   */
+  it('reads a one-off released a moment ago as public, not scheduled', async () => {
+    const released = Date.now() + 30_000;
+    const { element } = await setup({
+      oneOffs: [
+        oneOff(true, { publicFrom: released, publishedAt: released }),
+        oneOff(true, {
+          series: { seriesId: 'next-week' },
+          publicFrom: released + 7 * 24 * 60 * 60 * 1000,
+          publishedAt: released,
+        }),
+      ],
+    });
+
+    const cells = [...element.querySelectorAll('[data-testid="one-off-public"]')].map((cell) =>
+      (cell.textContent ?? '').trim(),
+    );
+    expect(cells).toEqual([
+      'admin.publications.visibility.compact.since',
       'admin.publications.visibility.compact.scheduled',
     ]);
   });

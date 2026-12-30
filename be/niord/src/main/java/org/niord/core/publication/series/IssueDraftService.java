@@ -84,6 +84,9 @@ public class IssueDraftService extends BaseService {
     /** An IN_FORCE_AT_CUTOFF issue has no lower bound at all -- by rule, not by omission. */
     public static final String IN_FORCE_HAS_NO_LOWER_BOUND = "IN_FORCE_HAS_NO_LOWER_BOUND";
 
+    /** An issue of a series that selects no messages has a cut-off and no period start; a given start is not kept. */
+    public static final String NO_PERIOD_START = "NO_PERIOD_START";
+
     /** Without a cadence there is no nominal close to propose. */
     public static final String NO_NOMINAL_CLOSE = "NO_NOMINAL_CLOSE";
 
@@ -358,7 +361,11 @@ public class IssueDraftService extends BaseService {
                             + "first period starts. Nothing is refused, but the chain will have a "
                             + "seam here that no cut-off accounts for."));
         }
-        if (!tiles) {
+        if (series.getTimeRelation() == null) {
+            // An uploaded file, a link or a reference: it lists nothing, in force or otherwise
+            out.add(new IssueDraftWarningVo(NO_PERIOD_START,
+                    "issues of this publication have no period start; only the cut-off below is kept."));
+        } else if (!tiles) {
             out.add(new IssueDraftWarningVo(IN_FORCE_HAS_NO_LOWER_BOUND,
                     "issues of this publication describe what is in force at an instant, so they have "
                             + "no period start at all -- only the cut-off below is theirs."));
