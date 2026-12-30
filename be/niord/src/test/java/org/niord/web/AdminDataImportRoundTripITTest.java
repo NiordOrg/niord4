@@ -15,16 +15,22 @@
  */
 package org.niord.web;
 
+import io.restassured.response.Response;
 import org.niord.core.changes.ChangeKind;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 
+import java.io.ByteArrayOutputStream;
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.zip.ZipEntry;
+import java.util.zip.ZipOutputStream;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -118,6 +124,43 @@ class AdminDataImportRoundTripITTest extends ImportRoundTripSupport {
     // ------------------------------------------------------------------------------------------- //
     // Mailing lists
     // ------------------------------------------------------------------------------------------- //
+
+    /** Every job of an uploaded batch set names the person who uploaded the set, and so do the changes it makes */
+    @Test
+    void theJobsOfABatchSetNameThePersonWhoUploadedIt() throws IOException {
+        Map<String, String> listOfFile = new LinkedHashMap<>();
+        for (String item : List.of("a", "b")) {
+            String listId = "it-imp-set-" + item + "-" + unique();
+            listOfFile.put(listId + ".json", listId);
+            cleanups.add(() -> delete("sysadmin", "/rest/mailing-lists/mailing-list/" + listId));
+        }
+        ByteArrayOutputStream set = new ByteArrayOutputStream();
+        try (ZipOutputStream zip = new ZipOutputStream(set)) {
+            zip.putNextEntry(new ZipEntry("batch-set.json"));
+            zip.write(json(listOfFile.keySet().stream()
+                    .map(file -> map("jobName", "mailing-list-import", "fileName", file, "delay", 200)).toList())
+                    .getBytes(StandardCharsets.UTF_8));
+            for (Map.Entry<String, String> file : listOfFile.entrySet()) {
+                zip.putNextEntry(new ZipEntry(file.getKey()));
+                zip.write(json(List.of(map("mailingListId", file.getValue(), "active", true,
+                        "descs", list(map("lang", "en", "name", "IT-imp batch set"))))).getBytes(StandardCharsets.UTF_8));
+            }
+        }
+
+        Response answer = upload("sysadmin", "/rest/batch/execute-batch-set", "batch-set.zip", set.toByteArray(), Map.of());
+
+        assertEquals(200, answer.statusCode(), answer.asString());
+        listOfFile.forEach((file, listId) -> {
+            JobEnd job = awaitJob("mailing-list-import", file);
+            assertEquals("COMPLETED", job.status(), job.log());
+            assertEquals(List.of("sysadmin"), strings("SELECT u.username FROM public.\"BatchData\" b"
+                    + " JOIN public.\"User\" u ON u.id = b.user_id WHERE b.\"dataFileName\" = ?1", file),
+                    "the job names the person who uploaded the set");
+            assertEquals(List.of("CREATED IMPORT sysadmin"), changeRecords(ChangeKind.MAILING_LIST, listId));
+            assertEquals(List.of("none"), strings("SELECT coalesce(\"domainId\", 'none') FROM public.\"ChangeRecord\""
+                    + " WHERE \"objectKey\" = ?1", listId), "the sysadmin manual: the record holds no domain");
+        });
+    }
 
     @Test
     void aMailingListExportedDeletedAndImportedComesBackAndAnImportOverItKeepsItsRecipients() {

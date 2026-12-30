@@ -36,6 +36,7 @@ import org.niord.core.service.BaseService;
 import org.niord.core.settings.Setting.Type;
 import org.niord.core.settings.SettingValueCheck;
 import org.niord.core.settings.annotation.Setting;
+import org.niord.core.user.User;
 import org.niord.core.user.UserService;
 import org.niord.core.util.JsonUtils;
 import org.niord.core.util.WebUtils;
@@ -169,11 +170,13 @@ public class BatchService extends BaseService implements SettingValueCheck {
 
     /**
      * Creates and initializes a new batch job data entity
+     *
+     * @param user the person who starts the job, or null when there is none
      */
-    private BatchData initBatchData(String jobName, Map<String, Object> properties) throws IOException {
+    private BatchData initBatchData(String jobName, Map<String, Object> properties, User user) {
         // Construct a new batch data entity
         BatchData job = new BatchData();
-        job.setUser(userService.currentUser());
+        job.setUser(user);
         job.setDomain(domainService.currentDomain());
         job.setJobName(jobName);
         job.setJobNo(getNextJobNo(jobName));
@@ -192,7 +195,7 @@ public class BatchService extends BaseService implements SettingValueCheck {
     // PORT: dropped CDI @ActivateRequestContext (no Spring analog).
     public long startBatchJobWithJsonData(String jobName, Object data, String dataFileName, Map<String, Object> properties) throws Exception {
 
-        BatchData job = initBatchData(jobName, properties);
+        BatchData job = initBatchData(jobName, properties, userService.currentUser());
 
         if (data != null) {
             dataFileName = StringUtils.isNotBlank(dataFileName) ? dataFileName : "batch-data.json";
@@ -215,8 +218,23 @@ public class BatchService extends BaseService implements SettingValueCheck {
     @Transactional
     // PORT: dropped CDI @ActivateRequestContext (no Spring analog).
     public long startBatchJobWithDataFile(String jobName, InputStream in, String dataFileName, Map<String, Object> properties) throws IOException {
+        return startBatchJobWithDataFile(jobName, in, dataFileName, properties, userService.currentUser());
+    }
 
-        BatchData job = initBatchData(jobName, properties);
+    /**
+     * Starts a new file-based batch job in the name of the given person, for a caller whose thread has no signed-in
+     * user. The name is for the Batch Jobs page and the record of changes; it gives the job no right.
+     *
+     * @param jobName the batch job name
+     * @param user the person who starts the job, or null when there is none
+     * @throws IllegalArgumentException when the data file name does not name a file directly inside the
+     *                                  job's execution folder
+     */
+    @Transactional
+    public long startBatchJobWithDataFile(String jobName, InputStream in, String dataFileName, Map<String, Object> properties,
+                                          User user) throws IOException {
+
+        BatchData job = initBatchData(jobName, properties, user);
 
         if (in != null) {
             job.setDataFileName(dataFileName);

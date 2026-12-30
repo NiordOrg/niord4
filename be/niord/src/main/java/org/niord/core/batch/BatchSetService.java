@@ -23,6 +23,8 @@ import org.apache.commons.io.FileUtils;
 import org.apache.commons.lang3.StringUtils;
 import org.niord.core.batch.vo.BatchSetVo;
 import org.niord.core.bootstrap.BootstrapRun;
+import org.niord.core.user.User;
+import org.niord.core.user.UserService;
 import org.niord.core.util.JsonUtils;
 import org.niord.core.util.MdcContext;
 import org.niord.core.util.ZipUtils;
@@ -82,6 +84,9 @@ public class BatchSetService {
 
     @Inject
     BatchService batchService;
+
+    @Inject
+    UserService userService;
 
     /**
      * Reads the batch set specification from the given folder
@@ -191,11 +196,13 @@ public class BatchSetService {
     }
 
     /**
-     * Starts executing a batch set by scheduling each batch job of the specification
+     * Starts executing a batch set by scheduling each batch job of the specification. Each job names the person who
+     * uploaded the set: read here, on the request's thread, since nobody is signed in on the thread that starts it.
      * @param batchSetSpec the batch set specification
      */
     private void executeBatchSet(BatchSetSpecification batchSetSpec, StringBuilder txt) {
         txt = txt != null ? txt : new StringBuilder();
+        User uploader = userService.currentUser();
 
         for (BatchSetVo batchSetItem : batchSetSpec.getBatchSetItems()) {
 
@@ -212,7 +219,7 @@ public class BatchSetService {
             // runs on the POST /rest/batch/execute-batch-set request thread. Capture the correlation
             // context now: by the time the task fires (delay ms later) the request is long gone, so
             // without this the log lines for a failing batch-set item name no request at all.
-            Runnable item = MdcContext.wrapRunnable(() -> executeBatchSetItem(execution));
+            Runnable item = MdcContext.wrapRunnable(() -> executeBatchSetItem(execution, uploader));
             new java.util.Timer().schedule(
                     new TimerTask() {
                         @Override
@@ -227,8 +234,9 @@ public class BatchSetService {
 
     /**
      * Called in order to execute a batch set item
+     * @param uploader the person who uploaded the batch set, or null when there is none
      */
-    private void executeBatchSetItem(BatchSetExecution batchSetExecution) {
+    private void executeBatchSetItem(BatchSetExecution batchSetExecution, User uploader) {
         String batchJobName = batchSetExecution.getBatchSetItem().getJobName();
         String batchFileName = batchSetExecution.getBatchSetItem().getFileName();
         if (StringUtils.isBlank(batchFileName)) {
@@ -257,7 +265,8 @@ public class BatchSetService {
                     batchJobName,
                     in,
                     file.getFileName().toString(),
-                    properties);
+                    properties,
+                    uploader);
         } catch (Exception e) {
             log.error("Error executing batch set item " + batchJobName + " from file " + file);
         }

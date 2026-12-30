@@ -588,8 +588,10 @@ persistence / authorization behaviour by integration tests. Real jobs are now ru
 - **Covered:** the `Timer` dispatch of an allowed item. `MessageArchiveImportRoundTripITTest` posts a batch set
   naming `msg-archive-import` with a `delay` of 0 to `/rest/batch/execute-batch-set`, asserts the answer names
   the scheduled job, and waits for the job by its data file's name through `GET /rest/batch/{job}/instances`;
-  the imported messages are then compared field by field.
-- **What stays untested:** a `delay` above 0 and a set of several items, whose order of start is the timers'.
+  the imported messages are then compared field by field. `AdminDataImportRoundTripITTest` posts a set of two
+  mailing list imports with a `delay` above 0, and asserts that both jobs and the records of their changes name the
+  person who uploaded the set; `BatchSetServiceITTest` runs one with nobody signed in, whose records name nobody.
+- **What stays untested:** the order in which the items of a set start, which is the timers'.
 
 ## `BatchService.cleanUpExpiredBatchJobFiles` — `@Scheduled` cron job
 
