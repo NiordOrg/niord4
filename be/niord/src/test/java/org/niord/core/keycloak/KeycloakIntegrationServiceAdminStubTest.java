@@ -19,6 +19,8 @@ import ch.qos.logback.classic.Logger;
 import ch.qos.logback.classic.spi.ILoggingEvent;
 import ch.qos.logback.core.read.ListAppender;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.niord.core.changes.ChangeAction;
 import org.niord.core.changes.ChangeKind;
 import org.niord.core.changes.ChangeRecordService;
@@ -298,6 +300,35 @@ public class KeycloakIntegrationServiceAdminStubTest {
             verify(changeRecords).recordMade(ChangeKind.USER, "new.user", ChangeAction.CREATED, null);
             verify(changeRecords).recordMade(ChangeKind.USER, "new.user", ChangeAction.UPDATED,
                     Map.of("password", "set"));
+        }
+    }
+
+    /**
+     * Keycloak drops the required action UPDATE_PASSWORD when a password is set that is not temporary, and adds it for
+     * a temporary one: so the password is temporary exactly when the caller asks for the action
+     */
+    @ParameterizedTest
+    @CsvSource(nullValues = "none", value = {
+            "UPDATE_PASSWORD, true",
+            "UPDATE_PROFILE;UPDATE_PASSWORD, true",
+            "UPDATE_PROFILE, false",
+            "none, false"})
+    public void aPasswordIsTemporaryWhenTheUserIsToChooseANewOne(String actions, boolean temporary) throws Exception {
+        try (KeycloakAdminStub stub = KeycloakAdminStub.start().withUser("u-up", "alice")) {
+            UserVo user = new UserVo();
+            user.setKeycloakId("u-up");
+            user.setUsername("alice");
+            user.setKeycloakPassword("test-password");
+            user.setKeycloakActions(actions == null ? null : List.of(actions.split(";")));
+
+            service(stub).addKeycloakUser(user);
+            service(stub).updateKeycloakUser(user);
+
+            for (String id : List.of("created-user-1", "u-up")) {
+                String body = stub.http()
+                        .firstRequestForPath("/admin/realms/niord/users/" + id + "/reset-password").bodyString();
+                assertTrue(body.contains("\"temporary\":" + temporary), id + " got " + body);
+            }
         }
     }
 

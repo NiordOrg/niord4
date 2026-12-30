@@ -26,6 +26,7 @@ import org.niord.core.changes.ChangeRecordService;
 import org.niord.core.db.CriteriaHelper;
 import org.niord.core.mailinglist.MailingList;
 import org.niord.core.service.BaseService;
+import org.niord.core.util.TextUtils;
 import org.niord.model.search.PagedSearchResultVo;
 import org.slf4j.Logger;
 
@@ -137,12 +138,13 @@ public class ContactService extends BaseService {
 
         // Match name
         if (StringUtils.isNotBlank(params.getName())) {
-            String nameMatch = "%" + params.getName().toLowerCase() + "%";
+            String nameMatch = "%" + TextUtils.escapeLike(params.getName().toLowerCase()) + "%";
+            // The term is matched as text: its LIKE wildcards are escaped.
             // lower() the columns too: the term is lower-cased, so the columns must be as well for a
             // case-insensitive match. PostgreSQL's LIKE is case-sensitive (MySQL's default collation was not).
             Predicate namePredicate = cb.or(
-                    cb.like(cb.lower(contactRoot.get("name")), nameMatch),
-                    cb.like(cb.lower(contactRoot.get("email")), nameMatch)
+                    cb.like(cb.lower(contactRoot.get("name")), nameMatch, '!'),
+                    cb.like(cb.lower(contactRoot.get("email")), nameMatch, '!')
             );
             criteriaHelper.add(namePredicate);
         }

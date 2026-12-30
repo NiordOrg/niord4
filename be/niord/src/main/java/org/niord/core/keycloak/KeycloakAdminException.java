@@ -15,6 +15,8 @@
  */
 package org.niord.core.keycloak;
 
+import java.util.List;
+
 /**
  * A Keycloak admin request that Keycloak answered with an error status. It carries that status, so a caller
  * can tell a refusal (403) or an unknown user or group (404) from a Keycloak that fails (5xx). A request
@@ -25,11 +27,32 @@ package org.niord.core.keycloak;
  */
 public class KeycloakAdminException extends Exception {
 
+    /**
+     * What Keycloak has against a request
+     *
+     * @param field  Keycloak's name of the field it is about, such as {@code username}, or null when it names none
+     * @param reason Keycloak's own words, a sentence or a message key such as {@code error-invalid-email}, or null
+     */
+    public record Refusal(String field, String reason) {
+    }
+
     private final int status;
 
+    private final List<Refusal> refusals;
+
     public KeycloakAdminException(String message, int status, Throwable cause) {
+        this(message, status, cause, List.of());
+    }
+
+    public KeycloakAdminException(String message, int status, Throwable cause, List<Refusal> refusals) {
         super(message, cause);
         this.status = status;
+        this.refusals = refusals;
+    }
+
+    /** What Keycloak said it has against the request; empty when its answer gave no reason */
+    public List<Refusal> getRefusals() {
+        return refusals;
     }
 
     /** The HTTP status Keycloak answered, or -1 when the answer carried none */

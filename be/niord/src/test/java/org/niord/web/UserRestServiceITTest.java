@@ -17,10 +17,18 @@ package org.niord.web;
 
 import io.restassured.http.ContentType;
 import io.restassured.response.ValidatableResponse;
+import jakarta.persistence.EntityManager;
+import jakarta.persistence.PersistenceContext;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.niord.core.keycloak.KeycloakIntegrationService;
+import org.niord.core.user.User;
 import org.niord.test.ITTest;
+import org.niord.test.NiordTestContainers;
+import org.niord.test.Tx;
 import org.niord.test.http.HttpStub;
 import org.niord.test.http.KeycloakAdminStub;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -30,6 +38,7 @@ import org.springframework.test.util.ReflectionTestUtils;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.stream.Stream;
 
 import static io.restassured.RestAssured.given;
 import static org.hamcrest.Matchers.containsString;
@@ -70,8 +79,8 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
  * an account above the caller's own roles is refused by Niord itself, before Keycloak is asked for it: those tests
  * point the service at a {@link KeycloakAdminStub}, which received no write.
  *
- * <p>None of the reachable code paths exercised here persist rows, so no database cleanup is required; the
- * {@link #cleanup()} hook remains as a best-effort guard for any user ids accidentally created. All data
+ * <p>The one row a test here makes, Niord's own record of the user {@link #NEW_USER}, is removed in
+ * {@link #cleanup()}, which is also a best-effort guard for any user ids accidentally created. All data
  * tokens use an {@code IT-REST-} prefix that never occurs in the seed data, keeping tests independent.
  *
  * <p>This is a framework-coupled test — see docs/framework-coupled-tests.md.
@@ -83,6 +92,9 @@ class UserRestServiceITTest extends ITTest {
 
     @Autowired
     KeycloakIntegrationService keycloakIntegrationService;
+
+    @PersistenceContext
+    EntityManager em;
 
     /** The service's own Keycloak URL while a test points it at a stub; put back in {@link #cleanup()} */
     private Object originalAuthServerUrl;
@@ -102,6 +114,8 @@ class UserRestServiceITTest extends ITTest {
             }
         }
         createdUserIds.clear();
+        Tx.requiringNew().run(() -> em.createNamedQuery("User.findByUsername", User.class)
+                .setParameter("username", NEW_USER).getResultList().forEach(em::remove));
     }
 
     // ------------------------------------------------------------------------------------------- //
@@ -513,6 +527,165 @@ class UserRestServiceITTest extends ITTest {
                 .body("detail", containsString("Keycloak could not be reached to add the user to the group"));
         membership("DELETE").statusCode(502)
                 .body("detail", containsString("Keycloak could not be reached to remove the user from the group"));
+    }
+
+    // ------------------------------------------------------------------------------------------- //
+    // A create or an update that Keycloak does not carry out is answered with its reason
+    // ------------------------------------------------------------------------------------------- //
+
+    private static final String NEW_USER = "it-rest-new-user";
+
+    /** What Keycloak answers (status, body), and what Niord answers: the status, and the sentence up to its outcome */
+    static Stream<Arguments> refusedDetails() {
+        return Stream.of(
+                Arguments.of(409, "{\"errorMessage\":\"User exists with same username\"}",
+                        409, "The user name 'it-rest-new-user' is already in use"),
+                Arguments.of(409, "{\"errorMessage\":\"User exists with same email\"}",
+                        409, "The e-mail address 'taken@example.org' is already in use"),
+                Arguments.of(409, "{\"errorMessage\":\"User exists with same username or email\"}",
+                        409, "The user name 'it-rest-new-user' or the e-mail address 'taken@example.org' is already "
+                                + "in use"),
+                Arguments.of(400, "{\"field\":\"username\",\"errorMessage\":\"error-username-invalid-character\","
+                                + "\"params\":[\"username\"]}",
+                        400, "Keycloak does not accept the user name (username invalid character)"),
+                Arguments.of(400, "{\"errors\":[{\"field\":\"email\",\"errorMessage\":\"error-invalid-email\"},"
+                                + "{\"field\":\"lastName\",\"errorMessage\":\"error-person-name-invalid-character\"}]}",
+                        400, "Keycloak does not accept the e-mail address (invalid email) and the last name (person "
+                                + "name invalid character)"),
+                Arguments.of(400, "{\"errorMessage\":\"User name is missing\"}",
+                        400, "Keycloak does not accept the user (User name is missing)"),
+                Arguments.of(400, "not JSON", 400, "Keycloak does not accept the user"),
+                Arguments.of(403, "{\"error\":\"HTTP 403 Forbidden\"}", 403, "Keycloak refused to %s the user"));
+    }
+
+    @ParameterizedTest
+    @MethodSource("refusedDetails")
+    void aCreateOrUpdateThatKeycloakRefusesAnswersItsReason(int keycloakStatus, String keycloakBody, int status,
+                                                            String reason) throws Exception {
+        try (KeycloakAdminStub keycloak = keycloakWithGroup("editor").withUser(KC_USER, NEW_USER)
+                .answerWritesWith(keycloakStatus, keycloakBody)) {
+            pointKeycloakAt(keycloak.baseUrl());
+
+            save("POST", Map.of("username", NEW_USER, "email", "taken@example.org")).statusCode(status)
+                    .body("detail", is(reason.formatted("add") + ", so no user is added"));
+            save("PUT", Map.of("keycloakId", KC_USER, "username", NEW_USER, "email", "taken@example.org"))
+                    .statusCode(status)
+                    .body("detail", is(reason.formatted("change") + ", so the user is unchanged"));
+        }
+        assertEquals(0L, records(NEW_USER), "Niord keeps no record of a user that Keycloak did not take");
+    }
+
+    @Test
+    void aCreateOrUpdateThatKeycloakFailsAnswers502() throws Exception {
+        try (KeycloakAdminStub keycloak = keycloakWithGroup("editor").withUser(KC_USER, NEW_USER)
+                .answerWritesWith(503)) {
+            pointKeycloakAt(keycloak.baseUrl());
+
+            save("POST", Map.of("username", NEW_USER)).statusCode(502)
+                    .body("detail", is("Keycloak failed to add the user (it answered 503)"));
+            save("PUT", Map.of("keycloakId", KC_USER, "username", NEW_USER)).statusCode(502)
+                    .body("detail", is("Keycloak failed to change the user (it answered 503)"));
+        }
+    }
+
+    /** The account is made, or changed, before its password is set, and the sentence says so */
+    @Test
+    void aPasswordThatKeycloakDoesNotAcceptAnswers400WithItsReason() throws Exception {
+        try (KeycloakAdminStub keycloak = keycloakWithGroup("editor").withUser(KC_USER, NEW_USER)
+                .answerPasswordsWith(400, "{\"error\":\"invalidPasswordMinLengthMessage\","
+                        + "\"error_description\":\"Invalid password: minimum length 8.\"}")) {
+            pointKeycloakAt(keycloak.baseUrl());
+
+            save("POST", Map.of("username", NEW_USER, "keycloakPassword", "short")).statusCode(400)
+                    .body("detail", is("The user is added, but Keycloak does not accept the password (Invalid password: "
+                            + "minimum length 8), so the user has none. Edit the user to set one"));
+            save("PUT", Map.of("keycloakId", KC_USER, "username", NEW_USER, "keycloakPassword", "short"))
+                    .statusCode(400)
+                    .body("detail", is("Keycloak does not accept the password (Invalid password: minimum length 8), "
+                            + "so the password is unchanged"));
+
+            keycloak.answerPasswordsWith(503, "");
+            save("POST", Map.of("username", NEW_USER, "keycloakPassword", "test-password")).statusCode(502)
+                    .body("detail", is("The user is added, but Keycloak failed to set the password (it answered 503). "
+                            + "Edit the user to set one"));
+        }
+    }
+
+    /** The suite's own Keycloak: what it does with a first password, and how it words what it refuses */
+    @Test
+    void aRealKeycloakAsksForANewPasswordAndNamesWhatItRefuses() {
+        String keycloak = NiordTestContainers.keycloakAuthServerUrl();
+        pointKeycloakAt(keycloak);
+        String users = keycloak + "/admin/realms/niord/users";
+        String email = NEW_USER + "@example.org";
+        try {
+            saveAsSysadmin(Map.of("username", "IT-Rest-New-USER", "email", email, "firstName", "New", "lastName",
+                    "User", "keycloakPassword", "test-password", "keycloakActions", List.of("UPDATE_PASSWORD")))
+                    .statusCode(200);
+            given().auth().oauth2(accessToken()).queryParam("username", NEW_USER).queryParam("exact", true)
+                    .when().get(users)
+                    .then().statusCode(200)
+                    .body("username", is(List.of(NEW_USER)))
+                    .body("[0].requiredActions", is(List.of("UPDATE_PASSWORD")));
+
+            saveAsSysadmin(Map.of("username", NEW_USER, "email", "it-rest-other@example.org")).statusCode(409)
+                    .body("detail", is("The user name 'it-rest-new-user' is already in use, so no user is added"));
+            saveAsSysadmin(Map.of("username", "it-rest-other", "email", email)).statusCode(409)
+                    .body("detail", is("The e-mail address '" + email + "' is already in use, so no user is added"));
+            saveAsSysadmin(Map.of("username", "", "email", "it-rest-other@example.org")).statusCode(400)
+                    .body("detail", is("Keycloak does not accept the user (User name is missing), so no user is added"));
+        } finally {
+            List<String> ids = given().auth().oauth2(accessToken()).queryParam("search", "it-rest-")
+                    .when().get(users).then().extract().path("id");
+            ids.forEach(id -> given().auth().oauth2(accessToken()).when().delete(users + "/" + id));
+        }
+    }
+
+    private ValidatableResponse saveAsSysadmin(Map<String, Object> user) {
+        return given().auth().oauth2(accessToken()).header("NiordDomain", "niord-nw")
+                .contentType(ContentType.JSON).body(user)
+                .when().post("/rest/users/kc-user/").then();
+    }
+
+    // ------------------------------------------------------------------------------------------- //
+    // Keycloak keeps a user name in small letters, whatever was typed
+    // ------------------------------------------------------------------------------------------- //
+
+    @Test
+    void theLanguageOfAUserAddedWithCapitalLettersIsShownAndKept() throws Exception {
+        try (KeycloakAdminStub keycloak = keycloakWithGroup("editor").withUser(KC_USER, NEW_USER)) {
+            pointKeycloakAt(keycloak.baseUrl());
+
+            save("POST", Map.of("username", "IT-Rest-New-USER", "language", "en")).statusCode(200);
+            String shown = languageInTheList();
+            assertEquals("en", shown);
+
+            // The editor sends back the language the list gave it
+            save("PUT", Map.of("keycloakId", KC_USER, "username", NEW_USER, "lastName", "Changed", "language", shown))
+                    .statusCode(200);
+            assertEquals("en", languageInTheList());
+            assertEquals(1L, records(NEW_USER));
+        }
+    }
+
+    private String languageInTheList() {
+        return given().auth().oauth2(accessToken("admin")).header("NiordDomain", "niord-nw")
+                .when().get("/rest/users/kc-users")
+                .then().statusCode(200)
+                .extract().path("find { it.username == '" + NEW_USER + "' }.language");
+    }
+
+    private ValidatableResponse save(String verb, Map<String, Object> user) {
+        var request = given().auth().oauth2(accessToken("admin")).header("NiordDomain", "niord-nw")
+                .contentType(ContentType.JSON).body(user);
+        return (verb.equals("POST") ? request.when().post("/rest/users/kc-user/")
+                : request.when().put("/rest/users/kc-user/" + KC_USER)).then();
+    }
+
+    /** Niord's own records of the user name, in any case */
+    private long records(String username) {
+        return em.createQuery("select count(u) from User u where lower(u.username) = :username", Long.class)
+                .setParameter("username", username).getSingleResult();
     }
 
     private static final String KC_USER = "IT-REST-kc-user";

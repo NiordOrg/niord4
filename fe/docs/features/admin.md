@@ -246,7 +246,13 @@ on the client; the realm holds operators, not end users, so one fetch is fine.
   realm fallback).
 - The password field is **write-only**: blank means unchanged and stays off the wire. The three
   required-action checkboxes (update profile, update password, verify email) are sent **on create
-  only**; they cannot be re-applied through this form.
+  only**; they cannot be re-applied through this form. A password sent together with
+  `UPDATE_PASSWORD` is set as a temporary one, so Keycloak asks for a new one at the first sign-in.
+- A create or update that Keycloak does not carry out is answered with a sentence, which the toast
+  shows: 409 (the user name or the e-mail address is already in use, and which), 400 (a value or the
+  password Keycloak does not accept, with its reason), 403 (Keycloak refused), 404 (no such user) or 502
+  (Keycloak failed or could not be reached). The password is set after the account is saved, so a
+  password refused on create leaves an account without one, and the sentence says so.
 - A preferred language is a single code, not per-language text; blank is omitted from the payload
   rather than sent empty.
 - The **Groups** tab shows the Keycloak group tree read-only and **scoped to the session domain**

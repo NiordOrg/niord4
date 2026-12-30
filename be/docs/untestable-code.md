@@ -325,15 +325,16 @@ Behaviour that was deliberately left out of the service/REST `*ITTest`s added fo
 - **Why it is hard to test:** these call the Keycloak **admin REST API** at a fixed `localhost:8080` (the
   realm/admin base URL is not the container's mapped port), which is unreachable from the test JVM — every call
   fails with `Connection refused`. The read methods catch the exception and return `Collections.emptyList()`,
-  and the mutators rethrow; the group join and leave answer 403 (Keycloak refused), 404 (no such user or
-  group) or 502 (Keycloak failed or could not be reached) with a sentence (KEYCLOAK2, 2026-11-14; before, they
-  logged the failure and answered 204). So with the IT setting alone the only observable behaviour is
+  and the delete rethrows; the group join and leave, the create and the update answer 403 (Keycloak refused), 404
+  (no such user or group) or 502 (Keycloak failed or could not be reached) with a sentence, and the create and the
+  update also 409 (a user name or an e-mail address in use) and 400 (a value Keycloak does not accept). So with the IT setting alone the only observable behaviour is
   **graceful degradation to an empty list** on a read's error; the create/update/delete/group happy paths need
   a reachable admin interface, which the sweep below supplies with a stub.
   `UserRestServiceITTest` asserts the reachable parts — the authorization gate (401/403/200) and the
   `updateKeycloakUser` id/`keycloakId` path-vs-body mismatch (400, thrown before any Keycloak call) — that
   `/kc-users` / `/kc-groups` return `200` + an empty list (the swallowed-error path), and, against an `HttpStub`
-  that answers 403, 404 or 503 or a closed port, the group join's and leave's refusals. Niord's own refusal of a
+  that answers 403, 404 or 503 or a closed port, the group join's and leave's refusals. What Keycloak answers to a
+  create or an update it does not carry out is given there by a `KeycloakAdminStub`. Niord's own refusal of a
   change above the caller's roles (a group's or an account's) is asserted there against a `KeycloakAdminStub`, which
   received no write, and case by case in `UserServiceGroupAccessTest`.
 - **Covered over HTTP:** the happy paths of all eight wrapper methods. The system group of `EndpointSweepITTest`

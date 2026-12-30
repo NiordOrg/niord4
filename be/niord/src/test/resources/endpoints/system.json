@@ -522,7 +522,7 @@
       "kind": "read",
       "guard": "RolesAllowed(ADMIN)",
       "codeCheck": "none-found",
-      "codeCheckEvidence": ["not followed: ContactSearchParams, CriteriaHelper"],
+      "codeCheckEvidence": ["not followed: ContactSearchParams, CriteriaHelper, TextUtils"],
       "params": ["name", "maxSize", "page"],
       "rules": [],
       "realmRole": null,
@@ -1417,16 +1417,22 @@
       "kind": "write",
       "guard": "RolesAllowed(ADMIN)",
       "codeCheck": "none-found",
-      "codeCheckEvidence": ["not followed: BaseEntity, KeycloakIntegrationService, User"],
+      "codeCheckEvidence": [
+        "status 401/403 in UserService.keycloakChangeFailed",
+        "not followed: BaseEntity, KeycloakAdminException, KeycloakIntegrationService, KeycloakPasswordException, NiordWebException, User"
+      ],
       "params": [],
       "rules": [],
       "realmRole": "manage-users",
-      "answers": {"admin": {"status": 403, "detail": null}, "sysadmin": "ok"},
+      "answers": {
+        "admin": {"status": 403, "detail": "Keycloak refused to add the user, so no user is added"},
+        "sysadmin": "ok"
+      },
       "case": "SystemSweepGroup#addKeycloakUser",
       "coveredBy": null,
       "expect": null,
       "expectedLog": [],
-      "knownFault": [{"code": "KEYCLOAK2", "cell": "admin", "answer": 500, "log": "Unable to create Keycloak user"}],
+      "knownFault": [],
       "exempt": null,
       "note": "external: Keycloak admin API; swept against KeycloakAdminStub (as UserDeleteMailingListsITTest does), else role gates and a refused probe only",
       "reviewed": true
@@ -1476,7 +1482,7 @@
         "status 401/403 in UserService.refused",
         "isCallerInRole(?) in UserService.beyondCaller",
         "ticket (getTicketDataForCurrentThread) in UserService.isCallerInRole",
-        "not followed: BaseEntity, CurrentUserContext, Domain, KeycloakAdminException, KeycloakIntegrationService, TicketService, User, UserService"
+        "not followed: BaseEntity, CurrentUserContext, Domain, KeycloakAdminException, KeycloakIntegrationService, KeycloakPasswordException, TicketService, User, UserService"
       ],
       "params": ["userId"],
       "rules": [],
