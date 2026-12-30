@@ -216,7 +216,9 @@ manifests in `manifest/`: one JSON file per group of guides, one entry per pictu
 order. An entry names its `manual` (the guide's folder), its `chapterFile` and `line`, its `file`,
 its `caption`, what it `shows`, and how the rig takes it (`app`, `route`, `role`, `steps`, `crop`,
 `needsData`, `note`). The rig takes a picture of a message that is not public (draft, verified,
-deleted, imported) on an invented one, and on data that holds no journal number. The entry's
+deleted, imported) on an invented one, and on data that holds no journal number. A picture taken
+before that shows the messages of the test data it was taken on, with a journal number painted
+over. The entry's
 `disposition` says what happens to the picture: `keep`, `retake` (the same picture again from the
 new system), `replace` (a new picture under a new name, in `newFile`), `new`,
 `redraw` (a diagram, to be redrawn as text), or `drop` (the picture leaves the guide: its passage
