@@ -252,7 +252,9 @@ on the client; the realm holds operators, not end users, so one fetch is fine.
   shows: 409 (the user name or the e-mail address is already in use, and which), 400 (a value or the
   password Keycloak does not accept, with its reason), 403 (Keycloak refused), 404 (no such user) or 502
   (Keycloak failed or could not be reached). The password is set after the account is saved, so a
-  password refused on create leaves an account without one, and the sentence says so.
+  password refused on create leaves an account without one, and one refused on update leaves the old
+  password with the other changes made in Keycloak; the sentence says so. The preferred language, which
+  Niord keeps itself, is not saved in either case.
 - A preferred language is a single code, not per-language text; blank is omitted from the payload
   rather than sent empty.
 - The **Groups** tab shows the Keycloak group tree read-only and **scoped to the session domain**

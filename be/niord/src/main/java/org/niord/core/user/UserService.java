@@ -360,7 +360,9 @@ public class UserService extends BaseService {
         try {
             keycloakIntegrationService.updateKeycloakUser(user);
         } catch (KeycloakPasswordException e) {
-            throw passwordChangeFailed("so the password is unchanged", e);
+            NiordWebException failure = passwordChangeFailed("so the password is unchanged", e);
+            throw new NiordWebException("Any other change is saved in Keycloak, but " + failure.getReason(),
+                    failure.getStatusCode().value());
         } catch (Exception e) {
             throw userChangeFailed(action, outcome, user, e);
         }

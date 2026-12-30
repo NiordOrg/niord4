@@ -82,13 +82,19 @@ image::UserDetailsPanel.png[The User details tab of the Edit User drawer, 512]
 *Save* saves the user and closes the drawer; it can be clicked once you have changed something and
 the user has a username and a valid e-mail address. *Cancel* closes the drawer without saving.
 
-When Keycloak does not take the user, nothing is saved, the drawer stays open, and Niord says why: the
-username or the e-mail address is already in use (it says which), or Keycloak does not accept a value,
-such as a username with a space in it. A password is set after the rest is saved: when Keycloak
-does not accept the first password of a new user, the user is added without a password, and Niord
-says so. Click *Cancel*, reload the page to see the new user in the list, click *Edit user* and
-give another password. Choose the preferred language again there, as it was not saved. *Update Password* does not apply to a password
-given when you edit a user, so the user is not asked to choose a new one.
+When Keycloak refuses the user, nothing is saved. The drawer stays open, and Niord says why: the
+username or the e-mail address is already in use (it says which), or Keycloak does not accept a
+value, such as a username with a space in it. Correct the value and click *Save* again.
+
+When Keycloak refuses only the password, for example because it is too short, the other fields are
+already saved, and Niord says so; only the preferred language is not. The drawer stays open:
+
+* When you were adding a user, the user now exists, without a password. Click *Cancel*, reload the
+  page to see the user in the list, click *Edit user*, give another password and choose the
+  preferred language again.
+* When you were changing a user, the user keeps the old password. Type another one, or empty the
+  field to keep the old one, and click *Save* again; this also saves the preferred language. If you
+  click *Cancel* instead, reload the page to see in the list what was saved.
 
 An administrator of one domain manages the users of all domains, but only up to the administrator's
 own roles. When a user holds a role above your own, in any domain, Niord refuses to save the user, to

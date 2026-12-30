@@ -601,13 +601,17 @@ class UserRestServiceITTest extends ITTest {
                             + "minimum length 8), so the user has none. Edit the user to set one"));
             save("PUT", Map.of("keycloakId", KC_USER, "username", NEW_USER, "keycloakPassword", "short"))
                     .statusCode(400)
-                    .body("detail", is("Keycloak does not accept the password (Invalid password: minimum length 8), "
-                            + "so the password is unchanged"));
+                    .body("detail", is("Any other change is saved in Keycloak, but Keycloak does not accept the "
+                            + "password (Invalid password: minimum length 8), so the password is unchanged"));
 
             keycloak.answerPasswordsWith(503, "");
             save("POST", Map.of("username", NEW_USER, "keycloakPassword", "test-password")).statusCode(502)
                     .body("detail", is("The user is added, but Keycloak failed to set the password (it answered 503). "
                             + "Edit the user to set one"));
+            save("PUT", Map.of("keycloakId", KC_USER, "username", NEW_USER, "keycloakPassword", "test-password"))
+                    .statusCode(502)
+                    .body("detail", is("Any other change is saved in Keycloak, but Keycloak failed to set the password "
+                            + "(it answered 503)"));
         }
     }
 
