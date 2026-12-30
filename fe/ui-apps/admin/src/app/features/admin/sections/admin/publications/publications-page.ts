@@ -63,7 +63,7 @@ import { IssueTimelineStrip, gapSpanText } from './issue-timeline';
 import { OneOffEditor, type OneOffEditorModel } from './one-off-editor';
 import { localizedNames, matchesFilter } from './publication-filter';
 import { PublicationListFilter } from './publication-list-filter';
-import { publicationErrorKey } from './publication-errors';
+import { publicationErrorKey, refusedAsBehind } from './publication-errors';
 import { availabilityKey, seriesBadgeClass, seriesStatusKey } from './publication-status';
 import {
   oneOffStatus,
@@ -975,6 +975,23 @@ export class PublicationsPage {
     this.facade.refresh();
   }
 
+  /**
+   * Read the one-off table again when a refusal says this page is behind.
+   *
+   * The dialog that was refused stays open over the new row, so pressing again
+   * sends the revision just read.
+   */
+  private rereadOneOffsIfBehind(response: unknown): void {
+    if (refusedAsBehind(response)) {
+      this.refreshOneOffs.update((tick) => tick + 1);
+    }
+  }
+
+  /** The row as the table holds it now, or as it was opened where the table has it no longer. */
+  private currentOneOff(opened: OneOffPublication | undefined): OneOffPublication | undefined {
+    return this.oneOffs().find((row) => row.series.seriesId === opened?.series.seriesId) ?? opened;
+  }
+
   // ----------------------------------------------- moving a one-off's owner
 
   /** The publication being moved. `undefined` = the dialog is closed. */
@@ -1003,7 +1020,7 @@ export class PublicationsPage {
    * this screen deciding to drop a row the server may not have moved.
    */
   protected submitTransfer(decision: TransferOwnerDecision): void {
-    const publication = this.transferTarget();
+    const publication = this.currentOneOff(this.transferTarget());
     if (!publication || this.transferWorking()) {
       return;
     }
@@ -1033,6 +1050,7 @@ export class PublicationsPage {
               : key,
           );
           this.transferErrorDetail.set(this.serverMessage(response));
+          this.rereadOneOffsIfBehind(response);
         },
       });
   }
@@ -1070,7 +1088,7 @@ export class PublicationsPage {
    * acts on the status alone and is version-checked against the issue.
    */
   protected submitWithdraw(reason: string): void {
-    const publication = this.withdrawTarget();
+    const publication = this.currentOneOff(this.withdrawTarget());
     const publicId = publication?.issuePublicId;
     if (!publication || !publicId || this.withdrawWorking()) {
       return;
@@ -1090,6 +1108,7 @@ export class PublicationsPage {
         this.withdrawErrorKey.set(
           publicationErrorKey(response, 'admin.publications.oneOff.toast.saveError'),
         );
+        this.rereadOneOffsIfBehind(response);
       },
     });
   }

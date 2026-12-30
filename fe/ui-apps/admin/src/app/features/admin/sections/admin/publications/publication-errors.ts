@@ -711,6 +711,18 @@ export function publicationErrorCode(response: unknown): string | undefined {
 }
 
 /**
+ * Whether a refusal says the screen is behind the server.
+ *
+ * Its revision is out of date, or work it did not know about is running. Either
+ * way the answer is to read again: pressing the button again would only repeat
+ * the refusal.
+ */
+export function refusedAsBehind(response: unknown): boolean {
+  const code = publicationErrorCode(response);
+  return code === STALE_VERSION || code === ISSUE_BUSY;
+}
+
+/**
  * Whether a failed read said the publication is not there: a 404 with
  * `SERIES_NOT_FOUND`.
  *

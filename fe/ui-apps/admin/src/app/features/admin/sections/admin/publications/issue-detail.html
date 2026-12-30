@@ -2063,14 +2063,9 @@
                 control that hands the document on comes last: the row is a
                 statement first and a pair of buttons second.
               -->
-                <span class="status-badge is-plain ml-auto">
-                  {{
-                    (row.uploaded
-                      ? 'admin.publications.issue.fileUploaded'
-                      : 'admin.publications.issue.fileGenerated'
-                    ) | transloco
-                  }}
-                </span>
+                @if (row.originKey; as originKey) {
+                  <span class="status-badge is-plain ml-auto">{{ originKey | transloco }}</span>
+                }
                 <!--
                 The address, handed over rather than opened. The link's label is
                 a file name, so passing the document on otherwise means

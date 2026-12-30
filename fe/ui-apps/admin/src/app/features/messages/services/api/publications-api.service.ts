@@ -1,7 +1,8 @@
 import { HttpClient, HttpParams } from '@angular/common/http';
-import { inject, Injectable } from '@angular/core';
+import { inject, Injectable, untracked } from '@angular/core';
 import { Observable, catchError, forkJoin, map, of, switchMap, throwError } from 'rxjs';
 
+import { AuthFacade } from '../../../../core/auth/facades/auth.facade';
 import { APP_CONFIG } from '../../../../core/config/app-config.token';
 import { pathSegments } from '../../../../shared/api/path-segment';
 import { withEpochDates } from '../../../../shared/utils/epoch-dates';
@@ -136,6 +137,7 @@ interface Half {
 export class PublicationsApiService {
   private readonly http = inject(HttpClient);
   private readonly apiBaseUrl = inject(APP_CONFIG).apiBaseUrl;
+  private readonly auth = inject(AuthFacade);
 
   /**
    * Search both catalogues and merge them into one page, issues first.
@@ -151,6 +153,11 @@ export class PublicationsApiService {
    * picker where it is owned and wherever its owner has shared it. That is what
    * keeps the shared publications — the journal number every desk quotes —
    * in every picker while keeping one desk's weekly notices out of the others'.
+   *
+   * The issue picker requires the `user` role in the session domain, so a guest and a
+   * signed-in user without it are answered by the legacy search alone: it is open to
+   * all and already holds the published issues. It is then the whole answer, and its
+   * failure is the search's failure.
    */
   search(query: string, options?: PublicationSearchOptions): Observable<PublicationSearchPage> {
     const type = options?.type === null ? undefined : (options?.type ?? 'MESSAGE_REPORT');
@@ -158,9 +165,20 @@ export class PublicationsApiService {
     const maxSize = options?.maxSize ?? DEFAULT_MAX_SIZE;
     const page = Math.max(0, options?.page ?? 0);
 
+    const legacySearch = this.searchLegacy(query, { ...options, type, statuses, maxSize, page });
+    if (!untracked(this.auth.hasDomainUserRole)) {
+      return legacySearch.pipe(
+        switchMap((legacy) =>
+          legacy.error !== undefined
+            ? throwError(() => legacy.error)
+            : of(mergeHalves(half([]), legacy, maxSize)),
+        ),
+      );
+    }
+
     return forkJoin([
       this.searchIssues(query, { ...options, type, statuses, maxSize, page }),
-      this.searchLegacy(query, { ...options, type, statuses, maxSize, page }),
+      legacySearch,
     ]).pipe(
       switchMap(([issues, legacy]) =>
         issues.error !== undefined && legacy.error !== undefined

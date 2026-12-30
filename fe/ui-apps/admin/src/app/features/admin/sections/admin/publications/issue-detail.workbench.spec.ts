@@ -5,7 +5,7 @@ import { TestBed } from '@angular/core/testing';
 import { By } from '@angular/platform-browser';
 import { provideRouter } from '@angular/router';
 import { TranslocoService } from '@jsverse/transloco';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import en from '../../../../../../../../../languages/en/i18n/admin/en.json';
 import { TicketedDownloadService } from '../../../../../core/auth/services/ticketed-download.service';
@@ -637,6 +637,85 @@ describe('IssueDetail — the facts strip', () => {
     const facts = root(fixture).querySelector('[data-testid="issue-facts"]')!;
     expect(facts.textContent).toContain('admin.publications.boundSource.RECOVERED_FROM_NEXT_TAG');
     expect(facts.textContent).not.toContain('admin.publications.issue.cutoffStampedOnPublish');
+  });
+
+  /**
+   * What a closed issue covers ends at its cut-off, not at the plan.
+   *
+   * Publishing keeps the planned end as it was and stamps the real one beside
+   * it, so an issue published ahead of the plan would otherwise claim days its
+   * member list does not hold.
+   */
+  describe('the end of a closed issue’s content period', () => {
+    const PLANNED = PAST + 24 * HOUR;
+    const STAMPED = PAST + HOUR;
+
+    beforeEach(() => formatDateTime.mockImplementation((value: number) => `at ${value}`));
+    afterEach(() => formatDateTime.mockImplementation(() => '02.09.2026 12.21'));
+
+    /** The first fact: the period, and the lines under it saying where its ends came from. */
+    const period = (fixture: Fixture) =>
+      root(fixture).querySelector('[data-testid="issue-facts"] > div')!.textContent!;
+
+    for (const status of ['PUBLISHED', 'RETIRED'] as const) {
+      it(`is the stamped cut-off on a ${status} issue, without the plan’s provenance`, () => {
+        const { fixture } = setup({
+          status,
+          intervalFrom: PAST,
+          intervalTo: PLANNED,
+          intervalFromSource: 'STAMPED',
+          intervalToSource: 'NOMINAL',
+          cutoffStampedAt: STAMPED,
+          cutoffSource: 'STAMPED_AT_PUBLISH',
+        });
+
+        expect(period(fixture)).toContain(`at ${STAMPED}`);
+        expect(period(fixture)).not.toContain(`at ${PLANNED}`);
+        expect(period(fixture)).not.toContain('admin.publications.boundSource.');
+      });
+    }
+
+    it('keeps the start’s provenance, and says how a chosen cut-off came about beside the cut-off alone', () => {
+      const { fixture } = setup({
+        status: 'PUBLISHED',
+        intervalFrom: PAST,
+        intervalTo: PLANNED,
+        intervalFromSource: 'RECOVERED',
+        intervalToSource: 'MANUAL',
+        cutoffStampedAt: STAMPED,
+        cutoffSource: 'STAMPED_MANUAL_TIME',
+      });
+
+      expect(period(fixture)).toContain(`at ${STAMPED}`);
+      expect(period(fixture)).toContain('admin.publications.boundSource.RECOVERED');
+      expect(period(fixture)).not.toContain('admin.publications.boundSource.MANUAL');
+      expect(period(fixture)).not.toContain('admin.publications.boundSource.STAMPED_MANUAL_TIME');
+      expect(text(fixture)).toContain('admin.publications.boundSource.STAMPED_MANUAL_TIME');
+    });
+
+    it('falls back to the planned end and its provenance where no cut-off was stamped', () => {
+      const { fixture } = setup({
+        status: 'PUBLISHED',
+        intervalFrom: PAST,
+        intervalTo: PLANNED,
+        intervalToSource: 'NOMINAL',
+      });
+
+      expect(period(fixture)).toContain(`at ${PLANNED}`);
+      expect(period(fixture)).toContain('admin.publications.boundSource.NOMINAL');
+    });
+
+    it('stays the planned end on an open issue whose plan has passed', () => {
+      const { fixture } = setup({
+        status: 'OPEN',
+        intervalFrom: PAST,
+        intervalTo: PLANNED,
+        intervalToSource: 'NOMINAL',
+      });
+
+      expect(period(fixture)).toContain(`at ${PLANNED}`);
+      expect(period(fixture)).toContain('admin.publications.boundSource.NOMINAL');
+    });
   });
 
   /** An ordinary release stamp says nothing extra: it is the expected case. */
@@ -1623,7 +1702,13 @@ describe('IssueDetail — the document card', () => {
     const { fixture } = setup({
       status: 'PUBLISHED',
       descs: [
-        { lang: 'da', name: 'Uge 36', fileName: 'EfS-36.pdf', href: '/rest/repo/EfS-36.pdf' },
+        {
+          lang: 'da',
+          name: 'Uge 36',
+          fileName: 'EfS-36.pdf',
+          href: '/rest/repo/EfS-36.pdf',
+          fileSource: 'GENERATED',
+        },
       ],
     });
     await fixture.whenStable();
@@ -1641,6 +1726,57 @@ describe('IssueDetail — the document card', () => {
     await fixture.whenStable();
 
     expect(root(fixture).querySelector('[data-testid="issue-document-controls"]')).not.toBeNull();
+  });
+
+  /**
+   * Where the document came from, one origin per row.
+   *
+   * A typed link is read first because the server serves it before any file,
+   * and a document whose origin is not recorded claims none.
+   */
+  describe('the origin on a document row', () => {
+    const FILE = '/rest/repo/file/x/EfS-36.pdf';
+    const ELSEWHERE = 'https://example.test/EfS-36.pdf';
+
+    async function badge(
+      desc: Partial<PublicationIssue['descs'][number]>,
+    ): Promise<string | undefined> {
+      const { fixture } = setup({
+        status: 'PUBLISHED',
+        descs: [{ lang: 'da', name: 'Uge 36', ...desc }],
+      });
+      await fixture.whenStable();
+      return root(fixture)
+        .querySelector('[data-testid="issue-document-row"] .status-badge')
+        ?.textContent?.trim();
+    }
+
+    it('says a link is a link', async () => {
+      expect(await badge({ link: ELSEWHERE, href: ELSEWHERE })).toBe(
+        'admin.publications.issue.externalLink',
+      );
+    });
+
+    it('says a link set over an uploaded file is a link', async () => {
+      expect(
+        await badge({
+          link: ELSEWHERE,
+          href: ELSEWHERE,
+          fileName: 'EfS-36.pdf',
+          fileSource: 'UPLOADED',
+        }),
+      ).toBe('admin.publications.issue.externalLink');
+    });
+
+    it('says an uploaded file is uploaded', async () => {
+      expect(await badge({ href: FILE, fileName: 'EfS-36.pdf', fileSource: 'UPLOADED' })).toBe(
+        'admin.publications.issue.fileUploaded',
+      );
+    });
+
+    it('claims no origin for a stored document that records none', async () => {
+      expect(await badge({ link: FILE, href: FILE, fileName: 'EfS-36.pdf' })).toBeUndefined();
+    });
   });
 
   /** A query-backed series renders its own file; every other mode waits for a person. */

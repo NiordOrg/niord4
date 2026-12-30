@@ -60,6 +60,7 @@ import {
   type IssuePreview,
   type PreviewMiss,
   type PublicationIssue,
+  type PublicationIssueDesc,
   type PublicationSeries,
   type PublishCheck,
   type PublishRequest,
@@ -180,6 +181,32 @@ const IMPORT_ACTOR_KEY = `${ACTOR_KEY_PREFIX}IMPORT`;
  */
 function auditEntryKey(entry: { readonly id?: number; readonly created?: number }): string {
   return `${entry.id ?? ''}:${entry.created ?? ''}`;
+}
+
+/** Whether a stored link points outside the application's own repository. */
+function isExternalLink(link: string | undefined): boolean {
+  return !!link?.trim() && !link.includes('/repo/');
+}
+
+/**
+ * Where a language's document came from, as a translation key.
+ *
+ * The typed link is asked first because the server serves it before any file.
+ * `undefined` where nothing records the origin, as for a document carried over
+ * from the previous system: the row then claims none.
+ */
+function documentOriginKey(desc: PublicationIssueDesc | undefined): string | undefined {
+  if (isExternalLink(desc?.link)) {
+    return 'admin.publications.issue.externalLink';
+  }
+  switch (desc?.fileSource) {
+    case 'UPLOADED':
+      return 'admin.publications.issue.fileUploaded';
+    case 'GENERATED':
+      return 'admin.publications.issue.fileGenerated';
+    default:
+      return undefined;
+  }
 }
 
 /**
@@ -2378,6 +2405,7 @@ export class IssueDetail {
         ticketed: opensWithTicket(issue?.status, desc?.href),
         link: desc?.link,
         uploaded: desc?.fileSource === 'UPLOADED',
+        originKey: documentOriginKey(desc),
         sticky: desc?.fileSourceSticky === true,
         // A desc that does not exist cannot receive a file: the server refuses,
         // because the series is not configured for that language.
@@ -2475,7 +2503,7 @@ export class IssueDetail {
       return drafts[lang];
     }
     const stored = this.documentRows().find((r) => r.lang === lang)?.link ?? '';
-    return stored.includes('/repo/') ? '' : stored;
+    return isExternalLink(stored) ? stored : '';
   }
 
   protected onLinkInput(lang: string, value: string): void {
@@ -2588,8 +2616,20 @@ export class IssueDetail {
     return this.dateTime(issue.intervalFrom);
   }
 
+  /**
+   * The planned end while the issue is open, the stamped cut-off once it is not.
+   *
+   * Publishing leaves the planned end as it was and stamps the instant the
+   * period really closed at, which is what the member list was taken at and
+   * where the next issue starts. An issue with no stamp keeps its planned end.
+   */
   protected intervalTo(issue: PublicationIssue): string {
-    return this.dateTime(issue.intervalTo);
+    return this.dateTime(this.closedAtCutoff(issue) ? issue.cutoffStampedAt : issue.intervalTo);
+  }
+
+  /** Whether the content period is shown ending at the stamped cut-off. */
+  private closedAtCutoff(issue: PublicationIssue): boolean {
+    return issue.status !== 'OPEN' && issue.cutoffStampedAt != null;
   }
 
   /**
@@ -2632,12 +2672,16 @@ export class IssueDetail {
    * An end that is still expected contributes nothing: it has not happened, so
    * it has no provenance yet — the clock beside it has already said so, and a
    * word about where a date that does not exist came from is a claim about
-   * nothing.
+   * nothing. Nor does an end that is the stamped cut-off: the planned end's
+   * provenance is about a date no longer shown, and the cut-off fact beside the
+   * period says where the stamp came from.
    */
   protected intervalSourceKeys(issue: PublicationIssue): readonly string[] {
     const sources = [
       issue.intervalFromSource,
-      this.expectedIntervalTo(issue) ? undefined : issue.intervalToSource,
+      this.expectedIntervalTo(issue) || this.closedAtCutoff(issue)
+        ? undefined
+        : issue.intervalToSource,
     ];
     const keys = sources
       .filter((source) => isMarkedBound(source))
