@@ -45,9 +45,10 @@ import java.util.stream.Collectors;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
 /**
- * More areas and charts than a search answers: the four searches stop at 1000 rows, and every read that needs all of
- * them (the area tree, the exports, the areas and charts a position lies in, the public API's sub-areas, the firing
- * schedule) still gives all of them.
+ * More areas and charts than a search answers: the four searches stop at 1000 rows, and the reads that need all of
+ * them (the area tree, the areas export, the areas and charts a position lies in, the public API's sub-areas, the
+ * firing schedule) still give all of them. So does the list of all charts when it is asked for more than its default
+ * of 1000; the Charts page and its export send no limit and get that default.
  * <p>
  * The rows are made in the test's own transaction and rolled back, so the endpoints are called as beans, on the
  * test's thread, and not over HTTP.
@@ -139,11 +140,12 @@ class AreaAndChartFullListsITTest extends ITTest {
     }
 
     @Test
-    void theAreaTreeAndTheExportsHoldEveryRow() {
+    void theAreaTreeTheAreasExportAndTheListOfAllChartsHoldEveryRow() {
         assertEquals(ROWS, childrenOfTheParent(areas.getAreaRoots("en")), "the area tree");
         assertEquals(ROWS, childrenOfTheParent(areas.getAll()), "the areas export");
         assertEquals(ROWS, charts.getAllCharts(100000).stream()
-                .filter(c -> c.getChartNumber().startsWith(name)).count(), "the list of all charts");
+                .filter(c -> c.getChartNumber().startsWith(name)).count(),
+                "the list of all charts, asked for more than its default");
     }
 
     @Test
