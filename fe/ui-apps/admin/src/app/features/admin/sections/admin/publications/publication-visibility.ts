@@ -66,6 +66,14 @@ export interface PublicationVisibilityFacts {
   /** Epoch ms, or absent for a period with no end. */
   readonly publicTo?: number | null;
   /**
+   * Epoch ms, by the server's clock. When it was released.
+   *
+   * It has happened, so it counts as now where the screen's own clock has not
+   * reached it: that clock moves once a minute and may trail the server's, and a
+   * publication released a moment ago would otherwise read as scheduled.
+   */
+  readonly publishedAt?: number | null;
+  /**
    * Whether the publication's CATEGORY is one the public site lists at all.
    *
    * TRI-STATE. `undefined` is a server that does not report the flag, and is NOT
@@ -139,6 +147,7 @@ export function publicationVisibility(
   const from = facts.publicFrom ?? undefined;
   const to = facts.publicTo ?? undefined;
   const status = oneOffStatus(facts.issueStatus);
+  const now = publicClock(facts.now, facts.publishedAt);
 
   const line = (
     state: PublicationVisibilityState,
@@ -177,11 +186,11 @@ export function publicationVisibility(
   // Published, and the period decides what to say about it. A start still to
   // come is the prepared publication going public on a set day; a period that
   // has run out is a document somebody can still cite but nobody browses to.
-  if (from !== undefined && from > facts.now) {
+  if (from !== undefined && from > now) {
     return line('SCHEDULED', 'scheduled', { from: formatDate(from) });
   }
   if (from !== undefined && to !== undefined) {
-    return closed(to, facts.now)
+    return closed(to, now)
       ? line('HISTORIC', 'historic', { from: formatDate(from), to: formatDate(to) })
       : line('BOUNDED', 'bounded', { from: formatDate(from), to: formatDate(to) });
   }
@@ -191,9 +200,17 @@ export function publicationVisibility(
   // Published with no start at all. A server that does not report the field yet,
   // or one that never stamped it: the publication IS on the site, and saying so
   // without a date is the honest half of the answer.
-  return to !== undefined && closed(to, facts.now)
+  return to !== undefined && closed(to, now)
     ? line('HISTORIC', 'historicNoStart', { to: formatDate(to) })
     : line('PUBLIC', 'publicNow');
+}
+
+/**
+ * The clock a released publication's period is read against: the screen's own,
+ * but never earlier than the release.
+ */
+export function publicClock(now: number, publishedAt: number | null | undefined): number {
+  return Math.max(now, publishedAt ?? 0);
 }
 
 /**

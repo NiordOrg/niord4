@@ -27,6 +27,7 @@ import {
 } from '../../../services/api/publication-series-api.service';
 import { warningKey } from './publication-errors';
 import { checkDetailKey, checkDetailText } from './publication-status';
+import { releaseDocumentKey, type ReleaseDocument } from './release-document';
 
 /** Which of the two cut-offs the release will carry. */
 type CutoffMode = 'PLANNED' | 'NOW';
@@ -131,6 +132,20 @@ export class PublishDialog {
    * different member list, and its count comes back with its own rail.
    */
   readonly memberCount = input(0);
+
+  /**
+   * Whether the series selects messages at all.
+   *
+   * A series of uploads, links or references does not, and "with 0 messages" said
+   * of it reads as something missing. Messages added to such an issue by hand are
+   * counted all the same.
+   */
+  readonly selectsMessages = input(true);
+
+  /** Where the document comes from. `undefined` for a release without one. */
+  readonly document = input<ReleaseDocument | undefined>(undefined);
+
+  protected readonly documentKey = computed(() => releaseDocumentKey(this.document()));
 
   /**
    * Whether this release opens the next issue at all. Not what it is called.
@@ -425,14 +440,17 @@ export class PublishDialog {
   }
 
   /**
-   * What pressing Publish will actually do, in one sentence.
+   * What pressing Publish will do to the issue: what goes out, at which cut-off
+   * and what opens next. Where the document comes from is a sentence of its own,
+   * {@link documentKey}.
    *
    * Whole wordings rather than one assembled from fragments: which instant the
    * content closes at, whether a successor opens and how many messages go out
    * are different facts about the same act, and a sentence stitched together
    * from translated pieces reads like one in every language but the one it was
    * written in. The count decides the shape as much as the other two do —
-   * "1 message(s)" is nobody's sentence.
+   * "1 message(s)" is nobody's sentence, and a series that selects no messages
+   * goes out without a count.
    */
   protected readonly summaryKey = computed(() => {
     const planned = this.mode() === 'PLANNED';
@@ -442,9 +460,13 @@ export class PublishDialog {
     // failure arriving would otherwise leave the sentence saying "counting".
     const failed = this.railFailed();
     const count = this.headlineCount();
+    const withoutMessages = !this.selectsMessages() && this.memberCount() === 0;
     const base = planned
-      ? 'admin.publications.publish.summaryPlanned'
-      : 'admin.publications.publish.summaryNow';
+      ? 'admin.publications.publish.releasePlanned'
+      : 'admin.publications.publish.releaseNow';
+    if (withoutMessages) {
+      return `${base}NoMessages${next ? 'Next' : ''}`;
+    }
     // A sentence with no number in it while the number is not known. The count
     // belongs to ONE instant, and quoting the screen's while the server is
     // working out this instant's states a figure this release will not produce.
@@ -558,7 +580,9 @@ export class PublishDialog {
         return this.api.publishChecklist(request.publicId, false, request.cutoff).pipe(
           map(
             (checklist): CutoffRail => ({
-              rows: checklist.rows.filter((row) => !row.passed && row.acknowledgeable),
+              rows: checklist.rows.filter(
+                (row) => !row.passed && row.acknowledgeable && row.applicable !== false,
+              ),
               // The count the rail was computed over: same resolution, same
               // instant, so the sentence above the boxes and the boxes
               // themselves describe one release.

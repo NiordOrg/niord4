@@ -295,6 +295,14 @@ public class OneOffRestService {
          * and until this field existed nothing on the screen said so.
          */
         public Long publicTo;
+        /**
+         * When the publication was released, by the server's clock; null while it has not been. Read-only: a value
+         * sent is ignored.
+         *
+         * A release made now starts the public period at this instant or a moment before it, so a screen whose own
+         * clock trails the server's can tell such a start from one set by hand for a later day.
+         */
+        public Long publishedAt;
         /** Per language, for an EXTERNAL_LINK publication. */
         public List<LangText> links = new ArrayList<>();
         /** Per language, read-only: what was uploaded, if anything. */
@@ -1194,6 +1202,7 @@ public class OneOffRestService {
             vo.issueStatus = issue.getStatus() == null ? null : issue.getStatus().name();
             vo.publicFrom = issue.getPublicFrom() == null ? null : issue.getPublicFrom().getTime();
             vo.publicTo = issue.getPublicTo() == null ? null : issue.getPublicTo().getTime();
+            vo.publishedAt = issue.getPublishedAt() == null ? null : issue.getPublishedAt().getTime();
             fillIssueDescs(issue, vo);
             vo.publishable = isPublishable(series, issue);
         }

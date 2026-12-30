@@ -1942,7 +1942,93 @@ describe('IssueDetail — releasing', () => {
     const { fixture } = setup({ status: 'OPEN' });
 
     const rail = root(fixture).querySelector('[data-testid="issue-release"]')!;
-    expect(rail.textContent).toContain('admin.publications.issue.publishFoot');
+    expect(rail.textContent).toContain('admin.publications.issue.publishFootCutoff');
+    expect(rail.textContent).toContain('admin.publications.publish.document.generated');
+    // The name of the next issue is not known, so nothing is said to open.
+    expect(rail.textContent).not.toContain('admin.publications.issue.publishFootOpens');
+  });
+
+  /**
+   * Where the document comes from decides what is said about it, on the line
+   * under the button and in the dialog alike.
+   *
+   * Only a generated language is generated: an uploaded file is used as it is,
+   * and one issue can hold both.
+   */
+  const da = { lang: 'da', name: 'Uge 36' };
+  const uploadedDesc = (lang: string) =>
+    ({ lang, name: 'Uge 36', fileSource: 'UPLOADED', fileSourceSticky: true }) as const;
+
+  it.each([
+    ['a series of uploads', 'UPLOADED_FILE', [uploadedDesc('da')], 'uploaded'],
+    ['a series of uploads still waiting for its file', 'UPLOADED_FILE', [da], 'uploaded'],
+    ['a series of links', 'EXTERNAL_LINK', [{ ...da, link: 'https://x.dk/a' }], 'link'],
+    ['a generated series', 'GENERATED_FROM_QUERY', [da], 'generated'],
+    // A link does not stop the release from generating the document.
+    [
+      'a generated series with a link',
+      'GENERATED_FROM_QUERY',
+      [{ ...da, link: 'https://x.dk/a' }],
+      'generated',
+    ],
+    [
+      'a generated series with every document uploaded',
+      'GENERATED_FROM_QUERY',
+      [uploadedDesc('da'), uploadedDesc('en')],
+      'uploaded',
+    ],
+    [
+      'a generated series with one document uploaded',
+      'GENERATED_FROM_QUERY',
+      [da, uploadedDesc('en')],
+      'uploadedAndGenerated',
+    ],
+  ])('names the origin of the document for %s', async (_case, contentMode, descs, origin) => {
+    const { fixture } = setup({ status: 'OPEN', descs }, {
+      ...WEEKLY,
+      contentMode,
+    } as PublicationSeries);
+
+    const said = (shown: string) =>
+      [...shown.matchAll(/admin\.publications\.publish\.document\.(\w+)/g)].map((m) => m[1]);
+    expect(
+      said(root(fixture).querySelector('[data-testid="issue-release"]')!.textContent!),
+    ).toEqual([origin]);
+
+    button(fixture, 'admin.publications.issue.publish')!.click();
+    await fixture.whenStable();
+    expect(said(document.querySelector('.dialog-panel')!.textContent!)).toEqual([origin]);
+  });
+
+  /** A publication that is only a reference has no document to say anything about. */
+  it('says nothing about a document for a reference-only series', async () => {
+    const { fixture } = setup({ status: 'OPEN', descs: [da] }, {
+      ...WEEKLY,
+      reportId: undefined,
+      contentMode: 'NONE',
+    } as PublicationSeries);
+
+    button(fixture, 'admin.publications.issue.publish')!.click();
+    await fixture.whenStable();
+    expect(text(fixture)).not.toContain('admin.publications.publish.document.');
+    expect(document.querySelector('.dialog-panel')!.textContent).not.toContain(
+      'admin.publications.publish.document.',
+    );
+  });
+
+  /** A series that selects no messages does not go out "with 0 messages". */
+  it('leaves the count out for a series that selects no messages', async () => {
+    const { fixture } = setup({ status: 'OPEN', descs: [uploadedDesc('da')] }, {
+      ...WEEKLY,
+      cadence: 'NONE',
+      contentMode: 'UPLOADED_FILE',
+    } as PublicationSeries);
+
+    button(fixture, 'admin.publications.issue.publish')!.click();
+    await fixture.whenStable();
+    expect(document.querySelector('[data-testid="publish-summary"]')!.textContent).toContain(
+      'admin.publications.publish.releaseNowNoMessages',
+    );
   });
 
   it('names the period a release would open where the series opens one', async () => {
@@ -1951,7 +2037,7 @@ describe('IssueDetail — releasing', () => {
     await fixture.whenStable();
 
     expect(root(fixture).querySelector('[data-testid="issue-release"]')!.textContent).toContain(
-      'admin.publications.issue.publishFootNext',
+      'admin.publications.issue.publishFootOpens',
     );
   });
 
@@ -2117,6 +2203,50 @@ describe('IssueDetail — releasing', () => {
     // The end of the currently public window has not happened yet.
     expect(rail.querySelectorAll('.expected-date').length).toBe(1);
     expect(button(fixture, 'admin.publications.issue.publish')).toBeUndefined();
+  });
+
+  /**
+   * Beside "Published" stands the time the issue was published.
+   *
+   * A release at a planned cut-off that has passed stamps that moment as the end
+   * of the period, so the two times differ, and the page header already shows
+   * the time of the release.
+   */
+  it('dates the release by when it happened, not by the cut-off it stamped', () => {
+    const released = PAST + 24 * HOUR;
+    formatDateTime.mockImplementation((value: number) =>
+      value === released ? 'THE-RELEASE' : value === PAST ? 'THE-CUT-OFF' : 'ANOTHER-TIME',
+    );
+    try {
+      const { fixture } = setup({
+        status: 'PUBLISHED',
+        cutoffStampedAt: PAST,
+        publishedAt: released,
+        memberCount: 12,
+      });
+
+      const rail = root(fixture).querySelector('[data-testid="issue-release"]')!;
+      expect(rail.textContent).toContain('THE-RELEASE');
+      expect(rail.textContent).not.toContain('THE-CUT-OFF');
+    } finally {
+      formatDateTime.mockImplementation(() => '02.09.2026 12.21');
+    }
+  });
+
+  /** An issue that records no time of release still says when its period closed. */
+  it('falls back to the stamped cut-off where no time of release is recorded', () => {
+    formatDateTime.mockImplementation((value: number) =>
+      value === PAST ? 'THE-CUT-OFF' : 'ANOTHER-TIME',
+    );
+    try {
+      const { fixture } = setup({ status: 'PUBLISHED', cutoffStampedAt: PAST, memberCount: 12 });
+
+      expect(root(fixture).querySelector('[data-testid="issue-release"]')!.textContent).toContain(
+        'THE-CUT-OFF',
+      );
+    } finally {
+      formatDateTime.mockImplementation(() => '02.09.2026 12.21');
+    }
   });
 
   /** "1 message(s)" is the shape of a sentence nobody wrote for the number it got. */

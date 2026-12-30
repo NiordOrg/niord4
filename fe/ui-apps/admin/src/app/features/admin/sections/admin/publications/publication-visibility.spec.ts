@@ -401,3 +401,35 @@ describe('oneOffStatus', () => {
     expect(oneOffStatusClass('UNKNOWN')).toBe('');
   });
 });
+
+/**
+ * A release has happened, whatever the screen's clock says.
+ *
+ * That clock moves once a minute and may trail the server's, whose instant the
+ * public period starts at.
+ */
+describe('a publication released a moment ago', () => {
+  const RELEASED = NOW + 40_000;
+
+  it('is public where its period starts at the release', () => {
+    const line = publicationVisibility(facts({ publicFrom: RELEASED, publishedAt: RELEASED }), fmt);
+    expect(line.state).toBe('SINCE');
+  });
+
+  it('is still scheduled where a later start was chosen by hand', () => {
+    const line = publicationVisibility(
+      facts({ publicFrom: NEXT_YEAR, publishedAt: RELEASED }),
+      fmt,
+    );
+    expect(line.state).toBe('SCHEDULED');
+  });
+
+  /** An older release changes nothing: the screen's clock is then the later one. */
+  it('reads the period against the screen clock once that has passed the release', () => {
+    const line = publicationVisibility(
+      facts({ publicFrom: LAST_YEAR, publicTo: NOW, publishedAt: LAST_YEAR }),
+      fmt,
+    );
+    expect(line.state).toBe('HISTORIC');
+  });
+});

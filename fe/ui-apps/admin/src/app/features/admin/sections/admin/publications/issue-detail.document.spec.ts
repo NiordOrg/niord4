@@ -471,6 +471,61 @@ describe('IssueDetail — the document panel', () => {
   });
 
   /**
+   * Nothing is generated where every document was uploaded, so the card keeps
+   * its rows: neither a release nor an amend writes a document over an upload.
+   */
+  it('announces no generation where every document is an uploaded one', async () => {
+    const uploaded = {
+      descs: [
+        {
+          lang: 'da',
+          name: 'Uge 1',
+          fileName: 'EfS.pdf',
+          href: '/rest/repo/file/x/EfS.pdf',
+          fileSource: 'UPLOADED',
+          fileSourceSticky: true,
+        },
+      ],
+    } as const;
+    const { fixture } = setup({ status: 'OPEN', ...uploaded });
+    const root = fixture.nativeElement as HTMLElement;
+    const rows = root.querySelectorAll('[data-testid="issue-document-row"]').length;
+
+    facade.working.set(true);
+    facade.publishing.set(true);
+    await fixture.whenStable();
+    expect(root.querySelector('[data-testid="issue-document-regenerating"]')).toBeNull();
+    expect(root.querySelectorAll('[data-testid="issue-document-row"]').length).toBe(rows);
+
+    facade.publishing.set(false);
+    facade.issue.set({ publicId: 'i-1', status: 'PUBLISHED', ...uploaded } as PublicationIssue);
+    facade.amending.set(true);
+    await fixture.whenStable();
+    expect(root.querySelector('[data-testid="issue-document-regenerating"]')).toBeNull();
+    expect(root.querySelectorAll('[data-testid="issue-document-row"]').length).toBe(rows);
+  });
+
+  /** One uploaded document does not stop the other language's from being generated. */
+  it('announces the generation where only one of the documents is uploaded', async () => {
+    const { fixture } = setup({
+      status: 'OPEN',
+      descs: [
+        { lang: 'da', name: 'Uge 1', fileSource: 'UPLOADED', fileSourceSticky: true },
+        { lang: 'en', name: 'Week 1' },
+      ],
+    });
+    facade.working.set(true);
+    facade.publishing.set(true);
+    await fixture.whenStable();
+
+    expect(
+      (fixture.nativeElement as HTMLElement).querySelector(
+        '[data-testid="issue-document-regenerating"]',
+      )?.textContent,
+    ).toContain('admin.publications.issue.documentsGenerating');
+  });
+
+  /**
    * A row is a statement first and a pair of controls second.
    *
    * Flag, name, where the file came from — then the one control that hands the

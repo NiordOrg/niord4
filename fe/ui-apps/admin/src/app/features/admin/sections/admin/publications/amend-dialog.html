@@ -9,8 +9,11 @@
       What an amend is, stated before it runs: the same address, the same window,
       the same cut-off, a different document. Everything a citation depends on
       survives, and the file it replaces is archived rather than overwritten.
+      A document that is not generated is not replaced, and the sentence says so.
     -->
-    <p class="text-sm text-fg-muted">{{ 'admin.publications.amend.effect' | transloco }}</p>
+    <p class="text-sm text-fg-muted" data-testid="amend-effect">
+      {{ effectKey() | transloco }}
+    </p>
 
     <div class="flex flex-col gap-1">
       <label for="publication-amend-reason" class="text-sm font-medium text-fg-title">

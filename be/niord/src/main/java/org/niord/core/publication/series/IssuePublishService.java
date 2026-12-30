@@ -852,6 +852,12 @@ public class IssuePublishService extends BaseService {
         return preview(issueId, null);
     }
 
+    /** The same, at the instant the caller names, asked for by no person. */
+    @Transactional
+    public List<IssuePreviewService.Preview> preview(Integer issueId, Date at) {
+        return preview(issueId, at, null);
+    }
+
     /**
      * The same, at the instant the caller names.
      *
@@ -869,9 +875,10 @@ public class IssuePublishService extends BaseService {
      *           clock a little ahead is not refused; one at or before the period
      *           opens is refused as INVALID_INSTANT, because the window it
      *           describes is one the issue does not have.
+     * @param actor who asked for the preview, named by the issue's history
      */
     @Transactional
-    public List<IssuePreviewService.Preview> preview(Integer issueId, Date at) {
+    public List<IssuePreviewService.Preview> preview(Integer issueId, Date at, User actor) {
         PublicationIssue issue = em.find(PublicationIssue.class, issueId);
         if (issue == null) {
             throw new IllegalArgumentException("no such issue: " + issueId);
@@ -998,7 +1005,7 @@ public class IssuePublishService extends BaseService {
         List<IssuePreviewService.Preview> out = new ArrayList<>();
         for (int i = 0; i < documents.size(); i++) {
             out.add(previews.record(issue, rendered.get(i).getLang(), fileNames.get(i),
-                    documents.get(i).bytes(), documents.get(i).notPrinted()));
+                    documents.get(i).bytes(), documents.get(i).notPrinted(), actor));
         }
         return out;
     }

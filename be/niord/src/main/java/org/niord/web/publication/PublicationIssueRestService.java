@@ -995,7 +995,7 @@ public class PublicationIssueRestService {
         Date at = previewInstant(body == null ? null : body.get("at"));
         List<Map<String, Object>> out = new ArrayList<>();
         for (org.niord.core.publication.series.IssuePreviewService.Preview p
-                : publishService.preview(issue.getId(), at)) {
+                : publishService.preview(issue.getId(), at, userService.currentUser())) {
             Map<String, Object> row = new LinkedHashMap<>();
             row.put("lang", p.lang());
             row.put("renderedAt", p.renderedAt().getTime());

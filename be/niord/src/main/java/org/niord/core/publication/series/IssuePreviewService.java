@@ -21,6 +21,7 @@ import jakarta.inject.Inject;
 import org.springframework.transaction.annotation.Transactional;
 import org.niord.core.publication.series.vo.IssuePreviewVo;
 import org.niord.core.service.BaseService;
+import org.niord.core.user.User;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -70,16 +71,20 @@ public class IssuePreviewService extends BaseService {
     public record Preview(String lang, Path path, long generation, Date renderedAt, List<String> notPrinted) {
     }
 
-    /** Writes a generation whose report prints every member, and returns where it went. */
+    /** Writes a generation nobody asked for, whose report prints every member, and returns where it went. */
     @Transactional
     public Preview record(PublicationIssue issue, String lang, String fileName, byte[] bytes) {
-        return record(issue, lang, fileName, bytes, List.of());
+        return record(issue, lang, fileName, bytes, List.of(), null);
     }
 
-    /** Writes a generation and returns where it went. */
+    /**
+     * Writes a generation and returns where it went.
+     *
+     * @param actor who asked for the preview, named by the issue's history; null where no person did
+     */
     @Transactional
     public Preview record(PublicationIssue issue, String lang, String fileName, byte[] bytes,
-                          List<String> notPrinted) {
+                          List<String> notPrinted, User actor) {
         long generation = System.currentTimeMillis();
         Path target = paths.previewPathFor(issue.getPublicId(), lang, generation, fileName);
         try {
@@ -88,7 +93,7 @@ public class IssuePreviewService extends BaseService {
         } catch (IOException e) {
             throw new IssueRenderService.RenderFailedException("could not write the preview to " + target, e);
         }
-        audit.created(issue, null, AuditAction.PREVIEW_GENERATED);
+        audit.created(issue, actor, AuditAction.PREVIEW_GENERATED);
         return new Preview(lang, target, generation, new Date(generation), notPrinted);
     }
 

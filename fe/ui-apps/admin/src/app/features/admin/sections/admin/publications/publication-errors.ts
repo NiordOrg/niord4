@@ -353,6 +353,7 @@ const DRAFT_WARNING_KEYS: Readonly<Record<string, string>> = {
   INTERVAL_NOT_CHAINED: 'admin.publications.issueDraft.warning.INTERVAL_NOT_CHAINED',
   SERIES_NOT_ACTIVE: 'admin.publications.issueDraft.warning.SERIES_NOT_ACTIVE',
   IN_FORCE_HAS_NO_LOWER_BOUND: 'admin.publications.issueDraft.warning.IN_FORCE_HAS_NO_LOWER_BOUND',
+  NO_PERIOD_START: 'admin.publications.issueDraft.warning.NO_PERIOD_START',
   NO_NOMINAL_CLOSE: 'admin.publications.issueDraft.warning.NO_NOMINAL_CLOSE',
   NO_ANCHOR: 'admin.publications.issueDraft.warning.NO_ANCHOR',
   NO_MEMBERSHIP_CRITERIA: 'admin.publications.issueDraft.warning.NO_MEMBERSHIP_CRITERIA',

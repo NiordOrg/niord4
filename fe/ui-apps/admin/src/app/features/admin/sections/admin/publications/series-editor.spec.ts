@@ -1291,6 +1291,8 @@ describe('PublicationSeriesEditor', () => {
     expect(line).not.toBeNull();
     expect(line?.textContent).toContain('admin.publications.series.nextIssueCreation.MANUAL');
     expect(line?.textContent).toContain('admin.publications.series.hint.nextIssueByHand');
+    // Not "a one-off": a series with no fixed frequency can hold many issues.
+    expect(document.body.textContent).toContain('admin.publications.series.hint.noFixedFrequency');
     // No control at all, not a locked one.
     expect(document.querySelector('#series-next-issue')).toBeNull();
 

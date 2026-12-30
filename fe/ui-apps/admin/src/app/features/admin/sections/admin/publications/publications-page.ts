@@ -500,6 +500,7 @@ export class PublicationsPage {
             issueStatus: publication.issueStatus,
             publicFrom: publication.publicFrom,
             publicTo: publication.publicTo,
+            publishedAt: publication.publishedAt,
             categoryPublish: publication.categoryPublish,
             now,
           },

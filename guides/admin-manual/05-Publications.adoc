@@ -504,7 +504,8 @@ hold (_Not counted_ when it cannot be counted, for example for a series that is 
 criteria or a period with no end yet), and _Chained from_ names
 the issue whose cut-off the period follows on from (a series' first issue has none). Warnings tell you what to know before you
 create it, for example that the period does not start where the previous issue closed, or, for a
-series that lists what is in force at the cut-off, that the period has no start. Click _Create
+series that lists what is in force at the cut-off, that the period has no start, or, for a series
+of uploads, links or references, that only the cut-off is kept and not the start. Click _Create
 issue_ to create it.
 
 [#publication-issue]
@@ -695,16 +696,19 @@ image::PublicationPublishDialog.png[Publish, 400]
   planned cut-off first.
 * _Now_ ends the content period at the present moment.
 
-The sentence at the top says what will happen: how many messages go out, when the cut-off is
-stamped, that the document is generated and, for a series with a frequency, that the next issue
-opens. If the checklist has warnings, they are listed and you acknowledge each before _Publish_ can
-be pressed.
+The text at the top says what will happen: how many messages go out (for a series that selects
+messages), when the cut-off is stamped, for a series with a frequency that the next issue opens,
+and where the document comes from: it is generated, an uploaded file is used, or it is the link
+you entered. An issue can have both an uploaded file in one language and a generated one in
+another. If the checklist has warnings, they are listed and you acknowledge each before _Publish_
+can be pressed.
 
 Publishing an issue:
 
 . stamps the cut-off and freezes the list of messages: later changes to a message no longer move
   it in or out of the issue;
-. generates the document from the series' report (unless a file was uploaded or linked);
+. generates the document of a series that is generated from criteria, from its report, in each
+  language that has no uploaded file; an uploaded file is used as it is;
 . opens the issue's public period, and ends the public period of the issue it follows (a
   compilation's public period is set differently, see <<publication-compilations>>);
 . opens the next issue of a series with a frequency.
@@ -737,7 +741,9 @@ _Publication actions_ the other actions:
   stands, with the same links, the same public period and the same cut-off. Use it when something
   has to be corrected: messages cancelled, retyped or corrected since, or a change to the series'
   criteria or report. The messages are put in order again by the series' sort as it stands now,
-  so a change to the sort since the release shows in the amended document. Amending asks for a
+  so a change to the sort since the release shows in the amended document. Only a generated
+  document is replaced: an uploaded file or a link stays as it is, and is corrected with _Replace
+  document…_ on the _Document_ card. Amending asks for a
   reason; the replaced document is archived and can still
   be opened from the issue's history (_Replaced document_). On a test system, a PDF opened from
   there carries the test-data marks, and one that cannot be marked, because it is

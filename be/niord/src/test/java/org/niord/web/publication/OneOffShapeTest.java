@@ -987,6 +987,7 @@ public class OneOffShapeTest {
         expected.put("categoryName", String.class);
         expected.put("publicFrom", Long.class);
         expected.put("publicTo", Long.class);
+        expected.put("publishedAt", Long.class);
         expected.put("links", List.class);
         expected.put("fileNames", List.class);
         expected.put("publishable", boolean.class);

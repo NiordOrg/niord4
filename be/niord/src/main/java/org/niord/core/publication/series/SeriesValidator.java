@@ -199,7 +199,7 @@ public final class SeriesValidator {
                     "only a yearly series is cut off at a period boundary; everything else at the release"));
         }
 
-        // S-8. A one-off has nothing to chain to and no sequence to number within.
+        // S-8. A series with no fixed frequency has no next period to open and no sequence to number within.
         //
         // AND ITS MIRROR: a cadence IS the automation. A publication that says it
         // comes out every week opens next week's issue when this week's goes out,
@@ -213,10 +213,11 @@ public final class SeriesValidator {
         if (s.getCadence() == SeriesCadence.NONE) {
             if (s.getNextIssueCreation() != NextIssueCreation.MANUAL) {
                 e.add(new FieldError("S-8", "nextIssueCreation",
-                        "a one-off has no next issue to create automatically"));
+                        "a series with no fixed frequency has no next issue to create automatically"));
             }
             if (s.getNumberingScheme() != NumberingScheme.NONE) {
-                e.add(new FieldError("S-8", "numberingScheme", "a one-off has no sequence to number within"));
+                e.add(new FieldError("S-8", "numberingScheme",
+                        "a series with no fixed frequency has no sequence to number its issues within"));
             }
         } else if (s.getCadence() != null && s.getNextIssueCreation() != NextIssueCreation.AUTO_ON_PUBLISH) {
             e.add(new FieldError("S-8", "nextIssueCreation",

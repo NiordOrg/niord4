@@ -118,6 +118,7 @@ import {
 } from './publication-status';
 import { PublishDialog } from './publish-dialog';
 import { PublicationReasonDialog } from './reason-dialog';
+import { generatesAny, releaseDocument, releaseDocumentKey } from './release-document';
 import { SeriesCriteriaEditor } from './series-criteria-editor';
 import { ownerVerdict, seriesWritable } from './series-rules';
 import { opensWithTicket } from './unreleased-document';
@@ -2431,8 +2432,14 @@ export class IssueDetail {
    * The publish half is gated on the status because that is the only shape the
    * sentence is true of: a release writes documents for an issue that has none
    * yet, and the card belongs to the issue on screen rather than to the release.
+   *
+   * And both are gated on a document being generated at all: an uploaded file and
+   * a link are left as they are, so there is nothing to wait for.
    */
   protected readonly documentsPendingKey = computed<string | undefined>(() => {
+    if (!generatesAny(this.releaseDocument())) {
+      return undefined;
+    }
     if (this.facade.amending()) {
       return 'admin.publications.issue.documentsRegenerating';
     }
@@ -2451,6 +2458,14 @@ export class IssueDetail {
    */
   protected readonly generatesDocument = computed(
     () => (this.series()?.contentMode ?? 'GENERATED_FROM_QUERY') === 'GENERATED_FROM_QUERY',
+  );
+
+  /** Where a release or an amend of this issue takes its document from. */
+  protected readonly releaseDocument = computed(() =>
+    releaseDocument(this.facade.issue(), this.series()),
+  );
+  protected readonly releaseDocumentKey = computed(() =>
+    releaseDocumentKey(this.releaseDocument()),
   );
 
   /**

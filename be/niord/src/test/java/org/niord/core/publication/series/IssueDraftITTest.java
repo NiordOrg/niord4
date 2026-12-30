@@ -41,6 +41,7 @@ import java.util.Date;
 import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -453,6 +454,34 @@ public class IssueDraftITTest extends ITTest {
         assertNotNull(draft.getIntervalTo(), "but it does have the instant it describes");
         assertTrue(warns(draft, IssueDraftService.IN_FORCE_HAS_NO_LOWER_BOUND),
                 "and it says why: " + draft.getWarnings());
+        assertFalse(warns(draft, "NO_PERIOD_START"), "in one warning, not two: " + draft.getWarnings());
+    }
+
+    /**
+     * A series that selects no messages lists nothing in force either, so it is not told that it does.
+     *
+     * It has no period start all the same, and a start typed into the draft is not kept by the create. That is
+     * what its own warning says.
+     */
+    @Test
+    @Transactional
+    public void aSeriesThatSelectsNoMessagesIsNotCalledAnInForceList() {
+        for (ContentMode mode : List.of(ContentMode.UPLOADED_FILE, ContentMode.EXTERNAL_LINK, ContentMode.NONE)) {
+            PublicationSeries s = series(null, "Bilag ${year}");
+            s.setContentMode(mode);
+            s.setReportId(null);
+            s.setCriteria(null);
+            s.setAliveAtCutoff(null);
+            s.setFirstIssueStartsAt(null);
+            em.flush();
+
+            IssueDraftVo draft = drafts.draft(s, null, wednesday(2026, 7, 1), wednesday(2026, 7, 8), new Date());
+
+            assertNull(draft.getIntervalFrom(), mode + ": the typed start is not kept");
+            assertFalse(warns(draft, "IN_FORCE_HAS_NO_LOWER_BOUND"),
+                    mode + ": it lists nothing in force: " + draft.getWarnings());
+            assertTrue(warns(draft, "NO_PERIOD_START"), mode + ": and it says so: " + draft.getWarnings());
+        }
     }
 
     /** A series nothing is expected from still drafts, and says it is not active. */

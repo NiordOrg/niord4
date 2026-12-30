@@ -99,6 +99,12 @@ export interface OneOffPublication {
    * field.
    */
   readonly publicTo?: number | null;
+  /**
+   * Epoch ms, by the server's clock. When the publication was released.
+   *
+   * `null` while it is a draft. Read-only: the server ignores a value sent back.
+   */
+  readonly publishedAt?: number | null;
 }
 
 /** What the create/edit form sends. */
