@@ -21,6 +21,7 @@ import org.niord.core.domain.Domain;
 import org.niord.core.message.MemberSetDesignation;
 import org.niord.core.message.PublicationMemberSetSource;
 import org.niord.core.publication.series.IssueLifecycleService.TransitionRefusedException;
+import org.niord.core.publication.series.IssueMemberListService;
 import org.niord.core.publication.series.IssuePublicationMapping;
 import org.niord.core.publication.series.IssueStatus;
 import org.niord.core.publication.series.PublicationIssue;
@@ -80,6 +81,9 @@ public class PublicationResolver extends BaseService implements PublicationMembe
     @Inject
     MessageNaming naming;
 
+    @Inject
+    IssueMemberListService memberList;
+
     /**
      * {@inheritDoc}
      */
@@ -119,7 +123,7 @@ public class PublicationResolver extends BaseService implements PublicationMembe
             PublicationIssue issue = findIssue(publicationId);
             if (issue != null && designatable(issue, audience)
                     && (audience == Audience.INTERNAL || inAPublishingCategory(issue))) {
-                memberUids.addAll(memberUids(publicationId));
+                memberUids.addAll(memberUids(issue));
                 continue;
             }
 
@@ -450,8 +454,27 @@ public class PublicationResolver extends BaseService implements PublicationMembe
         return new Citations(List.copyOf(sample), total);
     }
 
-    /** The frozen member uids of an issue, in their stored order. */
-    private List<String> memberUids(String publicId) {
+    /**
+     * The member uids of an issue: what an OPEN one holds now, what any other was
+     * published with.
+     *
+     * An open issue reaches this for the INTERNAL audience only; designatable()
+     * refuses it to the public. The rows of an open issue are none, or what an
+     * import copied from the old system, so they answer only where nothing can be
+     * read live.
+     */
+    private Collection<String> memberUids(PublicationIssue issue) {
+        if (issue.getStatus() == IssueStatus.OPEN) {
+            Set<String> live = memberList.liveMemberUids(issue);
+            if (live != null) {
+                return live;
+            }
+        }
+        return storedMemberUids(issue.getPublicId());
+    }
+
+    /** The stored member uids of an issue, in their stored order. */
+    private List<String> storedMemberUids(String publicId) {
         return em.createQuery(
                         "SELECT m.messageUid FROM IssueMember m "
                                 + "WHERE m.issue.publicId = :id ORDER BY m.sortIndex", String.class)
@@ -470,7 +493,8 @@ public class PublicationResolver extends BaseService implements PublicationMembe
      * day one, because the import maps every INACTIVE legacy row to RETIRED.
      *
      * OPEN is the one that is genuinely not there yet: no member set has been
-     * frozen, so serving it publicly would publish an unfinished list.
+     * frozen, so serving it publicly would publish an unfinished list. Staff get
+     * what it holds at the moment they ask.
      *
      * The status is not the whole public gate. designate() also asks the
      * category's publish flag for a public caller, as the single read does: a

@@ -307,6 +307,11 @@ Administrators publish _publications_ made from messages, such as the weekly Not
 The _Publication_ filter finds the messages a publication holds. Type part of its title in _Search
 publications_ and pick it from the list.
 
+The list also offers an issue that is still being prepared. It gives the messages the issue holds so
+far, so the result changes as messages are published. Once the issue is published, the filter gives
+the messages it went out with. In a domain where you have no role, an issue that is not published yet
+cannot be used as a filter.
+
 If a publication cannot be used as a filter, the panel says so under the field, starting with _The
 publication filter could not be applied_.
 

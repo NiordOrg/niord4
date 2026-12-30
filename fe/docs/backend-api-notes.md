@@ -227,9 +227,9 @@ for a `user` ticket whenever the user holds that role in the session domain, and
 role only for a guest or a signed-in user with no role there. The export always asks for a `user`
 ticket, since it takes that role:
 
-- **Identity:** the request names a user (`userService.currentUser() != null`), through a token or a
-  ticket, with or without roles. It decides the `username`, `userType` and `comments` filters and the
-  plain-word free text above, and the tier a `publication=` filter resolves at.
+- **Identity:** the caller is staff of the domain it names (`userService.isStaffCaller()`): a token with
+  the `user` role there, or a ticket issued to such a user, with or without roles. It decides the
+  `username`, `userType` and `comments` filters and the plain-word free text above, and the tier a `publication=` filter resolves at.
 - **Role:** the caller holds the `user` role in the domain it names
   (`userService.isCallerInRole(USER)`; the `NiordDomain` header adds only the roles the token holds
   there, and a ticket carries only the roles it was asked for with). It decides the status floor

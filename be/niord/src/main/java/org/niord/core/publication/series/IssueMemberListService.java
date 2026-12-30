@@ -300,6 +300,18 @@ public class IssueMemberListService {
      * issue has no membership semantics or its criteria cannot resolve.
      */
     public Integer liveMemberCount(PublicationIssue issue) {
+        Set<String> members = liveMemberUids(issue);
+        return members == null ? null : members.size();
+    }
+
+    /**
+     * The members an OPEN issue would have if it were published now, by uid: the
+     * messages {@link #liveMemberCount} counts. Null where it answers null.
+     *
+     * It names messages of every status and domain. Whoever hands them on decides
+     * which of them the reader may see, as the message search does.
+     */
+    public Set<String> liveMemberUids(PublicationIssue issue) {
         // Resolved on every call, and never remembered. Each caller -- the series
         // list, the strip, the timeline -- answers for the instant it was asked,
         // and a count served from a moment ago is a count that can disagree with
@@ -319,7 +331,7 @@ public class IssueMemberListService {
         // renders no why-line, and this runs once per open issue on the dashboard.
         MemberResolutionService.Resolution resolution =
                 resolutions.resolutionOf(issue, countInstant(issue, new Date()), includes, excludes);
-        return resolution == null ? null : resolution.members().size();
+        return resolution == null ? null : resolution.members();
     }
 
     /**

@@ -856,7 +856,10 @@ INTERNAL | EXTERNAL`. `NONE` — the default — is never offered; `EXTERNAL` wr
 - **Filtering by an issue.** The messages list carries a publication filter that round-trips through the
   URL and saved filters; print, export, the public REST API and the SOAP API all reach an issue's messages
   through the same filter string. A `PUBLISHED` or `RETIRED` issue resolves to its **frozen snapshot**; an
-  `OPEN` one is re-queried live. An unresolvable id **fails loudly** — it must never widen to "everything".
+  `OPEN` one is re-queried live, for staff only: to a visitor, an account with no role in the domain, the
+  public APIs and a mailing list's trigger it is an unresolvable id. Staff of any domain get its published
+  members; a draft added by hand is listed for staff of its own domain only. An unresolvable id
+  **fails loudly** — it must never widen to "everything".
 - **The membership panel in the editor.** A row is one **series**, not one issue: an in-force series
   re-lists a message in every edition, so a notice in force for two years belongs to a hundred-odd issues
   of it, and `issueCount` says how many. `FROZEN` (recorded when the issue was published) and `LIVE`
