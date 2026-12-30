@@ -263,6 +263,10 @@ rendered under the publication chip. As a list-level failure it would read "sear
 it would read "this publication contains nothing", which is worse because it looks like an answer. What
 a publication resolves to is defined in [../publications/domain-rules.md](../publications/domain-rules.md).
 
+The filter offers open issues as well as published ones. For staff an open issue gives the messages it
+holds at that moment, by the rule its own page and its count use, so the list, its print and its export
+move with it; for anybody else it is refused like an id nobody has.
+
 The first search does not wait for opaque ids to hydrate: a search fires as soon as the filter settles,
 and the pickers write the resolved entities back afterwards.
 

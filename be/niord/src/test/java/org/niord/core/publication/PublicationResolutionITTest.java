@@ -24,11 +24,16 @@ import org.junit.jupiter.api.Assumptions;
 import org.junit.jupiter.api.Test;
 import org.niord.core.publication.series.BindsRule;
 import org.niord.core.message.MemberSetDesignation;
+import org.niord.core.message.Message;
 import org.niord.core.message.MessageSearchParams;
 import org.niord.core.message.MessageSearchService;
+import org.niord.core.message.MessageSeries;
 import org.niord.core.message.PublicationMemberSetSource.Audience;
 import org.niord.core.publication.series.ContentMode;
+import org.niord.core.publication.series.CutoffDefault;
+import org.niord.core.publication.series.IssueCurationService;
 import org.niord.core.publication.series.IssueMember;
+import org.niord.core.publication.series.IssueMemberListService;
 import org.niord.core.publication.series.IssuePublishService;
 import org.niord.core.publication.series.IssueStatus;
 import org.niord.core.publication.series.IssueLifecycleService.TransitionRefusedException;
@@ -40,9 +45,15 @@ import org.niord.core.publication.series.PublicationSeries;
 import org.niord.core.publication.series.ReleaseMode;
 import org.niord.core.publication.series.SeriesCadence;
 import org.niord.core.publication.series.SeriesStatus;
+import org.niord.core.publication.series.criteria.IssueCriteriaVo;
+import org.niord.core.publication.series.criteria.MessageSeriesCriterionVo;
 import org.niord.core.publication.series.resolve.TimeRelation;
 import org.niord.core.publication.vo.MessagePublication;
 import org.niord.core.publication.vo.PublicationStatus;
+import org.niord.core.user.User;
+import org.niord.model.message.MainType;
+import org.niord.model.message.Status;
+import org.niord.model.message.Type;
 import org.niord.model.publication.PublicationType;
 import org.niord.test.ITTest;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -92,6 +103,12 @@ public class PublicationResolutionITTest extends ITTest {
 
     @Autowired
     org.niord.core.publication.series.PublicationSeriesService seriesService;
+
+    @Autowired
+    IssueCurationService curation;
+
+    @Autowired
+    IssueMemberListService memberList;
 
     @PersistenceContext
     EntityManager em;
@@ -254,6 +271,113 @@ public class PublicationResolutionITTest extends ITTest {
 
         assertTrue(designation.designatesMemberSet(),
                 "an OPEN issue must resolve for an authenticated caller; the editor previews it");
+    }
+
+    /**
+     * An open issue designates what it holds right now, for staff.
+     *
+     * Its member rows are written when it is published, so the rows answered zero
+     * messages for every issue still being prepared, while the filter offered it.
+     * The hand-made decisions count: a message left out is absent, one the criteria
+     * do not select is present when somebody added it.
+     */
+    @Test
+    @Transactional
+    public void anOpenIssueDesignatesWhatItHoldsNow() {
+        PublicationIssue open = openIssue();
+        MessageSeries own = messageSeries();
+        selects(open, own);
+        Message selected = message(own, IN_THE_PERIOD);
+        Message leftOut = message(own, IN_THE_PERIOD);
+        message(own, BEFORE_THE_PERIOD);
+        Message addedByHand = message(messageSeries(), IN_THE_PERIOD);
+        em.flush();
+        curation.exclude(open, leftOut.getUid(), user(), "goes in the next edition");
+        curation.include(open, addedByHand.getUid(), user(), "belongs in this edition");
+        em.flush();
+
+        MemberSetDesignation d = resolver.designate(ordered(open.getPublicId()), Audience.INTERNAL);
+
+        assertEquals(Set.of(selected.getUid(), addedByHand.getUid()), d.memberUids(),
+                "the filter does not list the messages the open issue holds");
+        assertEquals(memberList.liveMemberCount(open), d.memberUids().size(),
+                "the filter and the issue's own count disagree");
+        assertEquals(0L, em.createQuery("SELECT COUNT(m) FROM IssueMember m WHERE m.issue = :i", Long.class)
+                        .setParameter("i", open).getSingleResult(),
+                "filtering by an open issue wrote member rows");
+
+        assertThrows(TransitionRefusedException.class,
+                () -> resolver.designate(ordered(open.getPublicId()), Audience.PUBLIC),
+                "an issue nobody has released told the public what it holds");
+    }
+
+    /**
+     * An open issue that closes at the end of its period is read there once the
+     * period is over, as the issue page and its count read it.
+     */
+    @Test
+    @Transactional
+    public void anOpenIssueWhosePeriodIsOverIsReadAtItsPlannedCutoff() {
+        PublicationIssue open = openIssue();
+        MessageSeries own = messageSeries();
+        selects(open, own);
+        open.getSeries().setCutoffDefault(CutoffDefault.PERIOD_END);
+        Message inside = message(own, IN_THE_PERIOD);
+        message(own, AFTER_THE_PERIOD);
+        em.flush();
+
+        assertEquals(Set.of(inside.getUid()),
+                resolver.designate(ordered(open.getPublicId()), Audience.INTERNAL).memberUids(),
+                "a message published after the planned cut-off was listed in the issue");
+    }
+
+    /**
+     * An import copies the old system's member list onto an issue that is still
+     * open. The issue is read live all the same, as its own page reads it.
+     */
+    @Test
+    @Transactional
+    public void anImportedOpenIssueIsReadLiveToo() {
+        PublicationIssue open = openIssue();
+        MessageSeries own = messageSeries();
+        selects(open, own);
+        Message now = message(own, IN_THE_PERIOD);
+        Message then = message(messageSeries(), IN_THE_PERIOD);
+        memberRow(open, then.getUid(), 0);
+        em.flush();
+
+        assertEquals(Set.of(now.getUid()),
+                resolver.designate(ordered(open.getPublicId()), Audience.INTERNAL).memberUids());
+    }
+
+    /** Where nothing can be read live (no criteria, nothing added by hand), the imported rows still answer. */
+    @Test
+    @Transactional
+    public void anImportedOpenIssueWithoutCriteriaKeepsItsImportedMembers() {
+        PublicationIssue open = openIssue();
+        Message then = message(messageSeries(), IN_THE_PERIOD);
+        memberRow(open, then.getUid(), 0);
+        em.flush();
+
+        assertEquals(Set.of(then.getUid()),
+                resolver.designate(ordered(open.getPublicId()), Audience.INTERNAL).memberUids(),
+                "the filter lost the members the import brought");
+    }
+
+    /** An open issue beside a published one: the union, the published half from its rows. */
+    @Test
+    @Transactional
+    public void anOpenAndAPublishedIssueReturnTheUnion() {
+        PublicationIssue open = openIssue();
+        MessageSeries own = messageSeries();
+        selects(open, own);
+        Message live = message(own, IN_THE_PERIOD);
+        Message frozen = message(messageSeries(), IN_THE_PERIOD);
+        PublicationIssue published = publishedIssueWith(List.of(frozen.getUid()));
+
+        assertEquals(Set.of(live.getUid(), frozen.getUid()),
+                resolver.designate(ordered(open.getPublicId(), published.getPublicId()), Audience.INTERNAL)
+                        .memberUids());
     }
 
     /** A DRAFT legacy publication is refused publicly -- the status gate that was missing. */
@@ -875,18 +999,67 @@ public class PublicationResolutionITTest extends ITTest {
         PublicationIssue issue = issue(IssueStatus.PUBLISHED);
         int index = 0;
         for (String uid : uids) {
-            IssueMember member = new IssueMember();
-            member.setIssue(issue);
-            member.setMessageUid(uid);
-            member.setSortIndex(index++);
-            member.setFrozenMainType("NM");
-            member.setFrozenType("MISCELLANEOUS");
-            member.setFrozenStatus("PUBLISHED");
-            member.setSource(MemberSource.CRITERIA);
-            em.persist(member);
+            memberRow(issue, uid, index++);
         }
         em.flush();
         return issue;
+    }
+
+    private void memberRow(PublicationIssue issue, String uid, int sortIndex) {
+        IssueMember member = new IssueMember();
+        member.setIssue(issue);
+        member.setMessageUid(uid);
+        member.setSortIndex(sortIndex);
+        member.setFrozenMainType("NM");
+        member.setFrozenType("MISCELLANEOUS");
+        member.setFrozenStatus("PUBLISHED");
+        member.setSource(MemberSource.CRITERIA);
+        em.persist(member);
+    }
+
+    // The fixture's issues cover 1_700_000_000_000 to 1_700_600_000_000
+
+    private static final Date BEFORE_THE_PERIOD = new Date(1_699_900_000_000L);
+
+    private static final Date IN_THE_PERIOD = new Date(1_700_300_000_000L);
+
+    private static final Date AFTER_THE_PERIOD = new Date(1_700_700_000_000L);
+
+    /** A message series of the test's own, so the rest of the database cannot decide what an issue holds. */
+    private MessageSeries messageSeries() {
+        MessageSeries series = new MessageSeries();
+        series.setSeriesId(TestIds.id("ms-"));
+        series.setMainType(MainType.NM);
+        em.persist(series);
+        return series;
+    }
+
+    /** The issue's series takes the messages of the message series. */
+    private static void selects(PublicationIssue issue, MessageSeries messages) {
+        MessageSeriesCriterionVo criterion = new MessageSeriesCriterionVo();
+        criterion.setValues(new ArrayList<>(List.of(messages.getSeriesId())));
+        IssueCriteriaVo criteria = new IssueCriteriaVo();
+        criteria.getCriteria().add(criterion);
+        issue.getSeries().setCriteria(criteria);
+    }
+
+    private Message message(MessageSeries series, Date publishedAt) {
+        Message message = new Message();
+        message.setUid(UUID.randomUUID().toString());
+        message.setMessageSeries(series);
+        message.setMainType(MainType.NM);
+        message.setType(Type.TEMPORARY_NOTICE);
+        message.setStatus(Status.PUBLISHED);
+        message.setPublishDateFrom(publishedAt);
+        em.persist(message);
+        return message;
+    }
+
+    private User user() {
+        User user = new User();
+        user.setUsername(TestIds.user());
+        em.persist(user);
+        return user;
     }
 
     private PublicationIssue openIssue() {

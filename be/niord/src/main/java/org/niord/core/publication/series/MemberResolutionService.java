@@ -55,6 +55,7 @@ import org.niord.model.message.MainType;
 import org.niord.model.message.Status;
 import org.niord.model.message.Type;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.util.ArrayList;
 import java.util.Collection;
@@ -267,7 +268,13 @@ public class MemberResolutionService extends BaseService {
      * @param interval the issue's window
      * @param manualIncludes uids a curator added, or null
      * @param manualExcludes uids a curator removed, or null
+     * @throws UnresolvableOperandException if an operand names nothing. It does not
+     *         mark the transaction for rollback: nothing was written, and a reader
+     *         that answers "cannot be read" instead (the message search, the issue
+     *         list) would otherwise fail at its own commit. A caller that lets it
+     *         through, as the publish does, still rolls back
      */
+    @Transactional(noRollbackFor = UnresolvableOperandException.class)
     public Resolution resolve(ResolvedCriteria criteria, Interval interval,
                               Set<String> manualIncludes, Set<String> manualExcludes) {
         if (criteria == null || interval == null) {
