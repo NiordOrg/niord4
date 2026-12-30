@@ -1,5 +1,6 @@
 import { Component, computed, inject, signal, viewChild } from '@angular/core';
 import { TranslocoPipe, TranslocoService, translateSignal } from '@jsverse/transloco';
+import type { Subscription } from 'rxjs';
 
 import { AuthFacade } from '../../../../../core/auth/facades/auth.facade';
 import { TicketedDownloadService } from '../../../../../core/auth/services/ticketed-download.service';
@@ -89,6 +90,8 @@ export class MailingListsPage {
   protected readonly pager = createClientPager(this.filtered, ADMIN_PAGE_SIZE);
 
   protected readonly editorModel = signal<MailingListEditorModel | undefined>(undefined);
+  /** The details read in flight; a later New, edit or copy ends it, so a late answer opens nothing. */
+  private pendingDetails: Subscription | undefined;
   /** The list whose recipients drawer is open (`undefined` = closed). Open to plain admins. */
   protected readonly recipientsModel = signal<MailingList | undefined>(undefined);
 
@@ -109,6 +112,7 @@ export class MailingListsPage {
   }
 
   protected addMailingList(): void {
+    this.pendingDetails?.unsubscribe();
     this.editorModel.set({
       mode: 'add',
       mailingList: { mailingListId: '', active: true, descs: [], triggers: [] },
@@ -116,17 +120,24 @@ export class MailingListsPage {
   }
 
   protected editMailingList(list: MailingList): void {
-    this.api.getDetails(list.mailingListId).subscribe({
-      next: (details) => this.editorModel.set({ mode: 'edit', mailingList: details }),
-      error: () => this.notifications.error('admin.mailingLists.toast.loadError'),
-    });
+    this.openDetails(list, (details) => ({ mode: 'edit', mailingList: details }));
   }
 
   /** Copy = load the full details, then open in add mode with the id cleared (server POSTs create). */
   protected copyMailingList(list: MailingList): void {
-    this.api.getDetails(list.mailingListId).subscribe({
-      next: (details) =>
-        this.editorModel.set({ mode: 'add', mailingList: { ...details, mailingListId: '' } }),
+    this.openDetails(list, (details) => ({
+      mode: 'add',
+      mailingList: { ...details, mailingListId: '' },
+    }));
+  }
+
+  private openDetails(
+    list: MailingList,
+    toModel: (details: MailingList) => MailingListEditorModel,
+  ): void {
+    this.pendingDetails?.unsubscribe();
+    this.pendingDetails = this.api.getDetails(list.mailingListId).subscribe({
+      next: (details) => this.editorModel.set(toModel(details)),
       error: () => this.notifications.error('admin.mailingLists.toast.loadError'),
     });
   }

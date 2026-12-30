@@ -291,7 +291,9 @@ one subject per language.
 **Permission split.** The section opens to admin and sysadmin, but create, edit, copy, delete,
 import and export are sysadmin-only — a plain admin sees the list and manages recipients. The id is
 a user-entered string primary key, immutable after create and URL-encoded into every call; **Copy**
-loads the details and clears the id so the save creates rather than overwrites.
+loads the details and clears the id so the save creates rather than overwrites. Edit and Copy open the
+drawer when the details have loaded; a later New, Edit or Copy ends a read still in flight, so a late
+answer never replaces the list in the drawer.
 
 **Triggers.** Two kinds, edited as collapsible cards inside the drawer:
 
