@@ -61,7 +61,7 @@ export class PublicationAmendDialog {
   readonly visible = model(false);
 
   /** Where the issue's document comes from. `undefined` for an issue without one. */
-  readonly document = input<ReleaseDocument | undefined>('generated');
+  readonly document = input.required<ReleaseDocument | undefined>();
 
   /**
    * What the amend will do. Only a generated document is replaced: an uploaded

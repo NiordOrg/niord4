@@ -15,24 +15,22 @@ export type ReleaseDocument = 'generated' | 'uploaded' | 'uploadedAndGenerated' 
  * Where a release or an amend of this issue takes its document from, or
  * `undefined` where it has none.
  *
- * The server's own rule: a document is generated where the issue or its series
- * names a report, for every language whose file was not uploaded. A link is
- * the document only of a series of links. On a generated series the document is
- * generated beside it.
+ * The server generates a document where the issue or its series names a report,
+ * for every language whose file was not uploaded. A link does not stop it, so a
+ * link is the document only on a series of links, and not on an issue of one that
+ * was given a report of its own. A series of uploads needs a file in every
+ * language before a release, so there a report never comes into use.
  */
 export function releaseDocument(
   issue: PublicationIssue | undefined,
   series: PublicationSeries | undefined,
 ): ReleaseDocument | undefined {
   const mode = series?.contentMode ?? 'GENERATED_FROM_QUERY';
-  if (mode === 'EXTERNAL_LINK') {
-    return 'link';
-  }
   if (mode === 'UPLOADED_FILE') {
     return 'uploaded';
   }
   if (mode !== 'GENERATED_FROM_QUERY' && !issue?.reportId && !series?.reportId) {
-    return undefined;
+    return mode === 'EXTERNAL_LINK' ? 'link' : undefined;
   }
   const descs = issue?.descs ?? [];
   const uploaded = descs.filter((desc) => desc.fileSourceSticky === true).length;

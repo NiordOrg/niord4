@@ -708,7 +708,8 @@ Publishing an issue:
 . stamps the cut-off and freezes the list of messages: later changes to a message no longer move
   it in or out of the issue;
 . generates the document of a series that is generated from criteria, from its report, in each
-  language that has no uploaded file; an uploaded file is used as it is;
+  language that has no uploaded file; an uploaded file is used as it is (an issue of a series of
+  links is generated too, if a report was chosen for it under _Tailor issue_);
 . opens the issue's public period, and ends the public period of the issue it follows (a
   compilation's public period is set differently, see <<publication-compilations>>);
 . opens the next issue of a series with a frequency.

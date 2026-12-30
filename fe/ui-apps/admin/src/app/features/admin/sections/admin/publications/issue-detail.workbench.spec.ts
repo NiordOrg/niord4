@@ -1883,6 +1883,28 @@ describe('IssueDetail — messages published into a released period', () => {
     expect(document.querySelector('#publication-amend-reason')).not.toBeNull();
   });
 
+  /** The dialog is told where this issue's document comes from: an uploaded one is not replaced. */
+  it('does not promise to replace the document of a series of uploads', async () => {
+    const { fixture } = setup(
+      {
+        status: 'PUBLISHED',
+        publishedAt: PAST,
+        descs: [{ lang: 'da', name: 'Bilag', fileSource: 'UPLOADED', fileSourceSticky: true }],
+      },
+      { ...WEEKLY, reportId: undefined, contentMode: 'UPLOADED_FILE' } as PublicationSeries,
+    );
+    facade.publishedSinceRelease.set(ROWS);
+    await fixture.whenStable();
+
+    [...missedBanner(fixture)!.querySelectorAll<HTMLButtonElement>('button')]
+      .find((b) => b.textContent?.includes('admin.publications.amend.action'))!
+      .click();
+    await fixture.whenStable();
+    expect(document.querySelector('[data-testid="amend-effect"]')!.textContent?.trim()).toBe(
+      'admin.publications.amend.effectNotGenerated',
+    );
+  });
+
   /** One message is said in the singular. */
   it('says one message in the singular', async () => {
     const { fixture } = setup({ status: 'PUBLISHED', publishedAt: PAST });
@@ -1986,6 +2008,8 @@ describe('IssueDetail — releasing', () => {
   ])('names the origin of the document for %s', async (_case, contentMode, descs, origin) => {
     const { fixture } = setup({ status: 'OPEN', descs }, {
       ...WEEKLY,
+      // The editor asks for a report on a generated series only.
+      reportId: contentMode === 'GENERATED_FROM_QUERY' ? WEEKLY.reportId : undefined,
       contentMode,
     } as PublicationSeries);
 
@@ -1998,6 +2022,27 @@ describe('IssueDetail — releasing', () => {
     button(fixture, 'admin.publications.issue.publish')!.click();
     await fixture.whenStable();
     expect(said(document.querySelector('.dialog-panel')!.textContent!)).toEqual([origin]);
+  });
+
+  /**
+   * A report tailored onto one issue of a series of links makes the release
+   * generate the document, so the text does not say that only the link is used.
+   */
+  it('names a generated document for a linked issue with a report of its own', async () => {
+    const { fixture } = setup(
+      { status: 'OPEN', reportId: 'ntm', descs: [{ ...da, link: 'https://x.dk/a' }] },
+      { ...WEEKLY, reportId: undefined, contentMode: 'EXTERNAL_LINK' } as PublicationSeries,
+    );
+
+    expect(root(fixture).querySelector('[data-testid="issue-release"]')!.textContent).toContain(
+      'admin.publications.publish.document.generated',
+    );
+
+    button(fixture, 'admin.publications.issue.publish')!.click();
+    await fixture.whenStable();
+    const dialog = document.querySelector('.dialog-panel')!.textContent;
+    expect(dialog).toContain('admin.publications.publish.document.generated');
+    expect(dialog).not.toContain('admin.publications.publish.document.link');
   });
 
   /** A publication that is only a reference has no document to say anything about. */
