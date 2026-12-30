@@ -38,6 +38,7 @@ class Host {
 }
 
 function setup() {
+  const errors: { key: string; params?: Record<string, unknown> }[] = [];
   TestBed.configureTestingModule({
     providers: [
       { provide: APP_CONFIG, useValue: { apiBaseUrl: '/rest', appName: 'Niord', helpUrls: {} } },
@@ -47,7 +48,10 @@ function setup() {
       { provide: LanguageService, useValue: { selectedLanguage: () => 'en' } },
       {
         provide: NotificationService,
-        useValue: { success: () => undefined, error: () => undefined },
+        useValue: {
+          success: () => undefined,
+          error: (key: string, params?: Record<string, unknown>) => errors.push({ key, params }),
+        },
       },
     ],
   });
@@ -56,7 +60,7 @@ function setup() {
   const httpTesting = TestBed.inject(HttpTestingController);
   // The host-provided UsersFacade eagerly loads the lang-keyed lists catalog.
   httpTesting.expectOne('/rest/mailing-lists/search?lang=en').flush([]);
-  return { fixture, host: fixture.componentInstance, httpTesting };
+  return { fixture, host: fixture.componentInstance, httpTesting, errors };
 }
 
 interface EditorInternals {
@@ -138,7 +142,7 @@ describe('ContactEditor', () => {
   });
 
   it('a failed save keeps the drawer open and re-saveable', () => {
-    const { fixture, host, httpTesting } = setup();
+    const { fixture, host, httpTesting, errors } = setup();
     host.model.set({ mode: 'add', contact: { email: '' } });
     fixture.detectChanges();
     const editor = editorOf(fixture);
@@ -153,7 +157,35 @@ describe('ContactEditor', () => {
     expect(host.model()).toBeDefined();
     expect(host.savedCount).toBe(0);
     expect(editor.saving()).toBe(false);
+    expect(errors).toEqual([{ key: 'admin.users.contacts.toast.saveError', params: undefined }]);
   });
+
+  it.each(['add', 'edit'] as const)(
+    'a refused %s shows the reason and keeps the drawer open',
+    (mode) => {
+      const { fixture, host, httpTesting, errors } = setup();
+      host.model.set({ mode, contact: mode === 'add' ? { email: '' } : PERSISTED });
+      fixture.detectChanges();
+      if (mode === 'edit') {
+        httpTesting.expectOne('/rest/mailing-lists/search?contactEmail=a@x.dk').flush([]);
+      }
+      const editor = editorOf(fixture);
+
+      editor.form.email().value.set('bob@x.dk');
+      editor.save();
+      const detail = 'Contact with email bob@x.dk already exists';
+      httpTesting
+        .expectOne(mode === 'add' ? '/rest/contacts/contact/' : '/rest/contacts/contact/7')
+        .flush({ status: 400, detail }, { status: 400, statusText: 'Bad Request' });
+
+      expect(errors).toEqual([
+        { key: 'admin.users.contacts.toast.saveRefused', params: { detail } },
+      ]);
+      expect(host.model()).toBeDefined();
+      expect(host.savedCount).toBe(0);
+      expect(editor.saving()).toBe(false);
+    },
+  );
 
   it('Enter submits through the <form> binding, not just a direct save() call', () => {
     const { fixture, host, httpTesting } = setup();

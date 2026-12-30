@@ -8,7 +8,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { APP_CONFIG } from '../../../../core/config/app-config.token';
 import { DomainFacade } from '../../../../core/domain/facades/domain.facade';
-import { provideFakeAuthFacade } from '../../../../shared/testing/fake-auth';
+import { provideFakeAuthFacade, type FakeAuthOptions } from '../../../../shared/testing/fake-auth';
 import { provideTestTransloco } from '../../../../shared/testing/transloco-testing';
 import { TagsApiService } from '../../services/api/tags-api.service';
 import { MessageImportDialog } from './message-import-dialog';
@@ -31,7 +31,7 @@ interface DialogAccess {
   acceptsFile(name: string): boolean;
 }
 
-function setup(seriesIds: readonly string[] = ['NW-001']) {
+function setup(seriesIds: readonly string[] = ['NW-001'], auth: FakeAuthOptions = { admin: true }) {
   const tagsApi = {
     searchTags: vi.fn(() => of([])),
     getTagsByIds: vi.fn(() => of([])),
@@ -47,7 +47,7 @@ function setup(seriesIds: readonly string[] = ['NW-001']) {
       provideHttpClient(),
       provideHttpClientTesting(),
       provideRouter([]),
-      provideFakeAuthFacade({ isAuthenticated: true, admin: true }),
+      provideFakeAuthFacade({ isAuthenticated: true, ...auth }),
       { provide: APP_CONFIG, useValue: { apiBaseUrl: API_BASE_URL, appName: 'Niord' } },
       { provide: DomainFacade, useValue: domain },
       { provide: TagsApiService, useValue: tagsApi },
@@ -207,5 +207,26 @@ describe('MessageImportDialog — upload FormData assembly', () => {
     comp.upload();
     http.expectNone(IMPORT_URL);
     http.verify();
+  });
+});
+
+describe('MessageImportDialog — the link to the batch job', () => {
+  it.each([
+    { role: 'an administrator', auth: { admin: true }, shown: false },
+    { role: 'a system administrator', auth: { admin: true, sysadmin: true }, shown: true },
+  ])('$role sees the answer, and the link: $shown', ({ auth, shown }) => {
+    const { fixture, comp, http } = setup(['NW-001'], auth);
+    comp.open();
+    fixture.detectChanges();
+    comp.onFileSelected(fileChangeEvent(mkFile('archive.zip')));
+    comp.upload();
+    http.expectOne(IMPORT_URL).flush('Started batch job');
+    fixture.detectChanges();
+
+    const doc = (fixture.nativeElement as HTMLElement).ownerDocument;
+    expect(doc.querySelector<HTMLTextAreaElement>('textarea[readonly]')?.value).toBe(
+      'Started batch job',
+    );
+    expect(doc.querySelector('a[href="/sysadmin/batch/msg-archive-import"]') !== null).toBe(shown);
   });
 });

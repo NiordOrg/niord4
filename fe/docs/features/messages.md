@@ -578,7 +578,8 @@ part carrying the target series, an optional tag and four flags (assign new UIDs
 create base data, assign default series). With _preserve status_, the backend holds a verified or published
 message to the publish checks of the status endpoints and imports one that lacks something as a draft, with
 the reason in the job log. It starts an asynchronous batch job: the dialog shows the
-backend's acknowledgement and a link into the Batch Jobs monitor and **does not refresh the list**.
+backend's acknowledgement and **does not refresh the list**. A system administrator also gets a link
+into the Batch Jobs monitor, which admits nobody else.
 
 ## Bulk status update, compare, mailing-list reports
 

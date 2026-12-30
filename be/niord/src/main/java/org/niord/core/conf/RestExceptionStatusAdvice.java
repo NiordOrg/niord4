@@ -135,10 +135,10 @@ public class RestExceptionStatusAdvice {
      * handler, be thrown on, and lose the answer its cause has: the 400, 404 or 409 above, or the publication
      * advice's coded refusal.
      *
-     * <p>Every other failure of these types (a unique or foreign key, PROM8 and CONTACT3 among them; a lock that was
-     * not free; anything with no SQLState) is thrown on unchanged: Spring then goes on with the failure as if no
-     * handler had matched, and the container answers 500, as before. The more specific handlers above (the optimistic
-     * lock, the missing entity) still win for their own types.
+     * <p>Every other failure of these types (a unique or foreign key, PROM8 among them; a lock that was not free;
+     * anything with no SQLState) is thrown on unchanged: Spring then goes on with the failure as if no handler had
+     * matched, and the container answers 500, as before. The more specific handlers above (the optimistic lock, the
+     * missing entity) still win for their own types.
      *
      * <p>The database's sentence can hold the statement and its values, so it is logged and never sent. The log line
      * holds the wrapper's message too, which names the statement (and so the table): PostgreSQL's sentence for a value

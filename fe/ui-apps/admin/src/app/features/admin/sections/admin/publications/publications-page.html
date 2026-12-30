@@ -716,7 +716,7 @@
     titleKey="admin.publications.import.title"
     [uploadUrl]="api.uploadUrl()"
     entityKey="admin.sections.publications.label"
-    jobLink="/sysadmin/batch/publication-series-import"
+    [jobLink]="importJobLink()"
     (closed)="facade.refresh()"
   />
 

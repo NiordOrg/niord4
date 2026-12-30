@@ -17,6 +17,7 @@ import { LanguageService } from '../../../../../core/main-shell/services/languag
 import { NotificationService } from '../../../../../core/notifications/notification.service';
 import { Drawer } from '../../../../../shared/components/drawer/drawer';
 import { Select } from '../../../../../shared/forms/select/select';
+import { timeZoneOptions } from '../../../../../shared/utils/time-zone-options';
 import { AreasField } from '../../../../messages/components/areas-field/areas-field';
 import { CategoriesField } from '../../../../messages/components/categories-field/categories-field';
 import { MessageSeriesField } from '../../../../messages/components/message-series-field/message-series-field';
@@ -27,7 +28,6 @@ import {
   ZOOM_MAX,
   ZOOM_MIN,
   buildDomainPayload,
-  timeZoneOptions,
   type DomainFormValue,
 } from './domain-rules';
 import type { DomainEditorModel } from './domains-page';

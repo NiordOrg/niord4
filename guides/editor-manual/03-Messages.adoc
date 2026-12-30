@@ -686,10 +686,9 @@ A message imported as verified with a publish-from date is published by Niord at
 a minute when the date has passed, and that publication sets off the mailing lists as any other.
 
 Click _Import_ to start. The import runs as a batch job in the background: the dialog shows the
-answer under _Result_, with a _View batch job_ link to follow the job. The link opens the batch job
-page of _Sysadmin_, so it works for system administrators only; anyone else is told _Access denied._
-and taken to the _Home_ page. The list of messages is not updated by itself; search again when the
-job has finished.
+answer under _Result_. A system administrator also gets a _View batch job_ link there, which opens
+the job on the batch job page of _Sysadmin_. The list of messages is not updated by itself; search
+again when the job has finished.
 
 [#update-selection-status-action]
 ==== Update Selection Status Action

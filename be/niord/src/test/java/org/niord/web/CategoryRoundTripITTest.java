@@ -222,7 +222,7 @@ class CategoryRoundTripITTest extends RoundTripSupport {
         assertEquals(List.of(b, d), children(c), "the siblings' order after an unchanged save");
     }
 
-    /** A category with distinct sort orders among its siblings: equal ones are CAT3 (be/docs/potential-errors.md) */
+    /** A category with distinct sort orders among its siblings: equal ones fall back on the ids */
     private int createCategory(String name, Integer parentId, double siblingSortOrder) {
         Map<String, Object> body = map(
                 "type", "CATEGORY", "active", true, "siblingSortOrder", siblingSortOrder,

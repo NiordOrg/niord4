@@ -370,6 +370,15 @@ describe('DomainEditor', () => {
     expect(editor.form.timeZone().invalid()).toBe(false);
   });
 
+  it('offers UTC to a domain that has another zone', () => {
+    const { fixture, host } = setup();
+    const editor = open(fixture, host, {
+      mode: 'edit',
+      domain: { ...EXISTING, timeZone: 'Europe/Copenhagen' },
+    });
+    expect(editor.timeZones()).toContain('UTC');
+  });
+
   it('a domain with no persisted timezone opens blank and stays unsavable until one is picked', () => {
     const { fixture, host } = setup();
     const editor = open(fixture, host, {

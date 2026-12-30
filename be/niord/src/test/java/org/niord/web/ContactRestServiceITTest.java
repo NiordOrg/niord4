@@ -344,6 +344,20 @@ class ContactRestServiceITTest extends ITTest {
                 .body("data[0].email", is("it-rest-upd-renamed@example.com"));
     }
 
+    /** The answer holds the reason, which the contact's form shows. */
+    @Test
+    void updateContactToTheAddressOfAnotherContactReturns400WithTheReason() {
+        createContactAsAdmin("it-rest-taken@example.com", "First", "en");
+        int id = createContactAsAdmin("it-rest-taker@example.com", "Second", "en");
+
+        given().auth().oauth2(accessToken())
+                .contentType(ContentType.JSON)
+                .body(Map.of("id", id, "email", "it-rest-taken@example.com", "name", "Second", "language", "en"))
+                .when().put("/rest/contacts/contact/" + id)
+                .then().statusCode(400)
+                .body("detail", is("Contact with email it-rest-taken@example.com already exists"));
+    }
+
     @Test
     void updateContactWithMismatchedIdReturns400() {
         // Lower-case fixture data; the casing is immaterial for the "unchanged after rejected update"
