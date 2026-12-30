@@ -144,10 +144,11 @@ public final class CountryContractGuard {
     /**
      * The one configuration allowed to declare a {@link JwtDecoder}, and its nested classes. niord-base declares none:
      * Spring Boot builds it and adds every {@code OAuth2TokenValidator<Jwt>} bean, the {@code azp} check among them,
-     * and a decoder declared elsewhere switches that off.
+     * and a decoder declared elsewhere switches that off. A name of Spring Boot's that the compiler does not check:
+     * {@code CountryContractGuardTest} fails when a new version moves the class.
      */
     public static final String JWT_DECODER_CONFIGURATION =
-            "org.springframework.boot.security.oauth2.server.resource.autoconfigure.servlet.OAuth2ResourceServerJwtConfiguration";
+            "org.springframework.boot.security.oauth2.server.resource.autoconfigure.JwtDecoderConfiguration";
 
     /** The annotations that configure method security, which only niord-base's {@link SecurityConfig} carries */
     public static final List<String> METHOD_SECURITY_ANNOTATIONS = List.of(
@@ -414,7 +415,7 @@ public final class CountryContractGuard {
                     || declaring.startsWith(JWT_DECODER_CONFIGURATION + "$"))) {
                 findings.add("bean '" + bean + "' (JwtDecoder) declared by " + declaring + ": a decoder of its own "
                         + "switches off Spring Boot's, and with it the azp check; only Spring Boot's "
-                        + "OAuth2ResourceServerJwtConfiguration declares one");
+                        + "JwtDecoderConfiguration declares one");
             }
         }
 

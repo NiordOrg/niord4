@@ -88,7 +88,7 @@ Not checked, and refused by review: the hooks that run beside these, a servlet f
 `SecurityContextHolderStrategy` bean and a `BearerTokenResolver` bean. A country that needs one asks for an extension
 point.
 
-**The decoder.** A `JwtDecoder` bean is accepted only from Spring Boot's `OAuth2ResourceServerJwtConfiguration`.
+**The decoder.** A `JwtDecoder` bean is accepted only from Spring Boot's own `JwtDecoderConfiguration`.
 niord-base declares none: Spring Boot builds it and adds the `azp` check, and a decoder declared anywhere else switches
 that configuration off.
 
@@ -190,7 +190,9 @@ transitive); DK's `pom.xml` has the list:
 - `com.github.dasniko:testcontainers-keycloak` 3.4.0 (without `io.quarkus:quarkus-junit4-mock`);
 - `io.rest-assured:rest-assured` 6.0.0 and `org.awaitility:awaitility`;
 - as compile or runtime dependencies of the deployable: `org.postgresql:postgresql`, `spring-boot-starter-liquibase`,
-  `spring-boot-starter-artemis` and `org.apache.artemis:artemis-jakarta-server` (Artemis 2.54.0).
+  `spring-boot-starter-artemis` and `org.apache.artemis:artemis-jakarta-server`, both without a version and without
+  an `artemis.version` property: Spring Boot's dependency management, inherited with `niord-parent`, gives the version
+  the base product is tested with.
 
 A new country's `be/pom.xml`, which the kit's `init` writes from `templates/be/pom.xml.tmpl`, declares niord-base's
 test-jar and every dependency above.
@@ -204,10 +206,11 @@ runs (added in its C6) and a local check runs too: it fails unless
 `target/failsafe-reports/failsafe-summary-niord-country-build.xml` reports `completed` above 0 and `skipped` below
 `completed` (Failsafe counts a skipped test as completed, so a run without Docker would pass otherwise), and a
 Surefire report of `CountryContractGuardTest` exists under `target/surefire-reports/`. The country's `image.yml`
-has no count: it packages with `-DskipTests` after a green CI run, which has counted. `-DskipTests` skips the group
-with every other test, and a `-Dtest=` or
-`-Dit.test=` filter applies to it as well: the group's executions do not fail when the filter names none of their
-classes, so a country can run one test of its own. Two members skip themselves where they do not apply:
+has no count: it packages with `-DskipTests` after a green CI run, which has counted. `-DskipTests` skips
+the unit tests, the group's with them, and not the integration tests, which run after `package`: a command that goes
+as far as `verify` or `install` and is to run no test needs `-DskipITs` beside it. A `-Dtest=` or `-Dit.test=` filter
+applies to the group as well: its executions do not fail when the filter names none of their classes, so a country can
+run one test of its own. Two members skip themselves where they do not apply:
 `MessageHtmlCleanerTest`'s frontend checks outside a base product checkout, and `CountryDefaultsChecksTest` while the class path holds no
 `defaults/country/` and no `defaults/packs/`. A country whose `be/` ever becomes an aggregator with `pom` packaging sets
 `niord.countryGroup.skip` to `true` in that aggregator only: Surefire refuses `groups` on a project without a test

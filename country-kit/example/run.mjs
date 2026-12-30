@@ -60,8 +60,8 @@
  *      edited: init keeps no file and writes the tree's Maven wrapper; then set-up, pinned by both
  *      hashes. With --backend, which needs Docker (refused before anything is made when `docker
  *      info` fails, never skipped): niord-base and its test-jar installed from this tree's be/
- *      into the scratch repository as 4.0.0-example (`-pl niord install -DskipTests`, which still
- *      packages the test-jar), both jars checked; yy's `be/mvnw -B -ntp verify` against that
+ *      into the scratch repository as 4.0.0-example (`-pl niord install -DskipTests -DskipITs`,
+ *      which still packages the test-jar), both jars checked; yy's `be/mvnw -B -ntp verify` against that
  *      repository, its country build group on Testcontainers, with NIORD_HOME on Windows the
  *      run's <dir>/niord-home written with forward slashes (backslashes would work as well);
  *      then, under bash (NIORD_BASH, else Git's on Windows), be/scripts/check-country-build-group.sh

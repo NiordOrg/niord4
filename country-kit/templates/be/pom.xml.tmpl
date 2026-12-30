@@ -49,9 +49,6 @@
     <properties>
         <!-- Nothing manages this library's version, and without it the pom fails validate. -->
         <testcontainers-keycloak.version>3.4.0</testcontainers-keycloak.version>
-        <!-- The Spring Boot BOM's older Artemis calls a method Java 24 removed while the embedded
-             broker starts, so the broker fails on Java 25 (ARTEMIS-5374); 2.54.0 has the fix. -->
-        <artemis.version>2.54.0</artemis.version>
         <!-- A country ships a container image, never a jar in GitHub Packages. -->
         <maven.deploy.skip>true</maven.deploy.skip>
     </properties>

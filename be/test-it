@@ -11,8 +11,8 @@
 # Any further arguments are passed through to Maven. `--its-only` is this script's own flag: it is
 # taken off the arguments and answered by appending `-Dtest=_none_ -Dsurefire.failIfNoSpecifiedTests=false`
 # to the Maven call, which makes Surefire select no test and accept that (Failsafe selects by
-# `it.test` and reads neither). Surefire has no skip of its own -- `-DskipTests` skips Failsafe too,
-# and this script refuses it below -- and the pair given by hand is not the way for a whole suite:
+# `it.test` and reads neither). `-DskipTests` is refused below: Failsafe no longer reads it, so it would
+# skip the unit tests alone, which is what this flag is for. The pair given by hand is not the way for a whole suite:
 # `-Dtest=` on the command line lowers the floor below to one executed test, as a narrowed run should,
 # while the flag keeps it at 50 (the pair is appended after the floor is read). The backend CI's
 # integration job runs with it: its Unit tests job runs the unit suite in parallel.
@@ -81,9 +81,14 @@ fi
 
 # `-DskipITs` would leave the report directories empty and the check would then correctly, but
 # uselessly, fail. Say so up front instead: that flag belongs on `./mvnw verify`, not here.
+# `-DskipTests` skips the unit tests alone (Failsafe 3.6 does not read it): `--its-only` says that.
 for arg in "$@"; do
     case "$arg" in
-        -DskipITs|-DskipITs=true|-DskipTests|-DskipTests=true|-Dmaven.test.skip*)
+        -DskipTests|-DskipTests=true)
+            echo "test-it: $arg skips the unit tests only; use --its-only for that." >&2
+            exit 2
+            ;;
+        -DskipITs|-DskipITs=true|-Dmaven.test.skip*)
             echo "test-it: $arg skips the very tests this script exists to run." >&2
             echo "         Use ./mvnw verify $arg if that is what you want." >&2
             exit 2

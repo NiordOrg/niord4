@@ -663,7 +663,7 @@ jobs:
       # this one, and this job used to run them again (a minute of run 37513320751, 2026-10-06)
       # before Failsafe started. The flag is test-it's own: it appends the pair
       # `-Dtest=_none_ -Dsurefire.failIfNoSpecifiedTests=false` to the Maven call, so Surefire
-      # selects no test (-DskipTests would skip Failsafe too, and test-it refuses it; the pom is
+      # selects no test (test-it refuses -DskipTests, whose meaning the plugins changed; the pom is
       # untouched, so the country repositories that inherit it see nothing). test-it's report check
       # reads the Failsafe reports only, and its floor of 50 executed ITs stays, since the pair is
       # appended after the floor is read.

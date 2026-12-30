@@ -658,7 +658,8 @@ describe('the scaffold: the pom', () => {
       });
 
       it('has the properties and dependencies a country build needs', () => {
-        assert.match(pom, /<artemis\.version>2\.54\.0<\/artemis\.version>/);
+        // Spring Boot's dependency management, inherited with the parent, gives the broker's version.
+        assert.ok(!pom.includes('artemis.version'));
         assert.match(
           pom,
           /<testcontainers-keycloak\.version>3\.4\.0<\/testcontainers-keycloak\.version>/,

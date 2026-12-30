@@ -1466,7 +1466,7 @@ lines per pack the pom copies, naming the two paths its copies read:
 ```
 
 - It has no `<version>`: Spring Boot's parent manages `maven-antrun-plugin` (3.2.0 at Spring Boot
-  4.0.7), and the pom inherits that through `niord-parent`.
+  4.2.1), and the pom inherits that through `niord-parent`.
 - It is not the enforcer plugin's `requireFilesExist`: that rule refuses every path with `..` in
   it, staged or not (it compares the path with its canonical form), and the pom reaches `fe/` only
   through `${project.basedir}/../fe`.
