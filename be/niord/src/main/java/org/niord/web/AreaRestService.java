@@ -24,6 +24,7 @@ import org.niord.core.area.AreaService;
 import org.niord.core.area.vo.SystemAreaVo;
 import org.niord.core.batch.AbstractBatchableRestService;
 import org.niord.core.geojson.JtsConverter;
+import org.niord.core.message.MessageSearchParams;
 import org.niord.core.user.Roles;
 import org.niord.core.user.UserService;
 import org.niord.model.DataFilter;
@@ -80,7 +81,8 @@ public class AreaRestService extends AbstractBatchableRestService {
      * @param name  the search name
      * @param domain  if defined, restricts the search to the areas of the given domain
      * @param geometry  if true, only return areas with geometries
-     * @param limit the maximum number of results
+     * @param limit the maximum number of results, at most {@link MessageSearchParams#MAX_PAGE_SIZE}. The default 0 gives
+     *              none, so it is not raised to 1 as the message search does
      * @return the search result
      */
     @GetMapping(value = "/search", produces = "application/json;charset=UTF-8")
@@ -104,7 +106,7 @@ public class AreaRestService extends AbstractBatchableRestService {
                 .geometry(geometry)
                 .messageSorting(messageSorting)
                 .inactive(inactive)
-                .maxSize(limit);
+                .maxSize(Math.min(limit, MessageSearchParams.MAX_PAGE_SIZE));
 
         log.debug(String.format("Searching for areas: %s", params));
 
@@ -118,7 +120,7 @@ public class AreaRestService extends AbstractBatchableRestService {
                 .collect(Collectors.toList());
     }
 
-    /** Returns the area with the given IDs */
+    /** Returns the areas with the given IDs, at most {@link MessageSearchParams#MAX_PAGE_SIZE} */
     @GetMapping(value = "/search/{areaIds}", produces = "application/json;charset=UTF-8")
     public List<SystemAreaVo> searchAreaIds(@PathVariable("areaIds") String areaIds,
                                       @RequestParam(name = "lang", required = false) String lang,
@@ -136,7 +138,7 @@ public class AreaRestService extends AbstractBatchableRestService {
 
         return areaService.getAreaDetails(ids).stream()
                 .map(a -> a.toVo(SystemAreaVo.class, filter))
-                .limit(limit)
+                .limit(Math.min(limit, MessageSearchParams.MAX_PAGE_SIZE))
                 .collect(Collectors.toList());
     }
 

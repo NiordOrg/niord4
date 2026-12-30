@@ -244,7 +244,7 @@ class RepositoryRestServiceITTest extends ITTest {
         String storedRepoPath = stored.get(0);
         createdRepoFilePaths.add(storedRepoPath);
 
-        // The stored file name (last segment) — getUniqueFile may have renamed it, so derive it.
+        // The stored file name (last segment) — the upload may have numbered it, so derive it.
         String storedFileName = storedRepoPath.substring(storedRepoPath.lastIndexOf('/') + 1);
         // For a fresh unique folder there is no collision, so the name is preserved verbatim.
         org.junit.jupiter.api.Assertions.assertEquals(fileName, storedFileName);
@@ -287,7 +287,7 @@ class RepositoryRestServiceITTest extends ITTest {
 
     @Test
     void uploadTwiceIntoSameFolderYieldsDistinctStoredNames() {
-        // getUniqueFile() de-duplicates within a folder: the second upload of the same file name is
+        // an upload takes the first free name of the folder: the second upload of the same file name is
         // stored under a numbered variant ("name 2.ext"), so both files coexist.
         String tempPath = given().auth().oauth2(accessToken("editor"))
                 .when().get("/rest/repo/new-temp-dir")
