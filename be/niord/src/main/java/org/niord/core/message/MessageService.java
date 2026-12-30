@@ -1360,6 +1360,7 @@ public class MessageService extends BaseService {
             hist.setUser(userService.currentUser());
             hist.setStatus(message.getStatus());
             hist.setCreated(new Date());
+            // The row version, which the error below names too; the History tab counts the entries instead
             hist.setVersion(message.getVersion() + 1);
 
             // Create a snapshot of the message
@@ -1382,7 +1383,7 @@ public class MessageService extends BaseService {
     }
 
     /**
-     * Returns the message history for the given message ID
+     * Returns the message history for the given message ID, the newest entry first
      *
      * @param messageId the message ID
      * @return the message history

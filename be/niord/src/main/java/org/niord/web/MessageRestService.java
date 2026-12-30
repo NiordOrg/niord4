@@ -1037,7 +1037,9 @@ public class MessageRestService  {
     /***************************************/
 
     /**
-     * Returns the message history for the given message ID
+     * Returns the message history for the given message ID, the newest entry first. The entries are numbered
+     * 1, 2, 3 from the oldest as they are answered: the stored number is the version of the message's row,
+     * which can go up by more than one in a save, and entries from an older system can share a number.
      * @param messageId the message ID or message series ID
      * @return the message history
      */
@@ -1056,9 +1058,14 @@ public class MessageRestService  {
         // message series), not the viewing gate of getMessage, which admits any public-status message.
         checkMessageEditingAccess(message, EditOp.VIEW);
 
-        return messageService.getMessageHistory(message.getId()).stream()
+        List<MessageHistoryVo> history = messageService.getMessageHistory(message.getId()).stream()
                 .map(MessageHistory::toVo)
                 .collect(Collectors.toList());
+        int number = history.size();
+        for (MessageHistoryVo entry : history) {
+            entry.setVersion(number--);
+        }
+        return history;
     }
 
     /**

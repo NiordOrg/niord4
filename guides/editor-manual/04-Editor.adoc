@@ -1075,7 +1075,8 @@ image::EditorHistoryPage.png[The History page comparing two versions, 800]
 
 The table lists the versions with their *Version* number, when they were *Created*, the *User* who
 saved them ("System" for a change Niord made itself, such as publishing at the publish-from date)
-and the *Status* the message had.
+and the *Status* the message had. The newest version is at the top. The first saved version is
+number 1, and each later one gets the next number.
 
 Tick a version to see the message's data as it was saved then, and the attachments it had. Tick a
 second version to compare the two: the data is shown with what was _Added_, _Changed_ and

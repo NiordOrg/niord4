@@ -32,7 +32,7 @@ import java.util.Date;
 @Entity
 @NamedQueries({
     @NamedQuery(name = "MessageHistory.findByMessageId",
-                query = "SELECT mh FROM MessageHistory mh where mh.message.id = :messageId order by mh.created desc"),
+                query = "SELECT mh FROM MessageHistory mh where mh.message.id = :messageId order by mh.created desc, mh.id desc"),
         @NamedQuery(name = "MessageHistory.findRecentChangesByUser",
                 query = "SELECT mh FROM MessageHistory mh where mh.user = :user and mh.created > :date " +
                         " and mh.message.messageSeries in (:messageSeries)" +
@@ -53,6 +53,7 @@ public class MessageHistory extends BaseEntity<Integer> {
     @ManyToOne
     User user;
 
+    /** The version of the message's row at the save. It has gaps: the history a user reads is numbered when it is read */
     int version;
 
     @NotNull

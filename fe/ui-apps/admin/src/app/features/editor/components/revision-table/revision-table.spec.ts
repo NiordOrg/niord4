@@ -59,7 +59,7 @@ describe('RevisionTable', () => {
   });
 
   it('ticks only the selected one of two entries with the same version number', async () => {
-    // A message carried over from an older system can hold two entries numbered alike.
+    // The backend numbers the entries without repeats; the selection does not rely on it.
     const revisions = [rev(4), rev(3, Date.UTC(2016, 4, 2, 9)), rev(3, Date.UTC(2016, 4, 1, 9))];
     const fixture = setup(revisions, [revisions[2]]);
     await fixture.whenStable(); // ngModel writes the checked state after a microtask

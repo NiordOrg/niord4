@@ -11,8 +11,8 @@ import { LocaleDatePipe } from '../../../../shared/pipes/locale-date.pipe';
  * chrome with the other list tables; an empty history deliberately shows ONLY the header, with NO
  * "no revisions" empty row.
  *
- * A row is the entry itself, never its version number: a message carried over from an older system
- * can hold two entries with the same number, and each is selected on its own.
+ * A row is the entry itself, never its version number: the number is what the backend counts for the
+ * list it answers, and is only shown.
  */
 @Component({
   selector: 'app-revision-table',
