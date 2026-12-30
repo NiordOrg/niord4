@@ -276,7 +276,10 @@ links has only the file and link patterns.
 | Sort messages by, Sort direction
 | The order of the messages in the document: by _Areas_, _Publish date_, _Event dates_,
   _Follow-up date_ or _ID_, _Ascending_ or _Descending_. _The domain's sort order_ leaves the order
-  to the publication's domain, and to areas, ascending, when the domain sets none.
+  to the publication's domain, and to areas, ascending, when the domain sets none. A document whose
+  messages are sorted by area, whichever of the two decided it, can have a heading for each area; in
+  any other order it has none. The contents list of a report links to these headings, and reads its
+  page numbers from them.
 
 | A separate file per language
 | Whether each language gets its own document, or one document serves every language.

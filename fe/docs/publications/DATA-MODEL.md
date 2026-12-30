@@ -1314,7 +1314,7 @@ The document holds the *filter*. Everything that decides **behaviour** stays on 
 | The status conjunct | **Resolver invariant** (§8.4 RI-1) | Not authorable. `status ∈ Status.isPublic()` (`niord-model/…/message/Status.java:57`), never `status == PUBLISHED`: all 2,324 blank-era members are `EXPIRED` or `CANCELLED` and **zero** are `PUBLISHED`, so a literal current-status filter empties every historical issue. The prototype's "Status Publiceret" chip implements this wrongly and must not be copied. **MODEL-VERIFICATION §5.10; REVIEW R2.** |
 | Interval bounds | `PublicationIssue.intervalFrom` / `.intervalTo` | Per issue, not per series. |
 | The cut-off | `PublicationIssue.cutoffStampedAt` | Per issue; stamped, not derived. |
-| `messageSortBy` / `messageSortOrder` | `PublicationSeries` columns | Promoted out of the untyped `printSettings` map, where they silently rewrote the PDF's contents (**ADD-005**). They decide whether the PDF has area headings at all (`MessageReportRestService.java:314`). |
+| `messageSortBy` / `messageSortOrder` | `PublicationSeries` columns | Promoted out of the untyped `printSettings` map, where they silently rewrote the PDF's contents (**ADD-005**). They decide whether the PDF has area headings at all: an issue's document has them when the RESOLVED sort (RI-9) is `AREA`, so also when the series names no sort and its domain, or the default, says area. |
 | `advancedExpression` | **Nowhere.** No column, no node kind | **C4** cuts the hatch from Phase 1 entirely. The union below keeps a later hatch purely additive. |
 | A `status` / `messageStatus` node | **Nowhere.** Rejected at save (V-C5) | See the status-conjunct row above. |
 
