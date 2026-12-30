@@ -1117,7 +1117,7 @@ Maps 1:1 to `PeriodicalType` (`publication/vo/PeriodicalType.java:22-27`) with `
 | `ISO_WEEK_YEAR` | Issue derives `week` (+ `weekTo`) and `year` from the **ISO week and ISO week-year** of the cut-off | 1001 weekly issues |
 | `YEAR_EDITION` | Issue derives `year` + an `edition` that resets each year | `firing-areas-2017-v1`/`-v2`, `nm-almanac-2020-v1`/`-v2` |
 | `MONTH_YEAR` | Month + year | **Speculative — zero production instances** |
-| `EDITION_SEQUENCE` | A never-resetting edition counter | **Speculative — zero production instances** |
+| `EDITION_SEQUENCE` | A never-resetting edition counter: a new issue gets the previous issue's number plus one (`domain-rules.md`, "Numbering and naming"). Under every other scheme a new issue gets `1` | **Speculative — zero production instances** |
 | `NONE` | No derived numbering; the issue is named freely | one-offs |
 
 **Conflict resolved** in favour of these five over a proposed `{WEEK_YEAR, EDITION, MONTH_YEAR, NONE}`: `ISO_WEEK_YEAR` names the ISO-week/ISO-week-year pairing that legacy got wrong (it pairs a correct ISO week with the *calendar* year, so a 31.12.2025 cut-off yields "EfS uge 1 - **2025**"), and splitting `YEAR_EDITION` from `EDITION_SEQUENCE` is what makes a reset policy derivable instead of needing its own column.
@@ -2063,7 +2063,7 @@ It also does not absorb `API-CONTRACT.md` §11: that list carries contract-side 
 
 - **Migration V10 — the rest of the resolved operands on a published issue.** `PublicationIssue` gains nullable snapshot columns for the main types, areas, categories and charts the criteria resolved to at release (the message series were already frozen). NULL = the criteria did not select on that facet; no backfill. Idempotent like V6/V8/V9.
 - **Membership uniqueness is V7**, not a later migration: `UK_issue_member_issue_uid` / `UK_issue_override_issue_uid` (`UNIQUE (issue_id, messageUid)`) have existed since V7; the duplicate V11 written for queue item B-10 was removed before it shipped.
-- **`publishedAt` is the release action's own instant**, never the chosen cut-off — the importer and the publish agree on this now (the publish stamped the cut-off into it in the first Stage A cut).
+- **`publishedAt` is the release action's own instant**, never the chosen cut-off (the publish stamped the cut-off into it in the first Stage A cut). An issue carried over from the previous system without a known release holds its public start there instead, which may lie in the future.
 - **`intervalToSource = RECOVERED`** on a yearly issue whose year-end the import had to invent; `NOMINAL` where the archive recorded one.
 - **`PublicationIssueDesc.replacedBy / replacedAt`** (Stage B): who replaced a published language's file, and when; written only on a replacement, never on a first upload.
 

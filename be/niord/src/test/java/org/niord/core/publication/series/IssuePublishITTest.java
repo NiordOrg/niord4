@@ -761,6 +761,61 @@ public class IssuePublishITTest extends ITTest {
                 "is no longer ACTIVE");
     }
 
+    /**
+     * The next issue has an edition from its first moment, as an issue made by hand has.
+     *
+     * Without one, a name that prints the edition had nothing in its place.
+     */
+    @Test
+    @Transactional
+    public void theNextIssueOfAWeeklySeriesIsItsPeriodsFirstEdition() {
+        assertNextEdition(numbered(NumberingScheme.ISO_WEEK_YEAR), "7", "1");
+    }
+
+    /** A running edition number goes one up with each issue. */
+    @Test
+    @Transactional
+    public void theNextIssueOfARunningSeriesTakesTheNextNumber() {
+        assertNextEdition(numbered(NumberingScheme.EDITION_SEQUENCE), "7", "8");
+    }
+
+    /** An edition written in words is nothing to count from: the highest number in the series is, or nothing is. */
+    @Test
+    @Transactional
+    public void aRunningNumberAfterAnEditionInWordsContinuesFromTheHighest() {
+        PublicationSeries s = numbered(NumberingScheme.EDITION_SEQUENCE);
+        Date stamp = new Date(1_700_000_000_000L);
+        for (String edition : List.of("4", "12", "9")) {
+            stamp = new Date(stamp.getTime() - 7 * 24 * 3600_000L);
+            publishedIssue(s, stamp, null, PublicWindowSource.DERIVED, IssueStatus.PUBLISHED).setEdition(edition);
+        }
+        assertNextEdition(s, "Summer", "13");
+        assertNextEdition(numbered(NumberingScheme.EDITION_SEQUENCE), "Summer", "1");
+    }
+
+    private PublicationSeries numbered(NumberingScheme scheme) {
+        PublicationSeries s = series(SeriesCadence.WEEKLY, TimeRelation.PUBLISHED_IN_INTERVAL,
+                ReleaseMode.MANUAL_GATE, NextIssueCreation.AUTO_ON_PUBLISH, SeriesStatus.ACTIVE);
+        s.setNumberingScheme(scheme);
+        s.getDescs().get(0).setNameSuggestionPattern("No ${edition}, ${year}");
+        return s;
+    }
+
+    /** Publishes an issue with this edition, and reads the edition and the name of the issue it opens. */
+    private void assertNextEdition(PublicationSeries s, String edition, String expected) {
+        Date stamp = new Date(1_700_000_000_000L);
+        PublicationIssue i = issue(s, new Date(stamp.getTime() - 7 * 24 * 3600_000L));
+        i.setEdition(edition);
+        em.flush();
+        var result = publishService.publish(i.getId(),
+                new IssuePublishService.PublishRequest(IssuePublishService.PublishRequest.ALL_WARNINGS, null, stamp));
+        em.flush();
+        em.clear();
+        PublicationIssue next = issues.findByPublicId(result.successorId());
+        assertEquals(expected, next.getEdition(), "the edition after " + edition);
+        assertEquals("No " + expected + ", 2023", next.getDescs().get(0).getName(), "and the name that prints it");
+    }
+
     private void assertNoSuccessor(PublicationSeries s, String why) {
         Date stamp = new Date(1_700_000_000_000L);
         // An IN_FORCE_AT_CUTOFF issue has NO lower bound -- 531 production issues

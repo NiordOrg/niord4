@@ -101,7 +101,9 @@ import java.util.List;
  * in an order that cannot be got wrong without the last one refusing for a
  * reason naming none of the earlier three. Link-backed, query-backed and empty
  * publications finish here in a single request; an uploaded one comes back with
- * publishable = false and the caller attaches the bytes.
+ * publishable = false and the caller attaches the bytes. That is a create with
+ * active = true. With active = false it stays a draft, whatever it holds, until
+ * its issue is published, which activates the series.
  */
 @RestController
 @RequestMapping("/rest/one-off-publications")
@@ -396,7 +398,7 @@ public class OneOffRestService {
     // ------------------------------------------------------------------ writes
 
     /**
-     * Create, and take it as far towards live as its content allows.
+     * Create, and take it as far towards live as its content allows when asked to.
      *
      * Activation is validated exactly as the status transition would validate it
      * rather than skipped: a one-off that reaches the list unactivatable is a

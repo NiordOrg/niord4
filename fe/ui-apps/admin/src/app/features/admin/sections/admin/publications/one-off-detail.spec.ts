@@ -1259,6 +1259,43 @@ describe('OneOffDetail', () => {
   });
 
   /**
+   * A release that breaks the publication's rules says which, not that a save failed.
+   *
+   * A draft may be unfinished, and its release is what asks for the rest: a
+   * citable publication needs a reference format in each language.
+   */
+  it('lists the rules a refused release named', async () => {
+    const { fixture, httpTesting, element } = await setup({
+      publication: { ...PUBLICATION, issueStatus: 'OPEN', publishable: true },
+      issue: { ...ISSUE, status: 'OPEN' } as unknown as PublicationIssue,
+    });
+    const page = fixture.componentInstance as unknown as { publish: () => void };
+    page.publish();
+    fixture.debugElement.injector.get(ConfirmService).active()!.accept();
+    await fixture.whenStable();
+
+    httpTesting
+      .expectOne((r) => r.method === 'PUT' && r.url.endsWith('/publish'))
+      .flush(
+        {
+          code: 'SERIES_INVALID',
+          message: 'refused',
+          fieldErrors: [
+            { rule: 'S-13', field: 'descs/da/messageReferenceFormat', message: 'da' },
+            { rule: 'S-13', field: 'descs/en/messageReferenceFormat', message: 'en' },
+          ],
+        },
+        { status: 400, statusText: 'Bad Request' },
+      );
+    await fixture.whenStable();
+
+    const refusal = element.querySelector('.message-error');
+    expect(refusal?.textContent).toContain('admin.publications.oneOff.detail.publishFailed');
+    expect(refusal?.textContent).not.toContain('admin.publications.error.seriesInvalid');
+    expect(refusal?.querySelectorAll('li').length).toBe(1);
+  });
+
+  /**
    * Released a moment ago is public now, not scheduled.
    *
    * The release stamps the start of the public period with the server's own

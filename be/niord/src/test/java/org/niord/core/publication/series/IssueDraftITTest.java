@@ -458,6 +458,35 @@ public class IssueDraftITTest extends ITTest {
     }
 
     /**
+     * A running edition number is counted from the issue before, and the dialog proposes the number the create stores.
+     *
+     * Any other numbering starts at 1 for each issue, whatever the one before it was called.
+     */
+    @Test
+    @Transactional
+    public void theDraftProposesTheEditionTheCreateStores() {
+        for (NumberingScheme scheme : List.of(NumberingScheme.EDITION_SEQUENCE, NumberingScheme.ISO_WEEK_YEAR)) {
+            PublicationSeries s = series(TimeRelation.PUBLISHED_IN_INTERVAL, "Nr. ${edition}");
+            s.setNumberingScheme(scheme);
+            boolean running = scheme == NumberingScheme.EDITION_SEQUENCE;
+            Date stamp = wednesday(2026, 7, 1);
+            PublicationIssue published = publishedIssue(s, wednesday(2026, 6, 24), stamp);
+            assertEquals("1", published.getEdition(), "the first issue of a series");
+            published.setEdition("7");
+            em.flush();
+
+            IssueDraftVo draft = drafts.draft(s, null, null, null, new Date());
+            assertEquals(running ? "8" : "1", draft.getEdition(), scheme + ": proposed");
+            assertEquals(running ? "Nr. 8" : "Nr. 1", nameOf(draft, "da"), scheme + ": the proposed name");
+
+            PublicationIssue created = lifecycle.create(s, draft.getIntervalFrom(), IntervalBoundSource.STAMPED,
+                    draft.getIntervalTo(), user());
+            assertEquals(draft.getEdition(), created.getEdition(), scheme + ": created");
+            assertEquals(nameOf(draft, "da"), created.getDescs().get(0).getName(), scheme + ": the created name");
+        }
+    }
+
+    /**
      * A series that selects no messages lists nothing in force either, so it is not told that it does.
      *
      * It has no period start all the same, and a start typed into the draft is not kept by the create. That is

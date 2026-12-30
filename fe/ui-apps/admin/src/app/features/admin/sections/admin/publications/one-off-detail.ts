@@ -28,6 +28,7 @@ import {
 } from '../../../services/api/publication-series-api.service';
 import { OneOffDetailFacade } from './one-off-detail.facade';
 import { OneOffEditor, type OneOffEditorModel } from './one-off-editor';
+import { seriesRuleTexts } from './publication-errors';
 import { PublicationForeignDomain } from './publication-foreign-domain';
 import { AVAILABILITIES, auditActionKey, auditActorKey, ownerTransfer } from './publication-status';
 import {
@@ -587,6 +588,14 @@ export class OneOffDetail {
       ? undefined
       : this.facade.errorKey(),
   );
+
+  /** The rules behind that refusal, in the words the editor uses. Empty for any other refusal. */
+  protected failedRules(): readonly string[] {
+    return seriesRuleTexts(
+      (key, params) => this.transloco.translate(key, params),
+      this.facade.failedRules(),
+    );
+  }
 
   protected dateTime(value: number | undefined): string {
     return value === undefined ? '' : this.locale.formatDateTime(new Date(value));

@@ -239,6 +239,9 @@ public class PublishChecklistService extends BaseService {
     @Inject
     IssueResolutionService resolutions;
 
+    @Inject
+    PublicationSeriesService seriesService;
+
     private static final DateTimeFormatter CHECKLIST_STAMP =
             DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm");
 
@@ -351,10 +354,13 @@ public class PublishChecklistService extends BaseService {
         // source period, which only a compilation has at all.
         boolean compiled = MembershipRegime.of(series) == MembershipRegime.COMPILED;
 
-        // 1
+        // 1. A one-off is a draft until its release, which activates it, so a draft
+        // one-off passes when it meets the rules of an activation. A draft series is
+        // activated on its own page, and nothing goes out from it before that.
+        boolean releasable = series.getStatus() == SeriesStatus.ACTIVE || series.getStatus() == SeriesStatus.RETIRED
+                || (series.isOneOff() && seriesService.activationErrorsOf(series).isEmpty());
         rows.add(row("ISSUE_OPEN", Severity.BLOCK,
-                issue.getStatus() == IssueStatus.OPEN
-                        && (series.getStatus() == SeriesStatus.ACTIVE || series.getStatus() == SeriesStatus.RETIRED),
+                issue.getStatus() == IssueStatus.OPEN && releasable,
                 detail("ISSUE_OPEN.status",
                         "status is " + issue.getStatus() + ", series is " + series.getStatus(),
                         "status", issue.getStatus() == null ? null : issue.getStatus().name(),

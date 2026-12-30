@@ -76,7 +76,16 @@
   @if (pageErrorKey(); as key) {
     <div class="message message-error mb-4" role="alert">
       <app-icon name="lucideTriangleAlert" class="message-icon" />
-      <span>{{ key | transloco }}</span>
+      <div>
+        <span>{{ key | transloco }}</span>
+        @if (failedRules().length > 0) {
+          <ul class="mt-1 list-disc pl-5">
+            @for (rule of failedRules(); track rule) {
+              <li>{{ rule }}</li>
+            }
+          </ul>
+        }
+      </div>
     </div>
   }
   <!-- The category below is named from this read: a failure is said, not shown as a raw id. -->
