@@ -511,10 +511,13 @@ The publication **picker** reads two catalogues at once: publication issues, and
 by the previous system, which cannot gain a status or a language flag because their payload is a
 published XSD with a fixed field order. Both halves are asked, the answers are merged on the shared id
 with **issues winning a collision**, and **a failing half is not an empty half** — only a failure on
-both is a failure. The page-size parameter is `maxSize` on both halves; `limit` is read by neither, so
-sending it silently leaves the server on its own default however large a page was asked for, and
-nothing says the list was cut — page through instead. Id hydration applies **no status narrowing**:
-a message citing a publication that was later withdrawn must still render what it cited.
+both is a failure. The issue half requires the `user` role, so a guest and a signed-in user without
+that role in the session domain are answered by the other half alone, which is open to all and
+merges the published issues in; its failure is then the search's failure. The page-size parameter is
+`maxSize` on both halves; `limit` is read by neither, so sending it silently leaves the server on
+its own default however large a page was asked for, and nothing says the list was cut — page through
+instead. Id hydration applies **no status narrowing**: a message citing a publication that was later
+withdrawn must still render what it cited.
 See `ui-apps/admin/src/app/features/messages/services/api/publications-api.service.ts`.
 
 **`maxSize` and `limit` are two parameters with two jobs**, and neither substitutes for the other:

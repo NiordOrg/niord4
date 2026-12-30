@@ -205,7 +205,9 @@ interface PageInternals {
   submitDraft: (decision: { recovered: boolean }) => void;
   transferDialogOpen: () => boolean;
   submitTransfer: (decision: { domainId: string; reason: string }) => void;
+  transferErrorKey: () => string | undefined;
   withdrawDialogOpen: () => boolean;
+  withdrawErrorKey: () => string | undefined;
   submitWithdraw: (reason: string) => void;
 }
 
@@ -2199,6 +2201,95 @@ describe('PublicationsPage — the one-off row', () => {
     for (const pending of httpTesting.match(() => true)) {
       pending.flush([]);
     }
+  });
+
+  /**
+   * The refusal says the publication was read again, so the table is.
+   *
+   * The dialog stays open with its sentence, and pressing again sends the
+   * revision that was just read rather than the one the server has refused.
+   */
+  for (const code of ['STALE_VERSION', 'ISSUE_BUSY']) {
+    it(`reads the table again when a withdrawal is refused with ${code}`, async () => {
+      const { fixture, page, httpTesting } = await setup({ oneOffs: [oneOff(true)] });
+      const isRetire = (r: { url: string }) =>
+        r.url === '/rest/publication-issues/issue/fyrliste-2026-1/retire';
+
+      page.oneOffMenus().get('fyrliste-2026')?.at(-1)?.command?.();
+      fixture.detectChanges();
+      page.submitWithdraw('replaced by the 2027 edition');
+      httpTesting
+        .expectOne(isRetire)
+        .flush({ code, message: code }, { status: 409, statusText: 'Conflict' });
+      fixture.detectChanges();
+
+      httpTesting
+        .expectOne((r) => r.url.endsWith('/one-off-publications/'))
+        .flush([oneOff(true, { issueVersion: 5 })]);
+      fixture.detectChanges();
+      expect(page.withdrawDialogOpen()).toBe(true);
+      expect(page.withdrawErrorKey()).toBe(
+        code === 'STALE_VERSION'
+          ? 'admin.publications.error.staleVersion'
+          : 'admin.publications.error.issueBusy',
+      );
+
+      page.submitWithdraw('replaced by the 2027 edition');
+      const second = httpTesting.expectOne(isRetire);
+      expect(second.request.params.get('version')).toBe('5');
+      second.flush({});
+      fixture.detectChanges();
+      expect(page.withdrawDialogOpen()).toBe(false);
+      flushAll(httpTesting);
+    });
+  }
+
+  it('reads the table again when a move is refused as out of date', async () => {
+    const { fixture, page, httpTesting } = await setup({
+      oneOffs: [oneOff(true, { series: { version: 3 } })],
+      transferTargets: ['niord-nm'],
+    });
+    const owner = '/rest/publication-series/series/fyrliste-2026/owner';
+    const decision = { domainId: 'niord-nm', reason: 'ruled at the desk review' };
+
+    (page.oneOffMenus().get('fyrliste-2026') ?? [])[1].command?.();
+    fixture.detectChanges();
+    page.submitTransfer(decision);
+    const first = httpTesting.expectOne(owner);
+    expect(first.request.body).toMatchObject({ version: 3 });
+    first.flush({ code: 'STALE_VERSION' }, { status: 409, statusText: 'Conflict' });
+    fixture.detectChanges();
+
+    httpTesting
+      .expectOne((r) => r.url.endsWith('/one-off-publications/'))
+      .flush([oneOff(true, { series: { version: 4 } })]);
+    fixture.detectChanges();
+    expect(page.transferDialogOpen()).toBe(true);
+    expect(page.transferErrorKey()).toBe('admin.publications.error.staleVersion');
+
+    page.submitTransfer(decision);
+    const second = httpTesting.expectOne(owner);
+    expect(second.request.body).toMatchObject({ version: 4 });
+    second.flush({});
+    fixture.detectChanges();
+    expect(page.transferDialogOpen()).toBe(false);
+    flushAll(httpTesting);
+  });
+
+  /** Any other refusal is about the request, and the table is still right. */
+  it('reads nothing again when a withdrawal is refused for another reason', async () => {
+    const { fixture, page, httpTesting } = await setup({ oneOffs: [oneOff(true)] });
+
+    page.oneOffMenus().get('fyrliste-2026')?.at(-1)?.command?.();
+    fixture.detectChanges();
+    page.submitWithdraw('replaced by the 2027 edition');
+    httpTesting
+      .expectOne((r) => r.url.endsWith('/retire'))
+      .flush({ code: 'ISSUE_NOT_OPEN' }, { status: 409, statusText: 'Conflict' });
+    fixture.detectChanges();
+
+    expect(httpTesting.match(() => true)).toEqual([]);
+    expect(page.withdrawDialogOpen()).toBe(true);
   });
 
   /** A publication whose issue this payload does not name has nothing to withdraw. */

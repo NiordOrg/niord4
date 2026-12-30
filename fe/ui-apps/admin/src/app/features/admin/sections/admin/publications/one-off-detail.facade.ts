@@ -22,7 +22,7 @@ import {
   type PublicationIssue,
 } from '../../../services/api/publication-series-api.service';
 import { DomainFacade } from '../../../../../core/domain/facades/domain.facade';
-import { publicationErrorKey, seriesNotFound } from './publication-errors';
+import { publicationErrorKey, refusedAsBehind, seriesNotFound } from './publication-errors';
 import { ownerVerdict } from './series-rules';
 
 interface OneOffDetailState {
@@ -325,6 +325,13 @@ export class OneOffDetailFacade {
     );
   }
 
+  /**
+   * Send one write, and read the publication again after it.
+   *
+   * After a refusal too, where the refusal says the page is behind: the sentence
+   * then says the publication was read again, and the next attempt carries the
+   * revision the server will accept. The refusal stays on the screen.
+   */
   private run(call: Observable<unknown>, fallbackKey: string, onDone?: () => void): void {
     this.busy.set(true);
     this.failure.set(undefined);
@@ -337,6 +344,9 @@ export class OneOffDetailFacade {
       error: (response: unknown) => {
         this.busy.set(false);
         this.failure.set(publicationErrorKey(response, fallbackKey));
+        if (refusedAsBehind(response)) {
+          this.refreshTick.update((tick) => tick + 1);
+        }
       },
     });
   }

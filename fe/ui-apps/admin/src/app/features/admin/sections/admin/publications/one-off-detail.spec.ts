@@ -1488,6 +1488,61 @@ describe('OneOffDetail', () => {
     expect(dialog.startRequired()).toBe(true);
   });
 
+  /**
+   * A refusal that says the page is behind reads the publication again.
+   *
+   * The sentence promises it, and without it the page keeps the revision the
+   * server has just refused, so every further press is refused as well.
+   */
+  for (const code of ['STALE_VERSION', 'ISSUE_BUSY']) {
+    it(`reads the publication again on ${code}, keeps the sentence and sends the new revision next`, async () => {
+      const { fixture, httpTesting, element } = await setup();
+      const page = fixture.componentInstance as unknown as { submitWithdraw: (r: string) => void };
+      const retire = () =>
+        httpTesting.expectOne(
+          (r) =>
+            r.method === 'PUT' && r.url === `${BASE}/publication-issues/issue/${ISSUE_ID}/retire`,
+        );
+
+      page.submitWithdraw('Superseded');
+      await fixture.whenStable();
+      retire().flush({ code, message: code }, { status: 409, statusText: 'Conflict' });
+      await settle();
+
+      answer(httpTesting, { publication: { ...PUBLICATION, issueVersion: 8 } });
+      await fixture.whenStable();
+      expect(element.textContent).toContain(
+        code === 'STALE_VERSION'
+          ? 'admin.publications.error.staleVersion'
+          : 'admin.publications.error.issueBusy',
+      );
+
+      page.submitWithdraw('Superseded');
+      await fixture.whenStable();
+      const second = retire();
+      expect(second.request.params.get('version')).toBe('8');
+      second.flush({ ...ISSUE, status: 'RETIRED' });
+      await settle();
+      answer(httpTesting);
+      await fixture.whenStable();
+    });
+  }
+
+  /** Any other refusal is about the request, and the page is still right. */
+  it('reads nothing again on a refusal that is not about the revision', async () => {
+    const { fixture, httpTesting } = await setup();
+    const page = fixture.componentInstance as unknown as { submitWithdraw: (r: string) => void };
+
+    page.submitWithdraw('Superseded');
+    await fixture.whenStable();
+    httpTesting
+      .expectOne((r) => r.method === 'PUT' && r.url.endsWith('/retire'))
+      .flush({ code: 'ISSUE_NOT_OPEN' }, { status: 409, statusText: 'Conflict' });
+    await settle();
+
+    httpTesting.expectNone((r) => r.method === 'GET');
+  });
+
   /** A publication still being prepared may leave the start empty. */
   it('does not demand a start on a publication that is not out yet', async () => {
     const { fixture, element } = await setup({

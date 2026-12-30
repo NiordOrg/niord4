@@ -588,7 +588,9 @@ all. A tailored issue is marked _Tailored_ beside its name.
 
 image::PublicationIssueDocument.png[The Document Card, 223]
 
-The _Document_ card shows the issue's file in each language and where it came from:
+The _Document_ card shows the issue's document in each language and where it came from:
+_Generated_, _Uploaded_ or _Link_. A file carried over from the old Niord shows none of the three,
+because where it came from is not recorded.
 
 * For a series generated from criteria the document is _generated when you publish_. _Generate
   preview_ renders it now, as it would look if you published at the moment the list is shown at
@@ -716,9 +718,9 @@ A published issue shows the messages that went out, marked _frozen at publicatio
 has changed since then, for example expired, been cancelled or changed its type, keeps its place in
 the issue and gets a warning sign; point at it to read what changed. Amending the issue runs the
 selection again, so the issue in the picture, which was amended once, has no such sign. The
-_Checklist_ card now
-shows when the issue was published, its public period and its number of messages, and the
-issue's _History_ keeps the checklist as it was at publication.
+_Content period_ now ends at the _Cut-off_ that was stamped, also when that was not the planned one.
+The _Checklist_ card now shows when the issue was published, its public period and its number of
+messages, and the issue's _History_ keeps the checklist as it was at publication.
 
 For a series that selects its messages by criteria, a message published after the issue, with a
 publish date inside the issue's period, belongs to that period and so to no other issue of the
