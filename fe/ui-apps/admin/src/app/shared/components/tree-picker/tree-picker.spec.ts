@@ -177,4 +177,52 @@ describe('TreePicker', () => {
     p.clear();
     expect(host.emitted).toEqual([]);
   });
+
+  describe('an entry that is there only for one below it', () => {
+    const pathOnly = (entity: NumericEntity): NumericEntity => ({ ...entity, offered: false });
+
+    const open = async (entities: NumericEntity[], selectedIds: number[] = []) => {
+      const { fixture, host } = setup(entities, selectedIds);
+      const picker = fixture.debugElement.query(By.directive(TreePicker))
+        .componentInstance as TreePicker;
+      picker.open(fixture.nativeElement);
+      fixture.detectChanges();
+      await fixture.whenStable();
+      fixture.detectChanges();
+      const items = [...document.querySelectorAll<HTMLElement>('.picker-panel [role="treeitem"]')];
+      const row = (index: number) => ({
+        item: items[index],
+        box: items[index].querySelector<HTMLInputElement>('.tree-row-check')!,
+        label: items[index].querySelector<HTMLButtonElement>('.tree-row-main')!,
+      });
+      return { fixture, host, row };
+    };
+
+    it('is shown but cannot be ticked, by its box, its name or the keyboard', async () => {
+      const { host, row } = await open([pathOnly(area(1, 'Anchorland', [area(2, 'Kattegat')]))]);
+      const parent = row(0);
+      expect(parent.box.disabled).toBe(true);
+      expect(parent.label.disabled).toBe(true);
+      expect(parent.item.getAttribute('aria-disabled')).toBe('true');
+      parent.item.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+      parent.box.click();
+      parent.label.click();
+      expect(host.emitted).toBeNull();
+
+      const child = row(1);
+      expect(child.box.disabled).toBe(false);
+      child.label.click();
+      expect(host.emitted?.map((e) => e.id)).toEqual([2]);
+    });
+
+    it('can still be taken away when it was chosen before', async () => {
+      const { host, row } = await open(
+        [pathOnly(area(1, 'Anchorland', [area(2, 'Kattegat')]))],
+        [1, 2],
+      );
+      expect(row(0).box.disabled).toBe(false);
+      row(0).box.click();
+      expect(host.emitted?.map((e) => e.id)).toEqual([2]);
+    });
+  });
 });

@@ -129,6 +129,14 @@ export class TreePicker<
     return this.selectedSet().has(node.data.id);
   }
 
+  /**
+   * An entry that is in the tree only for one below it cannot be ticked; one that was chosen
+   * before can still be taken away.
+   */
+  protected canToggle(node: EntityTreeNode<T>): boolean {
+    return node.data.offered !== false || this.isChecked(node);
+  }
+
   /** Open anchored at a persistent element (the chip-editor trigger button). */
   open(anchor: HTMLElement): void {
     this.shell().open(anchor);
@@ -145,6 +153,7 @@ export class TreePicker<
 
   /** Toggle a node's checkbox, then emit the FULL new entity selection. */
   protected onToggleCheckbox(node: EntityTreeNode<T>): void {
+    if (!this.canToggle(node)) return;
     const next = new Set(this.selectedIds());
     const id = node.data.id;
     if (next.has(id)) next.delete(id);

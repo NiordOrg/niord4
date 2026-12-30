@@ -91,11 +91,15 @@ export class AreasApiService {
   }
 
   /**
-   * Returns the root areas with nested `children` arrays — used by the tree
-   * browser dialog. Backed by `GET /rest/areas/area-roots?lang=<l>`.
+   * Returns the root areas with nested `children` arrays — used by the tree browser. With a
+   * `domainId` the tree offers what {@link search} finds for that domain. Backed by
+   * `GET /rest/areas/area-roots?lang=<l>&domain=<domainId>`.
    */
-  getRoots(options?: { language?: string }): Observable<readonly AreaRef[]> {
-    const params = this.lang.langParams(options?.language);
+  getRoots(options?: { domainId?: string; language?: string }): Observable<readonly AreaRef[]> {
+    let params = this.lang.langParams(options?.language);
+    if (options?.domainId) {
+      params = params.set('domain', options.domainId);
+    }
     return this.http.get<readonly AreaRef[]>(`${this.apiBaseUrl}/areas/area-roots`, { params });
   }
 

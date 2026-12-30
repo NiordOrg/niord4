@@ -141,7 +141,7 @@ class AreaAndChartFullListsITTest extends ITTest {
 
     @Test
     void theAreaTreeTheAreasExportAndTheListOfAllChartsHoldEveryRow() {
-        assertEquals(ROWS, childrenOfTheParent(areas.getAreaRoots("en")), "the area tree");
+        assertEquals(ROWS, childrenOfTheParent(areas.getAreaRoots("en", null)), "the area tree");
         assertEquals(ROWS, childrenOfTheParent(areas.getAll()), "the areas export");
         assertEquals(ROWS, charts.getAllCharts(100000).stream()
                 .filter(c -> c.getChartNumber().startsWith(name)).count(),

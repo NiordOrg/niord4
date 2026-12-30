@@ -47,8 +47,9 @@ const templateLevel: SystemCategory = {
 
 function setup(
   searchTemplates: () => Observable<readonly SystemCategory[]> = () => of([]),
-  getRoots: () => Observable<unknown[]> = () => of([]),
+  getRoots: (options?: { domainId?: string }) => Observable<unknown[]> = () => of([]),
 ) {
+  const domain = signal({ domainId: 'd' });
   TestBed.configureTestingModule({
     providers: [
       provideTestTransloco(),
@@ -63,12 +64,12 @@ function setup(
           getRoots,
         },
       },
-      { provide: DomainFacade, useValue: { sessionDomain: signal({ domainId: 'd' }) } },
+      { provide: DomainFacade, useValue: { sessionDomain: domain } },
       { provide: LanguageService, useValue: { selectedLanguage: signal('en') } },
     ],
   });
   const fixture = TestBed.createComponent(TemplateSelectionDrawer);
-  return { fixture, handle: fixture.componentInstance as unknown as DrawerHandle };
+  return { fixture, domain, handle: fixture.componentInstance as unknown as DrawerHandle };
 }
 
 describe('TemplateSelectionDrawer', () => {
@@ -218,5 +219,25 @@ describe('TemplateSelectionDrawer', () => {
 
     expect(emitted).toHaveBeenCalledTimes(1);
     expect(emitted.mock.calls[0][0].map((c: SystemCategory) => c.id)).toEqual([2]);
+  });
+
+  it('reads the category tree of the current domain, and again when the domain changed', () => {
+    const roots = vi.fn(() => of([]));
+    const { fixture, domain } = setup(undefined, roots);
+    const open = (visible: boolean) => {
+      fixture.componentRef.setInput('visible', visible);
+      fixture.detectChanges();
+    };
+    open(true);
+    expect(roots).toHaveBeenLastCalledWith({ domainId: 'd', language: 'en' });
+    open(false);
+    open(true);
+    expect(roots).toHaveBeenCalledTimes(1);
+
+    open(false);
+    domain.set({ domainId: 'e' });
+    open(true);
+    expect(roots).toHaveBeenCalledTimes(2);
+    expect(roots).toHaveBeenLastCalledWith({ domainId: 'e', language: 'en' });
   });
 });

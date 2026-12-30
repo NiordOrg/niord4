@@ -81,6 +81,8 @@ export interface AreaRef {
   readonly parent?: AreaRef;
   /** Populated by /api/areas/area-roots (the tree-browser dialog). */
   readonly children?: readonly AreaRef[];
+  /** False in a domain's tree for an entry that is there only for one below it. */
+  readonly offered?: boolean;
   /** Populated by /api/areas/search?geometry=true (consumed by the map areas overlay). */
   readonly geometry?: Geometry;
 }

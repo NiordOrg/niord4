@@ -243,7 +243,7 @@ function outbound(
     mapExtent: map,
     isMap: map !== undefined,
     searchPublicMessages: false,
-    isAuthenticated: true,
+    hasDomainUserRole: true,
   };
 }
 

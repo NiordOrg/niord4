@@ -18,7 +18,6 @@ import {
   emptyEnabledMap,
   emptySliceValues,
   FILTER_NAMES,
-  type CommentsValue,
   type FilterName,
   type MapExtent,
   type MessagesFilterParams,
@@ -72,6 +71,16 @@ const FILTER_ICONS: Record<Exclude<FilterName, 'aton'>, string> = {
   date: 'lucideCalendar',
 };
 
+/**
+ * The filters the backend answers only for a person with the user role in the session domain. They
+ * are not offered, shown, counted or sent without it, but their values stay: at start-up the role is
+ * known only after the address has been read.
+ */
+const FILTERS_NEEDING_DOMAIN_ROLE: ReadonlySet<FilterName> = new Set<FilterName>([
+  'user',
+  'comments',
+]);
+
 @Injectable({ providedIn: 'root' })
 export class MessagesFilterFacade {
   private readonly auth = inject(AuthFacade);
@@ -104,17 +113,6 @@ export class MessagesFilterFacade {
       return stored;
     }
     return stored.filter((status) => PUBLISHED_MESSAGE_STATUSES.has(status));
-  });
-
-  readonly effectiveCommentsValue = computed<CommentsValue>(() => {
-    const stored = this.slices.comments().value;
-    if (this.auth.isAuthenticated()) {
-      return stored;
-    }
-    if (stored === 'OWN' || stored === 'OWN_UNACK') {
-      return '';
-    }
-    return stored;
   });
 
   readonly snapshotParams: Signal<MessagesFilterParams> = computed(() => ({
@@ -150,7 +148,7 @@ export class MessagesFilterFacade {
       mapExtent: this.mapExtent(),
       isMap: this.shell.isMap(),
       searchPublicMessages: this.domain.searchPublicMessages(),
-      isAuthenticated: this.auth.isAuthenticated(),
+      hasDomainUserRole: this.auth.hasDomainUserRole(),
     };
   }
 
@@ -188,7 +186,6 @@ export class MessagesFilterFacade {
 
   readonly filterToggleItems: Signal<readonly FilterToggleMenuItem[]> = computed(() => {
     const enabled = this.enabledMap();
-    const isAuth = this.auth.isAuthenticated();
     const items: FilterToggleMenuItem[] = [];
     for (const name of FILTER_NAMES) {
       // AtoN visible UI is deferred to a future AtoN feature. The `aton`
@@ -196,7 +193,7 @@ export class MessagesFilterFacade {
       if (name === 'aton') {
         continue;
       }
-      if (name === 'user' && !isAuth) {
+      if (!this.offered(name)) {
         continue;
       }
       items.push({
@@ -221,13 +218,12 @@ export class MessagesFilterFacade {
   /** Count of enabled (chosen) filter types — shown as the menu trigger's badge. */
   readonly enabledFilterCount: Signal<number> = computed(() => {
     const enabled = this.enabledMap();
-    const isAuth = this.auth.isAuthenticated();
     let count = 0;
     for (const name of FILTER_NAMES) {
       if (name === 'aton') {
         continue;
       }
-      if (name === 'user' && !isAuth) {
+      if (!this.offered(name)) {
         continue;
       }
       if (enabled[name]) {
@@ -265,12 +261,17 @@ export class MessagesFilterFacade {
     });
   }
 
+  private offered(name: FilterName): boolean {
+    return !FILTERS_NEEDING_DOMAIN_ROLE.has(name) || this.auth.hasDomainUserRole();
+  }
+
+  /** Whether the filter is switched on and offered to this person. */
   enabled(name: FilterName): Signal<boolean> {
     const cached = this.enabledSignals.get(name);
     if (cached) {
       return cached;
     }
-    const created = computed(() => this.enabledMap()[name]);
+    const created = computed(() => this.enabledMap()[name] && this.offered(name));
     this.enabledSignals.set(name, created);
     return created;
   }

@@ -16,6 +16,7 @@
 
 package org.niord.core.area.vo;
 
+import com.fasterxml.jackson.annotation.JsonInclude;
 import org.niord.model.geojson.GeometryVo;
 import org.niord.core.area.AreaType;
 import org.niord.model.message.AreaVo;
@@ -25,6 +26,7 @@ import jakarta.xml.bind.annotation.XmlAttribute;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
+import java.util.Set;
 
 /**
  * Extends the {@linkplain AreaVo} model with system-specific fields and attributes.
@@ -45,6 +47,10 @@ public class SystemAreaVo extends AreaVo implements Comparable<SystemAreaVo> {
     Float originLongitude;  // For CW and CCW message sorting
     Integer originAngle;    // For CW and CCW message sorting
     List<String> editorFields;
+
+    /** False for an area a domain's tree holds only because it offers one below it; not given otherwise */
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    Boolean offered;
 
     /** {@inheritDoc} */
     @Override
@@ -76,6 +82,30 @@ public class SystemAreaVo extends AreaVo implements Comparable<SystemAreaVo> {
             Collections.sort(children);
             children.forEach(SystemAreaVo::sortChildren);
         }
+    }
+
+    /**
+     * Narrows a tree to what it offers: the nodes with one of the given IDs, and the way to them. A node that is there
+     * only for one below it is marked with {@link #getOffered()} false.
+     *
+     * @param tree the roots of the tree, with their children
+     * @param offeredIds the IDs of what the tree offers
+     * @return the roots of the narrowed tree
+     */
+    public static List<SystemAreaVo> offeredTree(List<SystemAreaVo> tree, Set<Integer> offeredIds) {
+        List<SystemAreaVo> result = new ArrayList<>();
+        for (SystemAreaVo node : tree) {
+            if (node.getChildren() != null) {
+                node.setChildren(offeredTree(node.getChildren(), offeredIds));
+            }
+            if (offeredIds.contains(node.getId())) {
+                result.add(node);
+            } else if (node.getChildren() != null && !node.getChildren().isEmpty()) {
+                node.setOffered(false);
+                result.add(node);
+            }
+        }
+        return result;
     }
 
     /*************************/
@@ -153,5 +183,13 @@ public class SystemAreaVo extends AreaVo implements Comparable<SystemAreaVo> {
 
     public void setEditorFields(List<String> editorFields) {
         this.editorFields = editorFields;
+    }
+
+    public Boolean getOffered() {
+        return offered;
+    }
+
+    public void setOffered(Boolean offered) {
+        this.offered = offered;
     }
 }

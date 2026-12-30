@@ -213,6 +213,18 @@ public class AreaService extends TreeBaseService<Area> {
         return getTree(Area.class, "Area.findAreasWithDescs");
     }
 
+    /**
+     * Returns the IDs of the areas offered in a domain: those {@link #searchAreas} finds for it
+     *
+     * @param domain the domain ID
+     * @return the IDs of the areas offered in the domain
+     */
+    public Set<Integer> getOfferedAreaIds(String domain) {
+        return searchAreas(new AreaSearchParams().domain(domain)).stream()
+                .map(Area::getId)
+                .collect(Collectors.toSet());
+    }
+
     /** {@inheritDoc} **/
     @Override
     public List<Area> getRootEntities() {

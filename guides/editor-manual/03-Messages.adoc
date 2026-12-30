@@ -328,7 +328,7 @@ The _User_ filter finds the messages a user has worked on. Pick the user in _Sea
 _Me_ for yourself, and choose how: _Created by_ (the user created the message), _Updated by_ (the
 user has changed it at some point) or _Last updated by_ (the user made the latest change).
 
-The _User_ filter is offered only when you are logged in.
+The _User_ filter is offered only when you are logged in and have a role in the current domain.
 
 [#comments-filter]
 ==== Comments Filter
@@ -342,6 +342,9 @@ users can add _comments_ to a message and acknowledge the comments of others; se
 The _Comments_ filter finds messages by their comments: _Any_ (messages with comments), _Own_
 (messages you have commented on), _Any unacknowledged_ and _Own unacknowledged_ (messages with
 comments nobody has acknowledged yet). _Ignore comments_ leaves comments out of the search.
+
+Like the _User_ filter, the _Comments_ filter is offered only when you are logged in and have a role
+in the current domain.
 
 [#reference-filter]
 ==== Reference Filter
@@ -378,6 +381,10 @@ finds the messages of the areas you pick, including those of their sub-areas. Ty
 area's name in _Search areas_, or click the magnifying glass, _Browse area tree_, to pick areas in
 the tree. In the _Map_ view, the areas' outlines are shown on the map.
 
+Typing and the tree offer the same areas: the active areas of the domain you search in, which is the
+current domain unless the <<domain-filter,Domain>> filter names another. An area shown in the tree only
+because it holds one of them cannot be ticked.
+
 [#category-filter]
 ==== Category Filter
 
@@ -385,7 +392,9 @@ image::MessageFilterCategory.png[Category Filter, 314]
 
 Categories, such as _Light_ or _Light buoy_, are also kept in a tree by administrators. The
 _Category_ filter finds the messages of the categories you pick, including those of their
-sub-categories. Type in _Search categories_, or click _Browse category tree_.
+sub-categories. Type in _Search categories_, or click _Browse category tree_. As with areas, both offer
+the active categories of the domain you search in, so messages cannot be filtered by a category that
+is inactive or belongs to another domain.
 
 [#date-filter]
 ==== Date Filter

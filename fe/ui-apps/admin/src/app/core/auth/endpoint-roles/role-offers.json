@@ -360,7 +360,7 @@
     },
     "UserField": {
       "file": "ui-apps/admin/src/app/core/auth/components/user-field/user-field.ts",
-      "state": "the messages' User filter field (user-filter-panel.html), which the filter menu offers to every signed-in account; its search of the user directory as the user types is enabled only with the domain's user role (the item: the search field), while Me sets the account's own user for every signed-in account",
+      "state": "the messages' User filter field (user-filter-panel.html), which the filter menu offers only with the domain's user role; the field's own search of the user directory as the user types asks for that role too (the item: the search field)",
       "items": {
         "messages.filter.user.field.placeholder": {
           "endpoints": ["GET /rest/users/search"],
@@ -396,7 +396,6 @@
     "ui-apps/admin/src/app/features/editor/services/editor-fields.service.ts": "Reads isEditor to open fields; no endpoint of its own.",
     "ui-apps/admin/src/app/features/editor/services/message-status.service.ts": "Documents the copy's isEditor gate; the copy is rendered here under MessageDetailsMenu (menu.action.copy).",
     "ui-apps/admin/src/app/features/home/components/home-page/home-page.ts": "Shows the login prompt to a guest; no endpoint.",
-    "ui-apps/admin/src/app/features/messages/components/filter-panels/comments-filter-panel/comments-filter-panel.ts": "Not yet rendered: the comments filter for a signed-in user (GET /rest/messages/search with comments, params *).",
     "ui-apps/admin/src/app/features/messages/components/message-area-heading/message-area-heading.ts": "Not yet rendered: the area heading's sort action for an editor with the domain role, the same calls as MessagesActionMenu's menu.action.sort_area.",
     "ui-apps/admin/src/app/features/messages/components/message-print-settings/message-print-settings.ts": "Offers a person without the user role in the session domain only the report the backend prints for them: the public report for a list (GET /rest/message-reports/report.pdf) and the standard report for one message (GET /rest/message-reports/message/{messageId}.pdf); narrows the answers of the two report lists, no call of its own; held by message-print-settings.spec.ts.",
     "ui-apps/admin/src/app/features/messages/dialogs/message-import-dialog/message-import-dialog.ts": "Gates the link to the import's batch job (sysadmin), an address inside the application and no endpoint of its own: held by message-import-dialog.spec.ts. The import itself is rendered here under MessagesActionMenu.",
@@ -405,8 +404,8 @@
     "ui-apps/admin/src/app/features/messages/messages-filter-dropdown/messages-filter-dropdown.ts": "Not yet rendered: the saved filters and their save for a user with the domain user role (/rest/filters/*, PermitAll with a code check).",
     "ui-apps/admin/src/app/features/messages/services/api/publications-api.service.ts": "Asks the issue half of the publication search (GET /rest/publication-issues/picker, RolesAllowed(USER)) only with the domain user role; everybody else is answered by GET /rest/publications/search (PermitAll) alone; no item; held by publications-api.service.spec.ts.",
     "ui-apps/admin/src/app/features/messages/services/message-edit-shortcut.service.ts": "The keyboard shortcut to the editor for a signed-in user, the same as menu.action.edit rendered here.",
-    "ui-apps/admin/src/app/features/messages/services/messages-filter-params.serializer.ts": "Serialises the filter's signed-in-only fields; no item.",
-    "ui-apps/admin/src/app/features/messages/services/messages-filter.facade.ts": "Narrows the filter for a signed-in user (statuses beyond PUBLISHED); GET /rest/messages/search reads them (params *).",
+    "ui-apps/admin/src/app/features/messages/services/messages-filter-params.serializer.ts": "Sends the User and Comments filters only with the domain user role, and reads a username from the address only for a signed-in user; no item.",
+    "ui-apps/admin/src/app/features/messages/services/messages-filter.facade.ts": "Offers the User and Comments filters (username, comments) only with the domain user role, as the backend ignores them without it; GET /rest/messages/search reads them (params *).",
     "ui-apps/admin/src/app/features/messages/services/my-mails-notice.service.ts": "Looks at the user's own mails (GET /rest/scheduled-mails/mine, RolesAllowed(USER)) only with the domain user role; no item: it raises a warning, the same read as menu.action.my_mails rendered here.",
     "ui-apps/admin/src/app/features/messages/services/named-filters.facade.ts": "Loads the saved filters for a user with the domain user role: see messages-filter-dropdown.ts.",
     "ui-apps/admin/src/app/features/schedule/schedule.routes.ts": "Names the area's rolesRequired in a comment; the schedule area is rendered as MenuService's menu.schedule.",

@@ -10,14 +10,18 @@ import { MessagesFilterFacade } from './messages-filter.facade';
 import { MessagesShellFacade } from './messages-shell.facade';
 import { provideTestTransloco } from '../../../shared/testing/transloco-testing';
 
-function setup(opts?: { available?: readonly Domain[] }): {
-  facade: MessagesFilterFacade;
-  searchDomain: ReturnType<typeof signal<Domain | undefined>>;
-} {
+function setup(opts?: {
+  available?: readonly Domain[];
+  isAuthenticated?: boolean;
+  domainUserRole?: boolean;
+}) {
   const available = opts?.available ?? [];
 
+  const isAuthenticated = signal(opts?.isAuthenticated ?? false);
+  const hasDomainUserRole = signal(opts?.domainUserRole ?? false);
   const auth = {
-    isAuthenticated: signal(false),
+    isAuthenticated,
+    hasDomainUserRole,
     permissions: signal({ editor: false, admin: false, sysadmin: false }),
   };
 
@@ -52,7 +56,7 @@ function setup(opts?: { available?: readonly Domain[] }): {
     ],
   });
 
-  return { facade: TestBed.inject(MessagesFilterFacade), searchDomain };
+  return { facade: TestBed.inject(MessagesFilterFacade), searchDomain, hasDomainUserRole };
 }
 
 describe('MessagesFilterFacade.toggleSort', () => {
@@ -156,5 +160,54 @@ describe('MessagesFilterFacade domain -> searchDomain sync', () => {
     facade.applyQueryParams('');
     TestBed.tick();
     expect(searchDomain()).toBeUndefined();
+  });
+});
+
+describe('MessagesFilterFacade filters that need a role in the domain', () => {
+  const offered = (facade: MessagesFilterFacade) =>
+    facade.filterToggleItems().map((item) => item.label);
+
+  it.each([
+    { who: 'nobody signed in', isAuthenticated: false },
+    { who: 'a signed-in person without a role', isAuthenticated: true },
+  ])('offers neither User nor Comments to $who', ({ isAuthenticated }) => {
+    const { facade } = setup({ isAuthenticated });
+    expect(offered(facade)).toContain('menu.filter.text');
+    expect(offered(facade)).not.toContain('menu.filter.user');
+    expect(offered(facade)).not.toContain('menu.filter.comments');
+  });
+
+  it('offers both with the role', () => {
+    const { facade } = setup({ isAuthenticated: true, domainUserRole: true });
+    expect(offered(facade)).toContain('menu.filter.user');
+    expect(offered(facade)).toContain('menu.filter.comments');
+  });
+
+  it('does not show, count or send them from an address opened without the role', () => {
+    const { facade } = setup({ isAuthenticated: true });
+    facade.applyQueryParams('comments=ANY&username=alice&query=buoy');
+    TestBed.tick();
+    expect(facade.enabled('comments')()).toBe(false);
+    expect(facade.enabled('user')()).toBe(false);
+    expect(facade.enabledFilterCount()).toBe(1);
+    expect(facade.requestParams()).toBe('query=buoy');
+  });
+
+  it('applies them once the role is known, and leaves them out again where it is missing', () => {
+    const { facade, hasDomainUserRole } = setup({ isAuthenticated: true });
+    facade.applyQueryParams('comments=ANY&username=alice');
+    TestBed.tick();
+
+    hasDomainUserRole.set(true);
+    TestBed.tick();
+    expect(facade.enabled('comments')()).toBe(true);
+    expect(facade.enabled('user')()).toBe(true);
+    expect(facade.enabledFilterCount()).toBe(2);
+    expect(facade.requestParams()).toBe('comments=ANY&username=alice');
+
+    hasDomainUserRole.set(false);
+    TestBed.tick();
+    expect(facade.enabledFilterCount()).toBe(0);
+    expect(facade.requestParams()).toBe('');
   });
 });

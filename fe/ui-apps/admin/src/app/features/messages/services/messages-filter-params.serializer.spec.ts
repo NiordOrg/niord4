@@ -32,7 +32,7 @@ function ctxOut(overrides?: Partial<SerializerContext>): SerializerContext {
     mapExtent: undefined,
     isMap: true,
     searchPublicMessages: false,
-    isAuthenticated: true,
+    hasDomainUserRole: true,
     ...overrides,
   };
 }
@@ -191,11 +191,11 @@ describe('messages-filter-params serializer', () => {
       expect(result).toContain('aton=uid-2');
     });
 
-    it('emits username and userType when authenticated, enabled, non-empty', () => {
+    it("emits username and userType with the domain's user role, enabled, non-empty", () => {
       let params = defaultParams();
       params = patch(params, 'user', { username: 'alice', userType: 'CREATED_BY' });
       params = withEnabled(params, { user: true });
-      const result = toQuery(params, ctxOut({ isAuthenticated: true }));
+      const result = toQuery(params, ctxOut({ hasDomainUserRole: true }));
       expect(result).toContain('username=alice');
       expect(result).toContain('userType=CREATED_BY');
     });
@@ -204,46 +204,36 @@ describe('messages-filter-params serializer', () => {
       let params = defaultParams();
       params = patch(params, 'user', { username: 'alice', userType: undefined });
       params = withEnabled(params, { user: true });
-      const result = toQuery(params, ctxOut({ isAuthenticated: true }));
+      const result = toQuery(params, ctxOut({ hasDomainUserRole: true }));
       expect(result).toContain('username=alice');
       expect(result).not.toContain('userType=');
     });
 
-    it('drops user filter when not authenticated', () => {
+    it("drops user filter without the domain's user role", () => {
       let params = defaultParams();
       params = patch(params, 'user', { username: 'alice', userType: 'CREATED_BY' });
       params = withEnabled(params, { user: true });
-      const result = toQuery(params, ctxOut({ isAuthenticated: false }));
+      const result = toQuery(params, ctxOut({ hasDomainUserRole: false }));
       expect(result).not.toContain('username=');
       expect(result).not.toContain('userType=');
     });
 
-    it('emits comments value when authenticated and non-empty', () => {
+    it("emits comments value with the domain's user role", () => {
       let params = defaultParams();
       params = patch(params, 'comments', { value: 'OWN' });
       params = withEnabled(params, { comments: true });
-      expect(toQuery(params, ctxOut({ isAuthenticated: true }))).toBe('comments=OWN');
+      expect(toQuery(params, ctxOut({ hasDomainUserRole: true }))).toBe('comments=OWN');
     });
 
-    it('masks comments OWN/OWN_UNACK to omitted when not authenticated (comments mask)', () => {
-      let params = defaultParams();
-      params = patch(params, 'comments', { value: 'OWN' });
-      params = withEnabled(params, { comments: true });
-      expect(toQuery(params, ctxOut({ isAuthenticated: false }))).toBe('');
-
-      params = patch(params, 'comments', { value: 'OWN_UNACK' });
-      expect(toQuery(params, ctxOut({ isAuthenticated: false }))).toBe('');
-    });
-
-    it('preserves comments ANY/ANY_UNACK when not authenticated', () => {
-      let params = defaultParams();
-      params = patch(params, 'comments', { value: 'ANY' });
-      params = withEnabled(params, { comments: true });
-      expect(toQuery(params, ctxOut({ isAuthenticated: false }))).toBe('comments=ANY');
-
-      params = patch(params, 'comments', { value: 'ANY_UNACK' });
-      expect(toQuery(params, ctxOut({ isAuthenticated: false }))).toBe('comments=ANY_UNACK');
-    });
+    it.each(['ANY', 'ANY_UNACK', 'OWN', 'OWN_UNACK'] as const)(
+      "drops comments %s without the domain's user role",
+      (value) => {
+        let params = defaultParams();
+        params = patch(params, 'comments', { value });
+        params = withEnabled(params, { comments: true });
+        expect(toQuery(params, ctxOut({ hasDomainUserRole: false }))).toBe('');
+      },
+    );
 
     it('emits messageId and referenceLevels when reference enabled', () => {
       let params = defaultParams();
