@@ -173,16 +173,6 @@ export class MessageDetailsDialogComponent {
     return stack[stack.length - 1];
   });
 
-  /**
-   * Where the shown message sits in the list the opener handed over, or -1 when it is not in it —
-   * a reference followed from another message, or one opened from the map. The step buttons are
-   * offered only while that list is what the dialog is showing.
-   */
-  readonly currentIndex = computed(() => {
-    const stack = this.pushedMessageIds();
-    return stack.length === 1 ? this.messageIds().indexOf(stack[0]) : -1;
-  });
-
   /** Keyed on the message on top of the stack and the language, and on nothing else. */
   private readonly resource = httpResource<Message | undefined>(
     () => ({
@@ -191,6 +181,25 @@ export class MessageDetailsDialogComponent {
     }),
     { defaultValue: undefined, parse: (raw) => this.api.parseOne(raw) },
   );
+
+  /**
+   * Where the shown message sits in the list the opener handed over, or -1 when it is not in it,
+   * or is a reference followed from another message. The step buttons are offered only while that
+   * list is what the dialog is showing.
+   *
+   * The list holds internal ids, while a link or a reference may name the message by its number:
+   * then the id is the one the backend answered with. It is taken from the read itself, which
+   * holds nothing until the message asked for is in, and not from the message kept on screen
+   * meanwhile, which is another one.
+   */
+  readonly currentIndex = computed(() => {
+    const stack = this.pushedMessageIds();
+    if (stack.length !== 1) return -1;
+    const index = this.messageIds().indexOf(stack[0]);
+    if (index >= 0) return index;
+    const read = this.resource.hasValue() ? this.resource.value() : undefined;
+    return read ? this.messageIds().indexOf(read.id) : -1;
+  });
 
   /**
    * The message stays on screen while the next one is read — the reader asked for another

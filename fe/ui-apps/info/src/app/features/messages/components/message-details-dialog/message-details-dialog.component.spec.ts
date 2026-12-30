@@ -98,6 +98,80 @@ describe('MessageDetailsDialogComponent', () => {
     expect(component.msg()?.id).toBe('msg-2');
   });
 
+  // A link names a message by its number, while the opener's list holds internal ids. The number is
+  // spelled here as a reader may type it: the backend ignores letter case, so must the lookup.
+  it('offers the steps for a message opened by its number', async () => {
+    setUp('nw-001-26');
+    await settle();
+    expect(component.showNavigation()).toBe(false);
+    expectRead('nw-001-26').flush({ id: 'msg-1', shortId: 'NW-001-26', mainType: 'NW' });
+    await settle();
+    expect(component.currentIndex()).toBe(1);
+    expect(button('Previous message')).not.toBeNull();
+
+    (button('Next message') as HTMLButtonElement).click();
+    await settle();
+    expectRead('msg-2').flush({ id: 'msg-2', mainType: 'NW' });
+    await settle();
+    expect(component.msg()?.id).toBe('msg-2');
+    expect(component.isLast()).toBe(true);
+  });
+
+  it('offers the steps for a message opened by its number once the list has been read', async () => {
+    setUp('NW-001-26', []);
+    await settle();
+    expectRead('NW-001-26').flush({ id: 'msg-1', shortId: 'NW-001-26', mainType: 'NW' });
+    await settle();
+    expect(button('Next message')).toBeNull();
+
+    openerList.set(['msg-0', 'msg-1', 'msg-2']);
+    await settle();
+    expect(component.currentIndex()).toBe(1);
+    expect(button('Next message')).not.toBeNull();
+  });
+
+  it('offers no steps for a message opened by its number that the list does not hold', async () => {
+    setUp('NW-009-26');
+    await settle();
+    expectRead('NW-009-26').flush({ id: 'msg-9', shortId: 'NW-009-26', mainType: 'NW' });
+    await settle();
+    expect(component.msg()?.id).toBe('msg-9');
+    expect(component.currentIndex()).toBe(-1);
+    expect(button('Previous message')).toBeNull();
+    expect(button('Next message')).toBeNull();
+  });
+
+  it('offers no steps when the read of a message opened by its number fails', async () => {
+    setUp('NW-404-26');
+    await settle();
+    expectRead('NW-404-26').flush('nope', { status: 404, statusText: 'Not Found' });
+    await settle();
+    expect(component.currentIndex()).toBe(-1);
+    expect(button('Next message')).toBeNull();
+  });
+
+  // The reference stays on screen while the first message is read again. Its place in the list is
+  // not the place of the message the reader went back to.
+  it('takes no place from the reference on screen while a message opened by its number is read again', async () => {
+    setUp('NW-001-26');
+    await settle();
+    expectRead('NW-001-26').flush({ id: 'msg-1', shortId: 'NW-001-26', mainType: 'NW' });
+    await settle();
+    component.selectMessage('msg-2');
+    await settle();
+    expectRead('msg-2').flush({ id: 'msg-2', mainType: 'NW' });
+    await settle();
+    expect(component.currentIndex()).toBe(-1);
+
+    component.back();
+    await settle();
+    expect(component.msg()?.id).toBe('msg-2');
+    expect(component.currentIndex()).toBe(-1);
+    expectRead('NW-001-26').flush({ id: 'msg-1', shortId: 'NW-001-26', mainType: 'NW' });
+    await settle();
+    expect(component.currentIndex()).toBe(1);
+  });
+
   it('says it is reading while the first message is on its way, and not after', async () => {
     setUp();
     await settle();
