@@ -829,8 +829,10 @@ A revision table (version, timestamp, user — "System" when the change was not 
 status) beside a recursive JSON-diff pane. At most **two** revisions can be selected; an unselected
 row's checkbox disappears once two are chosen. The selection is ordered oldest → newest so the diff
 is independent of click order. Selecting exactly one revision lists the attachments captured in that
-snapshot. History is not language-tagged and does not refetch on a language change; it does refetch
-on a message reload. The snapshot itself is opaque server-produced JSON.
+snapshot. The version numbers come from the backend, which counts a message's entries 1, 2, 3 from the
+oldest when it answers; they are not the row versions stored with the entries, which have gaps. History is
+not language-tagged and does not refetch on a language change; it does refetch on a message reload. The
+snapshot itself is opaque server-produced JSON.
 
 ### Publication membership
 

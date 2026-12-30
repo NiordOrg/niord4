@@ -181,11 +181,10 @@ export class EditorHistoryPage {
   );
   protected readonly selected = signal<readonly MessageHistory[]>([]);
 
-  // The selection ordered oldest→newest by version, then by time for two entries with the same
-  // number (a message carried over from an older system can hold such), so the diff is
-  // deterministic and independent of click order: the older revision is always the left/old
-  // (removed) side and the newer the right/new (added) side, and the "Comparing #a and #b" header
-  // reads the same way. `new Date(...)` reads the epoch milliseconds the backend sends (and an ISO
+  // The selection ordered oldest→newest by version (the backend numbers the entries 1, 2, 3 from the
+  // oldest), then by time should two ever have the same number, so the diff is deterministic and
+  // independent of click order: the older revision is always the left/old (removed) side and the
+  // newer the right/new (added) side, and the "Comparing #a and #b" header reads the same way. `new Date(...)` reads the epoch milliseconds the backend sends (and an ISO
   // string alike), where `Date.parse` of a number gives NaN and leaves the pair in click order.
   protected readonly orderedSelection = computed<readonly MessageHistory[]>(() =>
     [...this.selected()].sort(
@@ -232,7 +231,7 @@ export class EditorHistoryPage {
 
   /**
    * Toggle a revision in/out of the ≤2 selection. A revision is the entry itself, not its version
-   * number, which two entries of a message carried over from an older system can share.
+   * number, which is only shown.
    */
   protected toggle(revision: MessageHistory): void {
     const selected = this.selected();

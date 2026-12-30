@@ -147,7 +147,7 @@ describe('EditorHistoryPage ≤2-select cap', () => {
   });
 
   it('tells two entries with the same version number apart', () => {
-    // A message carried over from an older system can hold two entries numbered alike.
+    // The backend numbers the entries without repeats; the selection does not rely on it.
     const view = setup();
     // `created` arrives as epoch milliseconds, the way the backend sends message dates.
     const later = hist(3, '{"v":"later"}', Date.UTC(2016, 4, 2, 9));
