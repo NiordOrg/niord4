@@ -236,7 +236,7 @@ environment's origin with PKCE and no password grant (F-X70, F-X72, for an envir
 runs Keycloak in production mode with its admin from a Secret, but keeps the test users with the passwords
 in the repository. The owner ruled on 2026-09-29 that they are not changed, also when staging goes on the
 Internet. Both are settled since: a production realm of the chart has no test users unless
-`keycloak.testUsers` asks for them (2026-11-18), and they are removed from the running environments (2026-12-29).
+`keycloak.testUsers` asks for them (2026-11-18), and they are removed from the running environments.
 
 A first recheck ran on 2026-11-12, against the chart and both stagings
 ([The recheck of 2026-11-12](#the-recheck-of-2026-11-12), below), and a second one the same day,

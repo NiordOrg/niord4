@@ -667,7 +667,10 @@ the channel.
 In a message series that numbers its messages itself, a message imported as draft or verified comes in
 without the number and the ID it has in the archive, and gets the next number of the series when it is
 published. A published, cancelled or expired message keeps both, and so does every message of a series
-where the ID is given by hand.
+where the ID is given by hand. The number and the ID a published message of a self-numbering series
+keeps, and those of a cancelled or expired message of any series, are taken from the archive as they
+are: Niord does not compare them with the messages it already holds, so check an archive from another
+system for IDs that are in use before you import it.
 
 A message whose positions are over the <<position-editor-limits,limits>> is refused, and the import
 stops there: the messages before it have been imported, and the log of the batch job says why.
