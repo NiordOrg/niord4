@@ -555,27 +555,6 @@ pins the current (surprising) behaviour is named with a `_documentsBehavior` suf
 
 ---
 
-# Potential errors — `core.message.batch` import writer
-
-## BATCH3. `AbstractMessageImportWriter.saveMessageTag` `@Transactional` is a no-op on self-invocation
-
-- **Location:** `niord/src/main/java/org/niord/core/message/batch/AbstractMessageImportWriter.java`,
-  lines 56-64 — `@Transactional protected MessageTag saveMessageTag(MessageTag tag)`, called from
-  `BatchMessageImportWriter.writeItems` / `BatchMsgArchiveImportWriter.writeItems` (same bean).
-- **Description:** `saveMessageTag` is annotated `@Transactional`, but it is `protected` and is only ever
-  invoked via `this.saveMessageTag(tag)` from `writeItems` of the same bean. Spring applies `@Transactional`
-  through the bean proxy, so a self-invocation bypasses the proxy and the advice never runs — the annotation
-  has no effect here. The tag persistence therefore relies entirely on the ambient transaction (the JSR-352
-  chunk-step transaction in production, the test's transaction in the IT), not on the annotation.
-- **Why it looks wrong:** the annotation advertises a transaction boundary that does not exist, which is
-  misleading and would silently lose its (apparent) `REQUIRED` semantics if `writeItems` were ever called
-  outside an active transaction. `protected` visibility makes it un-proxyable on a self-call regardless.
-- **Exposed by:** `BatchMessageImportReaderWriterITTest.writerAddsImportedMessagesToTag` — the tag is
-  persisted correctly, but only because the writer is driven inside `@TestTransaction`; the test asserts the
-  committed `messageCount`/membership rather than relying on `saveMessageTag` opening its own transaction.
-- **Severity:** Low/latent — works today because the batch job XML runs the writer inside a chunk transaction.
-  Pinned, not fixed.
-
 # Potential errors — `core.area`
 
 _Pinned by tests asserting the ACTUAL behavior (method names end `_documentsBug`)._

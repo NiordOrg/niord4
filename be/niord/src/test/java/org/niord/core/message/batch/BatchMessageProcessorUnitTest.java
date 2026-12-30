@@ -22,6 +22,7 @@ import org.niord.core.batch.BatchData;
 import org.niord.core.category.CategoryService;
 import org.niord.core.chart.ChartService;
 import org.niord.core.area.AreaService;
+import org.niord.core.domain.Domain;
 import org.niord.core.geojson.FeatureCollection;
 import org.niord.core.geojson.FeatureService;
 import org.niord.core.message.Message;
@@ -37,6 +38,7 @@ import org.niord.core.message.vo.SystemMessageVo;
 import org.niord.core.promulgation.PromulgationManager;
 import org.niord.core.settings.Setting;
 import org.niord.core.settings.SettingsService;
+import org.niord.core.user.User;
 import org.niord.model.message.MainType;
 import org.niord.model.message.Status;
 
@@ -565,7 +567,12 @@ public class BatchMessageProcessorUnitTest {
 
     /** Concrete subclass so the abstract writer can be instantiated; only the tag service is wired. */
     private static AbstractMessageImportWriter writer(MessageTagService tagService, BatchData job) {
-        AbstractMessageImportWriter w = new AbstractMessageImportWriter() {};
+        AbstractMessageImportWriter w = new AbstractMessageImportWriter() {
+            @Override
+            protected java.util.logging.Logger getLog() {
+                return java.util.logging.Logger.getLogger("test-writer");
+            }
+        };
         set(w, "messageTagService", tagService);
         if (job != null) {
             setJob(w, job);
@@ -574,41 +581,41 @@ public class BatchMessageProcessorUnitTest {
     }
 
     @Test
-    public void writerGetMessageTag_returnsNullForBlankTagId() throws Exception {
+    public void writerWithoutATagIdAsksForNoTag() throws Exception {
         MessageTagService tagService = mock(MessageTagService.class);
-        BatchData job = job();
-        job.getProperties().put("tagId", "   "); // blank
-        AbstractMessageImportWriter w = writer(tagService, job);
+        BatchData blank = job();
+        blank.getProperties().put("tagId", "   ");
 
-        assertNull(w.getMessageTag(), "a blank tagId must short-circuit to null");
-        // The service must never be queried for a blank id.
+        for (BatchData job : List.of(blank, job())) {
+            AbstractMessageImportWriter w = writer(tagService, job);
+            w.open(null);
+            w.addMessagesToTag(List.of(new Message()));
+        }
         verifyNoInteractions(tagService);
     }
 
     @Test
-    public void writerGetMessageTag_returnsNullForMissingTagIdProperty() throws Exception {
+    public void writerAsksForTheTagInTheNameOfThePersonWhoStartedTheJob() throws Exception {
         MessageTagService tagService = mock(MessageTagService.class);
-        AbstractMessageImportWriter w = writer(tagService, job()); // no tagId property at all
-
-        assertNull(w.getMessageTag(), "a missing tagId property must resolve to null");
-        verifyNoInteractions(tagService);
-    }
-
-    @Test
-    public void writerGetMessageTag_looksUpTagWhenTagIdPresent() throws Exception {
-        MessageTagService tagService = mock(MessageTagService.class);
+        User user = new User();
+        Domain domain = new Domain();
         MessageTag tag = new MessageTag();
-        when(tagService.findTag(org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.eq("nw-batch")))
-                .thenReturn(tag);
+        when(tagService.lockTagForImport(user, domain, "nw-batch")).thenReturn(tag);
         BatchData job = job();
+        job.setUser(user);
+        job.setDomain(domain);
         job.getProperties().put("tagId", "nw-batch");
         AbstractMessageImportWriter w = writer(tagService, job);
+        Message message = new Message();
+        message.setId(7);
 
-        MessageTag result = w.getMessageTag();
+        w.open(null);
+        w.addMessagesToTag(List.of(message));
 
-        assertSame(tag, result, "the tag resolved from the service must be returned");
-        verify(tagService, times(1))
-                .findTag(org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.eq("nw-batch"));
+        verify(tagService).requireTagForImport(user, domain, "nw-batch");
+        assertEquals(List.of(message), tag.getMessages());
+        assertEquals(1, tag.getMessageCount());
+        verify(tagService).saveEntity(tag);
     }
 
     @Test
