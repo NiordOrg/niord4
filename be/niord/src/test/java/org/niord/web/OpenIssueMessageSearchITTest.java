@@ -149,12 +149,23 @@ class OpenIssueMessageSearchITTest extends ITTest {
                 .body("total", is(0));
     }
 
-    /** The print and the export of the list search with a ticket: staff, but without a role */
+    /** The print and the export of an editor's list search with a ticket for the user role, and hold what the list shows */
     @Test
-    void aTicketOfAnEditorGetsThePublicMessagesOfTheIssue() {
+    void aTicketWithTheUserRoleGetsWhatTheListShows() {
+        String ticket = ticket(as("editor", "niord-nw").queryParam("role", "user"));
+        search(given().queryParam("ticket", ticket), issueId)
+                .statusCode(200)
+                .body("data.id", containsInAnyOrder(published, draft))
+                .body("total", is(2));
+    }
+
+    /** A ticket asked for without a role is still staff's, and opens the public messages only */
+    @Test
+    void aTicketWithoutARoleGetsThePublicMessagesOfTheIssue() {
         search(given().queryParam("ticket", ticket(as("editor", "niord-nw"))), issueId)
                 .statusCode(200)
-                .body("data.id", is(List.of(published)));
+                .body("data.id", is(List.of(published)))
+                .body("total", is(1));
     }
 
     /** An area that is gone from the database makes the criteria unreadable: no messages, never a failed search */
