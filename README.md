@@ -86,6 +86,7 @@ that is the only place a workflow in this repository does anything: a `.github/`
 | [`.github/workflows/be-ci.yml`](.github/workflows/be-ci.yml) | every pull request; pushes to `main` touching `be/**` outside its documentation (`be/docs/`, Markdown under `be/` — except under `src/test/resources`, where a test may read it), `publish.yml`, or the frontend files the backend reads (the portrayal definition `fe/shared-map/portrayal/**`, `fe/shared-html/message-html-classes.ts` and `message-html-elements.ts`) | unit tests (~2 min) with the no-sample check over the built jars, integration tests (~7 min), and the Generated country (`init`'s untouched country's backend built with Maven on Docker, when a pull request changes the scaffold's inputs and on every push to `main`) |
 | [`.github/workflows/fe-ci.yml`](.github/workflows/fe-ci.yml) | every pull request; pushes to `main` touching `fe/**` outside `fe/ui-apps/info/`, the kit `country-kit/**`, the backend's endpoint table, `be/pom.xml`, `be/niord/pom.xml`, `be/.mvn/**`, `.github/scripts/**`, `be-ci.yml`, `publish.yml` or `retract-version.yml` (the guard tests read them or run their bash) | three work jobs: checks + builds (format, docs, paths, contents, lint, the scripts' lint, guard tests, build with its URL check), the unit tests, and the Example country (the kit's example built against a source zip of the branch, `init`'s untouched country (its backend built too when the scaffold's inputs change), the fixture upgrade and the upgrade test); and the `Frontend gate` |
 | [`.github/workflows/info-ci.yml`](.github/workflows/info-ci.yml) | every pull request; pushes to `main` touching the public site or what its jobs read | the public site, in one work job: checks + builds (format, docs, lint, guard tests, unit tests, build with the paths, contents, URL, separation and first-visit checks), and the `Info gate` |
+| [`.github/workflows/codeql.yml`](.github/workflows/codeql.yml) | every pull request into `main`; every push to `main`; once a week | GitHub's code scanning with CodeQL, one job a language: `Analyze (actions)`, `Analyze (java-kotlin)`, `Analyze (javascript-typescript)`, `Analyze (python)`; GitHub adds the check `CodeQL` with the result ([Code scanning](#code-scanning)) |
 | [`.github/workflows/publish.yml`](.github/workflows/publish.yml) | after Backend CI, Frontend CI or Info CI completes for a push to `main` (the zip carries the public site, so a merge confined to it publishes too); a labelled break-glass run by hand, from `main` only, by a maintainer ([`.github/maintainers`](.github/maintainers)) | publishes with a publish-only token of the `main`-only `publish` environment, never in a job that runs npm or the Maven build (that job has no login; a job of its own compares the finished files with its hashes and uploads them), `4.0.<run>`: `niord-parent`, `niord-base`, `niord-bootstrap` (the base product's bootstrap archive), the administration app's bundle (`niord-web-admin`, the generic build under the classifier `en`), the image tools (`niord-image-tools`), `niord-local-run` (the files a country's launcher takes for a local run: the launcher library, `bootstrap.sh`, `load-sample.sh` with the sample, the compose file and the local realm; built by `be/scripts/local-run-zip.sh`, never an image input), `niord-fe-src` (the base product's frontend sources, a zip a country builds from, checked against its include list and the country-word guard first) and `niord-country-kit` (the country kit: set-up, the guides, the templates and the backend contract `country-api.md`, built by `source-zip.mjs --package kit` and checked by its include list, the import-closure check and the country-word guard) to the GitHub Packages registry of `NiordOrg/niord` (the product's public home; this repository's own registry up to 4.0.54), the app image `niord/niord-app-en` (its third-party jars in a layer that is the same bytes on every publish, so Harbor stores it once — `docs/image-split-plan.md`; `niord-app-dk` and `-gl` are built by the country repositories from the same packages) and the Helm chart to Harbor, the `v4.0.<run>` tag, and after it a GitHub release on that tag with three sha256 lines in its notes, one for each zip and one for `niord-parent`'s pom, beside a sentence naming the version's Maven packages, and both zips attached (Frontend CI's upgrade test reads the source zip); before anything is deployed or pushed it checks that no jar or image input carries the sample (`be/niord/sample/`; `niord-local-run` is its one carrier, for a local run) |
 | [`.github/workflows/retract-version.yml`](.github/workflows/retract-version.yml) | by hand, from `main`, by a maintainer | removes one published `4.0.<run>` from GitHub Packages (`niord-local-run` and `niord-country-kit` among them), the release with its two zips and the tag, and lists the Harbor artifacts to delete by hand; needs a delete-only token of the `main`-only `retract` environment, and refuses a run whole, before it deletes anything, while that environment holds none. None is kept, so a version is withdrawn by hand: the development guide, _Withdrawing a published version_. A country pinned to the version keeps building from Maven's cache and its unpacked base (the hash still matches), so it is told to bump |
 
@@ -136,6 +137,44 @@ Nothing in this repository deploys either frontend: the publish workflow release
 the administration app's generic build, and a country builds, packages and tests its public-site
 image in its own repository. Here Frontend CI's Example country job packages and tests the example's
 image on pull requests, and the base build's image is a manual tool (`fe/docs/public-site.md`).
+
+### Code scanning
+
+CodeQL reads the workflows, the Java code, the TypeScript and JavaScript code and the Python scripts
+with its default query suite and without a build, and reports each thing it takes for a flaw as an
+alert under the repository's **Security** tab, and on the pull request that brings it. None of its
+checks is required for a merge.
+
+[`.github/codeql/codeql-config.yml`](.github/codeql/codeql-config.yml) says what is left out, and why:
+
+- **Test files**: the guard tests and unit tests (`*.test.mjs`, `*.spec.ts`), the administration app's
+  end-to-end folder, the country kit's test fixtures and the backend's `src/test` folders. They hold odd
+  texts on purpose and never run in the product. The build tools stay in the scan.
+- **One query**, `actions/cache-poisoning/poisonable-step`. It marks the steps of `publish.yml` that
+  run the code they checked out, and knows no check for a run started by hand. The workflow's gate job is
+  that check: only a commit that is on `main` gets past it, and `fe/scripts/release-workflows.test.mjs`
+  holds it to that.
+
+**A new alert in product code is repaired, or dismissed on GitHub with its reason. The configuration is
+never widened to silence one**: `fe/scripts/code-scanning.test.mjs` fails on any other pattern or
+query. Frontend CI runs that test, but not for a pull request that changes only the configuration or
+`codeql.yml`: run `npm run test:guards` in `fe/` for such a change.
+
+A build tool that removes comments or tags from a text does it in the form the scanner accepts: it
+repeats the replacement until the text no longer changes.
+
+**The workflow replaces GitHub's default setup of CodeQL**, which takes no configuration file. GitHub
+rejects the results a workflow uploads while the default setup is switched on, so the order of the switch
+is:
+
+1. Switch the default setup off: Settings → Advanced Security → CodeQL analysis → _Disable CodeQL_.
+2. Only then let the workflow run: open the pull request that brings it, or run its jobs again if they
+   ran before and failed on the upload.
+3. Merge it. The push to `main` makes the results that later pull requests are compared with.
+4. Look at an alert that stays open although the scan no longer reports it: _Configurations analyzing_ on the
+   alert's page lists the scans that reported it, and the default setup's old one can be deleted there.
+
+The default setup stays off after that.
 
 ## Running locally
 

@@ -1,0 +1,42 @@
+# What the code scanner leaves out. .github/workflows/codeql.yml hands this file to CodeQL; what
+# the scanner covers, and what is done about a new alert, is in README.md (Code scanning).
+#
+# This file is not the place to answer an alert: an alert in product code is repaired, or dismissed
+# on GitHub with its reason. fe/scripts/code-scanning.test.mjs holds the two lists below to a fixed
+# content, so a wider configuration is a deliberate change of both files.
+#
+# No `queries`, `packs` or `disable-default-queries` here: each language gets CodeQL's default suite.
+name: Niord
+
+# Test files only. They hold odd texts and stand-in servers on purpose, and none of them runs in the
+# product. The scanner reads every language here from its source files, without a build, so a file
+# that matches is not read at all. (With a Java build it would be the build that decides what is
+# scanned, and this list would not leave the Java tests out.) The `actions` analysis reads
+# only the workflows and action files, none of which matches.
+#
+# Not listed, so that they stay in the scan: the build tools and the test helpers among them
+# (fe/scripts/, country-kit/, guides/), and `*.test.ts`, which is the name of the applications'
+# configuration for a test environment (environment.test.ts), not of a test.
+paths-ignore:
+  # The guard tests of fe/scripts/ and the country kit's tests
+  - '**/*.test.mjs'
+  # The unit tests of both applications, and every Playwright spec
+  - '**/*.spec.ts'
+  # The administration application's end-to-end tests, with their helpers
+  - 'fe/ui-apps/admin/e2e/**'
+  # What the country kit's tests read
+  - 'country-kit/test-fixtures/**'
+  # The backend's tests, with their resources
+  - 'be/niord/src/test/**'
+  - 'be/niord-app/src/test/**'
+
+query-filters:
+  # The query marks every step that runs checked-out code in a job that can be started by hand and
+  # checks out a commit by its hash. It accepts no check for a start by hand, so it marks each such
+  # step of publish.yml, and every step added there. The gate job of publish.yml is that check: the
+  # other jobs run only when it says so, on the commit it names, and it names only a commit that is
+  # on main, after a CI run of a push to main or a maintainer's start from main.
+  # fe/scripts/release-workflows.test.mjs holds the gate to that. All other queries about
+  # workflows stay on, for every workflow.
+  - exclude:
+      id: actions/cache-poisoning/poisonable-step
