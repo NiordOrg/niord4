@@ -15,6 +15,7 @@
  */
 package org.niord.web;
 
+import org.niord.core.message.MessageSearchParams;
 import org.niord.core.message.MessageSeries;
 import org.niord.core.message.MessageSeriesService;
 import org.niord.core.message.vo.SystemMessageSeriesVo;
@@ -77,25 +78,26 @@ public class MessageSeriesRestService {
         return messageSeries;
     }
 
-    /** Returns the message series with the given comma-separated ID's */
+    /** Returns the message series with the given comma-separated ID's, at most {@link MessageSearchParams#MAX_PAGE_SIZE} */
     @GetMapping(value = "/search/{seriesIds}", produces = "application/json;charset=UTF-8")
     public List<SystemMessageSeriesVo> getMessageSeries(
             @PathVariable("seriesIds") String seriesIds,
             @RequestParam(name = "limit", defaultValue = "100") int limit) {
 
         return messageSeriesService.findByIds(seriesIds.split(",")).stream()
-                .limit(limit)
+                .limit(Math.min(limit, MessageSearchParams.MAX_PAGE_SIZE))
                 .map(ms -> ms.toVo(SystemMessageSeriesVo.class))
                 .collect(Collectors.toList());
     }
 
-    /** Searches message series based on the given search parameters */
+    /** Searches message series based on the given search parameters: at most {@link MessageSearchParams#MAX_PAGE_SIZE} */
     @GetMapping(value = "/search", produces = "application/json;charset=UTF-8")
     public List<SystemMessageSeriesVo> searchMessageSeries(
             @RequestParam(name = "name", defaultValue = "") String name,
             @RequestParam(name = "domain", defaultValue = "false") String domainId,
             @RequestParam(name = "limit", defaultValue = "100") int limit) {
-        return messageSeriesService.searchMessageSeries(name, domainId, limit).stream()
+        return messageSeriesService
+                .searchMessageSeries(name, domainId, Math.min(limit, MessageSearchParams.MAX_PAGE_SIZE)).stream()
                 .map(ms -> ms.toVo(SystemMessageSeriesVo.class))
                 .collect(Collectors.toList());
     }

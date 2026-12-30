@@ -32,6 +32,7 @@ import org.niord.core.category.CategoryService;
 import org.niord.core.category.CategoryType;
 import org.niord.core.category.vo.SystemCategoryVo;
 import org.niord.core.domain.vo.DomainVo;
+import org.niord.core.message.MessageSearchParams;
 import org.niord.core.user.Roles;
 import org.niord.core.user.UserService;
 import org.niord.model.DataFilter;
@@ -88,7 +89,7 @@ public class CategoryRestService extends AbstractBatchableRestService {
      * @param lang  the language
      * @param name  the search name
      * @param domain  if defined, restricts the search to the categories of the given domain
-     * @param limit the maximum number of results
+     * @param limit the maximum number of results, at most {@link MessageSearchParams#MAX_PAGE_SIZE}
      * @return the search result
      */
     @GetMapping(value = "/search", produces = "application/json;charset=UTF-8")
@@ -114,7 +115,7 @@ public class CategoryRestService extends AbstractBatchableRestService {
      * @param lang  the language
      * @param name  the search name
      * @param domain  if defined, restricts the search to the categories of the given domain
-     * @param limit the maximum number of results
+     * @param limit the maximum number of results, at most {@link MessageSearchParams#MAX_PAGE_SIZE}
      * @return the search result
      */
     @PutMapping(value = "/search",
@@ -155,7 +156,7 @@ public class CategoryRestService extends AbstractBatchableRestService {
                 .domain(domain)
                 .inactive(inactive)
                 .atons(atons)
-                .maxSize(limit);
+                .maxSize(Math.min(limit, MessageSearchParams.MAX_PAGE_SIZE));
 
         log.debug("Searching for categories {}", params);
 
@@ -187,7 +188,7 @@ public class CategoryRestService extends AbstractBatchableRestService {
         return result;
     }
 
-    /** Returns the categories with the given IDs */
+    /** Returns the categories with the given IDs, at most {@link MessageSearchParams#MAX_PAGE_SIZE} */
     @GetMapping(value = "/search/{categoryIds}", produces = "application/json;charset=UTF-8")
     public List<SystemCategoryVo> searchCategoryIds(@PathVariable("categoryIds") String categoryIds,
                                       @RequestParam(name = "lang", defaultValue = "en") String lang,
@@ -205,7 +206,7 @@ public class CategoryRestService extends AbstractBatchableRestService {
 
         return categoryService.getCategoryDetails(ids).stream()
                 .map(c -> c.toVo(SystemCategoryVo.class, filter))
-                .limit(limit)
+                .limit(Math.min(limit, MessageSearchParams.MAX_PAGE_SIZE))
                 .collect(Collectors.toList());
     }
 

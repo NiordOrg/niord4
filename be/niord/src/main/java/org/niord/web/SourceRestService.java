@@ -21,6 +21,7 @@ import org.niord.core.NiordApp;
 import jakarta.annotation.security.PermitAll;
 import jakarta.annotation.security.RolesAllowed;
 import org.niord.core.batch.AbstractBatchableRestService;
+import org.niord.core.message.MessageSearchParams;
 import org.niord.core.source.Source;
 import org.niord.core.source.SourceService;
 import org.niord.core.source.vo.SourceVo;
@@ -72,7 +73,7 @@ public class SourceRestService extends AbstractBatchableRestService {
         this.userService = userService;
     }
 
-    /** Searches sources based on the given search parameters */
+    /** Searches sources based on the given search parameters: at most {@link MessageSearchParams#MAX_PAGE_SIZE} */
     @GetMapping(value = "/search", produces = "application/json;charset=UTF-8")
     @RolesAllowed(Roles.USER)
     public List<SourceVo> searchSources(
@@ -83,13 +84,14 @@ public class SourceRestService extends AbstractBatchableRestService {
 
         DataFilter dataFilter = DataFilter.get().defaultLanguage(app.getDefaultLanguage()).lang(lang);
 
-        return sourceService.searchSources(lang, name, inactive, limit).stream()
+        return sourceService
+                .searchSources(lang, name, inactive, Math.min(limit, MessageSearchParams.MAX_PAGE_SIZE)).stream()
                 .map(p -> p.toVo(dataFilter))
                 .sorted(sourceNameComparator(lang))
                 .collect(Collectors.toList());
     }
 
-    /** Searches sources based on comma-separated ID's */
+    /** Returns the sources with the given comma-separated ID's: every one of them, for it takes no limit */
     @GetMapping(value = "/search/{ids}", produces = "application/json;charset=UTF-8")
     @RolesAllowed(Roles.USER)
     public List<SourceVo> searchSourcesById(
@@ -105,7 +107,8 @@ public class SourceRestService extends AbstractBatchableRestService {
     }
 
     /**
-     * Returns all sources up to the given limit: the list of the Sources page and its export.
+     * Returns all sources up to the given limit: the list of the Sources page and its export. Unlike the search it
+     * has no upper limit, so that a caller who needs every source can ask for them.
      * <p>
      * The export is opened as a link, which carries no token but a ticket asked for with the role, so the role is
      * checked here and not by an annotation.
