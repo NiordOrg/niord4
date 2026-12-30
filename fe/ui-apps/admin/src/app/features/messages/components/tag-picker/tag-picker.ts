@@ -2,10 +2,12 @@ import {
   Component,
   DestroyRef,
   computed,
+  effect,
   inject,
   input,
   output,
   signal,
+  untracked,
   viewChild,
 } from '@angular/core';
 import { DecimalPipe } from '@angular/common';
@@ -67,7 +69,10 @@ export interface TagPickerToggle {
  * each `toggled` event immediately. Locked tags ARE listed and selectable for
  * filtering, and this mode works for anonymous users (domain/public scopes).
  *
- * Done/backdrop/Esc all just close — every change has already been applied.
+ * Done/backdrop/Esc all just close — every change has already been applied. The
+ * message list follows only then: the picker of a message's own menu sits inside
+ * the list row, and a list read again at once could take the row, and the open
+ * picker with it, away between two ticks.
  */
 @Component({
   selector: 'app-tag-picker',
@@ -108,6 +113,9 @@ export class TagPicker {
   /** Add mode: the (unlocked) tags the targets belong to, for membershipOnly lists. */
   private readonly membershipTags = signal<readonly MessageTag[]>([]);
   protected readonly membershipPending = signal(false);
+  /** Add mode: the tags changed since the message list was last told, and the changes on their way. */
+  private readonly changedTagIds = new Set<string>();
+  private changesInFlight = 0;
 
   protected readonly tagsResource = rxResource<
     readonly MessageTag[],
@@ -202,6 +210,17 @@ export class TagPicker {
     () => this.mode() === 'add' && this.membershipPending(),
   );
 
+  constructor() {
+    effect(() => {
+      if (!this.shell().shown()) untracked(() => this.reportChanges());
+    });
+    this.destroyRef.onDestroy(() => {
+      // The subscriptions end with the picker, so no change on its way will answer any more.
+      this.changesInFlight = 0;
+      this.reportChanges();
+    });
+  }
+
   /**
    * Open anchored at `anchor` (a persistent element — the menu trigger or
    * field button, never a menu item, which is removed on menu close).
@@ -265,15 +284,28 @@ export class TagPicker {
     const operation = wasFullyIn
       ? this.tagActions.removeMessagesFromTag(this.targetIds, tag)
       : this.tagActions.addMessagesToTag(this.targetIds, tag);
+    this.changesInFlight++;
     operation.pipe(takeUntilDestroyed(this.destroyRef)).subscribe((result) => {
-      if (!result) {
+      this.changesInFlight--;
+      if (result) {
+        this.changedTagIds.add(tag.tagId);
+        if (!wasFullyIn) {
+          this.lastTagStore.saveLastSelection(tag);
+        }
+      } else {
         this.setMembershipCount(tag.tagId, previousCount);
-        return;
       }
-      if (!wasFullyIn) {
-        this.lastTagStore.saveLastSelection(tag);
-      }
+      // The picker was closed before this answer came.
+      if (!this.shell().shown()) this.reportChanges();
     });
+  }
+
+  /** Tells the message list which tags changed, once no change is still on its way. */
+  private reportChanges(): void {
+    if (this.changesInFlight > 0 || this.changedTagIds.size === 0) return;
+    const tagIds = [...this.changedTagIds];
+    this.changedTagIds.clear();
+    this.tagActions.tagContentsChanged(tagIds);
   }
 
   protected openManager(): void {

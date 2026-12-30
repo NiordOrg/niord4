@@ -222,6 +222,8 @@ and refresh.
   "from – to of total" with locale-formatted numbers, and it hides once everything is loaded or while
   an error is pending (a failed page must be retried, never skipped, so the loaded range has no gap).
   **Retry** re-issues exactly the failed request, keeping accumulated pages.
+- **Refresh** reads the current search again from page 0 and replaces a read still running, which may
+  have been answered before the change that asked for the refresh.
 - After every successful search, selected messages present in the result have their stored snapshot
   refreshed.
 - Results are grouped into `GroupedMessageEntry` rows carrying an `areaHeading` when the top area
@@ -484,9 +486,17 @@ navigating away is change-gated.
 - Sorting is server-side on name, type, created, expiry and message count. The table renders from a
   latched last-good result, so filtering or sorting never flashes the list empty.
 
-There is deliberately no confirmation before removing messages from a tag — re-adding undoes it. After
-a tag mutation neither the message list nor the open menu's tag list is refreshed; the menu closes and
-the next open re-fetches, so a failed removal correctly still shows the tag.
+There is deliberately no confirmation before removing messages from a tag — re-adding undoes it.
+
+**The list follows a tag it is filtered by.** After messages were added to or taken out of a tag that is
+in the Tag filter, `MessageTagActionsService.tagContentsChanged` refreshes the list, back to its first
+page. A tag that is not in the filter, and a surface with no list on screen (the editor, the Selected
+tab), read nothing. When it happens depends on the surface: "Add to _tag_", "Remove from…" and **Clear
+messages** refresh at once, while the tag picker waits until it is closed and its last change has been
+answered, because the picker of a message's own menu sits inside the list row that the refresh may take
+away. **Deleting** a tag takes it out of the filter (`tagDeleted`), and the changed filter reads the list.
+Never refresh with a deleted tag still in the filter: the backend ignores a tag it does not find, and
+with none left it answers as for no Tag filter at all.
 
 ## Downloads: print, mail, export, import
 

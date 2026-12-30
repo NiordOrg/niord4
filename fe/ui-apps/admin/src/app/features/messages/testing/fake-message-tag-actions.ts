@@ -21,6 +21,8 @@ export function provideFakeMessageTagActions(): Provider {
       addMessagesToTag: vi.fn(() => of(undefined)),
       removeMessagesFromTag: vi.fn(() => of(undefined)),
       addMessagesToLastSelectedTag: vi.fn(() => of(undefined)),
+      tagContentsChanged: vi.fn(),
+      tagDeleted: vi.fn(),
     },
   };
 }

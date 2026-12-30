@@ -5,6 +5,9 @@ import { TAG_SELECTION_STORE } from '../../../core/domain/services/tag-selection
 import { NotificationService } from '../../../core/notifications/notification.service';
 import type { MessageTag } from '../../../shared/models/message-tag.model';
 import { TagsApiService } from './api/tags-api.service';
+import { MessageListFacade } from './message-list.facade';
+import { MessagesFilterFacade } from './messages-filter.facade';
+import { MessagesShellFacade } from './messages-shell.facade';
 
 /**
  * Orchestrator for tag-membership mutations behind the tag menus and picker.
@@ -15,7 +18,9 @@ import { TagsApiService } from './api/tags-api.service';
  *   3. Fires the error toast on failure.
  *
  * Returns the affected tag, or undefined when the operation failed or there
- * was nothing to do. Tag PICKING happens upstream in the TagPicker popover —
+ * was nothing to do. The message list is told apart from the write, by the
+ * caller (`tagContentsChanged`, `tagDeleted`): a surface that sits inside a
+ * list row must not have that row removed under the user's hand. Tag PICKING happens upstream in the TagPicker popover —
  * callers always hand a concrete tag in.
  *
  * NOT `providedIn: 'root'` — must be provided at the consuming route so it
@@ -27,6 +32,9 @@ export class MessageTagActionsService {
   private readonly tagsApi = inject(TagsApiService);
   private readonly lastTagStore = inject(TAG_SELECTION_STORE);
   private readonly notifications = inject(NotificationService);
+  private readonly list = inject(MessageListFacade);
+  private readonly filter = inject(MessagesFilterFacade);
+  private readonly shell = inject(MessagesShellFacade);
 
   addMessagesToTag(
     messageIds: readonly string[],
@@ -64,6 +72,35 @@ export class MessageTagActionsService {
       return of(undefined);
     }
     return this.addMessagesToTag(messageIds, lastTag);
+  }
+
+  /**
+   * Messages were added to or taken out of these tags: reads the message list again when it is on
+   * screen and filtered by one of them. Elsewhere (the editor, the Selected tab) nothing is read;
+   * the list reads itself again when the user goes back to it.
+   */
+  tagContentsChanged(tagIds: readonly string[]): void {
+    if (!this.shell.requiresSearch()) return;
+    if (
+      this.filter
+        .slice('tag')()
+        .tags.some((tag) => tagIds.includes(tag.tagId))
+    ) {
+      this.list.refresh();
+    }
+  }
+
+  /**
+   * The tag is gone: takes it out of the Tag filter, which makes the list read again. Reading with
+   * the deleted tag still in the filter would show the wrong messages, because the backend ignores
+   * a tag it does not find.
+   */
+  tagDeleted(tagId: string): void {
+    const tags = this.filter.slice('tag')().tags;
+    const remaining = tags.filter((tag) => tag.tagId !== tagId);
+    if (remaining.length < tags.length) {
+      this.filter.setSliceValue('tag', { tags: remaining });
+    }
   }
 
   private callApi(

@@ -11,6 +11,7 @@ import { TagsApiService } from '../../services/api/tags-api.service';
 import { APP_CONFIG } from '../../../../core/config/app-config.token';
 import { provideTestTransloco } from '../../../../shared/testing/transloco-testing';
 import { provideFakeAuthFacade } from '../../../../shared/testing/fake-auth';
+import { provideFakeMessageTagActions } from '../../testing/fake-message-tag-actions';
 import { MessageTagsDialog } from './message-tags-dialog';
 import { MessageTagsDialogService } from './message-tags-dialog.service';
 import type { MessageTag } from '../../../../shared/models/message-tag.model';
@@ -89,6 +90,7 @@ function setup(opts: SetupOptions = {}) {
       { provide: TagsApiService, useValue: api },
       { provide: LastTagSelectionService, useValue: lastTag },
       { provide: NotificationService, useValue: notifications },
+      provideFakeMessageTagActions(),
     ],
   });
 

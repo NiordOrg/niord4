@@ -7,7 +7,10 @@ import { TAG_SELECTION_STORE } from '../../../core/domain/services/tag-selection
 import { NotificationService } from '../../../core/notifications/notification.service';
 import type { MessageTag } from '../../../shared/models/message-tag.model';
 import { TagsApiService } from './api/tags-api.service';
+import { MessageListFacade } from './message-list.facade';
 import { MessageTagActionsService } from './message-tag-actions.service';
+import { MessagesFilterFacade } from './messages-filter.facade';
+import { MessagesShellFacade } from './messages-shell.facade';
 
 function mkTag(opts: Partial<MessageTag> = {}): MessageTag {
   return {
@@ -51,6 +54,10 @@ function setup(opts: SetupOptions = {}) {
       { provide: TagsApiService, useValue: tagsApi },
       { provide: TAG_SELECTION_STORE, useValue: store },
       { provide: NotificationService, useValue: notifications },
+      // What the list does after a change is held by tag-changes-in-list.spec.ts, with the real ones.
+      { provide: MessageListFacade, useValue: {} },
+      { provide: MessagesFilterFacade, useValue: {} },
+      { provide: MessagesShellFacade, useValue: {} },
     ],
   });
 
