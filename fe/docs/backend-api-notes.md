@@ -226,16 +226,17 @@ ticket with no role only for a guest or a signed-in user with no role there:
 - **Identity:** the request names a user (`userService.currentUser() != null`), through a token or a
   ticket, with or without roles. It decides the `username`, `userType` and `comments` filters and the
   plain-word free text above, the tier a `publication=` filter resolves at, the details a message
-  export carries (promulgations, the unacknowledged-comment count), the anonymous PDF limit (a caller
-  without an identity takes one of a few concurrent permits and gets **503** when none is free) and
-  the print parameters (`debug`, `param:<name>`, map thumbnails, and which report a PDF may name).
+  export carries (promulgations, the unacknowledged-comment count).
 - **Role:** the caller holds the `user` role in the domain it names
   (`userService.isCallerInRole(USER)`; the `NiordDomain` header adds only the roles the token holds
   there, and a ticket carries only the roles it was asked for with). It decides the status floor
   (non-public statuses reach a user of the searched domain only), the public-only matching of
   `search-message-ids`, the public tier of `/publications/search` and `/publications/all`, and whether
   `/publications/publication/{ids}` and `/publication-issues/by-ids` withhold the link of an
-  unreleased document.
+  unreleased document. For a print it decides (`userService.isStaffCaller()`) the report list, which
+  report a PDF may name, the print parameters (`debug`, `param:<name>`, map thumbnails) and the
+  anonymous PDF limit (a caller without the role takes one of a few concurrent permits and gets
+  **503** when none is free).
 
 **`publication=` refusals.** A publication that cannot be resolved to a message set answers **400 with
 an error code starting `PUBLICATION`**. That refusal is about one filter chip, not about the list:
@@ -373,15 +374,15 @@ Three things differ from the public API and each one is a wrong answer rather th
   criteria in the print's language, the number of messages and a table of contents. The backend
   creates a
   `public` report at start-up — the same template without that front page — and the public site
-  names it on its list sheet. The catalogue (`GET /message-reports/reports`) also answers
-  anonymously and offers a `draft` report, which renders every language variant of every message.
-  The `public` report belongs to no domain, so the catalogue lists it to every caller, and the
-  administration app's list print dialog offers it as "Public" next to the other two. For a caller
+  names it on its list sheet. The catalogue (`GET /message-reports/reports`) follows the same rule:
+  a caller with the `user` role in the session domain gets the domain's reports, `public` and the
+  `draft` report, which renders every language variant of every message, among them; anyone else
+  gets `public` alone. For a caller
   the backend knows, `report` is resolved by name alone: whichever domain a report belongs to, the
   endpoint renders it, and a name it does not know gets the standard report. An anonymous caller
-  — the public site's reader, and anyone who reaches `report.pdf` without a ticket on the
-  administration host, where no proxy stands in front of it — gets the `public` report whether the
-  request names it or names none, and a 403 for naming any other. Deleted on `/sysadmin/reports`,
+  — the public site's reader, a signed-in person without that role, and anyone who reaches
+  `report.pdf` without a ticket on the administration host, where no proxy stands in front of it —
+  gets the `public` report whether the request names it or names none, and a 403 for naming any other. Deleted on `/sysadmin/reports`,
   the `public` report is created again by the next anonymous list, and by the backend's next start;
   until then a signed-in request that names it gets the standard report. The public site's
   container requires `report=public` exactly once on the list and refuses every other value, and a
@@ -525,11 +526,11 @@ must pass its own. The catalogue type-aheads pass small caps on purpose (`areas/
 
 ### The report catalogue
 
-| Endpoint                              | Who may call it                                                                      | Returns                                                                                         |
-| ------------------------------------- | ------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------- |
-| `GET /message-reports/reports`        | anyone — the endpoint requires no role; the list is scoped by the **session domain** | The reports this desk may print a **list** with: the public ones plus the current domain's own. |
-| `GET /message-reports/detail-reports` | anyone — no role, and no domain scoping either                                       | The two built-in **single-message** reports (standard and draft), a fixed pair.                 |
-| `GET /message-reports/all`            | sysadmin only — **403 for everyone else**                                            | The whole inventory, for report administration.                                                 |
+| Endpoint                              | Who may call it                                                       | Returns                                                                                                                                                                            |
+| ------------------------------------- | --------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `GET /message-reports/reports`        | anyone — the `user` role in the **session domain** decides the answer | The reports the caller may print a **list** with: those of every domain plus the current domain's own; without the role the `public` report alone.                                 |
+| `GET /message-reports/detail-reports` | anyone — no role, and no domain scoping either                        | The two built-in **single-message** reports (standard and draft), a fixed pair. Without the `user` role a message prints in `standard` only, and the print dialog offers no other. |
+| `GET /message-reports/all`            | sysadmin only — **403 for everyone else**                             | The whole inventory, for report administration.                                                                                                                                    |
 
 Any picker outside the report-administration screen must use the domain-scoped list, never `/all`. The
 publications series editor depends on this: a report is a precondition for activating a query-backed

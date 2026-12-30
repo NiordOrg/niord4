@@ -784,6 +784,13 @@ class MessageReportRestServiceTest {
     }
 
     @Test
+    void theReportsOfferedAreEmptyWithoutAPublicReportForACallerWithoutTheRole() {
+        // A report an operator deleted stays deleted, and its print answers 404
+        assertEquals(List.of(), service.getReports(true));
+        verify(fmReportService, never()).getReports();
+    }
+
+    @Test
     void theLimitAllowsAtLeastOnePdf() {
         assertThrows(IllegalArgumentException.class, () -> withPermits(0));
         assertThrows(IllegalArgumentException.class, () -> withPermits(-1));

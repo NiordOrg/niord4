@@ -125,6 +125,8 @@ describe('MessagePrintDialog', () => {
     const { fixture, service, fetch } = await setup({ domainUserRole: false });
     service.open({ totalMessageNo: 3, list: true }).subscribe();
     await fixture.whenStable();
+    chooseReport(fixture, 'public');
+    await fixture.whenStable();
 
     printBtn().click();
     await fixture.whenStable();
@@ -149,8 +151,11 @@ describe('MessagePrintDialog', () => {
 
   // The settings offer a guest only the report the backend prints for one, and choose none when the
   // deployment has no such report; a print without one would end on the backend's error page.
-  it('lets a guest print nothing while no report is chosen', async () => {
-    const { fixture, service, fetch } = await setup({ isAuthenticated: false });
+  it.each([
+    ['a guest', { isAuthenticated: false }],
+    ['a signed-in user with no role in the session domain', { domainUserRole: false }],
+  ])('lets %s print nothing while no report is chosen', async (_who, opts) => {
+    const { fixture, service, fetch } = await setup(opts);
     const results: (PrintRequest | undefined)[] = [];
     service.open({ totalMessageNo: 3, list: true }).subscribe((r) => results.push(r));
     await fixture.whenStable();
@@ -164,7 +169,7 @@ describe('MessagePrintDialog', () => {
     expect(results).toEqual([]);
   });
 
-  it('lets a signed-in user print with no report chosen, which the backend answers with its standard one', async () => {
+  it('lets a user of the session domain print with no report chosen, which the backend answers with its standard one', async () => {
     const { fixture, service } = await setup({ domainUserRole: true });
     service.open({ totalMessageNo: 3, list: true }).subscribe();
     await fixture.whenStable();

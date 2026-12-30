@@ -467,12 +467,18 @@ messages_ for two messages, has these settings:
 * Some reports have settings of their own, listed below the others, such as the _Week_ and the
   _Year_ of a weekly report. A setting the report names in its own way is listed by that name.
 
+When you are not logged in, or have no role in the current domain, Niord prints for you as it does for
+the readers of the public site. The dialog then offers one report: _Public_ for a list, which is the
+_Standard_ report without its front page, and _Standard_ for a single message. It offers no
+thumbnails and no settings of the report. To print with the domain's other reports, log in and switch
+to a domain you have a role in.
+
 Click _Print_ to make the PDF; the browser downloads it when it is ready, which for a long list can
 take a while. When the PDF cannot be made, for example because a message was deleted in the
 meantime, Niord says so instead: _The document could not be generated._ The browser remembers the
-layout, the paper size and the thumbnails for the next time; the report and its settings start
-afresh each time. On a test system the PDF is marked as test data (see
-<<test-system,Test System>>).
+layout, the paper size and the thumbnails for the next time. The report you chose is kept only until
+you leave the page, and only while the dialog offers it; what you typed in its settings is not kept.
+On a test system the PDF is marked as test data (see <<test-system,Test System>>).
 
 [#print-selection-action]
 ==== Print Selection Action
@@ -773,7 +779,7 @@ At the bottom of the panel:
    with _Copy Message_ in the dialog _Copy Message?_. For a Notice to Mariners, the dialog also
    offers _Include reference to copied message_.
 ** _Print_ prints this message, with the same dialog as the <<print-messages,Print Action>>. It is
-   offered to everyone.
+   offered to everyone; without a role in the current domain you print with the _Standard_ report.
 ** _Add to tag…_ opens the tag picker for this message. _Add to_ followed by a tag's name adds the
    message to the tag you used last, in one click. _Remove from…_ lists the tags the message is in,
    to take it out of one. These items are offered when you are logged in with a role in the current

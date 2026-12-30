@@ -45,9 +45,11 @@ import java.util.List;
 import java.util.Map;
 
 import static io.restassured.RestAssured.given;
+import static org.hamcrest.Matchers.contains;
 import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.greaterThanOrEqualTo;
 import static org.hamcrest.Matchers.hasItem;
+import static org.hamcrest.Matchers.hasItems;
 import static org.hamcrest.Matchers.is;
 import static org.hamcrest.Matchers.not;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -89,7 +91,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * <p><b>Seeded data oracle.</b> The fixture holds the base product's three {@code FmReport} rows
  * ({@code standard}, {@code draft} and {@code public}, the report the public site prints with; see
  * db/niord-base-data.sql), and {@link ReportFixtures} adds two of DK's before each test ({@code nm-report},
- * {@code nm-tp-report}, linked to {@code niord-nm}). So {@code GET /reports} returns at least two,
+ * {@code nm-tp-report}, linked to {@code niord-nm}). So {@code GET /reports} returns the three to a user of
+ * {@code niord-nw} and {@code public} alone to a caller without a role in the domain,
  * {@code GET /all} (as sysadmin) returns at least three, and {@code GET /detail-reports} returns exactly
  * the two public detail reports {@code standard} and {@code draft}.
  *
@@ -237,14 +240,35 @@ class MessageReportRestServiceITTest extends ITTest {
     }
 
     // ------------------------------------------------------------------------------------------- //
-    // GET /reports — @PermitAll. Open to anonymous callers; returns the domain's reports.
+    // GET /reports — @PermitAll. The domain's reports for a caller with the user role in it, the public
+    // report alone for anyone else: what each of them may print a list with.
     // ------------------------------------------------------------------------------------------- //
 
     @Test
-    void getReports_allowsAnonymousAndReturnsReports() {
+    void getReports_offersAnAnonymousCallerThePublicReportAlone() {
         given().when().get(REPORTS)
                 .then().statusCode(200).contentType(ContentType.JSON)
-                .body("size()", greaterThanOrEqualTo(2));
+                .body("reportId", contains("public"));
+    }
+
+    /** The plain user's token holds the user role on the domain clients only: none without the domain header */
+    @Test
+    void getReports_offersAnAccountWithoutARoleInTheDomainThePublicReportAlone() {
+        given().auth().oauth2(accessToken("user")).when().get(REPORTS)
+                .then().statusCode(200).contentType(ContentType.JSON)
+                .body("reportId", contains("public"));
+    }
+
+    @Test
+    void getReports_offersTheDomainsUserEveryReportOfTheDomain() {
+        as(accessToken("user")).when().get(REPORTS)
+                .then().statusCode(200).contentType(ContentType.JSON)
+                .body("reportId", hasItems("standard", "draft", "public"))
+                .body("reportId", not(hasItem("nm-report")));
+
+        given().auth().oauth2(accessToken()).header("NiordDomain", "niord-nm").when().get(REPORTS)
+                .then().statusCode(200)
+                .body("reportId", hasItems("standard", "draft", "public", "nm-report"));
     }
 
     // ------------------------------------------------------------------------------------------- //
@@ -656,12 +680,5 @@ class MessageReportRestServiceITTest extends ITTest {
                 .then().statusCode(200).contentType("application/pdf")
                 .extract().asByteArray();
         assertTrue(new String(body, 0, 5, StandardCharsets.ISO_8859_1).startsWith("%PDF"));
-    }
-
-    @Test
-    void getReports_offersThePublicReportToAnonymousCallers() {
-        given().when().get(REPORTS)
-                .then().statusCode(200)
-                .body("reportId", hasItem("public"));
     }
 }

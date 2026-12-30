@@ -1682,17 +1682,22 @@ class MessagesSweepGroup implements SweepGroup {
     private void reports(SweepCases cases) {
         cases.add("getReports", SweepCase
                 .of((ctx, row) -> SweepRequest.get("/rest/message-reports/reports"))
+                .as("user")
                 .sweep((ctx, as) -> {
-                    // The public reports for everyone; a domain's own reports for a caller in that domain only
+                    // The domain's reports for a user of the domain; the public report alone for anyone else
                     SweepRequest reports = SweepRequest.get("/rest/message-reports/reports");
-                    SweepResponse anonymous = ctx.ok(as, reports);
-                    ctx.expectRows(anonymous, null, REPORT);
-                    absent(ctx, anonymous, REPORT_NM, "the reports for a caller without a domain leave out a report of "
-                            + "niord-nm");
-                    SweepResponse user = ctx.ok("user", reports);
+                    SweepResponse user = ctx.ok(as, reports);
                     ctx.expectRows(user, null, REPORT);
                     absent(ctx, user, REPORT_NM, "the reports in niord-nw leave out a report of niord-nm");
-                    ctx.expectRows(ctx.ok("userOtherDomain", reports), null, REPORT, REPORT_NM);
+                    ctx.expectRows(ctx.ok("sysadmin", reports.domain("niord-nm")), null, REPORT, REPORT_NM);
+                    // A ticket carries what its user held when it was issued
+                    ctx.expectRows(ctx.ok("ticket(user)", SweepRequest.get("/rest/message-reports/reports")), null,
+                            REPORT);
+                    for (String other : List.of("anonymous", "userOtherDomain", "ticket(userOtherDomain)")) {
+                        SweepResponse offered = ctx.ok(other, SweepRequest.get("/rest/message-reports/reports"));
+                        ctx.checkEquals(List.of("public"), offered.json().getList("reportId"),
+                                "the reports for a caller without the user role in the domain", offered);
+                    }
                 })
                 .variants((ctx, as) -> {
                     SweepResponse plain = ctx.ok(as, SweepRequest.get("/rest/message-reports/reports")

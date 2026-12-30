@@ -18,8 +18,8 @@ Each row shows the report's ID, its name, its sort order, the path of its templa
 in; a report without domains is offered in every domain. Type a part of an ID or a name in the _Filter_ field to
 show only the reports that match. The buttons at the end of a row edit and delete the report.
 
-When an editor prints, the _Print_ dialog offers the reports of the current domain, in their sort order. A report
-can ask the editor for parameters, such as the week and the year of the "NM report" below, a deployment's own
+When an editor prints a list, the _Print_ dialog offers the reports of the current domain, in their sort order. A
+report can ask the editor for parameters, such as the week and the year of the "NM report" below, a deployment's own
 weekly report:
 
 image::PrintDialog.png[Print Dialog, 360]
@@ -53,7 +53,8 @@ A new deployment gets three print reports from its bootstrap, offered in every d
   status. It is meant for proof-reading.
 
 | Public (`public`)
-| The _Standard_ report without the front page. The public site prints its message lists with it.
+| The _Standard_ report without the front page. The public site prints its message lists with it, and so does the
+  _Print_ dialog for a person who is not logged in or has no role in the current domain.
 
 |===
 

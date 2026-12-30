@@ -394,14 +394,6 @@ Background: [`features/messages.md`](features/messages.md).
   `lang`; then drop the entries of `fe/scripts/endpoint-roles/accepted-unread.json` that name this line. Found by
   the error hunt's wave 3b endpoint-role guard (2026-11-14), confirmed in the code by a second reader; Low, code
   hygiene (the old app sent `lang` to some of these too).
-- **A guest's _Print_ of one message offers the Draft report, which ends on a raw 403 page.** The print settings
-  narrow a guest's choice to the public report only for the list print (`loadReports` in
-  `ui-apps/admin/src/app/features/messages/components/message-print-settings/message-print-settings.ts` 209-230,
-  `guest && forList`), but the one-message print lists Standard and Draft, and the backend refuses a caller it does
-  not know any report but the standard one (`MessageReportRestService`, 403). Picking Draft therefore ends on the
-  backend's 403 page, as the list print did before 2026-11-16. Offering a guest only the standard report when not
-  in list mode closes it. Met by the error hunt's phase 2 fix stage (2026-11-16, cluster P3-9), read in the code;
-  Low.
 - **A failed message export replaces the application with the server's answer.** The export still navigates the
   application's tab to `export.zip` (`features/messages/services/message-export.service.ts` 76-90, the
   `navigator`), so when the server cannot make the archive (a refusal, a fault) the browser shows its problem-detail

@@ -569,22 +569,36 @@
       "alsoAt": [],
       "kind": "read",
       "guard": "PermitAll",
-      "codeCheck": "none-found",
+      "codeCheck": "found",
       "codeCheckEvidence": [
+        "isStaffCaller in MessageReportRestService.getReports",
+        "currentUser() in UserService.isStaffCaller",
+        "ticket (getTicketDataForCurrentThread) in UserService.isStaffCaller",
+        "isCallerInRole(USER) in UserService.isStaffCaller",
+        "ticket (getTicketDataForCurrentThread) in UserService.currentUser",
+        "ticket (getTicketDataForCurrentThread) in UserService.isCallerInRole",
         "currentDomain() in FmReportService.getReports",
         "currentDomain() in FmReportService.currentZone",
-        "not followed: DataFilter, Domain, DomainService, TimeUtils"
+        "not followed: BaseEntity, CurrentUserContext, DataFilter, Domain, DomainService, TicketService, TimeUtils, User, UserCreationService"
       ],
       "params": ["expandParams"],
-      "rules": ["domain"],
+      "rules": ["domain", "ticket"],
       "realmRole": null,
-      "answers": {"userOtherDomain": "ok"},
+      "answers": {
+        "anonymous": "ok",
+        "user": "ok",
+        "ticket(user:user)": "ok",
+        "ticket(user)": "ok",
+        "userOtherDomain": "ok",
+        "ticket(userOtherDomain)": "ok"
+      },
       "case": "MessagesSweepGroup#getReports",
       "coveredBy": null,
       "expect": {"rows": ["sweep-messages-report"]},
       "expectedLog": [],
       "knownFault": [],
       "exempt": null,
+      "note": "Everyone is answered; the content follows the caller. A user of the current domain gets the reports of the domain, anyone else the public report alone, which is the one the list is printed with for them.",
       "reviewed": true
     },
     {

@@ -1,10 +1,11 @@
-import { Component, signal } from '@angular/core';
+import { Component, signal, type WritableSignal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { TranslocoService } from '@jsverse/transloco';
 import { of, Subject, type Observable } from 'rxjs';
 import { describe, expect, it, vi } from 'vitest';
 
 import en from '../../../../../../../../languages/en/i18n/admin/en.json';
+import { AuthFacade } from '../../../../core/auth/facades/auth.facade';
 import { LanguageService } from '../../../../core/main-shell/services/language.service';
 import { NotificationService } from '../../../../core/notifications/notification.service';
 import { provideNiordIcons } from '../../../../shared/icons/niord-icons';
@@ -50,6 +51,8 @@ class Host {
 
 interface SetupOptions {
   readonly isAuthenticated: boolean;
+  /** The user role in the session domain; defaults to `isAuthenticated`. */
+  readonly domainUserRole?: boolean;
   readonly list?: boolean;
   readonly listReports?: readonly MessageReport[];
   readonly detailReports?: readonly MessageReport[];
@@ -66,7 +69,10 @@ async function setup(opts: SetupOptions) {
     providers: [
       provideTestTransloco(),
       provideNiordIcons(),
-      provideFakeAuthFacade({ isAuthenticated: opts.isAuthenticated }),
+      provideFakeAuthFacade({
+        isAuthenticated: opts.isAuthenticated,
+        domainUserRole: opts.domainUserRole,
+      }),
       { provide: MessageReportsApiService, useValue: { listReports } },
       {
         provide: LanguageService,
@@ -148,7 +154,48 @@ describe('MessagePrintSettings: the reports offered', () => {
     host.list.set(false);
     await fixture.whenStable();
 
+    expect(offered()).toEqual(['standard']);
+    expect(host.printSettings().report).toBe('standard');
+  });
+
+  it('gives a user of the domain printing one message a report of that list in place of a list report', async () => {
+    const { fixture, host, offered } = await setup({ isAuthenticated: true });
+    host.printSettings.update((s) => ({ ...s, report: 'public' }));
+    await fixture.whenStable();
+
+    host.list.set(false);
+    await fixture.whenStable();
+
     expect(offered()).toEqual(['standard', 'draft']);
+    expect(host.printSettings().report).toBe('standard');
+  });
+
+  it('holds no report for a guest from the switch to one message until the reports are answered', async () => {
+    const answer = new Subject<readonly MessageReport[]>();
+    const { fixture, host, listReports } = await setup({ isAuthenticated: false });
+    listReports.mockImplementationOnce(() => answer);
+
+    host.list.set(false);
+    await fixture.whenStable();
+    expect(host.printSettings().report).toBeUndefined();
+
+    answer.next(DETAIL_REPORTS);
+    await fixture.whenStable();
+    expect(host.printSettings().report).toBe('standard');
+  });
+
+  it('picks the first report again when a person gets a role in the domain', async () => {
+    const { fixture, host, offered } = await setup({
+      isAuthenticated: true,
+      domainUserRole: false,
+    });
+    expect(host.printSettings().report).toBe('public');
+
+    const role = TestBed.inject(AuthFacade).hasDomainUserRole as WritableSignal<boolean>;
+    role.set(true);
+    await fixture.whenStable();
+
+    expect(offered()).toEqual(['standard', 'draft', 'public']);
     expect(host.printSettings().report).toBe('standard');
   });
 
@@ -165,6 +212,51 @@ describe('MessagePrintSettings: the reports offered', () => {
     await fixture.whenStable();
 
     expect(host.printSettings().report).toBe('public');
+  });
+});
+
+describe('MessagePrintSettings: what each caller is offered', () => {
+  const withParams = (id: string): MessageReport => ({ ...report(id), params: { week: '39' } });
+  const listReports = LIST_REPORTS.map((r) => withParams(r.reportId));
+  const detailReports = DETAIL_REPORTS.map((r) => withParams(r.reportId));
+
+  // The backend prints for a person without the user role in the domain as for the public: with one
+  // report, without thumbnails and without the report's own parameters.
+  it.each([
+    ['no sign-in', { isAuthenticated: false }],
+    ['a sign-in without the role in the domain', { isAuthenticated: true, domainUserRole: false }],
+  ])('offers %s the one report, no thumbnails and no parameters', async (_who, caller) => {
+    const { fixture, host, offered } = await setup({ ...caller, listReports, detailReports });
+    const page = fixture.nativeElement as HTMLElement;
+
+    expect(offered()).toEqual(['public']);
+    expect(host.printSettings().report).toBe('public');
+    expect(host.reportParams()).toEqual({});
+    expect(page.querySelector('#printThumbnails')).toBeNull();
+    expect(page.querySelector('[id^="printParam_"]')).toBeNull();
+
+    host.list.set(false);
+    await fixture.whenStable();
+
+    expect(offered()).toEqual(['standard']);
+    expect(host.printSettings().report).toBe('standard');
+    expect(host.reportParams()).toEqual({});
+    expect(page.querySelector('#printThumbnails')).toBeNull();
+  });
+
+  it('offers a user of the domain every report, the thumbnails and the parameters', async () => {
+    const { fixture, host, offered } = await setup({
+      isAuthenticated: true,
+      domainUserRole: true,
+      listReports,
+    });
+    const page = fixture.nativeElement as HTMLElement;
+
+    expect(offered()).toEqual(['standard', 'draft', 'public']);
+    expect(host.printSettings().report).toBe('standard');
+    expect(host.reportParams()).toEqual({ week: '39' });
+    expect(page.querySelector('#printThumbnails')).not.toBeNull();
+    expect(page.querySelector('#printParam_week')).not.toBeNull();
   });
 });
 
@@ -186,6 +278,21 @@ describe('MessagePrintSettings: a test print of a report', () => {
     expect(fixture.nativeElement.querySelector('#printReport')).toBeNull();
     expect(host.printSettings().report).toBe('nightly');
     expect(host.reportParams()).toEqual({ title: 'Notices 2026' });
+  });
+
+  it('keeps the hardcoded report when the reports loaded earlier are answered after it', async () => {
+    const answer = new Subject<readonly MessageReport[]>();
+    const { fixture, host, listReports } = await setup({ isAuthenticated: true });
+    listReports.mockImplementationOnce(() => answer);
+    host.list.set(false);
+    await fixture.whenStable();
+    host.report.set(report('nightly'));
+    await fixture.whenStable();
+
+    answer.next(DETAIL_REPORTS);
+    await fixture.whenStable();
+
+    expect(host.printSettings().report).toBe('nightly');
   });
 });
 

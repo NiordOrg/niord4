@@ -134,14 +134,19 @@ public class MessageReportRestService extends AbstractBatchableRestService {
     /***************************************/
 
     /**
-     * Returns the reports available for printing message lists in the current domain
-     * @return the reports available for printing message lists in the current domain
+     * Returns the reports the caller may print a message list with, by the rule {@link #listReport(String, boolean)}
+     * prints it by: the reports of the current domain for a caller the backend knows, and the public report alone,
+     * where the deployment has it, for anyone else - no sign-in, or no user role in the current domain.
+     * @return the reports the caller may print a message list with
      */
     @GetMapping("/reports")
     public List<FmReportVo> getReports(
             @RequestParam(name = "expandParams", defaultValue = "true") boolean expandParams
     ) {
-        return fmReportService.getReports().stream()
+        Stream<FmReport> reports = userService.isStaffCaller()
+                ? fmReportService.getReports().stream()
+                : Stream.ofNullable(fmReportService.findByReportId(FmReportService.PUBLIC_REPORT_ID));
+        return reports
                 .map(FmReport::toVo)
                 .map(r -> expandParams ? fmReportService.expandReportParams(r) : r)
                 .collect(Collectors.toList());

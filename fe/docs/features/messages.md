@@ -516,16 +516,20 @@ and the chosen report's free-text parameters:
 - **Changing the report resets its parameters** to the new report's defaults, deliberately discarding
   what was typed: the keys are report-specific and carrying them across would apply a value to a
   differently meaning key.
-- The first report is auto-selected only when none is set. The selector is hidden whenever there is no
-  list to choose from — a caller-supplied fixed report, or a backend that returns none; a signed-in
-  user can still print, on the backend's default. Parameter labels are backend keys rendered verbatim,
+- The first report is auto-selected when none is set, or when the one set is not among those offered:
+  the dialog that printed a list may next print one message, whose reports are others. The selector is
+  hidden whenever there is no list to choose from — a caller-supplied fixed report, or a backend that
+  returns none; a user of the session domain can still print, on the backend's default. Parameter labels are backend keys rendered verbatim,
   not translated.
-- A **guest** printing a list is offered the `public` report alone and gets it chosen, since the backend
-  refuses any other list report to a caller it does not know, and the refusal would replace the
-  application. A deployment without that report gives a guest no report, and _Print_ stays disabled. A
-  guest's report chosen earlier that is not offered gives way to the first one offered.
+- A **guest** and a **signed-in person without the `user` role in the session domain**
+  (`AuthFacade.hasDomainUserRole`) are offered one report and get it chosen: `public` for a list,
+  `standard` for one message. The backend prints for both as for the public and refuses any other
+  report with 403; it also drops map thumbnails and `param:` values, so the dialog offers neither. A
+  deployment without that report gives them no report, and _Print_ stays disabled. When the person
+  gets the role, by a switch of domain, the first report is picked again.
 - Only `pageSize`, `pageOrientation` and `mapThumbnails` persist (localStorage `niord.printSettings`).
-  The report and its parameters reset every time the dialog opens.
+  The report is not stored in the browser: it is kept while the page that holds the dialog is open, and
+  only as long as it is among the reports offered. The parameters are cleared when the dialog opens.
 
 **Mail** is bulk-only — there is no per-message mail. Recipients are picked from the suggestions of
 `GET /rest/users/search-emails` (`EmailAddressField`): part of a name suggests the matching users of
