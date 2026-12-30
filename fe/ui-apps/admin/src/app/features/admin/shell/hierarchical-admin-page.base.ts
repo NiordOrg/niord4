@@ -152,6 +152,11 @@ export abstract class HierarchicalAdminPage<
     });
   }
 
+  /** A node dropped on one of its own descendants: nothing is asked or sent, and a toast says why. */
+  protected onMoveRefused(): void {
+    this.notifications.error(`${this.keyPrefix}.toast.moveUnderItself`);
+  }
+
   /**
    * A refusal the server explains (the given status with a problem detail, such as what still uses
    * the node) shows that reason; any other failure shows the plain error.

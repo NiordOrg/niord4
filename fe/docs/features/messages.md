@@ -597,14 +597,15 @@ into the Batch Jobs monitor, which admits nobody else.
 status are excluded because they have no valid target. Each row picks from its own valid transitions;
 a "change all" control bulk-applies one distinct from→to transition across matching rows. Save confirms,
 PUTs, toasts, patches the selection snapshots and refreshes the list. The wire payload keys on the
-UUID. The list is one transaction on the backend: a refused item (409, e.g. a message another officer
+UUID. The list is one transaction on the backend: a refused item (e.g. a message another officer
 changed since the dialog loaded) changes none of them, and the dialog toasts the backend's reason
 (`messages.statusUpdate.toast.refused`) and stays open. The status endpoints apply the editor's own
-Verify and Publish rule (MSG10): a Verify or Publish of a message with no title or with a mandatory
-channel off, and a Publish before the message's publish-from date, are refused, and the 409's
+Verify and Publish rule (MSG10): a Verify or Publish of a message with no title, with a mandatory
+channel off or without an ID in a series numbered by hand, and a Publish before the message's
+publish-from date, are refused, and the 409's
 `refusals` property names each refused message and its reasons. Before Save the dialog marks a row
 whose list data already shows such a reason (no title; a Publish with a publish-from date still
-ahead; the list carries no channels), but still sends it; after the 409 it marks the rows the backend
+ahead; the list carries neither channels nor numbering), but still sends it; after the 409 it marks the rows the backend
 named with the backend's reasons, toasts how many were refused
 (`messages.statusUpdate.toast.rowsRefused`) and stays open with the choices kept. Changing a marked
 row's target drops the backend's mark. When a row of an NW message is set to Cancelled, the dialog

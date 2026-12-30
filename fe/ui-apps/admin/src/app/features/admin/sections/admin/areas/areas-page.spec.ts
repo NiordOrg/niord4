@@ -15,6 +15,7 @@ import { AreasPage } from './areas-page';
 import { AreasFacade } from './areas.facade';
 
 interface PageInternals {
+  onMoveRefused: () => void;
   cogItems: () => { label?: string; separator?: boolean; command?: () => void }[];
 }
 
@@ -69,6 +70,7 @@ function setup() {
   }
 
   return {
+    page,
     runCog,
     confirm,
     recomputeTreeSortOrder,
@@ -126,6 +128,19 @@ describe('AreasPage cog menu', () => {
     runCog('admin.areas.menu.reindexAreas');
 
     expect(recomputeTreeSortOrder).toHaveBeenCalledTimes(1);
+    expect(confirm.active()).toBeUndefined();
+  });
+});
+
+describe('AreasPage drag', () => {
+  it('an area dropped on its own sub-area says why it was not moved, and asks nothing', () => {
+    const { page, confirm, notifications } = setup();
+
+    page.onMoveRefused();
+
+    expect(notifications.error).toHaveBeenCalledExactlyOnceWith(
+      'admin.areas.toast.moveUnderItself',
+    );
     expect(confirm.active()).toBeUndefined();
   });
 });

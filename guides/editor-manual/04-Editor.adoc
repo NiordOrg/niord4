@@ -308,8 +308,9 @@ In the open _ID_ field:
 * *Number* is shown for a series with manual numbering: type the number, and the ID is made from
   it.
 * *ID* shows the short ID. For a series with manual numbering and no fixed format, you type the
-  whole ID here instead. It must not be the ID of a published, expired or cancelled message of
-  another series: Niord then refuses to verify or publish the message. For a series without
+  whole ID here instead. A message in a series with manual numbering needs its ID, or the number the
+  ID is made from, before you can verify it. The ID must not be the ID of a published, expired or
+  cancelled message of another series: Niord then refuses to verify or publish the message. For a series without
   numbering, it is left out.
 
 Until a message is published, its ID shows the message's type, such as "Preliminary NM".
@@ -895,11 +896,13 @@ Niord checks every minute for verified messages whose publish-from date has come
 published messages whose publish-to date has passed.
 
 Verifying and publishing need the same things: a type, a message series, a title in at least one
-language, and every mandatory promulgation channel ticked. If something is missing, a message
-names it, such as "Cannot publish — missing: Title", and the status is not changed. An ID you gave
+language, every mandatory promulgation channel ticked and, in a series numbered by hand, an ID (or
+the number the ID is made from). If something is missing, a message names it, such as "Cannot verify
+or publish — missing: Title", and the status is not changed. An ID you gave
 by hand must also be free: when a published, expired or cancelled message of another series has the
 same ID, Niord says so and the status is not changed. A number or an ID that Niord gives itself is
-never refused for this.
+never refused for this. If Niord refuses a status change for any other reason, a message gives the
+reason.
 
 What else happens when the status changes:
 
@@ -936,10 +939,9 @@ A verified message is published in one of two ways:
   date, and Niord publishes the message at that time. To publish it at once instead, clear its
   publish-from date and save it, verify it again, and publish it.
 
-If Niord cannot publish a message at its publish-from date, for example because the message has no
-short ID in a series whose IDs are given by hand, or because a message of another series has been
-published with the same ID meanwhile, the message is not published and becomes a draft
-again. Niord sends one mail about it to the user who created the message and the user who last changed
+If Niord cannot publish a message at its publish-from date, for example because a message of
+another series has been published with the same ID meanwhile, the message is not published and
+becomes a draft again. Niord sends one mail about it to the user who created the message and the user who last changed
 it, at the e-mail addresses of their logins. Check the message, verify it again, and publish it. If it
 still fails, ask a system administrator: the cause is in the server log. When Niord is only held up,
 for example because somebody else is publishing in the same series, the message stays verified, Niord

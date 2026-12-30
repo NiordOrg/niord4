@@ -264,6 +264,19 @@ describe('MessageStatusService', () => {
       expect(notify.success).not.toHaveBeenCalled();
     });
 
+    it('a 400 with a detail toasts the backend reason and keeps the message as it is', () => {
+      const { service, api, notify, facade } = setup(valid('VERIFIED'));
+      api.updateMessageStatus.mockReturnValueOnce(
+        throwError(() => new HttpErrorResponse({ status: 400, error: { detail: DETAIL } })),
+      );
+      service.publish(false);
+      expect(notify.error).toHaveBeenCalledExactlyOnceWith('editor.status.error.refused', {
+        detail: DETAIL,
+      });
+      // Not a change somebody else made: nothing to reload, and the text does not say so.
+      expect(facade.reload).not.toHaveBeenCalled();
+    });
+
     it('a 500 with a detail still toasts the old error key and does not reload', () => {
       const { service, api, notify, facade } = setup(valid('VERIFIED'));
       api.updateMessageStatus.mockReturnValueOnce(

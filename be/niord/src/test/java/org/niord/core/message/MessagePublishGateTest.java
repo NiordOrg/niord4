@@ -170,6 +170,61 @@ public class MessagePublishGateTest {
         assertNull(gate.check(message, Status.PUBLISHED, NOW));
     }
 
+    /** A titled draft without a short id, of a series with the given numbering and short format */
+    private static Message draftWithoutAShortId(NumberSequenceType numbering, String shortFormat, Integer number) {
+        Message message = draft("Title");
+        MessageSeries series = new MessageSeries("series");
+        series.setNumberSequenceType(numbering);
+        series.setShortFormat(shortFormat);
+        message.setMessageSeries(series);
+        message.setNumber(number);
+        return message;
+    }
+
+    @ParameterizedTest
+    @EnumSource(value = Status.class, names = {"VERIFIED", "PUBLISHED"})
+    void aMessageWithoutAShortIdInASeriesNumberedByHand_isRefused(Status target) {
+        Message message = draftWithoutAShortId(NumberSequenceType.MANUAL, null, null);
+
+        Refusal refusal = gate.check(message, target, NOW);
+        assertEquals(List.of(Code.SHORT_ID_MISSING), codes(refusal));
+        assertTrue(refusal.describe().contains("it has no ID"), refusal.describe());
+
+        message.setShortId("  ");
+        assertEquals(List.of(Code.SHORT_ID_MISSING), codes(gate.check(message, target, NOW)));
+        message.setShortId("B-1");
+        assertNull(gate.check(message, target, NOW));
+    }
+
+    @Test
+    void aShortIdASeriesNumberedByHandMakesFromTheNumber_isNotMissing() {
+        assertNull(gate.check(draftWithoutAShortId(NumberSequenceType.MANUAL, "A/${number}", 7), Status.VERIFIED, NOW));
+        assertEquals(List.of(Code.SHORT_ID_MISSING), codes(gate.check(
+                draftWithoutAShortId(NumberSequenceType.MANUAL, "A/${number}", null), Status.VERIFIED, NOW)),
+                "a format without a number");
+        assertEquals(List.of(Code.SHORT_ID_MISSING), codes(gate.check(
+                draftWithoutAShortId(NumberSequenceType.MANUAL, " ", 7), Status.VERIFIED, NOW)),
+                "a number without a format");
+    }
+
+    @ParameterizedTest
+    @EnumSource(value = NumberSequenceType.class, names = {"NONE", "YEARLY", "CONTINUOUS"})
+    void aMessageWithoutAShortIdInAnyOtherSeries_passes(NumberSequenceType numbering) {
+        Message message = draftWithoutAShortId(numbering, null, null);
+
+        assertNull(gate.check(message, Status.VERIFIED, NOW));
+        assertNull(gate.check(message, Status.PUBLISHED, NOW));
+    }
+
+    /** Only the status endpoints ask for the short id: an import or the integration stores the message as before */
+    @Test
+    void anImportedMessageWithoutAShortId_passes() {
+        Message message = draftWithoutAShortId(NumberSequenceType.MANUAL, null, null);
+
+        assertNull(gate.checkImported(message, Status.VERIFIED, NOW));
+        assertNull(gate.checkImported(message, Status.PUBLISHED, NOW));
+    }
+
     /* ---------------------------------------------------------------------------------------------------------- */
     /* The title                                                                                                    */
     /* ---------------------------------------------------------------------------------------------------------- */

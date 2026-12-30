@@ -358,6 +358,7 @@
         "deleteRefused": "The area was not deleted: {{detail}}",
         "moveError": "Error moving area",
         "moveRefused": "The area was not moved: {{detail}}",
+        "moveUnderItself": "The area was not moved: an area cannot be moved under one of its own sub-areas",
         "reindexed": "Sort order updated",
         "reindexError": "Error updating sort order"
       },
@@ -451,6 +452,7 @@
         "deleteRefused": "The category was not deleted: {{detail}}",
         "moveError": "Error moving category",
         "moveRefused": "The category was not moved: {{detail}}",
+        "moveUnderItself": "The category was not moved: a category cannot be moved under one of its own sub-categories",
         "reindexed": "Sort order updated",
         "reindexError": "Error updating sort order",
         "testError": "Error executing the template",
@@ -3633,6 +3635,7 @@
         "noTitle": "No title",
         "mandatoryOff": "Mandatory channel off: {{types}}",
         "shortIdTaken": "Another message already has this ID",
+        "shortIdMissing": "No ID: this series is numbered by hand",
         "scheduled": "Scheduled for {{date}}; it cannot be published before then"
       },
       "confirm": {
@@ -4212,6 +4215,7 @@
         "cancelFailed": "Cancellation failed",
         "revertFailed": "Could not revert to draft",
         "lookupFailed": "Could not look up referenced messages",
+        "refused": "Not changed: {{detail}}",
         "refusedReloaded": "Not changed: {{detail}} The message has been reloaded."
       },
       "copyDialog": {

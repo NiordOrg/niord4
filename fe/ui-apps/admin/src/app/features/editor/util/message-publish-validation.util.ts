@@ -1,4 +1,5 @@
 import type { Message } from '../../messages/models/message.model';
+import { isMessageNumberEditable, isShortIdEditable } from './message-series-rules.util';
 
 /**
  * Result of the publish/verify validation. `missingFieldKeys` are Transloco
@@ -13,8 +14,8 @@ export interface PublishValidation {
 
 /**
  * Whether a message may be verified/published (the same gate governs BOTH actions):
- * a type, a message series, ≥1 non-empty title, and every MANDATORY-requirement promulgation set
- * to promulgate. Pure — the caller resolves field keys + appends promulgation names for the toast.
+ * a type, a message series, an ID where the series is numbered by hand (or the number the ID is
+ * made from), ≥1 non-empty title, and every MANDATORY-requirement promulgation set to promulgate. Pure — the caller resolves field keys + appends promulgation names for the toast.
  */
 export function canPublish(message: Message): PublishValidation {
   const missingFieldKeys: string[] = [];
@@ -23,6 +24,13 @@ export function canPublish(message: Message): PublishValidation {
   }
   if (!message.messageSeries) {
     missingFieldKeys.push('editor.status.field.series');
+  }
+  if (!message.shortId?.trim()) {
+    if (isShortIdEditable(message.messageSeries)) {
+      missingFieldKeys.push('editor.field.shortId');
+    } else if (isMessageNumberEditable(message.messageSeries) && message.number == null) {
+      missingFieldKeys.push('editor.field.number');
+    }
   }
   if (!hasNonEmptyTitle(message)) {
     missingFieldKeys.push('editor.status.field.title');

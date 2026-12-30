@@ -663,10 +663,7 @@ Background: [`features/admin.md`](features/admin.md), [`features/sysadmin.md`](f
   says so before the click. Found by the error hunt's fix stage (2026-11-13, cluster B24).
 - Missing unit specs: `area-editor`, `areas-page`, `areas.facade`, `sort-area-dialog`, `master-detail-tree-admin`,
   the hierarchical-admin page base / tree state / unsaved-changes guard, `editor-fields-grid`, and
-  `mailing-list-reports-api.service`. `entity-tree.spec.ts` covers mapping and selection but not the
-  drag-and-drop reparent guards or the emitted move payload. That guard (`entity-tree.ts` 177, `isDescendant` 198)
-  is the app's check against moving a node under its own descendant; the backend refuses such a move with 400 since
-  2026-11-13 (the error hunt), so a spec of a drop onto a descendant is test coverage of a guard that works.
+  `mailing-list-reports-api.service`.
 - Under the dev server the backend's static files 404: the Batch jobs page's file icons
   (`img/filetypes/generic-32_32.png`), an attachment's icon in the editor and the message details, and the
   stylesheet of a mail or report the application shows (`/css/templates/mail.css`). The icons are

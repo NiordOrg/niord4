@@ -280,8 +280,9 @@ are not wildcards) and `maxGroupCount` is kept within 1–50.
 
 **Verify and Publish** (`PUT /messages/message/{id}/status`, `PUT /messages/update-statuses`) are refused with a
 `409` whose `refusals` list each message and its reasons, by code: `NO_TITLE`, `MANDATORY_PROMULGATION_OFF` (with
-`types`), `SHORT_ID_TAKEN` (a hand-given ID that a public message of another series has) and `SCHEDULED` (with
-`date`, for a publish only).
+`types`), `SHORT_ID_TAKEN` (a hand-given ID that a public message of another series has), `SHORT_ID_MISSING` (no
+ID, nor a number its short format makes one from, in a `MANUAL` series) and `SCHEDULED` (with `date`, for a publish
+only).
 
 `editorFields` is a server-derived `fieldId → shown` map (from the message's area, category and series
 plus a system setting) and is **consume-only** — never sent back as an authority.

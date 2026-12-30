@@ -79,6 +79,7 @@
           [filterPlaceholder]="config().filterPlaceholderKey | transloco"
           (entitySelected)="nodeSelected.emit($event)"
           (nodeMoved)="nodeMoved.emit($event)"
+          (moveRefused)="moveRefused.emit()"
         />
       </div>
 

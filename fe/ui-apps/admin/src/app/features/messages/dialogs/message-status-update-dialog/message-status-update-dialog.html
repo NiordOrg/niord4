@@ -77,6 +77,9 @@
                             @case ('SHORT_ID_TAKEN') {
                               {{ 'messages.statusUpdate.reason.shortIdTaken' | transloco }}
                             }
+                            @case ('SHORT_ID_MISSING') {
+                              {{ 'messages.statusUpdate.reason.shortIdMissing' | transloco }}
+                            }
                             @case ('SCHEDULED') {
                               {{
                                 'messages.statusUpdate.reason.scheduled'

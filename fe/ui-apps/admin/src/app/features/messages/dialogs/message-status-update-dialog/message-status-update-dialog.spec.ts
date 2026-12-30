@@ -394,6 +394,22 @@ describe('MessageStatusUpdateDialog — save', () => {
     expect(access.rowReasons().size).toBe(0);
   });
 
+  it('a 400 with a detail toasts that nothing was changed, with the backend reason', () => {
+    const detail = 'Message must be assigned a short ID';
+    const { comp, access, notifyError } = setup({
+      updateFailure: new HttpErrorResponse({ status: 400, error: { status: 400, detail } }),
+    });
+    comp.open([titled('a', 'VERIFIED')]);
+    access.setTarget('a', 'PUBLISHED');
+
+    access.save();
+
+    expect(notifyError).toHaveBeenCalledExactlyOnceWith('messages.statusUpdate.toast.refused', {
+      detail,
+    });
+    expect(access.visible()).toBe(true);
+  });
+
   it('a 500 with a detail toasts the old error key', () => {
     const { comp, access, notifyError } = setup({
       updateFailure: new HttpErrorResponse({ status: 500, error: { detail: 'boom' } }),
@@ -558,6 +574,22 @@ describe('MessageStatusUpdateDialog — the publish gate (MSG10)', () => {
     access.save();
 
     expect(access.rowReasons().get('a')).toEqual([{ code: 'SHORT_ID_TAKEN' }]);
+  });
+
+  it('marks a row without an ID in a series numbered by hand, in words', async () => {
+    const { fixture, comp, access } = setup({
+      updateFailure: refusedWith([{ messageId: 'a', reasons: [{ code: 'SHORT_ID_MISSING' }] }]),
+    });
+    comp.open([titled('a', 'DRAFT')]);
+    access.setTarget('a', 'VERIFIED');
+
+    access.save();
+    await fixture.whenStable();
+
+    expect(access.rowReasons().get('a')).toEqual([{ code: 'SHORT_ID_MISSING' }]);
+    expect(document.querySelector('[data-testid="status-row-reasons"]')?.textContent).toContain(
+      'messages.statusUpdate.reason.shortIdMissing',
+    );
   });
 
   it('a 409 whose refusals name no row of the dialog falls back to the detail toast', () => {

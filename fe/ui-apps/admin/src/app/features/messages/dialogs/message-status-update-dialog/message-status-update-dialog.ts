@@ -3,7 +3,7 @@ import { Component, computed, inject, signal } from '@angular/core';
 import { TranslocoPipe, TranslocoService } from '@jsverse/transloco';
 
 import { NotificationService } from '../../../../core/notifications/notification.service';
-import { problemDetail } from '../../../../shared/api/problem-detail';
+import { refusalReason } from '../../../../shared/api/refusal-reason';
 import { Select } from '../../../../shared/forms/select/select';
 import { Confirm } from '../../../../shared/components/confirm/confirm';
 import { Dialog } from '../../../../shared/components/dialog/dialog';
@@ -26,10 +26,17 @@ interface BulkTransition {
 
 /**
  * Why the backend's publish gate refuses a row's target (MSG10): the same rule as the editor's
- * own Verify and Publish. `NO_TITLE`, `MANDATORY_PROMULGATION_OFF` and `SHORT_ID_TAKEN` (a
- * hand-given ID that a public message of another series has) refuse VERIFIED and PUBLISHED; `SCHEDULED` refuses PUBLISHED before the message's publish-from date.
+ * own Verify and Publish. `NO_TITLE`, `MANDATORY_PROMULGATION_OFF`, `SHORT_ID_TAKEN` (a
+ * hand-given ID that a public message of another series has) and `SHORT_ID_MISSING` (no ID in a
+ * series numbered by hand) refuse VERIFIED and PUBLISHED; `SCHEDULED` refuses PUBLISHED before the
+ * message's publish-from date.
  */
-type GateReasonCode = 'NO_TITLE' | 'MANDATORY_PROMULGATION_OFF' | 'SHORT_ID_TAKEN' | 'SCHEDULED';
+type GateReasonCode =
+  | 'NO_TITLE'
+  | 'MANDATORY_PROMULGATION_OFF'
+  | 'SHORT_ID_TAKEN'
+  | 'SHORT_ID_MISSING'
+  | 'SCHEDULED';
 
 interface GateReason {
   readonly code: GateReasonCode;
@@ -49,10 +56,11 @@ const GATED_TARGETS: readonly MessageStatus[] = ['VERIFIED', 'PUBLISHED'];
  * the list. The wire payload keys on the UUID `id` (not `shortId`).
  *
  * The backend refuses a Verify or a Publish the editor's own panel would refuse (no title, a
- * mandatory channel off, a Publish before the publish-from date) with one 409 for the whole list,
- * whose `refusals` name each refused message and why. Before Save the dialog marks the rows whose
- * list data already shows such a reason (no title, a future publish-from date; the list carries no
- * channels); after the 409 it marks the rows the backend named, with its reasons, and stays open.
+ * mandatory channel off, no ID in a series numbered by hand, a Publish before the publish-from date)
+ * with one 409 for the whole list, whose `refusals` name each refused message and why. Before Save
+ * the dialog marks the rows whose list data already shows such a reason (no title, a future
+ * publish-from date; the list carries neither channels nor numbering); after the 409 it marks the
+ * rows the backend named, with its reasons, and stays open.
  */
 @Component({
   selector: 'app-message-status-update-dialog',
@@ -255,12 +263,12 @@ export class MessageStatusUpdateDialog {
           },
           error: (error: unknown) => {
             this.saving.set(false);
-            // The list is one change: a 409 refused one of its items and changed none of them,
-            // so say which and why.
-            const conflict = error instanceof HttpErrorResponse && error.status === 409;
-            const refused = conflict
-              ? this.matchRefusals(error)
-              : new Map<string, readonly GateReason[]>();
+            // The list is one change: a refusal of one of its items changed none of them, so say
+            // which and why.
+            const refused =
+              error instanceof HttpErrorResponse && error.status === 409
+                ? this.matchRefusals(error)
+                : new Map<string, readonly GateReason[]>();
             if (refused.size > 0) {
               // The publish gate checked every item and named the refused ones: mark those with
               // the backend's reasons, and clear the list data's guess on the rows it let pass.
@@ -279,7 +287,7 @@ export class MessageStatusUpdateDialog {
               );
               return;
             }
-            const detail = conflict ? problemDetail(error) : undefined;
+            const detail = refusalReason(error);
             if (detail === undefined) {
               this.notifications.error('messages.statusUpdate.toast.error');
             } else {
@@ -408,6 +416,8 @@ function reasonOf(value: unknown): GateReason | undefined {
     }
     case 'SHORT_ID_TAKEN':
       return { code: 'SHORT_ID_TAKEN' };
+    case 'SHORT_ID_MISSING':
+      return { code: 'SHORT_ID_MISSING' };
     case 'SCHEDULED': {
       const date = raw['date'];
       return {

@@ -5,7 +5,7 @@ import { TranslocoService } from '@jsverse/transloco';
 import { finalize, Observable, of } from 'rxjs';
 
 import { NotificationService } from '../../../core/notifications/notification.service';
-import { problemDetail } from '../../../shared/api/problem-detail';
+import { refusalReason } from '../../../shared/api/refusal-reason';
 import { MessageCopyDialogService } from '../../messages/dialogs/message-copy-dialog/message-copy-dialog.service';
 import type { Message, MessageStatus, ReferenceType } from '../../messages/models/message.model';
 import { MessagesApiService } from '../../messages/services/api/messages-api.service';
@@ -233,23 +233,24 @@ export class MessageStatusService {
   }
 
   /**
-   * A 409 is a change the backend refused (another officer changed the message meanwhile, or a
-   * referenced message cannot be cancelled from this domain), and nothing was changed: reload the
-   * message, so the panel shows its status as it is now, and show the backend's reason. Nothing is
-   * lost: every status action is disabled while the editor holds unsaved changes. Any other failure
-   * keeps the operation's own key and the message as it is.
+   * A change the backend refused shows the backend's reason; any other failure keeps the
+   * operation's own key. A 409 may mean that the message is no longer what the panel shows (another
+   * officer changed it meanwhile), and nothing was changed: reload it as well. Nothing is lost:
+   * every status action is disabled while the editor holds unsaved changes.
    */
   private notifyFailure(error: unknown, errorKey: string): void {
-    if (!(error instanceof HttpErrorResponse && error.status === 409)) {
-      this.notify.error(errorKey);
-      return;
+    const conflict = error instanceof HttpErrorResponse && error.status === 409;
+    if (conflict) {
+      this.facade.reload();
     }
-    this.facade.reload();
-    const detail = problemDetail(error);
+    const detail = refusalReason(error);
     if (detail === undefined) {
       this.notify.error(errorKey);
     } else {
-      this.notify.error('editor.status.error.refusedReloaded', { detail });
+      this.notify.error(
+        conflict ? 'editor.status.error.refusedReloaded' : 'editor.status.error.refused',
+        { detail },
+      );
     }
   }
 }

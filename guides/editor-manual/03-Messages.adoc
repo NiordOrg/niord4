@@ -670,7 +670,8 @@ With _Preserve status for messages_, a verified or published message is held to 
 you verify or publish it yourself (<<message-statuses>>): a title, every mandatory promulgation
 channel ticked, an ID given by hand that is free, and, for a published message, no publish-from date
 in the future. A message that lacks something is imported as a draft without publish dates, and the
-log of the batch job says why. Cancelled and expired messages keep their status. So does a published
+log of the batch job says why. A message without an ID in a series numbered by hand is the exception:
+it keeps its status. Cancelled and expired messages keep their status. So does a published
 cancellation warning without a mandatory promulgation channel, since nobody can edit it: the log names
 the channel.
 
@@ -716,7 +717,9 @@ Verified_. Click _Update_ and confirm to change the statuses.
 
 The statuses change together or not at all. If one of the changes is refused, for example because
 another editor changed that message after you opened the dialog, no status is changed, a message
-names the message and the reason, and the dialog stays open.
+gives the reason, and the dialog stays open. When messages lack what verifying and publishing need
+(<<message-statuses>>), such as a title or, in a series numbered by hand, an ID, each of them is
+marked in the list with its reason.
 
 [#sort-area-action]
 ==== Sort Area Action

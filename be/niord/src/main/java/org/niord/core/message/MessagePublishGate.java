@@ -17,6 +17,7 @@ package org.niord.core.message;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
 import org.apache.commons.lang3.StringUtils;
+import org.niord.core.message.vo.SystemMessageSeriesVo.NumberSequenceType;
 import org.niord.core.promulgation.BaseMessagePromulgation;
 import org.niord.core.promulgation.PromulgationType;
 import org.niord.core.promulgation.PromulgationType.Requirement;
@@ -46,6 +47,9 @@ import java.util.stream.Collectors;
  *     <li>VERIFIED or PUBLISHED is refused when the message's short id was given by hand and a public message of
  *         another series has the same ({@link Code#SHORT_ID_TAKEN}). A message of a series that numbers its messages
  *         itself is never held back for this;</li>
+ *     <li>VERIFIED or PUBLISHED is refused, by the status endpoints only, when the message's series is numbered by
+ *         hand (MANUAL) and the message has no short id, nor a number the series' short format makes one from
+ *         ({@link Code#SHORT_ID_MISSING}): its publication would fail;</li>
  *     <li>PUBLISHED is refused when the message's publish-from date is after now ({@link Code#SCHEDULED}, with
  *         the date): the scheduler publishes it then. VERIFIED is not, which is how such a message is
  *         scheduled.</li>
@@ -56,8 +60,9 @@ import java.util.stream.Collectors;
  * <p>
  * The status endpoints ask the gate before anything changes ({@link #check}). An archive import that keeps the
  * statuses, and the integration with another Niord server, ask it before they store a message as VERIFIED or
- * PUBLISHED ({@link #checkImported}): the same reasons, with the promulgation types of the message's own series, since
- * neither has a current domain. The other message import, from a JSON file, stores drafts only.
+ * PUBLISHED ({@link #checkImported}): the same reasons except the missing short id, with the promulgation types of the
+ * message's own series, since neither has a current domain. The other message import, from a JSON file, stores
+ * drafts only.
  * {@link MessageService#updateStatus} never asks it. The scheduler publishes a message the gate let become VERIFIED,
  * and asks once more about the short id, which another series may have published meanwhile
  * ({@link #checkPublishedShortId}). The firing exercises are Niord's own messages.
@@ -73,6 +78,8 @@ public class MessagePublishGate {
         MANDATORY_PROMULGATION_OFF,
         /** The short id was given by hand, and a public message of another series has it */
         SHORT_ID_TAKEN,
+        /** The series is numbered by hand, and the message has neither a short id nor what makes one */
+        SHORT_ID_MISSING,
         /** PUBLISHED was asked for before the message's publish-from date */
         SCHEDULED
     }
@@ -96,6 +103,7 @@ public class MessagePublishGate {
                         ? "its mandatory promulgation " + types.getFirst() + " is not ticked"
                         : "its mandatory promulgations " + String.join(", ", types) + " are not ticked");
                 case SHORT_ID_TAKEN -> "another message already has this ID";
+                case SHORT_ID_MISSING -> "it has no ID, and its message series is numbered by hand";
                 case SCHEDULED -> "it is scheduled for publication at " + date.toInstant();
             };
         }
@@ -164,8 +172,12 @@ public class MessagePublishGate {
      * @return the refusal, or null when the change may go ahead
      */
     Refusal check(Message message, Status target, Date now) {
-        return check(message, target, now,
+        List<Reason> reasons = reasons(message, target, now,
                 m -> promulgationTypeService.getActivePromulgationTypes(m.getType()));
+        if (gates(target) && handGivenShortIdMissing(message)) {
+            reasons.add(new Reason(Code.SHORT_ID_MISSING, null, null));
+        }
+        return refusal(message, reasons);
     }
 
     /**
@@ -192,17 +204,17 @@ public class MessagePublishGate {
      * @return the refusal, or null when the message may be stored with the status
      */
     Refusal checkImported(Message message, Status target, Date now) {
-        return check(message, target, now, m ->
-                promulgationTypeService.getActivePromulgationTypesOfSeries(m.getMessageSeries(), m.getType()));
+        return refusal(message, reasons(message, target, now, m ->
+                promulgationTypeService.getActivePromulgationTypesOfSeries(m.getMessageSeries(), m.getType())));
     }
 
-    private Refusal check(Message message, Status target, Date now,
-                          Function<Message, List<PromulgationType>> activeTypes) {
-        if (!gates(target)) {
-            return null;
-        }
-
+    /** The reasons the status endpoints, the imports and the integration share; empty when there is none */
+    private List<Reason> reasons(Message message, Status target, Date now,
+                                 Function<Message, List<PromulgationType>> activeTypes) {
         List<Reason> reasons = new ArrayList<>();
+        if (!gates(target)) {
+            return reasons;
+        }
 
         if (!hasTitle(message)) {
             reasons.add(new Reason(Code.NO_TITLE, null, null));
@@ -227,7 +239,7 @@ public class MessagePublishGate {
             reasons.add(new Reason(Code.SCHEDULED, null, new Date(publishDateFrom.getTime())));
         }
 
-        return reasons.isEmpty() ? null : refusal(message, reasons);
+        return reasons;
     }
 
     /**
@@ -246,15 +258,27 @@ public class MessagePublishGate {
                 : null;
     }
 
+    /** The refusal for the reasons, or null when there is none */
     private static Refusal refusal(Message message, List<Reason> reasons) {
-        return new Refusal(message.getUid(), StringUtils.defaultIfBlank(message.getShortId(), null),
-                List.copyOf(reasons));
+        return reasons.isEmpty() ? null : new Refusal(message.getUid(),
+                StringUtils.defaultIfBlank(message.getShortId(), null), List.copyOf(reasons));
     }
 
     /** Whether the message's series does not number itself and a public message of another series has the short id */
     private boolean handGivenShortIdTaken(Message message) {
         return message.getMessageSeries() != null && !message.getMessageSeries().isAutoNumbered()
                 && messageQueryService.shortIdTaken(message);
+    }
+
+    /**
+     * Whether the message's series is numbered by hand and the message has no short id, nor the number and the short
+     * format that make one: what {@link MessageSeriesService#updateMessageIdsFromMessageSeries} fails a publication for
+     */
+    private static boolean handGivenShortIdMissing(Message message) {
+        MessageSeries series = message.getMessageSeries();
+        return series != null && series.getNumberSequenceType() == NumberSequenceType.MANUAL
+                && StringUtils.isBlank(message.getShortId())
+                && (message.getNumber() == null || StringUtils.isBlank(series.getShortFormat()));
     }
 
     /** Whether some language has a title that is more than white space */
