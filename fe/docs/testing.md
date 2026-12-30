@@ -428,7 +428,9 @@ GeoJSON back off the page. Keeping that route alive is what makes the editor tes
 
 The spec records what is deliberately _not_ automated: vertex modify, shift-delete, ctrl box-select,
 translate and file drop need canvas-pixel precision that is flaky headless, so they are manual, with
-the delete logic covered deterministically by the `remove-interaction` unit spec.
+the delete logic covered deterministically by the `remove-interaction` unit spec. What a vertex insert
+or a shift-delete does to the names of the corners is covered by `geometry-editor.spec.ts`, which sends
+pointer events to OpenLayers' own `Modify`.
 
 ## What CI runs, and what it does not
 

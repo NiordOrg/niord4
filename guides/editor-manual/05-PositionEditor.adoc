@@ -120,7 +120,8 @@ With *Select* you choose features and change them on the map:
   any tool.
 * Drag a feature to move all of it.
 * On a selected line or area, drag a corner to move it, or drag a point on an edge to add a new
-  corner there. Shift-click a corner to delete it.
+  corner there. Shift-click a corner to delete it. The other corners keep their names; the name of a
+  corner you delete goes with it.
 
 The selected features are drawn with a heavier outline, and their cards are ticked in the
 Positions panel. Selecting decides what the <<action-menu,Actions menu>> offers.
