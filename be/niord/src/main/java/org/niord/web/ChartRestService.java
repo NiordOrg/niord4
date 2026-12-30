@@ -22,6 +22,7 @@ import org.niord.core.chart.ChartMapper;
 import org.niord.core.chart.ChartService;
 import org.niord.core.chart.vo.SystemChartVo;
 import org.niord.core.geojson.JtsConverter;
+import org.niord.core.message.MessageSearchParams;
 import org.niord.core.user.Roles;
 import org.niord.core.user.UserService;
 import org.niord.model.geojson.FeatureCollectionVo;
@@ -73,28 +74,29 @@ public class ChartRestService extends AbstractBatchableRestService {
         this.userService = userService;
     }
 
-    /** Returns the charts with the given comma-separated chart numbers */
+    /** Returns the charts with the given comma-separated chart numbers, at most {@link MessageSearchParams#MAX_PAGE_SIZE} */
     @GetMapping(value = "/search/{chartNumbers}", produces = "application/json;charset=UTF-8")
     public List<SystemChartVo> getCharts(@PathVariable("chartNumbers") String chartIds,
                                    @RequestParam(name = "limit", defaultValue = "1000") int limit) {
         return chartService.findByChartNumbers(chartIds.split(",")).stream()
-                .limit(limit)
+                .limit(Math.min(limit, MessageSearchParams.MAX_PAGE_SIZE))
                 .map(c -> c.toVo(SystemChartVo.class))
                 .collect(Collectors.toList());
     }
 
-    /** Searches charts based on the given search parameters */
+    /** Searches charts based on the given search parameters: at most {@link MessageSearchParams#MAX_PAGE_SIZE} */
     @GetMapping(value = "/search", produces = "application/json;charset=UTF-8")
     public List<SystemChartVo> searchCharts(@RequestParam(name = "name", defaultValue = "") String name,
                                       @RequestParam(name = "inactive", defaultValue = "false") boolean inactive,
                                       @RequestParam(name = "limit", defaultValue = "1000") int limit) {
-        return chartService.searchCharts(name, inactive, limit).stream()
+        return chartService.searchCharts(name, inactive, Math.min(limit, MessageSearchParams.MAX_PAGE_SIZE)).stream()
                 .map(c -> c.toVo(SystemChartVo.class))
                 .collect(Collectors.toList());
     }
 
     /**
-     * Returns all charts up to the given limit: the list of the Charts page and its export.
+     * Returns all charts up to the given limit: the list of the Charts page and its export. Unlike the searches it has
+     * no upper limit, so that a caller who needs every chart can ask for them.
      * <p>
      * The export is opened as a link, which carries no token but a ticket asked for with the role, so the role is
      * checked here and not by an annotation.

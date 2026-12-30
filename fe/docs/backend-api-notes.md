@@ -524,8 +524,12 @@ See `ui-apps/admin/src/app/features/messages/services/api/publications-api.servi
 | `maxSize` (+ `page`) | Paging — a window into a total the answer reports | `messages/search`, both publication picker halves, `publication-issues/series/{id}`                                                |
 | `limit`              | A plain cap on the result, no paging and no total | the catalogue `search` and `search/{ids}` reads (areas, categories, charts, message series, tags) and `publication-categories/all` |
 
-The backend defaults `limit` to 1000 on the by-ids reads, so a caller that hydrates more ids than that
-must pass its own. The catalogue type-aheads pass small caps on purpose (`areas/search` and
+The backend defaults `limit` to 1000 on the by-ids reads of areas, categories and charts, and to 100 on that
+of message series, so a caller that hydrates more ids than that must pass its own. **For areas and charts
+1000 is also the most a `search` or `search/{ids}` read answers**: a larger `limit` is cut to 1000, silently,
+so a caller with more ids asks in parts. The reads that give the whole catalogue have no such ceiling:
+`areas/area-roots`, `areas/all`, and `charts/all`, which defaults to 1000 and takes a larger `limit`. The
+catalogue type-aheads pass small caps on purpose (`areas/search` and
 `categories/search` default to 10). Do not "fix" a caller by swapping one parameter for the other.
 
 ---
