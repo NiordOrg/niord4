@@ -69,6 +69,9 @@ public class IssueLifecycleITTest extends ITTest {
     @Autowired
     IssueDeleteService deleteService;
 
+    @Autowired
+    IssueEditService editService;
+
     @PersistenceContext
     EntityManager em;
 
@@ -335,19 +338,32 @@ public class IssueLifecycleITTest extends ITTest {
         }
     }
 
-    /** A name the series' pattern made is made again for the new edition; only a typed one is carried over it. */
+    /**
+     * A name the series' pattern made is made again for the new edition; only a typed one is carried over it.
+     *
+     * Until the publish gives it a cut-off there is nothing to make the name from, and the edition is called what the
+     * issue before it is called, also after an edit that makes the names again.
+     */
     @Test
     @Transactional
     public void aNewEditionFollowsTheNamePatternUnlessTheNameWasTyped() {
         for (boolean typed : List.of(true, false)) {
             PublicationIssue predecessor = publishedUnscheduled(typed ? "Harbour guide" : null, typed,
                     "Guide ${year}, no. ${edition}");
+            String earlier = typed ? "Harbour guide" : "Guide 2023, no. 1";
+            assertEquals(earlier, nameOf(predecessor), "the earlier issue's name");
             PublicationIssue edition = lifecycle.newEdition(predecessor, null, user());
             em.flush();
-            publish(edition, new Date(1_700_000_000_000L + 86_400_000L));
+            assertEquals(earlier, nameOf(edition), "before publishing, typed: " + typed);
+            assertEquals(typed, edition.getDescs().get(0).isNameOverridden(), "the typed-by-hand mark");
 
-            assertEquals(typed ? "Harbour guide" : "Guide 2023, no. 2",
-                    nameOf(em.find(PublicationIssue.class, edition.getId())), "typed: " + typed);
+            editService.update(edition, new IssueEditService.IssueEdit(null, null, null, null, null, false, "5"),
+                    user());
+            assertEquals(earlier, nameOf(edition), "after its edition was changed, typed: " + typed);
+
+            publish(edition, new Date(1_700_000_000_000L + 86_400_000L));
+            assertEquals(typed ? "Harbour guide" : "Guide 2023, no. 5",
+                    nameOf(em.find(PublicationIssue.class, edition.getId())), "published, typed: " + typed);
         }
     }
 

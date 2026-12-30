@@ -329,8 +329,12 @@ public class IssueShape extends BaseService {
             if (desc.isNameOverridden() || renamedByHand) {
                 continue;
             }
-            String suggested = IssueLifecycleService.suggestName(series, desc.getLang(), numbers,
-                    PrintedNumbering.labelsOf(issue));
+            // A new edition with no cut-off has nothing to render its pattern from yet.
+            String suggested = numbers == null ? patternedNameBefore(issue, series, desc.getLang()) : null;
+            if (suggested == null) {
+                suggested = IssueLifecycleService.suggestName(series, desc.getLang(), numbers,
+                        PrintedNumbering.labelsOf(issue));
+            }
             if (suggested != null && !suggested.isBlank()) {
                 desc.setName(suggested);
             }
@@ -435,32 +439,63 @@ public class IssueShape extends BaseService {
      * PER LANGUAGE, and two kinds of name are carried over. One an admin typed is
      * copied with its mark. One without a mark is copied where the series has no name
      * pattern, and is then marked as well: publishing makes every unmarked name again,
-     * and without a pattern what it makes is the series' name. Where there is a
-     * pattern, that is what names the edition when it is published. A name that is
-     * the series' own is nothing to carry over.
+     * and without a pattern what it makes is the series' name. A name that is the
+     * series' own is nothing to carry over. A name the series' PATTERN made is not
+     * this method's: {@link #patternedNameBefore} lends it until the publish.
      *
      * Run after {@link #renumber}, which writes over every name that has no mark.
      */
     public void keepNamesOf(PublicationIssue predecessor, PublicationIssue edition, PublicationSeries series) {
-        if (series == null || (series.getCadence() != null && series.getCadence() != SeriesCadence.NONE)) {
+        if (series == null || !isUnscheduled(series)) {
             return;
         }
         for (PublicationIssueDesc desc : edition.getDescs()) {
-            PublicationIssueDesc earlier = predecessor.getDescs().stream()
-                    .filter(d -> desc.getLang().equals(d.getLang()))
-                    .findFirst().orElse(null);
-            if (earlier == null || earlier.getName() == null || earlier.getName().isBlank()) {
+            PublicationIssueDesc earlier = namedDesc(predecessor, desc.getLang());
+            if (earlier == null) {
                 continue;
             }
-            boolean patterned = series.getDescs().stream()
-                    .anyMatch(d -> desc.getLang().equals(d.getLang()) && d.getNameSuggestionPattern() != null
-                            && !d.getNameSuggestionPattern().isBlank());
-            if (earlier.isNameOverridden()
-                    || (!patterned && !earlier.getName().equals(desc.getName()))) {
+            if (earlier.isNameOverridden() || (!hasNamePattern(series, desc.getLang())
+                    && !earlier.getName().equals(desc.getName()))) {
                 desc.setName(earlier.getName());
                 desc.setNameOverridden(true);
             }
         }
+    }
+
+    /**
+     * What an edition without a cut-off is called where the series has a name pattern: what the issue it
+     * supersedes is called.
+     *
+     * Asked each time the names are made, so an edit of the open edition keeps the
+     * name too, and never marked, so the publish, which has a cut-off, renders the
+     * pattern. A name somebody typed is not lent here: {@link #keepNamesOf} copied it
+     * with its mark, and an admin who takes the mark off again wants the series' name.
+     *
+     * @return the name, or null where there is none to lend
+     */
+    private static String patternedNameBefore(PublicationIssue issue, PublicationSeries series, String lang) {
+        if (issue.getSupersedes() == null || !isUnscheduled(series) || !hasNamePattern(series, lang)) {
+            return null;
+        }
+        PublicationIssueDesc earlier = namedDesc(issue.getSupersedes(), lang);
+        return earlier == null || earlier.isNameOverridden() ? null : earlier.getName();
+    }
+
+    private static boolean isUnscheduled(PublicationSeries series) {
+        return series.getCadence() == null || series.getCadence() == SeriesCadence.NONE;
+    }
+
+    private static boolean hasNamePattern(PublicationSeries series, String lang) {
+        return series.getDescs().stream()
+                .anyMatch(d -> lang.equals(d.getLang()) && d.getNameSuggestionPattern() != null
+                        && !d.getNameSuggestionPattern().isBlank());
+    }
+
+    /** The issue's row in this language, or null where it has none or the row has no name. */
+    private static PublicationIssueDesc namedDesc(PublicationIssue issue, String lang) {
+        return issue.getDescs().stream()
+                .filter(d -> lang.equals(d.getLang()) && d.getName() != null && !d.getName().isBlank())
+                .findFirst().orElse(null);
     }
 
     private boolean wasRenamedByHand(PublicationIssue issue) {

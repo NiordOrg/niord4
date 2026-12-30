@@ -498,9 +498,10 @@ at create would leave the download site with no current edition while the replac
 
 **It keeps the earlier issue's name**, per language, in a series without a cadence. A typed name is copied
 with its typed-by-hand mark. A name without the mark is copied and marked where the series has no name
-pattern and the name is not the series' own; with a pattern, publishing names the edition. The period stays
-empty and the cut-off is stamped at the publish. In a series with a cadence, which only an API call can
-reach, no name is carried over: that edition covers a period of its own.
+pattern and the name is not the series' own. With a pattern, the edition has the earlier name, unmarked, while
+it has no cut-off, and publishing names it from the pattern. The period stays empty and the cut-off is
+stamped at the publish. In a series with a cadence, which only an API call can reach, no name is carried
+over: that edition covers a period of its own.
 
 **One open successor at a time**: while an edition superseding the issue is OPEN, New edition answers with
 that edition rather than making another.

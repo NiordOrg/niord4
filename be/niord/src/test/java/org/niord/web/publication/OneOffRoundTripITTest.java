@@ -171,13 +171,7 @@ class OneOffRoundTripITTest extends PublicationHttpFixture {
         assertNull(created.get("publishedAt"), "and so without a time of release");
         String publicId = (String) created.get("issuePublicId");
 
-        for (String lang : List.of("da", "en")) {
-            int v = intOf(object(as("admin").get(ISSUES + "/editable-issue/" + publicId)), "version");
-            given().auth().oauth2(accessToken("admin")).header("NiordDomain", DOMAIN)
-                    .multiPart("file", "fyrliste-" + lang + ".pdf", ("bytes " + lang).getBytes(StandardCharsets.UTF_8),
-                            "application/pdf")
-                    .post(ISSUES + "/issue/" + publicId + "/file/" + lang + "?version=" + v).then().statusCode(200);
-        }
+        uploadBothFiles(publicId);
         Map<String, Object> ready = read(seriesId);
         assertEquals(Boolean.TRUE, ready.get("publishable"), "publishable once both files are in");
         assertEquals(List.of("fyrliste-da.pdf", "fyrliste-en.pdf"),
@@ -238,6 +232,32 @@ class OneOffRoundTripITTest extends PublicationHttpFixture {
                     + " ON s.id = a.series_id WHERE s.\"seriesId\" = :s AND a.action = 'SERIES_ACTIVATED'",
                     "s", seriesId), mode + ": the activation is in the trail");
         }
+    }
+
+    /** An uploaded one-off created as a draft takes its files while it is a draft, and still waits for its release. */
+    @Test
+    void anUploadedDraftTakesItsFilesAndWaitsForItsRelease() {
+        Map<String, Object> created = object(as("admin").body(oneOff("IT draft uploaded " + TestIds.suffix(),
+                "UPLOADED_FILE", false)).post(BASE));
+        String seriesId = track((String) mapOf(created, "series").get("seriesId"));
+        String publicId = (String) created.get("issuePublicId");
+        assertEquals("DRAFT", mapOf(created, "series").get("status"), "a draft");
+        assertEquals(Boolean.FALSE, created.get("publishable"), "waiting for its file");
+
+        uploadBothFiles(publicId);
+        Map<String, Object> ready = read(seriesId);
+        assertEquals(Boolean.TRUE, ready.get("publishable"), "publishable once both files are in");
+        assertEquals("OPEN", ready.get("issueStatus"), "the files do not release it");
+        assertEquals("DRAFT", mapOf(ready, "series").get("status"), "nor activate it");
+        assertFalse(publiclyListed(publicId), "and it is not on the public list");
+
+        object(as("admin").body(Map.of("version", ready.get("issueVersion")))
+                .put(ISSUES + "/issue/" + publicId + "/publish"));
+        Map<String, Object> live = read(seriesId);
+        assertEquals("PUBLISHED", live.get("issueStatus"), "released");
+        assertEquals("ACTIVE", mapOf(live, "series").get("status"), "and activated");
+        assertEquals(Boolean.TRUE, live.get("active"), "live");
+        assertTrue(publiclyListed(publicId), "and on the public list");
     }
 
     /** The release of a draft asks the rules an activation asks, and a refusal names them and changes nothing. */
@@ -473,6 +493,16 @@ class OneOffRoundTripITTest extends PublicationHttpFixture {
     // ------------------------------------------------------------------------------------------- //
     // Helpers
     // ------------------------------------------------------------------------------------------- //
+
+    private void uploadBothFiles(String publicId) {
+        for (String lang : List.of("da", "en")) {
+            int v = intOf(object(as("admin").get(ISSUES + "/editable-issue/" + publicId)), "version");
+            given().auth().oauth2(accessToken("admin")).header("NiordDomain", DOMAIN)
+                    .multiPart("file", "fyrliste-" + lang + ".pdf", ("bytes " + lang).getBytes(StandardCharsets.UTF_8),
+                            "application/pdf")
+                    .post(ISSUES + "/issue/" + publicId + "/file/" + lang + "?version=" + v).then().statusCode(200);
+        }
+    }
 
     private boolean publiclyListed(String publicId) {
         return array(anonymous().get("/rest/public/v1/publications?lang=en")).stream()
