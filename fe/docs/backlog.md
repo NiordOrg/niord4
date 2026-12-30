@@ -355,14 +355,6 @@ Background: [`features/messages.md`](features/messages.md).
   characters pushes the bin half out of the menu. Truncating the name (with its full text as the title) keeps
   the bin whole. Seen in the user guides' rig (2026-11-12, `editor-manual/MessageFiltering.png`, whose example
   filter got a shorter name for it).
-- **The import dialogs' _View batch job_ link opens a page an administrator is refused.** The message import
-  (`features/messages/dialogs/message-import-dialog/message-import-dialog.ts` 16, offered to admin and sysadmin)
-  and the publication series import of Admin > Publications (`publications-page.html` 699) link to
-  `/sysadmin/batch/…`, and the whole Sysadmin area admits the `sysadmin` role only
-  (`ui-apps/admin/src/app/core/auth/area-roles.ts` 18): an administrator who follows the link is told
-  _Access denied._ and sent to the home page. Showing the link to system administrators only, or a job status
-  the dialog shows itself, closes it. The editor manual (`guides/editor-manual/03-Messages.adoc`, _Import Action_)
-  describes it as it is; change it with the fix. Found by the user guides' check (2026-11-11), read in the code.
 - **Two lookups send `geometry=false` to handlers that do not read it.** `charts-api.service.ts` 42-61 and
   `areas-api.service.ts` 56-67 (`features/messages/services/api/`) send `geometry`, but `ChartRestService`'s
   `searchCharts` (83-90) and `/charts/search/{ids}` read no such parameter and map with `DataFilter.ALL`, and

@@ -242,12 +242,16 @@ public class ContactService extends BaseService {
 
         Contact original = findByEmail(contact.getEmail());
         if (original != null) {
-            throw new IllegalArgumentException("Contact with email " + contact.getEmail() + " already exists");
+            throw emailTaken(contact.getEmail());
         }
 
         Contact saved = saveEntity(contact);
         changeRecordService.record(ChangeKind.CONTACT, saved.getEmail(), ChangeAction.CREATED, null);
         return saved;
+    }
+
+    private static IllegalArgumentException emailTaken(String email) {
+        return new IllegalArgumentException("Contact with email " + email + " already exists");
     }
 
     /**
@@ -278,6 +282,12 @@ public class ContactService extends BaseService {
             checkEmailPresent(contact.getEmail());
         } else {
             checkEmail(contact.getEmail());
+            // Asked before the new address is set on the contact: the query would flush it, and the database's unique
+            // key would refuse it without a reason. The look-up ignores case, so it can find the contact itself
+            Contact taken = findByEmail(contact.getEmail());
+            if (taken != null && !taken.getId().equals(original.getId())) {
+                throw emailTaken(contact.getEmail());
+            }
         }
 
         Map<String, Object> changes = changesOf(original, contact);

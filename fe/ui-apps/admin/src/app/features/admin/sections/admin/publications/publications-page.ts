@@ -14,6 +14,7 @@ import { ActivatedRoute, Router } from '@angular/router';
 import { TranslocoPipe, TranslocoService, translateSignal } from '@jsverse/transloco';
 import { map, of } from 'rxjs';
 
+import { AuthFacade } from '../../../../../core/auth/facades/auth.facade';
 import { TicketedDownloadService } from '../../../../../core/auth/services/ticketed-download.service';
 import { ApiUrlResolver } from '../../../../../core/config/absolute-api-url';
 import { DomainFacade } from '../../../../../core/domain/facades/domain.facade';
@@ -178,6 +179,12 @@ export class PublicationsPage {
   private readonly downloads = inject(TicketedDownloadService);
   private readonly domainFacade = inject(DomainFacade);
   private readonly transferTargets = inject(PublicationTransferTargets);
+  private readonly isSysadmin = inject(AuthFacade).hasRole('sysadmin');
+
+  /** The import job's page, for those it opens for: it is in Sysadmin, which refuses everybody else. */
+  protected readonly importJobLink = computed(() =>
+    this.isSysadmin() ? '/sysadmin/batch/publication-series-import' : undefined,
+  );
 
   /**
    * The series the address names, read live rather than once on entry.

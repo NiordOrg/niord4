@@ -203,9 +203,11 @@
           readonly
           [value]="result"
         ></textarea>
-        <a [routerLink]="jobLink" class="text-sm font-medium text-primary hover:underline">
-          {{ 'messages.import.viewBatchJob' | transloco }}
-        </a>
+        @if (canOpenJob()) {
+          <a [routerLink]="jobLink" class="text-sm font-medium text-primary hover:underline">
+            {{ 'messages.import.viewBatchJob' | transloco }}
+          </a>
+        }
       </div>
     }
   </form>

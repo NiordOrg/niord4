@@ -1969,6 +1969,7 @@
           "added": "Contact added",
           "updated": "Contact updated",
           "saveError": "Contact operation failed",
+          "saveRefused": "The contact was not saved: {{detail}}",
           "deleted": "Contact deleted",
           "deleteError": "Contact operation failed",
           "imported": "{{result}}",

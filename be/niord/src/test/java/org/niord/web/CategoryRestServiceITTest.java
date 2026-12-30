@@ -424,8 +424,7 @@ class CategoryRestServiceITTest extends ITTest {
     @Test
     void changeSortOrderAsAdminReturnsTrue() {
         int parent = createCategoryAsAdmin("IT-REST-SortParent");
-        // Distinct sibling sort orders: with equal ones, the siblings come in the database's row order, which is not
-        // the order of creation once deleted rows have left free space in the table
+        // Distinct sort orders of the siblings' own; siblings that share one have a test of their own below
         createCategoryAsAdmin("IT-REST-Sort1", parent, 0.0);
         int second = createCategoryAsAdmin("IT-REST-Sort2", parent, 10.0);
 
@@ -522,6 +521,49 @@ class CategoryRestServiceITTest extends ITTest {
         assertEquals(moved, siblingSortOrderOf(third), 0.0, "the save must keep the order the move gave");
         assertEquals(10.0, siblingSortOrderOf(first), 0.0, "the save must leave the siblings alone");
         assertEquals(20.0, siblingSortOrderOf(second), 0.0, "the save must leave the siblings alone");
+    }
+
+    // ------------------------------------------------------------------------------------------- //
+    // Siblings that share a sort order stand in the order of their ids
+    // ------------------------------------------------------------------------------------------- //
+
+    /** The ids of the children of a root category, in the order the tree on the screen shows them. */
+    private List<Integer> childrenInTheTreeOf(int rootId) {
+        return given().queryParam("lang", "en")
+                .when().get("/rest/categories/category-roots")
+                .then().statusCode(200)
+                .extract().path("find { it.id == " + rootId + " }.children.id");
+    }
+
+    private String moveAsAdmin(int id, boolean moveUp) {
+        return given().auth().oauth2(accessToken())
+                .contentType(ContentType.JSON)
+                .body(Map.of("categoryId", id, "moveUp", moveUp))
+                .when().put("/rest/categories/change-sort-order")
+                .then().statusCode(200)
+                .extract().asString().trim();
+    }
+
+    /**
+     * A category made without a sort order gets 0, so new siblings share one. The tree shows them in the order they were
+     * made, also after one of them has been saved again (which moves its row in the database), and a move is made in
+     * the order the tree shows: the last one cannot move down, and the first one moves down one place.
+     */
+    @Test
+    void newSiblingsMoveOnePlaceInTheOrderTheTreeShows() {
+        int parent = createCategoryAsAdmin("IT-REST-TieParent");
+        int a = createCategoryAsAdmin("IT-REST-TieA", parent);
+        int b = createCategoryAsAdmin("IT-REST-TieB", parent);
+        int c = createCategoryAsAdmin("IT-REST-TieC", parent);
+        renameCategoryWithoutOrderAsAdmin(a, "IT-REST-TieA-Renamed");
+
+        assertEquals(List.of(a, b, c), childrenInTheTreeOf(parent), "the siblings in the order they were made");
+
+        assertEquals("false", moveAsAdmin(c, false), "the last sibling has no place below it");
+        assertEquals(List.of(a, b, c), childrenInTheTreeOf(parent), "a move that cannot be made changes nothing");
+
+        assertEquals("true", moveAsAdmin(a, false));
+        assertEquals(List.of(b, a, c), childrenInTheTreeOf(parent), "the first sibling moves down one place");
     }
 
     @Test

@@ -174,7 +174,8 @@ image::ContactDetailsPanel.png[The Contact details tab of the Edit Contact drawe
 | Description
 
 | E-mail
-| The contact's e-mail address. It is required and must be unique.
+| The contact's e-mail address. It is required and must be unique: Niord refuses an address another
+  contact has, also when only the capital letters differ, and says so.
 
 | Name
 | The contact's name.

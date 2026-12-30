@@ -202,33 +202,6 @@ _(`model.search` — `PagedSearchParamsVo` and `PagedSearchResultVo` — was cov
   the guard is added, make it one visited set threaded through both the parent walk (180-181) and the children
   (200).
 
-## CAT3. Moving a category or area among siblings that share a sort order can do nothing, in an order nobody saw
-
-- **Location:** `niord/src/main/java/org/niord/core/service/TreeBaseService.java`,
-  `changeSortOrder(Class, Integer, boolean)`, reached through `CategoryService.changeSortOrder` and
-  `AreaService.changeSortOrder` (`PUT /rest/categories/change-sort-order`, `PUT /rest/areas/change-sort-order`);
-  `TreeBaseEntity.compareTo` and the `@OrderBy("siblingSortOrder ASC")` on `TreeBaseEntity.children`.
-- **Description:** the siblings are the parent's `children`, which the database returns ordered by
-  `siblingSortOrder` alone, so siblings that share a value come back in whatever order PostgreSQL picks.
-  `Collections.sort` keeps that order (`compareTo` answers `0` on a tie and the sort is stable), the moved
-  node's index is read from it, and the tie repair then numbers the siblings `0, 1, 2, …` in that same order.
-  Which of two tied siblings counts as the upper one is therefore the database's choice at that moment: when
-  the node being moved up happens to come back first, its index is `0`, nothing moves, and the endpoint answers
-  `false` — after the repair has already saved new sort orders for every sibling.
-- **Why it looks wrong:** a tie is the ordinary case, not a bootstrap leftover: a category or area created
-  without an explicit sort order gets `0.0`, so every such sibling ties with the others. The tree the editor
-  sees orders tied siblings the same arbitrary way (the children by the same `@OrderBy`, the roots by the same
-  `compareTo`), and nothing ties that read to the one `changeSortOrder` makes, so "move up" on the node shown
-  second can do nothing, or move the node relative to an order the editor never saw. A tie-breaker on the id —
-  in `compareTo`, the `@OrderBy` and the repair — would make both reads agree.
-- **Exposed by:** `CategoryRestServiceITTest.changeSortOrderAsAdminReturnsTrue` failed once in Backend CI
-  (`expected: <true> but was: <false>`) and passed on the re-run. It creates two children of a fresh parent,
-  both at `0.0`, and moves the second up. `AreaRestServiceITTest.changeSortOrderAsAdminReturnsTrue` hit the
-  same thing earlier and was made deterministic by giving the two children distinct sort orders first; its
-  comment still names the entry for that flake, which was deleted when the test was pinned. The error hunt's fix
-  stage (2026-11-13) gave `CategoryRestServiceITTest`'s two children distinct sort orders (0 and 10) the same way.
-  The production behaviour was not changed by any of them.
-
 # Potential errors — `web` package (`DictionaryRestService`)
 
 Suspected issues found while adding integration tests for `org.niord.web.DictionaryRestService`
@@ -1517,16 +1490,6 @@ code by the developer or the checker of the cluster named; most were not run.
 - **Exposed by:** the error hunt's fix stage, 2026-11-13, cluster B24 (the plan's named risk; not run).
 - **Severity:** Low. Fix: refuse New edition on an issue that a published edition already supersedes, or make the
   edition from the latest edition.
-
-## CONTACT3. Changing a contact's address to one another contact has answers 500
-
-- **Location:** `org/niord/core/user/ContactService.java` `updateContact`, which copies the new address without
-  asking whether another contact has it.
-- **Description:** the update fails at the flush on the unique key and answers 500; creating a contact with a
-  taken address answers 400 since 2026-11-13.
-- **Why it looks wrong:** a client's mistake answered as a server fault, and the create and the update disagree.
-- **Exposed by:** the error hunt's fix stage, 2026-11-13, cluster B14 (read in the code; not run).
-- **Severity:** Low. Fix: the create's check in the update, answering 400.
 
 ## DOMAIN3. An update can blank every name of an area, a category or a source
 

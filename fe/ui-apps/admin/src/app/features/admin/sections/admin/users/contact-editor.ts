@@ -13,6 +13,7 @@ import { TranslocoPipe } from '@jsverse/transloco';
 
 import { LanguageService } from '../../../../../core/main-shell/services/language.service';
 import { NotificationService } from '../../../../../core/notifications/notification.service';
+import { problemDetail } from '../../../../../shared/api/problem-detail';
 import { Drawer } from '../../../../../shared/components/drawer/drawer';
 import {
   AppTab,
@@ -179,9 +180,15 @@ export class ContactEditor {
         );
         this.saved.emit();
       },
-      error: () => {
+      error: (error: unknown) => {
         this.saving.set(false);
-        this.notifications.error('admin.users.contacts.toast.saveError');
+        // Refused, for an address another contact has: the backend says so in a sentence.
+        const detail = problemDetail(error);
+        if (detail === undefined) {
+          this.notifications.error('admin.users.contacts.toast.saveError');
+        } else {
+          this.notifications.error('admin.users.contacts.toast.saveRefused', { detail });
+        }
       },
     });
   }

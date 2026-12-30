@@ -315,10 +315,7 @@ class AreaRestServiceITTest extends ITTest {
         int first = createAreaAsAdmin("IT-REST-Sort1", parent);
         int second = createAreaAsAdmin("IT-REST-Sort2", parent);
 
-        // Pin a deterministic sibling order (first=10, second=20). Without this both children keep the
-        // default siblingSortOrder 0.0, so the DB returns the tied rows in an arbitrary order that
-        // depends on area-table state left by earlier ITs — making "move the second child up" flake
-        // (it returns false when the DB happened to order 'second' first). See FLAKE1.
+        // Distinct sort orders of the siblings' own; siblings that share one have a test of their own below
         setSiblingSortOrderAsAdmin(first, 10.0);
         setSiblingSortOrderAsAdmin(second, 20.0);
 
@@ -408,6 +405,49 @@ class AreaRestServiceITTest extends ITTest {
         assertEquals(moved, siblingSortOrderAsAdmin(third), 0.0, "the save must keep the order the move gave");
         assertEquals(10.0, siblingSortOrderAsAdmin(first), 0.0, "the save must leave the siblings alone");
         assertEquals(20.0, siblingSortOrderAsAdmin(second), 0.0, "the save must leave the siblings alone");
+    }
+
+    // ------------------------------------------------------------------------------------------- //
+    // Siblings that share a sort order stand in the order of their ids
+    // ------------------------------------------------------------------------------------------- //
+
+    /** The ids of the children of a root area, in the order the tree on the screen shows them. */
+    private List<Integer> childrenInTheTreeOf(int rootId) {
+        return given().queryParam("lang", "en")
+                .when().get("/rest/areas/area-roots")
+                .then().statusCode(200)
+                .extract().path("find { it.id == " + rootId + " }.children.id");
+    }
+
+    private String moveAsAdmin(int id, boolean moveUp) {
+        return given().auth().oauth2(accessToken())
+                .contentType(ContentType.JSON)
+                .body(Map.of("areaId", id, "moveUp", moveUp))
+                .when().put("/rest/areas/change-sort-order")
+                .then().statusCode(200)
+                .extract().asString().trim();
+    }
+
+    /**
+     * A area made without a sort order gets 0, so new siblings share one. The tree shows them in the order they were
+     * made, also after one of them has been saved again (which moves its row in the database), and a move is made in
+     * the order the tree shows: the last one cannot move down, and the first one moves down one place.
+     */
+    @Test
+    void newSiblingsMoveOnePlaceInTheOrderTheTreeShows() {
+        int parent = createAreaAsAdmin("IT-REST-TieParent");
+        int a = createAreaAsAdmin("IT-REST-TieA", parent);
+        int b = createAreaAsAdmin("IT-REST-TieB", parent);
+        int c = createAreaAsAdmin("IT-REST-TieC", parent);
+        renameAreaWithoutOrderAsAdmin(a, "IT-REST-TieA-Renamed");
+
+        assertEquals(List.of(a, b, c), childrenInTheTreeOf(parent), "the siblings in the order they were made");
+
+        assertEquals("false", moveAsAdmin(c, false), "the last sibling has no place below it");
+        assertEquals(List.of(a, b, c), childrenInTheTreeOf(parent), "a move that cannot be made changes nothing");
+
+        assertEquals("true", moveAsAdmin(a, false));
+        assertEquals(List.of(b, a, c), childrenInTheTreeOf(parent), "the first sibling moves down one place");
     }
 
     @Test

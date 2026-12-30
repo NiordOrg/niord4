@@ -16,8 +16,10 @@ import { LocaleFormatService } from '../../../../../core/main-shell/services/loc
 import { NotificationService } from '../../../../../core/notifications/notification.service';
 import { ExpectedDate } from '../../../../../shared/components/expected-date/expected-date';
 import { provideNiordIcons } from '../../../../../shared/icons/niord-icons';
+import { JsonImportDialog } from '../../../components/json-import-dialog/json-import-dialog';
 import { AdminSectionPage } from '../../../shell/admin-section-page';
 import { ConfirmService } from '../../../../../shared/services/confirm.service';
+import { provideFakeAuthFacade } from '../../../../../shared/testing/fake-auth';
 import { fakeRowLinkRouter } from '../../../../../shared/testing/fake-row-link-router';
 import { provideTestTransloco } from '../../../../../shared/testing/transloco-testing';
 import type { OneOffPublication } from '../../../services/api/one-off-api.service';
@@ -229,6 +231,8 @@ interface SetupOptions {
   readonly transferTargets?: readonly string[];
   /** The row the click carried in navigation state, as opening a series does. */
   readonly navigatedSeries?: PublicationSeries;
+  /** The reader is a system administrator too; an administrator otherwise. */
+  readonly sysadmin?: boolean;
 }
 
 async function setup(options: SetupOptions = {}) {
@@ -274,6 +278,7 @@ async function setup(options: SetupOptions = {}) {
       provideHttpClientTesting(),
       provideTestTransloco(),
       provideNiordIcons(),
+      provideFakeAuthFacade({ isAuthenticated: true, admin: true, sysadmin: options.sysadmin }),
       // The detail panel and the settings drawer both read the current domain to
       // decide what they may offer. Stubbed so the live facade's AuthFacade →
       // Keycloak chain is not pulled into a spec about a list screen.
@@ -1084,6 +1089,22 @@ describe('PublicationsPage — importing', () => {
     expect(pending?.intent).toBe('destructive');
     expect(pending?.message).toContain('admin.publications.import.confirm.message');
     confirmService.dismiss();
+  });
+
+  // The page of the batch job is in Sysadmin, which refuses everybody else.
+  it.each([
+    { role: 'an administrator', sysadmin: false, link: undefined },
+    {
+      role: 'a system administrator',
+      sysadmin: true,
+      link: '/sysadmin/batch/publication-series-import',
+    },
+  ])('hands the import dialog the link to the batch job for $role: $link', async (row) => {
+    const { fixture } = await setup({ sysadmin: row.sysadmin });
+
+    const dialog = fixture.debugElement.query(By.directive(JsonImportDialog))
+      .componentInstance as JsonImportDialog;
+    expect(dialog.jobLink()).toBe(row.link);
   });
 });
 

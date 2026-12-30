@@ -35,7 +35,7 @@ public abstract class TreeBaseEntity<E extends TreeBaseEntity<E>> extends Versio
 
     @SuppressWarnings("all")
     @OneToMany(mappedBy = "parent", cascade = CascadeType.ALL)
-    @OrderBy("siblingSortOrder ASC")
+    @OrderBy("siblingSortOrder ASC, id ASC")
     private List<E> children = new ArrayList<>();
 
     @Column(length = 256)
@@ -82,13 +82,20 @@ public abstract class TreeBaseEntity<E extends TreeBaseEntity<E>> extends Versio
         return !getLineage().equals(oldLineage);
     }
 
-    /** {@inheritDoc} */
+    /**
+     * Orders siblings by their sort order, and those that share one (every new entity gets 0) by their id, as the
+     * database orders the children. An entity not yet saved has no id to be ordered by.
+     */
     @Override
     @SuppressWarnings("all")
     public int compareTo(E entity) {
-        return (entity == null || getSiblingSortOrder() == entity.getSiblingSortOrder())
-                ? 0
-                : (getSiblingSortOrder() < entity.getSiblingSortOrder() ? -1 : 1);
+        if (entity == null) {
+            return 0;
+        }
+        if (getSiblingSortOrder() != entity.getSiblingSortOrder()) {
+            return getSiblingSortOrder() < entity.getSiblingSortOrder() ? -1 : 1;
+        }
+        return getId() == null || entity.getId() == null ? 0 : getId().compareTo(entity.getId());
     }
 
     /**

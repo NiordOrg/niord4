@@ -120,9 +120,7 @@ class CategoryImportRoundTripITTest extends ImportRoundTripSupport {
         listOf(p.get(0), "descs").stream().filter(d -> "da".equals(d.get("lang"))).forEach(d -> d.put("name", "Nyt navn"));
         t1.put("templateParams", list(p.get(0), p.get(2), param("p4", "text", false, "Added", "Tilføjet")));
         t1.put("messageId", "NW-002-26");
-        // T2b sorts after T2a (0.0): siblings that share a sort order come back in the order PostgreSQL picks (CAT3),
-        // and with T2b at 0.0 too this test failed when it ran after the other category classes (the reverse-order
-        // run of 2026-11-12: [T2b, T2a])
+        // T2b's own sort order places it after T2a (0.0)
         Map<String, Object> t2 = listOf(changed, "children").get(0);
         t2.put("children", list(map("type", "CATEGORY", "active", true, "siblingSortOrder", 1.0,
                 "descs", list(map("lang", "en", "name", "IT-imp T2b " + u)))));

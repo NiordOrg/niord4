@@ -5,6 +5,7 @@ import { RouterLink } from '@angular/router';
 import { TranslocoPipe, TranslocoService } from '@jsverse/transloco';
 
 import { APP_CONFIG } from '../../../../core/config/app-config.token';
+import { AuthFacade } from '../../../../core/auth/facades/auth.facade';
 import { DomainFacade } from '../../../../core/domain/facades/domain.facade';
 import { Dialog } from '../../../../shared/components/dialog/dialog';
 import { HelpAnchor } from '../../../../core/main-shell/help/help-anchor';
@@ -25,8 +26,9 @@ interface MessageImportFormModel {
  * Dedicated ZIP-import dialog (admin-gated). Reuses the shared import drop-zone look
  * but adds the options form and posts a two-part `FormData` (`file` + a JSON `data`
  * part) to the message-import endpoint, which starts an async batch job. The dialog
- * shows the acknowledgment + a "view batch job" link and stays open (the list is
- * NOT refreshed — the job runs in the background, visible in Batch Jobs).
+ * shows the acknowledgment (+ a "view batch job" link for a system administrator) and
+ * stays open (the list is NOT refreshed — the job runs in the background, visible in
+ * Batch Jobs).
  */
 @Component({
   selector: 'app-message-import-dialog',
@@ -42,6 +44,8 @@ export class MessageImportDialog {
   private readonly apiBaseUrl = inject(APP_CONFIG).apiBaseUrl;
 
   protected readonly jobLink = IMPORT_JOB_LINK;
+  /** The job's page is in Sysadmin, which refuses everybody else. */
+  protected readonly canOpenJob = inject(AuthFacade).hasRole('sysadmin');
 
   protected readonly visible = signal(false);
   protected readonly dragOver = signal(false);
