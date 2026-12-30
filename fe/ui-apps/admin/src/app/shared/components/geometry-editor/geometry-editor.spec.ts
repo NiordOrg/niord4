@@ -43,6 +43,7 @@ interface EditorHandle {
   onReorderFeatures(event: { previousIndex: number; currentIndex: number }): void;
   onDeleteFeature(feature: unknown): void;
   onTreeEdited(): void;
+  onAddBuffer(type: string): void;
   onMerge(): void;
   onSplit(): void;
   onConvert(toType: string): void;
@@ -533,6 +534,24 @@ describe('GeometryEditor (the order of the features)', () => {
     );
     expect(longitudes.slice(0, 3)).toEqual([3, 4, 5]);
     expect(longitudes.slice(4, 7)).toEqual([8, 9, 10]);
+  });
+
+  it('keeps the parts of a line together when its affected area is split with it', () => {
+    const [first] = points(1);
+    const editor = open(featureCollection(first, line('L', 3)));
+    editor.select('L');
+    editor.view.onAddBuffer('radius');
+    const ids = (editor.view.features() as Feature[]).map((f) => String(f.getId()));
+    expect(ids).toHaveLength(3);
+
+    // Splitting the line takes its affected area away before the area's own turn.
+    editor.layer.selectFeatures(ids.slice(1));
+    editor.view.onSplit();
+
+    const longitudes = (editor.view.features() as Feature[]).map((f) =>
+      Math.round(toLonLat((f.getGeometry() as Point).getCoordinates())[0]),
+    );
+    expect(longitudes.slice(0, 4)).toEqual([-5, 3, 4, 5]);
   });
 
   it('puts a merged feature where the first of the selected ones was', () => {

@@ -661,7 +661,9 @@ export class GeometryEditor {
     results: readonly OlFeature[],
   ): void {
     const before = this.features();
-    const place = before.findIndex((feature) => originals.includes(feature));
+    const first = before.findIndex((feature) => originals.includes(feature));
+    // An affected area split together with its parent went with the parent: its parts go last.
+    const place = first < 0 ? before.length : first;
     layer.removeFeatures(originals.map((feature) => this.featureId(feature)));
     layer.addFeatures(results);
 
