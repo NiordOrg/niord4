@@ -11,7 +11,7 @@ import { NotificationService } from '../../../../core/notifications/notification
 import { ConfirmService } from '../../../../shared/services/confirm.service';
 import { DiscardConfirmService } from '../../../../shared/services/discard-confirm.service';
 import { provideTestTransloco } from '../../../../shared/testing/transloco-testing';
-import type { Message } from '../../../messages/models/message.model';
+import type { Message, MessagePart } from '../../../messages/models/message.model';
 import type {
   ParamType,
   SystemCategory,
@@ -696,6 +696,10 @@ describe('TemplateExecutionView running a template again', () => {
       },
     ],
   });
+  const withDescs = (descs: MessagePart['descs']): Message => ({
+    ...message([10, 11]),
+    parts: [{ ...message([10, 11]).parts![0], descs }],
+  });
   const row = (lon: number) => ({ geometry: [{ coordinates: [{ coordinates: [lon, 56] }] }] });
 
   /** Execute a first run with a name for each position, then open the page again on `again`. */
@@ -728,6 +732,8 @@ describe('TemplateExecutionView running a template again', () => {
     (fixture.nativeElement as HTMLElement).querySelector(
       '[data-testid="template-values-not-kept"]',
     );
+  const otherText = (fixture: { nativeElement: unknown }) =>
+    (fixture.nativeElement as HTMLElement).querySelector('[data-testid="template-other-text"]');
 
   it('fills in the values of the last Execute on that message', async () => {
     const { fixture, handle } = runAgain(message([10, 11]));
@@ -766,6 +772,38 @@ describe('TemplateExecutionView running a template again', () => {
 
     expect(handle.values()[0]['note']).toBeUndefined();
     expect(notKept(fixture)).not.toBeNull();
+  });
+
+  // The result was discarded, a colleague ran the templates since, or the text was edited by hand.
+  it('says so when the text of the message is not the one the values wrote', async () => {
+    const { fixture, handle } = runAgain(message([10, 11], '<p>The light is lit again.</p>'));
+    await fixture.whenStable();
+
+    expect(handle.values()[0]['note']).toBe('typed');
+    expect(otherText(fixture)).not.toBeNull();
+    expect(notKept(fixture)).toBeNull();
+  });
+
+  it('a subject the values did not write counts as another text', async () => {
+    const { fixture } = runAgain(
+      withDescs([{ lang: 'en', subject: 'Light unlit.', details: '<p>The light is unlit.</p>' }]),
+    );
+    await fixture.whenStable();
+
+    expect(otherText(fixture)).not.toBeNull();
+  });
+
+  it('the text as saved is still the one the values wrote', async () => {
+    // Saving lays the HTML out anew and drops a language without a text.
+    const { fixture } = runAgain(
+      withDescs([
+        { lang: 'da', details: '' },
+        { lang: 'en', details: '<p>\n  The light is&nbsp;<span>unlit.</span>\n</p>' },
+      ]),
+    );
+    await fixture.whenStable();
+
+    expect(otherText(fixture)).toBeNull();
   });
 
   it('a message without a text yet is not said to have lost values', async () => {

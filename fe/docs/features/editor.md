@@ -715,9 +715,12 @@ shared execute route has no consume-ordering coupling:
 
 A third, `TemplateValuesStore`, holds the value records of the **last** Execute and the id of the
 message they made. A message does not carry its parameter values and the server does not keep them,
-so this is the only way "Run template…" can open with them. The view gives a position back only the
-values typed for the same place, never by its number, and says so in a line when the message has a
-description and some values are not known (`valuesNotKept`).
+so this is the only way "Run template…" can open with them. When the view opens, a position gets back
+only the values typed for the same place, never by its number, and a line says so when the message has
+a description and some values are not known (`valuesNotKept`). The values are kept before the result is
+saved, so the store also keeps the words the result had: a message opened with other words (the result
+was discarded, a colleague changed it, or the text was corrected by hand) still gets the values, with
+a line that says they did not write this text (`otherText`).
 
 The editor lays a result from `TemplateMessageStore` over a fresh server blank but keeps the result's
 own id: a never-saved message or copy has a repository path, and attachment and image paths, made

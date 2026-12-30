@@ -77,6 +77,12 @@
         <span>{{ 'editor.template.valuesNotKept' | transloco }}</span>
       </div>
     }
+    @if (otherText()) {
+      <div class="message message-info mb-4" role="note" data-testid="template-other-text">
+        <app-icon name="lucideInfo" class="message-icon" />
+        <span>{{ 'editor.template.otherText' | transloco }}</span>
+      </div>
+    }
     @if (templates().length > 0) {
       <app-template-execute-fields
         [templates]="templates()"

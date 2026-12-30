@@ -54,12 +54,18 @@ templates among its categories already chosen. When it has none, the template se
 first (<<template-selection-dialog>>).
 
 The parameters hold what you last executed the templates with on this message, also after you have
-saved it. A value asked for once for each position stays with its position; a position you have added
-or moved in the editor since then has empty fields. Niord does not keep the values with the message:
-they are gone when you reload the page or execute templates on another message, and a colleague does
-not see them. The parameters are then empty, and when the message already has a text, a line above
+saved it. When you have changed the positions in the editor since then, a value asked for once for each
+position is filled in where a position lies at the same place as before; a position you have added or
+moved has empty fields. Niord does not keep the values with the message: they are gone when you reload
+the page or execute templates on another message, and a colleague does not see them. The parameters are then empty, and when the message already has a text, a line above
 them says "Niord does not have all the values this message was made from. Fill in the parameters below
 before you execute: the templates write the text again from them."
+
+The message may have another text than the one the parameters wrote: you discarded the result instead
+of saving it, a colleague has changed the message, or you have corrected the text by hand. The
+parameters still hold what you last executed with, and a line above them says "The text of this
+message is not the one the templates last wrote with the parameters below. Check the parameters before
+you execute: the templates write the text again from them."
 
 [#template-execution-dialog]
 === The Execute Templates Page

@@ -4662,6 +4662,7 @@
   "editor.template.search": "Search templates…",
   "editor.template.backToList": "Back to templates",
   "editor.template.useThis": "Use this template",
+  "editor.template.otherText": "The text of this message is not the one the templates last wrote with the parameters below. Check the parameters before you execute: the templates write the text again from them.",
   "editor.template.valuesNotKept": "Niord does not have all the values this message was made from. Fill in the parameters below before you execute: the templates write the text again from them.",
   "editor.template.tag.perPosition": "Per position",
   "editor.template.tag.templateLevel": "Template-level",

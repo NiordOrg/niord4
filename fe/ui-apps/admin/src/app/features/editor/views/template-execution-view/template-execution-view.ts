@@ -231,6 +231,11 @@ export class TemplateExecutionView {
   protected readonly valuesNotKept = computed<boolean>(() =>
     this.templates().some((cat) => this.templatesWithoutValues().has(cat.id)),
   );
+  /** The templates whose fields hold values that did not write the text the open message has. */
+  private readonly templatesWithOtherText = signal<ReadonlySet<number>>(new Set());
+  protected readonly otherText = computed<boolean>(() =>
+    this.templates().some((cat) => this.templatesWithOtherText().has(cat.id)),
+  );
   /**
    * The labels of the mandatory parameters still empty, in the order of the cards (each label once).
    * Execute is held back while this is not empty; the preview keeps running.
@@ -315,7 +320,8 @@ export class TemplateExecutionView {
    * effect in the fields ensures a DETAILS part per template and re-derives the positions from them.
    *
    * The records are those of the last Execute on this message, when they are still known. A message
-   * does not carry the values it was made from, so otherwise they are empty and the page says so.
+   * does not carry the values it was made from, so otherwise they are empty and the page says so. It
+   * also says so when the message has another text than the one those values wrote.
    */
   private initTemplates(templates: readonly SystemCategory[]): void {
     this.templates.set(templates);
@@ -332,6 +338,14 @@ export class TemplateExecutionView {
       }),
     );
     this.templatesWithoutValues.set(incomplete);
+    const filled = templates.filter(
+      (template) => asksForValues(template) && this.valuesStore.get(message.id, template.id),
+    );
+    this.templatesWithOtherText.set(
+      new Set(
+        filled.length > 0 && !this.valuesStore.wrote(message) ? filled.map((cat) => cat.id) : [],
+      ),
+    );
   }
 
   /**
@@ -607,7 +621,7 @@ export class TemplateExecutionView {
             this.notify.error('editor.template.error.noPosition');
             return;
           }
-          this.valuesStore.set(result.id, templates, values);
+          this.valuesStore.set(result, templates, values);
           this.handoff(result);
         },
         error: () => {
