@@ -1676,9 +1676,14 @@ export class IssueDetailFacade {
       this.actionError.set(RELEASE_UNANSWERED_NOT_READ);
       return;
     }
+    if (release.refusal === STALE_VERSION) {
+      // Open, and moved on all the same: that was somebody else, and the release can no longer succeed.
+      this.unansweredRelease = undefined;
+      this.actionError.set(STALE_VERSION);
+      return;
+    }
     release.asked = false;
-    // Open, and moved on all the same: that was somebody else.
-    this.actionError.set(release.refusal === STALE_VERSION ? STALE_VERSION : RELEASE_UNANSWERED);
+    this.actionError.set(RELEASE_UNANSWERED);
   }
 
   /** @param noCode the code to keep for a refusal that names none. */
@@ -1697,6 +1702,8 @@ export class IssueDetailFacade {
 
     call(publicId).subscribe({
       next: () => {
+        // Accepted under the revision held here, so the unanswered release did not happen and no longer can.
+        this.unansweredRelease = undefined;
         this.action.set(undefined);
         this.refreshTick.update((tick) => tick + 1);
         onDone?.();

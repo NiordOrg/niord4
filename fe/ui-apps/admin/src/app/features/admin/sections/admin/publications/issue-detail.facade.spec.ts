@@ -987,6 +987,66 @@ describe('IssueDetailFacade', () => {
     expect(facade.working()).toBe(false);
   });
 
+  /** A write accepted afterwards moved the revision on, so a release seen later is somebody else's. */
+  it('does not claim a later release as its own once a write was accepted after the lost publish', () => {
+    const { facade, httpTesting } = setup();
+    load(facade);
+    flushAll(httpTesting);
+
+    let published = 0;
+    publishAndLoseTheAnswer(facade, httpTesting, () => published++);
+    flushAll(httpTesting);
+    TestBed.tick();
+
+    facade.setLink('en', 'https://example.org/week-1.pdf');
+    httpTesting
+      .expectOne(`/rest/publication-issues/issue/${ID}/link/en`)
+      .flush({ publicId: ID, status: 'OPEN', descs: [] });
+    TestBed.tick();
+    flushAll(httpTesting);
+    TestBed.tick();
+
+    facade.setLink('en', '');
+    httpTesting
+      .expectOne(`/rest/publication-issues/issue/${ID}/link/en`)
+      .flush({ code: 'STALE_VERSION' }, { status: 409, statusText: 'Conflict' });
+    TestBed.tick();
+    flushAll(httpTesting, { issue: PUBLISHED });
+    TestBed.tick();
+
+    expect(facade.issue()?.status).toBe('PUBLISHED');
+    expect(published).toBe(0);
+    expect(facade.lastActionError()).toBe('STALE_VERSION');
+    expect(facade.working()).toBe(false);
+  });
+
+  /** Open at a later revision: the lost publish was composed against the earlier one and cannot succeed. */
+  it('does not claim a later release as its own once somebody else changed the open issue', () => {
+    const { facade, httpTesting } = setup();
+    load(facade);
+    flushAll(httpTesting);
+
+    let published = 0;
+    publishAndLoseTheAnswer(facade, httpTesting, () => published++);
+    flushAll(httpTesting);
+    TestBed.tick();
+
+    facade.setLink('en', '');
+    httpTesting
+      .expectOne(`/rest/publication-issues/issue/${ID}/link/en`)
+      .flush({ code: 'STALE_VERSION' }, { status: 409, statusText: 'Conflict' });
+    TestBed.tick();
+    flushAll(httpTesting);
+    TestBed.tick();
+    expect(facade.lastActionError()).toBe('STALE_VERSION');
+
+    facade.refresh();
+    TestBed.tick();
+    flushAll(httpTesting, { issue: PUBLISHED });
+    TestBed.tick();
+    expect(published).toBe(0);
+  });
+
   // --------------------------------------------- work the server is doing
 
   /**
