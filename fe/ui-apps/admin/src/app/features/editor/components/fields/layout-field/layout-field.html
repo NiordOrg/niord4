@@ -34,9 +34,10 @@
       </div>
     }
 
-    <!-- One uploader per message: when another message is opened in the same form, the upload in
-         flight ends with the message it was for, and the files still waiting are dropped. -->
-    @for (id of [facade.message()?.id]; track id) {
+    <!-- One uploader per edit folder: when another message is opened in the same form, or this one is
+         loaded again, the upload in flight ends with the folder it was for, and the files still
+         waiting are dropped. A save waits for them, and a reload asks first. -->
+    @for (folder of [editFolder()]; track folder) {
       <app-file-upload
         [url]="uploadUrl()"
         accept="image/png,image/jpeg,image/gif"

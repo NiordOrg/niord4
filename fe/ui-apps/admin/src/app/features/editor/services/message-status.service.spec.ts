@@ -38,6 +38,7 @@ function setup(message?: Message) {
   const msg = signal<Message | undefined>(message);
   const facade = {
     message: msg,
+    uploading: signal(false),
     reload: vi.fn(),
     bypassGuardOnce: vi.fn(),
     watchShown: () => () => true,
@@ -417,6 +418,51 @@ describe('MessageStatusService', () => {
       service.delete();
       expect(api.updateMessageStatus).toHaveBeenCalledTimes(1);
       expect(api.updateMessageStatus).toHaveBeenCalledWith('m-1', 'PUBLISHED', undefined);
+    });
+
+    it('a change asked for while another runs says that nothing was changed', () => {
+      const { service, api, notify } = setup(valid('VERIFIED'));
+      api.updateMessageStatus.mockReturnValue(new Subject<Message>());
+      service.publish(false);
+      expect(notify.error).not.toHaveBeenCalled();
+      service.delete();
+      expect(notify.error).toHaveBeenCalledExactlyOnceWith('editor.status.error.busy');
+    });
+
+    it('a cancellation asked for while another change runs says so too', () => {
+      const { service, api, facade, notify } = setup(valid('VERIFIED'));
+      api.updateMessageStatus.mockReturnValue(new Subject<Message>());
+      service.publish(false);
+      facade.message.set(valid('PUBLISHED', { id: 'm-2' }));
+      service.cancel(false);
+      expect(api.updateMessageStatus).toHaveBeenCalledTimes(1);
+      expect(notify.error).toHaveBeenCalledExactlyOnceWith('editor.status.error.busy');
+    });
+
+    it('tells the change of the open message from that of a message left since', () => {
+      const { service, api, facade } = setup(valid('DRAFT'));
+      const answer = new Subject<Message>();
+      api.updateMessageStatus.mockReturnValue(answer);
+      expect(service.changingOpenMessage()).toBe(false);
+      service.verify();
+      expect(service.changingOpenMessage()).toBe(true);
+
+      facade.message.set(valid('DRAFT', { id: 'm-2' }));
+      expect(service.busy()).toBe(true);
+      expect(service.changingOpenMessage()).toBe(false);
+
+      facade.message.set(valid('DRAFT'));
+      answer.next({} as Message);
+      answer.complete();
+      expect(service.changingOpenMessage()).toBe(false);
+    });
+
+    it('a change confirmed while a file uploads is not sent, and says so', () => {
+      const { service, api, facade, notify } = setup(valid('VERIFIED'));
+      facade.uploading.set(true);
+      service.publish(false);
+      expect(api.updateMessageStatus).not.toHaveBeenCalled();
+      expect(notify.error).toHaveBeenCalledExactlyOnceWith('editor.status.error.busy');
     });
 
     it('is no longer busy after a failed change, so the officer can try again', () => {

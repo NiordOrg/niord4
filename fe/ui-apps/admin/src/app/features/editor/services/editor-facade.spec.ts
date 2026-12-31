@@ -795,6 +795,124 @@ describe('EditorFacade', () => {
     });
   });
 
+  describe('another message is asked for', () => {
+    const first: Message = { id: 'first', status: 'DRAFT', created: 'x', shortId: 'one' };
+    const second: Message = { id: 'second', status: 'DRAFT', created: 'x', shortId: 'two' };
+
+    /** The first message is open, and the read of whatever is opened next is still on its way. */
+    function openFirst() {
+      const ctx = setup({ editableResult: first });
+      ctx.facade.loadExisting('first');
+      const answer = new Subject<Message | null>();
+      return { ...ctx, answer };
+    }
+
+    type Ctx = ReturnType<typeof openFirst>;
+    const loads: [string, (ctx: Ctx) => void][] = [
+      [
+        'another message',
+        ({ facade, api, answer }) => {
+          api.editableDetails.mockReturnValueOnce(answer);
+          facade.loadExisting('second');
+        },
+      ],
+      [
+        'a copy',
+        ({ facade, api, answer }) => {
+          api.copyMessageTemplate.mockReturnValueOnce(answer);
+          facade.loadCopy('first');
+        },
+      ],
+      [
+        'a new message',
+        ({ facade, api, answer }) => {
+          api.newMessageTemplate.mockReturnValueOnce(answer);
+          facade.createMessage('NW');
+        },
+      ],
+    ];
+
+    it.each(loads)('%s: the message open before is not shown while it is read', (_name, load) => {
+      const ctx = openFirst();
+      load(ctx);
+      expect(ctx.facade.message()).toBeUndefined();
+      expect(ctx.facade.loadedBaseline()).toBeUndefined();
+      expect(ctx.facade.hasUnsavedChanges()).toBe(false);
+      expect(ctx.facade.loadStatus()).toBe('loading');
+    });
+
+    it.each(loads)(
+      '%s: its late answer does not replace the message gone back to, nor what is typed in it',
+      (_name, load) => {
+        const ctx = openFirst();
+        load(ctx);
+        ctx.facade.loadExisting('first');
+        editShortId(ctx.facade, 'typed');
+
+        ctx.answer.next(second);
+        expect(ctx.facade.message()?.id).toBe('first');
+        expect(ctx.facade.message()?.shortId).toBe('typed');
+        expect(ctx.facade.hasUnsavedChanges()).toBe(true);
+      },
+    );
+
+    it('a failed read shows its error, and its Retry reads the message asked for', () => {
+      const ctx = openFirst();
+      loads[0][1](ctx);
+      ctx.answer.error(new HttpErrorResponse({ status: 500 }));
+      expect(ctx.facade.loadStatus()).toBe('error');
+      expect(ctx.facade.message()).toBeUndefined();
+
+      ctx.facade.retryLoad();
+      expect(ctx.facade.message()?.id).toBe('second');
+    });
+
+    it('a new message opened again from its own seed is kept until the answer comes', () => {
+      const seed: Message = { id: 'tmp', status: 'DRAFT', mainType: 'NW', shortId: 'mine' };
+      const { facade, api } = setup();
+      facade.applyLoaded(seed, { dirty: true });
+      const answer = new Subject<Message | null>();
+      api.newMessageTemplate.mockReturnValueOnce(answer);
+
+      facade.createMessage('NW', seed);
+      expect(facade.hasUnsavedChanges()).toBe(true);
+      answer.error(new Error('offline'));
+      expect(facade.message()?.shortId).toBe('mine');
+      expect(facade.hasUnsavedChanges()).toBe(true);
+    });
+
+    it("a template's result stays when the read of another message is answered after it", () => {
+      const ctx = openFirst();
+      loads[0][1](ctx);
+      ctx.facade.templateExecuted({ ...first, shortId: 'result' });
+
+      ctx.answer.next(second);
+      expect(ctx.facade.message()?.shortId).toBe('result');
+    });
+
+    it('returning to the same message ends no save: its answer is still applied', () => {
+      const { facade, api } = openFirst();
+      editShortId(facade, 'typed');
+      const saved = new Subject<Message>();
+      api.saveMessage.mockReturnValueOnce(saved as never);
+      const told: unknown[] = [];
+      facade.save().subscribe((result) => told.push(result));
+      facade.loadExisting('first');
+
+      saved.next({ ...first });
+      saved.complete();
+      expect(told).toMatchObject([{ open: true }]);
+    });
+
+    it('an answer about a message is not taken for one that replaced it without a load', () => {
+      const { facade } = openFirst();
+      const shown = facade.watchShown();
+      expect(shown()).toBe(true);
+      facade.applyLoaded(second);
+      expect(shown()).toBe(false);
+    });
+  });
+
   describe('validateForSave', () => {
     it('requires type + mainType', () => {
       const { facade } = setup();
@@ -1214,6 +1332,30 @@ describe('EditorFacade', () => {
       expect(api.editableDetails).toHaveBeenCalledWith('m-1');
       expect(facade.dirty()).toBe(false);
       expect(facade.message()?.status).toBe('VERIFIED');
+    });
+
+    it('says that it runs until it is answered, failed, or something else is loaded', () => {
+      const { facade, api } = setup();
+      facade.applyLoaded({ ...draft, created: 'x' });
+      const reload = () => {
+        const answer = new Subject<Message | null>();
+        api.editableDetails.mockReturnValueOnce(answer);
+        facade.reload();
+        expect(facade.reloading()).toBe(true);
+        return answer;
+      };
+
+      const answered = reload();
+      answered.next({ ...draft, created: 'x' });
+      answered.complete();
+      expect(facade.reloading()).toBe(false);
+
+      reload().error(new Error('offline'));
+      expect(facade.reloading()).toBe(false);
+
+      reload();
+      facade.loadExisting('m-9');
+      expect(facade.reloading()).toBe(false);
     });
 
     it('is a no-op when no message is loaded', () => {
@@ -1985,6 +2127,61 @@ describe('EditorFacade', () => {
       facade.addAttachments([]);
 
       expect(facade.message()?.attachments).toHaveLength(1);
+      expect(facade.userTouched()).toBe(false);
+    });
+
+    it('tells which field uploads, and forgets a field that is gone', () => {
+      const { facade } = setup();
+      const files = signal(false);
+      const picture = signal(true);
+      const filesGone = facade.trackUploads('attachments', files);
+      const pictureGone = facade.trackUploads('layout', picture);
+      expect(facade.uploading()).toBe(true);
+      expect(facade.uploadingIn('attachments')).toBe(false);
+      expect(facade.uploadingIn('layout')).toBe(true);
+
+      // A new instance of the row takes the place before the old one says that it is gone.
+      const next = signal(true);
+      facade.trackUploads('attachments', next);
+      filesGone();
+      expect(facade.uploadingIn('attachments')).toBe(true);
+      next.set(false);
+
+      pictureGone();
+      expect(facade.uploading()).toBe(false);
+      expect(facade.uploadingIn('layout')).toBe(false);
+    });
+
+    it('uploadsEnded waits until no upload runs in any field', async () => {
+      const { facade } = setup();
+      const first = signal(true);
+      const second = signal(true);
+      facade.trackUploads('attachments', first);
+      facade.trackUploads('layout', second);
+      let ended = false;
+      const waiting = facade.uploadsEnded().then(() => (ended = true));
+
+      first.set(false);
+      TestBed.tick();
+      await Promise.resolve();
+      expect(ended).toBe(false);
+
+      second.set(false);
+      TestBed.tick();
+      await waiting;
+      expect(ended).toBe(true);
+    });
+
+    it('an upload answered for an edit folder given up since is not added', () => {
+      const { facade } = setup({ editor: true });
+      facade.applyLoaded(loadedWithAttachments([att()]));
+
+      facade.addAttachments([att({ path: 'messages/other/3/late.png', fileName: 'late.png' })]);
+      facade.addAttachments([att({ path: 'messages/uid-1/2/late.png', fileName: 'late.png' })]);
+      facade.setThumbnail('messages/other/3/custom_thumb_256.png');
+
+      expect(facade.message()?.attachments).toHaveLength(1);
+      expect(facade.message()?.thumbnailPath).toBeUndefined();
       expect(facade.userTouched()).toBe(false);
     });
 

@@ -11,9 +11,29 @@ const REPLACING_URL = /^\/editor\/(edit|copy)(\/|$)/;
 /** The editor's Start screen: the bare `/editor`, with or without a query or fragment. */
 const START_URL = /^\/editor\/?(?:[?#;]|$)/;
 
+/** Whether a URL stays inside the editor shell, so that {@link editorExitGuard} does not run. */
+export const STAYS_IN_EDITOR = /^\/editor(?:[/?;#]|$)/;
+
+/** Ask before the message is left: about the upload that ends with it, or its unsaved changes. */
+function confirmLeave(facade: EditorFacade): Promise<boolean> {
+  const discard = inject(DiscardConfirmService);
+  return facade.uploading()
+    ? discard.confirmDiscard('editor.header.uploadLeaveConfirm')
+    : discard.confirmDiscard();
+}
+
 /** The `:id` of an `/editor/edit/:id` URL, or undefined for copy / template / non-edit URLs. */
 function editUrlId(url: string): string | undefined {
   return /^\/editor\/edit\/([^/?;#]+)/.exec(url)?.[1];
+}
+
+/** Unsaved changes, a file on its way, or a half-typed comment: what leaving the message drops. */
+function holdsWork(facade: EditorFacade): boolean {
+  return (
+    facade.hasUnsavedChanges() ||
+    facade.uploading() ||
+    inject(EditorCommentsStore).hasComposeDraft()
+  );
 }
 
 /**
@@ -36,14 +56,12 @@ export function confirmStartWithUnstoredMessage(
   if (!START_URL.test(nextUrl) || !facade.hasUnsavedChanges() || facade.message()?.created) {
     return undefined;
   }
-  return inject(DiscardConfirmService)
-    .confirmDiscard()
-    .then((discard) => {
-      if (discard) {
-        facade.resetWorkingState();
-      }
-      return discard;
-    });
+  return confirmLeave(facade).then((discard) => {
+    if (discard) {
+      facade.resetWorkingState();
+    }
+    return discard;
+  });
 }
 
 /**
@@ -78,6 +96,10 @@ export function replacesWorkingCopy(facade: EditorFacade, nextUrl: string): bool
  * edit: it survives tab switches and the Start screen, and is dropped by a navigation that replaces
  * the working copy (the store keys it on the message id), so that one asks first.
  *
+ * A file that is still uploading ends with the edit form. Another tab, the Start screen with a stored
+ * message and the template page keep the message, so going there waits until the upload has ended (the
+ * header says that a file uploads); a navigation that replaces the working copy asks, as for an edit.
+ *
  * Prompts through the app discard-confirm dialog (the router awaits the promise); only the
  * companion `beforeunload` tab-close prompt stays on the native mechanism, which is all the
  * browser permits there.
@@ -92,7 +114,7 @@ export const unsavedChangesGuard: CanDeactivateFn<unknown> = (
   if (facade.consumeGuardBypass()) {
     return true;
   }
-  if (!facade.hasUnsavedChanges() && !inject(EditorCommentsStore).hasComposeDraft()) {
+  if (!holdsWork(facade)) {
     return true;
   }
   const toStart = confirmStartWithUnstoredMessage(facade, nextState.url);
@@ -100,22 +122,21 @@ export const unsavedChangesGuard: CanDeactivateFn<unknown> = (
     return toStart;
   }
   if (!replacesWorkingCopy(facade, nextState.url)) {
-    return true;
+    return facade.uploading() && STAYS_IN_EDITOR.test(nextState.url)
+      ? facade.uploadsEnded().then(() => true)
+      : true;
   }
-  return inject(DiscardConfirmService).confirmDiscard();
+  return confirmLeave(facade);
 };
 
 /**
  * Parent guard on the editor route itself: blocks leaving the editor entirely while there are
  * genuine unsaved changes — the shell teardown drops the working copy — or while a half-typed comment
- * is held, which the teardown drops too. Tab switches never deactivate the parent route, so this
- * cannot fire inside the editor; the child routes carry {@link unsavedChangesGuard} for the
- * intra-editor navigations that replace the working copy.
+ * is held or a file is still uploading, which the teardown drops too. Tab switches never deactivate the
+ * parent route, so this cannot fire inside the editor; the child routes carry
+ * {@link unsavedChangesGuard} for the intra-editor navigations that replace the working copy.
  */
 export const editorExitGuard: CanDeactivateFn<unknown> = () => {
   const facade = inject(EditorFacade);
-  if (!facade.hasUnsavedChanges() && !inject(EditorCommentsStore).hasComposeDraft()) {
-    return true;
-  }
-  return inject(DiscardConfirmService).confirmDiscard();
+  return holdsWork(facade) ? confirmLeave(facade) : true;
 };

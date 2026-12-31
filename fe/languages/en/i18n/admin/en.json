@@ -4046,7 +4046,10 @@
       "unsaved": "Unsaved changes",
       "saved": "All changes saved",
       "preview": "Preview",
-      "reloadConfirm": "Discard unsaved changes and reload?"
+      "reloadConfirm": "Discard unsaved changes and reload?",
+      "uploading": "Uploading a file…",
+      "savesAfterUpload": "Saving when the file is uploaded…",
+      "uploadLeaveConfirm": "A file is still uploading. If you go on, it is not added to the message, and changes you have not saved are lost."
     },
     "tab": {
       "ariaLabel": "Editor views",
@@ -4282,6 +4285,7 @@
         "cancelFailed": "Cancellation failed",
         "revertFailed": "Could not revert to draft",
         "lookupFailed": "Could not look up referenced messages",
+        "busy": "The status was not changed: Niord is still working on another change. Try again in a moment.",
         "refused": "Not changed: {{detail}}",
         "refusedReloaded": "Not changed: {{detail}} The message has been reloaded."
       },

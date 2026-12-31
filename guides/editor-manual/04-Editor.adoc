@@ -164,7 +164,8 @@ button too, but Niord refuses the change ("Could not revert to draft").
 The buttons are disabled while the message has unsaved changes: as soon as you change it, until it
 is saved or reloaded. If you change a field back to what it was, they are enabled again, as *Save*
 is disabled again. A message that has never been saved, or the result of a template that you have
-not saved yet, keeps them disabled until it is saved. The statuses are described in
+not saved yet, keeps them disabled until it is saved. They are also disabled while a file is
+uploading, and while a status change is still running, of this message or of one you have just left. The statuses are described in
 <<status-editor-page>>.
 
 image::EditorStatusFlow.png[The status steps of a verified message, 274]
@@ -238,12 +239,20 @@ followed by the reason, and your changes stay in the editor.
   Reload button and the print, compare and tag actions of the _Actions_ menu.
 * Saving from the _Status_, _Comments_ or _History_ tab keeps you on that tab.
 
-Your changes are kept when you switch between the four tabs. If you leave the editor, or open
+While a file or a thumbnail is uploading, the header says "Uploading a file…". You can go on editing. If
+you click *Save* then, Niord waits until the file is uploaded and saves the message with it; the header
+says "Saving when the file is uploaded…" until then. If the upload fails, a message says so, and your other
+changes are saved.
+
+Your changes are kept when you switch between the four tabs. If a file is still uploading, the tab
+changes when the upload has ended. If you leave the editor, or open
 another message in it, while there are unsaved changes, Niord asks whether to leave without
 saving. A new message, a copy or the result of a template that you have not saved yet counts, even
-when you have not changed a field. Closing the browser tab asks too. If you go on to another message
+when you have not changed a field. Closing the browser tab asks too. Niord also asks while a file is still uploading, because the file is
+not added if you go on; so do *Clear* and the Reload button. If you go on to another message
 while a save is still running, Niord tells you when the first message is saved, naming it by its ID,
-or by its title while it has none, and what you write in the other one stays.
+or by its title while it has none, and what you write in the other one stays. While Niord fetches the
+message you open, the page shows a progress bar and no message.
 
 If two editors change the same message at the same time, the one who saves last wins: the
 earlier save is overwritten without a warning. Agree with your colleagues who works on a message,
@@ -414,7 +423,8 @@ to pick from the tree. Both offer the active categories of the current domain, i
 A category can show fields that the message does not normally have; they appear when you choose it.
 
 Some categories are _message templates_. When the message has one, *Run template…* opens the
-template with the message filled in, so you can let the template write the message again; see
+template with the message filled in, so you can let the template write the message again. The button is
+disabled while a file is uploading. See
 <<message-template-execution,Message Template Execution>>.
 
 [#message-parts]
@@ -651,7 +661,8 @@ image::SampleNM3.png[A notice to mariners with its two attachments listed, 507]
 
 Click *Upload attachments* to choose files, or drop them on the field. Files chosen or dropped
 together are uploaded one after the other and added in the order you picked them. The message shows
-its attachments in the order of the rows.
+its attachments in the order of the rows. You can click *Save* before the upload has ended: Niord waits for
+the files (<<saving-a-message>>).
 
 An upload must be smaller than 50 MB. The files uploaded while a message is edited can be at most 200 and take at most
 500 MB together; for a copy of a message, the files that came with it count too. Niord refuses a file above
@@ -830,7 +841,8 @@ with it now, and the _Publications_ panel shows the publications the message is 
 (<<message-publications-panel>>). The buttons are shown to editors only. Like the buttons above
 the live preview, they are disabled while the message has unsaved changes, until it is saved or
 reloaded; changing a field back to what it was enables them again (see
-<<editor-status-flow,Live Preview and Status>>).
+<<editor-status-flow,Live Preview and Status>>). They are disabled too while a file is
+uploading and while a status change is running.
 
 [#message-statuses]
 ==== Statuses
@@ -914,7 +926,8 @@ or publish — missing: Title", and the status is not changed. An ID you gave
 by hand must also be free: when a published, expired or cancelled message of another series has the
 same ID, Niord says so and the status is not changed. A number or an ID that Niord gives itself is
 never refused for this. If Niord refuses a status change for any other reason, a message gives the
-reason. If you go on to another message while a status change is still running, Niord tells you how it
+reason. While the status of the open message is being changed, its fields cannot be edited. If you go on
+to another message while a status change is still running, Niord tells you how it
 went and names the message it is about, and the message you opened stays as it is, with what you write
 in it.
 

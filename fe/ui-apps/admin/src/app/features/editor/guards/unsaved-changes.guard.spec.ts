@@ -44,13 +44,19 @@ function setup(opts: {
   confirmResult?: boolean;
   /** A half-typed comment is held on the Comments tab. */
   commentDraft?: boolean;
+  /** A file uploads, until the returned `endUploads` is called. */
+  uploading?: boolean;
 }) {
+  let endUploads: () => void = () => undefined;
+  const ended = new Promise<void>((resolve) => (endUploads = resolve));
   const consumeGuardBypass = vi.fn(() => opts.bypass ?? false);
   const resetWorkingState = vi.fn();
   const facade = {
     consumeGuardBypass,
     resetWorkingState,
     hasUnsavedChanges: () => opts.touched ?? false,
+    uploading: () => opts.uploading ?? false,
+    uploadsEnded: () => ended,
     message: () => ({
       id: opts.messageId ?? 'm-1',
       created: (opts.stored ?? true) ? '2026-11-01T10:00:00Z' : undefined,
@@ -68,7 +74,7 @@ function setup(opts: {
       },
     ],
   });
-  return { consumeGuardBypass, confirmDiscard, resetWorkingState };
+  return { consumeGuardBypass, confirmDiscard, resetWorkingState, endUploads };
 }
 
 describe('unsavedChangesGuard (editor child routes)', () => {
@@ -198,6 +204,50 @@ describe('unsavedChangesGuard with a half-typed comment (no message edits)', () 
 
     expect(runChild('/messages/table')).toBe(true);
     expect(confirmDiscard).not.toHaveBeenCalled();
+  });
+});
+
+describe('the guards while a file uploads', () => {
+  const QUESTION = 'editor.header.uploadLeaveConfirm';
+
+  it.each(['/editor/status/m-1', '/editor/comments/m-1', '/editor/history/m-1', '/editor'])(
+    'the way to %s, which keeps the message, waits until the upload has ended',
+    async (url) => {
+      const { confirmDiscard, endUploads } = setup({ uploading: true });
+      let passed: boolean | undefined;
+      void Promise.resolve(runChild(url)).then((result) => (passed = result));
+      await new Promise((resolve) => setTimeout(resolve));
+      expect(passed).toBeUndefined();
+
+      endUploads();
+      await new Promise((resolve) => setTimeout(resolve));
+      expect(passed).toBe(true);
+      expect(confirmDiscard).not.toHaveBeenCalled();
+    },
+  );
+
+  it('asks before another message takes the place of this one, also with nothing else unsaved', async () => {
+    const { confirmDiscard } = setup({ uploading: true, confirmResult: false });
+    await expect(runChild('/editor/edit/other-id')).resolves.toBe(false);
+    expect(confirmDiscard).toHaveBeenCalledExactlyOnceWith(QUESTION);
+  });
+
+  it('asks before the Start screen while the message is not stored', async () => {
+    const { confirmDiscard } = setup({
+      uploading: true,
+      touched: true,
+      stored: false,
+      confirmResult: false,
+    });
+    await expect(runChild('/editor')).resolves.toBe(false);
+    expect(confirmDiscard).toHaveBeenCalledExactlyOnceWith(QUESTION);
+  });
+
+  it('leaving the editor is asked about once, by the parent guard', async () => {
+    const { confirmDiscard } = setup({ uploading: true, confirmResult: false });
+    expect(runChild('/messages/table')).toBe(true);
+    await expect(runExit()).resolves.toBe(false);
+    expect(confirmDiscard).toHaveBeenCalledExactlyOnceWith(QUESTION);
   });
 });
 

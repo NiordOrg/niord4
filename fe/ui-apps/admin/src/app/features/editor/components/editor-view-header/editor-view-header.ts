@@ -1,5 +1,5 @@
 import { HttpErrorResponse } from '@angular/common/http';
-import { Component, computed, inject } from '@angular/core';
+import { Component, computed, inject, signal } from '@angular/core';
 import { Router } from '@angular/router';
 import { TranslocoPipe, TranslocoService } from '@jsverse/transloco';
 
@@ -66,18 +66,21 @@ import { EditorFacade } from '../../services/editor-facade';
       <!-- Chip + Save key on hasUnsavedChanges — the user has touched the working copy AND its
            content actually differs from the baseline, or the message is not stored (a copy, a new
            message, a template's result), which can be saved at once. Reverting an edit on a
-           stored message back to its loaded value clears the unsaved state. -->
+           stored message back to its loaded value clears the unsaved state. While a file uploads the
+           chip says so, and Save can be pressed: it waits for the file. -->
       @if (facade.editable()) {
         <span
           class="flex items-center gap-1.5 text-sm max-md:w-full"
-          [class.text-warning]="facade.hasUnsavedChanges()"
-          [class.text-fg-subtle]="!facade.hasUnsavedChanges()"
+          [class.text-warning]="holdsWork()"
+          [class.text-fg-subtle]="!holdsWork()"
+          data-testid="save-state"
         >
-          <span class="h-1.5 w-1.5 rounded-full bg-current" aria-hidden="true"></span>
-          {{
-            (facade.hasUnsavedChanges() ? 'editor.header.unsaved' : 'editor.header.saved')
-              | transloco
-          }}
+          @if (facade.uploading()) {
+            <app-icon name="lucideLoaderCircle" [spin]="true" />
+          } @else {
+            <span class="h-1.5 w-1.5 rounded-full bg-current" aria-hidden="true"></span>
+          }
+          {{ saveState() | transloco }}
         </span>
         <button type="button" class="btn-tertiary" (click)="clear()">
           <app-icon name="lucideEraser" />
@@ -85,13 +88,8 @@ import { EditorFacade } from '../../services/editor-facade';
         </button>
       }
       @if (facade.editableNow()) {
-        <button
-          type="button"
-          class="btn-primary"
-          [disabled]="!facade.hasUnsavedChanges() || facade.saving()"
-          (click)="save()"
-        >
-          @if (facade.saving()) {
+        <button type="button" class="btn-primary" [disabled]="saveDisabled()" (click)="save()">
+          @if (facade.saving() || waiting()) {
             <app-icon name="lucideLoaderCircle" [spin]="true" />
           } @else {
             <app-icon name="lucideSave" />
@@ -120,6 +118,36 @@ export class EditorViewHeader {
   /** Reload targets the server-side message — hidden for never-saved copy/template drafts. */
   protected readonly created = computed<boolean>(() => !!this.facade.message()?.created);
 
+  /** Save was pressed while a file uploads: it goes once the upload has ended. */
+  protected readonly waiting = signal(false);
+
+  /** What leaving or reloading would drop: unsaved changes, or a file on its way. */
+  protected readonly holdsWork = computed<boolean>(
+    () => this.facade.hasUnsavedChanges() || this.facade.uploading(),
+  );
+
+  protected readonly saveState = computed<string>(() => {
+    if (this.waiting()) {
+      return 'editor.header.savesAfterUpload';
+    }
+    if (this.facade.uploading()) {
+      return 'editor.header.uploading';
+    }
+    return this.facade.hasUnsavedChanges() ? 'editor.header.unsaved' : 'editor.header.saved';
+  });
+
+  /**
+   * Nothing to save, a save on its way or waiting for an upload, or a load on its way that replaces what
+   * is held.
+   */
+  protected readonly saveDisabled = computed<boolean>(
+    () =>
+      !this.holdsWork() ||
+      this.waiting() ||
+      this.facade.saving() ||
+      this.facade.loadStatus() === 'loading',
+  );
+
   protected readonly title = computed<string>(() => {
     const message = this.facade.message();
     if (!message) {
@@ -138,21 +166,28 @@ export class EditorViewHeader {
   /**
    * Discard the working copy and re-resolve the message from the backend. Genuine unsaved changes
    * ({@link EditorFacade.hasUnsavedChanges}) gate the discard behind the shared discard confirm
-   * (with the reload-specific wording).
+   * (with the reload-specific wording); a file still uploading, which the reload ends, does too.
    */
   protected async reloadMessage(): Promise<void> {
     if (
-      this.facade.hasUnsavedChanges() &&
-      !(await this.discardConfirm.confirmDiscard('editor.header.reloadConfirm'))
+      this.holdsWork() &&
+      !(await this.discardConfirm.confirmDiscard(
+        this.facade.uploading()
+          ? 'editor.header.uploadLeaveConfirm'
+          : 'editor.header.reloadConfirm',
+      ))
     ) {
       return;
     }
     this.facade.reload();
   }
 
-  /** Validate, confirm a VERIFIED reset, then save + reload (landing on the edit route). */
+  /**
+   * Validate, confirm a VERIFIED reset, wait for a file still uploading, then save + reload (landing on
+   * the edit route).
+   */
   protected save(): void {
-    if (this.facade.saving()) {
+    if (this.facade.saving() || this.waiting()) {
       return;
     }
     const validation = this.facade.validateForSave();
@@ -165,11 +200,39 @@ export class EditorViewHeader {
         message: this.transloco.translate('editor.save_verified'),
         acceptLabel: this.transloco.translate('editor.save.verifiedAccept'),
         rejectLabel: this.transloco.translate('editor.save.verifiedReject'),
-        accept: () => this.doSave(),
+        accept: () => this.saveAfterUploads(),
       });
       return;
     }
-    this.doSave();
+    this.saveAfterUploads();
+  }
+
+  /**
+   * A save gives the message a new edit folder, and a file that arrives in the old one is lost. So the
+   * save waits, and takes the message as it stands then: the form stays open meanwhile. A failed upload
+   * has said so itself, and the rest is saved. When the message was left meanwhile, or its changes given
+   * up with Reload, nothing is.
+   */
+  private saveAfterUploads(): void {
+    if (!this.facade.uploading()) {
+      this.doSave();
+      return;
+    }
+    const loadSeq = this.facade.loadSeq();
+    this.waiting.set(true);
+    void this.facade.uploadsEnded().then(() => {
+      this.waiting.set(false);
+      const sameMessage = this.facade.message() && this.facade.loadSeq() === loadSeq;
+      if (!sameMessage || this.facade.reloading() || !this.facade.hasUnsavedChanges()) {
+        return;
+      }
+      const validation = this.facade.validateForSave();
+      if (!validation.ok) {
+        this.notify.error(validation.errorKey ?? 'editor.save.error');
+        return;
+      }
+      this.doSave();
+    });
   }
 
   private doSave(): void {
@@ -206,10 +269,15 @@ export class EditorViewHeader {
    * Discard everything and return to the editor Start screen. When there are genuine unsaved changes
    * ({@link EditorFacade.hasUnsavedChanges}, which includes a copy or new message never saved) the
    * shared discard confirm gates the reset; a stored message with nothing changed (or an edit
-   * reverted) clears straight through.
+   * reverted) clears straight through. A file still uploading asks too.
    */
   protected async clear(): Promise<void> {
-    if (this.facade.hasUnsavedChanges() && !(await this.discardConfirm.confirmDiscard())) {
+    if (
+      this.holdsWork() &&
+      !(await (this.facade.uploading()
+        ? this.discardConfirm.confirmDiscard('editor.header.uploadLeaveConfirm')
+        : this.discardConfirm.confirmDiscard()))
+    ) {
       return;
     }
     this.doClear();

@@ -49,6 +49,7 @@ async function setup(opts: SetupOptions = {}) {
     isEditor: signal(opts.isEditor ?? true),
     dirty: signal(opts.dirty ?? false),
     hasUnsavedChanges: signal(opts.unsaved ?? false),
+    uploading: signal(false),
     message,
   };
 

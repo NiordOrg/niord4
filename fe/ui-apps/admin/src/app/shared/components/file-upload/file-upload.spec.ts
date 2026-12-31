@@ -271,6 +271,19 @@ describe('FileUpload', () => {
     expect(uploaded).toHaveBeenCalledExactlyOnceWith([{ fileName: 'b.png' }]);
   });
 
+  it('says that it uploads until the last picked file is done; a failed one no longer counts', () => {
+    const { fixture, component } = setup();
+    fixture.componentRef.setInput('multiple', true);
+    expect(component.uploading()).toBe(false);
+
+    triggerBrowse(fixture, [makeFile('a.txt'), makeFile('b.txt')]);
+    expect(component.uploading()).toBe(true);
+    httpMock.expectOne(URL).flush([]);
+    expect(component.uploading()).toBe(true);
+    httpMock.expectOne(URL).flush('', { status: 500, statusText: 'Server Error' });
+    expect(component.uploading()).toBe(false);
+  });
+
   it('blocks all input when disabled', async () => {
     const { fixture, el } = setup();
     fixture.componentRef.setInput('disabled', true);
