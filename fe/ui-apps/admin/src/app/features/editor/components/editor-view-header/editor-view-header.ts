@@ -172,13 +172,16 @@ export class EditorViewHeader {
 
   private doSave(): void {
     this.facade.save().subscribe({
-      next: (saved) => {
+      next: ({ message, open }) => {
         this.notify.success('editor.save.success');
+        if (!open) {
+          return; // another message is open by now: it stays, with its edits
+        }
         // A save from an edit-family route lands on the canonical edit URL (a first save of a
         // copy/template mints the real id). Saving from the status / comments / history tabs
         // stays put — their :id is already the saved id, and switching tabs would be jarring.
         if (/^\/editor\/(edit|copy)(\/|$)/.test(this.router.url)) {
-          void this.router.navigate(['/editor/edit', saved.id]);
+          void this.router.navigate(['/editor/edit', message.id]);
         }
       },
       error: (error: unknown) => {

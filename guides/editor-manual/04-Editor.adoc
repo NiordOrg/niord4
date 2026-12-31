@@ -241,7 +241,9 @@ followed by the reason, and your changes stay in the editor.
 Your changes are kept when you switch between the four tabs. If you leave the editor, or open
 another message in it, while there are unsaved changes, Niord asks whether to leave without
 saving. A new message, a copy or the result of a template that you have not saved yet counts, even
-when you have not changed a field. Closing the browser tab asks too.
+when you have not changed a field. Closing the browser tab asks too. If you go on to another message
+while a save is still running, Niord tells you when the first message is saved, and what you write in
+the other one stays.
 
 If two editors change the same message at the same time, the one who saves last wins: the
 earlier save is overwritten without a warning. Agree with your colleagues who works on a message,

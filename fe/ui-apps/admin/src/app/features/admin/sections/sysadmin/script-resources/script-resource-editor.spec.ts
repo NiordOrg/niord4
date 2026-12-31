@@ -7,6 +7,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { APP_CONFIG } from '../../../../../core/config/app-config.token';
 import { NotificationService } from '../../../../../core/notifications/notification.service';
 import { provideTestTransloco } from '../../../../../shared/testing/transloco-testing';
+import { expectLateSaveKeepsToItsEntry } from '../../../../../shared/testing/late-save-testing';
 import type { ScriptResource } from '../../../services/api/script-resources-api.service';
 import { ScriptResourceEditor, ScriptResourceEditorModel } from './script-resource-editor';
 
@@ -160,5 +161,15 @@ describe('ScriptResourceEditor', () => {
 
     httpTesting.expectOne('/rest/script-resources/script-resource/').flush({});
     expect(host.savedCount).toBe(1);
+  });
+
+  it('a late answer to its save is about the entry that was saved', () => {
+    const { fixture, host, httpTesting } = setup();
+    const editor: unknown = fixture.debugElement.children[0].componentInstance;
+    const show = (model: ReturnType<typeof host.model>): void => {
+      host.model.set(model);
+      fixture.detectChanges();
+    };
+    expectLateSaveKeepsToItsEntry({ editor, httpTesting, show }, addModel('FM'));
   });
 });

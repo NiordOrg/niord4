@@ -165,6 +165,12 @@ const draft: Message = { id: 'm-1', status: 'DRAFT' };
 const published: Message = { id: 'm-2', status: 'PUBLISHED' };
 
 describe('EditorFacade', () => {
+  /** A user edit the way the form makes one: patch the content, then mark the touch. */
+  function editShortId(facade: EditorFacade, shortId: string): void {
+    facade.patchMessage({ shortId });
+    facade.markUserTouched();
+  }
+
   describe('editable()', () => {
     it('is true for DRAFT and VERIFIED', () => {
       const { facade } = setup();
@@ -240,12 +246,6 @@ describe('EditorFacade', () => {
   });
 
   describe('hasUnsavedChanges (an edit, or a load the database does not hold)', () => {
-    /** A user edit the way the form makes one: patch the content, then mark the touch. */
-    function editShortId(facade: EditorFacade, shortId: string): void {
-      facade.patchMessage({ shortId });
-      facade.markUserTouched();
-    }
-
     it('a copy has unsaved changes before any field is touched', () => {
       const { facade } = setup();
       facade.loadCopy('src', 'REFERENCE');
@@ -819,7 +819,7 @@ describe('EditorFacade', () => {
       );
 
       let result: Message | undefined;
-      facade.save().subscribe((message) => (result = message));
+      facade.save().subscribe(({ message }) => (result = message));
 
       expect(api.saveMessage).toHaveBeenCalled();
       expect(api.editableDetails).toHaveBeenCalledWith('saved-id');
@@ -827,6 +827,90 @@ describe('EditorFacade', () => {
       expect(facade.dirty()).toBe(false);
       expect(facade.userTouched()).toBe(false);
       expect(facade.saving()).toBe(false);
+    });
+  });
+
+  describe('a save answered after the editor went on', () => {
+    const first: Message = {
+      id: 'first',
+      status: 'DRAFT',
+      created: 'x',
+      mainType: 'NW',
+      type: 'COASTAL_WARNING',
+      messageSeries: { seriesId: 's' },
+    };
+    const second: Message = { ...first, id: 'second' };
+
+    function saveFirst() {
+      const ctx = setup({ editableResult: first });
+      const answer = new Subject<Message>();
+      ctx.api.saveMessage.mockReturnValueOnce(answer as never);
+      ctx.facade.applyLoaded(first);
+      editShortId(ctx.facade, 'A');
+      const told: unknown[] = [];
+      ctx.facade.save().subscribe((result) => told.push(result));
+      const answered = () => {
+        answer.next({ ...first });
+        answer.complete();
+      };
+      return { ...ctx, told, answered };
+    }
+
+    it('leaves the message opened since, with its unsaved edits', () => {
+      const { facade, api, told, answered } = saveFirst();
+      api.editableDetails.mockReturnValueOnce(of(second));
+      facade.loadExisting('second');
+      editShortId(facade, 'B');
+      const open = facade.message();
+
+      answered();
+      expect(told).toMatchObject([{ message: { id: 'first' }, open: false }]);
+      expect(facade.message()).toBe(open);
+      expect(facade.hasUnsavedChanges()).toBe(true);
+    });
+
+    it('does not end the save of the message opened since', () => {
+      const { facade, api, answered } = saveFirst();
+      facade.resetWorkingState();
+      api.editableDetails.mockReturnValueOnce(of(second));
+      facade.loadExisting('second');
+      editShortId(facade, 'B');
+      api.saveMessage.mockReturnValueOnce(new Subject<Message>() as never);
+      facade.save().subscribe();
+
+      answered();
+      expect(facade.saving()).toBe(true);
+    });
+
+    it('does not bring the message back after the editor was left', () => {
+      const { facade, answered } = saveFirst();
+      facade.resetWorkingState();
+
+      answered();
+      expect(facade.message()).toBeUndefined();
+      expect(facade.loadStatus()).toBe('idle');
+    });
+
+    it('is shown when the same message is open again and nothing is typed in it', () => {
+      const { facade, api, told, answered } = saveFirst();
+      facade.resetWorkingState();
+      facade.loadExisting('first');
+      api.editableDetails.mockReturnValueOnce(of({ ...first, shortId: 'A' }));
+
+      answered();
+      expect(told).toMatchObject([{ open: true }]);
+      expect(facade.message()?.shortId).toBe('A');
+    });
+
+    it('does not replace what is typed in the same message, opened again', () => {
+      const { facade, told, answered } = saveFirst();
+      facade.resetWorkingState();
+      facade.loadExisting('first');
+      editShortId(facade, 'C');
+
+      answered();
+      expect(told).toMatchObject([{ open: false }]);
+      expect(facade.message()?.shortId).toBe('C');
     });
   });
 

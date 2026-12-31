@@ -1355,4 +1355,38 @@ describe('OneOffEditor — an answer about the publication open before', () => {
     await settled();
     expect(editor.fileNames()).toEqual({});
   });
+
+  it('its save, answered late, neither closes the open one nor counts what is typed there as saved', async () => {
+    const { editor, fixture, httpTesting, openOther } = await openFirst(EXISTING);
+    const type = async (from: string, to: string) => {
+      const link = Array.from(panel().querySelectorAll('input')).find((i) => i.value === from)!;
+      link.value = to;
+      link.dispatchEvent(new Event('input'));
+      await fixture.whenStable();
+    };
+    let saved = 0;
+    let closed = 0;
+    fixture.componentInstance.saved.subscribe(() => saved++);
+    fixture.componentInstance.closed.subscribe(() => closed++);
+    await type('https://example.invalid/j', 'https://example.invalid/k');
+    buttonLabelled('save').click();
+    TestBed.tick();
+    const late = httpTesting.expectOne(`${BASE}/one-off-publications/journal-number`);
+    await openOther();
+    await type('https://example.invalid/o', 'https://example.invalid/p');
+    expect(editor.canSave()).toBe(true);
+
+    late.flush(EXISTING);
+    await settled();
+    expect(saved).toBe(1);
+    expect(closed).toBe(0);
+    expect(editor.canSave()).toBe(true);
+
+    // The save of the open one still closes the drawer.
+    buttonLabelled('save').click();
+    TestBed.tick();
+    httpTesting.expectOne(`${BASE}/one-off-publications/other`).flush(OTHER);
+    expect(saved).toBe(2);
+    expect(closed).toBe(1);
+  });
 });

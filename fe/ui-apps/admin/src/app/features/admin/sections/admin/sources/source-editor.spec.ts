@@ -8,6 +8,7 @@ import { APP_CONFIG } from '../../../../../core/config/app-config.token';
 import { LanguageSettingsService } from '../../../../../core/i18n/language-settings.service';
 import { NotificationService } from '../../../../../core/notifications/notification.service';
 import { provideTestTransloco } from '../../../../../shared/testing/transloco-testing';
+import { expectLateSaveKeepsToItsEntry } from '../../../../../shared/testing/late-save-testing';
 import { SourceEditor, SourceEditorModel } from './source-editor';
 
 @Component({
@@ -247,5 +248,18 @@ describe('SourceEditor', () => {
 
     httpTesting.expectOne('/rest/sources/source/').flush({ id: 1, active: true, descs: [] });
     expect(host.savedCount).toBe(1);
+  });
+
+  it('a late answer to its save is about the entry that was saved', () => {
+    const { fixture, host, httpTesting } = setup();
+    const editor: unknown = fixture.debugElement.children[0].componentInstance;
+    const show = (model: ReturnType<typeof host.model>): void => {
+      host.model.set(model);
+      fixture.detectChanges();
+    };
+    expectLateSaveKeepsToItsEntry(
+      { editor, httpTesting, show },
+      { mode: 'edit', source: { id: 1, active: true, descs: [] } },
+    );
   });
 });

@@ -8,6 +8,7 @@ import { APP_CONFIG } from '../../../../../core/config/app-config.token';
 import { DomainFacade } from '../../../../../core/domain/facades/domain.facade';
 import { NotificationService } from '../../../../../core/notifications/notification.service';
 import { provideTestTransloco } from '../../../../../shared/testing/transloco-testing';
+import { expectLateSaveKeepsToItsEntry } from '../../../../../shared/testing/late-save-testing';
 import { MailingListEditor, type MailingListEditorModel } from './mailing-list-editor';
 
 @Component({
@@ -350,5 +351,18 @@ describe('MailingListEditor', () => {
     // UI-only fields never reach the wire.
     expect('expanded' in body.triggers[0]).toBe(false);
     req.flush({});
+  });
+
+  it('a late answer to its save is about the entry that was saved', () => {
+    const { fixture, host, httpTesting } = setup();
+    const editor: unknown = fixture.debugElement.children[0].componentInstance;
+    const show = (model: ReturnType<typeof host.model>): void => {
+      host.model.set(model);
+      fixture.detectChanges();
+    };
+    expectLateSaveKeepsToItsEntry(
+      { editor, httpTesting, show },
+      { mode: 'edit', mailingList: { mailingListId: 'nm', active: true, descs: [] } },
+    );
   });
 });

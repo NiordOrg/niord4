@@ -136,7 +136,7 @@
   <app-niord-integration-editor
     [model]="editorModel()"
     [seriesIds]="facade.seriesOptions()"
-    (saved)="onEditorSaved()"
+    (saved)="onEditorSaved($event)"
     (closed)="editorModel.set(undefined)"
   />
 

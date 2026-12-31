@@ -103,7 +103,8 @@ export class PromulgationTypeEditor {
 
   /** `undefined` = closed; the page owns visibility. */
   readonly model = input.required<PromulgationTypeEditorModel | undefined>();
-  readonly saved = output<void>();
+  /** The entry as it was opened: another one can be open when the save is answered. */
+  readonly saved = output<PromulgationTypeEditorModel>();
   readonly closed = output<void>();
 
   protected readonly saving = signal(false);
@@ -282,10 +283,11 @@ export class PromulgationTypeEditor {
         this.notifications.success(
           add ? 'admin.promulgation.toast.created' : 'admin.promulgation.toast.updated',
         );
-        this.saved.emit();
+        this.saved.emit(model);
       },
       error: (error: unknown) => {
-        this.saving.set(false);
+        // Another entry opened since has a save of its own.
+        if (this.model() === model) this.saving.set(false);
         notifyRefusal(
           this.notifications,
           error,

@@ -43,6 +43,7 @@ interface TabInternals {
   add: () => void;
   edit: (category: PublicationCategory) => void;
   save: () => void;
+  saving: () => boolean;
   remove: (category: PublicationCategory) => void;
   name: (category: PublicationCategory) => ModelText;
   exportCategories: () => void;
@@ -1017,5 +1018,65 @@ describe('PublicationCategoriesTab', () => {
       .flush({ code: 'NO_FILE' }, { status: 400, statusText: 'Bad Request' });
 
     expect(notifications.error).toHaveBeenCalledWith('admin.publications.error.noFile');
+  });
+
+  it('a delete answered late leaves the category opened since', () => {
+    const { tab, httpTesting } = setup({ categories: [INTERNAL, EXTERNAL] });
+    const remove = () => httpTesting.expectOne((r) => r.method === 'DELETE');
+    tab.edit(INTERNAL);
+    tab.removeCurrent();
+    acceptConfirm();
+    const late = remove();
+    tab.edit(EXTERNAL);
+    late.flush(null);
+    expect(tab.editorModel()).toMatchObject({ category: EXTERNAL });
+
+    tab.removeCurrent();
+    acceptConfirm();
+    remove().flush(null);
+    expect(tab.editorModel()).toBeUndefined();
+    httpTesting.match((r) => r.method === 'GET');
+  });
+
+  it('a late answer to a save leaves the category opened since, and its own save, alone', () => {
+    const { fixture, tab, httpTesting, notifications } = setup({
+      categories: [INTERNAL, EXTERNAL],
+    });
+    const put = (id: string) =>
+      httpTesting.expectOne((r) => r.method === 'PUT' && r.url.endsWith(`/${id}`));
+    const list = () =>
+      httpTesting
+        .match((r) => r.method === 'GET')
+        .forEach((r) => {
+          r.flush([]);
+        });
+    tab.edit(INTERNAL);
+    fixture.detectChanges();
+    tab.setName('en', 'Internal');
+    tab.save();
+    const refused = put(INTERNAL.categoryId);
+    tab.edit(EXTERNAL);
+    fixture.detectChanges();
+    tab.setName('en', 'External');
+    tab.save();
+    const own = put(EXTERNAL.categoryId);
+    refused.flush({}, { status: 500, statusText: 'Server Error' });
+    expect(notifications.error).toHaveBeenCalledTimes(1);
+    expect(tab.saving()).toBe(true);
+    own.flush(EXTERNAL);
+    expect(tab.editorModel()).toBeUndefined();
+
+    tab.edit(INTERNAL);
+    fixture.detectChanges();
+    tab.setName('en', 'Internal');
+    tab.save();
+    const late = put(INTERNAL.categoryId);
+    tab.edit(EXTERNAL);
+    fixture.detectChanges();
+    tab.setName('en', 'External');
+    late.flush(INTERNAL);
+    expect(tab.editorModel()).toMatchObject({ category: EXTERNAL });
+    expect(tab.names()['en']).toBe('External');
+    list();
   });
 });

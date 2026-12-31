@@ -7,6 +7,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { APP_CONFIG } from '../../../../../core/config/app-config.token';
 import { NotificationService } from '../../../../../core/notifications/notification.service';
 import { provideTestTransloco } from '../../../../../shared/testing/transloco-testing';
+import { expectLateSaveKeepsToItsEntry } from '../../../../../shared/testing/late-save-testing';
 import { Setting } from '../../../services/api/settings-api.service';
 import { SettingEditor, SettingEditorModel } from './setting-editor';
 
@@ -376,5 +377,18 @@ describe('SettingEditor (an emptied number setting means its default)', () => {
       open(fixture, host, { key: `k-${type}`, type, value: '' });
       expect(document.querySelector('#setting-value-counter'), type).toBeNull();
     }
+  });
+
+  it('a late answer to its save is about the entry that was saved', () => {
+    const { fixture, host, httpTesting } = setup();
+    const editor: unknown = fixture.debugElement.children[0].componentInstance;
+    const show = (model: ReturnType<typeof host.model>): void => {
+      host.model.set(model);
+      fixture.detectChanges();
+    };
+    expectLateSaveKeepsToItsEntry(
+      { editor, httpTesting, show },
+      { setting: { key: 'k', type: 'String', value: 'v' } },
+    );
   });
 });

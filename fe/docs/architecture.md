@@ -323,7 +323,8 @@ future hierarchical CRUD tree.
 The base owns the read of the clicked node: a page supplies `fetchEditModel` and never sets
 `editorModel` from an answer itself. Selecting a node empties the editor at once, and another
 selection, New, or clearing the selection ends a read still in flight, so a late answer cannot put
-another entry in the form than the one on screen.
+another entry in the form than the one on screen. A save, a delete or a move answered after another
+node was selected leaves that node and its editor alone.
 
 **Naming.** Section pages live under `features/admin/sections/<admin|sysadmin>/<path>/`, with
 shared machinery at the admin module root. View components are named by role —

@@ -9,9 +9,11 @@ import { APP_CONFIG } from '../../../../../core/config/app-config.token';
 import { NotificationService } from '../../../../../core/notifications/notification.service';
 import { provideFakeAuthFacade } from '../../../../../shared/testing/fake-auth';
 import { provideTestTransloco } from '../../../../../shared/testing/transloco-testing';
+import { expectPageKeepsTheOpenEntry } from '../../../../../shared/testing/late-save-testing';
 import { JsonImportDialog } from '../../../components/json-import-dialog/json-import-dialog';
 import { MailingListsPage } from './mailing-lists-page';
 import type { MailingList } from './mailing-list.model';
+import { MailingListEditor } from './mailing-list-editor';
 
 interface PageInternals {
   search: () => string;
@@ -200,5 +202,11 @@ describe('MailingListsPage', () => {
     const dialog = fixture.debugElement.query(By.directive(JsonImportDialog))
       .componentInstance as JsonImportDialog;
     expect(dialog.jobLink()).toBe('/sysadmin/batch/mailing-list-import');
+  });
+
+  it('a save of an entry opened before keeps the open one', () => {
+    const { fixture, httpTesting } = setup();
+    httpTesting.expectOne('/rest/mailing-lists/search?lang=en').flush([]);
+    expectPageKeepsTheOpenEntry(fixture, MailingListEditor);
   });
 });

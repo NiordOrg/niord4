@@ -67,7 +67,9 @@ means closed. The form is rebuilt only when the drawer (re)opens, so a language 
 cannot wipe unsaved input. Save is gated on the serialized-baseline comparison of
 [`../angular-conventions.md`](../angular-conventions.md) → _Signal Forms_, never on `dirty`. A
 failed save keeps the drawer open with the values intact. `[dirty]` on `<app-drawer>` arms the
-discard prompt on every close path (button, ✕, Esc, backdrop).
+discard prompt on every close path (button, ✕, Esc, backdrop). A drawer can be closed while its save
+runs and opened on another entry, so `saved` carries the model that was saved: the page closes the
+drawer only while that model is the open one, and loads the list again either way.
 
 **Text limits.** A text input whose database column has a limit carries `<app-length-counter>`
 under it, "n of max characters": the category, series and one-off names and the category

@@ -2451,4 +2451,22 @@ describe('PublicationSeriesEditor — an answer about the series open before', (
     ctx.httpTesting.expectNone((r) => r.url.includes('/validate'));
     expect(TestBed.inject(NotificationService).error).toHaveBeenCalled();
   });
+
+  it('its save, answered late, names the series it was opened on', () => {
+    const ctx = setup(DOMAINS);
+    const component = ctx.fixture.debugElement.children[0]
+      .componentInstance as PublicationSeriesEditor;
+    const told: unknown[] = [];
+    component.saved.subscribe((event) => told.push(event));
+    const opened: SeriesEditorModel = { mode: 'edit', series: WEEKLY };
+    const editor = open(ctx.fixture, ctx.host, opened, ctx.httpTesting);
+    editor.setDescField('en', 'name', 'Weekly notices to mariners');
+    editor.save();
+    const late = ctx.httpTesting.expectOne((r) => r.method === 'PUT');
+    openOther(ctx);
+
+    late.flush(WEEKLY);
+    expect(told).toEqual([{ opened, series: WEEKLY }]);
+    expect((told[0] as { opened: unknown }).opened).toBe(opened);
+  });
 });

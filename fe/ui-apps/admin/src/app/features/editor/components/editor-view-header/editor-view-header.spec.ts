@@ -39,7 +39,7 @@ class StubFacade {
   hasUnsavedChanges = () => this.userTouchedState() || this.unstoredState();
   saving = () => this.savingState();
   validateForSave = vi.fn(() => ({ ok: true }));
-  save = vi.fn(() => of({ id: 'm-1' }));
+  save = vi.fn(() => of({ message: { id: 'm-1' }, open: true }));
   reload = vi.fn();
   resetWorkingState = vi.fn();
   bypassGuardOnce = vi.fn();
@@ -201,6 +201,20 @@ describe('EditorViewHeader', () => {
     expect(facade.validateForSave).toHaveBeenCalled();
     expect(facade.save).toHaveBeenCalled();
     expect(router.navigate).toHaveBeenCalledWith(['/editor/edit', 'm-1']);
+  });
+
+  it('a save answered after another message was opened is told, and goes nowhere', async () => {
+    const { fixture, facade, router } = setup();
+    const success = vi.spyOn(TestBed.inject(NotificationService), 'success');
+    facade.save.mockReturnValueOnce(of({ message: { id: 'm-0' }, open: false }));
+    facade.userTouchedState.set(true);
+    await fixture.whenStable();
+
+    (fixture.nativeElement as HTMLElement)
+      .querySelector<HTMLButtonElement>('.btn-primary')!
+      .click();
+    expect(success).toHaveBeenCalledWith('editor.save.success');
+    expect(router.navigate).not.toHaveBeenCalled();
   });
 
   it('a refused save shows the reason, and any other failure the general text', async () => {

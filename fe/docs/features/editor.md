@@ -145,6 +145,11 @@ Two monotonic counters protect the working copy:
 - `adjustSeq` is bumped on every fired adjust **and** every load, so a superseded or racing adjust
   response is dropped. A load also cancels any pending debounced adjust.
 
+`save()` bumps neither: it remembers `loadToken` as it was and reports `open: false`, leaving the working
+copy alone, when the editor went on to another message while the save ran. The header then tells that
+the message was saved and stays where it is. The one exception is the same message open again with
+nothing typed in it, which takes the answer.
+
 `loadSeq` is a separate public counter bumped on every genuine load; the edit view repopulates its
 form on that alone, never on the per-field patches it makes itself (which would loop).
 

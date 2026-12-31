@@ -9,8 +9,9 @@ import { TicketedDownloadService } from '../../../../../core/auth/services/ticke
 import { NotificationService } from '../../../../../core/notifications/notification.service';
 import { provideFakeAuthFacade } from '../../../../../shared/testing/fake-auth';
 import { provideTestTransloco } from '../../../../../shared/testing/transloco-testing';
+import { expectPageKeepsTheOpenEntry } from '../../../../../shared/testing/late-save-testing';
 import { JsonImportDialog } from '../../../components/json-import-dialog/json-import-dialog';
-import type { SourceEditorModel } from './source-editor';
+import { SourceEditor, type SourceEditorModel } from './source-editor';
 import { SourcesPage } from './sources-page';
 
 interface PageInternals {
@@ -162,5 +163,11 @@ describe('SourcesPage', () => {
     const dialog = fixture.debugElement.query(By.directive(JsonImportDialog))
       .componentInstance as JsonImportDialog;
     expect(dialog.jobLink()).toBe(link);
+  });
+
+  it('a save of an entry opened before keeps the open one', () => {
+    const { fixture, httpTesting } = setup();
+    httpTesting.expectOne('/rest/sources/all?lang=en').flush([]);
+    expectPageKeepsTheOpenEntry(fixture, SourceEditor);
   });
 });

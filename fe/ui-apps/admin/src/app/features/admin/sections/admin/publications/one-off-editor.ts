@@ -1088,7 +1088,6 @@ export class OneOffEditor {
 
     call.subscribe({
       next: (result) => {
-        this.saving.set(false);
         // An uploaded publication is created but NOT released: it has no bytes
         // yet, and saying so is the difference between "it worked" and an admin
         // wondering why the publication is still a draft. Read off `publishable`
@@ -1104,11 +1103,15 @@ export class OneOffEditor {
         } else {
           this.notifications.success('admin.publications.oneOff.toast.saved');
         }
-        // Saved: there is nothing left to discard, so the close must not be
-        // gated on the values that were just sent.
-        this.baseline.set(this.snapshot());
         this.saved.emit();
-        this.closed.emit();
+        // One opened since stays, with what is typed in it and its own save.
+        if (this.model() === model) {
+          this.saving.set(false);
+          // Saved: there is nothing left to discard, so the close must not be
+          // gated on the values that were just sent.
+          this.baseline.set(this.snapshot());
+          this.closed.emit();
+        }
       },
       error: (response: unknown) => {
         // Told whichever publication is open by now; the rest is about the one refused.

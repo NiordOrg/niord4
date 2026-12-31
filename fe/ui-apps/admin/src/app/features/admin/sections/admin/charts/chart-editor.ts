@@ -103,7 +103,8 @@ export class ChartEditor {
 
   /** `undefined` = closed; the page owns visibility. */
   readonly model = input.required<ChartEditorModel | undefined>();
-  readonly saved = output<void>();
+  /** The entry as it was opened: another one can be open when the save is answered. */
+  readonly saved = output<ChartEditorModel>();
   readonly closed = output<void>();
 
   protected readonly saving = signal(false);
@@ -274,10 +275,11 @@ export class ChartEditor {
     request.subscribe({
       next: () => {
         this.notifications.success('admin.charts.toast.saved');
-        this.saved.emit();
+        this.saved.emit(model);
       },
       error: (error: unknown) => {
-        this.saving.set(false);
+        // Another entry opened since has a save of its own.
+        if (this.model() === model) this.saving.set(false);
         notifyRefusal(
           this.notifications,
           error,

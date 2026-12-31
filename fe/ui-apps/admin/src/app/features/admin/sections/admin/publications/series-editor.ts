@@ -129,6 +129,13 @@ export interface SeriesEditorModel {
   readonly series: PublicationSeries;
 }
 
+/** A save that succeeded: the series as stored, and the opening it was typed in. */
+export interface SeriesSaved {
+  /** Another series can be open when the save is answered. */
+  readonly opened: SeriesEditorModel;
+  readonly series: PublicationSeries;
+}
+
 /**
  * Tab ids. Strings rather than an enum because the tabs component keys on them.
  *
@@ -213,7 +220,7 @@ const DAY_OF_MONTH_MAX = 31;
 })
 export class PublicationSeriesEditor {
   readonly model = input.required<SeriesEditorModel | undefined>();
-  readonly saved = output<PublicationSeries>();
+  readonly saved = output<SeriesSaved>();
   readonly closed = output<void>();
   /**
    * The drawer has finished sliding out.
@@ -1281,7 +1288,7 @@ export class PublicationSeriesEditor {
     request.subscribe({
       next: (saved) => {
         this.notifications.success('admin.publications.series.toast.saved');
-        this.saved.emit(saved);
+        this.saved.emit({ opened: model, series: saved });
       },
       error: (response: unknown) => {
         // Told whichever series is open by now; the rest is about the one refused.

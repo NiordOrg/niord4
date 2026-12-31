@@ -12,10 +12,11 @@ import { LanguageSettingsService } from '../../../../../core/i18n/language-setti
 import { ModelLanguageSelection } from '../../../services/model-language-selection';
 import { NotificationService } from '../../../../../core/notifications/notification.service';
 import { provideTestTransloco } from '../../../../../shared/testing/transloco-testing';
+import { expectPageKeepsTheOpenEntry } from '../../../../../shared/testing/late-save-testing';
 import { ParamType } from '../../../services/api/param-types-admin-api.service';
 import { JsonImportDialog } from '../../../components/json-import-dialog/json-import-dialog';
 import { ParamTypesPage } from './param-types-page';
-import { ParamTypeEditorModel } from './param-type-editor';
+import { ParamTypeEditor, type ParamTypeEditorModel } from './param-type-editor';
 
 interface PageInternals {
   editorModel: () => ParamTypeEditorModel | undefined;
@@ -259,5 +260,10 @@ describe('ParamTypesPage', () => {
     const dialog = fixture.debugElement.query(By.directive(JsonImportDialog))
       .componentInstance as JsonImportDialog;
     expect(dialog.jobLink()).toBe('/sysadmin/batch/param-type-import');
+  });
+
+  it('a save of an entry opened before keeps the open one', () => {
+    const { fixture } = setup();
+    expectPageKeepsTheOpenEntry(fixture, ParamTypeEditor);
   });
 });

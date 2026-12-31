@@ -64,6 +64,13 @@ export interface SaveValidation {
   readonly errorKey?: string;
 }
 
+/** A save that succeeded: the message as stored, and whether the editor shows it now. */
+export interface SavedMessage {
+  readonly message: Message;
+  /** False when the editor went on to something else while the save ran. */
+  readonly open: boolean;
+}
+
 /** Trailing debounce (ms) for keystroke-driven adjust triggers (number / vicinity / subject). */
 const ADJUST_DEBOUNCE_MS = 500;
 
@@ -161,6 +168,8 @@ export class EditorFacade implements OnDestroy {
   // Double-submit lock for the save roundtrip.
   private readonly _saving = signal(false);
   readonly saving = this._saving.asReadonly();
+  /** The newest save: an older one, still running for a message left since, does not end it. */
+  private saveSeq = 0;
 
   /**
    * Content-based change flag: the working copy's EDITABLE content differs from the loaded baseline,
@@ -1477,12 +1486,17 @@ export class EditorFacade implements OnDestroy {
    * temp edit repo to the permanent one server-side, so we re-resolve the saved id to pick up the
    * new revision / repo path. Resets to pristine on success. The double-submit lock spans the
    * whole roundtrip. Callers own validation, the VERIFIED confirm, navigation, and toasts.
+   *
+   * The editor can go on to another message while the save runs. The answer is then still
+   * reported, with `open` false, but the working copy is left alone.
    */
-  save(): Observable<Message> {
+  save(): Observable<SavedMessage> {
     const message = this._message();
     if (!message) {
       return EMPTY;
     }
+    const loadToken = this.loadToken;
+    const saveSeq = ++this.saveSeq;
     this._saving.set(true);
     return this.api.saveMessage(message).pipe(
       switchMap((saved) => this.api.editableDetails(saved.id)),
@@ -1494,8 +1508,32 @@ export class EditorFacade implements OnDestroy {
         }
         return reloaded;
       }),
-      tap((reloaded) => this.applyLoaded(reloaded)),
-      finalize(() => this._saving.set(false)),
+      map((reloaded) => {
+        const open = this.showsSaved(message, loadToken);
+        if (open) {
+          this.applyLoaded(reloaded);
+        }
+        return { message: reloaded, open };
+      }),
+      finalize(() => {
+        if (saveSeq === this.saveSeq) {
+          this._saving.set(false);
+        }
+      }),
+    );
+  }
+
+  /**
+   * Whether the answer to a save of `message` belongs in the editor: nothing was loaded or left since
+   * the save began, or the same message is open again with nothing typed in it (it may have been read
+   * before the save was stored).
+   */
+  private showsSaved(message: Message, loadToken: number): boolean {
+    return (
+      loadToken === this.loadToken ||
+      (this._message()?.id === message.id &&
+        this._loadStatus() === 'loaded' &&
+        !this.hasUnsavedChanges())
     );
   }
 

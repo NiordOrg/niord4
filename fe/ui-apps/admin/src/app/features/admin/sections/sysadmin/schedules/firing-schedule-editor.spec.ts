@@ -9,6 +9,7 @@ import { DomainFacade } from '../../../../../core/domain/facades/domain.facade';
 import type { Domain } from '../../../../../core/domain/models/domain.model';
 import { NotificationService } from '../../../../../core/notifications/notification.service';
 import { provideTestTransloco } from '../../../../../shared/testing/transloco-testing';
+import { expectLateSaveKeepsToItsEntry } from '../../../../../shared/testing/late-save-testing';
 import { FiringScheduleEditor, FiringScheduleEditorModel } from './firing-schedule-editor';
 
 @Component({
@@ -349,5 +350,18 @@ describe('FiringScheduleEditor (scheduled days)', () => {
     typeDays(ctx, 30);
     expect(ctx.editor.saveDisabled()).toBe(false);
     expect(shownError()).toBeUndefined();
+  });
+
+  it('a late answer to its save is about the entry that was saved', () => {
+    const { fixture, host, httpTesting } = setup();
+    const editor: unknown = fixture.debugElement.children[0].componentInstance;
+    const show = (model: ReturnType<typeof host.model>): void => {
+      host.model.set(model);
+      fixture.detectChanges();
+    };
+    expectLateSaveKeepsToItsEntry(
+      { editor, httpTesting, show },
+      { mode: 'add', schedule: { domain: { domainId: 'niord-da' }, active: false } },
+    );
   });
 });

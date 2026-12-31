@@ -7,6 +7,7 @@ import { APP_CONFIG } from '../../../../../core/config/app-config.token';
 import { LanguageService } from '../../../../../core/main-shell/services/language.service';
 import { NotificationService } from '../../../../../core/notifications/notification.service';
 import { provideTestTransloco } from '../../../../../shared/testing/transloco-testing';
+import { expectLateSaveKeepsToItsEntry } from '../../../../../shared/testing/late-save-testing';
 import type { AdminCategory } from '../../../services/api/categories-admin-api.service';
 import { CategoryEditor, type CategoryEditorModel } from './category-editor';
 
@@ -176,5 +177,13 @@ describe('CategoryEditor Test', () => {
     expect(opened).toEqual([expect.objectContaining({ id: 'of-the-open-one' })]);
     expect(editor.testing()).toBe(false);
     expect(errors).toEqual([]);
+  });
+
+  it('a late answer to its save is about the entry that was saved', () => {
+    const { editor, httpTesting, open } = setup();
+    expectLateSaveKeepsToItsEntry(
+      { editor, httpTesting, show: open },
+      { mode: 'edit', category: { id: 1, active: true, type: 'CATEGORY', descs: [] } },
+    );
   });
 });

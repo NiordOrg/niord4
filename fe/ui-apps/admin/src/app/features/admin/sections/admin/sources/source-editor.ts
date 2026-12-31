@@ -63,7 +63,8 @@ export class SourceEditor {
 
   /** `undefined` = closed; the page owns visibility. */
   readonly model = input.required<SourceEditorModel | undefined>();
-  readonly saved = output<void>();
+  /** The entry as it was opened: another one can be open when the save is answered. */
+  readonly saved = output<SourceEditorModel>();
   readonly closed = output<void>();
 
   protected readonly saving = signal(false);
@@ -147,10 +148,11 @@ export class SourceEditor {
     request.subscribe({
       next: () => {
         this.notifications.success('admin.sources.toast.saved');
-        this.saved.emit();
+        this.saved.emit(model);
       },
       error: (error: unknown) => {
-        this.saving.set(false);
+        // Another entry opened since has a save of its own.
+        if (this.model() === model) this.saving.set(false);
         notifyRefusal(
           this.notifications,
           error,

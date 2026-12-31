@@ -109,7 +109,7 @@
 
   <app-series-editor
     [model]="editorModel()"
-    (saved)="onEditorSaved()"
+    (saved)="onEditorSaved($event)"
     (closed)="onEditorClosed()"
   />
 

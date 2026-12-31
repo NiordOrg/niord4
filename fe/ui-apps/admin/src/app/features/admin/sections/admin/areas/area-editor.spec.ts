@@ -8,6 +8,7 @@ import { DomainFacade } from '../../../../../core/domain/facades/domain.facade';
 import { LanguageService } from '../../../../../core/main-shell/services/language.service';
 import { NotificationService } from '../../../../../core/notifications/notification.service';
 import { provideTestTransloco } from '../../../../../shared/testing/transloco-testing';
+import { expectLateSaveKeepsToItsEntry } from '../../../../../shared/testing/late-save-testing';
 import type { AdminArea } from '../../../services/api/areas-admin-api.service';
 import { AreaEditor, type AreaEditorModel } from './area-editor';
 
@@ -157,5 +158,13 @@ describe('AreaEditor', () => {
       editor.form.messageSorting().value.set('NS');
       expect(editor.saveDisabled()).toBe(false);
     });
+  });
+
+  it('a late answer to its save is about the entry that was saved', () => {
+    const { editor, httpTesting, open } = setup();
+    expectLateSaveKeepsToItsEntry(
+      { editor, httpTesting, show: open },
+      { mode: 'edit', area: { id: 1, active: true, descs: [] } },
+    );
   });
 });

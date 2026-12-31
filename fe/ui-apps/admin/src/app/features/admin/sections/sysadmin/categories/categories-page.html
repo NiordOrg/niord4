@@ -22,7 +22,7 @@
 >
   <app-category-editor
     [model]="editorModel()"
-    (saved)="onEditorSaved()"
+    (saved)="onEditorSaved($event)"
     (cancelled)="onEditorCancel()"
     (dirtyChange)="editorDirty.set($event)"
     (typeChange)="liveType.set($event)"

@@ -74,7 +74,8 @@ export class NiordIntegrationEditor {
   readonly model = input.required<NiordIntegrationEditorModel | undefined>();
   /** The full, cross-domain target-series option list (raw seriesIds). */
   readonly seriesIds = input.required<readonly string[]>();
-  readonly saved = output<void>();
+  /** The entry as it was opened: another one can be open when the save is answered. */
+  readonly saved = output<NiordIntegrationEditorModel>();
   readonly closed = output<void>();
 
   protected readonly saving = signal(false);
@@ -199,9 +200,10 @@ export class NiordIntegrationEditor {
       model.mode === 'add' ? this.api.create(integration) : this.api.update(integration);
     this.saving.set(true);
     request.subscribe({
-      next: () => this.saved.emit(),
+      next: () => this.saved.emit(model),
       error: (error: unknown) => {
-        this.saving.set(false);
+        // Another entry opened since has a save of its own.
+        if (this.model() === model) this.saving.set(false);
         notifyRefusal(
           this.notifications,
           error,

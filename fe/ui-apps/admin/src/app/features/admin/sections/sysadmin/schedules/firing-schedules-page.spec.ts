@@ -10,8 +10,10 @@ import { DomainFacade } from '../../../../../core/domain/facades/domain.facade';
 import { NotificationService } from '../../../../../core/notifications/notification.service';
 import { ConfirmService } from '../../../../../shared/services/confirm.service';
 import { provideTestTransloco } from '../../../../../shared/testing/transloco-testing';
+import { expectPageKeepsTheOpenEntry } from '../../../../../shared/testing/late-save-testing';
 import { FiringSchedule } from '../../../services/api/firing-schedules-api.service';
 import { FiringSchedulesPage } from './firing-schedules-page';
+import { FiringScheduleEditor } from './firing-schedule-editor';
 
 interface PageInternals {
   search: () => string;
@@ -250,5 +252,11 @@ describe('FiringSchedulesPage', () => {
       .flush('boom', { status: 500, statusText: 'Server Error' });
     expect(notifications.error).toHaveBeenCalledWith('admin.schedules.toast.deleteError');
     expect(notifications.success).not.toHaveBeenCalled();
+  });
+
+  it('a save of an entry opened before keeps the open one', () => {
+    const { fixture, httpTesting } = setup();
+    httpTesting.expectOne('/rest/firing-schedules/all?lang=en').flush([]);
+    expectPageKeepsTheOpenEntry(fixture, FiringScheduleEditor);
   });
 });

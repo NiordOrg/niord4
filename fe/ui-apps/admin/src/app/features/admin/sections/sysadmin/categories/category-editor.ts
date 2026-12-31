@@ -105,7 +105,8 @@ export class CategoryEditor {
 
   /** `undefined` = nothing selected (empty pane); the page owns which category is being edited. */
   readonly model = input.required<CategoryEditorModel | undefined>();
-  readonly saved = output<void>();
+  /** The entry as it was opened: another one can be open when the save is answered. */
+  readonly saved = output<CategoryEditorModel>();
   readonly cancelled = output<void>();
   readonly dirtyChange = output<boolean>();
   /** The live-edited type (mirrors the radio) — the page gates "Add" off this, not the loaded snapshot. */
@@ -254,10 +255,11 @@ export class CategoryEditor {
     request.subscribe({
       next: () => {
         this.notifications.success('admin.categories.toast.saved');
-        this.saved.emit();
+        this.saved.emit(model);
       },
       error: (error: unknown) => {
-        this.saving.set(false);
+        // Another entry opened since has a save of its own.
+        if (this.model() === model) this.saving.set(false);
         notifyRefusal(
           this.notifications,
           error,

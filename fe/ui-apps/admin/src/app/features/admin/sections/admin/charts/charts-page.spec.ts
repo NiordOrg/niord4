@@ -10,9 +10,11 @@ import { NotificationService } from '../../../../../core/notifications/notificat
 import { DomainFacade } from '../../../../../core/domain/facades/domain.facade';
 import { provideFakeAuthFacade } from '../../../../../shared/testing/fake-auth';
 import { provideTestTransloco } from '../../../../../shared/testing/transloco-testing';
+import { expectPageKeepsTheOpenEntry } from '../../../../../shared/testing/late-save-testing';
 import type { Chart } from '../../../services/api/charts-admin-api.service';
 import { JsonImportDialog } from '../../../components/json-import-dialog/json-import-dialog';
 import { ChartsPage } from './charts-page';
+import { ChartEditor } from './chart-editor';
 
 // jsdom lacks ResizeObserver, which ol.Map's constructor references (the page renders a map).
 const ResizeObserverStub = class {
@@ -160,5 +162,11 @@ describe('ChartsPage', () => {
     const dialog = fixture.debugElement.query(By.directive(JsonImportDialog))
       .componentInstance as JsonImportDialog;
     expect(dialog.jobLink()).toBe(link);
+  });
+
+  it('a save of an entry opened before keeps the open one', () => {
+    const { fixture, httpTesting } = setup();
+    httpTesting.expectOne('/rest/charts/all').flush([]);
+    expectPageKeepsTheOpenEntry(fixture, ChartEditor);
   });
 });

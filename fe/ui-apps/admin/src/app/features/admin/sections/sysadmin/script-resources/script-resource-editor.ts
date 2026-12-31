@@ -58,7 +58,8 @@ export class ScriptResourceEditor {
   private readonly notifications = inject(NotificationService);
 
   readonly model = input.required<ScriptResourceEditorModel | undefined>();
-  readonly saved = output<void>();
+  /** The entry as it was opened: another one can be open when the save is answered. */
+  readonly saved = output<ScriptResourceEditorModel>();
   readonly closed = output<void>();
 
   private readonly historyDialog = viewChild.required(ScriptResourceHistoryDialog);
@@ -150,10 +151,11 @@ export class ScriptResourceEditor {
     request.subscribe({
       next: () => {
         this.notifications.success('admin.scriptResources.toast.saved');
-        this.saved.emit();
+        this.saved.emit(model);
       },
       error: (error: unknown) => {
-        this.saving.set(false);
+        // Another entry opened since has a save of its own.
+        if (this.model() === model) this.saving.set(false);
         notifyRefusal(
           this.notifications,
           error,

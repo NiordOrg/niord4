@@ -26,6 +26,9 @@ interface PageInternals {
   select: (node: AreaRef) => void;
   add: () => void;
   onEditorCancel: () => void;
+  deleteSelected: () => void;
+  onNodeMoved: (move: { movedId: number; targetParentId: number | null }) => void;
+  onEditorSaved: (saved: unknown) => void;
   importJobLink: () => string | undefined;
   cogItems: () => { label?: string; separator?: boolean; command?: () => void }[];
 }
@@ -41,6 +44,8 @@ function setup(auth: { sysadmin?: boolean } = {}) {
   const recomputeAreaSortOrder = vi.fn(() => of(null));
   /** The answers of the area reads, by id: a test sends each when it wants it to arrive. */
   const answers = new Map<number, Subject<AdminArea>>();
+  /** The answer of a delete or a move. */
+  const changed = new Subject<unknown>();
   const notifications = { success: vi.fn(), error: vi.fn() };
   const openTicketed = vi.fn(() => Promise.resolve());
   TestBed.configureTestingModule({
@@ -53,6 +58,8 @@ function setup(auth: { sysadmin?: boolean } = {}) {
           exportUrl: () => '/rest/areas/export',
           uploadUrl: () => '/x',
           recomputeTreeSortOrder,
+          delete: () => changed,
+          moveArea: () => changed,
           getArea: (id: number) => {
             const answer = new Subject<AdminArea>();
             answers.set(id, answer);
@@ -96,6 +103,7 @@ function setup(auth: { sysadmin?: boolean } = {}) {
     recomputeAreaSortOrder,
     notifications,
     answers,
+    changed,
     openTicketed,
   };
 }
@@ -208,5 +216,54 @@ describe('AreasPage, an area that has not loaded yet', () => {
     expect(page.editorModel()).toBeUndefined();
     page.add();
     expect(page.editorModel()?.area.parent).toBeUndefined();
+  });
+
+  it('a save of the area edited before keeps the one edited now', () => {
+    const { page, answers } = setup();
+    page.select(node(1));
+    answers.get(1)!.next(full(1));
+    const saved = page.editorModel();
+    page.select(node(2));
+    page.onEditorSaved(saved);
+    answers.get(2)!.next(full(2));
+    expect(page.editorModel()?.area.id).toBe(2);
+    page.onEditorSaved(saved);
+    expect(page.editorModel()?.area.id).toBe(2);
+
+    page.onEditorSaved(page.editorModel());
+    expect(page.editorModel()).toBeUndefined();
+  });
+
+  it('a delete answered late keeps the area opened since', () => {
+    const { page, answers, changed, confirm } = setup();
+    page.select(node(1));
+    answers.get(1)!.next(full(1));
+    page.deleteSelected();
+    confirm.active()!.accept();
+    page.select(node(2));
+    answers.get(2)!.next(full(2));
+    changed.next(null);
+    expect(page.editorModel()?.area.id).toBe(2);
+  });
+
+  it('a move answered late keeps the area opened since, unless it is the one that moved', () => {
+    const { page, answers, changed, confirm } = setup();
+    const move = () => {
+      page.onNodeMoved({ movedId: 1, targetParentId: null });
+      confirm.active()!.accept();
+    };
+    move();
+    page.select(node(2));
+    answers.get(2)!.next(full(2));
+    changed.next(null);
+    expect(page.editorModel()?.area.id).toBe(2);
+
+    // What was read before the move names the old parent, and a save would undo the move.
+    page.onEditorCancel();
+    move();
+    page.select(node(1));
+    answers.get(1)!.next(full(1));
+    changed.next(null);
+    expect(page.editorModel()).toBeUndefined();
   });
 });
