@@ -157,7 +157,8 @@ image:SelectionButton.png[Selection, 16]. Click it to select the message, and cl
 deselect it. In the _Table_ view the star is in the last column; in the _Grid_, _Details_ and
 _Selection_ views it shows in the middle of the message's thumbnail map when you point at it, and
 stays there while the message is selected. On a touch screen, where there is nothing to point with, the
-star always shows. The star in the message details panel does the same.
+star always shows, beside the middle until the message is selected. The star in the message details
+panel does the same.
 
 The selected messages are listed in the _Selection_ view. Its tab shows how many messages are
 selected, and the cross next to the number clears the selection:

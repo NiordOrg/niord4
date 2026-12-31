@@ -377,6 +377,8 @@ export class MessageTagsDialog {
         if (this.draft() === draft) {
           this.draft.set(null);
         }
+        // The notice is the app's own, so it shows too when the drawer was closed meanwhile.
+        this.notifications.success('messages.tags.dialog.saved');
         this.tagsResource.reload();
       },
       // A refusal (a 4xx with a problem detail, e.g. a type change the backend does not allow)

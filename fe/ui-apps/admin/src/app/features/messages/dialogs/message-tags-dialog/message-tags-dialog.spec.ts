@@ -67,7 +67,8 @@ function setup(opts: SetupOptions = {}) {
   } as unknown as LastTagSelectionService;
 
   const error = vi.fn();
-  const notifications = { error } as unknown as NotificationService;
+  const success = vi.fn();
+  const notifications = { error, success } as unknown as NotificationService;
 
   const confirmAccept = vi.fn();
 
@@ -129,6 +130,7 @@ function setup(opts: SetupOptions = {}) {
     saveLastSelection,
     clearLastSelection,
     notifyError: error,
+    notifySuccess: success,
     confirmAccept,
   };
 }
@@ -687,6 +689,41 @@ describe('MessageTagsDialog — a save that takes a while', () => {
     c.saveTag();
     return { ...env, c, answers };
   }
+
+  it('says that the tag is saved, once the answer is there', () => {
+    const { notifySuccess, notifyError, answers } = saving();
+    expect(notifySuccess).not.toHaveBeenCalled();
+    answers[0].next(mkTag());
+    expect(notifySuccess).toHaveBeenCalledExactlyOnceWith('messages.tags.dialog.saved');
+    expect(notifyError).not.toHaveBeenCalled();
+  });
+
+  it('says so for a changed tag too', () => {
+    const { comp, updateMessageTag, notifySuccess } = setup();
+    const c = comp as unknown as SaveAccess;
+    c.editTag(mkTag());
+    c.form.locked().value.set(true);
+    c.saveTag();
+    expect(updateMessageTag).toHaveBeenCalledTimes(1);
+    expect(notifySuccess).toHaveBeenCalledExactlyOnceWith('messages.tags.dialog.saved');
+  });
+
+  it('says so when the drawer was closed, and the page left, before the answer', () => {
+    const { comp, dialogService, fixture, notifySuccess, answers } = saving();
+    dialogService.open();
+    (comp as unknown as { onClose(): void }).onClose();
+    expect(dialogService.visible()).toBe(false);
+    fixture.destroy();
+    answers[0].next(mkTag());
+    expect(notifySuccess).toHaveBeenCalledExactlyOnceWith('messages.tags.dialog.saved');
+  });
+
+  it('a failed save gives no success notice', () => {
+    const { notifySuccess, notifyError, answers } = saving();
+    answers[0].error(new HttpErrorResponse({ status: 500 }));
+    expect(notifyError).toHaveBeenCalledWith('messages.tags.dialog.error');
+    expect(notifySuccess).not.toHaveBeenCalled();
+  });
 
   it('sends a tag once, however often Save or Enter is pressed', () => {
     const { c, createMessageTag } = saving();

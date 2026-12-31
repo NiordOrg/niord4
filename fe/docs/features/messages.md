@@ -325,7 +325,8 @@ the row's link and its single tab stop, the rendered message body, and the per-m
 
 In Grid and Details the selection star lies over the middle of the thumbnail, hidden until the card or row is
 hovered or holds the focus, or the message is selected. Where there is no hover (`@media (hover: none)`) it
-always shows.
+always shows: dark on a light disc beside the middle, clear of the symbol of a message with one position, and
+in the middle once the message is selected.
 
 **Map.** One full-bleed OpenLayers map with the message layer, optional chart and area overlays (each
 visible only when that filter is enabled and non-empty), a hover tooltip and the layer switcher. A
@@ -523,7 +524,8 @@ domain-switch wipe lives in this feature rather than in the domain service.
 **Tag manager** (`MessageTagsDialog`, a right drawer from **Manage tags…**) is CRUD only; picking
 happens in the picker. Editing is inline: New is a blank top row, Duplicate is a prefilled new row with
 a blank id and the lock cleared, Edit is in place. An open draft marks the drawer dirty, so closing or
-navigating away is change-gated.
+navigating away is change-gated. A toast tells how a save went, also when the drawer was closed before the
+answer came.
 
 - A tag's **name is its identity and is immutable on edit** (the field is disabled); Duplicate is how
   you get a differently named copy.

@@ -3838,7 +3838,8 @@
         "close": "Close",
         "noResults": "No tags match the current filter.",
         "error": "Error accessing tags",
-        "refused": "The tag was not saved: {{detail}}"
+        "refused": "The tag was not saved: {{detail}}",
+        "saved": "Tag saved"
       },
       "action": {
         "addedSingle": "Added message to {{name}}",
