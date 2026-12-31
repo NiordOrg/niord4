@@ -33,6 +33,16 @@ import {
 let noteSeq = 0;
 
 /**
+ * A path as the server looks it up: whatever its case, and a template's without one leading slash,
+ * which FreeMarker drops. A script's path is looked up as it is written, so a slash before it is
+ * not found.
+ */
+function lookupPath(path: string): string {
+  const lower = path.toLowerCase();
+  return lower.endsWith('.ftl') ? lower.replace(/^\//, '') : lower;
+}
+
+/**
  * Reusable script-resource PATH field — a Signal Forms `FormValueControl` consumed
  * by other admin sections. Two modes:
  *
@@ -124,7 +134,7 @@ export class ScriptResourcesField implements FormValueControl<string | readonly 
   );
   private readonly knownPaths = computed(() =>
     this.catalog.hasValue()
-      ? new Set(this.catalog.value().map((resource) => resource.path?.toLowerCase()))
+      ? new Set(this.catalog.value().map((resource) => lookupPath(resource.path ?? '')))
       : undefined,
   );
 
@@ -135,10 +145,10 @@ export class ScriptResourcesField implements FormValueControl<string | readonly 
     return this.multiple() ? this.paths() : [this.single()];
   }
 
-  /** Says nothing without the catalog. The server looks a path up whatever its case, so this does. */
+  /** Says nothing without the catalog. */
   protected isUnknown(path: string): boolean {
     const known = this.knownPaths();
-    const wanted = path.toLowerCase();
+    const wanted = lookupPath(path);
     return (
       known !== undefined &&
       path.trim() !== '' &&
@@ -234,7 +244,7 @@ export class ScriptResourcesField implements FormValueControl<string | readonly 
   }
 
   protected onPicked(path: string): void {
-    this.pickedPaths.update((picked) => new Set(picked).add(path.toLowerCase()));
+    this.pickedPaths.update((picked) => new Set(picked).add(lookupPath(path)));
     if (this.pickTarget === 'single') {
       this.onSingleInput(path);
     } else {

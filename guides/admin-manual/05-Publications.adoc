@@ -864,9 +864,12 @@ own page, which opens when you click its name in the one-offs table:
 image::PublicationOneOffPage.png[A One-off Publication, 800]
 
 * *Document* shows the file or the link, with _Upload file…_ or _Replace file…_, and the
-  citation a message will show. A file must be smaller than 50 MB, and once the publication is
-  published, its file can only be replaced by one with the same name. Until the publication is published, its file opens only for users of
-  the publication's own domain who are logged in; the copied address works for others from then on.
+  citation a message will show. A publication with a separate file per language has a row for each
+  language, in the order the languages are set up in, and the button is for the file of the first
+  row; the files of the other languages are uploaded and replaced in the _Edit_ drawer. A file must
+  be smaller than 50 MB, and once the publication is published, its file can only be replaced by one
+  with the same name. Until the publication is published, its file opens only for users of the
+  publication's own domain who are logged in; the copied address works for others from then on.
 * *On the public site* says whether, and when, the publication is listed on the public site, with
   its status, its public period and its category. _Publish_ releases a draft publication once its
   files or links are in place, and names the rules that fail if something else is missing;

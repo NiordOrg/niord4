@@ -41,7 +41,7 @@
     autocomplete="off"
     aria-autocomplete="list"
     aria-haspopup="listbox"
-    [id]="inputId() || null"
+    [attr.id]="inputId() || null"
     [attr.aria-label]="ariaLabel() || null"
     [attr.aria-expanded]="showPanel()"
     [attr.aria-controls]="showPanel() ? listboxId : null"

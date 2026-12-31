@@ -23,15 +23,21 @@
             <thead>
               <tr>
                 <th>{{ 'reports.report' | transloco }}</th>
-                <th>{{ 'reports.schedule' | transloco }}</th>
+                <th class="max-md:hidden">{{ 'reports.schedule' | transloco }}</th>
                 <th class="w-28"></th>
               </tr>
             </thead>
             <tbody>
               @for (report of reportList; track report.id) {
                 <tr>
-                  <td class="font-medium">{{ report.name }}</td>
-                  <td class="text-fg-muted">{{ scheduleText(report) }}</td>
+                  <td class="font-medium wrap-anywhere">
+                    {{ report.name }}
+                    <!-- On a phone the schedule stands here, so the button stays on the screen. -->
+                    <div class="font-normal text-fg-muted md:hidden">
+                      {{ scheduleText(report) }}
+                    </div>
+                  </td>
+                  <td class="text-fg-muted max-md:hidden">{{ scheduleText(report) }}</td>
                   <td class="text-right">
                     <button
                       type="button"

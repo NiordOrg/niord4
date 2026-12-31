@@ -25,6 +25,7 @@ const THREE_LANGUAGES = [
     [multiline]="multiline()"
     [stacked]="stacked()"
     [placeholderKey]="placeholderKey()"
+    [inputIdPrefix]="inputIdPrefix()"
     (valueInput)="edits.push($event)"
     (inputFocus)="focused.set($event)"
   />`,
@@ -36,6 +37,7 @@ class Host {
   readonly multiline = signal(false);
   readonly stacked = signal(false);
   readonly placeholderKey = signal('');
+  readonly inputIdPrefix = signal<string | undefined>(undefined);
   readonly edits: LocalizedValueInput[] = [];
   readonly focused = signal<string | null>(null);
 }
@@ -58,6 +60,23 @@ function inputs(el: HTMLElement): HTMLInputElement[] {
 }
 
 describe('LocalizedInputs', () => {
+  it('gives the fields no id without a prefix, and one per language with it', () => {
+    const { fixture, host, el } = setup();
+    const ids = () =>
+      [...el.querySelectorAll('input, textarea')].map((field) => field.getAttribute('id'));
+    expect(ids()).toEqual([null, null, null]);
+    host.multiline.set(true);
+    fixture.detectChanges();
+    expect(ids()).toEqual([null, null, null]);
+
+    host.inputIdPrefix.set('title');
+    fixture.detectChanges();
+    expect(ids()).toEqual(['title-en', 'title-da', 'title-kl']);
+    host.multiline.set(false);
+    fixture.detectChanges();
+    expect(ids()).toEqual(['title-en', 'title-da', 'title-kl']);
+  });
+
   it('renders one input per configured language with its flag painted inside', () => {
     const { el } = setup();
     expect(inputs(el)).toHaveLength(3);

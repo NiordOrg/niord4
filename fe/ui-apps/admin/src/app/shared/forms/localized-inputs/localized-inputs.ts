@@ -57,7 +57,7 @@ export interface LocalizedValueInput {
             <textarea
               class="w-full pl-9 text-input"
               rows="2"
-              [id]="item.inputId"
+              [attr.id]="item.inputId"
               [value]="valueFor(item.lang)"
               [disabled]="disabled()"
               [placeholder]="placeholderFor(item.lang)"
@@ -72,7 +72,7 @@ export interface LocalizedValueInput {
             <input
               type="text"
               class="w-full pl-9 text-input"
-              [id]="item.inputId"
+              [attr.id]="item.inputId"
               [value]="valueFor(item.lang)"
               [disabled]="disabled()"
               [placeholder]="placeholderFor(item.lang)"
