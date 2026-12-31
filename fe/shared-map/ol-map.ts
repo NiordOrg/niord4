@@ -39,6 +39,13 @@ export interface OlMapViewChange {
   readonly extent: readonly [number, number, number, number];
 }
 
+/** The words shown when the pointer rests on a button OpenLayers draws, in the host's language. */
+export interface OlMapControlTips {
+  readonly zoomIn: string;
+  readonly zoomOut: string;
+  readonly attributions: string;
+}
+
 const RESIZE_DEBOUNCE_MS = 100;
 const MOVEEND_DEBOUNCE_MS = 250;
 const ZOOM_TOLERANCE = 0.01;
@@ -165,6 +172,13 @@ export class OlMap implements AfterViewInit {
    * navigates, and a drag that panned it instead of following the link would break the link.
    */
   readonly interactive = input<boolean>(true);
+  /**
+   * The tips of the zoom buttons and of the button that unfolds the credits, rendered verbatim:
+   * the words belong to the host application, which owns its own translations. Given none, the
+   * buttons have no tip, rather than OpenLayers' own, which is English on a page in any language.
+   * A read-only map shows none of these buttons, so its host has nothing to give.
+   */
+  readonly controlTips = input<OlMapControlTips | undefined>(undefined);
   readonly viewChange = output<OlMapViewChange>();
 
   private readonly mapContainer = viewChild.required<ElementRef<HTMLDivElement>>('mapContainer');
@@ -192,6 +206,8 @@ export class OlMap implements AfterViewInit {
       if (!this.map || !view) return;
       this.applyView(view);
     });
+
+    effect(() => this.applyControlTips());
 
     // Single disposal path: DestroyRef only (the previous extra ngOnDestroy hook
     // called disposeMap a second time — harmless but redundant).
@@ -244,6 +260,8 @@ export class OlMap implements AfterViewInit {
       view: initialView,
     });
 
+    this.applyControlTips();
+
     this.shell.setMap(this.map);
     // Suppress tile fetches while the view is animating/interacting so a
     // gesture only loads the tiles of its final view (see installTileLoadGate).
@@ -259,6 +277,23 @@ export class OlMap implements AfterViewInit {
     // delivered in the same frame.
     this.resizeObserver = new ResizeObserver(() => this.onResize());
     this.resizeObserver.observe(this.hostElement.nativeElement);
+  }
+
+  /**
+   * Writes the host's words on the buttons. OpenLayers takes them only when it builds a control,
+   * and a control built anew at every change of language would fold the credits and drop the focus
+   * a reader has there, so they are written on the buttons themselves.
+   */
+  private applyControlTips(): void {
+    const tips = this.controlTips();
+    const viewport = this.map?.getViewport();
+    const write = (button: string, tip: string | undefined): void => {
+      const element = viewport?.querySelector<HTMLButtonElement>(button);
+      if (element) element.title = tip ?? '';
+    };
+    write('.ol-zoom-in', tips?.zoomIn);
+    write('.ol-zoom-out', tips?.zoomOut);
+    write('.ol-attribution button', tips?.attributions);
   }
 
   private onResize(): void {

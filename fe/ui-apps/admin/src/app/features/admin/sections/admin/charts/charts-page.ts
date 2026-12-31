@@ -11,6 +11,7 @@ import { EmptyState } from '../../../../../shared/components/empty-state/empty-s
 import { ErrorBanner } from '../../../../../shared/components/error-banner/error-banner';
 import { MenuTrigger } from '../../../../../shared/components/menu-trigger/menu-trigger';
 import { Icon } from '../../../../../shared/icons/icon';
+import { mapControlTips } from '../../../../../shared/components/ol-map/map-control-tips';
 import { OlMap } from '@niord/map/ol-map';
 import { OlTileLayer } from '@niord/map/layers/ol-tile-layer';
 import { MapShellService } from '@niord/map/map-shell.service';
@@ -64,6 +65,8 @@ export class ChartsPage {
   private readonly notifications = inject(NotificationService);
   private readonly transloco = inject(TranslocoService);
   private readonly localeFormat = inject(LocaleFormatService);
+
+  protected readonly controlTips = mapControlTips();
 
   private readonly importDialog = viewChild.required(JsonImportDialog);
 

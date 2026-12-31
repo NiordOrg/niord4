@@ -285,9 +285,10 @@ applies to every key-shaped input (`placeholder`, `label`, `header`, `tooltip`, 
 **One sanctioned exception: the map kit.** `shared-map/` belongs to both applications and may
 depend on nothing but `@angular/*`, `ol/*` and `rxjs`, so it cannot translate: each application
 brings its own bundles, and the kit renders what it is given verbatim. Its text inputs therefore
-take translated text — the layer switcher's `title`, each layer's `name` (tile, OpenSeaMap, WMS) and
-the tile layer's `attributions` — and the host puts the `| transloco` call on those bindings, where
-it would otherwise pass the key:
+take translated text — the layer switcher's `title`, each layer's `name` (tile, OpenSeaMap, WMS),
+the tile layer's `attributions` and the map's `controlTips` (`mapControlTips()` in the
+administration app) — and the host puts the translation on those bindings, where it would otherwise
+pass the key:
 
 ```html
 <app-ol-layer-switcher [title]="'messages.map.layerSwitcher.title' | transloco" />

@@ -20,6 +20,7 @@ import { ErrorBanner } from '../../shared/components/error-banner/error-banner';
 import { FilterPanel } from '../../shared/components/filter-panel/filter-panel';
 import { ProgressBar } from '../../shared/components/progress-bar/progress-bar';
 import { BaseMapLayers } from '../../shared/components/ol-map/base-map-layers';
+import { mapControlTips } from '../../shared/components/ol-map/map-control-tips';
 import { computeInitialMapView } from '../../shared/components/ol-map/map-view-defaults';
 import { MapShellService } from '@niord/map/map-shell.service';
 import { OlLayerSwitcher } from '@niord/map/ol-layer-switcher';
@@ -72,6 +73,8 @@ export class ScheduleView {
   private readonly confirm = inject(ConfirmService);
   private readonly notifications = inject(NotificationService);
   private readonly transloco = inject(TranslocoService);
+
+  protected readonly controlTips = mapControlTips();
 
   protected readonly firingScheduleDomain = computed(
     () => this.domain.capabilities().firingSchedule,

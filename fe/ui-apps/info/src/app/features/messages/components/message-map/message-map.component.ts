@@ -13,7 +13,7 @@ import { TranslocoPipe, translateSignal } from '@jsverse/transloco';
 
 import { MapShellService } from '@niord/map/map-shell.service';
 import { OlLayerSwitcher } from '@niord/map/ol-layer-switcher';
-import { OlMap, type OlMapView } from '@niord/map/ol-map';
+import { OlMap, type OlMapControlTips, type OlMapView } from '@niord/map/ol-map';
 import { OlTileLayer } from '@niord/map/layers/ol-tile-layer';
 import { OlWmsLayer } from '@niord/map/layers/ol-wms-layer';
 
@@ -65,7 +65,7 @@ const MAP_COPYRIGHT = 'MAP_COPYRIGHT';
   host: { class: 'block' },
   providers: [MapShellService],
   template: `
-    <app-ol-map [view]="initialView">
+    <app-ol-map [view]="initialView" [controlTips]="controlTips()">
       <app-ol-tile-layer [attributions]="attributions()" />
 
       @if (wmsVisible()) {
@@ -233,6 +233,16 @@ export class MessageMapComponent {
   protected readonly wmsVisible = computed(() => this.detailsMap() && this.appConfig.wmsLayer());
   protected readonly wmsName = translateSignal('LAYER_WMS');
   protected readonly labelsName = translateSignal('LAYER_LABELS');
+
+  private readonly zoomInTip = translateSignal('MAP_ZOOM_IN');
+  private readonly zoomOutTip = translateSignal('MAP_ZOOM_OUT');
+  private readonly attributionsTip = translateSignal('MAP_ATTRIBUTIONS');
+  /** The tips of the buttons OpenLayers draws, which are English unless they are given. */
+  protected readonly controlTips = computed<OlMapControlTips>(() => ({
+    zoomIn: this.zoomInTip(),
+    zoomOut: this.zoomOutTip(),
+    attributions: this.attributionsTip(),
+  }));
 
   /**
    * Where the map points when nothing drawn on it has a position. A root area whose spec is

@@ -36,6 +36,7 @@ import { ScheduleView } from './schedule-view';
 @Component({ selector: 'app-ol-map', template: `<ng-content />` })
 class StubOlMap {
   readonly view = input<unknown>();
+  readonly controlTips = input<unknown>();
 }
 @Component({ selector: 'app-base-map-layers', template: `` })
 class StubBaseMapLayers {

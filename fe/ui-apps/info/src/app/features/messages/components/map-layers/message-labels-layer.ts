@@ -41,7 +41,8 @@ export class MessageLabelsLayer {
 
   readonly message = input<Message | undefined>(undefined);
   readonly visible = input(true);
-  readonly name = input('Labels');
+  /** Its line in the layer switcher, in the reader's language: the host has the words. */
+  readonly name = input.required<string>();
   readonly showInLayerSwitcher = input(true);
 
   private readonly source = new VectorSource({ wrapX: false });

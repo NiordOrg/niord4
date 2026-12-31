@@ -31,6 +31,7 @@ import { DomainFacade } from '../../../core/domain/facades/domain.facade';
 import { LanguageService } from '../../../core/main-shell/services/language.service';
 import { HelpAnchor } from '../../../core/main-shell/help/help-anchor';
 import { BaseMapLayers } from '../ol-map/base-map-layers';
+import { mapControlTips } from '../ol-map/map-control-tips';
 import { computeInitialMapView } from '../ol-map/map-view-defaults';
 import { MapShellService } from '@niord/map/map-shell.service';
 import { type OlMapView, OlMap } from '@niord/map/ol-map';
@@ -170,7 +171,7 @@ export type GeometryEditType = 'features' | 'feature' | 'message';
       </div>
     </div>
     <div class="relative flex min-h-0 flex-1">
-      <app-ol-map class="min-h-0 flex-1" [view]="initialView()">
+      <app-ol-map class="min-h-0 flex-1" [view]="initialView()" [controlTips]="controlTips()">
         <app-base-map-layers />
         <app-ol-editor-layer
           [features]="seed()"
@@ -303,6 +304,8 @@ export class GeometryEditor {
   protected readonly language = this.languageService.selectedLanguage;
   /** All model languages — for the tree's per-coordinate name rows. */
   protected readonly modelLanguages = this.languageService.modelLanguages.map((l) => l.value);
+
+  protected readonly controlTips = mapControlTips();
 
   /** The editable layer — used to drive the map selection from a tree click (one-way command). */
   private readonly editorLayer = viewChild(OlEditorLayer);

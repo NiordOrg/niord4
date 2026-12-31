@@ -2,6 +2,7 @@ import { TestBed } from '@angular/core/testing';
 import { provideHttpClient } from '@angular/common/http';
 import { provideHttpClientTesting } from '@angular/common/http/testing';
 import { By } from '@angular/platform-browser';
+import { TranslocoService } from '@jsverse/transloco';
 import { Feature, type Map as OlMap } from 'ol';
 import Collection from 'ol/Collection';
 import { GeoJSON } from 'ol/format';
@@ -12,6 +13,7 @@ import Translate, { TranslateEvent } from 'ol/interaction/Translate';
 import { fromLonLat, get as getProjection, toLonLat } from 'ol/proj';
 import { describe, expect, it } from 'vitest';
 
+import { MapShellService } from '@niord/map/map-shell.service';
 import { APP_CONFIG } from '../../../core/config/app-config.token';
 import { DomainFacade } from '../../../core/domain/facades/domain.facade';
 import { provideFakeAuthFacade } from '../../testing/fake-auth';
@@ -229,6 +231,36 @@ describe('GeometryEditor (commit-on-OK contract)', () => {
 // The editor layer brings a feature off the globe (drawn on a world copy, dropped with a longitude
 // beyond 180, dragged or reshaped past the antimeridian) back by whole turns before it emits, and
 // leaves out a dropped feature whose latitude is beyond 90. These tests drive the mounted layer.
+// OpenLayers names its own buttons in English, whatever language the editor works in.
+describe('GeometryEditor (the buttons of the map)', () => {
+  it('have their tips in the language of the application, and follow a switch', () => {
+    const { fixture } = setup(pointFc);
+    const transloco = TestBed.inject(TranslocoService);
+    const words = (mark: string) => ({
+      'shared.map.controls.zoomIn': `${mark} in`,
+      'shared.map.controls.zoomOut': `${mark} out`,
+      'shared.map.controls.attributions': `${mark} credits`,
+    });
+    transloco.setTranslation(words('first'), 'en');
+    transloco.setTranslation(words('second'), 'da');
+    const viewport = fixture.debugElement
+      .query(By.directive(OlEditorLayer))
+      .injector.get(MapShellService)
+      .map()!
+      .getViewport();
+    const tips = () => {
+      fixture.detectChanges();
+      return ['.ol-zoom-in', '.ol-zoom-out', '.ol-attribution button'].map(
+        (button) => viewport.querySelector<HTMLButtonElement>(button)!.title,
+      );
+    };
+    expect(tips()).toEqual(['first in', 'first out', 'first credits']);
+
+    transloco.setActiveLang('da');
+    expect(tips()).toEqual(['second in', 'second out', 'second credits']);
+  });
+});
+
 describe('GeometryEditor (a geometry off the globe)', () => {
   function mountedLayer(fixture: ReturnType<typeof setup>['fixture']) {
     const layer = fixture.debugElement.query(By.directive(OlEditorLayer))

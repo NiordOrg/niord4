@@ -5,7 +5,11 @@
   viewport's left edge with the same 8 px inset.
 -->
 <div class="relative left-1/2 w-screen -translate-x-1/2" [style.height.px]="mapHeightPx()">
-  <app-ol-map [view]="initialView()" (viewChange)="onViewChange($event)">
+  <app-ol-map
+    [view]="initialView()"
+    [controlTips]="controlTips()"
+    (viewChange)="onViewChange($event)"
+  >
     <app-base-map-layers />
     <app-ol-charts-layer
       [charts]="chartsFilter()"

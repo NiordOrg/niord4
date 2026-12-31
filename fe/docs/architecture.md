@@ -385,10 +385,11 @@ binds the kit, not the applications.
 **The kit's dependencies are `@angular/*`, `ol/*` and `rxjs`, and nothing else** — ESLint says so
 for `shared-map/**`. Anything an application owns arrives as an input, never as an injection (bar
 the one exception below): the layer switcher takes its heading as a required input rather than
-translating a key — a layer's `name` and the tile layer's `attributions` take their words the same
-way, which is the one sanctioned exception to translation ownership
-([angular-conventions.md](./angular-conventions.md) → _Translation ownership_) — and the WMS layer's
-HTTP client is optional because only its protected mode needs one. OpenLayers is imported by module
+translating a key — a layer's `name`, the tile layer's `attributions` and the map's `controlTips`
+(what the zoom buttons and the credits' button say under the pointer; given none, they say nothing,
+never OpenLayers' own English) take their words the same way, which is the one sanctioned exception
+to translation ownership ([angular-conventions.md](./angular-conventions.md) → _Translation
+ownership_) — and the WMS layer's HTTP client is optional because only its protected mode needs one. OpenLayers is imported by module
 path here (`ol/Map`, `ol/View`), never through the package barrel.
 
 **One injection is sanctioned: the tile addresses.** `tile-sources.ts` declares `MAP_TILE_SOURCES`

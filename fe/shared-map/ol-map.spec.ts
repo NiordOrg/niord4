@@ -8,7 +8,7 @@ import { DragPan, MouseWheelZoom } from 'ol/interaction';
 import { afterEach, beforeEach, describe, expect, it, type MockInstance, vi } from 'vitest';
 
 import { MapShellService } from './map-shell.service';
-import { OlMap, type OlMapView, type OlMapViewChange } from './ol-map';
+import { OlMap, type OlMapControlTips, type OlMapView, type OlMapViewChange } from './ol-map';
 
 // jsdom lacks ResizeObserver, which ol.Map's constructor + OlMap component reference.
 const ResizeObserverStub = class {
@@ -24,6 +24,7 @@ globalThis.ResizeObserver ??= ResizeObserverStub;
       [view]="view()"
       [readOnly]="readOnly()"
       [interactive]="interactive()"
+      [controlTips]="controlTips()"
       (viewChange)="onViewChange($event)"
     />
   </div>`,
@@ -33,6 +34,7 @@ class HostComponent {
   readonly view = signal<OlMapView | undefined>(undefined);
   readonly readOnly = signal(false);
   readonly interactive = signal(true);
+  readonly controlTips = signal<OlMapControlTips | undefined>(undefined);
   lastChange: OlMapViewChange | undefined;
   readonly mapRef = viewChild.required(OlMap);
 
@@ -117,6 +119,38 @@ describe('OlMap', () => {
     const controls = getShell(fresh.componentInstance).map()?.getControls().getArray() ?? [];
     expect(controls.some((c) => c instanceof Attribution)).toBe(true);
     fresh.destroy();
+  });
+
+  describe('the tips of the buttons', () => {
+    const tips = () => {
+      const viewport = getShell(fixture.componentInstance).map()!.getViewport();
+      return ['.ol-zoom-in', '.ol-zoom-out', '.ol-attribution button'].map(
+        (button) => viewport.querySelector<HTMLButtonElement>(button)!.title,
+      );
+    };
+
+    it('are the words the host gives, and follow them', () => {
+      fixture.componentInstance.controlTips.set({
+        zoomIn: 'Closer',
+        zoomOut: 'Farther',
+        attributions: 'Sources',
+      });
+      fixture.detectChanges();
+      expect(tips()).toEqual(['Closer', 'Farther', 'Sources']);
+
+      fixture.componentInstance.controlTips.set({
+        zoomIn: 'Nearer',
+        zoomOut: 'Away',
+        attributions: 'Credits',
+      });
+      fixture.detectChanges();
+      expect(tips()).toEqual(['Nearer', 'Away', 'Credits']);
+    });
+
+    // The kit has no language of its own, and OpenLayers' English is a wrong one on most pages.
+    it('are left out where the host gives none', () => {
+      expect(tips()).toEqual(['', '', '']);
+    });
   });
 
   it('gives a non-interactive map no interactions at all', () => {

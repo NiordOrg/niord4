@@ -145,7 +145,7 @@
           role="region"
           [attr.aria-label]="'admin.charts.map.ariaLabel' | transloco"
         >
-          <app-ol-map class="block h-full w-full">
+          <app-ol-map class="block h-full w-full" [controlTips]="controlTips()">
             <app-ol-tile-layer source="OSM" />
             <app-charts-extent-layer [charts]="pager.paged()" />
           </app-ol-map>

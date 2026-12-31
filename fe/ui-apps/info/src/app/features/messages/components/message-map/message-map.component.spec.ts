@@ -1,5 +1,6 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { By } from '@angular/platform-browser';
+import { TranslocoService } from '@jsverse/transloco';
 import { toLonLat } from 'ol/proj';
 import { describe, expect, it, vi } from 'vitest';
 
@@ -103,6 +104,21 @@ describe('MessageMapComponent', () => {
     // the base map plus the two message layers
     expect(shellOf(fixture).layers().length).toBeGreaterThanOrEqual(3);
     expect(shellOf(fixture).map()).toBeDefined();
+  });
+
+  // OpenLayers names its own buttons in English on a page in any language.
+  it('names the buttons of the chart in the language of the page, and follows a switch', () => {
+    const fixture = createMap({ messages: MESSAGES });
+    const titles = () =>
+      ['.ol-zoom-in', '.ol-zoom-out', '.ol-attribution button'].map(
+        (button) =>
+          shellOf(fixture).map()!.getViewport().querySelector<HTMLButtonElement>(button)!.title,
+      );
+    expect(titles()).toEqual(['Zoom in', 'Zoom out', 'Attributions']);
+
+    TestBed.inject(TranslocoService).setActiveLang('zz');
+    fixture.detectChanges();
+    expect(titles()).toEqual(['[Zóóm ín]', '[Zóóm óút]', '[Áttríbútíóns]']);
   });
 
   // OpenLayers writes the credits into the page itself, so they arrive sanitised, and their links

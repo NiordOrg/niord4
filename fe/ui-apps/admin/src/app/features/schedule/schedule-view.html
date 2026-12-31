@@ -172,7 +172,11 @@
       <div
         class="relative h-80 w-full overflow-hidden rounded border border-surface-200 sm:h-96 lg:h-128 lg:w-lg lg:shrink-0 dark:border-surface-700"
       >
-        <app-ol-map class="block h-full w-full" [view]="initialView()">
+        <app-ol-map
+          class="block h-full w-full"
+          [view]="initialView()"
+          [controlTips]="controlTips()"
+        >
           <!-- No OpenSeaMap here — the schedule map deliberately offers only OSM + WMS. -->
           <app-base-map-layers [openSeaMap]="false" />
           <app-ol-areas-layer
