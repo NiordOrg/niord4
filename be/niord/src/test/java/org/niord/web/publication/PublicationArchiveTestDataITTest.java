@@ -31,6 +31,7 @@ import org.niord.test.Tx;
 import org.springframework.beans.factory.annotation.Autowired;
 
 import java.nio.charset.StandardCharsets;
+import java.time.Instant;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -135,7 +136,9 @@ class PublicationArchiveTestDataITTest extends PublicationHttpFixture {
                 .post(ISSUES + "/issue")).get("publicId");
         try {
             upload(publicId, "da", "notice", released);
-            upload(publicId, "en", "notes", text);
+            // A file that is no PDF: refused as an upload today, and stored before the rule
+            upload(publicId, "en", "notes", released);
+            Tx.requiringNew().run(() -> store.write("publications/" + publicId + "/notes", text, Instant.now()));
             publish(publicId);
 
             upload(publicId, "da", "notice", corrected);

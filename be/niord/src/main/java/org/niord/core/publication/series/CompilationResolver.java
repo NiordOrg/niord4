@@ -17,6 +17,7 @@
 package org.niord.core.publication.series;
 
 import org.springframework.stereotype.Service;
+import org.niord.core.publication.series.resolve.GapDetection;
 import org.niord.core.publication.series.resolve.Interval;
 import org.niord.core.publication.series.resolve.MemberDecision;
 import org.niord.core.publication.series.resolve.MembershipReason;
@@ -357,16 +358,13 @@ public class CompilationResolver extends BaseService {
             open.add(rowOf(i));
         }
 
-        // A MISSING stretch is a hole BETWEEN two published sources, and only
-        // that.
+        // A MISSING stretch is a hole BETWEEN two published sources, or the whole
+        // periods that have passed since the last one (unpublishedSinceTheLast).
         //
         // Nothing is missing before the first source: the compilation's period may
         // legitimately open before the source series produced anything, and the
         // first annual of a compilation would otherwise report its whole run-up as
-        // a gap. Nothing is missing after the last one either, and that is the
-        // half worth stating: a weekly whose cut-off falls after this annual's
-        // belongs to the NEXT annual by the cut-off rule, so calling the tail
-        // missing would report every compilation as incomplete for ever.
+        // a gap.
         List<SourceIssue> missing = new ArrayList<>();
         for (int i = 1; i < published.size(); i++) {
             PublicationIssue previous = published.get(i - 1);
@@ -377,6 +375,10 @@ public class CompilationResolver extends BaseService {
                 missing.add(new SourceIssue(null, null, null, null, opened,
                         MISSING, null, closed));
             }
+        }
+        SourceIssue tail = unpublishedSinceTheLast(source, window, published);
+        if (tail != null) {
+            missing.add(tail);
         }
 
         List<SourceIssue> sources = new ArrayList<>();
@@ -399,6 +401,79 @@ public class CompilationResolver extends BaseService {
     }
 
     /**
+     * The whole periods of the window that have passed since the last published source, as one stretch; null when
+     * there is none.
+     *
+     * Counted in the source's own cadence from the last published cut-off, so it needs a series that is still
+     * producing and has published something. Only whole periods, over by the window's end and by now: a week still
+     * running is no gap, and one that closes after this compilation belongs to the next by the cut-off rule. The
+     * stretch ends where a later issue takes over, published or open: a double week that closes after the window has
+     * its own row in the next compilation, and an open issue that closes inside it is reported as open. An open issue
+     * with no close covers nothing yet.
+     *
+     * With no published source in the window the last one before it is the anchor, and the periods that closed before
+     * the window are the previous compilation's.
+     */
+    private SourceIssue unpublishedSinceTheLast(PublicationSeries source, Interval window,
+                                                List<PublicationIssue> published) {
+        if (source.getStatus() != SeriesStatus.ACTIVE || source.getCadence() == null) {
+            return null;
+        }
+        Date anchor = published.isEmpty()
+                ? lastPublishedBefore(source, window.previousCutoff())
+                : published.get(published.size() - 1).effectiveCutoff();
+        if (anchor == null) {
+            return null;
+        }
+        Date now = new Date();
+        Date until = window.cutoff().before(now) ? window.cutoff() : now;
+        for (PublicationIssue later : issuesClosingAfter(source, anchor)) {
+            // An issue with no lower bound carries everything up to its close
+            Date opens = later.getIntervalFrom() == null ? anchor : later.getIntervalFrom();
+            until = opens.before(until) ? opens : until;
+        }
+
+        Date from = null;
+        Date closed = anchor;
+        while (true) {
+            Date next = GapDetection.nextCutoff(closed, source.getCadence().name(), source.cutoffZone());
+            if (next == null || next.after(until)) {
+                break;
+            }
+            if (from == null && (window.previousCutoff() == null || next.after(window.previousCutoff()))) {
+                from = closed;
+            }
+            closed = next;
+        }
+        return from == null ? null
+                : new SourceIssue(null, null, null, null, closed, MISSING, null, from);
+    }
+
+    /** The cut-off of the last PUBLISHED issue at or before the instant, or null for none. */
+    private Date lastPublishedBefore(PublicationSeries source, Date instant) {
+        if (instant == null) {
+            return null;
+        }
+        return em.createQuery("SELECT MAX(COALESCE(i.cutoffStampedAt, i.intervalTo)) FROM PublicationIssue i "
+                        + "WHERE i.series = :s AND i.status = :published "
+                        + "AND COALESCE(i.cutoffStampedAt, i.intervalTo) <= :instant", Date.class)
+                .setParameter("s", source)
+                .setParameter("published", IssueStatus.PUBLISHED)
+                .setParameter("instant", instant)
+                .getSingleResult();
+    }
+
+    /** The PUBLISHED and OPEN issues whose cut-off falls after the instant; an open one with no cut-off is not one. */
+    private List<PublicationIssue> issuesClosingAfter(PublicationSeries source, Date instant) {
+        return em.createQuery("SELECT i FROM PublicationIssue i WHERE i.series = :s AND i.status IN :statuses "
+                        + "AND COALESCE(i.cutoffStampedAt, i.intervalTo) > :instant", PublicationIssue.class)
+                .setParameter("s", source)
+                .setParameter("statuses", List.of(IssueStatus.PUBLISHED, IssueStatus.OPEN))
+                .setParameter("instant", instant)
+                .getResultList();
+    }
+
+    /**
      * The OPEN source issues whose effective cut-off falls in the window.
      *
      * They contribute NOTHING to the union -- an open issue has no frozen rows --
@@ -409,9 +484,9 @@ public class CompilationResolver extends BaseService {
      * AN OPEN ISSUE WITH NO EFFECTIVE CUT-OFF IS NOT REPORTED, because there is
      * nothing to say which period it will land in: a week whose close is still to
      * be chosen could be this year's or the next one's, and placing it by guess
-     * would put a row in the panel that moves when somebody types a date. It is
-     * the same acceptance the tail after the last source rests on -- a week that
-     * has not happened yet is not a hole in the year.
+     * would put a row in the panel that moves when somebody types a date. The
+     * periods that pass meanwhile with nothing published are reported on their own
+     * (unpublishedSinceTheLast).
      */
     private List<PublicationIssue> openSources(PublicationSeries source, Interval window) {
         String bound = window.previousCutoff() == null ? ""

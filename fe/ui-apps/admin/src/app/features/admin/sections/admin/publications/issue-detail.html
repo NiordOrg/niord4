@@ -2270,6 +2270,7 @@
                         >
                           <input
                             type="file"
+                            accept="application/pdf,.pdf"
                             class="sr-only"
                             [disabled]="facade.working() || !writable()"
                             (change)="onFileChosen(row.lang, $event)"
@@ -2361,7 +2362,7 @@
     [viewInstant]="facade.viewInstant()"
     [memberCount]="publishMemberCount()"
     [selectsMessages]="generatesDocument()"
-    [document]="releaseDocument()"
+    [document]="servedDocument()"
     [release]="release()"
     [warnings]="facade.acknowledgeableWarnings()"
     [informational]="facade.informationalWarnings()"

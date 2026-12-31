@@ -115,6 +115,7 @@ export const AUDIT_ACTIONS: readonly string[] = [
   'SERIES_ACTIVATED',
   'SERIES_RETIRED',
   'OWNER_TRANSFERRED',
+  'SETTINGS_CHANGED',
 ];
 
 /**
@@ -532,6 +533,72 @@ export function ownerTransfer(entry: {
   const from = typeof detail?.['from'] === 'string' ? detail['from'] : undefined;
   const to = typeof detail?.['to'] === 'string' ? detail['to'] : undefined;
   return from && to ? { from, to } : undefined;
+}
+
+/** One setting an edit of a one-off publication changed. */
+export interface ChangedSetting {
+  readonly field: string;
+  /** The label the form gives the setting, or `undefined` for one this build does not know. */
+  readonly key?: string;
+  /** The language, for a setting that has a value per language. */
+  readonly lang?: string;
+}
+
+/**
+ * The settings a `SETTINGS_CHANGED` line may name, with the label of each.
+ *
+ * Exported for the spec: a label that is missing prints its key in the history.
+ */
+export const SETTING_KEYS: Readonly<Record<string, string>> = {
+  name: 'admin.publications.oneOff.name',
+  sortOrder: 'admin.publications.oneOff.sortOrder',
+  ...Object.fromEntries(
+    [
+      'categoryId',
+      'contentMode',
+      'languages',
+      'languageSpecific',
+      'fileNamePattern',
+      'linkPattern',
+      'messageReferenceFormat',
+      'domainId',
+      'availability',
+      'availableDomainIds',
+      'messagePublication',
+      'timeRelation',
+      'aliveAtCutoff',
+      'criteria',
+      'reportId',
+      'pageSize',
+      'pageOrientation',
+      'mapThumbnails',
+      'messageSortBy',
+      'messageSortOrder',
+      'reportParams',
+    ].map((field) => [field, `admin.publications.series.field.${field}`]),
+  ),
+};
+
+/**
+ * The settings a history line says an edit changed, or an empty list on every other line.
+ *
+ * An entry that cannot be read is left out, and a setting this build has no label
+ * for keeps its own name: the line still says that something was changed.
+ */
+export function changedSettings(entry: {
+  readonly detail?: string | Readonly<Record<string, unknown>>;
+}): readonly ChangedSetting[] {
+  const changes = parseDetail(entry.detail)?.['changes'];
+  if (!Array.isArray(changes)) {
+    return [];
+  }
+  return changes.flatMap((change: unknown) => {
+    const { field, lang } = (change ?? {}) as Readonly<Record<string, unknown>>;
+    if (typeof field !== 'string') {
+      return [];
+    }
+    return [{ field, key: SETTING_KEYS[field], lang: typeof lang === 'string' ? lang : undefined }];
+  });
 }
 
 /**

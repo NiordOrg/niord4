@@ -20,8 +20,8 @@ import io.restassured.response.Response;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.niord.core.publication.TestIds;
+import org.niord.test.PdfFixtures;
 
-import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -103,6 +103,53 @@ class OneOffRoundTripITTest extends PublicationHttpFixture {
         assertEquals(2, issueDescRows(seriesId), "still one issue desc per language");
         assertEquals(2, count("SELECT count(*) FROM public.\"PublicationSeriesDesc\" d JOIN public.\"PublicationSeries\""
                 + " s ON s.id = d.entity_id WHERE s.\"seriesId\" = :s", "s", seriesId), "two series desc rows");
+    }
+
+    /**
+     * An edit is in the history: one entry for the settings it changed, naming each with what it was and what it
+     * became, and one for each link. A save that changes nothing adds nothing.
+     */
+    @Test
+    void anEditIsInTheHistoryWithWhatItChanged() {
+        String seriesId = createLinkOneOff();
+        String publicId = (String) read(seriesId).get("issuePublicId");
+        List<String> before = issueActions(seriesId);
+
+        Map<String, Object> edit = read(seriesId);
+        String name = (String) descsByLang(mapOf(edit, "series")).get("en").get("name");
+        descsByLang(mapOf(edit, "series")).get("en").put("name", name + " (2nd ed.)");
+        mapOf(edit, "series").put("sortOrder", 7);
+        mapOf(edit, "series").put("availability", "SELECTED_DOMAINS");
+        mapOf(edit, "series").put("availableDomainIds", new ArrayList<>(List.of("niord-nm")));
+        setLink(edit, "da", "https://example.org/da-2.pdf");
+        setLink(edit, "en", "");
+        object(as("admin").body(edit).put(BASE + "/" + seriesId));
+
+        List<Map<String, Object>> trail = array(as("admin").get(ISSUES + "/issue/" + publicId + "/audit"));
+        List<Map<String, Object>> settings = trail.stream()
+                .filter(e -> "SETTINGS_CHANGED".equals(e.get("action"))).toList();
+        assertEquals(1, settings.size(), "one entry for the edit: " + issueActions(seriesId));
+        Map<String, Map<String, Object>> changes = new LinkedHashMap<>();
+        listOf(mapOf(settings.getFirst(), "detail"), "changes")
+                .forEach(c -> changes.put(c.get("field") + "/" + c.get("lang"), c));
+        assertEquals(java.util.Set.of("name/en", "sortOrder/null", "availability/null", "availableDomainIds/null"),
+                changes.keySet(), "what the edit changed, and nothing else");
+        assertEquals(name, changes.get("name/en").get("before"));
+        assertEquals(name + " (2nd ed.)", changes.get("name/en").get("after"));
+        assertEquals("SELECTED_DOMAINS", changes.get("availability/null").get("after"));
+        assertEquals(List.of("niord-nm"), changes.get("availableDomainIds/null").get("after"));
+        assertNotNull(settings.getFirst().get("actorLabel"), "who made it: " + settings.getFirst());
+
+        Map<String, Object> set = trail.stream().filter(e -> "LINK_SET".equals(e.get("action"))).findFirst()
+                .orElseThrow(() -> new AssertionError("the Danish link: " + trail));
+        assertEquals("https://example.org/da-2.pdf", mapOf(set, "detail").get("link"));
+        Map<String, Object> cleared = trail.stream().filter(e -> "LINK_CLEARED".equals(e.get("action"))).findFirst()
+                .orElseThrow(() -> new AssertionError("the English link: " + trail));
+        assertEquals("https://example.org/en.pdf", mapOf(cleared, "detail").get("link"), "the link that went");
+        assertEquals(before.size() + 3, trail.size(), "three entries for the edit");
+
+        object(as("admin").body(read(seriesId)).put(BASE + "/" + seriesId));
+        assertEquals(before.size() + 3, issueActions(seriesId).size(), "a save that changes nothing writes nothing");
     }
 
     // ------------------------------------------------------------------------------------------- //
@@ -566,7 +613,7 @@ class OneOffRoundTripITTest extends PublicationHttpFixture {
     private void uploadFile(String publicId, String lang) {
         int v = intOf(object(as("admin").get(ISSUES + "/editable-issue/" + publicId)), "version");
         given().auth().oauth2(accessToken("admin")).header("NiordDomain", DOMAIN)
-                .multiPart("file", "fyrliste-" + lang + ".pdf", ("bytes " + lang).getBytes(StandardCharsets.UTF_8),
+                .multiPart("file", "fyrliste-" + lang + ".pdf", PdfFixtures.bytesWithHeader(lang),
                         "application/pdf")
                 .post(ISSUES + "/issue/" + publicId + "/file/" + lang + "?version=" + v).then().statusCode(200);
     }

@@ -26,12 +26,20 @@ import {
   type IssueAuditEntry,
   type PublicationCategory,
 } from '../../../services/api/publication-series-api.service';
+import { isExternalLink } from './external-link';
 import { fileHolder } from './file-holder';
 import { OneOffDetailFacade } from './one-off-detail.facade';
 import { OneOffEditor, type OneOffEditorModel } from './one-off-editor';
 import { seriesRuleTexts } from './publication-errors';
 import { PublicationForeignDomain } from './publication-foreign-domain';
-import { AVAILABILITIES, auditActionKey, auditActorKey, ownerTransfer } from './publication-status';
+import {
+  AVAILABILITIES,
+  auditActionKey,
+  auditActorKey,
+  changedSettings,
+  type ChangedSetting,
+  ownerTransfer,
+} from './publication-status';
 import {
   oneOffStatus,
   oneOffStatusClass,
@@ -332,10 +340,15 @@ export class OneOffDetail {
     );
     return descs.map((desc) => {
       const href = desc.href ?? addresses.get(desc.lang);
+      const linked = isExternalLink(desc.link, descs);
       return {
         lang: desc.lang,
         fileName: desc.fileName,
         fileSource: desc.fileSource,
+        // A link is served before a file, so where there is one the row shows it
+        // and neither the name nor the date of the file behind it.
+        isFile: !linked,
+        shownAs: linked ? desc.link : desc.fileName,
         href: href === undefined ? undefined : this.apiUrls.absoluteApiUrl(href),
         ticketed: opensWithTicket(issue?.status, href),
         link: desc.link === undefined ? undefined : this.apiUrls.absoluteApiUrl(desc.link),
@@ -674,6 +687,10 @@ export class OneOffDetail {
   protected ownerMove(entry: IssueAuditEntry): { from: string; to: string } | undefined {
     const move = ownerTransfer(entry);
     return move ? { from: this.domainName(move.from), to: this.domainName(move.to) } : undefined;
+  }
+
+  protected changedSettingsOf(entry: IssueAuditEntry): readonly ChangedSetting[] {
+    return changedSettings(entry);
   }
 
   private domainName(domainId: string): string {

@@ -222,6 +222,8 @@ const CODE_KEYS: Readonly<Record<string, string>> = {
   // the issue's lifetime, so the same upload never succeeds and the sentence
   // says the one thing that does: another name.
   FILE_NAME_TAKEN: 'admin.publications.error.fileNameTaken',
+  // The content is asked and not the name, so renaming the file does not help.
+  FILE_NOT_PDF: 'admin.publications.error.fileNotPdf',
   REPORT_NOT_FOUND: 'admin.publications.error.reportNotFound',
   // A report parameter answering something the numbering already decides. The
   // drawer refuses the four reserved keys in place, so this arrives only from a

@@ -16,9 +16,13 @@
 
 package org.niord.core.publication.series;
 
+import jakarta.inject.Inject;
 import jakarta.persistence.TypedQuery;
+import org.niord.core.NiordApp;
+import org.niord.core.model.DescEntity;
 import org.niord.core.publication.Publication;
 import org.niord.core.publication.PublicationCategory;
+import org.niord.core.publication.PublicationDesc;
 import org.niord.core.publication.vo.PublicationMainType;
 import org.niord.core.publication.vo.PublicationStatus;
 import org.niord.core.service.BaseService;
@@ -35,6 +39,8 @@ import java.util.Date;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.function.Function;
+import java.util.function.Supplier;
 
 /**
  * The public face of publications.
@@ -88,6 +94,9 @@ import java.util.Map;
 public class PublicationPublicAdapter extends BaseService {
 
     private static final Logger log = LoggerFactory.getLogger(PublicationPublicAdapter.class);
+
+    @Inject
+    NiordApp app;
 
     /** One row as the public API emits it. */
     public record PublicPublication(
@@ -248,24 +257,53 @@ public class PublicationPublicAdapter extends BaseService {
         return q.getResultList();
     }
 
+    private static final Comparator<String> BY_NAME =
+            Comparator.nullsLast(String.CASE_INSENSITIVE_ORDER.thenComparing(Comparator.naturalOrder()));
+
     /** Both halves as rows, deduplicated and put in the emitted order. */
     private List<PublicPublication> ordered(List<PublicationIssue> issues, List<Publication> legacy) {
-        List<PublicPublication> merged = new ArrayList<>();
+        List<Ranked> merged = new ArrayList<>();
+        String lang = app.getDefaultLanguage();
 
         for (PublicationIssue i : issues) {
             // publicFrom and publicTo, never intervalFrom and intervalTo.
-            merged.add(new PublicPublication(i.getPublicId(),
-                    i.getSeries() == null ? null : i.getSeries().getSeriesId(),
+            PublicationSeries series = i.getSeries();
+            merged.add(new Ranked(new PublicPublication(i.getPublicId(),
+                    series == null ? null : series.getSeriesId(),
                     i.getPublicFrom(), i.getPublicTo(),
-                    priorityOf(i.getSeries() == null ? null : i.getSeries().getCategory()),
-                    "NEW"));
+                    priorityOf(series == null ? null : series.getCategory()),
+                    "NEW"),
+                    series == null ? null : series.getSortOrder(),
+                    () -> series == null ? null : nameIn(lang, series.getDescs(), PublicationSeriesDesc::getName),
+                    () -> nameIn(lang, i.getDescs(), PublicationIssueDesc::getName)));
         }
         for (Publication p : legacy) {
-            merged.add(new PublicPublication(p.getPublicationId(), null,
+            merged.add(new Ranked(new PublicPublication(p.getPublicationId(), null,
                     p.getPublishDateFrom(), p.getPublishDateTo(),
-                    priorityOf(p.getCategory()), "LEGACY"));
+                    priorityOf(p.getCategory()), "LEGACY"),
+                    null,
+                    () -> nameIn(lang, p.getDescs(), PublicationDesc::getTitle),
+                    () -> null));
         }
         return dedupeThenSort(merged);
+    }
+
+    /**
+     * A row with what puts it among the rows of the same category and moment: its series' place in the order an
+     * administrator gave the series, then its name. The names are looked up only where the comparison comes to them.
+     */
+    private record Ranked(PublicPublication row, Integer sortOrder, Supplier<String> name,
+                          Supplier<String> issueName) {
+    }
+
+    /** The name in the default language, else in the first language that has one; null for none. */
+    private static <D extends DescEntity<?>> String nameIn(String lang, List<D> descs, Function<D, String> name) {
+        return descs.stream()
+                .filter(d -> name.apply(d) != null && !name.apply(d).isBlank())
+                .min(Comparator.comparing((D d) -> !lang.equals(d.getLang()))
+                        .thenComparing(D::getLang, Comparator.nullsLast(Comparator.naturalOrder())))
+                .map(name)
+                .orElse(null);
     }
 
     private static Integer priorityOf(PublicationCategory category) {
@@ -280,10 +318,12 @@ public class PublicationPublicAdapter extends BaseService {
      * duplicate this logs an ERROR naming both sources and drops the later one:
      * never serve duplicates, and never silently pick one without saying so.
      */
-    private List<PublicPublication> dedupeThenSort(List<PublicPublication> merged) {
-        Map<String, PublicPublication> byId = new LinkedHashMap<>();
-        for (PublicPublication p : merged) {
-            PublicPublication existing = byId.get(p.publicationId());
+    private List<PublicPublication> dedupeThenSort(List<Ranked> merged) {
+        Map<String, Ranked> byId = new LinkedHashMap<>();
+        for (Ranked ranked : merged) {
+            PublicPublication p = ranked.row();
+            PublicPublication existing = byId.containsKey(p.publicationId())
+                    ? byId.get(p.publicationId()).row() : null;
             if (existing != null) {
                 log.error("duplicate publicationId {} from both {} and {}; dropping the {} row. "
                                 + "An imported issue reuses the legacy id, so this means the exclusion "
@@ -291,12 +331,10 @@ public class PublicationPublicAdapter extends BaseService {
                         p.publicationId(), existing.source(), p.source(), p.source());
                 continue;
             }
-            byId.put(p.publicationId(), p);
+            byId.put(p.publicationId(), ranked);
         }
 
-        List<PublicPublication> out = new ArrayList<>(byId.values());
-
-        // CATEGORY PRIORITY FIRST, then the window, then the id.
+        // CATEGORY PRIORITY FIRST, then the window, then the series, then the name.
         //
         // The priority is not decoration: the legacy public list has always
         // ordered by category priority ascending and publish date descending, and
@@ -304,17 +342,24 @@ public class PublicationPublicAdapter extends BaseService {
         // Sorting by date alone -- which is what this did while the adapter was
         // not yet wired to the endpoint -- reshuffles every section on the page.
         //
-        // The id tiebreak is the addition. Without it the EfS and P&T
-        // twins, which share a window to the millisecond, come back in whatever
-        // order the database chose and two calls disagree.
-        out.sort(Comparator
-                .comparing(PublicPublication::categoryPriority,
-                        Comparator.nullsLast(Comparator.naturalOrder()))
-                .thenComparing(PublicPublication::publishDateFrom,
-                        Comparator.nullsLast(Comparator.reverseOrder()))
-                .thenComparing(PublicPublication::publicationId,
-                        Comparator.nullsLast(Comparator.naturalOrder())));
-        return out;
+        // Two series released together share a window to the millisecond. They come
+        // in the order their series are given, a series with none after those that
+        // have one, and then by name, so the pair stands the same way every week.
+        // The id is random and comes last: it only makes the order total, for two
+        // rows that nothing else tells apart.
+        return byId.values().stream()
+                .sorted(Comparator
+                        .comparing((Ranked r) -> r.row().categoryPriority(),
+                                Comparator.nullsLast(Comparator.naturalOrder()))
+                        .thenComparing(r -> r.row().publishDateFrom(),
+                                Comparator.nullsLast(Comparator.reverseOrder()))
+                        .thenComparing(Ranked::sortOrder, Comparator.nullsLast(Comparator.naturalOrder()))
+                        .thenComparing(r -> r.name().get(), BY_NAME)
+                        .thenComparing(r -> r.issueName().get(), BY_NAME)
+                        .thenComparing(r -> r.row().publicationId(),
+                                Comparator.nullsLast(Comparator.naturalOrder())))
+                .map(Ranked::row)
+                .toList();
     }
 
     /**

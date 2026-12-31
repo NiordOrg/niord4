@@ -495,6 +495,41 @@ public class PublicationPublicAdapterITTest extends ITTest {
                         + "millisecond, so without the id tiebreak the order is whatever the database chose");
     }
 
+    /**
+     * Publications released at the same moment come in their series' own order, then by name. Their ids are random, so
+     * an order that rested on them put one series first one week and last the next.
+     */
+    @Test
+    @Transactional
+    public void publicationsOfTheSameMomentComeInTheirSeriesOrderThenByName() {
+        Date stamp = new Date(1_700_000_000_000L);
+        PublicationCategory category = series().getCategory();
+        List<String> expected = new java.util.ArrayList<>();
+        java.util.Map<String, PublicationSeries> made = new java.util.HashMap<>();
+        // Eight, so an order by random id passes by chance once in forty thousand runs
+        for (String key : List.of("A", "B", "C", "D", "E", "F", "G", "H")) {
+            PublicationSeries s = series();
+            s.setCategory(category);
+            // A to D carry an order of their own, against their names; the rest have none and come by name
+            boolean ordered = key.compareTo("E") < 0;
+            s.setSortOrder(ordered ? key.charAt(0) - 'A' : null);
+            s.getDescs().get(0).setName(ordered ? "Z" + (char) ('Z' - key.charAt(0)) + key : "Name " + key);
+            made.put(key, s);
+        }
+        for (String key : List.of("G", "B", "H", "D", "A", "F", "C", "E")) {
+            publishAt(made.get(key), new Date(stamp.getTime() - 86_400_000L), stamp);
+        }
+        em.flush();
+        em.clear();
+        for (String key : List.of("A", "B", "C", "D", "E", "F", "G", "H")) {
+            expected.add(made.get(key).getSeriesId());
+        }
+
+        Date now = new Date(stamp.getTime() + 3600_000L);
+        assertEquals(expected, adapter.list(now, now).stream()
+                .map(PublicationPublicAdapter.PublicPublication::seriesId).filter(expected::contains).toList());
+    }
+
     // ==================================================== citation resolution
 
     /** A citation resolves to the new issue first, then to a legacy row. */

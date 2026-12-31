@@ -232,7 +232,9 @@ When the flag is on, liveness takes **both** halves:
   validity end _after_ it is date-alive and status-dead. It is **out**.
 
 Cancelled _after_ the cut-off, or with no history row to date the cancel, the message stays a member and
-the acknowledgeable `CANCELLED_BUT_DATE_ALIVE` warning names it. Nothing about `withdrawnAt` is frozen:
+the acknowledgeable `CANCELLED_BUT_DATE_ALIVE` warning names it. With the flag **off**, a message that was
+over by the cut-off is a member by the series' own rule and is not warned about; one withdrawn after the
+cut-off, or at an unknown time, is. Nothing about `withdrawnAt` is frozen:
 history rows are immutable, so the fact is re-derivable.
 
 _Diagnostic habit:_ before calling a cancelled-but-included member a bug, compare the message's cancel
@@ -374,7 +376,9 @@ it.
 **On the release rail**, a fifteenth row asks whether every source period inside this issue's period has a
 published issue. It is a warning, not a block, and it is acknowledgeable — releasing the year in early
 January before the last week is out is a real decision, not a mistake — and it names the open weeks and the
-uncovered stretches.
+uncovered stretches. The time after the source's last issue is uncovered once a whole period of the source has
+passed in it, as long as the source series is active: a week nobody published is missing whether or not a later
+one came out. A period that has not ended yet is not.
 
 **The estate.** The accumulated annual is converted to this regime **by the import itself**, keeping its
 identifier, its category and the issues already carried in with their uploaded documents. Its earlier years

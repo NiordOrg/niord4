@@ -71,6 +71,7 @@ import {
   type SourceIssueRef,
 } from '../../../services/api/publication-series-api.service';
 import { PublicationAmendDialog } from './amend-dialog';
+import { isExternalLink } from './external-link';
 import { fileHolder } from './file-holder';
 import { PublicationIncludeDialog, type IncludeRequest } from './include-dialog';
 import {
@@ -127,7 +128,13 @@ import {
 import { publicationVisibility } from './publication-visibility';
 import { PublishDialog } from './publish-dialog';
 import { PublicationReasonDialog } from './reason-dialog';
-import { generatesAny, nameFor, releaseDocument, releaseDocumentKey } from './release-document';
+import {
+  generatesAny,
+  nameFor,
+  releaseDocument,
+  releaseDocumentKey,
+  servedDocument,
+} from './release-document';
 import { SeriesCriteriaEditor } from './series-criteria-editor';
 import { ownerVerdict, seriesWritable } from './series-rules';
 import { opensWithTicket } from './unreleased-document';
@@ -199,11 +206,6 @@ function auditEntryKey(entry: { readonly id?: number; readonly created?: number 
   return `${entry.id ?? ''}:${entry.created ?? ''}`;
 }
 
-/** Whether a stored link points outside the application's own repository. */
-function isExternalLink(link: string | undefined): boolean {
-  return !!link?.trim() && !link.includes('/repo/');
-}
-
 /**
  * Where a language's document came from, as a translation key.
  *
@@ -211,8 +213,11 @@ function isExternalLink(link: string | undefined): boolean {
  * `undefined` where nothing records the origin, as for a document carried over
  * from the previous system: the row then claims none.
  */
-function documentOriginKey(desc: PublicationIssueDesc | undefined): string | undefined {
-  if (isExternalLink(desc?.link)) {
+function documentOriginKey(
+  desc: PublicationIssueDesc | undefined,
+  linked: boolean,
+): string | undefined {
+  if (linked) {
     return 'admin.publications.issue.externalLink';
   }
   switch (desc?.fileSource) {
@@ -2522,21 +2527,25 @@ export class IssueDetail {
       this.language.modelLanguages.find((lang) => descs.some((d) => d.lang === lang.value))?.value;
     return this.language.modelLanguages.map((lang) => {
       const desc = descs.find((d) => d.lang === lang.value);
+      const linked = isExternalLink(desc?.link, descs);
       return {
         lang: lang.value,
         flagPath: lang.flagPath,
         name: desc?.name,
         fileName: desc?.fileName,
         // One file for every language is served in all of them, and only the
-        // language it was uploaded in carries its name.
-        shownAs:
-          desc?.fileName ??
-          descs.find((d) => d.href !== undefined && d.href === desc?.href && d.fileName)?.fileName,
+        // language it was uploaded in carries its name. A link is served before a
+        // file, so where there is one the row shows it and not the file behind it.
+        shownAs: linked
+          ? desc?.link
+          : (desc?.fileName ??
+            descs.find((d) => d.href !== undefined && d.href === desc?.href && d.fileName)
+              ?.fileName),
         href: desc?.href === undefined ? undefined : this.apiUrls.absoluteApiUrl(desc.href),
         ticketed: opensWithTicket(issue?.status, desc?.href),
-        link: desc?.link,
+        link: linked ? desc?.link : undefined,
         uploaded: desc?.fileSource === 'UPLOADED',
-        originKey: documentOriginKey(desc),
+        originKey: documentOriginKey(desc, linked),
         sticky: desc?.fileSourceSticky === true,
         // A desc that does not exist cannot receive a file: the server refuses,
         // because the series is not configured for that language.
@@ -2599,13 +2608,15 @@ export class IssueDetail {
     () => (this.series()?.contentMode ?? 'GENERATED_FROM_QUERY') === 'GENERATED_FROM_QUERY',
   );
 
-  /** Where a release or an amend of this issue takes its document from. */
+  /** What a release or an amend of this issue makes its document from. */
   protected readonly releaseDocument = computed(() =>
     releaseDocument(this.facade.issue(), this.series()),
   );
-  protected readonly releaseDocumentKey = computed(() =>
-    releaseDocumentKey(this.releaseDocument()),
+  /** Which document readers are given: a link is served before what the release makes. */
+  protected readonly servedDocument = computed(() =>
+    servedDocument(this.facade.issue(), this.series()),
   );
+  protected readonly releaseDocumentKey = computed(() => releaseDocumentKey(this.servedDocument()));
 
   /**
    * A series whose document is uploaded by hand puts that card first, open.
@@ -2644,20 +2655,18 @@ export class IssueDetail {
   private readonly linkDrafts = signal<Readonly<Record<string, string>>>({});
 
   /**
-   * The link box's value — never the repository address of a generated file.
+   * The link box's value — never the address of the issue's own file.
    *
-   * The box sets an EXTERNAL link, and a repository path typed back into it
-   * would store the app's own file location as if somebody else were hosting the
-   * document. The resolved address lives on the row above and is copied from
-   * there.
+   * That address typed back into the box would store the file's own location as
+   * if somebody else were hosting the document. It lives on the row above and is
+   * copied from there.
    */
   protected linkDraft(lang: string): string {
     const drafts = this.linkDrafts();
     if (lang in drafts) {
       return drafts[lang];
     }
-    const stored = this.documentRows().find((r) => r.lang === lang)?.link ?? '';
-    return isExternalLink(stored) ? stored : '';
+    return this.documentRows().find((r) => r.lang === lang)?.link ?? '';
   }
 
   protected onLinkInput(lang: string, value: string): void {

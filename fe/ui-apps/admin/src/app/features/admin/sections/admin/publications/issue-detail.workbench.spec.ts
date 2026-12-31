@@ -1741,18 +1741,18 @@ describe('IssueDetail — the document card', () => {
     const FILE = '/rest/repo/file/x/EfS-36.pdf';
     const ELSEWHERE = 'https://example.test/EfS-36.pdf';
 
-    async function badge(
-      desc: Partial<PublicationIssue['descs'][number]>,
-    ): Promise<string | undefined> {
+    async function row(desc: Partial<PublicationIssue['descs'][number]>): Promise<Element> {
       const { fixture } = setup({
         status: 'PUBLISHED',
         descs: [{ lang: 'da', name: 'Uge 36', ...desc }],
       });
       await fixture.whenStable();
-      return root(fixture)
-        .querySelector('[data-testid="issue-document-row"] .status-badge')
-        ?.textContent?.trim();
+      return root(fixture).querySelector('[data-testid="issue-document-row"]')!;
     }
+
+    const badgeOf = (shown: Element) => shown.querySelector('.status-badge')?.textContent?.trim();
+    const badge = async (desc: Partial<PublicationIssue['descs'][number]>) =>
+      badgeOf(await row(desc));
 
     it('says a link is a link', async () => {
       expect(await badge({ link: ELSEWHERE, href: ELSEWHERE })).toBe(
@@ -1761,14 +1761,37 @@ describe('IssueDetail — the document card', () => {
     });
 
     it('says a link set over an uploaded file is a link', async () => {
-      expect(
-        await badge({
-          link: ELSEWHERE,
-          href: ELSEWHERE,
-          fileName: 'EfS-36.pdf',
-          fileSource: 'UPLOADED',
-        }),
-      ).toBe('admin.publications.issue.externalLink');
+      const shown = await row({
+        link: ELSEWHERE,
+        href: ELSEWHERE,
+        fileName: 'EfS-36.pdf',
+        fileSource: 'UPLOADED',
+      });
+      expect(badgeOf(shown)).toBe('admin.publications.issue.externalLink');
+      // The row opens the link, so it is the link it names and not the file behind it.
+      expect(shown.querySelector(`a[href="${ELSEWHERE}"]`)!.textContent.trim()).toBe(ELSEWHERE);
+    });
+
+    /** Only the issue's own file is no link: an address with a repository path may be any other. */
+    it.each([
+      ['another publication’s file', '/rest/repo/file/publications/9/other.pdf'],
+      ['a file on another host', 'https://example.test/rest/repo/file/x/EfS-36.pdf'],
+    ])('says a link to %s set over an uploaded file is a link', async (_case, link) => {
+      const shown = await row({
+        link,
+        href: link,
+        fileName: 'EfS-36.pdf',
+        fileSource: 'UPLOADED',
+      });
+      expect(badgeOf(shown)).toBe('admin.publications.issue.externalLink');
+      expect(shown.querySelector('a')!.textContent.trim()).toBe(link);
+    });
+
+    it('knows its own file in the encoded spelling a carried-over link has', async () => {
+      const link = '/rest/repo/file/x/EfS%20uge%2036.pdf';
+      const shown = await row({ link, href: link, fileName: 'EfS uge 36.pdf' });
+      expect(badgeOf(shown)).toBeUndefined();
+      expect(shown.querySelector('a')!.textContent.trim()).toBe('EfS uge 36.pdf');
     });
 
     it('says an uploaded file is uploaded', async () => {
@@ -1827,13 +1850,21 @@ describe('IssueDetail — the document card', () => {
   /**
    * The link box sets an EXTERNAL address.
    *
-   * A repository path typed back into it would store the app's own file location
-   * as if somebody else were hosting the document.
+   * The address of the issue's own file typed back into it would store it as if
+   * somebody else were hosting the document. Every other stored link is shown,
+   * so nobody has to guess what is served.
    */
-  it('never seeds the link box from a repository address', async () => {
+  it.each([
+    ['is empty for the address of the issue’s own file', '/rest/repo/file/x/EfS-36.pdf', ''],
+    [
+      'shows a stored link to another repository file',
+      '/rest/repo/file/y/other.pdf',
+      '/rest/repo/file/y/other.pdf',
+    ],
+  ])('the link box %s', async (_case, link, shown) => {
     const { fixture } = setup({
       status: 'OPEN',
-      descs: [{ lang: 'da', name: 'Uge 36', link: '/rest/repo/file/x/EfS-36.pdf' }],
+      descs: [{ lang: 'da', name: 'Uge 36', fileName: 'EfS-36.pdf', link }],
     });
     root(fixture)
       .querySelector<HTMLButtonElement>('[data-testid="issue-document-toggle"]')!
@@ -1841,7 +1872,7 @@ describe('IssueDetail — the document card', () => {
     await fixture.whenStable();
 
     const box = root(fixture).querySelector<HTMLInputElement>('input[type="url"]')!;
-    expect(box.value).toBe('');
+    expect(box.value).toBe(shown);
   });
 });
 
@@ -2116,18 +2147,68 @@ describe('IssueDetail — releasing', () => {
   const da = { lang: 'da', name: 'Uge 36' };
   const uploadedDesc = (lang: string) =>
     ({ lang, name: 'Uge 36', fileSource: 'UPLOADED', fileSourceSticky: true }) as const;
+  const said = (shown: string) =>
+    [...shown.matchAll(/admin\.publications\.publish\.document\.(\w+)/g)].map((m) => m[1]);
 
   it.each([
     ['a series of uploads', 'UPLOADED_FILE', [uploadedDesc('da')], 'uploaded'],
     ['a series of uploads still waiting for its file', 'UPLOADED_FILE', [da], 'uploaded'],
+    // A link is served before a file, so an uploads series given links has them for its document.
+    [
+      'a series of uploads whose document is a link',
+      'UPLOADED_FILE',
+      [
+        { ...uploadedDesc('da'), link: 'https://x.dk/a' },
+        { ...uploadedDesc('en'), link: 'https://x.dk/b' },
+      ],
+      'link',
+    ],
+    [
+      'a series of uploads with a link in one language',
+      'UPLOADED_FILE',
+      [uploadedDesc('da'), { ...uploadedDesc('en'), link: 'https://x.dk/b' }],
+      'uploadedAndLink',
+    ],
+    // A carried-over issue holds the address of its own file as its link.
+    [
+      'a series of uploads whose link is its own file',
+      'UPLOADED_FILE',
+      [{ ...uploadedDesc('da'), fileName: 'a.pdf', link: '/rest/repo/file/publications/1/a.pdf' }],
+      'uploaded',
+    ],
+    [
+      'a series of uploads linked to another publication’s file',
+      'UPLOADED_FILE',
+      [{ ...uploadedDesc('da'), fileName: 'a.pdf', link: '/rest/repo/file/publications/2/b.pdf' }],
+      'link',
+    ],
     ['a series of links', 'EXTERNAL_LINK', [{ ...da, link: 'https://x.dk/a' }], 'link'],
+    ['a series of links given a file', 'EXTERNAL_LINK', [uploadedDesc('da')], 'uploaded'],
     ['a generated series', 'GENERATED_FROM_QUERY', [da], 'generated'],
-    // A link does not stop the release from generating the document.
+    // The release generates the document all the same, and readers are given the link.
     [
       'a generated series with a link',
       'GENERATED_FROM_QUERY',
       [{ ...da, link: 'https://x.dk/a' }],
-      'generated',
+      'link',
+    ],
+    [
+      'a generated series with a link set over an uploaded file',
+      'GENERATED_FROM_QUERY',
+      [{ ...uploadedDesc('da'), link: 'https://x.dk/a' }],
+      'link',
+    ],
+    [
+      'a generated series with a link in one language',
+      'GENERATED_FROM_QUERY',
+      [da, { ...da, lang: 'en', link: 'https://x.dk/b' }],
+      'generatedAndLink',
+    ],
+    [
+      'a generated series with a link, a file and neither',
+      'GENERATED_FROM_QUERY',
+      [da, uploadedDesc('en'), { ...da, lang: 'kl', link: 'https://x.dk/c' }],
+      'uploadedGeneratedAndLink',
     ],
     [
       'a generated series with every document uploaded',
@@ -2149,8 +2230,6 @@ describe('IssueDetail — releasing', () => {
       contentMode,
     } as PublicationSeries);
 
-    const said = (shown: string) =>
-      [...shown.matchAll(/admin\.publications\.publish\.document\.(\w+)/g)].map((m) => m[1]);
     expect(
       said(root(fixture).querySelector('[data-testid="issue-release"]')!.textContent!),
     ).toEqual([origin]);
@@ -2162,24 +2241,36 @@ describe('IssueDetail — releasing', () => {
 
   /**
    * A report tailored onto one issue of a series of links makes the release
-   * generate the document, so the text does not say that only the link is used.
+   * generate the document of a language without a link; a link is served before it.
    */
-  it('names a generated document for a linked issue with a report of its own', async () => {
-    const { fixture } = setup(
-      { status: 'OPEN', reportId: 'ntm', descs: [{ ...da, link: 'https://x.dk/a' }] },
-      { ...WEEKLY, reportId: undefined, contentMode: 'EXTERNAL_LINK' } as PublicationSeries,
-    );
+  it.each([
+    ['link', [{ ...da, link: 'https://x.dk/a' }]],
+    [
+      'generatedAndLink',
+      [
+        { ...da, link: 'https://x.dk/a' },
+        { ...da, lang: 'en' },
+      ],
+    ],
+    ['generated', [da]],
+  ])(
+    'says %s for an issue of a series of links with a report of its own',
+    async (origin, descs) => {
+      const { fixture } = setup({ status: 'OPEN', reportId: 'ntm', descs }, {
+        ...WEEKLY,
+        reportId: undefined,
+        contentMode: 'EXTERNAL_LINK',
+      } as PublicationSeries);
 
-    expect(root(fixture).querySelector('[data-testid="issue-release"]')!.textContent).toContain(
-      'admin.publications.publish.document.generated',
-    );
+      expect(
+        said(root(fixture).querySelector('[data-testid="issue-release"]')!.textContent!),
+      ).toEqual([origin]);
 
-    button(fixture, 'admin.publications.issue.publish')!.click();
-    await fixture.whenStable();
-    const dialog = document.querySelector('.dialog-panel')!.textContent;
-    expect(dialog).toContain('admin.publications.publish.document.generated');
-    expect(dialog).not.toContain('admin.publications.publish.document.link');
-  });
+      button(fixture, 'admin.publications.issue.publish')!.click();
+      await fixture.whenStable();
+      expect(said(document.querySelector('.dialog-panel')!.textContent!)).toEqual([origin]);
+    },
+  );
 
   /** A publication that is only a reference has no document to say anything about. */
   it('says nothing about a document for a reference-only series', async () => {

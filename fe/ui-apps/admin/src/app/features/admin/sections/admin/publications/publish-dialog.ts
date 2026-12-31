@@ -558,8 +558,12 @@ export class PublishDialog {
    * Every signal is read before the branch, so none goes untracked on the pass
    * that takes the first one.
    */
-  private readonly railCutoff = computed<{ publicId: string; cutoff?: number } | undefined>(() => {
+  private readonly railCutoff = computed<
+    { publicId: string; lang: string; cutoff?: number } | undefined
+  >(() => {
     const open = this.visible();
+    // The rail names messages and issues, in the language it is asked in.
+    const lang = this.language.selectedLanguage();
     const publicId = this.issue().publicId;
     const planned = this.plannedCutoff();
     const plannedMode = this.mode() === 'PLANNED';
@@ -571,9 +575,11 @@ export class PublishDialog {
     if (plannedMode) {
       // Nothing to ask when the screen is already read there: the rows and the
       // count handed in were taken at this very instant.
-      return readAtPlanned || planned === undefined ? undefined : { publicId, cutoff: planned };
+      return readAtPlanned || planned === undefined
+        ? undefined
+        : { publicId, lang, cutoff: planned };
     }
-    return readAtPlanned ? { publicId } : undefined;
+    return readAtPlanned ? { publicId, lang } : undefined;
   });
 
   /**
@@ -586,29 +592,33 @@ export class PublishDialog {
    */
   private readonly railState = toSignal(
     toObservable(this.railCutoff).pipe(
-      distinctUntilChanged((a, b) => a?.publicId === b?.publicId && a?.cutoff === b?.cutoff),
+      distinctUntilChanged(
+        (a, b) => a?.publicId === b?.publicId && a?.cutoff === b?.cutoff && a?.lang === b?.lang,
+      ),
       switchMap((request) => {
         if (!request) {
           return of(NO_RAIL);
         }
-        return this.api.publishChecklist(request.publicId, false, request.cutoff).pipe(
-          map(
-            (checklist): CutoffRail => ({
-              rows: checklist.rows.filter(
-                (row) => !row.passed && row.acknowledgeable && row.applicable !== false,
-              ),
-              // The count the rail was computed over: same resolution, same
-              // instant, so the sentence above the boxes and the boxes
-              // themselves describe one release.
-              memberCount: checklist.memberCount,
-              release: checklist.release,
-              loading: false,
-              failed: false,
-            }),
-          ),
-          catchError(() => of<CutoffRail>({ loading: false, failed: true })),
-          startWith<CutoffRail>({ loading: true, failed: false }),
-        );
+        return this.api
+          .publishChecklist(request.publicId, false, request.cutoff, request.lang)
+          .pipe(
+            map(
+              (checklist): CutoffRail => ({
+                rows: checklist.rows.filter(
+                  (row) => !row.passed && row.acknowledgeable && row.applicable !== false,
+                ),
+                // The count the rail was computed over: same resolution, same
+                // instant, so the sentence above the boxes and the boxes
+                // themselves describe one release.
+                memberCount: checklist.memberCount,
+                release: checklist.release,
+                loading: false,
+                failed: false,
+              }),
+            ),
+            catchError(() => of<CutoffRail>({ loading: false, failed: true })),
+            startWith<CutoffRail>({ loading: true, failed: false }),
+          );
       }),
     ),
     { initialValue: NO_RAIL },
