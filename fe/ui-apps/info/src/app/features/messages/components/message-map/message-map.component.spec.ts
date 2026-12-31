@@ -292,6 +292,28 @@ describe('MessageMapComponent', () => {
     ]);
   });
 
+  // To the eye by the small flag, or by the code of a language the build ships no flag for.
+  it('shows the language of a title in the panel that is not in the language of the page', () => {
+    const fixture = createMap(
+      {
+        messages: [
+          { ...MESSAGES[0], descs: [{ lang: 'en', title: 'Firing exercises' }] },
+          { ...MESSAGES[1], descs: [{ lang: 'da', title: 'Skydeøvelser' }] },
+          { ...MESSAGES[1], id: 'm9', descs: [{ lang: 'zz', title: 'Fíríng' }] },
+        ],
+        showNoPosMessages: true,
+      },
+      { config: { defaultLanguage: 'zz' } },
+    );
+
+    const marks = [
+      ...(fixture.nativeElement as HTMLElement).querySelectorAll(
+        '#no-pos-messages app-language-flag',
+      ),
+    ].map((mark) => mark.querySelector('img')?.alt ?? mark.textContent!.trim());
+    expect(marks).toEqual(['[English flág]', 'DA', '']);
+  });
+
   // The list of an issue being browsed holds its cancelled messages: they stay findable in the
   // list views, but the chart of the list draws only what may still be in force.
   it('draws no cancelled message of a list, and leaves it out of the panel beside the chart', () => {

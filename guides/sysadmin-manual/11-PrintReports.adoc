@@ -79,6 +79,12 @@ formatting, with a warning in the log that names the message and the field. The 
 are printed as plain text. The stored message is not changed, and a template needs no
 code for this.
 
+The `@line` directive, which prints the details text in Niord's own templates, writes the text's HTML on one
+line. A code block (`pre`) in it keeps its line breaks and its spaces, in a PDF as in a mail. Only with
+`format="navtex"` or a `maxLength` does it flow with the rest, since the text then gets lines of its own. In a PDF,
+the letters of a code block are not of equal width, so columns made with spaces line up only roughly. Use a table
+where the columns matter.
+
 While Niord makes a PDF, each title, subject and details text of the messages carries a short mark in front, which
 Niord removes before it lays out the pages, so a template prints these texts and does not compare, sort, measure or
 cut them from the start. The debug HTML, which a signed-in user gets with `debug=true` on the PDF's address, does not
@@ -103,7 +109,8 @@ that messages use, such as ≥, ≤, the minus sign and →. The style sheet `/c
 report templates link to, already does so, also for text marked as code. A template that does not link to it must name
 the font for `pre` and `code` too, which are otherwise set in _Courier_. _Helvetica_, _Times_ and _Courier_ also work,
 but have only the Western European characters. A character that the font lacks is left out of the PDF, also when a
-later font in the list has it, and a warning in the log names the characters left out and the font.
+later font in the list has it, and a warning in the log names the characters left out and the font. A non-breaking
+hyphen (U+2011) is printed as an ordinary hyphen, and the line does not break at it.
 
 On a test system (see <<test-system,A Test System>>), Niord adds two marks to every PDF it makes, whatever the
 template says: _TEST DATA - NOT FOR NAVIGATION_ in large red letters at the top of the first page, and a large

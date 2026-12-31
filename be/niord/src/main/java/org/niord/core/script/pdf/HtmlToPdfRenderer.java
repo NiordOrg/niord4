@@ -225,7 +225,8 @@ public class HtmlToPdfRenderer {
         }
 
         doc.head().appendElement("style").attr("type", "text/css").appendChild(new DataNode(
-                "@page { @" + box + " { content: " + cssString(mapCredit) + "; font-size: 6pt; color: #666;"
+                "@page { @" + box + " { content: " + cssString(mapCredit) + ";"
+                        + " font-family: \"Liberation Sans\", Helvetica; font-size: 6pt; color: #666;"
                         + " vertical-align: top; padding-top: 5px; } }"));
     }
 

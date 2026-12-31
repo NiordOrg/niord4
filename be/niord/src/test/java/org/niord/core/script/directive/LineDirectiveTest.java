@@ -162,4 +162,47 @@ public class LineDirectiveTest {
                     "missing-body error should surface as a TemplateException carrying the description");
         }
     }
+
+    /** Renders the body as the details of a message are rendered, or with the given parameters. */
+    private static String line(String params, String body) throws Exception {
+        Map<String, Object> data = data();
+        data.put("line", new LineDirective());
+        data.put("details", body);
+        return render("<@line" + params + ">${details}</@line>", data);
+    }
+
+    /** A pre block keeps its line breaks, its spaces and its punctuation; the text around it still flows. */
+    @Test
+    public void aPreBlockKeepsItsLinesAndSpaces() throws Exception {
+        String block = "<pre class=\"x\"><code>buoy A   5 m\n\n  buoy BB  7 m , lit</code></pre>";
+        Assertions.assertEquals("<p>a b, c</p> " + block + " <p>d e</p>\n",
+                line("", " <p>a\n  b , c</p>\n" + block + "\r\n<p>d   e</p> "));
+    }
+
+    /** Every pre block is kept, in either case of the tag, and what stands between two of them flows. */
+    @Test
+    public void everyPreBlockIsKept() throws Exception {
+        Assertions.assertEquals("<pre>a  b</pre> x y <PRE>c\nd</PRE>\n",
+                line("", "<pre>a  b</pre>\nx   y\n<PRE>c\nd</PRE>"));
+    }
+
+    /** The case is changed in a pre block as in the text around it. */
+    @Test
+    public void theCaseOfAPreBlockIsChanged() throws Exception {
+        Assertions.assertEquals("X <PRE>A\n  B</PRE>\n", line(" case=\"upper\"", "x\n<pre>a\n  b</pre>"));
+    }
+
+    /** NAVTEX text and text cut to a length have lines of their own, so a pre block flows there. */
+    @Test
+    public void aPreBlockFlowsInNavtexTextAndInTextCutToALength() throws Exception {
+        String body = "<pre>a\n   b</pre>";
+        Assertions.assertEquals("<PRE>A B</PRE>\n", line(" format=\"navtex\"", body));
+        Assertions.assertEquals("<pre>a b</pre>\n", line(" maxLength=40", body));
+    }
+
+    /** Text that only looks like a pre block, or a block nothing ends, flows as before. */
+    @Test
+    public void whatIsNoWholePreBlockFlows() throws Exception {
+        Assertions.assertEquals("<present>a b</present> <pre>c d\n", line("", "<present>a\n b</present>\n<pre>c\n d"));
+    }
 }
