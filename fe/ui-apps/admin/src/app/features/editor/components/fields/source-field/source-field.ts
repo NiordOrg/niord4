@@ -73,11 +73,13 @@ export class SourceField {
 
   protected readonly sourcesControl = computed(() => this.sourcesField()());
 
-  // The closed row shows the interface language's source, as the Title and Subject rows do.
-  protected readonly primarySource = computed<string>(
-    () =>
-      this.desc.descForLangOrDefault(this.facade.message()?.descs, this.language.selectedLanguage())
-        ?.source ?? '',
+  // The closed row shows the source in the interface language, or the first there is.
+  protected readonly primarySource = computed<string>(() =>
+    this.desc.textForLangOrDefault(
+      this.facade.message()?.descs,
+      this.language.selectedLanguage(),
+      'source',
+    ),
   );
 
   protected onSourceInput({ lang, value }: LocalizedValueInput): void {

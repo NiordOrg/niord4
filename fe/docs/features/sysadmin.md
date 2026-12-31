@@ -344,8 +344,9 @@ descriptions — so neither a domain switch nor a language switch affects the pa
 
 The field that takes such a path (`components/script-resources-field/`: mailing-list triggers,
 promulgation types, reports, categories) reads the catalogue once a path is entered and says under a
-path that nothing has. It is a warning and never blocks Save: what uses a script may be set up before
-the script is made.
+path that nothing has. While a path is marked it reads the catalogue again when an entry is finished
+and when the window gets the focus back, so a script made in another tab clears the mark. It is
+a warning and never blocks Save: what uses a script may be set up before the script is made.
 
 - **The database is the source of truth.** A deployed database commonly carries resources that are
   _newer_ than any copy checked into a source tree — branding, contact details and wording change in

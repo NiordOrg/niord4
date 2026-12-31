@@ -104,6 +104,21 @@ describe('SourceField', () => {
     expect(el.textContent).toContain('Danish source');
   });
 
+  it('shows the source there is when the interface language has a title but no source', async () => {
+    const { fixture, fields, facade, el } = setup();
+    fields.expanded.set(false);
+    facade.messageState.set({
+      id: 'm',
+      descs: [
+        { lang: 'en', title: 'English title' },
+        { lang: 'da', source: 'Danish source' },
+      ],
+    });
+    await fixture.whenStable();
+    expect(el.textContent).toContain('Danish source');
+    expect(el.textContent).not.toContain('editor.field.source.empty');
+  });
+
   it('renders the editable form sources (not the message descs)', async () => {
     const { fixture, host, facade, textInputs } = setup();
     host.form.sources().value.set({ en: 'user draft', da: '' });

@@ -127,10 +127,12 @@ export class AreasVicinityField {
   // The closed row is in the interface language: the areas' names and the message's own vicinity.
   protected readonly areaSummary = entityNamesInLanguage('/areas/search', () => this.areaRefs());
 
-  protected readonly primaryVicinity = computed<string>(
-    () =>
-      this.desc.descForLangOrDefault(this.facade.message()?.descs, this.language.selectedLanguage())
-        ?.vicinity ?? '',
+  protected readonly primaryVicinity = computed<string>(() =>
+    this.desc.textForLangOrDefault(
+      this.facade.message()?.descs,
+      this.language.selectedLanguage(),
+      'vicinity',
+    ),
   );
 
   protected readonly hasAreas = computed<boolean>(

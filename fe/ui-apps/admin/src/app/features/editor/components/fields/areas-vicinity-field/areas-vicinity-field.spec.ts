@@ -178,6 +178,19 @@ describe('AreasVicinityField', () => {
     expect(text()).not.toContain('English vicinity');
   });
 
+  it('shows the vicinity there is when the interface language has a title but no vicinity', () => {
+    const { fixture, facade } = setup();
+    facade.applyLoaded({
+      ...draft,
+      descs: [
+        { lang: 'en', title: 'English title' },
+        { lang: 'da', vicinity: 'Danish vicinity' },
+      ],
+    });
+    fixture.detectChanges();
+    expect((fixture.nativeElement as HTMLElement).textContent).toContain('Danish vicinity');
+  });
+
   it('looks up the name of a just picked area, which holds one language, after a switch', async () => {
     const { fixture, facade, child, language } = setup();
     const http = TestBed.inject(HttpTestingController);

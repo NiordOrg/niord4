@@ -22,6 +22,7 @@
                 [value]="path"
                 [disabled]="disabled()"
                 (input)="onPathInput(index, $any($event.target).value)"
+                (change)="lookAgain()"
                 [attr.aria-label]="'admin.scriptResources.field.path' | transloco"
                 [attr.aria-describedby]="isUnknown(path) ? noteId + '-' + index : null"
               />
@@ -95,6 +96,7 @@
       [value]="single()"
       [disabled]="disabled()"
       (input)="onSingleInput($any($event.target).value)"
+      (change)="lookAgain()"
       (blur)="touch.emit()"
       [attr.aria-label]="'admin.scriptResources.field.path' | transloco"
       [attr.aria-describedby]="isUnknown(single()) ? noteId : null"

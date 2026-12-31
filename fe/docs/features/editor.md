@@ -297,9 +297,11 @@ after it: a flag, the label, the date and the calendar days to it ("in 43 days",
 ### Languages in the closed rows
 
 A closed row shows its text in the interface language and falls back to the message's first language
-(`MessageDescService.descForLangOrDefault`). An area or a category that was just picked holds the
-one language it was searched in, so after a switch its name is read from the search-by-id endpoint
-for the row's text alone (`util/entity-names.util.ts`); the message keeps what the picker gave it.
+(`MessageDescService.descForLangOrDefault`). A language that has a title but no source or vicinity
+is common, so Source and Areas fall back to the first language that has that text
+(`textForLangOrDefault`). An area or a category that was just picked holds the one language it was
+searched in, so after a switch its name is read from the search-by-id endpoint for the row's text
+alone (`util/entity-names.util.ts`); the message keeps what the picker gave it.
 
 ### The adjust round-trip
 

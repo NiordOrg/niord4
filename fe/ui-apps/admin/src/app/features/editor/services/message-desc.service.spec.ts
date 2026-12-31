@@ -37,6 +37,29 @@ describe('MessageDescService', () => {
     });
   });
 
+  describe('textForLangOrDefault', () => {
+    it('gives the text of the language', () => {
+      const descs = [
+        { lang: 'en', source: 'S-en' },
+        { lang: 'da', source: 'S-da' },
+      ];
+      expect(service().textForLangOrDefault(descs, 'da', 'source')).toBe('S-da');
+    });
+
+    it('gives the first text there is when the language has a desc but no text', () => {
+      const descs = [{ lang: 'en', title: 'EN', source: ' ' }, da, { lang: 'fr', source: 'S-fr' }];
+      const desc = service();
+      expect(desc.textForLangOrDefault(descs, 'en', 'source')).toBe('S-fr');
+      expect(desc.textForLangOrDefault(descs, 'da', 'source')).toBe('S-fr');
+    });
+
+    it('is empty when no language has a text', () => {
+      const desc = service();
+      expect(desc.textForLangOrDefault([en, da], 'en', 'source')).toBe('');
+      expect(desc.textForLangOrDefault(undefined, 'en', 'source')).toBe('');
+    });
+  });
+
   describe('sortMessageDescs', () => {
     it('orders by the languages list without mutating the source', () => {
       const source: MessageDescription[] = [da, en];

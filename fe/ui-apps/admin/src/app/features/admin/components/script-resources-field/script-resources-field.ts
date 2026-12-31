@@ -61,7 +61,7 @@ let noteSeq = 0;
       opacity: 0.4;
     }
   `,
-  host: { class: 'block' },
+  host: { class: 'block', '(window:focus)': 'lookAgain()' },
 })
 export class ScriptResourcesField implements FormValueControl<string | readonly string[]> {
   readonly multiple = input(false);
@@ -128,6 +128,9 @@ export class ScriptResourcesField implements FormValueControl<string | readonly 
       : undefined,
   );
 
+  /** Picked here: the picker reads a list of its own, which may be newer than the catalog. */
+  private readonly pickedPaths = signal<ReadonlySet<string>>(new Set());
+
   private enteredPaths(): readonly string[] {
     return this.multiple() ? this.paths() : [this.single()];
   }
@@ -135,7 +138,24 @@ export class ScriptResourcesField implements FormValueControl<string | readonly 
   /** Says nothing without the catalog. The server looks a path up whatever its case, so this does. */
   protected isUnknown(path: string): boolean {
     const known = this.knownPaths();
-    return known !== undefined && path.trim() !== '' && !known.has(path.toLowerCase());
+    const wanted = path.toLowerCase();
+    return (
+      known !== undefined &&
+      path.trim() !== '' &&
+      !known.has(wanted) &&
+      !this.pickedPaths().has(wanted)
+    );
+  }
+
+  /**
+   * Reads the catalog again when it lacks an entered path: the template may have been made since,
+   * typically in the tab the pencil opens. Asked when an entry is finished and when the window
+   * gets the focus back, not at each keystroke, as the answer carries every script's text.
+   */
+  protected lookAgain(): void {
+    if (this.enteredPaths().some((path) => this.isUnknown(path))) {
+      this.catalog.reload();
+    }
   }
 
   /** Snapshot of the paths for the template (iteration + length checks). */
@@ -214,6 +234,7 @@ export class ScriptResourcesField implements FormValueControl<string | readonly 
   }
 
   protected onPicked(path: string): void {
+    this.pickedPaths.update((picked) => new Set(picked).add(path.toLowerCase()));
     if (this.pickTarget === 'single') {
       this.onSingleInput(path);
     } else {
