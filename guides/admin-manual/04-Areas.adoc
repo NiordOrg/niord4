@@ -165,7 +165,8 @@ Editors. The extent is saved with *Save area*, like the other fields.
   it on the new parent, or on the empty space below the tree to make it a root area. Niord asks
   first (_Move area?_) and names the area and its new parent. When the editor holds unsaved changes
   to the area you move, or to one of its sub-areas, Niord asks about them before that, since the
-  move closes the editor. An area cannot move under one of its
+  move closes the editor. The same goes for unsaved changes to an inactive area that you move another
+  area under, because an active area makes the areas above it active. An area cannot move under one of its
   own sub-areas: Niord then says _The area was not moved_ and gives the reason.
 
 [#deleting-an-area]

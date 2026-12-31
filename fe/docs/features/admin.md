@@ -213,8 +213,10 @@ Toolbar and tree:
   that cross (409). Re-parenting is drag-only: dropping on a node moves the area under it, dropping
   on empty space moves it to the root, and a confirm names the target parent or the root. A drop on
   one of the node's own descendants asks and sends nothing, and a toast says why. The move closes the
-  editor when it holds the moved area or one below it, which was read with its old parents, so unsaved
-  changes there are asked about first; the editor of any other area stays open as it is.
+  editor when it holds the moved area or one below it, which was read with its old parents, or an
+  inactive area that is the new parent or stands above it, which the server makes active: a save of
+  what was read before would undo either. Unsaved changes there are asked about first; the editor of
+  any other area stays open as it is.
 - Every mutation refetches the tree — the server is the authority on the resulting order.
 
 Cog actions:

@@ -337,6 +337,57 @@ describe('AreasPage, a move with unsaved text in the editor', () => {
     expect(page.editorDirty()).toBe(true);
   });
 
+  // The move makes an inactive parent active, and a save of what was read before would undo that.
+  it.each([
+    { what: 'the new parent', open: 4 },
+    { what: 'above the new parent', open: 5 },
+  ])('asks first when the inactive area being edited is $what', ({ open }) => {
+    const inactive = (id: number, children: readonly AreaRef[] = []) => ({
+      ...node(id, children),
+      active: false,
+    });
+    const tree = [inactive(5, [inactive(4)]), leaf(3)];
+    const { page, confirm, answers, changed } = setup({}, tree);
+    page.select(inactive(open));
+    answers.get(open)!.next({ id: open, active: false, descs: [] });
+    page.editorDirty.set(true);
+
+    page.onNodeMoved({ movedId: 3, targetParentId: 4 });
+    expect(confirm.active()?.header).toBe('shared.discard.header');
+    answer(confirm, true);
+    expect(confirm.active()?.header).toBe('admin.areas.confirmMove.header');
+    answer(confirm, true);
+    expect(page.editorModel()?.area.id).toBe(open);
+    changed.next(null);
+    expect(page.editorModel()).toBeUndefined();
+  });
+
+  it('a move under an inactive area leaves the new sub-area being typed for it alone', () => {
+    const parent = { ...node(4), active: false };
+    const { page, confirm, answers, changed } = setup({}, [parent, leaf(3)]);
+    page.select(parent);
+    answers.get(4)!.next({ id: 4, active: false, descs: [] });
+    page.add();
+    page.editorDirty.set(true);
+
+    page.onNodeMoved({ movedId: 3, targetParentId: 4 });
+    expect(confirm.active()?.header).toBe('admin.areas.confirmMove.header');
+    answer(confirm, true);
+    changed.next(null);
+    expect(page.editorModel()?.mode).toBe('add');
+  });
+
+  it('a move under the active area being edited leaves its text alone', () => {
+    const { page, confirm, changed } = openTyped();
+
+    page.onNodeMoved({ movedId: 3, targetParentId: 2 });
+    expect(confirm.active()?.header).toBe('admin.areas.confirmMove.header');
+    answer(confirm, true);
+    changed.next(null);
+    expect(page.editorModel()?.area.id).toBe(2);
+    expect(page.editorDirty()).toBe(true);
+  });
+
   it('a move of another area asks about the move alone, and the text stays', () => {
     const { page, confirm, changed } = openTyped();
 

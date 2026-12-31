@@ -174,23 +174,37 @@ export abstract class HierarchicalAdminPage<
   }
 
   protected onNodeMoved(move: EntityTreeMove): void {
-    // The entry in the editor was read with its old parents and is closed by the move, so typed text
-    // would be lost. The editor of an entry the move does not touch stays open, and nothing is asked.
-    if (this.movesOpenEntry(move.movedId)) {
+    // A move that changes the entry in the editor closes it, so typed text would be lost. The editor
+    // of any other entry stays open, and nothing is asked.
+    if (this.changesOpenEntry(move)) {
       this.guardUnsaved(() => this.confirmMove(move));
     } else {
       this.confirmMove(move);
     }
   }
 
-  /** Whether the entry in the editor is the one that moves, or stands below it. */
-  private movesOpenEntry(movedId: number | string): boolean {
-    const open = this.selectedNode()?.id;
+  /**
+   * Whether the move makes what the editor has read stale. The moved entry and those below it were
+   * read with their old parents. An inactive entry that is the new parent, or stands above it, is made
+   * active by the server; a save of the old flag would make it, and all below it, inactive again.
+   */
+  private changesOpenEntry({ movedId, targetParentId }: EntityTreeMove): boolean {
+    const open = this.selectedNode();
     if (open === undefined) return false;
-    if (String(open) === String(movedId)) return true;
-    const moved = this.findNode(movedId);
-    const below = (moved?.children ?? []) as readonly TNode[];
-    return this.findNode(open, below) !== undefined;
+    if (this.isWithin(open.id, movedId)) return true;
+    return (
+      open.active === false &&
+      this.editorModel()?.mode !== 'add' &&
+      targetParentId !== null &&
+      this.isWithin(targetParentId, open.id)
+    );
+  }
+
+  /** Whether the entry `id` is the entry `rootId`, or stands below it. */
+  private isWithin(id: number | string, rootId: number | string): boolean {
+    if (String(id) === String(rootId)) return true;
+    const below = (this.findNode(rootId)?.children ?? []) as readonly TNode[];
+    return this.findNode(id, below) !== undefined;
   }
 
   private confirmMove(move: EntityTreeMove): void {
@@ -210,7 +224,7 @@ export abstract class HierarchicalAdminPage<
         this.moveEntity(Number(move.movedId), parentId).subscribe({
           next: () => {
             // Asked again: another entry can have been selected since, and stays, with its edits.
-            if (this.movesOpenEntry(move.movedId)) this.clearSelection();
+            if (this.changesOpenEntry(move)) this.clearSelection();
             this.refresh();
           },
           error: (error: unknown) =>
