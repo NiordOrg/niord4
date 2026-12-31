@@ -66,12 +66,16 @@ export function filePlaces(descs: readonly DocumentDesc[], oneFile: boolean): Fi
  * Whether one file serves every language, or each has its own.
  *
  * `undefined` where neither is so: a language is given a link, or some of the
- * languages share a file and others do not.
+ * languages share a file and others do not. With no place at all, nothing is
+ * given yet and the setting is the answer.
  */
 export function fileCount(
   places: readonly FilePlace[],
   oneFile: boolean,
 ): 'one' | 'each' | undefined {
+  if (places.length === 0) {
+    return oneFile ? 'one' : 'each';
+  }
   if (places.some((place) => place.readers.length < place.langs.length)) {
     return undefined;
   }

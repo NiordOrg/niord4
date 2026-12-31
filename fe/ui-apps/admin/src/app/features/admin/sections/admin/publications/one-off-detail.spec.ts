@@ -849,6 +849,20 @@ describe('OneOffDetail', () => {
     expect(element.textContent).toContain(EACH_FILE);
   });
 
+  it.each([
+    ['one file for every language', false, ONE_FILE, EACH_FILE],
+    ['a file per language', true, EACH_FILE, ONE_FILE],
+  ])(
+    'states the setting of a publication without a document: %s',
+    async (_case, each, said, not) => {
+      const { element } = await setup(holding('UPLOADED_FILE', each, [], 'OPEN'));
+
+      expect(element.textContent).toContain('admin.publications.oneOff.detail.noFile');
+      expect(element.textContent).toContain(said);
+      expect(element.textContent).not.toContain(not);
+    },
+  );
+
   /** A published address does not move, so languages that share a file are replaced together. */
   it('draws one row and one control for a released file its languages share', async () => {
     const { element } = await setup(

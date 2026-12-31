@@ -85,6 +85,8 @@ describe('fileCount', () => {
   it.each([
     ['one file', true, [file('da'), file('en', 'da')], 'one'],
     ['one file still to come', true, [none('da'), none('en')], 'one'],
+    ['no language yet, one file', true, [], 'one'],
+    ['no language yet, a file each', false, [], 'each'],
     ['two files under one file for all', true, [file('da'), file('en')], 'each'],
     ['a shared file under a file each', false, [file('da'), file('en', 'da')], 'one'],
     ['a file each', false, [file('da'), none('en')], 'each'],
