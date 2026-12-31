@@ -37,6 +37,14 @@ fullnameOverride: ""
 # local default) the upstream registries are used directly. The app image has no upstream
 # registry: locally it is the image scripts/build-image.sh builds, in a cluster the one
 # publish.yml pushed to the Harbor project under the same repository.
+#
+# Every component's image map also takes a `digest`, the image's content hash as the registry
+# it is pulled from gives it (sha256: and 64 lower-case hex digits; anything else fails the
+# render). "" or left out, the image is found by its tag. Set, the reference is
+# <registry>/<repository>:<tag>@sha256:<hex> and the pod runs that exact image, also when the
+# tag is pushed again later. The hash alone decides then and nothing compares the tag with it,
+# so the two are changed together. It says which image runs, not who built it: nothing checks
+# that. (postgres.cnpg.image is one full reference and takes its hash in it.)
 global:
   imageRegistry: ""
   # Pull secrets added to every pod this chart renders (Harbor refuses anonymous pulls).
@@ -128,6 +136,10 @@ app:
     # its image (not ":latest", so OrbStack uses the local image instead of pulling).
     # Set a tag only to run an image other than the one published with the chart.
     tag: ""
+    # The image's content hash, sha256:<64 hex digits>, to run that exact image; "" = found by
+    # its tag (see "Images and registry" above). While it is set, a new chart version or tag
+    # alone does not change the image that runs: change the hash with it.
+    digest: ""
     pullPolicy: IfNotPresent
   service:
     # Internal: reached by the nginx proxy, not exposed to the host directly.
@@ -226,6 +238,10 @@ info:
     # "" = the app image's tag (app.image.tag, or the chart's appVersion when that is ""), so the
     # site and the backend it reads are always the same version. Set one only to run another.
     tag: ""
+    # This image's own content hash, as app.image.digest is the app image's. It does not follow
+    # app.image.digest as the tag follows app.image.tag, since the two images differ in content:
+    # an environment that pins both sets both, from the same version.
+    digest: ""
     pullPolicy: IfNotPresent
   service:
     # Internal: reached through the Ingress below, or locally by a port-forward.

@@ -365,7 +365,9 @@ step is written, nothing is pushed.
 ### Staging
 
 Verified at the deploy step. Your deployment runs on the base product's chart: a namespace per
-environment with its values (the registry, your image and its tag); Keycloak in production mode with
+environment with its values (the registry, your image and its tag, and, to run one exact image also
+when its tag is pushed again, its content hash in `app.image.digest`, with the public site's own in
+`info.image.digest`; change a hash together with the version); Keycloak in production mode with
 its secret; a realm with the `niord-client-master` client carrying the `sysadmin` role, which alone
 brings the first sysadmin to the Sysadmin area in every domain (a `sysadmin` role on your first
 active domain's client is optional); and the bootstrap, run once after install, with the base
