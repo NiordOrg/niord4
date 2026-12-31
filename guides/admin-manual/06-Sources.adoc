@@ -46,6 +46,8 @@ image::SourcesEditPage.png[The Edit Source drawer, 324]
 
 | Abbreviation
 | The official abbreviation of the source, in each language. It is optional.
+  *Add sources…* in the message editor writes the abbreviation, or the name when there is none. In a
+  language where the source has neither, it writes the abbreviation or name of the default language.
 |===
 
 *Save Source* saves the source and closes the drawer; it can be clicked once you have changed

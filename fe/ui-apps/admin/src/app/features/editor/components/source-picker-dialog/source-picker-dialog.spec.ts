@@ -199,6 +199,19 @@ describe('SourcePickerDialog', () => {
     expect(fixture.componentInstance.visible()).toBe(false);
   });
 
+  it('writes a source without a Danish name into the Danish text as the default language names it', async () => {
+    const { fixture, sourcesAdded, getSource } = setup();
+    getSource.mockReturnValue(of(activeSource));
+    await open(fixture);
+
+    listCheckboxes()[0].click();
+    await fixture.whenStable();
+    addButton().click();
+    await fixture.whenStable();
+
+    expect(sourcesAdded).toHaveBeenCalledWith({ en: 'DMI', da: 'DMI' });
+  });
+
   it('flows the picked date into the composed text', async () => {
     const { fixture, sourcesAdded, dialog } = setup();
     await open(fixture);

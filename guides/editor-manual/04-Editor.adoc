@@ -236,8 +236,9 @@ a type and a message series, and that the publish-from date is not after the pub
 something is missing, a message says what, such as "Please specify the message series", and
 nothing is saved. The server checks more, such as how large the positions are
 (<<position-editor-limits>>). When it refuses the message, the text "The message was not saved:" is
-followed by the reason, and your changes stay in the editor. If your session has ended, the message is not
-saved either, and Niord says how to keep your changes (<<session-expired>>).
+followed by the reason, and your changes stay in the editor. The reason comes from the server and is
+in English. If your session has ended, the message is not saved either, and Niord says how to keep your
+changes (<<session-expired>>).
 
 * Saving a _Verified_ message makes it a _Draft_ again, because it must be verified anew. Niord
   asks you first: "Saving a verified message reverts it to Draft. Continue?".
@@ -825,7 +826,9 @@ image::MessageSourcesField.png[The Add message sources dialog, 400]
 *Filter* the list of sources and tick the ones to add. Each appears under *Selection*, where you
 give the *Date* of the information; the bin, *Remove*, takes it off again. *Add selection* writes the
 sources and their dates into the field, in every language, with that language's word for "and"
-before the last one.
+before the last one. It writes a source's abbreviation, or its name when it has no abbreviation.
+A source that has neither in a language is written into that language's text with its abbreviation or
+name in the deployment's default language.
 
 [#layout-editor-field]
 ==== Layout Field

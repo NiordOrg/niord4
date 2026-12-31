@@ -96,7 +96,8 @@ name. The menu has two items:
 
 * _Edit <your name>_ opens your account pages in the sign-in service, where you change your
   password and your profile.
-* _Logout_ logs you out.
+* _Logout_ logs you out. Another tab where Niord is open keeps working until its sign-in token ends,
+  at most five minutes later.
 
 image::ProfileMenu.png[Account Menu, 167]
 
@@ -150,6 +151,9 @@ The language menu at the right of the header chooses the language of the menus, 
 labels. The languages it lists are set up for each deployment: the base product comes with English
 only, and a country adds its own languages. Lists of messages show each message in the chosen
 language when the message has a text in it.
+
+When Niord refuses something, the notice often gives a reason that comes from the server. Such a
+reason is in English, whatever language you have chosen.
 
 As with the domain, the browser remembers your choice for the next time.
 

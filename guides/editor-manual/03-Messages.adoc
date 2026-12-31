@@ -255,8 +255,11 @@ case for a message ID with a slash, such as `A/1 2026`, for a word with a colon 
 When the text is exactly the ID of a message, and nothing else, that message is listed first, before the
 messages that match best, unless you have chosen how to sort the list.
 
+Words joined by a colon or a full stop without a space, such as `harbour:light` or `harbour.light`, are
+searched as one word. Type a space after the colon or the full stop to search for each of the words.
+
 When Niord refuses a search, for example because the text holds too many words, the error above the list
-gives the reason.
+gives the reason. The reason comes from the server and is in English.
 
 A system administrator can switch the text search to the database's own search (the setting
 _disableLucene_). The text filter then finds the messages that contain all the words you type, also
@@ -702,7 +705,8 @@ not have: _Ignore non-existing areas, categories and charts_, or _Create non-exi
 categories and charts_.
 
 |Message series|_If valid, preserve associated message series_ keeps a message's series when it
-belongs to the current domain; _Always assign the default series below_ puts every message in the
+belongs to a domain where you are an administrator, also when that is not the current domain. A message whose
+series does not gets the _Default message series_. _Always assign the default series below_ puts every message in the
 _Default message series_.
 
 |Tag|When you pick a tag, every imported message is added to it, beside the messages the tag already holds.
