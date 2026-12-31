@@ -59,6 +59,23 @@ describe('MessageMapViewComponent', () => {
     expect(alert.classList).toContain('pointer-events-none');
   });
 
+  // The words the list and the details view use, in the same kind of live region: there from the
+  // start, and silent while a read is on its way or has failed.
+  it('says there is nothing to show when the list is empty', () => {
+    const { fixture, store, el } = setUp();
+    const status = el.querySelector('[role="status"]')!;
+    expect(status.textContent!.trim()).toBe('');
+
+    store.empty.set(true);
+    fixture.detectChanges();
+    expect(status.textContent!.trim()).toBe('No messages to show');
+    expect(status.classList).toContain('pointer-events-none');
+
+    store.empty.set(false);
+    fixture.detectChanges();
+    expect(status.textContent!.trim()).toBe('');
+  });
+
   it('says it is reading while the list is on its way', () => {
     const { fixture, store, frame } = setUp({ loading: true });
     expect(frame.getAttribute('aria-busy')).toBe('true');

@@ -275,19 +275,29 @@ export class MessagesStore {
   /** Message id → the area heading printed above it. */
   readonly areaHeadings = computed(() => computeAreaHeadings(this.inForce()));
 
-  /** The sub-areas the filter bar offers for the current result set. */
-  readonly subAreas = computed<Area[]>(() =>
-    [...this.areaHeadings().values()].filter((area) => area.parent),
-  );
-
   /**
    * Which sub-areas are ticked. Held here rather than on the areas themselves — those come off
-   * the wire — and re-seeded to "none" whenever the offered set changes, so a tick never outlives
-   * the list it was made on.
+   * the wire — and re-seeded to "none" whenever a new list arrives or its language changes, so a
+   * tick never outlives the list it was made on. Active-now brings no new list, it narrows the
+   * one that is here, so the ticks stay when it is pressed.
    */
-  private readonly selectedSubAreaIds = linkedSignal<Area[], ReadonlySet<number>>({
-    source: this.subAreas,
+  private readonly selectedSubAreaIds = linkedSignal<Message[], ReadonlySet<number>>({
+    source: this.ordered,
     computation: () => new Set<number>(),
+  });
+
+  /**
+   * The sub-areas the filter bar offers: the ones that have rows, and the ticked ones even when
+   * active-now leaves them none, because a tick the reader cannot see cannot be taken away.
+   */
+  readonly subAreas = computed<Area[]>(() => {
+    const ticked = this.selectedSubAreaIds();
+    const withRows = new Set([...this.areaHeadings().values()].map((area) => area.id));
+    const offered = new Map<number, Area>();
+    for (const area of computeAreaHeadings(this.ordered()).values()) {
+      if (area.parent && (withRows.has(area.id) || ticked.has(area.id))) offered.set(area.id, area);
+    }
+    return [...offered.values()];
   });
 
   readonly subAreaSelection: Signal<ReadonlySet<number>> = this.selectedSubAreaIds;

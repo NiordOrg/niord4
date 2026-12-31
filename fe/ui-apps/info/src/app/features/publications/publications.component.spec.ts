@@ -179,6 +179,41 @@ describe('PublicationsComponent', () => {
     });
   }
 
+  // The backend answers with what is public at some time in the range, the part still to come
+  // included: asked to the end of this year, it lists what is published but not public yet.
+  describe('a range that reaches past this moment', () => {
+    const NOW = Date.UTC(2026, 5, 15, 10);
+
+    beforeEach(() => vi.useFakeTimers({ toFake: ['Date'], now: NOW }));
+    afterEach(() => vi.useRealTimers());
+
+    it('is asked for up to this moment only', async () => {
+      await setUp('Europe/Copenhagen');
+      await loadActive();
+      el().querySelectorAll<HTMLButtonElement>('.chip')[0].click();
+      await settle();
+
+      const request = historical();
+      expect(request.request.params.get('from')).toBe(String(Date.UTC(2025, 11, 31, 23)));
+      expect(request.request.params.get('to')).toBe(String(NOW));
+      request.flush([]);
+      await settle();
+      fixture.detectChanges();
+      // The shortcut and the To input still read as the year the reader asked for.
+      expect(pressed()[0]).toEqual(['2026', 'true']);
+      expect(component.endDate()).toBe('2026-12-31');
+    });
+
+    it('is not read at all when it has not begun', async () => {
+      await setUp('Europe/Copenhagen');
+      await loadActive();
+      component.setDateRange('2026-06-16', '2026-12-31');
+      await settle();
+      httpTesting.expectNone((r) => r.urlWithParams.includes('from='));
+      expect(component.historicalRows()).toEqual([]);
+    });
+  });
+
   it('crosses a month and a leap-day boundary the same way', async () => {
     await setUp('Europe/Copenhagen');
     await loadActive();

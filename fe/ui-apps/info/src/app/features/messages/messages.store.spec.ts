@@ -169,6 +169,43 @@ describe('MessagesStore', () => {
     expect(store.subAreaSelection().size).toBe(0);
   });
 
+  // The chip narrows the list that is already here; it does not bring a new one.
+  it('keeps the ticked sub-areas when active-now is pressed and pressed again', async () => {
+    setUp();
+    await load([...MESSAGES, LATER]);
+    store.toggleSubArea(SOUND);
+    await settle();
+    expect(store.messages().map((message) => message.id)).toEqual(['msg-1', 'later']);
+
+    store.toggleActiveNow();
+    await settle();
+    expect([...store.subAreaSelection()]).toEqual([11]);
+    expect(store.messages().map((message) => message.id)).toEqual(['msg-1']);
+
+    store.toggleActiveNow();
+    await settle();
+    expect([...store.subAreaSelection()]).toEqual([11]);
+    expect(store.messages().map((message) => message.id)).toEqual(['msg-1', 'later']);
+  });
+
+  // A ticked area whose button went away could not be unticked, and a list that fell back to
+  // every area would answer another question than the one the reader asked.
+  it('keeps offering a ticked sub-area with nothing in force, and says the list is empty', async () => {
+    setUp();
+    await load([LATER, { id: 'undated', mainType: 'NM', areas: [BELT] }]);
+    store.toggleSubArea(SOUND);
+    store.toggleActiveNow();
+    await settle();
+    expect(store.messages()).toEqual([]);
+    expect(store.empty()).toBe(true);
+    expect(store.subAreas().map((area) => area.id)).toEqual([11, 22]);
+
+    store.toggleSubArea(SOUND);
+    await settle();
+    expect(store.messages().map((message) => message.id)).toEqual(['undated']);
+    expect(store.subAreas().map((area) => area.id)).toEqual([22]);
+  });
+
   it('keeps the rows on screen while the next read is in flight, and clears them on a failure', async () => {
     setUp();
     await load();
