@@ -31,9 +31,16 @@ import { endOfZonedDayMs, startOfZonedDayMs } from '../../shared/utils/zoned-dat
   template: `
     <div class="publication-list">
       <app-tabs>
+        <!-- The two names wrap where the row is too narrow for them: on a phone a long one is
+             wider than the screen, and the strip, which pans without a scroll bar, would cut it
+             off and push the other tab out of sight. -->
         <app-tab-list class="mb-0" [value]="activeTab()" (valueChange)="selectTab($event)">
-          <app-tab value="active">{{ 'ACTIVE_PUBLICATIONS' | transloco }}</app-tab>
-          <app-tab value="historical">{{ 'HISTORICAL_PUBLICATIONS' | transloco }}</app-tab>
+          <app-tab value="active" class="whitespace-normal">{{
+            'ACTIVE_PUBLICATIONS' | transloco
+          }}</app-tab>
+          <app-tab value="historical" class="whitespace-normal">{{
+            'HISTORICAL_PUBLICATIONS' | transloco
+          }}</app-tab>
         </app-tab-list>
 
         <app-tab-panel value="active">
@@ -46,6 +53,13 @@ import { endOfZonedDayMs, startOfZonedDayMs } from '../../shared/utils/zoned-dat
                   <app-icon name="lucideTriangleAlert" class="message-icon" />
                   {{ 'PUBLICATIONS_LOAD_FAILED' | transloco }}
                 </p>
+              }
+            </div>
+            <!-- Said in words, in a live region there from the start: an empty box cannot be told
+                 from a page that did not work. -->
+            <div role="status">
+              @if (activeEmpty()) {
+                <p class="py-5 text-center text-fg-muted">{{ 'PUBLICATIONS_NONE' | transloco }}</p>
               }
             </div>
             <app-publication-list [rows]="activeRows()" />
@@ -105,6 +119,13 @@ import { endOfZonedDayMs, startOfZonedDayMs } from '../../shared/utils/zoned-dat
                   <app-icon name="lucideTriangleAlert" class="message-icon" />
                   {{ 'PUBLICATIONS_LOAD_FAILED' | transloco }}
                 </p>
+              }
+            </div>
+            <!-- Said in words, in a live region there from the start: an empty box cannot be told
+                 from a page that did not work. -->
+            <div role="status">
+              @if (historicalEmpty()) {
+                <p class="py-5 text-center text-fg-muted">{{ 'PUBLICATIONS_NONE' | transloco }}</p>
               }
             </div>
             <app-publication-list [rows]="historicalRows()" />
@@ -204,6 +225,18 @@ export class PublicationsComponent {
 
   readonly activeFailed = computed(() => this.activeResource.status() === 'error');
   readonly historicalFailed = computed(() => this.historicalResource.status() === 'error');
+
+  /**
+   * The read answered and there is nothing to list. A read on its way and a range not yet chosen
+   * have no answer, and a failed read has a line of its own.
+   */
+  readonly activeEmpty = computed(
+    () => this.activeResource.status() === 'resolved' && this.activePublications().length === 0,
+  );
+  readonly historicalEmpty = computed(
+    () =>
+      this.historicalResource.status() === 'resolved' && this.historicalPublications().length === 0,
+  );
 
   /**
    * The range whose rows the historical table shows: the one its last settled read was for.

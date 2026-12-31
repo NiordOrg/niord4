@@ -7,7 +7,11 @@ import type Style from 'ol/style/Style';
 
 import { MapProjectionService } from '@niord/map/map-projection.service';
 import { MapShellService } from '@niord/map/map-shell.service';
-import { coordinateIndexStyle, coordinateNameStyle } from '@niord/map/map-styles';
+import {
+  COORDINATE_NAME_OFFSET_Y,
+  coordinateIndexStyle,
+  coordinateNameStyle,
+} from '@niord/map/map-styles';
 import { Message } from '../../../../core/models/message.model';
 import { LanguageService } from '../../../../core/services/language.service';
 import { MapService } from '../../../../core/services/map.service';
@@ -17,10 +21,23 @@ import { featuresForMessage } from '../../../../core/models/message.util';
 const LABEL_LAYER_Z_INDEX = 100;
 
 /**
- * A geometry's name stands on its own at the middle of the geometry, with no numbered circle
+ * The name of a line or an area stands on its own at the middle of it, with no numbered circle
  * under it, so it sits closer to the position than a coordinate's name does.
  */
 const GEOMETRY_NAME_OFFSET_Y = 5;
+
+/** From one name to the next under it, where a single position carries two. */
+const NAME_LINE_HEIGHT = 15;
+
+/**
+ * How far under the middle of a geometry its name is drawn, given the coordinates numbered on it.
+ * The middle of a geometry with one numbered coordinate is that coordinate, so the name clears
+ * the circle there, and the coordinate's own name when it has one.
+ */
+function geometryNameOffset(numbered: readonly { readonly name?: string }[]): number {
+  if (numbered.length !== 1) return GEOMETRY_NAME_OFFSET_Y;
+  return COORDINATE_NAME_OFFSET_Y + (numbered[0].name ? NAME_LINE_HEIGHT : 0);
+}
 
 /**
  * The names and the numbered coordinates of one message, for the map that shows that message
@@ -90,10 +107,10 @@ export class MessageLabelsLayer {
       const props = gjFeature.properties;
       const name = props ? (props[`name:${lang}`] as string | undefined) : undefined;
 
-      if (name) styles.push(this.geometryNameStyle(name, olFeature));
-
       const coords: { lon: number; lat: number; index: number; name?: string }[] = [];
       this.maps.serializeReadableCoordinates(gjFeature, coords);
+
+      if (name) styles.push(this.geometryNameStyle(name, olFeature, geometryNameOffset(coords)));
 
       for (const coord of coords) {
         const point = this.projection.fromLonLat([coord.lon, coord.lat]);
@@ -110,8 +127,8 @@ export class MessageLabelsLayer {
   }
 
   /** The name a geometry carries, drawn at the middle of that geometry. */
-  private geometryNameStyle(name: string, olFeature: Feature): Style {
-    const style = coordinateNameStyle(name, GEOMETRY_NAME_OFFSET_Y);
+  private geometryNameStyle(name: string, olFeature: Feature, offsetY: number): Style {
+    const style = coordinateNameStyle(name, offsetY);
     style.setGeometry(() => {
       const geometry = olFeature.getGeometry();
       const center = geometry ? this.maps.getGeometryCenter(geometry) : undefined;

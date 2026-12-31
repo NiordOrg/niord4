@@ -94,7 +94,7 @@ message alone (see the picture in <<message-window>>).
   are the same as in the position tables of the text, so you can find position 3) of the text on
   the map.
 * When a position has a name in the text, such as the name of a buoy or a light, the name is
-  written under its circle.
+  written under its circle. The name of a line or an area is written at the middle of it.
 * _Labels_, in the bottom left corner, hides the numbers and the names, and shows them again.
 
 Some sites can also show a sea chart on the map of a message. They then have a second box in the
