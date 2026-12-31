@@ -359,7 +359,9 @@ a warning and never blocks Save: what uses a script may be set up before the scr
   creates a new resource rather than overwriting the source.
 - **History** is unavailable until the resource has been saved once. Selecting one revision shows its
   source read-only; selecting two shows a side-by-side diff oldest → newest; selection is capped at
-  two. A revision with no recorded author shows as System. The Source column says whether the
+  two. The selection is by version number, so revisions that share one are selected together: they are
+  compared with each other, and with a third revision selected as well only the hint shows.
+  A revision with no recorded author shows as System. The Source column says whether the
   revision came from an import (the page's or a fresh deployment's bootstrap) or from this page's
   editor; a revision written before the source was recorded leaves it empty.
 - **Import previews before it writes.** The cog's Import takes one `.json` file in the export format
