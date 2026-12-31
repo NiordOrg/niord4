@@ -95,7 +95,7 @@ The sections of the area work alike, so this is said once here:
   In most sections the import starts as soon as the file is chosen and runs in the background as a
   batch job; the dialog shows the upload result, and a link, *View batch job*, to
   the job's page under <<batch-jobs,Batch Jobs>>. When the file is refused, the result gives the reason,
-  and no job is started. A file can be at most 50 MB. A file of another type is not uploaded, and the result names the type to choose. The Dictionaries and Script Resources sections
+  and no job is started. A file must be smaller than 50 MB. A file of another type is not uploaded, and the result names the type to choose. The Dictionaries and Script Resources sections
   show what an import would change before anything is written. What an import does to rows that
   exist already differs from section to section, and each chapter says it.
 

@@ -1294,7 +1294,6 @@ Same treatment for print settings: any imported publication carrying a `printSet
 | `PREVIEW_STALE` | 409 | I16 | Publishing `regenerate=false` against a **stale** preview | **Retired 2026-09-08 — the code is removed from the catalogue with the option.**
 | `NO_PREVIEW` | 404 | I22, I23 · **409 on I16** | Never generated, or swept. On I16 it is the `regenerate = false` precondition (§4.3): no preview file for some non-sticky configured language, so there are no bytes to promote | **2026-09-08: the I16 409 form is gone with the option; the code survives as the 404 of I22/I23 only.**
 | `ARCHIVE_ENTRY_NOT_FOUND` | 404 | I26 | |
-| `UNSUPPORTED_FILE_TYPE` | 415 | I24 | |
 | `REPORT_GENERATION_FAILED` | 500 | I16, I17, I21 | The in-process renderer threw, or §4.3 step 10c found a language with no file. Same code the legacy 500 at `PublicationRestService.java:461-465` used; the trigger is now an exception rather than a non-200 |
 | `ARCHIVE_FAILED` | 500 | I16, I17, **I24 on a PUBLISHED issue** | **The transaction rolls back.** C3 is a one-way door. |
 | `CATEGORY_IN_USE` | 409 | C6 | Replaces an opaque FK transaction error |
