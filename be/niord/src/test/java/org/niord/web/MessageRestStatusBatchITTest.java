@@ -372,7 +372,8 @@ class MessageRestStatusBatchITTest extends ITTest {
                 .body("PUBLISHED")
                 .when().put("/rest/messages/message/" + uid + "/status")
                 .then().statusCode(409)
-                .body("detail", containsString("Invalid status transition DRAFT -> PUBLISHED"));
+                // A whole sentence: the editor puts its own sentence after it
+                .body("detail", is("Invalid status transition DRAFT -> PUBLISHED for message " + uid + "."));
 
         Assertions.assertEquals(Status.DRAFT, statusOf(uid));
     }

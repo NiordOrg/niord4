@@ -26,10 +26,12 @@ import org.niord.core.message.vo.MessageTagVo.MessageTagType;
 import org.niord.core.service.BaseService;
 import org.niord.core.user.User;
 import org.niord.core.user.UserService;
+import org.niord.core.web.NiordWebException;
 import org.slf4j.Logger;
 
 import jakarta.inject.Inject;
 import jakarta.persistence.criteria.*;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 import java.util.*;
 import java.util.stream.Collectors;
@@ -100,9 +102,11 @@ public class MessageTagService extends BaseService {
         if (tagIds == null || tagIds.length == 0) {
             return Collections.emptyList();
         }
+        return findTags(userService.currentUser(), domain, tagIds);
+    }
 
-        User user = userService.currentUser();
-
+    /** Returns the message tags with the given tag IDs that the user, or nobody when null, may use in the domain */
+    private List<MessageTag> findTags(User user, Domain domain, String... tagIds) {
         Set<String> idSet = new HashSet<>(Arrays.asList(tagIds));
         return em.createNamedQuery("MessageTag.findTagsByTagIds", MessageTag.class)
                 .setParameter("tagIds", idSet)
@@ -111,6 +115,45 @@ public class MessageTagService extends BaseService {
                 .filter(t -> validateAccess(t, user, domain))
                 .sorted()
                 .collect(Collectors.toList());
+    }
+
+    /**
+     * Returns the tag an import puts its messages on, as the person who starts the import may use it in the domain
+     * of the import. The person and the domain are given, since an import job runs on a thread that has neither a
+     * signed-in user nor a current domain.
+     *
+     * @param user the person who starts the import, or null when there is none
+     * @param domain the domain the import runs in, or null when there is none
+     * @param tagId the tag ID
+     * @return the tag, never null
+     * @throws NiordWebException 400 when there is no such tag or the person cannot use it, 403 when it is a PUBLIC tag
+     *                           of another domain, which is changed from that domain only
+     */
+    public MessageTag requireTagForImport(User user, Domain domain, String tagId) {
+        List<MessageTag> tags = findTags(user, domain, tagId);
+        if (tags.isEmpty()) {
+            throw new NiordWebException("There is no tag " + tagId + " that the person who imports can use", 400);
+        }
+        MessageTag tag = tags.getFirst();
+        if (belongsToAnotherDomain(tag, domain)) {
+            throw new NiordWebException("The tag belongs to another domain: " + tagId, 403);
+        }
+        return tag;
+    }
+
+    /**
+     * The same, with the tag's row locked until the transaction of the caller ends and read again under the lock, so
+     * that two imports that put messages on one tag at the same time do not fail each other.
+     */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public MessageTag lockTagForImport(User user, Domain domain, String tagId) {
+        MessageTag tag = requireTagForImport(user, domain, tagId);
+        // The lock first and the tag after it: a refresh that locks reads the tag's version before it has the lock
+        em.createNativeQuery("SELECT id FROM public.\"MessageTag\" WHERE id = :id FOR NO KEY UPDATE")
+                .setParameter("id", tag.getId())
+                .getResultList();
+        em.refresh(tag);
+        return tag;
     }
 
     /**
@@ -157,10 +200,13 @@ public class MessageTagService extends BaseService {
      * @return true when the tag is a PUBLIC tag of another domain, or of a domain while no domain is current
      */
     public boolean belongsToAnotherDomain(MessageTag tag) {
+        return belongsToAnotherDomain(tag, domainService.currentDomain());
+    }
+
+    private static boolean belongsToAnotherDomain(MessageTag tag, Domain domain) {
         if (tag == null || tag.getType() != PUBLIC || tag.getDomain() == null) {
             return false;
         }
-        Domain domain = domainService.currentDomain();
         return domain == null || !Objects.equals(domain.getId(), tag.getDomain().getId());
     }
 

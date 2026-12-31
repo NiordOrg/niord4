@@ -232,7 +232,7 @@ class BatchMsgArchiveImportWriterGapITTest extends ITTest {
         MessageTag reloaded = em.find(MessageTag.class, tagId);
         assertNotNull(reloaded, "the tag must still exist after the import");
         assertEquals(1, reloaded.getMessageCount(),
-                "saveMessageTag must persist a message count matching the single imported archive message");
+                "addMessagesToTag must persist a message count matching the single imported archive message");
         assertEquals(1, reloaded.getMessages().size(),
                 "the imported archive message must be a member of the tag");
         List<String> memberUids = reloaded.getMessages().stream().map(Message::getUid).toList();
@@ -268,7 +268,7 @@ class BatchMsgArchiveImportWriterGapITTest extends ITTest {
     @Test
     @Transactional
     void writerWithoutTagIdLeavesNoTagMembership() throws Exception {
-        // A tag exists, but the job carries no tagId, so getMessageTag() returns null and nothing is tagged.
+        // A tag exists, but the job carries no tagId, so nothing is tagged.
         MessageTag tag = createPublicTag();
         Integer tagId = tag.getId();
         em.flush();

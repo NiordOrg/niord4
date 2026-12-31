@@ -209,6 +209,9 @@ recipients are those of the saved list, so save a new list or a copy once before
 For a status change trigger, pick the message to test with in *Test Message*; the browser remembers
 it for the next test. Then click *Execute*. The trigger runs, but no mail is sent: the dialog lists
 the mails it made, with whom each is *To* and its *Subject*. Click a mail to see it under *Details*.
+A test with a message Niord does not have, or of a trigger whose template does not exist, makes no
+mail: the dialog says _Error testing trigger_. A list without recipients makes no mail either, and
+then a missing template is not noticed.
 The picture tests the status change trigger of a list with one published warning.
 
 image::MailingListTest.png[The Test Trigger Execution dialog with a mail shown, 560]

@@ -117,10 +117,10 @@ final class DeliverySweepPromulgation {
                     }
                 })
                 .variants((ctx, as) -> {
-                    // PROM8: the fixture's Twitter type has settings, which no endpoint removes; the fix the record
-                    // proposes deletes them with the type (the tear-down then finds the type gone)
+                    // The fixture's Twitter type has settings, which no endpoint removes (PROM8)
                     ctx.call(as.name(), SweepRequest.delete("/rest/promulgations/promulgation-type/{typeId}")
-                            .var("typeId", TWITTER).note("a type with Twitter settings"), Cell.status(204, null));
+                            .var("typeId", TWITTER).note("a type with Twitter settings"),
+                            Cell.status(409, "The promulgation type is in use: its Twitter settings"));
                 }));
 
         cases.add("importPromulgationTypes", SweepCase

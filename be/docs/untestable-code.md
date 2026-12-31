@@ -502,8 +502,9 @@ directly (see the note on the processors). No production code was changed.
 - **Covered:** the archive import runs end to end: `MessageArchiveImportRoundTripITTest` exports messages
   (`GET /rest/message-io/export.zip`), imports the archive through the Messages page's upload
   (`POST /rest/message-io/import`, job `msg-archive-import`) and from a batch set, waits for the job and
-  asserts the imported messages field by field, with each of the import dialog's four choices. The parts are
-  also tested on their own: the readers by `BatchMessageImportReaderTest` (`open()` with a Mockito
+  asserts the imported messages field by field, with each of the import dialog's four choices and with a tag of
+  each kind chosen, and restarts a job that failed. It also runs the JSON `message-import` job, from a batch set, with
+  a tag. The parts are also tested on their own: the readers by `BatchMessageImportReaderTest` (`open()` with a Mockito
   `JobContext` and `BatchService` pointed at a JSON file), `BatchMessageImportReaderWriterITTest`,
   `BatchMsgArchiveImportReaderTest` and `BatchMsgArchiveImportReaderGapITTest`; the writers by
   `BatchMessageImportReaderWriterITTest` and `BatchMsgArchiveImportWriterGapITTest`; the processors by
@@ -513,8 +514,7 @@ directly (see the note on the processors). No production code was changed.
   `BatchMsgArchiveImportWriterGapITTest` gives its items a blank edit folder, so no test sees the archive
   writer copy an archive's attachments into the message's folder
   (`messageService.updateMessageFromTempRepoFolder`; the same method is covered for the REST save by
-  `MessageCreateUpdateHandshakeITTest`). The JSON `message-import` job is never started by the batch runtime
-  in a test; its reader, processor and writer are tested as above.
+  `MessageCreateUpdateHandshakeITTest`).
 - **What would make the rest testable:** a message with an attachment in the round trip's archive, and an
   assertion that the file arrives in the imported message's folder.
 
@@ -585,8 +585,8 @@ persistence / authorization behaviour by integration tests. Real jobs are now ru
   on a background thread, with no handle to await or assert. The synchronous paths are asserted in
   `BatchSetServiceITTest`: the manifest parsing (empty / missing / invalid `batch-set.json`), the allow-list
   (`BATCH_SET_JOBS`: a manifest naming the script-resource, dictionary or settings import or `script-executor`
-  is refused whole and schedules nothing) and the scheduling line of an allowed item; `BatchRestActionITTest`
-  asserts the refusal through `/execute-batch-set`, and that no `dictionary-import` job starts.
+  is refused whole and schedules nothing), the refusal of a set that names a file the archive does not hold and the
+  scheduling line of an allowed item; `BatchRestActionITTest` asserts the refusal through `/execute-batch-set`, and that no `dictionary-import` job starts.
 - **Covered:** the `Timer` dispatch of an allowed item. `MessageArchiveImportRoundTripITTest` posts a batch set naming
   `msg-archive-import` with a `delay` of 0 to `/rest/batch/execute-batch-set`, asserts the answer names the scheduled
   job, and waits for the job by its data file's name through `GET /rest/batch/{job}/instances`; the imported messages

@@ -79,7 +79,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * {@code open()}→{@code readItem()} progression, null-on-exhaustion, the checkpoint {@code messageNo}
  * round-trip (resuming from a previous checkpoint), and the periodic progress callback; the writer's
  * create-vs-save dispatch by {@link Message#isNew()} (asserted against persisted DB state) and the
- * {@link AbstractMessageImportWriter#checkAddMessageToTag}/{@code saveMessageTag} tag-membership and
+ * {@link AbstractMessageImportWriter#checkAddMessageToTag}/{@code addMessagesToTag} tag-membership and
  * message-count maintenance.
  *
  * <p>Every test is wrapped in {@link TestTransaction}: the writer's {@code createMessage}/{@code
@@ -442,7 +442,7 @@ class BatchMessageImportReaderWriterITTest extends ITTest {
         MessageTag reloaded = em.find(MessageTag.class, tagId);
         assertNotNull(reloaded, "the tag must still exist after the import");
         assertEquals(2, reloaded.getMessageCount(),
-                "saveMessageTag must persist a message count matching the two imported messages");
+                "addMessagesToTag must persist a message count matching the two imported messages");
         assertEquals(2, reloaded.getMessages().size(),
                 "both imported messages must be members of the tag");
         List<String> memberUids = reloaded.getMessages().stream().map(Message::getUid).toList();
@@ -453,7 +453,7 @@ class BatchMessageImportReaderWriterITTest extends ITTest {
     @Test
     @Transactional
     void writerWithoutTagIdLeavesNoTagMembership() throws Exception {
-        // A tag exists, but the job carries no tagId, so getMessageTag() returns null and nothing is tagged.
+        // A tag exists, but the job carries no tagId, so nothing is tagged.
         MessageTag tag = createPublicTag();
         Integer tagId = tag.getId();
         em.flush();

@@ -95,7 +95,8 @@ link:../sysadmin-manual/manual.html#batch-jobs[Batch Jobs] in the system adminis
 
 A batch set, a zip file that starts several imports at once, is uploaded on the _Batch Jobs_ page.
 A set that names the script resource, dictionary or settings import, or the JavaScript job, is
-refused whole and starts nothing; those run from their own pages.
+refused whole and starts nothing; those run from their own pages. So is a set that names a file it
+does not hold.
 
 [#sysadmin-execute-javascript]
 ==== Execute JavaScript
