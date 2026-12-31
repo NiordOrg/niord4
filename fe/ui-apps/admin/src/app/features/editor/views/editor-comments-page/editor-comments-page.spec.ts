@@ -611,6 +611,11 @@ describe('EditorCommentsPage while a comment is being sent', () => {
       expect(editors(fixture)).toHaveLength(2);
       expect(textOf(editors(fixture)[0])).toBe('<p>typed and more</p>');
       expect(button(editors(fixture)[0], save).disabled).toBe(false);
+
+      // The next press sends all the field holds, so a change replaces the stored text whole.
+      button(editors(fixture)[0], save).click();
+      expect(api[call]).toHaveBeenCalledTimes(2);
+      expect(api[call].mock.lastCall?.[1]).toMatchObject({ comment: '<p>typed and more</p>' });
     });
   }
 });

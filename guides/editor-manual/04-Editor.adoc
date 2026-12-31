@@ -1085,9 +1085,10 @@ the e-mail was sent is shown under _My mails..._ in the Actions menu of the Mess
 
 While a comment, a reply or a change is being sent, its button is greyed out, so that it is sent only
 once. The field empties, or the reply or change closes, when the comment is saved. If it could not be
-saved, an error is shown and your text stays, so you can try again. If you typed more while the
-comment was being sent, the field keeps all of its text: remove the part that is already sent before
-you send the rest.
+saved, an error is shown and your text stays, so you can try again. If you typed more while it was
+being sent, the field keeps all of its text. For a new comment or a reply, remove the part that
+is already sent before you send the rest. For a change, leave the whole text and save again: it
+replaces the text that was saved.
 
 You can find messages with comments, or with comments not yet acknowledged, with the Comments
 filter of the Messages page (see <<messages,Messages>>).
