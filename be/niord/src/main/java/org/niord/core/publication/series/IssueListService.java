@@ -37,6 +37,9 @@ import java.util.Date;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
+import java.util.TreeMap;
+import java.util.stream.Collectors;
 
 /**
  * One series' issue list: the rows that exist, the periods that do not, and
@@ -313,6 +316,9 @@ public class IssueListService {
      * so an unreleased one expects exactly that, and a released one expects no end
      * from its successor -- its own release closed its window.
      *
+     * WHERE TWO ISSUES SHARE A CUT-OFF, the one that stands there counts ({@link IssueShape#issueClosingAt}),
+     * as it does for the issue a new one is chained from: the edition and not the issue it replaced.
+     *
      * SYNTHESIZED ROWS GET NOTHING. A period with no issue has nothing planned
      * about it; what it offers is a retro-create, not a forecast.
      */
@@ -323,12 +329,18 @@ public class IssueListService {
         // is the whole question this asks.
         //
         // OVER THE ROWS THE CALLER HAS, which for a paged request is that page.
-        // Both rows this concerns are the two newest of the series, so they are on
+        // The rows this concerns are the newest of the series, so they are on
         // page 0 together and a pager cannot separate them; a page deeper in the
         // archive has no unreleased row on it and nothing to forecast.
         boolean compilation = IssuePublishService.compiles(series);
+        Set<Integer> replaced = replacedByAReleasedEdition(series, issues);
         List<PublicationIssue> dated = new ArrayList<>();
         for (PublicationIssue issue : issues) {
+            // An issue whose window ended when a new edition took over is not
+            // waiting for the next issue, whatever its cut-off says.
+            if (issue.getPublicTo() != null && replaced.contains(issue.getId())) {
+                continue;
+            }
             // A new edition for the period of the issue it replaces is nobody's
             // successor at its planned cut-off: that instant is where the replaced
             // issue's own window opened.
@@ -336,11 +348,10 @@ public class IssueListService {
                 dated.add(issue);
             }
         }
-        dated.sort(Comparator.comparing(PublicationIssue::effectiveCutoff)
-                .thenComparing(i -> i.getPublicId() == null ? "" : i.getPublicId()));
+        TreeMap<Long, List<PublicationIssue>> byCutoff = dated.stream()
+                .collect(Collectors.groupingBy(i -> i.effectiveCutoff().getTime(), TreeMap::new, Collectors.toList()));
 
-        for (int i = 0; i < dated.size(); i++) {
-            PublicationIssue issue = dated.get(i);
+        for (PublicationIssue issue : dated) {
             SystemPublicationIssueVo vo = rows.get(issue.getPublicId());
             if (vo == null) {
                 continue;
@@ -372,14 +383,31 @@ public class IssueListService {
 
             // Only a PUBLISHED row is the current edition. A retired one is off the
             // public list already, so nothing is waiting to take it over.
-            if (issue.getStatus() != IssueStatus.PUBLISHED || i + 1 >= dated.size()) {
+            Date cutoff = issue.effectiveCutoff();
+            Map.Entry<Long, List<PublicationIssue>> next = byCutoff.higherEntry(cutoff.getTime());
+            if (issue.getStatus() != IssueStatus.PUBLISHED || next == null
+                    || IssueShape.issueClosingAt(byCutoff.get(cutoff.getTime()), cutoff) != issue) {
                 continue;
             }
-            PublicationIssue successor = dated.get(i + 1);
-            if (successor.getStatus() == IssueStatus.OPEN) {
+            PublicationIssue successor = IssueShape.issueClosingAt(next.getValue(), new Date(next.getKey()));
+            if (successor != null && successor.getStatus() == IssueStatus.OPEN) {
                 vo.setExpectedPublicTo(successor.effectiveCutoff());
             }
         }
+    }
+
+    /**
+     * The ids of the issues a released edition took over from, where issues tile. An edition withdrawn since still
+     * counts: the replaced issue's window ended when the edition was released, and the withdrawal gave it no other.
+     */
+    private static Set<Integer> replacedByAReleasedEdition(PublicationSeries series, List<PublicationIssue> issues) {
+        if (!IssueLifecycleService.tiles(series)) {
+            return Set.of();
+        }
+        return issues.stream()
+                .filter(i -> i.getStatus() != IssueStatus.OPEN && i.getSupersedes() != null)
+                .map(i -> i.getSupersedes().getId())
+                .collect(Collectors.toSet());
     }
 
     /** Whether this is an open new edition planned to close no later than the issue it replaces did. */

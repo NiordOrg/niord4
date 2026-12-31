@@ -134,6 +134,9 @@ public class SystemPublicationIssueVo extends PublicationIssueVo {
      * current edition's window says "no end recorded", and the answer the screen
      * needs is "until the next one comes out, which is planned for Wednesday".
      *
+     * Where that issue is a new edition with the cut-off of the issue it replaced,
+     * only the edition carries it: the replaced one ended when the edition was released.
+     *
      * A compilation differs on both rows. An unreleased one expects its window to
      * close at its planned cut-off, the end of the period it covers. A published
      * one gets no expected end at all: its window closed when it was released, and

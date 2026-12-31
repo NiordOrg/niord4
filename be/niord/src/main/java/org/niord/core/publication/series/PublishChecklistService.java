@@ -876,24 +876,28 @@ public class PublishChecklistService extends BaseService {
      *
      * WHERE ISSUES TILE, THE ISSUE A NEW EDITION REPLACES IS NOT ITS NEIGHBOUR.
      * The edition is for the same period, so its neighbours are the replaced one's.
+     *
+     * AN ISSUE AND ITS EDITION CAN SHARE A CUT-OFF, and the neighbour is then the one that stands there
+     * ({@link IssueShape#issueClosingAt}), as it is for the issue a new one is chained from.
      */
     private PublicationIssue neighbour(PublicationIssue issue, PublicationSeries series,
                                        Date proposedCutoff, boolean before) {
         Date pivot = issue.getIntervalFrom() != null ? issue.getIntervalFrom()
                 : proposedCutoff == null ? new Date() : proposedCutoff;
-        String order = before ? "DESC" : "ASC";
+        String nearest = before ? "MAX" : "MIN";
         String comparison = before ? "<=" : ">";
         List<PublicationIssue> found = em.createQuery(
                         "SELECT i FROM PublicationIssue i WHERE i.series = :s AND i.status IN :st "
-                                + "AND i.id NOT IN :own AND i.cutoffStampedAt " + comparison + " :pivot "
-                                + "ORDER BY i.cutoffStampedAt " + order, PublicationIssue.class)
+                                + "AND i.id NOT IN :own AND i.cutoffStampedAt = ("
+                                + "SELECT " + nearest + "(n.cutoffStampedAt) FROM PublicationIssue n "
+                                + "WHERE n.series = :s AND n.status IN :st AND n.id NOT IN :own "
+                                + "AND n.cutoffStampedAt " + comparison + " :pivot)", PublicationIssue.class)
                 .setParameter("s", series)
                 .setParameter("st", IssuePublishService.COVERING_STATUSES)
                 .setParameter("own", IssueLifecycleService.ofTheSamePeriod(issue))
                 .setParameter("pivot", pivot)
-                .setMaxResults(1)
                 .getResultList();
-        return found.isEmpty() ? null : found.get(0);
+        return found.isEmpty() ? null : IssueShape.issueClosingAt(found, found.get(0).getCutoffStampedAt());
     }
 
     /** Every code the rail declares. Used by the coverage test. */

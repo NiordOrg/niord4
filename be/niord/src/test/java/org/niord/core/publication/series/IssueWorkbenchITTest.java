@@ -2200,4 +2200,59 @@ public class IssueWorkbenchITTest extends ITTest {
                 "a published weekly carries a sources panel; it compiled nothing, and an empty "
                         + "list there states that it did and found none");
     }
+
+    /**
+     * Where an issue and the edition that replaced it share a cut-off, the next issue is compared with the edition.
+     *
+     * Asked twice, with each of the two rows written last in turn: which of two equal cut-offs the database returns
+     * first can follow from that.
+     */
+    @Test
+    @Transactional
+    public void theOverlapIsMeasuredAgainstTheEditionThatStandsAtTheCutoff() {
+        PublicationSeries s = series();
+        Date closed = new Date(OPENS.getTime() + 7 * DAY);
+        Message one = message("NM-001", Status.PUBLISHED, new Date(closed.getTime() + HOUR));
+        Message two = message("NM-002", Status.PUBLISHED, new Date(closed.getTime() + HOUR));
+
+        PublicationIssue replaced = lifecycle.create(s, OPENS, IntervalBoundSource.STAMPED, user());
+        released(replaced, closed, "The first one", one);
+        em.flush();
+        PublicationIssue edition = lifecycle.newEdition(replaced, null, user());
+        released(edition, closed, "The new edition", one, two);
+        PublicationIssue next = lifecycle.create(s, closed, IntervalBoundSource.STAMPED, user());
+        em.flush();
+
+        for (PublicationIssue writtenLast : List.of(replaced, edition, replaced)) {
+            em.createQuery("UPDATE PublicationIssue i SET i.retiredReason = :note WHERE i.id = :id")
+                    .setParameter("note", UUID.randomUUID().toString())
+                    .setParameter("id", writtenLast.getId())
+                    .executeUpdate();
+            PublishChecklistService.CheckRow row =
+                    checklist.compute(next, new Date(closed.getTime() + DAY), false, "da").rows().stream()
+                            .filter(r -> "OVERLAPPING_ISSUE".equals(r.code())).findFirst().orElseThrow();
+            assertEquals("OVERLAPPING_ISSUE.shared", row.detailCode());
+            assertEquals(Map.of("count", 2, "issue", "The new edition"), row.detailParams(),
+                    "'" + writtenLast.getDesc("da").getName() + "' written last");
+        }
+    }
+
+    /** Puts the issue where a release would: published at the cut-off, named, with these frozen members. */
+    private void released(PublicationIssue issue, Date cutoff, String name, Message... members) {
+        issue.setStatus(IssueStatus.PUBLISHED);
+        issue.setCutoffStampedAt(cutoff);
+        issue.getDesc("da").setName(name);
+        for (Message m : members) {
+            IssueMember member = new IssueMember();
+            member.setIssue(issue);
+            member.setMessageUid(m.getUid());
+            member.setSortIndex(0);
+            member.setSource(MemberSource.CRITERIA);
+            member.setFrozenShortId(m.getShortId());
+            member.setFrozenMainType(m.getMainType().name());
+            member.setFrozenType(m.getType().name());
+            member.setFrozenStatus(m.getStatus().name());
+            em.persist(member);
+        }
+    }
 }

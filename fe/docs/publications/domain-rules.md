@@ -881,6 +881,11 @@ stored, and marked as expected. A published issue whose successor is open shows 
 cut-off as its expected end — what the site _will_ do, rather than what the record currently says. An open
 compilation expects its own period, and a published one expects no end from its successor.
 
+Where an issue and the released edition that replaced it have one cut-off, the edition is the one the
+successor follows, so the edition shows the expected end and the replaced issue the end it got when the
+edition was released. The checklist compares the next issue with the edition too. Withdrawing the edition
+does not make the replaced issue current again, and does not give it an expected end.
+
 The public catalogue is ordered by three keys, in this order: **category priority** ascending, the **start
 of the public window** (`publicFrom`, not the publication moment) descending, then `publicId` ascending. The
 last exists to give the list a **total** order — without it a series and its twin sort non-deterministically
