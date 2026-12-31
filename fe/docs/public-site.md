@@ -189,8 +189,9 @@ under `ui-apps/info/`; `scripts/`, `styles/` and the shared folders are the work
   legal document with no text in the reader's language arrives in one it has — on a Kalaallisut
   page of a deployment whose warnings are written in Danish, nearly every one arrives in Danish.
   The element that renders such text binds `[appContentLang]` (`shared/directives/content-lang.ts`)
-  to the language the text came in, which sets `lang` wherever that is not the page's, and the flag
-  beside a title or a subject
+  to the language the text came in, which sets `lang` wherever that is not the page's. The flag
+  beside a title or a subject, in the lists as on the map (`<app-language-flag>`,
+  `shared/components/language-flag/language-flag.ts`),
   names the language in its alternative text (`ARIA_LANGUAGE_FLAG`); a language the build names no
   flag for shows its code as text instead. A language is named in itself — Dansk, English,
   Kalaallisut — by its label in the build's `language.config.ts` (`AppConfigService.languageName`),

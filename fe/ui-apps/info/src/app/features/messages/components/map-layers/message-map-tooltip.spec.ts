@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { MapShellService } from '@niord/map/map-shell.service';
 import { Message } from '../../../../core/models/message.model';
+import { LanguageService } from '../../../../core/services/language.service';
 import { getTranslocoTestingModule, provideTestNiordConfig } from '../../../../testing/test-config';
 import { MessageMapTooltip } from './message-map-tooltip';
 
@@ -130,6 +131,33 @@ describe('MessageMapTooltip', () => {
       ['Skydeøvelser', 'da'],
       ['Firing', null],
     ]);
+  });
+
+  // To the eye by the small flag, or by the code of a language the build ships no flag for.
+  it('shows the language of a title that is not in the language of the page', () => {
+    TestBed.inject(LanguageService).language.set('zz');
+    fixture.componentInstance.tooltip().setResolver(() => [
+      { ...MESSAGES[0], descs: [{ lang: 'en', title: 'Firing' }] },
+      { ...MESSAGES[1], descs: [{ lang: 'da', title: 'Skydeøvelser' }] },
+      { ...MESSAGES[2], descs: [{ lang: 'zz', title: 'Fíríng' }] },
+    ]);
+    pointerMove(map, [100, 200]);
+    fixture.detectChanges();
+
+    const marks = [
+      ...(fixture.nativeElement as HTMLElement).querySelectorAll('app-language-flag'),
+    ].map((mark) => mark.querySelector('img')?.alt ?? mark.textContent!.trim());
+    expect(marks).toEqual(['[English flág]', 'DA', '']);
+  });
+
+  // A title that fills its line must not squeeze the number into breaking at its hyphens.
+  it('keeps the number of a message on one line', () => {
+    fixture.componentInstance.tooltip().setResolver(() => MESSAGES);
+    pointerMove(map, [100, 200]);
+    fixture.detectChanges();
+
+    const badge = (fixture.nativeElement as HTMLElement).querySelector('app-message-id-badge')!;
+    expect([...badge.classList]).toEqual(expect.arrayContaining(['shrink-0', 'whitespace-nowrap']));
   });
 
   it('goes away while the reader drags the map', () => {

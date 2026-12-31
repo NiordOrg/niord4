@@ -16,6 +16,7 @@ import {
 } from '../../core/models/publication.util';
 import { AppTab, AppTabList, AppTabPanel, AppTabs } from '../../shared/components/tabs/tabs';
 import { Icon } from '../../shared/icons/icon';
+import { restoreScrollWhenSettled } from '../../shared/utils/restore-scroll';
 import { settledValue } from '../../shared/utils/settled-value';
 import { endOfZonedDayMs, startOfZonedDayMs } from '../../shared/utils/zoned-date';
 
@@ -170,6 +171,12 @@ export class PublicationsComponent {
   readonly ranges: { name: string; start: string; end: string }[];
 
   constructor() {
+    // Both lists are read afresh when the reader comes back, so the place Back returns them to
+    // exists only once they have arrived. A list that is not asked for is not waited for.
+    restoreScrollWhenSettled(
+      () => !this.activeResource.isLoading() && !this.historicalResource.isLoading(),
+    );
+
     const currentYear = this.dateFormat.currentYear();
     this.ranges = Array.from({ length: 5 }, (_, i) => {
       const year = currentYear - i;

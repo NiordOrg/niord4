@@ -13,6 +13,7 @@ import { followMapHover } from '@niord/map/map-hover';
 import { MapShellService } from '@niord/map/map-shell.service';
 import { Message } from '../../../../core/models/message.model';
 import { MessageIdBadgeComponent } from '../message-id-badge/message-id-badge.component';
+import { LanguageFlag } from '../../../../shared/components/language-flag/language-flag';
 import { ContentLang } from '../../../../shared/directives/content-lang';
 
 interface TooltipState {
@@ -60,7 +61,7 @@ function placeBox(
  */
 @Component({
   selector: 'app-message-map-tooltip',
-  imports: [MessageIdBadgeComponent, TranslocoPipe, ContentLang],
+  imports: [MessageIdBadgeComponent, TranslocoPipe, ContentLang, LanguageFlag],
   template: `
     @let s = state();
     @if (s) {
@@ -71,10 +72,14 @@ function placeBox(
       >
         @for (msg of s.messages; track msg.id) {
           <div class="flex items-center gap-1 py-1 not-last:border-b not-last:border-surface-200">
-            <app-message-id-badge [msg]="msg" />
+            <!-- The number stays on one line; a long title wraps beside it. -->
+            <app-message-id-badge [msg]="msg" class="shrink-0 whitespace-nowrap" />
             @if (msg.descs?.[0]; as desc) {
               @if (desc.title) {
-                <strong [appContentLang]="desc.lang">{{ desc.title }}</strong>
+                <strong class="min-w-0 break-words" [appContentLang]="desc.lang">{{
+                  desc.title
+                }}</strong>
+                <app-language-flag [lang]="desc.lang" />
               }
             }
           </div>
