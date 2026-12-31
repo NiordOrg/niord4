@@ -64,6 +64,7 @@
   "PRINT_DATE_FORMAT": "d MMMM yyyy 'at' HH:mm",
   "PUBLICATIONS_LOAD_FAILED": "Failed to load publications",
   "PUBLICATIONS_NONE": "No publications to show",
+  "PUBLICATION_EDITION": "edition {{edition}}",
   "REF_CANCELLATION": "(cancelled)",
   "REF_REPETITION": "(repetition)",
   "REF_REPETITION_NEW_TIME": "(repetition with new time)",

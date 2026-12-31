@@ -20,6 +20,7 @@ import org.junit.jupiter.api.Test;
 import org.niord.core.publication.Publication;
 import org.niord.core.publication.PublicationCategory;
 import org.niord.core.publication.PublicationDesc;
+import org.niord.core.publication.series.vo.PublicPublicationVo;
 import org.niord.model.DataFilter;
 import org.niord.model.publication.PublicationCategoryDescVo;
 import org.niord.model.publication.PublicationCategoryVo;
@@ -142,6 +143,20 @@ public class PublicationPayloadContractTest {
         assertGolden("publication-iso-8601.json",
                 ApiRestService.objectMapperForDateFormat(ApiRestService.JsonDateFormat.ISO_8601)
                         .writeValueAsString(vo));
+    }
+
+    /**
+     * What the public API answers with adds the edition, after everything PublicationVo has, and only when it is set.
+     */
+    @Test
+    public void theEditionIsAddedWithoutTouchingTheRest() throws IOException {
+        PublicPublicationVo vo = fixturePublication().toVo(PublicPublicationVo.class, DataFilter.get().lang("da"));
+        var mapper = ApiRestService.objectMapperForDateFormat(ApiRestService.JsonDateFormat.UNIX_EPOCH);
+        String without = mapper.writeValueAsString(vo);
+        assertGolden("publication-unix-epoch.json", without);
+
+        vo.setEdition("2");
+        assertEquals(without.substring(0, without.length() - 1) + ",\"edition\":\"2\"}", mapper.writeValueAsString(vo));
     }
 
     /**

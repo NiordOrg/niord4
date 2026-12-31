@@ -262,6 +262,16 @@ export class EditorFacade implements OnDestroy {
     [...this.uploads().values()].some((running) => running()),
   );
 
+  /** Whether one of them is a file. The references wait the same way for a typed message ID, which is no upload. */
+  readonly uploadingFile = computed<boolean>(
+    () => this.uploadingIn('attachments') || this.uploadingIn('layout'),
+  );
+
+  /** What leaving asks while {@link uploading} holds: about the file, or about the message ID being looked up. */
+  readonly uploadLeaveQuestion = computed<string>(() =>
+    this.uploadingFile() ? 'editor.header.uploadLeaveConfirm' : 'editor.header.lookupLeaveConfirm',
+  );
+
   // The last load action, replayed by `retryLoad()` from the inline error panel.
   private retry: (() => void) | undefined;
 

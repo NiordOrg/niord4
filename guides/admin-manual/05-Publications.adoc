@@ -965,7 +965,9 @@ The site's _Downloads_ page lists them on the tab _Active NtM and Publications_,
 their categories in the categories' order. _Historical NtM and Publications_ lists the publications
 of a date range, with a button for each of the last five years; one whose public period is still to
 come is not among them, also when the range reaches past today. A compilation is only ever on the
-historical tab, under the period it covers (see <<publication-compilations>>).
+historical tab, under the period it covers (see <<publication-compilations>>). Where two editions of an
+issue have the same name, the list shows the edition after the name, such as ", edition 2"; so does the list
+from which an editor cites a publication.
 
 image::PublicSitePublications.png[Publications on the Public Site, 800]
 

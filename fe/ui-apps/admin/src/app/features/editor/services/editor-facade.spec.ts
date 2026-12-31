@@ -2245,6 +2245,25 @@ describe('EditorFacade', () => {
       expect(facade.uploadingIn('layout')).toBe(false);
     });
 
+    it('asks before leaving about a file, or about a message ID while only a look-up runs', () => {
+      const { facade } = setup();
+      const lookUp = signal(true);
+      const file = signal(true);
+      facade.trackUploads('references', lookUp);
+      expect(facade.uploading()).toBe(true);
+      expect(facade.uploadingFile()).toBe(false);
+      expect(facade.uploadLeaveQuestion()).toBe('editor.header.lookupLeaveConfirm');
+
+      facade.trackUploads('attachments', file);
+      expect(facade.uploadingFile()).toBe(true);
+      expect(facade.uploadLeaveQuestion()).toBe('editor.header.uploadLeaveConfirm');
+
+      file.set(false);
+      facade.trackUploads('layout', signal(true));
+      expect(facade.uploadingFile()).toBe(true);
+      expect(facade.uploadLeaveQuestion()).toBe('editor.header.uploadLeaveConfirm');
+    });
+
     it('uploadsEnded waits until no upload runs in any field', async () => {
       const { facade } = setup();
       const first = signal(true);

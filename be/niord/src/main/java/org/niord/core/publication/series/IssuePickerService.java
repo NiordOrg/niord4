@@ -92,6 +92,9 @@ public class IssuePickerService {
     @Inject
     EntityManager em;
 
+    @Inject
+    IssueEditions editions;
+
     /**
      * What a picker may narrow by.
      *
@@ -260,11 +263,12 @@ public class IssuePickerService {
         for (PublicationIssue issue : found) {
             byId.put(issue.getPublicId(), issue);
         }
+        IssueEditions.SharedNames sharedNames = editions.sharedNames(found);
         List<PublicationIssuePickerVo> out = new ArrayList<>();
         for (String id : ids) {
             PublicationIssue issue = byId.get(id);
             if (issue != null) {
-                PublicationIssuePickerVo row = rowOf(issue, lang);
+                PublicationIssuePickerVo row = rowOf(issue, lang, sharedNames);
                 if (withholdUnreleasedFiles && !IssuePublicationMapping.released(issue)) {
                     row.getDescs().forEach(desc -> desc.setLink(null));
                 }
@@ -276,12 +280,22 @@ public class IssuePickerService {
 
     // ------------------------------------------------------------------ mapping
 
-    private static List<PublicationIssuePickerVo> rowsOf(List<PublicationIssue> issues, String lang) {
+    private List<PublicationIssuePickerVo> rowsOf(List<PublicationIssue> issues, String lang) {
+        IssueEditions.SharedNames sharedNames = editions.sharedNames(issues);
         List<PublicationIssuePickerVo> out = new ArrayList<>();
         for (PublicationIssue issue : issues) {
-            out.add(rowOf(issue, lang));
+            out.add(rowOf(issue, lang, sharedNames));
         }
         return out;
+    }
+
+    /** The row, with the edition where another edition of the issue has the same name in a language of the row. */
+    private static PublicationIssuePickerVo rowOf(PublicationIssue issue, String lang,
+                                                  IssueEditions.SharedNames sharedNames) {
+        PublicationIssuePickerVo row = rowOf(issue, lang);
+        row.setEdition(sharedNames.editionOf(issue,
+                row.getDescs().stream().map(PublicationIssuePickerDescVo::getLang).toList()));
+        return row;
     }
 
     /**

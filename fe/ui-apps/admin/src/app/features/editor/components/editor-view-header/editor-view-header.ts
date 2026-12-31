@@ -77,7 +77,7 @@ import { EditorFacade } from '../../services/editor-facade';
           [class.text-fg-subtle]="!holdsWork()"
           data-testid="save-state"
         >
-          @if (uploadingFile()) {
+          @if (facade.uploadingFile()) {
             <app-icon name="lucideLoaderCircle" [spin]="true" />
           } @else {
             <span class="h-1.5 w-1.5 rounded-full bg-current" aria-hidden="true"></span>
@@ -123,18 +123,13 @@ export class EditorViewHeader {
   /** Save was pressed while a file uploads: it goes once the upload has ended. */
   protected readonly waiting = signal(false);
 
-  /** A file is on its way. The references wait the same way for a typed message ID, which is no upload. */
-  protected readonly uploadingFile = computed<boolean>(
-    () => this.facade.uploadingIn('attachments') || this.facade.uploadingIn('layout'),
-  );
-
-  /** What leaving or reloading would drop: unsaved changes, or a file on its way. */
+  /** What leaving or reloading would drop: unsaved changes, a file on its way, or a message ID being looked up. */
   protected readonly holdsWork = computed<boolean>(
     () => this.facade.hasUnsavedChanges() || this.facade.uploading(),
   );
 
   protected readonly saveState = computed<string>(() => {
-    if (this.uploadingFile()) {
+    if (this.facade.uploadingFile()) {
       return this.waiting() ? 'editor.header.savesAfterUpload' : 'editor.header.uploading';
     }
     return this.facade.hasUnsavedChanges() ? 'editor.header.unsaved' : 'editor.header.saved';
@@ -178,9 +173,7 @@ export class EditorViewHeader {
     if (
       this.holdsWork() &&
       !(await this.discardConfirm.confirmDiscard(
-        this.facade.uploading()
-          ? 'editor.header.uploadLeaveConfirm'
-          : 'editor.header.reloadConfirm',
+        this.facade.uploading() ? this.facade.uploadLeaveQuestion() : 'editor.header.reloadConfirm',
       ))
     ) {
       return;
@@ -315,7 +308,7 @@ export class EditorViewHeader {
 
   private confirmClear(): Promise<boolean> {
     if (this.facade.uploading()) {
-      return this.discardConfirm.confirmDiscard('editor.header.uploadLeaveConfirm');
+      return this.discardConfirm.confirmDiscard(this.facade.uploadLeaveQuestion());
     }
     return this.facade.onlySaveRunning()
       ? this.discardConfirm.confirmDiscard('editor.header.saveLeaveConfirm')

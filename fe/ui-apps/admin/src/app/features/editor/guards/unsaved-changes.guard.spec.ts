@@ -35,6 +35,9 @@ function runExit(): boolean | Promise<boolean> {
   ) as boolean | Promise<boolean>;
 }
 
+/** What the facade has the guards ask about an upload or a look-up: they pass it on. */
+const QUESTION = 'the question about what is on its way';
+
 function setup(opts: {
   bypass?: boolean;
   touched?: boolean;
@@ -58,6 +61,7 @@ function setup(opts: {
     resetWorkingState,
     hasUnsavedChanges: () => opts.touched ?? false,
     uploading: () => opts.uploading ?? false,
+    uploadLeaveQuestion: () => QUESTION,
     uploadsEnded: () => ended,
     onlySaveRunning: () => opts.saveRunning ?? false,
     message: () => ({
@@ -211,8 +215,6 @@ describe('unsavedChangesGuard with a half-typed comment (no message edits)', () 
 });
 
 describe('the guards while a file uploads', () => {
-  const QUESTION = 'editor.header.uploadLeaveConfirm';
-
   it.each(['/editor/status/m-1', '/editor/comments/m-1', '/editor/history/m-1', '/editor'])(
     'the way to %s, which keeps the message, waits until the upload has ended',
     async (url) => {
@@ -310,8 +312,6 @@ describe('while the only thing unsaved is a save that is still running', () => {
     TestBed.resetTestingModule();
     const upload = setup({ touched: true, saveRunning: true, uploading: true });
     await runExit();
-    expect(upload.confirmDiscard).toHaveBeenCalledExactlyOnceWith(
-      'editor.header.uploadLeaveConfirm',
-    );
+    expect(upload.confirmDiscard).toHaveBeenCalledExactlyOnceWith(QUESTION);
   });
 });

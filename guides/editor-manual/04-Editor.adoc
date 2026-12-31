@@ -259,7 +259,8 @@ changes when the upload has ended. If you leave the editor, or open
 another message in it, while there are unsaved changes, Niord asks whether to leave without
 saving. A new message, a copy or the result of a template that you have not saved yet counts, even
 when you have not changed a field. Closing the browser tab asks too. Niord also asks while a file is still uploading, because the file is
-not added if you go on; so do *Clear* and the Reload button.
+not added if you go on; so do *Clear* and the Reload button. The same goes for a message ID you have typed in the
+_References_ field, while Niord still looks it up.
 
 While a save is still running, the question says that the message is still being saved. If you go on, the
 save goes on too, and Niord tells you how it went, naming the message by its ID, or by its title while it has
@@ -797,7 +798,8 @@ It opens _Update Message Publication_:
 image::MessagePublications.png[The Update Message Publication dialog, 360]
 
 * In the upper box, choose the publication; while the box is empty it says "Select publication".
-  Only released publications that may be cited from the current domain are offered. If the cursor
+  Only released publications that may be cited from the current domain are offered. Where two
+  editions of an issue have the same name, the edition stands after it, such as ", edition 2". If the cursor
   is in a publication already cited, that one is chosen, and you change it.
 * The box below it is shown when the publication takes parameters, such as the numbers of the
   lights in the list of lights. Type them separated by commas; while the box is empty it says

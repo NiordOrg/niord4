@@ -26,6 +26,26 @@ describe('PublicationListComponent', () => {
     expect(fixture.nativeElement.textContent).toContain('NM Weekly Report');
   });
 
+  // Two editions of one issue can carry the same title; the site is told the edition only then.
+  it('shows the edition beside the title where the publication carries one', () => {
+    const descs = [{ lang: 'en', title: 'Firing areas 2026' }];
+    const rows: PublicationRow[] = [
+      { publication: { publicationId: 'p2', edition: '2', descs } },
+      { publication: { publicationId: 'p1', edition: '1', descs } },
+      { publication: { publicationId: 'p0', descs: [{ lang: 'en', title: 'Firing areas 2025' }] } },
+    ];
+    fixture.componentRef.setInput('rows', rows);
+    fixture.detectChanges();
+    const titles = [...(fixture.nativeElement as HTMLElement).querySelectorAll('tbody th')];
+    expect(titles.map((th) => th.textContent!.trim())).toEqual([
+      'Firing areas 2026, edition 2',
+      'Firing areas 2026, edition 1',
+      'Firing areas 2025',
+    ]);
+    // The word is the page's, so it stands outside the title's own language.
+    expect(titles[0].firstElementChild!.textContent!.trim()).toBe('Firing areas 2026');
+  });
+
   it('should show download link when descs[0].link exists', () => {
     const rows: PublicationRow[] = [
       {

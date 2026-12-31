@@ -4,7 +4,8 @@
 
 _Downloads_ in the menu bar lists the publications of the authority: for example the weekly Notices
 to Mariners, their annexes, a yearly almanac and other nautical publications. Each publication is
-listed under the name of its category, with a book in front of its title.
+listed under the name of its category, with a book in front of its title. When a publication has come out
+in a new edition with the same title, the edition stands after the title of each, such as ", edition 2".
 
 The page has two tabs: _Active NtM and Publications_, with the publications that are current now,
 and _Historical NtM and Publications_, with the ones of a period you choose.

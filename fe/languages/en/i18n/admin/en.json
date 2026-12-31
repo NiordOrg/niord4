@@ -3940,6 +3940,7 @@
       "publication": {
         "label": "Publication",
         "placeholder": "Search publications",
+        "edition": "edition {{edition}}",
         "more": "{{count}} more match — narrow the search to see them"
       },
       "promulgationType": {
@@ -4081,6 +4082,7 @@
       "uploading": "Uploading a file…",
       "savesAfterUpload": "Saving when the file is uploaded…",
       "uploadLeaveConfirm": "A file is still uploading. If you go on, it is not added to the message, and changes you have not saved are lost.",
+      "lookupLeaveConfirm": "The message ID you typed is still being looked up. If you go on, the reference is not added to the message, and changes you have not saved are lost.",
       "saveLeaveConfirm": "The message is still being saved. If you go on, the save goes on too, and Niord tells you how it went; if it fails, your changes are lost. Go on?"
     },
     "tab": {

@@ -93,6 +93,8 @@ interface IssuePickerVo {
   readonly messagePublication?: 'EXTERNAL' | 'INTERNAL';
   readonly publicFrom?: number;
   readonly languageSpecific?: boolean;
+  /** Only where another edition of the issue has the same name. */
+  readonly edition?: string;
   readonly descs?: readonly IssuePickerDescVo[];
 }
 
@@ -383,6 +385,7 @@ function toPublicationRef(vo: IssuePickerVo): PublicationRef {
     messagePublication: vo.messagePublication,
     publicFrom: vo.publicFrom,
     languageSpecific: vo.languageSpecific,
+    edition: vo.edition,
     // Always an array, never absent: a resolved row is told from an id-only restore
     // stub by whether it carries descs at all.
     descs,
