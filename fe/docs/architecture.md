@@ -26,7 +26,7 @@ foundation, and a second library would fork the styling, accessibility and trans
 Singletons the whole application depends on: `auth/` (Keycloak session, roles, guards, one-time
 download tickets), `config/` (`APP_CONFIG` and the runtime settings overlay), `domain/` (the
 tenant the user works in, its capabilities and time zone), `i18n/` (translation loading and the
-runtime dictionary overrides), `interceptors/` (auth token, domain header), `guards/` (old
+runtime dictionary overrides), `interceptors/` (auth token, domain header, query encoding), `guards/` (old
 bookmark redirect), `main-shell/` (header, footer, menus, help anchors, title strategy, language
 and locale services), `notifications/` (the toast store) and `version/` (deploy-skew banner).
 

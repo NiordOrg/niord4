@@ -3,7 +3,7 @@ import { HttpErrorResponse, provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { TranslocoService } from '@jsverse/transloco';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { of, throwError } from 'rxjs';
+import { of, Subject, throwError } from 'rxjs';
 
 import en from '../../../../../../../../languages/en/i18n/admin/en.json';
 import { NotificationService } from '../../../../core/notifications/notification.service';
@@ -590,5 +590,70 @@ describe('MessageTagsDialog — the Type column', () => {
       'messages.tags.dialog.filter.type.public',
     ]);
     env.httpMock.match(() => true);
+  });
+});
+
+describe('MessageTagsDialog — a save that takes a while', () => {
+  type SaveAccess = DraftAccess & { saveDisabled: () => boolean };
+
+  function saving() {
+    const env = setup();
+    const answers: Subject<MessageTag>[] = [];
+    const answerLater = () => {
+      const answer = new Subject<MessageTag>();
+      answers.push(answer);
+      return answer.asObservable();
+    };
+    env.createMessageTag.mockImplementation(answerLater as never);
+    env.updateMessageTag.mockImplementation(answerLater as never);
+    const c = env.comp as unknown as SaveAccess;
+    c.addTag();
+    c.form.name().value.set('First');
+    c.saveTag();
+    return { ...env, c, answers };
+  }
+
+  it('sends a tag once, however often Save or Enter is pressed', () => {
+    const { c, createMessageTag } = saving();
+    expect(c.saveDisabled()).toBe(true);
+    c.saveTag();
+    expect(createMessageTag).toHaveBeenCalledTimes(1);
+  });
+
+  it('can be sent again after a refusal', () => {
+    const { c, createMessageTag, answers } = saving();
+    answers[0].error(new HttpErrorResponse({ status: 500 }));
+    expect(c.saveDisabled()).toBe(false);
+    c.saveTag();
+    expect(createMessageTag).toHaveBeenCalledTimes(2);
+  });
+
+  it('leaves a new row opened meanwhile as it is, and lets it be saved', () => {
+    const { c, createMessageTag, answers } = saving();
+    c.cancelEdit();
+    c.addTag();
+    c.form.name().value.set('Second');
+    expect(c.saveDisabled()).toBe(false);
+
+    answers[0].next(mkTag());
+    expect(c.draft()?.mode).toBe('new');
+    expect(c.form.name().value()).toBe('Second');
+
+    c.saveTag();
+    expect(createMessageTag).toHaveBeenCalledTimes(2);
+    answers[1].next(mkTag());
+    expect(c.draft()).toBeNull();
+  });
+
+  it('an earlier answer does not let the row that is being saved be sent twice', () => {
+    const { c, updateMessageTag, answers } = saving();
+    c.cancelEdit();
+    c.editTag(mkTag({ tagId: 'other' }));
+    c.form.locked().value.set(true);
+    c.saveTag();
+    answers[0].next(mkTag());
+    c.saveTag();
+    expect(updateMessageTag).toHaveBeenCalledTimes(1);
+    expect(c.draft()).toEqual({ mode: 'edit', tagId: 'other' });
   });
 });

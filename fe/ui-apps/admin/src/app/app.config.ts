@@ -21,6 +21,7 @@ import { routes } from './app.routes';
 import { provideHttpClient, withInterceptors } from '@angular/common/http';
 import { authTokenInterceptor } from './core/interceptors/auth-token.interceptor';
 import { niordDomainInterceptor } from './core/interceptors/niord-domain.interceptor';
+import { strictQueryInterceptor } from './core/interceptors/strict-query.interceptor';
 import { APP_CONFIG } from './core/config/app-config.token';
 import {
   createRuntimeConfig,
@@ -116,11 +117,13 @@ export const appConfig: ApplicationConfig = {
       },
     },
     // Services build absolute backend URLs themselves (apiBaseUrl from AppConfig);
-    // both interceptors recognize them via `isNiordBackendRequest`. authTokenInterceptor
+    // the interceptors recognize them via `isNiordBackendRequest`. authTokenInterceptor
     // first so the Authorization header is on the request when niordDomainInterceptor
-    // augments it. Order between the two doesn't otherwise matter — both are idempotent
-    // header-attach interceptors with no URL mutation.
-    provideHttpClient(withInterceptors([authTokenInterceptor, niordDomainInterceptor])),
+    // augments it. Order doesn't otherwise matter: those two attach headers, and
+    // strictQueryInterceptor only writes the query parameters in another encoding.
+    provideHttpClient(
+      withInterceptors([authTokenInterceptor, niordDomainInterceptor, strictQueryInterceptor]),
+    ),
     provideTransloco({
       config: {
         availableLangs: [

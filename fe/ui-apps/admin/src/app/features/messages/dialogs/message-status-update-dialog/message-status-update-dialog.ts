@@ -1,6 +1,7 @@
 import { HttpErrorResponse } from '@angular/common/http';
 import { Component, computed, inject, signal } from '@angular/core';
 import { TranslocoPipe, TranslocoService } from '@jsverse/transloco';
+import { catchError, from, mergeMap, of, toArray } from 'rxjs';
 
 import { NotificationService } from '../../../../core/notifications/notification.service';
 import { refusalReason } from '../../../../shared/api/refusal-reason';
@@ -16,7 +17,7 @@ import { MessageIdBadge } from '../../components/message-id-badge/message-id-bad
 import { Message, MessageStatus } from '../../models/message.model';
 import { MessageDescriptionService } from '../../services/message-description.service';
 import { MessageListFacade } from '../../services/message-list.facade';
-import { MessageSelectionService } from '../../services/message-selection.service';
+import { MessageSelectionService, withStatusOf } from '../../services/message-selection.service';
 import { MessagesApiService } from '../../services/api/messages-api.service';
 
 interface BulkTransition {
@@ -46,6 +47,9 @@ interface GateReason {
   readonly date?: string | number;
 }
 
+/** How many messages are read at the same time after a refused change; no endpoint gives several by id. */
+const READS_AT_ONCE = 4;
+
 /** The targets the publish gate checks. */
 const GATED_TARGETS: readonly MessageStatus[] = ['VERIFIED', 'PUBLISHED'];
 
@@ -60,7 +64,8 @@ const GATED_TARGETS: readonly MessageStatus[] = ['VERIFIED', 'PUBLISHED'];
  * with one 409 for the whole list, whose `refusals` name each refused message and why. Before Save
  * the dialog marks the rows whose list data already shows such a reason (no title, a future
  * publish-from date; the list carries neither channels nor numbering); after the 409 it marks the
- * rows the backend named, with its reasons, and stays open.
+ * rows the backend named, with its reasons, and stays open. After a 409 that names none, a message has
+ * changed since the dialog was opened, so it reads the messages again and shows the status they have.
  */
 @Component({
   selector: 'app-message-status-update-dialog',
@@ -89,6 +94,8 @@ export class MessageStatusUpdateDialog {
 
   protected readonly visible = signal(false);
   protected readonly saving = signal(false);
+  /** Counts the openings, so that an answer touches only the dialog its change was sent from. */
+  private opening = 0;
   private readonly messages = signal<readonly Message[]>([]);
   /** Chosen target status per message id (absent = no change). */
   protected readonly targets = signal<Map<string, MessageStatus>>(new Map());
@@ -187,6 +194,7 @@ export class MessageStatusUpdateDialog {
     this.targets.set(new Map());
     this.refusals.set(new Map());
     this.saving.set(false);
+    this.opening++;
     this.visible.set(true);
   }
 
@@ -232,13 +240,15 @@ export class MessageStatusUpdateDialog {
 
   protected save(): void {
     const targets = this.targets();
-    const updates = this.rows()
-      .filter((row) => {
-        const target = targets.get(row.id);
-        // Only emit a target that is actually a valid transition for the row.
-        return target !== undefined && validTransitionsFor(row.status).includes(target);
-      })
-      .map((row) => ({ messageId: row.id, status: targets.get(row.id) as MessageStatus }));
+    const sent = this.rows().filter((row) => {
+      const target = targets.get(row.id);
+      // Only emit a target that is actually a valid transition for the row.
+      return target !== undefined && validTransitionsFor(row.status).includes(target);
+    });
+    const updates = sent.map((row) => ({
+      messageId: row.id,
+      status: targets.get(row.id) as MessageStatus,
+    }));
     if (updates.length === 0) {
       // No-op guard — nothing chosen, just close.
       this.visible.set(false);
@@ -250,6 +260,9 @@ export class MessageStatusUpdateDialog {
         count: updates.length,
       }),
       accept: () => {
+        const opening = this.opening;
+        // An answer may come after the dialog was closed, or opened again for another selection.
+        const stillOpen = () => this.visible() && this.opening === opening;
         this.saving.set(true);
         this.api.updateStatuses(updates).subscribe({
           next: (updated) => {
@@ -260,17 +273,21 @@ export class MessageStatusUpdateDialog {
             // the old status and without the ID a publish gave.
             this.selection.applyStatusUpdates(updated);
             this.list.refresh();
-            this.visible.set(false);
+            if (stillOpen()) {
+              this.visible.set(false);
+            }
           },
           error: (error: unknown) => {
-            this.saving.set(false);
             // The list is one change: a refusal of one of its items changed none of them, so say
             // which and why.
+            const conflict = error instanceof HttpErrorResponse && error.status === 409;
+            const lacking = conflict && refusalsOf(error).length > 0;
             const refused =
-              error instanceof HttpErrorResponse && error.status === 409
+              lacking && stillOpen()
                 ? this.matchRefusals(error)
                 : new Map<string, readonly GateReason[]>();
             if (refused.size > 0) {
+              this.saving.set(false);
               // The publish gate checked every item and named the refused ones: mark those with
               // the backend's reasons, and clear the list data's guess on the rows it let pass.
               const answered = new Map<string, readonly GateReason[]>(
@@ -294,10 +311,66 @@ export class MessageStatusUpdateDialog {
             } else {
               this.notifications.error('messages.statusUpdate.toast.refused', { detail });
             }
+            if (conflict && !lacking) {
+              this.readAgain(updates, sent, stillOpen);
+            } else if (stillOpen()) {
+              this.saving.set(false);
+            }
           },
         });
       },
     });
+  }
+
+  /**
+   * After a change refused because a message no longer has the status it was shown with: read the
+   * messages of the change again and take over what they are now, in the selection and, while the
+   * dialog is `stillOpen`, in its rows. A choice the new status does not allow is dropped, and a row
+   * with no change left goes. A message that cannot be read stays as it was.
+   */
+  private readAgain(
+    updates: readonly { readonly messageId: string }[],
+    sent: readonly Message[],
+    stillOpen: () => boolean,
+  ): void {
+    from(updates)
+      .pipe(
+        mergeMap(
+          ({ messageId }) =>
+            this.api.getMessageAllLanguages(messageId).pipe(catchError(() => of(null))),
+          READS_AT_ONCE,
+        ),
+        toArray(),
+      )
+      .subscribe((answers) => {
+        const found = answers.filter((answer): answer is Message => answer !== null);
+        if (found.length > 0) {
+          this.selection.applyStatusUpdates(found);
+        }
+        const now = new Map(found.map((message) => [message.id, message]));
+        if (sent.some((row) => now.has(row.id) && now.get(row.id)?.status !== row.status)) {
+          this.list.refresh();
+        }
+        if (!stillOpen()) {
+          return;
+        }
+        this.messages.update((messages) =>
+          messages.map((message) => {
+            const answer = now.get(message.id);
+            return answer === undefined ? message : withStatusOf(message, answer);
+          }),
+        );
+        const statusOf = new Map(this.messages().map((message) => [message.id, message.status]));
+        this.targets.update(
+          (targets) =>
+            new Map(
+              [...targets].filter(([id, target]) =>
+                validTransitionsFor(statusOf.get(id)).includes(target),
+              ),
+            ),
+        );
+        this.saving.set(false);
+      });
   }
 
   protected close(): void {

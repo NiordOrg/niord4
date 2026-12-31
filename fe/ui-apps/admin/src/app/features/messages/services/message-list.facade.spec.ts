@@ -527,6 +527,29 @@ describe('MessageListFacade', () => {
     expect(facade.page()).toBe(2);
   });
 
+  it('tells a failed further page from a failed first page', () => {
+    const { facade, filter, emitNext, emitError } = setup();
+    flushDebounce();
+    emitNext({ data: makeMessages(['m1']), total: 3, page: 0, size: 1 } as MessageSearchResult);
+    expect(facade.moreFailed()).toBe(false);
+
+    facade.loadMore();
+    emitError(new Error('boom'));
+    expect(facade.moreFailed()).toBe(true);
+
+    facade.retry();
+    expect(facade.moreFailed()).toBe(false);
+    emitError(new Error('boom'));
+    expect(facade.moreFailed()).toBe(true);
+
+    filter.requestParams.set('status=DRAFT');
+    TestBed.tick();
+    flushDebounce();
+    emitError(new Error('boom'));
+    expect(facade.error()).not.toBeNull();
+    expect(facade.moreFailed()).toBe(false);
+  });
+
   it('does not fire loadMore after a failed page-0 search (error gate applies universally)', () => {
     const { facade, filter, api, emitNext, emitError } = setup();
 

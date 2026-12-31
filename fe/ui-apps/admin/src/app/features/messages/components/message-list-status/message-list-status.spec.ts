@@ -1,3 +1,4 @@
+import { HttpErrorResponse } from '@angular/common/http';
 import { TestBed } from '@angular/core/testing';
 import { signal } from '@angular/core';
 import { TranslocoService } from '@jsverse/transloco';
@@ -9,13 +10,24 @@ import { provideNiordIcons } from '../../../../shared/icons/niord-icons';
 import { provideTestTransloco } from '../../../../shared/testing/transloco-testing';
 import en from '../../../../../../../../languages/en/i18n/admin/en.json';
 
-function setup(opts: { loading: boolean; error: unknown | null; indexIncomplete?: boolean }) {
+function setup(opts: {
+  loading: boolean;
+  error: unknown | null;
+  indexIncomplete?: boolean;
+  moreFailed?: boolean;
+}) {
   const loading = signal(opts.loading);
   const error = signal<unknown | null>(opts.error);
   const indexIncomplete = signal(opts.indexIncomplete ?? false);
   const retry = vi.fn();
   const facade = {
-    list: { loading, error, retry, indexIncomplete },
+    list: {
+      loading,
+      error,
+      retry,
+      indexIncomplete,
+      moreFailed: signal(opts.moreFailed ?? false),
+    },
   } as unknown as MessagesFacade;
 
   try {
@@ -67,6 +79,45 @@ describe('MessageListStatus', () => {
 
   it('does not render the error banner when error is null', () => {
     const { fixture } = setup({ loading: false, error: null });
+    expect(fixture.nativeElement.querySelector('app-error-banner')).toBeNull();
+  });
+
+  const bannerText = (root: HTMLElement) =>
+    root.querySelector('app-error-banner')?.textContent?.replace(/\s+/g, ' ').trim();
+
+  it('gives the reason of the server for a refused search', () => {
+    const detail = 'The search text holds too many words';
+    const { fixture } = setup({
+      loading: false,
+      error: new HttpErrorResponse({ status: 400, error: { status: 400, detail } }),
+    });
+    expect(bannerText(fixture.nativeElement)).toBe(`Error loading messages${detail} Retry`);
+  });
+
+  it('gives no reason for a server fault, or for an answer that is a page', () => {
+    for (const error of [
+      new HttpErrorResponse({ status: 500, error: { detail: 'java.lang.Boom' } }),
+      new HttpErrorResponse({ status: 400, error: '<html>Bad Request</html>' }),
+    ]) {
+      const { fixture } = setup({ loading: false, error });
+      expect(bannerText(fixture.nativeElement)).toBe('Error loading messages Retry');
+      TestBed.resetTestingModule();
+    }
+  });
+
+  it('does not repeat the reason the publication chip already gives', () => {
+    const { fixture } = setup({
+      loading: false,
+      error: new HttpErrorResponse({
+        status: 400,
+        error: { code: 'PUBLICATION_UNRESOLVABLE', detail: 'No such publication' },
+      }),
+    });
+    expect(bannerText(fixture.nativeElement)).toBe('Error loading messages Retry');
+  });
+
+  it('leaves a failed further page to the end of the list', () => {
+    const { fixture } = setup({ loading: false, error: new Error('boom'), moreFailed: true });
     expect(fixture.nativeElement.querySelector('app-error-banner')).toBeNull();
   });
 

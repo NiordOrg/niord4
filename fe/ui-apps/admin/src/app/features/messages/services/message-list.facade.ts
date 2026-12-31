@@ -66,6 +66,12 @@ export class MessageListFacade {
   readonly hasMore = computed(() => this._messages().length < this._total());
 
   /**
+   * Whether it was a further page that failed: its error belongs at the end of the rows, where the
+   * reader asked for it, and not above the list. The page number goes back to 0 with every new search.
+   */
+  readonly moreFailed = computed(() => this._error() !== null && this._page() > 0);
+
+  /**
    * Whether the last answer was a free-text search the backend ran while its search index was still
    * being filled after a restart, so messages may be missing from the list. Each answer of page 0
    * sets it anew; an appended page keeps it set when an earlier page set it; a failed search

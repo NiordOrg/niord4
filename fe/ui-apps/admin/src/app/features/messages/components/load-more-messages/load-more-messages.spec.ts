@@ -1,3 +1,4 @@
+import { HttpErrorResponse } from '@angular/common/http';
 import { TestBed } from '@angular/core/testing';
 import { Injectable, signal } from '@angular/core';
 import {
@@ -12,6 +13,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { LanguageService } from '../../../../core/main-shell/services/language.service';
 import { LoadMoreMessages } from './load-more-messages';
 import { MessagesFacade } from '../../services/messages-facade.service';
+import { provideNiordIcons } from '../../../../shared/icons/niord-icons';
 import type { Message } from '../../models/message.model';
 import { provideTestLanguages } from '../../../../shared/testing/language-testing';
 
@@ -25,17 +27,25 @@ class TranslationLoader implements TranslocoLoader {
   }
 }
 
-function setup(opts: { messagesLength: number; total: number; maxPage?: number; error?: string }) {
+function setup(opts: {
+  messagesLength: number;
+  total: number;
+  maxPage?: number;
+  error?: unknown;
+  moreFailed?: boolean;
+}) {
   const messages = signal<readonly Message[]>(
     Array.from({ length: opts.messagesLength }, (_, i) => ({ id: `m-${i}` }) as Message),
   );
   const total = signal(opts.total);
   const hasMore = signal(opts.messagesLength < opts.total);
-  const error = signal<string | null>(opts.error ?? null);
+  const error = signal<unknown>(opts.error ?? null);
   const maxPageSize = signal(opts.maxPage ?? 200);
+  const moreFailed = signal(opts.moreFailed ?? false);
   const loadMore = vi.fn();
+  const retry = vi.fn();
   const facade = {
-    list: { messages, total, hasMore, error, loadMore },
+    list: { messages, total, hasMore, error, moreFailed, loadMore, retry },
     shell: { maxPageSize },
   } as unknown as MessagesFacade;
 
@@ -48,6 +58,7 @@ function setup(opts: { messagesLength: number; total: number; maxPage?: number; 
   TestBed.configureTestingModule({
     providers: [
       provideTestLanguages(),
+      provideNiordIcons(),
       provideTransloco({
         config: { availableLangs: ['en', 'da'], defaultLang: 'en', flatten: { aot: false } },
         loader: TranslationLoader,
@@ -63,7 +74,7 @@ function setup(opts: { messagesLength: number; total: number; maxPage?: number; 
   const fixture = TestBed.createComponent(LoadMoreMessages);
   fixture.detectChanges();
   TestBed.tick();
-  return { fixture, loadMore, hasMore, language: TestBed.inject(LanguageService) };
+  return { fixture, loadMore, retry, hasMore, language: TestBed.inject(LanguageService) };
 }
 
 describe('LoadMoreMessages', () => {
@@ -77,9 +88,27 @@ describe('LoadMoreMessages', () => {
     expect(fixture.nativeElement.querySelector('button')).not.toBeNull();
   });
 
-  it('hides the button while a load error is showing (retry banner is the recovery path)', () => {
+  it('shows nothing while the first page has failed: the banner above the list tells of it', () => {
     const { fixture } = setup({ messagesLength: 50, total: 200, error: 'boom' });
     expect(fixture.nativeElement.querySelector('button')).toBeNull();
+    expect(fixture.nativeElement.querySelector('app-error-banner')).toBeNull();
+  });
+
+  it('shows the error with Retry in the place of the button when a further page failed', () => {
+    const { fixture, retry, loadMore } = setup({
+      messagesLength: 50,
+      total: 200,
+      error: new HttpErrorResponse({ status: 400, error: { detail: 'Too many words' } }),
+      moreFailed: true,
+    });
+    const banner = (fixture.nativeElement as HTMLElement).querySelector('app-error-banner');
+    expect(banner?.textContent).toContain('messages.list.error');
+    expect(banner?.textContent).toContain('Too many words');
+    const buttons = (fixture.nativeElement as HTMLElement).querySelectorAll('button');
+    expect(buttons.length).toBe(1);
+    buttons[0].click();
+    expect(retry).toHaveBeenCalledTimes(1);
+    expect(loadMore).not.toHaveBeenCalled();
   });
 
   it('interpolates from/to/total with locale-formatted numbers (en)', () => {

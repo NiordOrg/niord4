@@ -15,6 +15,7 @@ import { RouterLink } from '@angular/router';
 
 import { Icon } from '../../icons/icon';
 import type { MenuItem } from '../../models/menu-item.model';
+import { KeepSubmenuOpen } from './keep-submenu-open.directive';
 import { MenuItemDef } from './menu-item-def.directive';
 
 /**
@@ -58,6 +59,7 @@ export class MenuOutletInjector {
     CdkMenuTrigger,
     RouterLink,
     Icon,
+    KeepSubmenuOpen,
     MenuOutletInjector,
   ],
   template: `
@@ -84,6 +86,7 @@ export class MenuOutletInjector {
           } @else if (item.items?.length) {
             <button
               cdkMenuItem
+              appKeepSubmenuOpen
               [class]="rowClass(item)"
               [cdkMenuItemDisabled]="!!item.disabled"
               [cdkMenuTriggerFor]="subTpl"

@@ -74,6 +74,7 @@ const facade = {
     loading: signal(false),
     hasMore: signal(false),
     error: signal<unknown>(null),
+    moreFailed: signal(false),
     indexIncomplete: signal(false),
     loadMore: vi.fn(),
     retry: vi.fn(),

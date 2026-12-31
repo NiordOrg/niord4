@@ -151,7 +151,8 @@ Subject, so an earlier caller can never receive a later open's result — then `
 
 `<app-menu>` renders a `MenuItem[]` into a CDK menu panel and exposes it as a `TemplateRef`; it
 renders no trigger of its own. Open it with `appMenuTriggerFor`, or with the styled
-`<app-menu-trigger [menu]="…">`.
+`<app-menu-trigger [menu]="…">`. A row with `items` opens its submenu when the mouse points at it, and a
+click with the mouse leaves it open; a tap or a key opens and closes it.
 
 **Never provide `MENU_TRIGGER` / `MENU_STACK` at component level.** Each menu level is reached
 through an `ngTemplateOutlet` hop to a shared template, which severs CDK's per-trigger portal
