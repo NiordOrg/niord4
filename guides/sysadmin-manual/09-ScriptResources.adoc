@@ -339,7 +339,8 @@ The menu of the gear button (_Script resource actions_) has *Export...* and *Imp
 ----
 
 *Import...* opens the _Upload Script Resources File_ dialog. Choose a file in this format, for example a release
-file. Niord first shows what the import would do, and writes nothing until you click *Import ticked*:
+file. A file that is not a `.json` file in this format is refused, and the dialog says what is wrong with it.
+Niord first shows what the import would do, and writes nothing until you click *Import ticked*:
 
 image::ScriptResourceImportPreview.png[Script Resource Import Preview, 600]
 

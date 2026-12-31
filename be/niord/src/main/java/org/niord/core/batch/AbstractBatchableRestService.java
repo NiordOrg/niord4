@@ -26,7 +26,9 @@ import org.springframework.web.multipart.MultipartHttpServletRequest;
 import tools.jackson.core.JacksonException;
 import tools.jackson.core.JsonParser;
 import tools.jackson.core.JsonToken;
+import tools.jackson.core.TokenStreamLocation;
 import tools.jackson.core.exc.JacksonIOException;
+import tools.jackson.core.type.TypeReference;
 import tools.jackson.databind.json.JsonMapper;
 
 import jakarta.inject.Inject;
@@ -35,6 +37,7 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
@@ -159,9 +162,34 @@ public abstract class AbstractBatchableRestService {
             // fault of the file
             reason = e.getOriginalMessage();
         } catch (JacksonException e) {
-            reason = e.getOriginalMessage();
+            // For a file that is cut off, the parser adds where the open list or object starts, as a note on its own
+            // source and settings that says nothing to the person who uploads the file
+            reason = StringUtils.substringBefore(e.getOriginalMessage(), " (start marker at ");
         }
         throw new NiordWebException("The file " + fileName + " is not valid JSON: " + reason, 400);
+    }
+
+    /**
+     * Reads an uploaded file as the list its import reads, for an endpoint that shows what the import would do. The
+     * file is refused as the import itself refuses it, and so is a list whose entries are of another kind. The
+     * parser's own text for that names the server's classes, so it is not passed on.
+     *
+     * @param entries what the file is a list of, for the refusal: "dictionaries"
+     * @throws NiordWebException 400 naming the file and what is wrong with it
+     */
+    protected static <T> List<T> readJsonList(String fileName, MultipartFile file, TypeReference<List<T>> type,
+                                              String entries) throws IOException {
+        checkJsonList(fileName, file);
+        try (InputStream in = file.getInputStream()) {
+            return JsonMapper.builderWithJackson2Defaults().build().readValue(in, type);
+        } catch (JacksonIOException e) {
+            throw e.getCause() instanceof IOException io ? io : new IOException(e.getMessage(), e);
+        } catch (JacksonException e) {
+            TokenStreamLocation at = e.getLocation();
+            String line = at == null || at.getLineNr() < 1 ? "" : " (see line " + at.getLineNr() + ")";
+            throw new NiordWebException("The file " + fileName + " is not a list of " + entries
+                    + ", as an exported file is" + line + ", so nothing is imported", 400);
+        }
     }
 
     /**
