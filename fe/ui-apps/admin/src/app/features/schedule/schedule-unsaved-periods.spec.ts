@@ -101,6 +101,7 @@ async function setup() {
           .map((a) => fap(a)),
       ),
   );
+  const capabilities = signal({ firingSchedule: true });
   const update = vi.fn((saved: FiringAreaPeriods): Observable<FiringAreaPeriods> => of(saved));
   TestBed.configureTestingModule({
     providers: [
@@ -120,7 +121,7 @@ async function setup() {
       {
         provide: DomainFacade,
         useValue: {
-          capabilities: signal({ firingSchedule: true }),
+          capabilities,
           mapDefaults: signal({ center: undefined, zoom: undefined }),
         },
       },
@@ -215,6 +216,7 @@ async function setup() {
   return {
     harness,
     host,
+    capabilities,
     search,
     update,
     confirmDiscard,
@@ -396,6 +398,45 @@ describe('Firing schedule: typed periods that are not saved', () => {
     await page.settle();
     expect(page.update).toHaveBeenCalledTimes(1);
     expect(unloadIsHeld()).toBe(false);
+  });
+
+  it('keeps the typed row when another domain is chosen and the browser is told to stay', async () => {
+    const page = await setup();
+    page.open('Alpha');
+    page.type('Alpha', 8);
+
+    // The header takes the new domain into the session before the browser asks about the reload.
+    page.capabilities.set({ firingSchedule: false });
+    page.harness.detectChanges();
+    expect(unloadIsHeld()).toBe(true);
+    await page.settle();
+    expect(page.typedHour('Alpha')).toBe(8);
+    expect(page.row('Bravo')).toBeUndefined();
+
+    // Back in the first domain the row still is as typed, among the day's others.
+    page.capabilities.set({ firingSchedule: true });
+    await page.settle();
+    expect(page.typedHour('Alpha')).toBe(8);
+    expect(page.row('Bravo')).toBeDefined();
+  });
+
+  it('shows no table in a domain without a firing schedule once nothing typed is left', async () => {
+    const page = await setup();
+    page.open('Alpha');
+    page.capabilities.set({ firingSchedule: false });
+    await page.settle();
+    expect(page.host.querySelector('table')).toBeNull();
+
+    page.capabilities.set({ firingSchedule: true });
+    await page.settle();
+    page.open('Alpha');
+    page.type('Alpha', 8);
+    page.capabilities.set({ firingSchedule: false });
+    await page.settle();
+    page.button(page.row('Alpha')!, 'schedule.editor.save').click();
+    await page.settle();
+    expect(page.host.querySelector('table')).toBeNull();
+    expect(page.host.textContent).toContain('schedule.noFiringSchedule');
   });
 
   it('asks nothing when no row holds a typed period', async () => {

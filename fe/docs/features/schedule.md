@@ -106,7 +106,7 @@ never mutated before a successful save.
 | ------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------- |
 | Another day (arrows, date field), other areas (picker, chip, clear) | the unsaved-changes question; _Yes_ closes every open row and makes the change, _No_ keeps the day, the areas and the row |
 | Leaving the page by a link or the browser's Back                    | the same question, from the route's `scheduleUnsavedChangesGuard`                                                         |
-| Reload, tab close                                                   | the browser's own question (`beforeunload` on `ScheduleView`)                                                             |
+| Reload, tab close, another domain chosen in the header              | the browser's own question (`beforeunload` on `ScheduleView`)                                                             |
 | The name filter is typed in, the language is changed, Retry         | no question: the row stays open as typed                                                                                  |
 
 Rows with nothing typed ask nothing; another day or other areas close them. A row counts as
@@ -120,6 +120,14 @@ is out with the next search. While a new day's rows load the pencils are disable
 (`ScheduleFacade.dayLoading`): the rows shown are still the old day's. The date field and the area
 tree show a pick by themselves, so the page binds the pick to them while the question is open, and
 a _No_ puts them back.
+
+**Another domain chosen in the header.** `DomainFacade.selectSessionDomain` takes the new domain into
+the session first and then reloads, so the browser asks when the session already has changed. The
+page therefore stays up in a domain without a firing schedule as long as a row holds something
+typed (`ScheduleView.scheduleShown`), and an open row keeps the zone it was opened in. A person who
+stays has the row as typed, under the new domain: a save there is answered 403 when that domain has
+no firing schedule, changes nothing, and leaves the row open. Choosing the first domain again, and
+staying once more, makes it possible to save.
 
 **Zone.** A firing period is announced in the **session domain's** zone, so that is the zone the
 entered times belong to — not the browser's. A stored instant is seeded into the time fields as the
@@ -268,7 +276,7 @@ An overlay progress bar is mounted above whichever branch is showing and is visi
 _latched_ (`latchWhileSettled`), so a refetch keeps the table mounted and updates in place instead
 of flashing empty — the empty branch is guarded on `!loading` for exactly that reason.
 
-The gated-out state (no firing-schedule domain) replaces all of it.
+The gated-out state (no firing-schedule domain, and no row with something typed) replaces all of it.
 
 ## State and persistence
 
@@ -279,7 +287,8 @@ session domain id in `localStorage`, read during bootstrap — which is how the 
 firing-schedule domain.
 
 Switching domain reloads the browser, which is what resets the page for the new domain; there is no
-in-place reset path.
+in-place reset path. When typed periods hold the reload back, see
+[another domain chosen in the header](#inline-period-editor).
 
 ## Deliberate limits
 
@@ -312,7 +321,7 @@ None of these is an accident. Anything worth revisiting is a row in the [backlog
   a stored backward period of the day before locked, not flagged and sent back unchanged.
 - `ui-apps/admin/src/app/features/schedule/schedule-unsaved-periods.spec.ts` — the page behind its
   route with real rows: the question before another day, other areas and leaving, the reload prompt,
-  and the open row kept through the name filter and a failed search.
+  and the open row kept through the name filter, a failed search and another domain in the session.
 - `ui-apps/admin/src/app/features/schedule/services/firing-period-formatter.spec.ts` — the time-only
   interval, the dates on both ends of a period across midnight and of one whose end is not after its
   start, the zone on the `to` end, a zone on each end across the spring and the autumn change, and

@@ -87,6 +87,15 @@ export class ScheduleView {
     () => this.domain.capabilities().firingSchedule,
   );
 
+  /**
+   * The schedule is shown in a domain that has one, and in another as long as a row holds something
+   * typed. The header takes the domain chosen there into the session before the browser asks about
+   * the reload: without the row there would be nothing to ask about, or to stay for.
+   */
+  protected readonly scheduleShown = computed(
+    () => this.firingScheduleDomain() || this.openRows.anyChanged(),
+  );
+
   /** Area id under the pointer in the table — highlighted on the map. */
   protected readonly hoveredAreaId = signal<number | undefined>(undefined);
 

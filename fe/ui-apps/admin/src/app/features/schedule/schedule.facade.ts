@@ -33,7 +33,6 @@ interface ScheduleState {
 }
 
 const LOADING: ScheduleState = { items: [], loading: true, error: false };
-const NONE: ScheduleState = { items: [], loading: false, error: false };
 
 /** A schedule table row, with the area-group heading set on the first row of each top-area. */
 export interface ScheduleRow {
@@ -112,7 +111,7 @@ export class ScheduleFacade {
                 ),
                 startWith(LOADING),
               )
-          : of(NONE),
+          : of<ScheduleState>({ items: this.withOpenRows([]), loading: false, error: false }),
       ),
     ),
     { initialValue: LOADING },
@@ -173,9 +172,9 @@ export class ScheduleFacade {
 
   /**
    * The result with every row that is open for editing: one that the search leaves out (the name
-   * filter does not match it, or the search failed) stays as it is shown, after the last row of
-   * the same top area, or first when the result has none. It is out with the next search after it
-   * is closed. The rows of another day are closed before that day is searched.
+   * filter does not match it, the search failed, or the session took a domain without a schedule)
+   * stays as it is shown, after the last row of the same top area, or first when the result has
+   * none. It is out with the next search after it is closed. The rows of another day are closed before that day is searched.
    */
   private withOpenRows(items: readonly FiringAreaPeriods[]): readonly FiringAreaPeriods[] {
     const open = this.openRows.areaIds();

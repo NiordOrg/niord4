@@ -1,4 +1,4 @@
-import { inject, Injectable } from '@angular/core';
+import { inject, Injectable, signal } from '@angular/core';
 
 import { DiscardConfirmService } from '../../../shared/services/discard-confirm.service';
 
@@ -16,34 +16,32 @@ export interface OpenPeriodRow {
  * enters itself while it is open. The search reads it, so a new result of the same day never takes
  * an open row away, and whatever would close the rows (another day, other areas, leaving the page)
  * asks here first.
- *
- * Read when something happens, never by a template, so it holds no signal.
  */
 @Injectable()
 export class OpenPeriodRows {
   private readonly discardConfirm = inject(DiscardConfirmService);
 
-  private readonly rows = new Set<OpenPeriodRow>();
+  private readonly rows = signal<readonly OpenPeriodRow[]>([]);
   private question: Promise<boolean> | undefined;
 
   add(row: OpenPeriodRow): void {
-    this.rows.add(row);
+    this.rows.update((rows) => [...rows, row]);
   }
 
   remove(row: OpenPeriodRow): void {
-    this.rows.delete(row);
+    this.rows.update((rows) => rows.filter((r) => r !== row));
   }
 
   areaIds(): ReadonlySet<number> {
-    return new Set([...this.rows].map((row) => row.areaId));
+    return new Set(this.rows().map((row) => row.areaId));
   }
 
   anyChanged(): boolean {
-    return [...this.rows].some((row) => row.changed());
+    return this.rows().some((row) => row.changed());
   }
 
   closeAll(): void {
-    [...this.rows].forEach((row) => row.close());
+    this.rows().forEach((row) => row.close());
   }
 
   /**

@@ -148,8 +148,16 @@ export class TimeScheduleEditor {
     return draft.length !== seeded.length || draft.some((row, i) => !sameRow(row, seeded[i]));
   });
 
-  /** The zone the entered times are read and written in. */
-  protected readonly timeZone = computed(() => this.domain.sessionDomain()?.timeZone);
+  /** The zone the open row was filled in, while it is open. */
+  private readonly editZone = signal<string | undefined>(undefined);
+  /**
+   * The zone the entered times are read and written in. An open row keeps the one it was opened
+   * in: the session may take another domain under it, when the person chose one in the header and
+   * then told the browser to stay.
+   */
+  protected readonly timeZone = computed(
+    () => this.editZone() ?? this.domain.sessionDomain()?.timeZone,
+  );
   /** No zone to resolve a typed clock against — the edit and save actions stay closed. */
   protected readonly zoneMissing = computed(() => !this.timeZone());
   protected readonly noTimeZoneLabel = translateSignal('common.dateTime.noTimeZone');
@@ -230,6 +238,7 @@ export class TimeScheduleEditor {
     const rows = seed.length > 0 ? seed : [{ from: null, to: null }];
     this.draft.set(rows);
     this.seededDraft.set(rows);
+    this.editZone.set(zone);
     this.editing.set(true);
     this.openRow = {
       areaId: this.firingAreaPeriods().area.id,
@@ -279,6 +288,7 @@ export class TimeScheduleEditor {
     this.leaveOpenRows();
     if (this.newerPeriods) this.periods.set(this.newerPeriods);
     this.newerPeriods = undefined;
+    this.editZone.set(undefined);
     this.editing.set(false);
     this.draft.set([]);
     this.seededDraft.set([]);

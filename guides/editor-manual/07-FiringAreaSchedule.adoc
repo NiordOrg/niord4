@@ -79,7 +79,10 @@ image::FiringAreaScheduleEdit.png[An area's firing periods being edited, 460]
 Save each area before you go on to another day. When a row holds changes you have not saved, Niord
 asks "You have unsaved changes. Leave without saving?" before it shows another day or other areas
 (*Select areas*), and before you leave the page. *No* keeps the page and the row as they are; *Yes*
-gives the changes up. When you reload the page or close the browser's tab, the browser asks instead.
+gives the changes up. When you reload the page, close the browser's tab or choose another domain in
+the header, the browser asks instead. If you choose to stay after choosing another domain, the row is
+kept, but the header already shows the other domain. Choose the first domain again, and stay once
+more, before you save.
 Typing in *Area name* asks nothing: a row you have open stays in the table with what you entered,
 also when its area does not match the name.
 

@@ -15,7 +15,7 @@
     }
   </div>
 
-  @if (!firingScheduleDomain()) {
+  @if (!scheduleShown()) {
     <app-empty-state icon="lucideCalendar" [title]="'schedule.noFiringSchedule' | transloco" />
   } @else {
     <!-- Filter bar: free-text area-name query + the area popover-select (both feed the search). -->
