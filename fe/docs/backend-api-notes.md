@@ -585,6 +585,8 @@ moment later can succeed.
 The matching import is `POST /message-io/import` — multipart with **two** parts, the archive under
 `file` and the import options as a JSON `data` part, answering a plain-text status line that must be
 read as `text` (`ui-apps/admin/src/app/features/messages/dialogs/message-import-dialog/message-import-dialog.ts`).
+A `tagId` in the options must name a tag the caller can use in the current domain: one that does not exist or that the
+caller cannot see answers **400**, a public tag of another domain **403**, and no job is started.
 
 `POST /message-mail/send` sends the mail: the recipients, the subject and the text travel in a JSON
 body (`{ mailTo: [..], mailSubject, mailMessage }`), while the selection (`tag=<tempTagId>`) and

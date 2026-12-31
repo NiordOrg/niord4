@@ -281,10 +281,9 @@ public class MessageExportRestService extends AbstractBatchableRestService {
      *
      * @throws NiordWebException 400 when the file is not a message archive with a valid messages.json entry, is above
      *                           the limits of {@link ZipUtils.ArchiveLimits}, or
-     *                           the form's "data" field does not name a message series; 403 when it names a PUBLIC
-     *                           tag of another domain, which the tag endpoints would not let the caller change
-     *                           either (an unknown tag, or one the caller cannot see, passes: the import then adds
-     *                           its messages to no tag)
+     *                           the form's "data" field does not name a message series, or names a tag that does not
+     *                           exist or that the caller cannot see; 403 when it names a PUBLIC tag of another
+     *                           domain, which the tag endpoints would not let the caller change either
      */
     @Override
     protected void checkBatchJob(String batchJobName, String filename, InputStream inputStream, Map<String, Object> params) throws Exception {
@@ -318,11 +317,11 @@ public class MessageExportRestService extends AbstractBatchableRestService {
             throw new NiordWebException("Missing message series for imported NMs", 400);
         }
 
-        // The import adds its messages to the tag, so a PUBLIC tag of another domain is refused, as the tag
-        // endpoints refuse it
-        if (StringUtils.isNotBlank(batchData.getTagId())
-                && messageTagService.belongsToAnotherDomain(messageTagService.findTag(batchData.getTagId()))) {
-            throw new NiordWebException("The tag belongs to another domain", 403);
+        // The import adds its messages to the tag, so a tag the caller cannot find, or a PUBLIC tag of another
+        // domain, is refused, as the tag endpoints refuse it
+        if (StringUtils.isNotBlank(batchData.getTagId())) {
+            messageTagService.requireTagForImport(userService.currentUser(), domainService.currentDomain(),
+                    batchData.getTagId());
         }
 
         // Determine all valid message series for the current user

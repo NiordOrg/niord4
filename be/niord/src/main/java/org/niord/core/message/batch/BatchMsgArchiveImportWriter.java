@@ -16,25 +16,26 @@
 package org.niord.core.message.batch;
 
 import org.springframework.stereotype.Component;
+import org.springframework.transaction.annotation.Transactional;
 
 import org.niord.core.changes.ChangeActors;
 import org.niord.core.message.Message;
 import org.niord.core.message.MessageService;
-import org.niord.core.message.MessageTag;
 import org.niord.core.message.batch.BatchMsgArchiveImportProcessor.ExtractedArchiveMessage;
 import org.niord.core.message.vo.SystemMessageVo;
 import org.niord.model.DataFilter;
 
 import jakarta.inject.Inject;
 import jakarta.inject.Named;
+import java.util.ArrayList;
 import java.util.List;
 
 /**
  * Persists the messages to the database and updates the attachments.
  * <p>
- * NB: Since copying attachments in the repository is not really transactional,
- * the batch job file, "msg-archive-import.xml" is only processing one message
- * at a time before committing. Not fast but more secure.
+ * The batch job file, "msg-archive-import.xml", writes one message at a time. The message, its files and its place on
+ * the tag are stored in one transaction, so a message that fails leaves nothing behind, and the job, restarted, goes
+ * on with that message.
  */
 @Component
 @org.springframework.context.annotation.Scope("prototype")
@@ -46,11 +47,11 @@ public class BatchMsgArchiveImportWriter extends AbstractMessageImportWriter {
 
     /** {@inheritDoc} **/
     @Override
+    @Transactional(rollbackFor = Exception.class)
     public void writeItems(List<Object> items) throws Exception {
         long t0 = System.currentTimeMillis();
 
-        MessageTag tag = getMessageTag();
-
+        List<Message> messages = new ArrayList<>();
         for (Object i : items) {
             ExtractedArchiveMessage extractedMsg = (ExtractedArchiveMessage)i;
             Message message = extractedMsg.getMessage();
@@ -58,13 +59,9 @@ public class BatchMsgArchiveImportWriter extends AbstractMessageImportWriter {
             // Persist the message
             ChangeActors.asImporter(job, () -> messageService.createMessage(message));
 
-            // Add the message to the tag
-            tag = checkAddMessageToTag(message, tag);
+            messages.add(message);
 
-            // Since saving the message did not cause an error, copy attachments.
-            // NB: There may still be an exception when the transaction is committed,
-            // so, to minimize the risk of inconsistency, the batch job only processes
-            // one message at a time before committing.
+            // Copy the attachments
             DataFilter filter = DataFilter
                     .get()
                     .fields(DataFilter.DETAILS);
@@ -73,8 +70,7 @@ public class BatchMsgArchiveImportWriter extends AbstractMessageImportWriter {
             messageService.updateMessageFromTempRepoFolder(systemMessageVo);
         }
 
-        // Update and save the message tag
-        saveMessageTag(tag);
+        addMessagesToTag(messages);
 
         getLog().info(String.format("Persisted %d messages in %d ms", items.size(), System.currentTimeMillis() - t0));
     }

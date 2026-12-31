@@ -19,6 +19,8 @@ import io.restassured.path.json.JsonPath;
 import io.restassured.response.Response;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.niord.core.domain.DomainLookupService;
 import org.niord.core.message.Message;
 import org.niord.core.promulgation.PromulgationType;
@@ -194,6 +196,161 @@ class MessageArchiveImportRoundTripITTest extends ImportRoundTripSupport {
         assertEquals("COMPLETED", firstJob.status(), firstJob.log());
         assertEquals("COMPLETED", secondJob.status(), secondJob.log());
         assertEquals(4, imported.size(), "each archive's two messages, under new UIDs: " + firstJob.log() + secondJob.log());
+    }
+
+    // ------------------------------------------------------------------------------------------- //
+    // An import with a tag chosen
+    // ------------------------------------------------------------------------------------------- //
+
+    /**
+     * Every message of the archive is imported and lies on the tag the form names, for each kind of tag the person
+     * who imports may choose. The job runs on a thread without a signed-in user and without a transaction of its own:
+     * with a DOMAIN or a PUBLIC tag it used to fail after the first message, which it left in Niord without the tag,
+     * and with a PRIVATE tag it used to import the messages, leave the tag empty and say nothing.
+     */
+    @ParameterizedTest
+    @ValueSource(strings = {"DOMAIN", "PUBLIC", "PRIVATE"})
+    void anImportWithATagImportsEveryMessageAndPutsEachOnTheTag(String type) throws IOException {
+        List<String> made = twoMessages();
+        byte[] archive = exportArchive(tag(made));
+        String tagId = newTag("admin", type);
+
+        JobEnd job = uploadWithTag("admin", archive, tagId);
+
+        List<String> imported = importedFrom(made);
+        uids.addAll(imported);
+        assertEquals("COMPLETED", job.status(), job.log());
+        assertEquals(2, imported.size(), "both messages are imported: " + job.log());
+        assertOnTag(tagId, imported);
+    }
+
+    /** A second import adds its messages to those the tag holds; two archives of one upload run at the same time */
+    @Test
+    void theArchivesOfOneUploadAllLandOnTheTagBesideWhatItHeld() throws IOException {
+        List<String> made = twoMessages();
+        String tagId = tag(made);
+        byte[] archive = exportArchive(tagId);
+
+        String first = "messages-a-" + unique() + ".zip";
+        String second = "messages-b-" + unique() + ".zip";
+        Response answer = given().auth().oauth2(accessToken("admin")).header("NiordDomain", "niord-nw")
+                .multiPart("file", first, archive, "application/zip")
+                .multiPart("file", second, archive, "application/zip")
+                .multiPart("data", json(map("seriesId", "dma-nw", "assignNewUids", true, "tagId", tagId)))
+                .when().post("/rest/message-io/import");
+        assertEquals(200, answer.statusCode(), answer.asString());
+
+        JobEnd firstJob = awaitJob("msg-archive-import", first);
+        JobEnd secondJob = awaitJob("msg-archive-import", second);
+        List<String> imported = importedFrom(made);
+        uids.addAll(imported);
+        assertEquals("COMPLETED", firstJob.status(), firstJob.log());
+        assertEquals("COMPLETED", secondJob.status(), secondJob.log());
+        assertEquals(4, imported.size(), "each archive's two messages: " + firstJob.log() + secondJob.log());
+        List<String> all = new ArrayList<>(made);
+        all.addAll(imported);
+        assertOnTag(tagId, all);
+    }
+
+    /**
+     * A tag the person cannot use, another person's PRIVATE tag, a DOMAIN tag of another domain or one that does not
+     * exist, is refused with 400 before a job starts. The import used to run and leave the tag out without a word.
+     */
+    @Test
+    void anImportWithATagThePersonCannotUseIsRefusedAndStartsNoJob() throws IOException {
+        byte[] archive = exportArchive(tag(twoMessages()));
+        String othersTag = newTag("editor", "PRIVATE");
+        String otherDomainsTag = newTagInDomain("sysadmin", "DOMAIN", "niord-nm");
+        long jobs = jobsStarted("msg-archive-import");
+
+        for (String tagId : List.of(othersTag, otherDomainsTag, "no-such-tag-" + unique())) {
+            Response answer = given().auth().oauth2(accessToken("admin")).header("NiordDomain", "niord-nw")
+                    .multiPart("file", "messages-" + unique() + ".zip", archive, "application/zip")
+                    .multiPart("data", json(map("seriesId", "dma-nw", "assignNewUids", true, "tagId", tagId)))
+                    .when().post("/rest/message-io/import");
+            assertEquals(400, answer.statusCode(), answer.asString());
+            assertTrue(answer.asString().contains("tag"), answer.asString());
+        }
+        assertEquals(jobs, jobsStarted("msg-archive-import"), "no job was started");
+    }
+
+    /**
+     * A batch set is not checked when it is uploaded, so there the job itself refuses a tag its person cannot use:
+     * it fails before it imports a message, and its log says why.
+     */
+    @Test
+    void aJobWithATagItsPersonCannotUseFailsBeforeItImportsAMessage() throws IOException {
+        List<String> made = twoMessages();
+        byte[] archive = exportArchive(tag(made));
+        String othersTag = newTag("editor", "PRIVATE");
+        String otherDomainsTag = newTagInDomain("sysadmin", "PUBLIC", "niord-nm");
+
+        for (String tagId : List.of(othersTag, otherDomainsTag)) {
+            JobEnd job = importArchive(archive, map("assignNewUids", true, "tagId", tagId));
+            List<String> imported = importedFrom(made);
+            uids.addAll(imported);
+            assertEquals("FAILED", job.status(), job.log());
+            assertEquals(List.of(), imported, "nothing is imported");
+            assertTrue(job.log().contains(tagId), "the log names the tag: " + job.log());
+            assertOnTag(tagId, List.of());
+        }
+
+        String uid = UidUtils.newUid();
+        uids.add(uid);
+        JobEnd json = importJson(List.of(plainMessage(uid, 0)), othersTag);
+        assertEquals("FAILED", json.status(), json.log());
+        assertEquals(0L, count("SELECT count(*) FROM public.\"Message\" WHERE uid = ?1", uid), "nothing is imported");
+    }
+
+    /**
+     * A message and its place on the tag are stored together: when the tag cannot take a message, the message is not
+     * left behind either, and the restarted job goes on with it, so no message is there twice.
+     */
+    @Test
+    void aJobThatFailsOnTheTagLeavesNoMessageAndItsRestartDoublesNone() throws IOException {
+        List<String> made = twoMessages();
+        byte[] archive = exportArchive(tag(made));
+        String tagId = newTag("sysadmin", "DOMAIN");
+        // The database takes the first message on the tag and refuses the second
+        String dropConstraint = "ALTER TABLE public.\"MessageTag\" DROP CONSTRAINT IF EXISTS it_one_message";
+        cleanups.add(() -> execute(dropConstraint));
+        execute("ALTER TABLE public.\"MessageTag\" ADD CONSTRAINT it_one_message CHECK (\"tagId\" <> '" + tagId
+                + "' OR \"messageCount\" < 2)");
+
+        JobEnd failed = importArchive(archive, map("assignNewUids", true, "tagId", tagId));
+        List<String> afterFailure = importedFrom(made);
+        uids.addAll(afterFailure);
+        assertEquals("FAILED", failed.status(), failed.log());
+        assertEquals(1, afterFailure.size(), "the first message alone: " + failed.log());
+        assertOnTag(tagId, afterFailure);
+
+        execute(dropConstraint);
+        String restarted = restart("msg-archive-import", failed.instanceId());
+        List<String> imported = importedFrom(made);
+        imported.stream().filter(uid -> !uids.contains(uid)).forEach(uids::add);
+        assertEquals("COMPLETED", restarted, jobLog(failed.instanceId()));
+        assertEquals(2, imported.size(), "each message once");
+        assertOnTag(tagId, imported);
+    }
+
+    /** The JSON message import, which a batch set starts, tags its messages too: here more than it stores at a time */
+    @ParameterizedTest
+    @ValueSource(strings = {"DOMAIN", "PUBLIC", "PRIVATE"})
+    void theJsonImportWithATagImportsEveryMessageAndPutsEachOnTheTag(String type) throws IOException {
+        List<String> made = new ArrayList<>();
+        List<Map<String, Object>> messages = new ArrayList<>();
+        for (int i = 0; i < 12; i++) {
+            String uid = UidUtils.newUid();
+            made.add(uid);
+            messages.add(plainMessage(uid, i));
+        }
+        uids.addAll(made);
+        String tagId = newTag("sysadmin", type);
+
+        JobEnd job = importJson(messages, tagId);
+
+        assertEquals("COMPLETED", job.status(), job.log());
+        assertOnTag(tagId, made);
     }
 
     /**
@@ -504,6 +661,89 @@ class MessageArchiveImportRoundTripITTest extends ImportRoundTripSupport {
         return tagId;
     }
 
+    /** A new, empty tag of the type, made by the role in the NW domain */
+    private String newTag(String role, String type) {
+        return newTagInDomain(role, type, "niord-nw");
+    }
+
+    private String newTagInDomain(String role, String type, String domain) {
+        String tagId = given().auth().oauth2(accessToken(role)).header("NiordDomain", domain)
+                .contentType("application/json")
+                .body(map("type", type, "name", "IT-imp " + type + " " + unique(), "locked", false))
+                .when().post("/rest/tags/tag").then().statusCode(200).extract().path("tagId");
+        cleanups.add(() -> given().auth().oauth2(accessToken(role)).header("NiordDomain", domain)
+                .when().delete("/rest/tags/tag/" + tagId).then().statusCode(200));
+        return tagId;
+    }
+
+    /** The tag holds exactly the messages, each once, and its count says so */
+    private void assertOnTag(String tagId, List<String> messageUids) {
+        assertEquals(messageUids.stream().sorted().toList(),
+                strings("SELECT m.uid FROM public.\"MessageTag_Message\" tm"
+                        + " JOIN public.\"MessageTag\" t ON t.id = tm.tags_id"
+                        + " JOIN public.\"Message\" m ON m.id = tm.messages_id WHERE t.\"tagId\" = ?1", tagId)
+                        .stream().sorted().toList(), "the messages on the tag");
+        assertEquals(messageUids.size(), ints("SELECT \"messageCount\" FROM public.\"MessageTag\" WHERE \"tagId\" = ?1",
+                tagId).getFirst(), "the tag's count");
+    }
+
+    /** Sends the archive as the page's upload does, with new UIDs and the tag chosen */
+    private JobEnd uploadWithTag(String role, byte[] archive, String tagId) {
+        String fileName = "messages-" + unique() + ".zip";
+        Response answer = given().auth().oauth2(accessToken(role)).header("NiordDomain", "niord-nw")
+                .multiPart("file", fileName, archive, "application/zip")
+                .multiPart("data", json(map("seriesId", "dma-nw", "assignNewUids", true, "tagId", tagId)))
+                .when().post("/rest/message-io/import");
+        assertEquals(200, answer.statusCode(), answer.asString());
+        return awaitJob("msg-archive-import", fileName);
+    }
+
+    /** Restarts the job's failed execution and answers the status the new one ends with */
+    private static String restart(String job, long instanceId) {
+        long executionId = executions(job, instanceId).stream()
+                .mapToLong(e -> ((Number) e.get("executionId")).longValue()).max().orElseThrow();
+        long restarted = Long.parseLong(as("sysadmin").when().put("/rest/batch/execution/" + executionId + "/restart")
+                .then().statusCode(200).extract().asString());
+        long deadline = System.currentTimeMillis() + 90_000L;
+        while (System.currentTimeMillis() < deadline) {
+            for (Map<String, Object> execution : executions(job, instanceId)) {
+                String status = String.valueOf(execution.get("batchStatus"));
+                if (((Number) execution.get("executionId")).longValue() == restarted
+                        && List.of("COMPLETED", "FAILED", "STOPPED").contains(status)) {
+                    return status;
+                }
+            }
+            try {
+                Thread.sleep(250);
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+                throw new AssertionError("interrupted", e);
+            }
+        }
+        throw new AssertionError("the restarted " + job + " job did not end within 90 s");
+    }
+
+    private static List<Map<String, Object>> executions(String job, long instanceId) {
+        return listOf(getMap("sysadmin", "/rest/batch/" + job + "/instances?page=0&pageSize=200"), "data").stream()
+                .filter(i -> ((Number) i.get("instanceId")).longValue() == instanceId)
+                .flatMap(i -> listOf(i, "executions").stream())
+                .toList();
+    }
+
+    /** A message of a JSON message import, with no more than a title */
+    private static Map<String, Object> plainMessage(String uid, int i) {
+        return map("id", uid, "mainType", "NW", "type", "LOCAL_WARNING", "status", "DRAFT", "autoTitle", false,
+                "messageSeries", map("seriesId", "dma-nw", "mainType", "NW"),
+                "descs", list(map("lang", "en", "title", "IT-imp json " + i)));
+    }
+
+    /** Runs message-import on the messages from a system administrator's batch set, with the tag, and waits for it */
+    private JobEnd importJson(List<Map<String, Object>> messages, String tagId) throws IOException {
+        String fileName = "it-messages-" + unique() + ".json";
+        return runBatchSet("message-import", fileName, json(messages).getBytes(StandardCharsets.UTF_8),
+                map("seriesId", "dma-nw", "tagId", tagId));
+    }
+
     private static byte[] exportArchive(String tagId) {
         Response r = given().auth().oauth2(accessToken("admin")).header("NiordDomain", "niord-nw")
                 .when().get("/rest/message-io/export.zip?tag=" + tagId);
@@ -546,22 +786,28 @@ class MessageArchiveImportRoundTripITTest extends ImportRoundTripSupport {
                 "preserveStatus", false, "assignDefaultSeries", false, "createBaseData", false,
                 "validMessageSeries", list("dma-nw", "dma-nm")));
         properties.putAll(choices);
+        return runBatchSet("msg-archive-import", fileName, archive, properties);
+    }
+
+    /** Runs one job on one file from a system administrator's batch set, and waits for it */
+    private JobEnd runBatchSet(String jobName, String fileName, byte[] content, Map<String, Object> properties)
+            throws IOException {
         ByteArrayOutputStream set = new ByteArrayOutputStream();
         try (ZipOutputStream zip = new ZipOutputStream(set)) {
             zip.putNextEntry(new ZipEntry("batch-set.json"));
-            zip.write(json(List.of(map("jobName", "msg-archive-import", "fileName", fileName, "properties", properties,
+            zip.write(json(List.of(map("jobName", jobName, "fileName", fileName, "properties", properties,
                     "delay", 0))).getBytes(StandardCharsets.UTF_8));
             zip.closeEntry();
             zip.putNextEntry(new ZipEntry(fileName));
-            zip.write(archive);
+            zip.write(content);
             zip.closeEntry();
         }
         Response answer = given().auth().oauth2(accessToken("sysadmin")).header("NiordDomain", "niord-nw")
                 .multiPart("file", "batch-set.zip", set.toByteArray(), "application/zip")
                 .when().post("/rest/batch/execute-batch-set");
         assertEquals(200, answer.statusCode(), answer.asString());
-        assertTrue(answer.asString().contains("Scheduling batch job msg-archive-import"), answer.asString());
-        return awaitJob("msg-archive-import", fileName);
+        assertTrue(answer.asString().contains("Scheduling batch job " + jobName), answer.asString());
+        return awaitJob(jobName, fileName);
     }
 
     /** The UIDs of the messages imported from the originals, found by their legacy id */
