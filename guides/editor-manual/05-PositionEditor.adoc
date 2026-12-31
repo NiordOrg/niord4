@@ -215,8 +215,10 @@ image::PositionEditorAffectedArea.png[An affected area with three buoys as its c
 
 Makes one feature of two or more selected features. Points become a MultiPoint, lines a
 MultiLineString and areas a MultiPolygon; a mix of types becomes a GeometryCollection. The names
-of the features and of their positions are kept; a restriction is not. The new feature takes the
-place of the first of the selected features in the Positions panel.
+of the positions are kept. The new feature has one name in each language: when several of the
+selected features have one, it gets the name of the last of them in the Positions panel. A
+restriction is not kept. The new feature takes the place of the first of the selected features in
+the Positions panel.
 
 [#split-geometries-action]
 ==== Split geometries

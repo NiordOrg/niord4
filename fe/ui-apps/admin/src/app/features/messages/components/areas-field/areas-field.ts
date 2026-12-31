@@ -17,6 +17,7 @@ import { TreeEntityField } from '../tree-entity-field.base';
 export class AreasField extends TreeEntityField<AreaRef> {
   private readonly api = inject(AreasApiService);
 
+  protected readonly searchPath = '/areas/search';
   override readonly optionLabel = (area: AreaRef): string => this.nameOf(area) ?? `area-${area.id}`;
   override readonly optionSuffix = parentBreadcrumb;
   override readonly magnifier: EntityMultiselectMagnifier = {

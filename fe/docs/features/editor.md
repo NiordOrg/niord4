@@ -313,14 +313,15 @@ after it: a flag, the label, the date and the calendar days to it ("in 43 days",
 - `followUpDate` is epoch milliseconds as loaded and an ISO string once the form has written it
   back, whatever the model's type says; the badge reads both.
 
-### Languages in the closed rows
+### Languages in the rows
 
 A closed row shows its text in the interface language and falls back to the message's first language
 (`MessageDescService.descForLangOrDefault`). A language that has a title but no source or vicinity
 is common, so Source and Areas fall back to the first language that has that text
 (`textForLangOrDefault`). An area or a category that was just picked holds the one language it was
-searched in, so after a switch its name is read from the search-by-id endpoint for the row's text
-alone (`util/entity-names.util.ts`); the message keeps what the picker gave it.
+searched in, so after a switch the picker (`TreeEntityField`) reads its name from the search-by-id
+endpoint, for its own labels and for the closed row, which asks the picker (`namesOf`). The message
+keeps what the picker gave it.
 
 ### The adjust round-trip
 

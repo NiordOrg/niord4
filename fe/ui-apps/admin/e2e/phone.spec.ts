@@ -439,6 +439,13 @@ for (const viewport of [
       await expectWithinReach(tools.locator('button, select, label'));
       await expectPressable(tools.getByRole('button', { name: /wrap/i }));
 
+      // In a table the toolbar has three selectors more, for the table, the cell and the row.
+      await description.locator('.ProseMirror td').first().tap();
+      const selectors = tools.locator('select');
+      await expect(selectors).toHaveCount(4);
+      await expectWithinReach(tools.locator('button, select, label'));
+      for (const selector of await selectors.all()) await expectPressable(selector);
+
       const promulgation = await openRow(page, 'Promulgation');
       const tabs = promulgation.getByRole('tab');
       await expect(tabs).toHaveCount(3);

@@ -186,6 +186,8 @@ that search finds, and a parent it does not find only as the way to an entry bel
 ask, the trees are whole. The tree picker reports only the chosen entries its tree holds, so the field
 puts back the others: a message keeps a category that is inactive or belongs to another domain when
 another one is ticked. The price is that no list can be filtered by such a category from the tree.
+After a switch of language both fields look up the names their chosen entries lack, for the labels
+alone; the value the field holds stays as it was.
 
 The Type filter also offers a _Cancellation warnings_ chip beside the NW types: it lists the
 cancellation warnings Niord published when warnings were cancelled (`kind=CANCELLATION`), one kind at

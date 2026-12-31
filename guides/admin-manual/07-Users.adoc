@@ -132,6 +132,9 @@ yourself, and that gives nothing above your own roles: no higher role in any oth
 right to administer Keycloak that you do not hold. Any other group is shown in grey italics and cannot
 be selected, and when the user is in such a group, it has no bin. An administrator, for example,
 cannot put anybody, themselves included, in a group that gives the _Sysadmin_ role in any domain.
+What counts as above your own is the level of a role, not the domain it is held in: an administrator
+of a single domain, for example, can put a user in a group that also makes the user an editor in
+other domains.
 Niord makes the same check again when you join or leave, and also refuses the change when the user
 holds a role above your own. Since your roles are those of the current domain, the groups you may give
 can change when you switch domain in the header.
