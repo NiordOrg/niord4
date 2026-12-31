@@ -157,7 +157,8 @@ the reason when there is one. The mailing lists themselves are described in <<ma
 
 Click the bin, *Delete user*, on a user's row, and confirm with _Delete user?_. The user's account
 is deleted in Keycloak at once, whatever the user has done in Niord, and the user can no longer
-sign in. The messages, comments and history the user made in Niord are kept, with the user's name.
+sign in. If the user is signed in at that moment, an open tab of Niord keeps working until its sign-in
+token ends, at most five minutes later. The messages, comments and history the user made in Niord are kept, with the user's name.
 
 Niord also takes the user off every mailing list, and off the lists' mails that wait to be sent,
 and forgets the user's e-mail address. So no list mails the user any more, the _Manage Recipients_
