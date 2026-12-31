@@ -22,6 +22,7 @@ import { LocalizedTextInput } from './localized-text-input';
       [multiline]="multiline()"
       [tokens]="tokens()"
       [placeholderKey]="placeholderKey()"
+      [inputId]="inputId()"
       [formField]="f.text"
     />
   `,
@@ -31,6 +32,7 @@ class Host {
   readonly multiline = signal(false);
   readonly disable = signal(false);
   readonly placeholderKey = signal('');
+  readonly inputId = signal<string | undefined>(undefined);
   readonly tokens = signal<readonly FormatToken[]>([]);
   readonly model = signal({ text: 'initial' });
   readonly f = form(this.model, (path) => {
@@ -61,6 +63,22 @@ const TOKENS: readonly FormatToken[] = [
 ];
 
 describe('LocalizedTextInput', () => {
+  it('has the id it is given, and none without one', () => {
+    const { fixture, host, el } = setup();
+    const id = () => el.querySelector('input, textarea')!.getAttribute('id');
+    expect(id()).toBeNull();
+    host.multiline.set(true);
+    fixture.detectChanges();
+    expect(id()).toBeNull();
+
+    host.inputId.set('name-da');
+    fixture.detectChanges();
+    expect(id()).toBe('name-da');
+    host.multiline.set(false);
+    fixture.detectChanges();
+    expect(id()).toBe('name-da');
+  });
+
   it('renders the language flag and round-trips the [formField] value', () => {
     const { el, host } = setup();
     const flag = el.querySelector('img');

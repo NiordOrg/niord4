@@ -65,7 +65,7 @@ import { LanguageFlag } from '../../../../shared/components/language-flag/langua
             #field
             [class]="fieldClass()"
             rows="2"
-            [id]="inputId()"
+            [attr.id]="inputId()"
             [value]="value()"
             [disabled]="disabled()"
             [placeholder]="placeholderText()"
@@ -81,7 +81,7 @@ import { LanguageFlag } from '../../../../shared/components/language-flag/langua
             #field
             type="text"
             [class]="fieldClass()"
-            [id]="inputId()"
+            [attr.id]="inputId()"
             [value]="value()"
             [disabled]="disabled()"
             [placeholder]="placeholderText()"

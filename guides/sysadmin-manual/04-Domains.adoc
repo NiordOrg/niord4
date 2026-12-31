@@ -57,7 +57,9 @@ image::DomainsEditPage.png[The Edit Domain drawer, 324]
 
 | Time Zone
 | Required. The time zone of the domain: the dates and times users enter and see in the domain, such
-  as a message's publish dates, are read in it.
+  as a message's publish dates, are read in it. The list gives each zone under its present name, in
+  every browser. A domain saved with a former name of a zone keeps it until you choose another; both
+  names give the same times.
 
 | Map Center
 | Optional: three fields, in this order the *Latitude*, the *Longitude* and the *Zoom Level* (3 to

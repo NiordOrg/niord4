@@ -300,6 +300,10 @@ export class OneOffDetail {
   /**
    * One row per language the issue carries, with whatever is behind it.
    *
+   * In the configured order of the languages, one that is no longer configured
+   * last: the server returns them in any order, and a different one after an
+   * upload.
+   *
    * Driven off the ISSUE rather than off the series: the file name and the
    * fetchable address are issue-level, and the series only says what shape they
    * take.
@@ -317,7 +321,12 @@ export class OneOffDetail {
    */
   protected readonly documentRows = computed(() => {
     const issue = this.facade.issue();
-    const descs = issue?.descs ?? [];
+    const configured = this.language.modelLanguages.map((l) => l.value);
+    const rank = (lang: string) =>
+      configured.includes(lang) ? configured.indexOf(lang) : configured.length;
+    const descs = [...(issue?.descs ?? [])].sort(
+      (a, b) => rank(a.lang) - rank(b.lang) || a.lang.localeCompare(b.lang),
+    );
     const addresses = new Map(
       (this.facade.publication()?.links ?? []).map((link) => [link.lang, link.value ?? undefined]),
     );

@@ -230,6 +230,8 @@ async function setup(
     desk?: string;
     /** The desks the reader holds a role in; every one of them by default. */
     editable?: readonly Domain[];
+    /** The configured languages, in their order; English alone by default. */
+    languages?: readonly string[];
   } = {},
   seriesId: string = SERIES_ID,
 ): Promise<{
@@ -273,7 +275,12 @@ async function setup(
         provide: LanguageService,
         useValue: {
           selectedLanguage: () => 'en',
-          modelLanguages: [{ value: 'en', label: 'English', locale: 'en-GB', flagPath: '' }],
+          modelLanguages: (options.languages ?? ['en']).map((value) => ({
+            value,
+            label: value,
+            locale: value,
+            flagPath: '',
+          })),
           activeLocale: signal('en-GB'),
         },
       },
@@ -587,6 +594,57 @@ describe('OneOffDetail', () => {
 
     expect(element.querySelectorAll(`a[href^="${ORIGIN}/rest/repo/file/"]`)).toHaveLength(2);
     expect(element.textContent).toContain('admin.publications.oneOff.detail.fileForEachLanguage');
+  });
+
+  /**
+   * The server returns the languages in any order, the one just uploaded last.
+   * The page keeps its own, so the one replace control aims at the same language
+   * before and after an upload.
+   */
+  it('keeps the rows in the configured order of languages, whichever was uploaded last', async () => {
+    const desc = (lang: string) => ({
+      lang,
+      name: lang,
+      fileName: `${lang}.pdf`,
+      href: `/rest/repo/file/${lang}.pdf`,
+    });
+    const options = (...order: string[]) => ({
+      languages: ['da', 'en', 'kl'],
+      publication: {
+        ...PUBLICATION,
+        series: { ...UPLOADED_SERIES, languageSpecific: true } as PublicationSeries,
+      },
+      issue: { ...ISSUE, descs: order.map(desc) } as unknown as PublicationIssue,
+    });
+    const { fixture, httpTesting, element } = await setup(options('en', 'fr', 'kl', 'da'));
+    const files = () =>
+      [...element.querySelectorAll(`a[href^="${ORIGIN}/rest/repo/file/"]`)].map((link) =>
+        link.textContent?.trim(),
+      );
+    const replace = async () => {
+      const input = element.querySelector<HTMLInputElement>('input[type="file"]')!;
+      Object.defineProperty(input, 'files', {
+        value: [new File(['%PDF'], 'new.pdf')],
+        configurable: true,
+      });
+      input.dispatchEvent(new Event('change'));
+      await fixture.whenStable();
+      const upload = httpTesting.expectOne((r) => r.method === 'POST');
+      upload.flush(ISSUE);
+      await fixture.whenStable();
+      return upload.request.url;
+    };
+
+    // A language that is no longer configured stands last.
+    expect(files()).toEqual(['da.pdf', 'en.pdf', 'kl.pdf', 'fr.pdf']);
+    const target = `${BASE}/publication-issues/issue/${ISSUE_ID}/file/da`;
+    expect(await replace()).toBe(target);
+    answer(httpTesting, options('kl', 'fr', 'en', 'da'));
+    await fixture.whenStable();
+    expect(files()).toEqual(['da.pdf', 'en.pdf', 'kl.pdf', 'fr.pdf']);
+    expect(await replace()).toBe(target);
+    answer(httpTesting, options('en', 'kl', 'fr', 'da'));
+    await fixture.whenStable();
   });
 
   /**

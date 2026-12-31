@@ -118,6 +118,17 @@ const LIST = {
   ],
 };
 
+const REPORTS = [
+  {
+    id: 'report-1',
+    name: 'The weekly report of northern waters to the harbour masters',
+    scheduleType: 'WEDNESDAY',
+    scheduledExecutionTime: '09:30',
+    scheduledExecutionTimeZone: 'America/Argentina/Buenos_Aires',
+  },
+  { id: 'report-2', name: 'harbour_masters_northern_waters_daily', scheduleType: 'DAILY' },
+];
+
 const MESSAGES = [message(1, 'PUBLISHED'), message(2, 'PUBLISHED'), message(3, 'PUBLISHED')];
 
 /** The firing periods of the day the page asks for. */
@@ -145,6 +156,8 @@ const ANSWERS: [RegExp, unknown][] = [
     { data: [{ id: 1, email: 'harbour@example.org', name: 'Harbour' }], total: 1 },
   ],
   [/^mailing-lists\/search$/, [LIST]],
+  [/^mailing-lists\/reports$/, REPORTS],
+  [/^mailing-lists\/execute-report\//, '<p>No warnings</p>'],
 ];
 
 /** Signs in and answers every request; returns what was sent to the backend (`POST tags/tag/`, …). */
@@ -354,6 +367,24 @@ for (const viewport of [
       await openMenu(page, 'Actions');
       await menuItem(page, 'Update selection status…').tap();
       await expect(dialog).toBeVisible();
+    });
+
+    test('a report of a mailing list can be run', async ({ page }) => {
+      await start(page, '/messages/grid');
+      await expect(page.getByText('NW-001-26')).toBeVisible();
+      await openMenu(page, 'Actions');
+      await menuItem(page, 'Report...').tap();
+      const dialog = page.getByRole('dialog');
+      const execute = dialog.getByRole('button', { name: 'Execute' });
+      await expect(execute).toHaveCount(2);
+      await expectOnScreenAtOnce(execute.first(), execute.last());
+      await expectWithinReach(dialog.locator('td, td *'), true);
+      await expect(
+        dialog.getByText('America/Argentina/Buenos_Aires').filter({ visible: true }),
+      ).toHaveCount(1);
+
+      await execute.first().tap();
+      await expectOnScreenAtOnce(dialog.getByRole('button', { name: 'Open in new window' }));
     });
 
     test('the buttons above the editor can be pressed', async ({ page }) => {

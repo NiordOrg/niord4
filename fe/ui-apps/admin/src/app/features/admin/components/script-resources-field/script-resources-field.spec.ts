@@ -210,6 +210,25 @@ describe('ScriptResourcesField: a path no template or script has', () => {
     expect(described).toEqual([false, true, false]);
   });
 
+  it('knows a path written with a leading slash, as the server does', async () => {
+    configure();
+    const fixture = TestBed.createComponent(MultipleHost);
+    fixture.componentInstance.form
+      .path()
+      .value.set(['/templates/mail.ftl', '/gone.ftl', '//templates/mail.ftl']);
+    fixture.detectChanges();
+    await answerCatalog(fixture);
+
+    const inputs = [...(fixture.nativeElement as HTMLElement).querySelectorAll('input')];
+    expect(inputs.map((input) => input.hasAttribute('aria-describedby'))).toEqual([
+      false,
+      true,
+      true,
+    ]);
+    // Only the comparison leaves the slash out: the path stays as it was written.
+    expect(inputs[0].value).toBe('/templates/mail.ftl');
+  });
+
   it('looks again when the window gets the focus back, as after making the template in a new tab', async () => {
     configure();
     const fixture = TestBed.createComponent(SingleHost);
@@ -261,6 +280,9 @@ describe('ScriptResourcesField: a path no template or script has', () => {
     picker.picked.emit('templates/new.ftl');
     fixture.detectChanges();
     expect(fixture.componentInstance.form.path().value()).toBe('templates/new.ftl');
+    expect((fixture.nativeElement as HTMLElement).textContent).not.toContain(UNKNOWN);
+    // The same path with a slash before it is still the one that was picked.
+    type(fixture, 0, '/templates/new.ftl');
     expect((fixture.nativeElement as HTMLElement).textContent).not.toContain(UNKNOWN);
   });
 

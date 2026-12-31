@@ -33,6 +33,7 @@ describe('Select (app-select primitive)', () => {
       optionLabel="name"
       optionValue="id"
       placeholder="Pick one"
+      [inputId]="inputId()"
       [showClear]="showClear()"
       [value]="value()"
       (valueChange)="onChange($any($event))"
@@ -42,6 +43,7 @@ describe('Select (app-select primitive)', () => {
   class ScalarHost {
     readonly options = signal<Item[]>([A, B, C]);
     readonly value = signal<number | null>(null);
+    readonly inputId = signal('');
     readonly showClear = signal(true);
     readonly touchedCount = signal(0);
     readonly changes: (number | null)[] = [];
@@ -61,6 +63,14 @@ describe('Select (app-select primitive)', () => {
   it('does not portal a panel until opened', () => {
     scalarSetup();
     expect(q('.sel-panel')).toBeNull();
+  });
+
+  it('has the id it is given, and none without one', async () => {
+    const fixture = scalarSetup();
+    expect(trigger(fixture.nativeElement).getAttribute('id')).toBeNull();
+    fixture.componentInstance.inputId.set('letter');
+    await fixture.whenStable();
+    expect(trigger(fixture.nativeElement).getAttribute('id')).toBe('letter');
   });
 
   it('shows the placeholder when there is no value', () => {
