@@ -97,6 +97,14 @@ public class PublicationIssuePickerVo implements IJsonSerializable {
      */
     private boolean languageSpecific;
 
+    /**
+     * The edition, only where another edition of the issue has the same name; see IssueEditions.
+     *
+     * Two editions of one issue otherwise stand in the list as two identical rows, and which of them a citation
+     * names is then a guess.
+     */
+    private String edition;
+
     private List<PublicationIssuePickerDescVo> descs = new ArrayList<>();
 
     public String getPublicId() {
@@ -161,6 +169,14 @@ public class PublicationIssuePickerVo implements IJsonSerializable {
 
     public void setLanguageSpecific(boolean languageSpecific) {
         this.languageSpecific = languageSpecific;
+    }
+
+    public String getEdition() {
+        return edition;
+    }
+
+    public void setEdition(String edition) {
+        this.edition = edition;
     }
 
     public List<PublicationIssuePickerDescVo> getDescs() {

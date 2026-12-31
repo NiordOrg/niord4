@@ -3940,6 +3940,7 @@
       "publication": {
         "label": "Publication",
         "placeholder": "Search publications",
+        "edition": "edition {{edition}}",
         "more": "{{count}} more match — narrow the search to see them"
       },
       "promulgationType": {

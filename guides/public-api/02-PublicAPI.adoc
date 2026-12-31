@@ -512,7 +512,8 @@ a period that overlaps the period it covers, and never in the answer without `fr
 
 The publications come ordered by category (the category's `priority`, lowest first), then with the
 newest first. Publications of the same moment always come in the same order: by the sort order set
-in Niord, lowest first and those without one last, and then by name. The answer is described in the
+in Niord, lowest first and those without one last, and then by name. Where two editions of an issue
+have the same title, each has the field `edition`, which tells them apart; no other publication has it. The answer is described in the
 link:../model/model.html#publication[publication model]. An example, taken from a test system and
 shortened to one publication:
 

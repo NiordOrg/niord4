@@ -20,6 +20,7 @@ import org.springframework.stereotype.Service;
 import org.niord.core.domain.Domain;
 import org.niord.core.message.MemberSetDesignation;
 import org.niord.core.message.PublicationMemberSetSource;
+import org.niord.core.publication.series.IssueEditions;
 import org.niord.core.publication.series.IssueLifecycleService.TransitionRefusedException;
 import org.niord.core.publication.series.IssueMemberListService;
 import org.niord.core.publication.series.IssuePublicationMapping;
@@ -83,6 +84,9 @@ public class PublicationResolver extends BaseService implements PublicationMembe
 
     @Inject
     IssueMemberListService memberList;
+
+    @Inject
+    IssueEditions editions;
 
     /**
      * {@inheritDoc}
@@ -235,7 +239,10 @@ public class PublicationResolver extends BaseService implements PublicationMembe
             if (audience == Audience.PUBLIC && !inAPublishingCategory(issue)) {
                 return null;
             }
-            PublicationVo vo = IssuePublicationMapping.toPublicationVo(issue, lang);
+            // The public API's single read answers in the same form as its list
+            PublicationVo vo = audience == Audience.PUBLIC
+                    ? IssuePublicationMapping.toPublicPublicationVo(issue, lang, editions.sharedNames(List.of(issue)))
+                    : IssuePublicationMapping.toPublicationVo(issue, lang);
             return withholdUnreleasedFiles && !released(issue) ? withoutDocument(vo) : vo;
         }
 

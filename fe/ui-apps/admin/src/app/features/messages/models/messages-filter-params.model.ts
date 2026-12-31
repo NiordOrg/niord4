@@ -148,6 +148,11 @@ export interface PublicationRef {
    * does not carry the flag.
    */
   readonly languageSpecific?: boolean;
+  /**
+   * The issue's edition, where another edition of the issue has the same name: shown beside the title, which
+   * does not tell the two apart. Absent on every other row.
+   */
+  readonly edition?: string;
   readonly descs?: readonly PublicationDescription[];
 }
 

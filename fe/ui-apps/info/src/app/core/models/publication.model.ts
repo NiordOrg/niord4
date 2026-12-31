@@ -30,5 +30,7 @@ export interface Publication {
   /** A raw wire value; `PUBLICATION_TYPE_MESSAGE_REPORT` is the one the table acts on. */
   readonly type?: string;
   readonly category?: PublicationCategory;
+  /** The edition, sent only where another edition of the publication has the same title. */
+  readonly edition?: string;
   readonly descs?: readonly PublicationDesc[];
 }

@@ -1551,6 +1551,11 @@
             "items": {
               "$ref": "#/components/schemas/PublicationDesc"
             }
+          },
+          "edition": {
+            "type": "string",
+            "description": "The edition of an issue of a publication series: usually a number, but it can be any text. Sent only when another edition of the issue has the same title, so that a client can tell the two apart; otherwise it is left out.",
+            "example": "2"
           }
         }
       },

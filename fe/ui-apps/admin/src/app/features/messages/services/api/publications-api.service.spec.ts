@@ -248,6 +248,7 @@ describe('PublicationsApiService.search', () => {
           type: 'LINK',
           status: 'RETIRED',
           languageSpecific: false,
+          edition: '2',
           descs: [
             {
               lang: 'da',
@@ -275,6 +276,7 @@ describe('PublicationsApiService.search', () => {
       messagePublication: 'EXTERNAL',
       publicFrom: 1_700_000_000_000,
       languageSpecific: false,
+      edition: '2',
       descs: [
         {
           lang: 'da',

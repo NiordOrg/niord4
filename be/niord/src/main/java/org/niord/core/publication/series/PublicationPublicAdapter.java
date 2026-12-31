@@ -98,6 +98,9 @@ public class PublicationPublicAdapter extends BaseService {
     @Inject
     NiordApp app;
 
+    @Inject
+    IssueEditions editions;
+
     /** One row as the public API emits it. */
     public record PublicPublication(
             String publicationId,
@@ -140,11 +143,13 @@ public class PublicationPublicAdapter extends BaseService {
         legacy.forEach(l -> legacyById.putIfAbsent(l.getPublicationId(), l));
 
         DataFilter filter = DataFilter.get().lang(lang);
+        IssueEditions.SharedNames sharedNames = editions.sharedNames(issues);
         List<PublicationVo> out = new ArrayList<>();
 
         for (PublicPublication row : ordered(issues, legacy)) {
             if ("NEW".equals(row.source())) {
-                out.add(IssuePublicationMapping.toPublicationVo(issuesById.get(row.publicationId()), lang));
+                out.add(IssuePublicationMapping.toPublicPublicationVo(
+                        issuesById.get(row.publicationId()), lang, sharedNames));
             } else {
                 out.add(legacyById.get(row.publicationId()).toVo(PublicationVo.class, filter));
             }

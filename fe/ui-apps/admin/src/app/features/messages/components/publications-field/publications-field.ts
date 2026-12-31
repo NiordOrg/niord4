@@ -1,5 +1,5 @@
 import { Component, inject, input, signal } from '@angular/core';
-import { TranslocoPipe } from '@jsverse/transloco';
+import { TranslocoPipe, TranslocoService } from '@jsverse/transloco';
 import { Observable, map, tap } from 'rxjs';
 
 import { LanguageService } from '../../../../core/main-shell/services/language.service';
@@ -42,6 +42,7 @@ const BROWSE_PAGE_SIZE = 50;
 export class PublicationsField extends EntityMultiselectField<PublicationRef, string> {
   private readonly api = inject(PublicationsApiService);
   private readonly languageService = inject(LanguageService);
+  private readonly transloco = inject(TranslocoService);
 
   /** Narrows the search to one message-publication channel; omitted returns both. */
   readonly messagePublication = input<'EXTERNAL' | 'INTERNAL' | undefined>(undefined);
@@ -85,7 +86,12 @@ export class PublicationsField extends EntityMultiselectField<PublicationRef, st
    */
   protected readonly overflow = signal(0);
 
-  override readonly optionLabel = (pub: PublicationRef): string => this.titleOf(pub);
+  override readonly optionLabel = (pub: PublicationRef): string => {
+    const title = this.titleOf(pub);
+    return pub.edition
+      ? `${title}, ${this.transloco.translate('messages.filter.publication.edition', { edition: pub.edition })}`
+      : title;
+  };
 
   /**
    * The panel grows to its rows rather than to the box.

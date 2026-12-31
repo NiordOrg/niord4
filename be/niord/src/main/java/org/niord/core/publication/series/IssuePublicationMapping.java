@@ -17,6 +17,7 @@
 package org.niord.core.publication.series;
 
 import org.niord.core.publication.series.resolve.IssueNaming;
+import org.niord.core.publication.series.vo.PublicPublicationVo;
 import org.niord.core.publication.vo.PublicationMainType;
 import org.niord.core.publication.vo.PublicationStatus;
 import org.niord.core.publication.vo.SystemPublicationVo;
@@ -47,6 +48,8 @@ import java.util.List;
  * PublicationVo is a published XSD and no field may be added to it, so the
  * mapping is a projection rather than an extension: everything an issue knows
  * that a publication does not simply has nowhere to go, and that is correct.
+ * The one thing more the public API says of an issue, the edition where the name
+ * does not tell two editions apart, is in a class of its own, PublicPublicationVo.
  *
  * Pure and static. It reads an entity graph and returns value objects; there is
  * nothing here that needs a database, and keeping it that way is what lets the
@@ -62,6 +65,17 @@ public final class IssuePublicationMapping {
     /** The public shape: what an anonymous caller may see of an issue. */
     public static PublicationVo toPublicationVo(PublicationIssue issue, String lang) {
         return fill(issue, new PublicationVo(), lang);
+    }
+
+    /** The same for the public API, with the edition where another edition of the issue has the same name. */
+    public static PublicPublicationVo toPublicPublicationVo(PublicationIssue issue, String lang,
+                                                            IssueEditions.SharedNames sharedNames) {
+        PublicPublicationVo vo = fill(issue, new PublicPublicationVo(), lang);
+        if (vo != null) {
+            vo.setEdition(sharedNames.editionOf(issue,
+                    vo.getDescs().stream().map(PublicationDescVo::getLang).toList()));
+        }
+        return vo;
     }
 
     /**
