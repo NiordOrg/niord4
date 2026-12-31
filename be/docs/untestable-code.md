@@ -583,7 +583,7 @@ persistence / authorization behaviour by integration tests. Real jobs are now ru
 - **Why it is hard to test:** once a batch-set manifest contains items, each is dispatched after `delay` ms on a
   fresh `java.util.Timer`, which then calls `BatchService.startBatchJobWithDataFile` — i.e. launches a real job
   on a background thread, with no handle to await or assert. The synchronous paths are asserted in
-  `BatchSetServiceITTest`: the manifest parsing (empty / missing / invalid `batch-set.json`), the allow-list
+  `BatchSetServiceITTest`: the manifest parsing (empty / missing / invalid `batch-set.json`, and one that holds no list of jobs), the allow-list
   (`BATCH_SET_JOBS`: a manifest naming the script-resource, dictionary or settings import or `script-executor`
   is refused whole and schedules nothing), the refusal of a set that names a file the archive does not hold and the
   scheduling line of an allowed item; `BatchRestActionITTest` asserts the refusal through `/execute-batch-set`, and that no `dictionary-import` job starts.

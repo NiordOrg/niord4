@@ -123,13 +123,50 @@ class BatchSetServiceITTest extends ITTest {
     }
 
     @Test
-    void invalidManifestJsonThrows() throws Exception {
-        // batch-set.json present but not valid JSON -> JSON parsing fails.
-        InputStream archive = zip(java.util.Map.of("batch-set.json", "this is not json"));
+    void aManifestThatIsNoJsonIsRefusedWithAPlainReason() throws Exception {
+        // A broken object is no JSON either, though the reader meets an object before it meets the fault
+        assertEquals("batch-set.json is not valid JSON (the fault is at line 1, column 2), so nothing was scheduled. "
+                + "Correct the file and upload the archive again.", refusalOfManifest("{oops"));
+        assertTrue(refusalOfManifest("[\n  {\"jobName\": oops}\n]")
+                .startsWith("batch-set.json is not valid JSON (the fault is at line 2, column "));
+        for (String manifest : java.util.List.of("this is not json", "[{\"jobName\": \"domain-import\"", "[")) {
+            assertTrue(refusalOfManifest(manifest).startsWith("batch-set.json is not valid JSON"), manifest);
+        }
+        assertEquals("batch-set.json is empty, so nothing was scheduled.", refusalOfManifest(" "));
+    }
+
+    @Test
+    void aManifestThatIsNoListOfJobsIsRefusedWithAPlainReason() throws Exception {
+        for (String manifest : java.util.List.of("{\"a\": 1}", "\"domain-import\"", "null", "7")) {
+            assertStartsWith("batch-set.json does not hold a list of jobs, so nothing was scheduled.",
+                    refusalOfManifest(manifest));
+        }
+        // The second item, so the refusal shows that it counts them
+        String first = "[{\"jobName\": \"domain-import\", \"fileName\": \"domains.json\", \"delay\": 600000}, ";
+        assertStartsWith("Item 2 of batch-set.json is not a job a batch set can read, so nothing was scheduled.",
+                refusalOfManifest(first + "\"domain-import\"]"));
+        assertStartsWith("Item 2 of batch-set.json has the field 'delay' with a value that cannot be read, "
+                        + "so nothing was scheduled.",
+                refusalOfManifest(first + "{\"jobName\": \"chart-import\", \"delay\": \"soon\"}]"));
+    }
+
+    private static void assertStartsWith(String start, String text) {
+        assertTrue(text.startsWith(start), "expected a text starting with <" + start + "> but was <" + text + ">");
+    }
+
+    /** Uploads a batch set with the given batch-set.json, which must be refused whole, and returns the reason */
+    private String refusalOfManifest(String manifest) throws Exception {
+        InputStream archive = zip(java.util.Map.of("batch-set.json", manifest, "domains.json", "[]"));
         StringBuilder txt = new StringBuilder();
 
-        assertThrows(Exception.class,
+        Exception e = assertThrows(IllegalArgumentException.class,
                 () -> batchSetService.extractAndExecuteBatchSetArchive(archive, txt));
+
+        assertEquals("", txt.toString(), "nothing is scheduled for " + manifest);
+        for (String word : java.util.List.of("org.niord", "java.util", "JsonToken", "Source:")) {
+            assertFalse(e.getMessage().contains(word), "the reason is for a person: " + e.getMessage());
+        }
+        return e.getMessage();
     }
 
     // ------------------------------------------------------------------------------------------- //
