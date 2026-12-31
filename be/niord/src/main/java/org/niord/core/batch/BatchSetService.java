@@ -50,8 +50,8 @@ import java.util.zip.ZipInputStream;
  * </ul>
  * <p>
  * A batch set is uploaded on the Admin -> Batch Jobs page, and nowhere else: no folder on the server starts one
- * (docs/code-data-config-plan.md D1). It may name only the jobs of {@link #BATCH_SET_JOBS}; a set that names any
- * other, or whose item carries the property {@value BootstrapRun#PROPERTY} (the bootstrap runner's own token, §7.2),
+ * (docs/code-data-config-plan.md D1). It may name only the jobs of {@link #BATCH_SET_JOBS}, and each with a file the
+ * archive holds; a set that names any other job, or a file it does not hold, or whose item carries the property {@value BootstrapRun#PROPERTY} (the bootstrap runner's own token, §7.2),
  * is refused whole, before anything is scheduled. The script-resource and dictionary imports run from their own
  * pages, where the sysadmin sees a preview first, the settings import from the Settings page, and script-executor
  * only through {@code POST /rest/batch/execute-javascript}. A fresh database gets the import jobs from the bootstrap, which runs
@@ -146,9 +146,10 @@ public class BatchSetService {
             throw e;
         }
 
-        // Execute the batch set, once every job it names is one a batch set may run
+        // Execute the batch set, once every job it names is one a batch set may run, with a file it holds
         BatchSetSpecification batchSetSpec = readBatchSetFromFolder(folder);
         checkJobs(batchSetSpec);
+        checkFiles(batchSetSpec);
         executeBatchSet(batchSetSpec, txt);
     }
 
@@ -196,6 +197,31 @@ public class BatchSetService {
                         + "settings-import only from the Settings page; script-executor only through "
                         + "execute-javascript. A batch set may run "
                         + String.join(", ", BATCH_SET_JOBS) + ".");
+            }
+        }
+    }
+
+    /**
+     * Refuses the whole batch set when an item names no file, or one the archive does not hold: the job would never
+     * start, and only the server's log would say so
+     * @param batchSetSpec the batch set specification
+     */
+    private void checkFiles(BatchSetSpecification batchSetSpec) {
+        for (BatchSetVo item : batchSetSpec.getBatchSetItems()) {
+            if (StringUtils.isBlank(item.getFileName())) {
+                throw new IllegalArgumentException("The batch set names no file for the job '" + item.getJobName()
+                        + "', so nothing was scheduled. Give the job a fileName in batch-set.json.");
+            }
+            boolean held;
+            try {
+                held = Files.isRegularFile(ZipUtils.resolveEntry(batchSetSpec.getFolder(), item.getFileName()));
+            } catch (IOException e) {
+                held = false; // The name points outside the archive
+            }
+            if (!held) {
+                throw new IllegalArgumentException("The batch set names the file '" + item.getFileName()
+                        + "' for the job '" + item.getJobName() + "', but does not hold it, so nothing was scheduled. "
+                        + "Add the file to the archive, or correct its name in batch-set.json.");
             }
         }
     }

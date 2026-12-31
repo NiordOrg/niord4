@@ -1062,27 +1062,21 @@ Found by the inventory behind `docs/code-data-config-plan.md` (2026-10-19/20).
   stored ones. Neither national deployment uses Twitter/X promulgation (the owner, 2026-11-19); the code is left as
   it is and is planned for removal.
 
-## PROM8. A promulgation type with transmitters, areas or saved Twitter settings cannot be deleted
+## PROM8. A Twitter promulgation type whose settings were once saved cannot be deleted
 
-- **Location:** `org/niord/core/promulgation/PromulgationTypeService.deletePromulgationType` (385-392, a plain
-  `remove` of the type); the foreign keys on `PromulgationType` from `TwitterSettings`, `NavtexTransmitter`,
-  `SafetyNetArea` and `BaseMessagePromulgation` (`db/changelog/changes/V001__baseline_schema.sql` 3418, 3502,
-  3712, 3985, none with `ON DELETE`, and no later changeset touches them); `TwitterSettingsRestService` (GET, POST,
-  PUT, no DELETE).
-- **Description:** deleting a type removes the type row only, so a transmitter, an area or a settings row of the
-  type makes the database refuse, and the page says "Error deleting promulgation type" without a reason.
-  Transmitters and areas can be deleted in their dialogs first; Twitter settings cannot be deleted anywhere, so a
-  Twitter type whose settings were once saved can never be deleted, only made inactive [read in the schema and the code; no delete was tried on the rig].
-- **Why it looks wrong:** a type's transmitters, areas and settings are its own configuration, not records that
-  refer to it from outside, and the sysadmin gets no reason and, for Twitter, no way out. A type that messages were
-  promulgated with is a different case: keeping it for their history is right, and the refusal should say so.
-  A contact on mailing lists is taken off them when it is deleted. An area, category or message series in use is
-  refused with a 409 that names its uses since 2026-11-13; that refusal is the model for this one.
+- **Location:** `org/niord/core/promulgation/PromulgationTypeService.deletePromulgationType`, which refuses a type
+  with Twitter settings (409); `TwitterSettingsRestService` (GET, POST, PUT, no DELETE).
+- **Description:** a type that messages, NAVTEX transmitters, SafetyNET areas or Twitter settings refer to is refused
+  with a 409 that names them. Transmitters and areas can be deleted in their dialogs first; Twitter settings cannot
+  be deleted anywhere, so a Twitter type whose settings were once saved can only be made inactive, which the refusal
+  says.
+- **Why it looks wrong:** the settings are the type's own configuration, not records that refer to it from outside,
+  and the sysadmin has no way to remove them.
 - **Exposed by:** the user guides' screenshot rig (2026-11-11). The system administrators' manual
   (`guides/sysadmin-manual/05-PromulgationTypes.adoc`, _Deleting a Promulgation Type_) describes the refusals as
-  they are; change it with the fix.
-- **Severity:** Low. Fix: delete the type's own transmitters, areas and settings with it, and refuse a type that
-  messages refer to with that reason.
+  they are; change it with a fix.
+- **Severity:** Low; Twitter promulgation is planned for removal (PROM7), and the entry goes with it. Fix, should it
+  stay: delete the settings with their type.
 
 ## PROM12. A promulgation without a type answers 500
 
@@ -1449,26 +1443,15 @@ code by the developer or the checker of the cluster named; most were not run.
 - **Exposed by:** the error hunt's fix stage, 2026-11-13, cluster B14 (its checker; read in the code).
 - **Severity:** Low. Fix: the same check on update.
 
-## SERIES4. The message-series refusals run the id into the text
+## MAILLIST7. A test of a trigger list that holds a null trigger answers 500
 
-- **Location:** `org/niord/core/message/MessageSeriesService.java` `createMessageSeries` and `updateMessageSeries`.
-- **Description:** the refusals read "Cannot create message series with duplicate message series IDs<id>" and
-  "... non-existing message series IDs<id>", with no space before the id.
-- **Why it looks wrong:** a sysadmin reads a run-together id.
-- **Exposed by:** the error hunt's fix stage, 2026-11-13, cluster B14b.
-- **Severity:** Low, cosmetic. Fix: a space, or the id in quotes.
-
-## MAILLIST7. A test of a status-change trigger without a message, or with a null trigger, answers 500
-
-- **Location:** `org/niord/web/MailingListRestService.java` `test-execute-trigger`;
-  `MailingListExecutionService.executeStatusChangeTrigger`.
-- **Description:** a test of a STATUS_CHANGE trigger without `messageId`, or with one that names no message, passes
-  a null message to `executeStatusChangeTrigger` [not checked whether that fails]; a trigger list holding a null
-  element still answers 500.
+- **Location:** `org/niord/web/MailingListRestService.java` `test-execute-trigger`.
+- **Description:** a trigger list holding a null element answers 500. A test of a STATUS_CHANGE trigger without a
+  message is refused with 400, and one with an id that names no message with 404.
 - **Why it looks wrong:** a client's mistake answered as a server fault, as the other message-side writes no longer
   do since 2026-11-13.
 - **Exposed by:** the error hunt's fix stage, 2026-11-13, cluster B18 (read in the code; not run).
-- **Severity:** Low. Fix: 400 for a missing or unknown message and for a null trigger.
+- **Severity:** Low. Fix: 400 for a null trigger.
 
 ## CG7. A `-` before the longitude is read as a divider, and the hemisphere letter decides
 

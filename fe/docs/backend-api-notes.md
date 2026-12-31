@@ -464,12 +464,13 @@ The second shape exists because the backend's position templates iterate it as a
 preview. `template-execute-fields.ts` builds it via `serializeReadableCoordinates`; do not hand-roll a
 second builder.
 
-The backend refuses two things in that body. A template parameter string that contains the start of a
+The backend refuses these things in that body. A template parameter string that contains the start of a
 markup tag (`<` followed by a letter, `/`, `!` or `?`) gets a 400, because the templates print
 parameters unescaped into HTML fields; a `<` that starts no tag, as in `< 2 m`, is plain text. An inline
 `category` definition (the category editor's "Test…" preview) runs as sent only for a sysadmin; for
 anyone else it counts only for its `id`, and without an `id` it gets a 403. A category `id` (inline or
-as `categoryId`) that names no stored category gets a 404.
+as `categoryId`) that names no stored category gets a 404, and a template or script path that names no
+script resource gets a 400 whose `detail` names the path.
 
 Language rules for this family: `GET /templates/parameter-types` is fetched **without** `lang` (a LIST
 value's `descs` must stay complete because the chosen value object is echoed back and rendered per

@@ -1769,8 +1769,7 @@ class ReferenceDataSweepGroup implements SweepGroup {
                     String unknown = ctx.name("no-such-series");
                     ctx.call(as.name(), SweepRequest.put("/rest/message-series/series/{seriesId}").var("seriesId", unknown)
                                     .json(seriesBody(unknown)).note("unknown-id probe"),
-                            // The detail names the id; not its run-together wording, a recorded fault (SERIES4)
-                            Cell.status(400, unknown));
+                            Cell.status(400, "non-existing message series IDs " + unknown));
                 }));
 
         cases.add("deleteMessageSeries", SweepCase
