@@ -67,6 +67,8 @@ public abstract class TreeBaseService<E extends TreeBaseEntity<E>> extends BaseS
      * An unknown entity or parent answers 404. A move under the entity itself or under one of its own descendants is
      * refused with an {@code IllegalArgumentException} (400) before anything changes: it would make the entity its
      * own ancestor, and every read that follows the parent chain would recurse without end.
+     * <p>
+     * Under its new parent the entity is placed after the last of its siblings.
      *
      * @param entityId the id of the entity to move
      * @param parentId the id of the parent entity, or null to make the entity a root
@@ -81,6 +83,11 @@ public abstract class TreeBaseService<E extends TreeBaseEntity<E>> extends BaseS
 
         E parent = (parentId == null) ? null : requireByPrimaryKey(clz, parentId);
         refuseMoveUnderOwnSubtree(clz, entity, parent);
+
+        // Last under the new parent. A root moved to the root stays where it is among the roots
+        if (entity.getParent() != null || parent != null) {
+            entity.setSiblingSortOrder(lastSiblingSortOrder(parent));
+        }
 
         if (entity.getParent() != null) {
             entity.getParent().getChildren().remove(entity);
@@ -108,6 +115,31 @@ public abstract class TreeBaseService<E extends TreeBaseEntity<E>> extends BaseS
         entity.updateActiveFlag();
 
         return true;
+    }
+
+    /**
+     * Places a new entity after the last of its siblings, before it is added to its parent. An entity whose sort
+     * order was given, by an import file or an API client, keeps it.
+     *
+     * @param entity the new entity
+     * @param parent its parent, or null for a root
+     */
+    protected void placeNew(E entity, E parent) {
+        if (!entity.isSiblingSortOrderGiven()) {
+            entity.setSiblingSortOrder(lastSiblingSortOrder(parent));
+        }
+    }
+
+    /** The sort order that places an entity after every child of the parent, or after every root when it is null */
+    private double lastSiblingSortOrder(E parent) {
+        List<E> siblings = parent == null ? getRootEntities() : parent.getChildren();
+        return siblings.stream()
+                .mapToDouble(E::getSiblingSortOrder)
+                .max()
+                .stream()
+                .map(last -> last + 10.0)
+                .findFirst()
+                .orElse(0.0);
     }
 
     /**

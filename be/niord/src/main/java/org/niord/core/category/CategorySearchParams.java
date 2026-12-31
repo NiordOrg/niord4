@@ -33,6 +33,9 @@ public class CategorySearchParams extends PagedSearchParamsVo {
 
     public static final String TREE_SORT_ORDER = "TREE_ORDER";
 
+    /** Alphabetical, in the language of the search */
+    public static final String NAME_SORT_ORDER = "NAME";
+
     Integer parentId;       // Direct parent
     boolean rootOnly;       // Only root categories (no parent); ignored when a parent is given
     Integer ancestorId;     // Any ancestor

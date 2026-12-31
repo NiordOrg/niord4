@@ -25,7 +25,9 @@ name into the _Filter categories_ field above the tree to show only the categori
 
 Click a category in the tree to edit it. To add one, click *New category* when no category is selected, which
 adds a root category, or *New sub-category* when one is, which adds a category beneath the selected one. A
-template cannot have sub-categories: the button is disabled while a template is open in the editor.
+template cannot have sub-categories: the button is disabled while a template is open in the editor, a category cannot
+be dragged onto a template, and a category that has sub-categories cannot be made a template. A new category is
+placed last among the categories of its parent.
 
 The editor shows the attributes every category has:
 
@@ -46,7 +48,8 @@ The editor shows the attributes every category has:
 | Optionally, a _Maritime Resource Name_, a unique name (a URN) for the category. Categories with MRNs can be
   matched between Niord systems of different countries, and the category import uses the MRN to find an existing
   category. An MRN is matched without regard to case: the category whose MRN is exactly the one given, and only when
-  there is none, the category whose MRN differs from it only in capital letters.
+  there is none, the category whose MRN differs from it only in capital letters. An MRN belongs to one category:
+  Niord does not save an MRN that another category has, and names that category.
 
 | Additional editor fields
 | Message editor fields that are shown when the category is assigned to a message. For example, a "Firing
@@ -196,7 +199,8 @@ image::CategoryTemplateResult.png[Template Result, 520]
 
 You change the place of a category in two ways:
 
-* To move a category beneath another parent, drag it there by its handle in the tree, and confirm. When the
+* To move a category beneath another parent, drag it there by its handle in the tree, and confirm.
+  It is placed last among the categories there. When the
   editor holds unsaved changes to the category you move, or to one of its sub-categories, Niord asks about them
   first, since the move closes the editor. The same goes for unsaved changes to an inactive category that you
   move another category under, because an active category makes the categories above it active. A category

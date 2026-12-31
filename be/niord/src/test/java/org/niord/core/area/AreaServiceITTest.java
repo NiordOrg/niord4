@@ -460,8 +460,9 @@ class AreaServiceITTest extends ITTest {
         lower.setMrn("urn:mrn:dma:area:it-twin");
         lower = areaService.createArea(lower, null);
         Area upper = newArea("IT-Mrn-Twin-2", "en");
-        upper.setMrn("URN:MRN:DMA:AREA:IT-TWIN");
         upper = areaService.createArea(upper, null);
+        // Restored data may hold such a pair; the service refuses to make one
+        upper.setMrn("URN:MRN:DMA:AREA:IT-TWIN");
         em.flush();
 
         Logger logger = (Logger) LoggerFactory.getLogger(AreaService.class);

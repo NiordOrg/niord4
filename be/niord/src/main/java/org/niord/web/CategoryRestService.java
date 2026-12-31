@@ -19,7 +19,6 @@ import org.niord.core.NiordApp;
 
 import java.util.Arrays;
 import java.util.Collections;
-import java.util.Comparator;
 import java.util.List;
 import java.util.Objects;
 import java.util.stream.Collectors;
@@ -37,7 +36,6 @@ import org.niord.core.user.Roles;
 import org.niord.core.user.UserService;
 import org.niord.model.DataFilter;
 import org.niord.model.IJsonSerializable;
-import org.niord.model.message.CategoryDescVo;
 import org.slf4j.Logger;
 import org.springframework.http.MediaType;
 import org.springframework.web.bind.annotation.DeleteMapping;
@@ -54,6 +52,7 @@ import org.springframework.web.multipart.MultipartHttpServletRequest;
 import jakarta.annotation.security.PermitAll;
 import jakarta.annotation.security.RolesAllowed;
 import org.springframework.transaction.annotation.Transactional;
+import org.niord.core.web.ExportFile;
 import org.niord.core.web.NiordWebException;
 import org.apache.commons.lang3.StringUtils;
 
@@ -147,7 +146,10 @@ public class CategoryRestService extends AbstractBatchableRestService {
                 .lang(lang);
 
         CategorySearchParams params = new CategorySearchParams();
-        //params.sortBy(CategorySearchParams.TREE_SORT_ORDER); // Default order
+        if (type == CategoryType.TEMPLATE) {
+            // A list of templates is read from top to bottom, so it is alphabetical
+            params.sortBy(CategorySearchParams.NAME_SORT_ORDER);
+        }
 
         params.language(lang)
                 .type(type)
@@ -160,32 +162,9 @@ public class CategoryRestService extends AbstractBatchableRestService {
 
         log.debug("Searching for categories {}", params);
 
-        List<SystemCategoryVo> result = categoryService.searchCategories(params).stream()
+        return categoryService.searchCategories(params).stream()
                 .map(c -> c.toVo(SystemCategoryVo.class, filter))
                 .collect(Collectors.toList());
-
-//        // A bit of a hack to support alphabetic sort
-//
-//        String l = lang == null ? "en" : lang;
-//        Comparator<SystemCategoryVo> cmp = new Comparator<>() {
-//
-//            @Override
-//            public int compare(SystemCategoryVo o1, SystemCategoryVo o2) {
-//                CategoryDescVo c1 = o1.getDesc(l);
-//                CategoryDescVo c2 = o2.getDesc(l);
-//                if (Objects.equals(c1, c2)) {
-//                    return 0;
-//                }
-//                if (c1 == null) {
-//                    return -1;
-//                } else if (c2 == null) {
-//                    return 1;
-//                }
-//                return c1.getName().compareToIgnoreCase(c2.getName());
-//            }};
-//        Collections.sort(result, cmp);
-
-        return result;
     }
 
     /** Returns the categories with the given IDs, at most {@link MessageSearchParams#MAX_PAGE_SIZE} */
@@ -256,6 +235,7 @@ public class CategoryRestService extends AbstractBatchableRestService {
      */
     @GetMapping(value = "/export", produces = "application/json;charset=UTF-8")
     @PermitAll // User role enforced programmatically
+    @ExportFile("categories.json")
     public List<SystemCategoryVo> exportCategories() {
 
         // The role of the signed-in user, or of the ticket a link carries

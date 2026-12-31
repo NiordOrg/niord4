@@ -190,7 +190,7 @@ class CategoryImportRoundTripITTest extends ImportRoundTripSupport {
         Map<String, Object> withDomains = getMap("sysadmin", "/rest/categories/category/" + t1);
         withDomains.put("domains", list(map("domainId", "niord-nw"), map("domainId", "niord-nm")));
         put("sysadmin", "/rest/categories/category/" + t1, withDomains);
-        int t2 = category(map("type", "TEMPLATE", "templateParams", list(param("q1", "text", true, "Q", "Q da"),
+        int t2 = category(map("type", "CATEGORY", "templateParams", list(param("q1", "text", true, "Q", "Q da"),
                 param("q2", "date", false, "When", "Hvornår"))), root, "IT-imp T2 " + u, 5.0);
         category(map("type", "CATEGORY"), t2, "IT-imp T2a " + u, 0.0);
     }

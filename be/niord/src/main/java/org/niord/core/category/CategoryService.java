@@ -41,6 +41,7 @@ import jakarta.persistence.NoResultException;
 import jakarta.persistence.criteria.*;
 import javax.script.ScriptException;
 import org.springframework.transaction.annotation.Transactional;
+import java.text.Collator;
 import java.util.*;
 import java.util.function.Consumer;
 import java.util.stream.Collectors;
@@ -202,6 +203,12 @@ public class CategoryService extends TreeBaseService<Category> {
         List<Category> categories = em.createQuery(categoryQuery)
                 .getResultList();
 
+        // By name, in the order of the language's alphabet, and before the result is cut to its size
+        if (CategorySearchParams.NAME_SORT_ORDER.equals(params.getSortBy())) {
+            categories = sortByName(categories,
+                    StringUtils.defaultIfBlank(params.getLanguage(), app.getDefaultLanguage()));
+        }
+
         // Optionally, filter on AtoNs
         // NB: Expensive!
         if (params.getAtons() != null && !params.getAtons().isEmpty()) {
@@ -210,6 +217,21 @@ public class CategoryService extends TreeBaseService<Category> {
 
         return categories.stream()
                 .limit(params.getMaxSize())
+                .toList();
+    }
+
+    /** The categories in the alphabetical order of their names in the language, else in the first they have */
+    private static List<Category> sortByName(List<Category> categories, String language) {
+        Map<Integer, String> names = new HashMap<>();
+        for (Category category : categories) {
+            CategoryDesc desc = category.getDesc(language) != null ? category.getDesc(language)
+                    : category.getDescs().isEmpty() ? null : category.getDescs().getFirst();
+            names.put(category.getId(), desc == null ? "" : StringUtils.defaultString(desc.getName()));
+        }
+        Comparator<Category> byName = Comparator.comparing(c -> names.get(c.getId()),
+                Collator.getInstance(Locale.forLanguageTag(language)));
+        return categories.stream()
+                .sorted(byName.thenComparing(Category::getId))
                 .toList();
     }
 
@@ -281,7 +303,9 @@ public class CategoryService extends TreeBaseService<Category> {
     }
 
     /**
-     * Updates the category data from the category template, but not the parent-child hierarchy of the category
+     * Updates the category data from the category template, but not the parent-child hierarchy of the category. A
+     * category with sub-categories is not made a template (400), and a new MRN that another category has is refused
+     * (409).
      *
      * @param original the original category to update
      * @param category the template category to update the original with
@@ -289,6 +313,16 @@ public class CategoryService extends TreeBaseService<Category> {
      */
     @Transactional
     public Category updateCategoryData(Category original, Category category) {
+
+        // Only when the type or the MRN changes: a category stored against the rule can still be edited
+        if (category.getType() == CategoryType.TEMPLATE && original.getType() != CategoryType.TEMPLATE
+                && !original.getChildren().isEmpty()) {
+            throw new NiordWebException("The category has sub-categories, and a template cannot have any. Move or "
+                    + "delete them first.", 400);
+        }
+        if (!StringUtils.equalsIgnoreCase(original.getMrn(), category.getMrn())) {
+            refuseMrnInUse(category.getMrn(), original.getId());
+        }
 
         original.setType(category.getType());
         original.setMrn(category.getMrn());
@@ -321,6 +355,33 @@ public class CategoryService extends TreeBaseService<Category> {
     }
 
     /**
+     * Refuses an MRN that another category has, with a 409 that names it: an import and a look-up find a category by its
+     * MRN, and answer none when several have it. As in {@link #findByMrn}, upper and lower case are the same.
+     *
+     * @param mrn the MRN the category is about to get
+     * @param id  the id of the category, or null for a new one
+     */
+    private void refuseMrnInUse(String mrn, Integer id) {
+        if (StringUtils.isBlank(mrn)) {
+            return;
+        }
+        em.createNamedQuery("Category.findByMrnIgnoreCase", Category.class)
+                .setParameter("mrn", mrn)
+                .getResultStream()
+                .filter(other -> !other.getId().equals(id))
+                .findFirst()
+                .ifPresent(other -> {
+                    String name = other.getDescs().stream()
+                            .map(CategoryDesc::getName)
+                            .filter(StringUtils::isNotBlank)
+                            .findFirst()
+                            .orElse("no name");
+                    throw new NiordWebException("The MRN " + mrn + " is already used by the category '" + name
+                            + "' (id " + other.getId() + "). An MRN belongs to one category only.", 409);
+                });
+    }
+
+    /**
      * If data has changed, updates the category data from the category template,
      * but not the parent-child hierarchy of the category
      *
@@ -336,7 +397,9 @@ public class CategoryService extends TreeBaseService<Category> {
     }
 
     /**
-     * Creates a new category based on the category template
+     * Creates a new category based on the category template: last among its siblings, unless the template gives a sort
+     * order. A parent that is a template is refused (400), and an MRN another category has (409).
+     *
      * @param category the category to create
      * @param parentId the id of the parent category
      * @return the created category
@@ -354,9 +417,12 @@ public class CategoryService extends TreeBaseService<Category> {
         // queries' auto-flush must not meet the request's transient domains through the parent's children
         category.setDomains(domainService.persistedDomains(category.getDomains()));
 
-        if (parentId != null) {
-            // An unknown parent is refused as the move refuses it: 404 "No Category with id …"
-            Category parent = requireByPrimaryKey(Category.class, parentId);
+        // An unknown parent is refused as the move refuses it: 404 "No Category with id …"
+        Category parent = parentId == null ? null : requireByPrimaryKey(Category.class, parentId);
+        refuseTemplateAsParent(parent);
+        refuseMrnInUse(category.getMrn(), null);
+        placeNew(category, parent);
+        if (parent != null) {
             parent.addChild(category);
         }
 
@@ -372,13 +438,28 @@ public class CategoryService extends TreeBaseService<Category> {
     }
 
     /**
-     * Moves the category to the given parent id
+     * Moves the category to the given parent id, last among its new siblings. A parent that is a template is refused
+     * (400).
+     *
      * @param categoryId the id of the category to create
      * @param parentId the id of the parent category
      * @return if the category was moved
      */
     public boolean moveCategory(Integer categoryId, Integer parentId) {
+        Category category = requireByPrimaryKey(Category.class, categoryId);
+        // A category that lies below a template already may be sent back where it is: nothing moves
+        if (parentId != null && (category.getParent() == null || !parentId.equals(category.getParent().getId()))) {
+            refuseTemplateAsParent(requireByPrimaryKey(Category.class, parentId));
+        }
         return moveEntity(Category.class, categoryId, parentId);
+    }
+
+    /** Refuses a template as the parent of a category: a template is run, and holds no categories */
+    private static void refuseTemplateAsParent(Category parent) {
+        if (parent != null && parent.getType() == CategoryType.TEMPLATE) {
+            throw new NiordWebException(entry(parent) + " is a template, and a template cannot have sub-categories",
+                    400);
+        }
     }
 
     /**

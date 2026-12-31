@@ -61,6 +61,7 @@ import org.springframework.web.util.HtmlUtils;
 
 import jakarta.servlet.http.HttpServletRequest;
 import org.springframework.transaction.annotation.Transactional;
+import org.niord.core.web.ExportFile;
 import org.niord.core.web.NiordWebException;
 import org.niord.core.web.ServedContentHeaders;
 import java.io.ByteArrayOutputStream;
@@ -157,6 +158,7 @@ public class MessageReportRestService extends AbstractBatchableRestService {
      * @return all reports
      */
     @GetMapping(value = "/all", produces = "application/json;charset=UTF-8")
+    @ExportFile("print-reports.json")
     public List<FmReportVo> getAllReports() {
 
         // If a ticket is defined, check if programmatically

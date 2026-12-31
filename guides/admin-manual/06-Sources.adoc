@@ -72,7 +72,7 @@ Editors.
 
 The cog, _Source actions_, beside *New Source* holds the export and the import:
 
-* *Export...* opens every source, as JSON, in a new browser tab, where you can save it as a file.
+* *Export...* downloads every source as a JSON file, `sources.json`.
 * *Import...* opens _Upload Sources File_: choose a JSON file, or drop it on the dialog. The file
   is imported by the batch job _source-import_ in the background; _Upload Result_ shows the answer
   to the upload, or why the file was refused. A system administrator also gets the link *View batch

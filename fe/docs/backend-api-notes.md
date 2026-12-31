@@ -179,7 +179,9 @@ is the only home for the pattern: `openTicketed(url, role?)` appends `?ticket=`/
 new tab, and `openPublic(url)` is the explicit no-ticket mode for anonymous endpoints (adding a ticket
 there would misrepresent the endpoint's auth contract); the domains export is the one left. The exports
 of areas, charts, sources and categories ask for a `user` ticket, those of dictionaries and parameter
-types for a `sysadmin` one; without the role each answers 403. Both methods live in `ui-apps/admin/src/app/core/auth/services/`.
+types for a `sysadmin` one; without the role each answers 403. The answer of an export names its file in a
+`Content-Disposition: attachment` header (`areas.json`, `contacts.csv`), so the browser saves it; the backend sets it
+with `@ExportFile` on the handler, and a refusal carries none. Both methods live in `ui-apps/admin/src/app/core/auth/services/`.
 
 ---
 
@@ -802,6 +804,10 @@ That one-part rule is the uploader's, not the API's: `POST /message-io/import` i
 parts (see Export and mail), and the script-resource and dictionary imports carry their `add` and
 `overwrite` text fields beside the file (see Dictionaries and Script resources). An import takes only the
 text fields named here; any other is left out, and the server's log says so.
+
+Every import but the message archive's (a zip) takes a `.json` file that holds a list of objects. A file of another
+name, one that is not JSON, and one that holds something else are refused with 400 and a `detail` before a job starts, and
+so is a promulgation type file that names a service the backend does not have.
 
 Upload **progress is not available**: Angular's fetch HTTP backend throws `NG02824` on
 `reportUploadProgress`, and switching the whole app to the XHR backend for a percentage is not worth it

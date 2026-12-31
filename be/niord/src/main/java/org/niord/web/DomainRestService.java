@@ -39,6 +39,7 @@ import org.springframework.web.multipart.MultipartHttpServletRequest;
 import jakarta.annotation.security.PermitAll;
 import jakarta.annotation.security.RolesAllowed;
 import org.springframework.transaction.annotation.Transactional;
+import org.niord.core.web.ExportFile;
 import org.niord.core.web.NiordWebException;
 import java.util.List;
 import java.util.Objects;
@@ -69,6 +70,7 @@ public class DomainRestService extends AbstractBatchableRestService {
      * clients; every other caller gets the domains without that state, whatever {@code keycloakState} says.
      */
     @GetMapping(value = "/all", produces = "application/json;charset=UTF-8")
+    @ExportFile("domains.json")
     public List<DomainVo> getAllDomains(
             @RequestParam(name = "lang", required = false) String lang,
             @RequestParam(name = "inactive", defaultValue = "false") boolean includeInactive,

@@ -47,6 +47,7 @@ import org.springframework.web.multipart.MultipartHttpServletRequest;
 import jakarta.annotation.security.PermitAll;
 import jakarta.annotation.security.RolesAllowed;
 import org.springframework.transaction.annotation.Transactional;
+import org.niord.core.web.ExportFile;
 import org.niord.core.web.NiordWebException;
 import java.util.*;
 import java.util.stream.Collectors;
@@ -175,6 +176,7 @@ public class AreaRestService extends AbstractBatchableRestService {
      */
     @GetMapping(value = "/all", produces = "application/json;charset=UTF-8")
     @PermitAll // User role enforced programmatically
+    @ExportFile("areas.json")
     public List<SystemAreaVo> getAll() {
 
         // The role of the signed-in user, or of the ticket a link carries

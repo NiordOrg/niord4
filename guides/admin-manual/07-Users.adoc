@@ -63,7 +63,8 @@ image::UserDetailsPanel.png[The User details tab of the Edit User drawer, 512]
 
 | Password
 | The user's password. When you add a user, give a first password. When you change a user, the
-  field is empty: leave it empty to keep the password, or type a new one to replace it.
+  field is empty: leave it empty to keep the password, or type a new one to replace it. Niord refuses
+  a password of only spaces, and then saves nothing.
 
 | Preferred Language
 | The language of the mails the user receives from Niord's mailing lists. Which mail a user with no
@@ -231,9 +232,8 @@ contact that is a recipient of mailing lists is taken off them with it.
 
 The cog, _Contact actions_, beside *Add* holds the export and the import:
 
-* *Export…* opens every contact in a new browser tab, one line each, with the e-mail address, the
-  name and the preferred language separated by semicolons. Save it as a file to open it in a
-  spreadsheet. A field that a spreadsheet would read as a formula, because it starts with `=`, `+`, `-`
+* *Export…* downloads every contact as a file, `contacts.csv`, which a spreadsheet can open: one line
+  each, with the e-mail address, the name and the preferred language separated by semicolons. A field that a spreadsheet would read as a formula, because it starts with `=`, `+`, `-`
   or `@`, has an apostrophe in front, so it is read as text.
 * *Import emails…* opens _Import contact emails_. Paste a list of e-mail addresses, separated by
   commas, semicolons or line breaks, and click *Import*. Each valid address that is not already a
