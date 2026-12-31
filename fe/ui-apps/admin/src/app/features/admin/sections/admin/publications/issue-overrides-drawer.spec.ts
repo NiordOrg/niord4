@@ -169,7 +169,7 @@ async function setup(issue: PublicationIssue, ...withSeries: [PublicationSeries 
   await fixture.whenStable();
 
   const saved: IssueOverridesPatch[] = [];
-  fixture.componentInstance.save.subscribe((patch) => saved.push(patch));
+  fixture.componentInstance.save.subscribe(({ patch }) => saved.push(patch));
   return { fixture, saved };
 }
 
@@ -1139,6 +1139,80 @@ describe('the tailoring drawer and its own save', () => {
     fixture.componentRef.setInput('issue', RENAMED);
     await fixture.whenStable();
     expect(nameValues()).toContain('Typed since');
+  });
+
+  /** The page has said that there is a change, so what nobody typed in shows it. */
+  it('takes the stored values into the other boxes once it is told to', async () => {
+    const { fixture } = await setup(CLEAN);
+    type(field('issue-override-week'), '38+39');
+    await fixture.whenStable();
+
+    fixture.componentRef.setInput('refill', true);
+    fixture.componentRef.setInput('issue', RENAMED);
+    await fixture.whenStable();
+    expect(nameValues()).toContain('Double week');
+    expect(field('issue-override-week').value).toBe('38+39');
+  });
+
+  /** Both added the same parameter: one row, holding what was typed here, and the other value named. */
+  it('folds a parameter added here into the one somebody else added', async () => {
+    const { fixture, saved } = await setup(CLEAN);
+    buttons('admin.publications.overrides.addParam')[0].click();
+    await fixture.whenStable();
+    type(byLabel('admin.publications.series.field.reportParamKey'), 'cover');
+    type(byLabel('admin.publications.series.field.reportParamValue'), 'mine');
+    await fixture.whenStable();
+
+    fixture.componentRef.setInput('refill', true);
+    fixture.componentRef.setInput('issue', {
+      ...CLEAN,
+      version: 5,
+      reportParams: { cover: 'theirs', extra: 'x' },
+    } as unknown as PublicationIssue);
+    await fixture.whenStable();
+    expect(testId('issue-overrides-both-changed')).not.toBeNull();
+
+    await save(fixture);
+    expect(saved).toEqual([{ reportParams: { cover: 'mine', extra: 'x' } }]);
+  });
+
+  /** A name on its way to another one can be a stored parameter's for a moment, and a read can land just then. */
+  describe('a row being named as a parameter the issue already has, while the issue is read again', () => {
+    const PARAMS = { ...CLEAN, reportParams: { chart: 'a' } } as unknown as PublicationIssue;
+    const READ_AGAIN = { ...PARAMS, version: 5 } as unknown as PublicationIssue;
+    const key = () => byLabel('admin.publications.series.field.reportParamKey');
+    const value = () => byLabel('admin.publications.series.field.reportParamValue');
+
+    async function nameARow(typedValue: string) {
+      const drawer = await setup(PARAMS);
+      buttons('admin.publications.overrides.addParam')[0].click();
+      await drawer.fixture.whenStable();
+      type(key(), 'chart');
+      if (typedValue !== '') {
+        type(value(), typedValue);
+      }
+      await drawer.fixture.whenStable();
+      drawer.fixture.componentRef.setInput('issue', READ_AGAIN);
+      await drawer.fixture.whenStable();
+      return drawer;
+    }
+
+    it('keeps the stored value where the row has none yet', async () => {
+      const { fixture, saved } = await nameARow('');
+      expect(key().value).toBe('chart');
+
+      type(field('issue-override-week'), '38+39');
+      await fixture.whenStable();
+      await save(fixture);
+      expect(saved).toEqual([{ weekLabel: '38+39' }]);
+    });
+
+    it('keeps the stored value and the row where the row has a value', async () => {
+      const { fixture, saved } = await nameARow('b');
+      type(key(), 'chartScale');
+      await save(fixture);
+      expect(saved).toEqual([{ reportParams: { chart: 'a', chartScale: 'b' } }]);
+    });
   });
 
   it('closed while its own save runs, says that the save runs; another request changes nothing', async () => {

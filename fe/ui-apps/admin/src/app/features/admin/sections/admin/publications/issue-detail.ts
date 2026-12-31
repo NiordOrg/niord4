@@ -15,7 +15,7 @@ import {
 import { NgTemplateOutlet } from '@angular/common';
 import { RouterLink } from '@angular/router';
 import { takeUntilDestroyed, toObservable } from '@angular/core/rxjs-interop';
-import { form, FormField } from '@angular/forms/signals';
+import { disabled, form, FormField } from '@angular/forms/signals';
 import { TranslocoPipe, TranslocoService, translateSignal } from '@jsverse/transloco';
 import { distinctUntilChanged, filter, firstValueFrom, map, of, switchMap, timer } from 'rxjs';
 
@@ -80,7 +80,7 @@ import {
   type PreviewPeriod,
 } from './issue-detail.facade';
 import { laterEdition } from './issue-number';
-import { IssueOverridesDrawer, type IssueOverridesPatch } from './issue-overrides-drawer';
+import { IssueOverridesDrawer, type IssueOverridesSave } from './issue-overrides-drawer';
 import {
   anyOverridden,
   issueValues,
@@ -99,6 +99,7 @@ import {
 import {
   ISSUE_NOT_OPEN,
   NOT_IN_DOMAIN,
+  STALE_VERSION,
   isServerCode,
   publicationErrorCode,
   publicationErrorKey,
@@ -228,6 +229,23 @@ function documentOriginKey(
     default:
       return undefined;
   }
+}
+
+/** The fields of the edit panel, each named by the key of its label. */
+type PanelField = 'edition' | 'intervalFrom' | 'intervalTo' | 'criteria';
+
+/** `1` where the issue carries none: it always has a first edition, and the server refuses an empty one. */
+function shownEdition(issue: PublicationIssue | undefined): string {
+  return issue?.edition?.trim() || DEFAULT_EDITION;
+}
+
+/** What the issue selects by, its own or the series', as a value two reads can be compared by. */
+function storedCriteria(issue: PublicationIssue | undefined): string | undefined {
+  return JSON.stringify(issue?.criteriaOverride ?? issue?.seriesCriteria);
+}
+
+function dateOrNull(epochMs: number | undefined): Date | null {
+  return epochMs ? new Date(epochMs) : null;
 }
 
 /**
@@ -382,6 +400,16 @@ export class IssueDetail {
         takeUntilDestroyed(),
       )
       .subscribe((period) => this.facade.setPreviewPeriod(period));
+
+    effect(() => {
+      const issue = this.facade.issue();
+      const refused = this.refusedAsStale();
+      untracked(() => {
+        if (issue) {
+          this.followIssue(issue, refused);
+        }
+      });
+    });
 
     // The series itself, handed to the facade for the two questions it asks of
     // it: where the cut-off falls, which decides the instant this screen opens
@@ -2060,8 +2088,8 @@ export class IssueDetail {
    */
   private readonly editionDraft = signal('');
 
-  /** What the edition was when the panel opened, so a save can send only changes. */
-  private readonly seededEdition = signal('');
+  /** The edition the box was filled with, so a save can send only changes. */
+  private readonly seededEdition = computed(() => shownEdition(this.filledFrom()));
 
   /** The bound the column enforces, said in the box rather than after the save. */
   protected readonly editionMaxLength = EDITION_MAX_LENGTH;
@@ -2223,18 +2251,61 @@ export class IssueDetail {
     from: null,
     to: null,
   });
-  protected readonly intervalForm = form(this.intervalModel);
+  protected readonly intervalForm = form(this.intervalModel, (path) => {
+    // The panel closes on the answer to its save, and a date typed since would go with it.
+    disabled(path, { when: () => this.facade.working() });
+  });
 
   /**
-   * What the interval was when the panel opened, so a save can send only changes.
+   * The issue the panel's fields were filled from.
    *
-   * A signal rather than a field: {@link editDirty} compares against it, and a
-   * plain field would leave that comparison stuck on the first issue the panel
-   * was ever opened for.
+   * What a save compares with, so it sends only changes, and whose revision it
+   * is sent under: a change stored since is then refused instead of replaced.
    */
-  private readonly seededInterval = signal<{ from: number | undefined; to: number | undefined }>({
-    from: undefined,
-    to: undefined,
+  private readonly filledFrom = signal<PublicationIssue | undefined>(undefined);
+
+  /** The interval the boxes were filled with. */
+  private readonly seededInterval = computed(() => {
+    const issue = this.filledFrom();
+    return { from: issue?.intervalFrom, to: issue?.intervalTo };
+  });
+
+  /** Whether the server has just refused a write because the issue had moved on. */
+  private readonly refusedAsStale = computed(() => this.facade.lastActionError() === STALE_VERSION);
+
+  /** The fields somebody else changed as well, whose typed value was kept. */
+  private readonly changedByBoth = signal<ReadonlySet<PanelField>>(new Set());
+
+  /** Which fields hold something else than they were filled with. */
+  private readonly changedFields = computed<ReadonlySet<PanelField>>(() => {
+    const changed = new Set<PanelField>();
+    if (this.editionDraft().trim() !== this.seededEdition()) {
+      changed.add('edition');
+    }
+    const interval = this.intervalModel();
+    const seeded = this.seededInterval();
+    if (interval.from?.getTime() !== seeded.from) {
+      changed.add('intervalFrom');
+    }
+    if (interval.to?.getTime() !== seeded.to) {
+      changed.add('intervalTo');
+    }
+    const draft = this.criteriaDraft();
+    if (draft && JSON.stringify(draft.value) !== storedCriteria(this.filledFrom())) {
+      changed.add('criteria');
+    }
+    return changed;
+  });
+
+  /** Those fields by name, for as long as a save would replace the other change. */
+  protected readonly bothChanged = computed(() => {
+    // Read so a language switch names them again: the lookup is not itself a signal.
+    this.language.selectedLanguage();
+    const changed = this.changedFields();
+    return [...this.changedByBoth()]
+      .filter((field) => changed.has(field))
+      .map((field) => this.transloco.translate(`admin.publications.issue.${field}`))
+      .join(', ');
   });
 
   /** An issue's name and interval are settled once it is published — or from another domain. */
@@ -2251,26 +2322,7 @@ export class IssueDetail {
    * teaches people to dismiss the prompt without reading it.
    */
   protected readonly editDirty = computed(() => {
-    if (!this.editing()) {
-      return false;
-    }
-    if (this.editionDraft().trim() !== this.seededEdition()) {
-      return true;
-    }
-    const interval = this.intervalModel();
-    const seeded = this.seededInterval();
-    if ((interval.from?.getTime() ?? undefined) !== seeded.from) {
-      return true;
-    }
-    if ((interval.to?.getTime() ?? undefined) !== seeded.to) {
-      return true;
-    }
-    const draft = this.criteriaDraft();
-    if (!draft) {
-      return false;
-    }
-    const stored = this.facade.issue()?.criteriaOverride ?? this.seriesCriteria();
-    return JSON.stringify(draft.value) !== JSON.stringify(stored);
+    return this.editing() && this.changedFields().size > 0;
   });
 
   /** Open on request, close through the unsaved-changes gate. */
@@ -2310,17 +2362,72 @@ export class IssueDetail {
     this.criteriaDraft.set(undefined);
     this.editingCriteria.set(false);
 
+    this.changedByBoth.set(new Set());
+
     const issue = this.facade.issue();
-    // `1` where the issue carries none: an issue always has a first edition, and
-    // an empty box invites an empty value the server refuses.
-    const edition = issue?.edition?.trim() || DEFAULT_EDITION;
-    this.seededEdition.set(edition);
-    this.editionDraft.set(edition);
-    this.seededInterval.set({ from: issue?.intervalFrom, to: issue?.intervalTo });
+    this.filledFrom.set(issue);
+    this.editionDraft.set(shownEdition(issue));
     this.intervalModel.set({
-      from: issue?.intervalFrom ? new Date(issue.intervalFrom) : null,
-      to: issue?.intervalTo ? new Date(issue.intervalTo) : null,
+      from: dateOrNull(issue?.intervalFrom),
+      to: dateOrNull(issue?.intervalTo),
     });
+  }
+
+  /**
+   * Bring the open panel on to the issue as it was read last.
+   *
+   * Without a word where there is nothing to say: while nothing has been typed,
+   * and where the change touched none of the panel's fields (a decision about one
+   * message, a preview). Otherwise the panel stays as it was filled, and its save
+   * is refused. The page then says that somebody else changed the issue, and the
+   * fields take the new values: all but those that were typed in.
+   */
+  private followIssue(issue: PublicationIssue, refused: boolean): void {
+    const before = this.filledFrom();
+    if (!this.panelOpen() || !before || issue === before) {
+      return;
+    }
+    if (issue.publicId !== before.publicId) {
+      // The page went on to another issue, which what was typed is not about.
+      this.closeEditing();
+      return;
+    }
+    if (issue.status !== 'OPEN') {
+      return;
+    }
+    const moved = new Set<PanelField>();
+    if (shownEdition(issue) !== shownEdition(before)) {
+      moved.add('edition');
+    }
+    if (issue.intervalFrom !== before.intervalFrom) {
+      moved.add('intervalFrom');
+    }
+    if (issue.intervalTo !== before.intervalTo) {
+      moved.add('intervalTo');
+    }
+    if (storedCriteria(issue) !== storedCriteria(before)) {
+      moved.add('criteria');
+    }
+    const typed = this.changedFields();
+    if (!refused && typed.size > 0 && moved.size > 0) {
+      return;
+    }
+
+    this.filledFrom.set(issue);
+    this.changedByBoth.update(
+      (both) => new Set([...both, ...[...moved].filter((field) => typed.has(field))]),
+    );
+    if (!typed.has('edition')) {
+      this.editionDraft.set(shownEdition(issue));
+    }
+    this.intervalModel.update((interval) => ({
+      from: typed.has('intervalFrom') ? interval.from : dateOrNull(issue.intervalFrom),
+      to: typed.has('intervalTo') ? interval.to : dateOrNull(issue.intervalTo),
+    }));
+    if (!typed.has('criteria')) {
+      // Untouched criteria are not held here: the panel shows the issue's own.
+      this.criteriaDraft.set(undefined);
+    }
   }
 
   /**
@@ -2388,7 +2495,7 @@ export class IssueDetail {
       this.closeEditing();
       return;
     }
-    this.facade.edit(edit, () => this.closeEditing());
+    this.facade.edit(edit, () => this.closeEditing(), this.filledFrom()?.version);
   }
 
   // ------------------------------------------------------- tailoring the issue
@@ -2472,6 +2579,7 @@ export class IssueDetail {
       return;
     }
     this.overridesOpening++;
+    this.ownSaveStored.set(false);
     // A refusal from the previous attempt would otherwise be sitting inside the
     // drawer, describing a save nobody has asked for yet.
     this.facade.clearError();
@@ -2479,18 +2587,36 @@ export class IssueDetail {
     this.overridesOpen.set(true);
   }
 
-  protected saveOverrides(patch: IssueOverridesPatch): void {
+  /** Whether a save made before this opening of the drawer has been stored during it. */
+  private readonly ownSaveStored = signal(false);
+
+  /**
+   * Whether the drawer takes the values stored since it was filled, under what is typed in it.
+   *
+   * The page has said why: the save was refused, or the change was the reader's own.
+   */
+  protected readonly refillOverrides = computed(
+    () => this.refusedAsStale() || this.ownSaveStored(),
+  );
+
+  protected saveOverrides({ patch, version }: IssueOverridesSave): void {
     if (!this.canTailor()) {
       return;
     }
     const opening = this.overridesOpening;
-    this.facade.edit(patch, () => {
-      // One opened since stays, with what is typed in it.
-      if (opening === this.overridesOpening) {
-        this.overridesOpen.set(false);
-      }
-      this.notifications.success('admin.publications.toast.overridesSaved');
-    });
+    this.facade.edit(
+      patch,
+      () => {
+        // One opened since stays, with what is typed in it.
+        if (opening === this.overridesOpening) {
+          this.overridesOpen.set(false);
+        } else {
+          this.ownSaveStored.set(true);
+        }
+        this.notifications.success('admin.publications.toast.overridesSaved');
+      },
+      version,
+    );
   }
 
   /**

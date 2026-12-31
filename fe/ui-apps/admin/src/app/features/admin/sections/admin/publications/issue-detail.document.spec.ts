@@ -1078,7 +1078,11 @@ describe('IssueDetail — the edit panel', () => {
     // bound was not touched, so nothing but the one bound is sent.
     const expected = Date.UTC(2026, 2, 4, 18, 45);
     expect(wallClockIn(SESSION_ZONE, new Date(expected))).toBe('2026-03-04 14:45:00');
-    expect(facade.edit).toHaveBeenCalledWith({ intervalFrom: expected }, expect.any(Function));
+    expect(facade.edit).toHaveBeenCalledWith(
+      { intervalFrom: expected },
+      expect.any(Function),
+      undefined,
+    );
   });
 });
 
@@ -1127,7 +1131,7 @@ describe('IssueDetail — the edition', () => {
     expect(detail.editDirty()).toBe(true);
     detail.saveEdit();
 
-    expect(facade.edit).toHaveBeenCalledWith({ edition: '2' }, expect.any(Function));
+    expect(facade.edit).toHaveBeenCalledWith({ edition: '2' }, expect.any(Function), undefined);
   });
 
   /** Free text, because the column is: the estate holds editions written as words. */
@@ -1138,7 +1142,7 @@ describe('IssueDetail — the edition', () => {
     detail.onEditionInput('  B  ');
     detail.saveEdit();
 
-    expect(facade.edit).toHaveBeenCalledWith({ edition: 'B' }, expect.any(Function));
+    expect(facade.edit).toHaveBeenCalledWith({ edition: 'B' }, expect.any(Function), undefined);
   });
 
   /**
@@ -1251,7 +1255,11 @@ describe('IssueDetail — the criteria override', () => {
     expect(detail.criteriaOverridden()).toBe(true);
 
     detail.saveEdit();
-    expect(facade.edit).toHaveBeenCalledWith({ criteriaOverride: TAILORED }, expect.any(Function));
+    expect(facade.edit).toHaveBeenCalledWith(
+      { criteriaOverride: TAILORED },
+      expect.any(Function),
+      undefined,
+    );
   });
 
   /**
@@ -1276,7 +1284,11 @@ describe('IssueDetail — the criteria override', () => {
     expect(detail.criteriaOverridden()).toBe(false);
 
     detail.saveEdit();
-    expect(facade.edit).toHaveBeenCalledWith({ clearCriteriaOverride: true }, expect.any(Function));
+    expect(facade.edit).toHaveBeenCalledWith(
+      { clearCriteriaOverride: true },
+      expect.any(Function),
+      undefined,
+    );
   });
 
   /**
@@ -1303,7 +1315,11 @@ describe('IssueDetail — the criteria override', () => {
     expect(detail.criteriaOverridden()).toBe(false);
 
     detail.saveEdit();
-    expect(facade.edit).toHaveBeenCalledWith({ clearCriteriaOverride: true }, expect.any(Function));
+    expect(facade.edit).toHaveBeenCalledWith(
+      { clearCriteriaOverride: true },
+      expect.any(Function),
+      undefined,
+    );
   });
 
   /** Not touching the criteria sends nothing about them. */
@@ -1319,7 +1335,7 @@ describe('IssueDetail — the criteria override', () => {
     detail.onEditionInput('2');
     detail.saveEdit();
 
-    expect(facade.edit).toHaveBeenCalledWith({ edition: '2' }, expect.any(Function));
+    expect(facade.edit).toHaveBeenCalledWith({ edition: '2' }, expect.any(Function), undefined);
   });
 
   /** Closing the panel drops the criteria draft with everything else. */

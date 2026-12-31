@@ -339,6 +339,11 @@
       class="admin-panel admin-panel-body mb-4 flex flex-col gap-3"
       data-testid="issue-edit-panel"
     >
+      @if (bothChanged(); as fields) {
+        <p class="text-sm text-danger" role="status" data-testid="issue-edit-both-changed">
+          {{ 'admin.publications.error.bothChanged' | transloco: { fields } }}
+        </p>
+      }
       <!--
         The edition, on every series.
 
@@ -2445,6 +2450,7 @@
       [series]="series()"
       [saving]="facade.working()"
       [errorKey]="overridesErrorKey()"
+      [refill]="refillOverrides()"
       (closed)="overridesOpen.set(false)"
       (hidden)="overridesMounted.set(false)"
       (save)="saveOverrides($event)"

@@ -42,6 +42,8 @@ import {
   ISSUE_CITED,
   ISSUE_NOT_OPEN,
   NO_CODE,
+  AMEND_UNANSWERED,
+  AMEND_UNANSWERED_NOT_READ,
   RELEASE_UNANSWERED,
   RELEASE_UNANSWERED_NOT_READ,
   STALE_VERSION,
@@ -323,14 +325,19 @@ export class IssueDetailFacade {
   private readonly action = signal<IssueAction | undefined>(undefined);
 
   /**
-   * The last release sent from here that got no answer, until something says what became of it.
+   * The last release or amend sent from here that got no answer, until something says what became of it.
    *
-   * The server may have published the issue all the same, and only a read tells. `asked` is true while the next
-   * read has to: until then the release counts as running. `refusal` is the code of a later write the server
-   * refused because the issue had moved on, which that very release can be the reason for.
+   * The server may have carried it out all the same, and only a read tells. `asked` is true while the next read has
+   * to: until then the work counts as running. `refusal` is the code of a later write the server refused because the
+   * issue had moved on, which that very work can be the reason for.
    */
-  private unansweredRelease:
-    | { asked: boolean; refusal?: string; readonly onPublished?: () => void }
+  private unanswered:
+    | {
+        readonly work: 'publish' | 'amend';
+        asked: boolean;
+        refusal?: string;
+        readonly onPublished?: () => void;
+      }
     | undefined;
 
   /** The last mutation that failed, for the screen to name rather than swallow. */
@@ -722,7 +729,8 @@ export class IssueDetailFacade {
   readonly issue = computed(() => this.state().issue);
 
   /**
-   * The revision this screen is holding, which every write echoes back.
+   * The revision this screen is holding, which every write echoes back but {@link edit}: its values can have been
+   * filled in from an earlier one.
    *
    * Read from the loaded issue rather than kept in a signal of its own, so there
    * is exactly one answer to "which revision is on screen" — a second copy is a
@@ -1032,7 +1040,7 @@ export class IssueDetailFacade {
       .pipe(takeUntilDestroyed())
       .subscribe((state) => {
         if (state) {
-          this.tellUnansweredRelease(state);
+          this.tellUnanswered(state);
         }
       });
   }
@@ -1151,10 +1159,10 @@ export class IssueDetailFacade {
 
   load(publicId: string): void {
     if (publicId !== this.publicId()) {
-      if (this.unansweredRelease?.asked) {
+      if (this.unanswered?.asked) {
         this.action.set(undefined);
       }
-      this.unansweredRelease = undefined;
+      this.unanswered = undefined;
     }
     this.publicId.set(publicId);
     // The instant belongs to ONE issue as much as the previews below do: a
@@ -1191,6 +1199,7 @@ export class IssueDetailFacade {
    */
   clearError(): void {
     this.actionError.set(undefined);
+    this.actionDetails.set({});
     this.actionMessage.set(undefined);
     this.unacknowledged.set([]);
     this.citations.set(undefined);
@@ -1225,15 +1234,19 @@ export class IssueDetailFacade {
 
     this.api.publishIssue(publicId, { ...request, version: this.heldVersion() }).subscribe({
       next: (result) => {
-        this.unansweredRelease = undefined;
+        this.unanswered = undefined;
         this.action.set(undefined);
         this.refreshTick.update((tick) => tick + 1);
         onPublished?.(result);
       },
       error: (response: { error?: { code?: string; message?: string }; status?: number }) => {
         if (gotNoAnswer(response) && this.publicId() === publicId) {
-          this.unansweredRelease = { asked: false, onPublished: () => onPublished?.() };
-          this.askWhatBecameOfRelease();
+          this.unanswered = {
+            work: 'publish',
+            asked: false,
+            onPublished: () => onPublished?.(),
+          };
+          this.askWhatBecameOfIt();
           return;
         }
         this.action.set(undefined);
@@ -1488,11 +1501,17 @@ export class IssueDetailFacade {
 
     this.api.amendIssue(publicId, { ...request, version: this.heldVersion() }).subscribe({
       next: (result) => {
+        this.unanswered = undefined;
         this.action.set(undefined);
         this.refreshTick.update((tick) => tick + 1);
         onAmended?.(result);
       },
       error: (response: { error?: { code?: string; message?: string }; status?: number }) => {
+        if (gotNoAnswer(response) && this.publicId() === publicId) {
+          this.unanswered = { work: 'amend', asked: false };
+          this.askWhatBecameOfIt();
+          return;
+        }
         this.action.set(undefined);
         this.actionError.set(refusalCode(response));
         this.actionDetails.set(publicationErrorParams(response));
@@ -1556,6 +1575,9 @@ export class IssueDetailFacade {
    * @param onSaved runs only when the write actually landed, so a drawer closes
    *   on the transaction rather than on the click — a refusal leaves it open
    *   with what was typed still in it. Same arrangement every dialog here uses.
+   * @param version the revision the values were edited from. A read taken since
+   *   can have moved {@link heldVersion} on to a change the editor never showed,
+   *   and a save under that revision would replace it without a word.
    */
   edit(
     edit: {
@@ -1572,11 +1594,9 @@ export class IssueDetailFacade {
       clearCriteriaOverride?: boolean;
     },
     onSaved?: () => void,
+    version: number | undefined = this.heldVersion(),
   ): void {
-    this.mutate(
-      (publicId) => this.api.updateIssue(publicId, { ...edit, version: this.heldVersion() }),
-      onSaved,
-    );
+    this.mutate((publicId) => this.api.updateIssue(publicId, { ...edit, version }), onSaved);
   }
 
   /**
@@ -1616,55 +1636,57 @@ export class IssueDetailFacade {
    * re-reading after a rule refusal would replace the state the admin is
    * looking at with the same state they were already looking at.
    *
-   * After a release that got no answer, the refusal can be about that very
-   * release. So it is not said before the read has told.
+   * After work that got no answer, the refusal can be about that very work. So
+   * it is not said before the read has told.
    */
   private rereadIfBehind(response: { error?: { code?: string } }): void {
     const code = response?.error?.code;
     const behind = code === STALE_VERSION || code === ISSUE_BUSY;
-    if (this.unansweredRelease && (behind || code === ISSUE_NOT_OPEN)) {
-      this.askWhatBecameOfRelease(code);
+    if (this.unanswered && (behind || code === ISSUE_NOT_OPEN)) {
+      this.askWhatBecameOfIt(code);
     } else if (behind) {
       this.refreshTick.update((tick) => tick + 1);
     }
   }
 
-  /** Read the issue to learn what became of the unanswered release, which counts as running until then. */
-  private askWhatBecameOfRelease(refusal?: string): void {
-    if (!this.unansweredRelease) {
+  /** Read the issue to learn what became of the unanswered work, which counts as running until then. */
+  private askWhatBecameOfIt(refusal?: string): void {
+    if (!this.unanswered) {
       return;
     }
-    this.unansweredRelease.asked = true;
-    this.unansweredRelease.refusal = refusal;
+    this.unanswered.asked = true;
+    this.unanswered.refusal = refusal;
     this.actionError.set(undefined);
+    this.actionDetails.set({});
     this.actionMessage.set(undefined);
-    this.action.set('publish');
+    this.action.set(this.unanswered.work);
     this.refreshTick.update((tick) => tick + 1);
   }
 
   /**
-   * Say what a finished read tells about the unanswered release.
+   * Say what a finished read tells about the unanswered release or amend.
    *
    * Published is published, whichever read shows it. While the server is still at work the answer is yet to come,
    * and the screen goes on asking. An issue that is open leaves it unknown: the request may never have arrived.
+   * So does every read after an amend, which leaves the issue published as it was.
    */
-  private tellUnansweredRelease(state: IssueDetailState): void {
-    const release = this.unansweredRelease;
-    if (!release || !state.issue) {
+  private tellUnanswered(state: IssueDetailState): void {
+    const sent = this.unanswered;
+    if (!sent || !state.issue) {
       return;
     }
-    if (state.issue.status !== 'OPEN') {
-      this.unansweredRelease = undefined;
-      if (release.asked) {
+    if (sent.work === 'publish' && state.issue.status !== 'OPEN') {
+      this.unanswered = undefined;
+      if (sent.asked) {
         this.action.set(undefined);
       }
       this.clearError();
       if (state.issue.status === 'PUBLISHED') {
-        release.onPublished?.();
+        sent.onPublished?.();
       }
       return;
     }
-    if (!release.asked) {
+    if (!sent.asked) {
       return;
     }
     this.action.set(undefined);
@@ -1673,16 +1695,24 @@ export class IssueDetailFacade {
     }
     if (state.error || this.periodProblem() !== undefined) {
       // Still to be told: by the next read that is answered.
-      this.actionError.set(RELEASE_UNANSWERED_NOT_READ);
+      this.actionError.set(
+        sent.work === 'amend' ? AMEND_UNANSWERED_NOT_READ : RELEASE_UNANSWERED_NOT_READ,
+      );
       return;
     }
-    if (release.refusal === STALE_VERSION) {
+    if (sent.work === 'amend') {
+      // Nothing more is to be learnt: the page now holds the issue as it is, whoever moved it on.
+      this.unanswered = undefined;
+      this.actionError.set(AMEND_UNANSWERED);
+      return;
+    }
+    if (sent.refusal === STALE_VERSION) {
       // Open, and moved on all the same: that was somebody else, and the release can no longer succeed.
-      this.unansweredRelease = undefined;
+      this.unanswered = undefined;
       this.actionError.set(STALE_VERSION);
       return;
     }
-    release.asked = false;
+    sent.asked = false;
     this.actionError.set(RELEASE_UNANSWERED);
   }
 
@@ -1703,7 +1733,7 @@ export class IssueDetailFacade {
     call(publicId).subscribe({
       next: () => {
         // Accepted under the revision held here, so the unanswered release did not happen and no longer can.
-        this.unansweredRelease = undefined;
+        this.unanswered = undefined;
         this.action.set(undefined);
         this.refreshTick.update((tick) => tick + 1);
         onDone?.();

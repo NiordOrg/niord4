@@ -601,6 +601,13 @@ area for one week. The issue then shows its own criteria; _Use the series criter
 back to the series' ones. The pencil beside the criteria in the facts opens the same editor. _Save_
 keeps the changes; _Cancel_, or _Cancel edit_ in the header, throws them away.
 
+[#publication-edited-by-two]
+If somebody else changes the same details of the issue (not necessarily the same field) while you are
+editing or tailoring it, _Save_ saves nothing and Niord says so. The fields you have not changed then show the values as they are now, and the fields
+you have changed keep what you typed. Check them, and save again. Where the other person changed the
+same field as you, Niord names the field: saving again replaces the other change with yours, and
+_Cancel_ leaves it as it is and shows it.
+
 [#publication-tailor]
 ==== Tailoring an Issue
 
@@ -619,7 +626,8 @@ the series for one issue:
 * _Report_ and _Report parameters_: another report, or other parameter values, for this issue only.
 
 A tailored field shows _Follow the series again_ beside it, and _Reset all tailoring_ undoes them
-all. A tailored issue is marked _Tailored_ beside its name.
+all. A tailored issue is marked _Tailored_ beside its name. If somebody else changes the issue while
+the drawer is open, see <<publication-edited-by-two,what happens when you save>>.
 
 [#publication-issue-document]
 ==== The Document
@@ -765,9 +773,9 @@ If the checklist has warnings, the dialog lists them. Tick each warning that has
 one, Niord does not publish the issue and shows the warning again. A warning without a box is for
 your information.
 
-If the connection fails while the issue is being published, Niord reads the issue again. An issue
-that was published is shown as published. Otherwise the dialog says that it is not known whether it
-went through: look at the issue's status before you click _Publish_ again.
+If no answer comes back while the issue is being published, because the connection fails or the
+answer takes too long, Niord reads the issue again. An issue that was published is shown as
+published. Otherwise the dialog says that it is not known whether it went through: look at the issue's status before you click _Publish_ again.
 
 An issue you create for a period that was missed, after a later issue has been published, cannot
 close at the present moment. _Publish…_ is then unavailable while the page shows the issue as of
@@ -821,7 +829,8 @@ _Publication actions_ the other actions:
   so a change to the sort since the release shows in the amended document. Only a generated
   document is replaced: an uploaded file or a link stays as it is, and is corrected with _Replace
   document…_ on the _Document_ card. Amending asks for a
-  reason; the replaced document is archived and can still
+  reason; if no answer comes back, Niord reads the issue again and says that it is not known whether it
+  was amended: look at its history before you amend again. The replaced document is archived and can still
   be opened from the issue's history (_Replaced document_). On a test system, a PDF opened from
   there carries the test-data marks, and one that cannot be marked, because it is
   password-protected or damaged, is not shown (see
@@ -925,7 +934,9 @@ image::PublicationOneOffPage.png[A One-off Publication, 800]
   publication's own domain who are logged in; the copied address works for others from then on.
 * *On the public site* says whether, and when, the publication is listed on the public site, with
   its status, its public period and its category. _Publish_ releases a draft publication once its
-  files or links are in place, and names the rules that fail if something else is missing;
+  files or links are in place, and names the rules that fail if something else is missing.
+  If no answer comes back, Niord reads the publication again and shows it as published, or says that
+  it is not known whether it was published: look at its status again before you click _Publish_ again.
   _Withdraw from the public site_ takes it off the site (with a reason), and _Publish again_ puts it
   back. Messages that cite the publication keep working either way.
 * _Edit public period_ sets when the publication is on the public site. A start in the future is

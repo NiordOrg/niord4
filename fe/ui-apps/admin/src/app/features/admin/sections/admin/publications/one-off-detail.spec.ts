@@ -1553,6 +1553,107 @@ describe('OneOffDetail', () => {
     expect(refusal?.querySelectorAll('li').length).toBe(1);
   });
 
+  /** The server may have published it all the same, so the page reads it again before it says anything. */
+  describe('a release whose answer is lost', () => {
+    const DRAFT = { ...PUBLICATION, issueStatus: 'OPEN', publishable: true } as typeof PUBLICATION;
+    const OPEN = { ...ISSUE, status: 'OPEN' } as unknown as PublicationIssue;
+
+    async function publishAndLoseTheAnswer() {
+      const page = await setup({ publication: DRAFT, issue: OPEN });
+      (page.fixture.componentInstance as unknown as { publish: () => void }).publish();
+      page.fixture.debugElement.injector.get(ConfirmService).active()!.accept();
+      await page.fixture.whenStable();
+      page.httpTesting
+        .expectOne((r) => r.method === 'PUT' && r.url.endsWith('/publish'))
+        .flush('<html></html>', { status: 504, statusText: 'Gateway Timeout' });
+      await page.fixture.whenStable();
+      expect(everything(page.element)).not.toContain('publishFailed');
+      return page;
+    }
+
+    it('is shown as published, without a word of failure, where it went through', async () => {
+      const { fixture, httpTesting, element } = await publishAndLoseTheAnswer();
+      answer(httpTesting, {
+        publication: { ...PUBLICATION, issueStatus: 'PUBLISHED' },
+        issue: { ...ISSUE, status: 'PUBLISHED' } as unknown as PublicationIssue,
+      });
+      await fixture.whenStable();
+      expect(element.querySelector('.message-error')).toBeNull();
+    });
+
+    it('is said to be unknown while the publication is still open', async () => {
+      const { fixture, httpTesting, element } = await publishAndLoseTheAnswer();
+      answer(httpTesting, { publication: DRAFT, issue: OPEN });
+      await fixture.whenStable();
+      expect(element.querySelector('.message-error')?.textContent).toContain(
+        'admin.publications.publish.unanswered',
+      );
+    });
+
+    /** Publish pressed again on the draft the page still shows, and refused with a code. */
+    async function publishAgain(
+      page: Awaited<ReturnType<typeof publishAndLoseTheAnswer>>,
+      code: string,
+    ) {
+      (page.fixture.componentInstance as unknown as { publish: () => void }).publish();
+      page.fixture.debugElement.injector.get(ConfirmService).active()!.accept();
+      await page.fixture.whenStable();
+      page.httpTesting
+        .expectOne((r) => r.method === 'PUT' && r.url.endsWith('/publish'))
+        .flush({ code, message: code }, { status: 409, statusText: 'Conflict' });
+      await page.fixture.whenStable();
+    }
+
+    const RELEASED = {
+      publication: { ...PUBLICATION, issueStatus: 'PUBLISHED' } as typeof PUBLICATION,
+      issue: { ...ISSUE, status: 'PUBLISHED' } as unknown as PublicationIssue,
+    };
+
+    for (const code of ['STALE_VERSION', 'ISSUE_NOT_OPEN']) {
+      it(`blames nobody when the release went through after all and the next one is refused as ${code}`, async () => {
+        const page = await publishAndLoseTheAnswer();
+        answer(page.httpTesting, { publication: DRAFT, issue: OPEN });
+        await page.fixture.whenStable();
+
+        await publishAgain(page, code);
+        answer(page.httpTesting, RELEASED);
+        await page.fixture.whenStable();
+        expect(page.element.querySelector('.message-error')).toBeNull();
+      });
+    }
+
+    it('says to wait while the release still runs, and blames nobody once it is through', async () => {
+      const page = await publishAndLoseTheAnswer();
+      answer(page.httpTesting, { publication: DRAFT, issue: OPEN });
+      await page.fixture.whenStable();
+
+      await publishAgain(page, 'ISSUE_BUSY');
+      answer(page.httpTesting, { publication: DRAFT, issue: OPEN });
+      await page.fixture.whenStable();
+      expect(page.element.querySelector('.message-error')?.textContent).toContain(
+        'admin.publications.error.issueBusy',
+      );
+
+      await publishAgain(page, 'STALE_VERSION');
+      answer(page.httpTesting, RELEASED);
+      await page.fixture.whenStable();
+      expect(page.element.querySelector('.message-error')).toBeNull();
+    });
+
+    it('says that somebody else changed it where it is still open after such a refusal', async () => {
+      const page = await publishAndLoseTheAnswer();
+      answer(page.httpTesting, { publication: DRAFT, issue: OPEN });
+      await page.fixture.whenStable();
+
+      await publishAgain(page, 'STALE_VERSION');
+      answer(page.httpTesting, { publication: DRAFT, issue: OPEN });
+      await page.fixture.whenStable();
+      expect(page.element.querySelector('.message-error')?.textContent).toContain(
+        'admin.publications.error.staleVersion',
+      );
+    });
+  });
+
   /**
    * Released a moment ago is public now, not scheduled.
    *

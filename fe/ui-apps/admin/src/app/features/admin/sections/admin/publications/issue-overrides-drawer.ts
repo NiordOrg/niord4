@@ -8,7 +8,7 @@ import {
   signal,
   untracked,
 } from '@angular/core';
-import { TranslocoPipe } from '@jsverse/transloco';
+import { TranslocoPipe, TranslocoService } from '@jsverse/transloco';
 
 import { LanguageService } from '../../../../../core/main-shell/services/language.service';
 import { LocaleFormatService } from '../../../../../core/main-shell/services/locale-format.service';
@@ -58,6 +58,22 @@ export interface IssueOverridesPatch {
   reportParams?: Record<string, unknown>;
 }
 
+/** A save, and the revision its values were edited from. */
+export interface IssueOverridesSave {
+  readonly patch: IssueOverridesPatch;
+  readonly version: number | undefined;
+}
+
+/**
+ * What the drawer's boxes hold, or would hold for an issue, one text per box.
+ *
+ * Keyed `name:<lang>`, `fileName:<lang>`, `week`, `year`, `edition`, `report` and `param:<key>`. A box that follows
+ * the series is absent, and reads as the empty text.
+ */
+type BoxTexts = Readonly<Record<string, string>>;
+
+const PARAM_PREFIX = 'param:';
+
 /** One row somebody added by hand, still being named. */
 interface AddedParam {
   readonly id: number;
@@ -97,8 +113,8 @@ export class IssueOverridesDrawer {
    *
    * The boxes are seeded from it. A later refetch — the answer of a save the
    * drawer was opened again during, a preview render, somebody else's curation —
-   * seeds them anew only while nothing has been typed, and never replaces what
-   * is being typed.
+   * never replaces what is being typed. The boxes nobody typed in follow it while
+   * nothing has been typed at all, and once {@link refill} says so.
    */
   readonly issue = input<PublicationIssue | undefined>(undefined);
 
@@ -117,13 +133,21 @@ export class IssueOverridesDrawer {
   /** The refusal the last save met, as an already-mapped key. */
   readonly errorKey = input<string | undefined>(undefined);
 
+  /**
+   * Whether the boxes take a change stored since they were filled, though something has been typed.
+   *
+   * Until the page has said that there is one, the drawer stays as it was filled and its save is refused.
+   */
+  readonly refill = input(false);
+
   readonly closed = output<void>();
   readonly hidden = output<void>();
-  readonly save = output<IssueOverridesPatch>();
+  readonly save = output<IssueOverridesSave>();
 
   private readonly language = inject(LanguageService);
   private readonly localeFormat = inject(LocaleFormatService);
   private readonly reportsApi = inject(MessageReportsApiService);
+  private readonly transloco = inject(TranslocoService);
 
   /**
    * The reports this desk may pick from.
@@ -144,12 +168,17 @@ export class IssueOverridesDrawer {
   constructor() {
     effect(() => {
       const issue = this.issue();
+      const refill = this.refill();
       if (!issue) {
         return;
       }
       untracked(() => {
-        if (this.seededIssue() === undefined || this.drafts() === this.seededDrafts()) {
-          this.seed(issue);
+        const before = this.storedTexts(this.seededIssue());
+        const unmoved = differing(before, this.storedTexts(issue)).length === 0;
+        const typed =
+          differing(before, this.boxTexts()).length > 0 || this.addedParams().length > 0;
+        if (refill || unmoved || !typed) {
+          this.fill(issue);
         }
       });
     });
@@ -207,30 +236,27 @@ export class IssueOverridesDrawer {
   private readonly addedParams = signal<readonly AddedParam[]>([]);
   private nextAddedId = 1;
 
-  /** What was on file when the drawer opened, so a save can send only changes. */
+  /** The issue the boxes were filled from: what a save compares with, and whose revision it is sent under. */
   private readonly seededIssue = signal<PublicationIssue | undefined>(undefined);
 
-  /** Everything the boxes hold, to tell what was typed from what was seeded. */
-  private readonly drafts = computed(() =>
-    JSON.stringify([
-      this.nameEdits(),
-      this.fileNameEdits(),
-      this.weekDraft(),
-      this.yearDraft(),
-      this.editionDraft(),
-      this.reportIdDraft(),
-      this.paramValues(),
-      this.addedParams(),
-    ]),
-  );
-  private readonly seededDrafts = signal('');
+  /** The boxes somebody else changed as well, whose typed text was kept. */
+  private readonly changedByBoth = signal<readonly string[]>([]);
 
-  private seed(issue: PublicationIssue): void {
-    this.seededIssue.set(issue);
-    const names: Record<string, string | undefined> = {};
-    const seededNames: Record<string, string> = {};
-    const fileNames: Record<string, string | undefined> = {};
-    const seededFileNames: Record<string, string> = {};
+  /** Those boxes by name, for as long as a save would replace the other change. */
+  protected readonly bothChanged = computed(() => {
+    const changed = differing(this.storedTexts(this.seededIssue()), this.boxTexts());
+    return this.changedByBoth()
+      .filter((box) => changed.includes(box))
+      .map((box) => this.boxLabel(box))
+      .join(', ');
+  });
+
+  /** What the boxes hold for an issue nobody has typed anything about. */
+  private storedTexts(issue: PublicationIssue | undefined): BoxTexts {
+    if (!issue) {
+      return {};
+    }
+    const texts: Record<string, string> = {};
     for (const lang of this.languages()) {
       const desc = issue.descs?.find((d) => d.lang === lang);
       // The PIN says a field stopped following the series — the stored text does
@@ -239,10 +265,78 @@ export class IssueOverridesDrawer {
       // a release, neither of which is a decision about what the file should be
       // called. Both would leave the drawer wrongly marked and wrongly frozen the
       // moment it opened.
-      names[lang] = desc?.nameOverridden === true ? (desc.name?.trim() ?? '') : undefined;
+      texts[`name:${lang}`] = desc?.nameOverridden === true ? (desc.name?.trim() ?? '') : '';
+      texts[`fileName:${lang}`] =
+        desc?.fileNameOverridden === true ? (desc.fileName?.trim() ?? '') : '';
+    }
+    const printed = printedNumbering(issue);
+    texts['week'] = printed.week;
+    texts['year'] = printed.year;
+    texts['edition'] = printed.edition;
+    texts['report'] = issue.reportId?.trim() ?? '';
+    for (const [key, value] of Object.entries(paramText(issue.reportParams))) {
+      texts[PARAM_PREFIX + key] = value;
+    }
+    return texts;
+  }
+
+  /** What the boxes hold now, the added parameters that have a name and a value included, as a save counts them. */
+  private boxTexts(): BoxTexts {
+    const texts: Record<string, string> = {};
+    for (const lang of this.languages()) {
+      texts[`name:${lang}`] = this.nameEdits()[lang] ?? '';
+      texts[`fileName:${lang}`] = this.fileNameEdits()[lang] ?? '';
+    }
+    texts['week'] = this.weekDraft();
+    texts['year'] = this.yearDraft();
+    texts['edition'] = this.editionDraft();
+    texts['report'] = this.reportIdDraft();
+    for (const [key, value] of Object.entries(this.paramValues())) {
+      texts[PARAM_PREFIX + key] = value;
+    }
+    for (const row of this.addedParams()) {
+      if (row.key.trim() !== '' && !this.isReservedKey(row.key) && row.value.trim() !== '') {
+        texts[PARAM_PREFIX + row.key.trim()] = row.value;
+      }
+    }
+    return texts;
+  }
+
+  private boxLabel(box: string): string {
+    if (box.startsWith(PARAM_PREFIX)) {
+      return box.slice(PARAM_PREFIX.length);
+    }
+    const [field, lang] = box.split(':');
+    return lang === undefined
+      ? this.transloco.translate(`admin.publications.overrides.${field}`)
+      : this.transloco.translate(`admin.publications.overrides.${field}For`, {
+          lang: lang.toUpperCase(),
+        });
+  }
+
+  /** Fill the boxes from an issue: all of them the first time, and later those nobody has typed in. */
+  private fill(issue: PublicationIssue): void {
+    const before = this.storedTexts(this.seededIssue());
+    const stored = this.storedTexts(issue);
+    const typed = this.boxTexts();
+    const kept = new Set(differing(before, typed));
+    const text = (box: string) => (kept.has(box) ? typed[box] : stored[box]) ?? '';
+
+    const moved = new Set(differing(before, stored));
+    const movedAndKept = [...moved].filter((box) => kept.has(box));
+    this.changedByBoth.update((both) => [...new Set([...both, ...movedAndKept])]);
+
+    const names: Record<string, string | undefined> = {};
+    const seededNames: Record<string, string> = {};
+    const fileNames: Record<string, string | undefined> = {};
+    const seededFileNames: Record<string, string> = {};
+    for (const lang of this.languages()) {
+      const desc = issue.descs?.find((d) => d.lang === lang);
+      names[lang] = text(`name:${lang}`) || undefined;
       seededNames[lang] = desc?.name ?? '';
-      fileNames[lang] =
-        desc?.fileNameOverridden === true ? (desc.fileName?.trim() ?? '') : undefined;
+      fileNames[lang] = kept.has(`fileName:${lang}`)
+        ? this.fileNameEdits()[lang]
+        : text(`fileName:${lang}`) || undefined;
       seededFileNames[lang] = desc?.fileName ?? '';
     }
     this.nameEdits.set(names);
@@ -250,14 +344,36 @@ export class IssueOverridesDrawer {
     this.fileNameEdits.set(fileNames);
     this.seededFileNames.set(seededFileNames);
 
-    const printed = printedNumbering(issue);
-    this.weekDraft.set(printed.week);
-    this.yearDraft.set(printed.year);
-    this.editionDraft.set(printed.edition);
-    this.reportIdDraft.set(issue.reportId?.trim() ?? '');
-    this.paramValues.set({ ...paramText(issue.reportParams) });
-    this.addedParams.set([]);
-    this.seededDrafts.set(this.drafts());
+    this.weekDraft.set(text('week'));
+    this.yearDraft.set(text('year'));
+    this.editionDraft.set(text('edition'));
+    this.reportIdDraft.set(text('report'));
+
+    // An added parameter the issue has got since is one of its own rows from here on. Any other added row stays as
+    // it is, and so does the issue's own row of that name: the name may be half typed, on its way to another one.
+    const storedParams = paramText(issue.reportParams);
+    this.addedParams.update((rows) =>
+      rows.filter((row) => {
+        const key = row.key.trim();
+        return !(key in storedParams && moved.has(PARAM_PREFIX + key));
+      }),
+    );
+    const added = new Set(this.addedParams().map((row) => row.key.trim()));
+    const held = this.paramValues();
+    const ownText = (key: string) => {
+      const box = PARAM_PREFIX + key;
+      const own = held[key] ?? '';
+      return own === (before[box] ?? '') ? (stored[box] ?? '') : own;
+    };
+    const params: Record<string, string> = {};
+    for (const key of [...Object.keys(storedParams), ...Object.keys(held)]) {
+      const value = added.has(key) ? ownText(key) : text(PARAM_PREFIX + key);
+      if (key in storedParams || value !== '') {
+        params[key] = value;
+      }
+    }
+    this.paramValues.set(params);
+    this.seededIssue.set(issue);
   }
 
   /**
@@ -948,8 +1064,15 @@ export class IssueOverridesDrawer {
       return;
     }
     this.sent.set(true);
-    this.save.emit(this.patch());
+    this.save.emit({ patch: this.patch(), version: this.seededIssue()?.version });
   }
+}
+
+/** The boxes whose texts are not the same in the two. */
+function differing(a: BoxTexts, b: BoxTexts): string[] {
+  return [...new Set([...Object.keys(a), ...Object.keys(b)])].filter(
+    (box) => (a[box] ?? '') !== (b[box] ?? ''),
+  );
 }
 
 /** Two parameter maps that would render the same report. */

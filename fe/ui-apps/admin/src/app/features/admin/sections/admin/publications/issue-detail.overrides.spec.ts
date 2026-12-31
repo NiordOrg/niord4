@@ -155,7 +155,7 @@ interface Internals {
   overridesOpen: { (): boolean; set: (v: boolean) => void };
   overridesMounted(): boolean;
   openOverrides(): void;
-  saveOverrides(patch: Record<string, unknown>): void;
+  saveOverrides(save: { patch: Record<string, unknown>; version?: number }): void;
   documentFacts(): readonly { key: string; labelKey: string; param: string; value: string }[];
 }
 
@@ -278,8 +278,8 @@ describe('the entry point onto the tailoring drawer', () => {
   it('sends the patch through the one issue write, and closes when it lands', () => {
     const { detail } = setup({ status: 'OPEN' });
     detail.overridesOpen.set(true);
-    detail.saveOverrides({ weekLabel: '36+37' });
-    expect(facade.edit).toHaveBeenCalledWith({ weekLabel: '36+37' }, expect.any(Function));
+    detail.saveOverrides({ patch: { weekLabel: '36+37' }, version: 4 });
+    expect(facade.edit).toHaveBeenCalledWith({ weekLabel: '36+37' }, expect.any(Function), 4);
     expect(detail.overridesOpen()).toBe(true);
 
     (facade.edit.mock.calls[0][1] as () => void)();
@@ -291,7 +291,7 @@ describe('the entry point onto the tailoring drawer', () => {
     const { fixture, detail } = setup({ status: 'OPEN' });
     detail.openOverrides();
     fixture.detectChanges();
-    detail.saveOverrides({ weekLabel: '36+37' });
+    detail.saveOverrides({ patch: { weekLabel: '36+37' }, version: 4 });
     detail.overridesOpen.set(false);
     fixture.detectChanges();
     detail.openOverrides();

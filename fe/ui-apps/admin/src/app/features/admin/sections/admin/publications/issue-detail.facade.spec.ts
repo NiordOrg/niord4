@@ -896,6 +896,52 @@ describe('IssueDetailFacade', () => {
     expect(isServerCode(code!)).toBe(false);
   });
 
+  /** The proxy in front gave up or lost the server: its page of HTML says nothing about the release. */
+  it.each([
+    [499, 'Client Closed Request'],
+    [502, 'Bad Gateway'],
+    [504, 'Gateway Timeout'],
+  ])('reads the issue again after a %i from in front of the server', (status, statusText) => {
+    const { facade, httpTesting } = setup();
+    load(facade);
+    flushAll(httpTesting);
+
+    let published = 0;
+    facade.publish({ acknowledgedWarnings: [] }, () => published++);
+    httpTesting.expectOne(PUBLISH_URL).flush('<html></html>', { status, statusText });
+    TestBed.tick();
+    expect(facade.lastActionError()).toBeUndefined();
+    expect(facade.publishing()).toBe(true);
+
+    flushAll(httpTesting, { issue: PUBLISHED });
+    TestBed.tick();
+    expect(published).toBe(1);
+    expect(facade.lastActionError()).toBeUndefined();
+  });
+
+  /** What an earlier refusal carried belongs to that refusal alone. */
+  it('does not explain a lost publish with the values of an earlier refusal', () => {
+    const { facade, httpTesting } = setup();
+    load(facade);
+    flushAll(httpTesting);
+    facade.uploadFile('en', new File(['pdf'], 'other.pdf'));
+    httpTesting
+      .expectOne(`/rest/publication-issues/issue/${ID}/file/en`)
+      .flush(
+        { code: 'FILE_NAME_IMMUTABLE', requiredFileName: 'week-1.pdf' },
+        { status: 400, statusText: 'Bad Request' },
+      );
+
+    publishAndLoseTheAnswer(facade, httpTesting);
+    flushAll(httpTesting);
+    TestBed.tick();
+
+    const error = { ...facade.lastActionDetails(), code: facade.lastActionError() };
+    expect(publicationErrorKey({ error }, 'fallback')).toBe(
+      'admin.publications.publish.unanswered',
+    );
+  });
+
   /** The server can still be at work on the release whose answer was lost. */
   it('waits for a lost publish the server is still working on', () => {
     vi.useFakeTimers();
@@ -1620,6 +1666,74 @@ describe('IssueDetailFacade', () => {
     expect(facade.working()).toBe(false);
     TestBed.tick();
     flushAll(httpTesting, { issue: { publicId: ID, status: 'PUBLISHED', descs: [] } });
+  });
+
+  /** An amend leaves the issue published, so no read can tell whether it is the one that was asked for. */
+  describe('an amend whose answer is lost', () => {
+    const AMEND_URL = `/rest/publication-issues/issue/${ID}/amend`;
+    const RELEASED = { publicId: ID, status: 'PUBLISHED', version: 4, descs: [] };
+
+    function amendAndLoseTheAnswer(pollMs?: number) {
+      const page = setup(pollMs);
+      load(page.facade);
+      flushAll(page.httpTesting, { issue: RELEASED });
+      const amended = vi.fn();
+      page.facade.amend({ reason: 'Wrong chart number', acknowledgedWarnings: [] }, amended);
+      page.httpTesting
+        .expectOne(AMEND_URL)
+        .flush('<html></html>', { status: 504, statusText: 'Gateway Timeout' });
+      TestBed.tick();
+      return { ...page, amended };
+    }
+
+    const sentence = (facade: IssueDetailFacade) =>
+      publicationErrorKey({ error: { code: facade.lastActionError() } }, 'fallback');
+
+    it('reads the issue again and says that the outcome is not known', () => {
+      const { facade, httpTesting, amended } = amendAndLoseTheAnswer();
+      expect(facade.amending()).toBe(true);
+      expect(facade.lastActionError()).toBeUndefined();
+
+      flushAll(httpTesting, { issue: { ...RELEASED, version: 5 } });
+      TestBed.tick();
+      expect(sentence(facade)).toBe('admin.publications.amend.unanswered');
+      expect(isServerCode(facade.lastActionError()!)).toBe(false);
+      expect(facade.working()).toBe(false);
+      expect(amended).not.toHaveBeenCalled();
+    });
+
+    it('waits while the server is still at work on it', () => {
+      vi.useFakeTimers();
+      const { facade, httpTesting } = amendAndLoseTheAnswer(5_000);
+      flushAll(httpTesting, { issue: RELEASED, inFlight: { action: 'AMEND', since: 1 } });
+      TestBed.tick();
+      expect(facade.amending()).toBe(true);
+      expect(facade.lastActionError()).toBeUndefined();
+
+      vi.advanceTimersByTime(5_000);
+      TestBed.tick();
+      flushAll(httpTesting, { issue: { ...RELEASED, version: 5 } });
+      TestBed.tick();
+      expect(sentence(facade)).toBe('admin.publications.amend.unanswered');
+      expect(facade.working()).toBe(false);
+    });
+
+    /** The issue may have moved on because of that very amend. */
+    it('does not blame somebody else when the issue could not be read either', () => {
+      const { facade, httpTesting } = amendAndLoseTheAnswer();
+      httpTesting.expectOne(WORKBENCH_URL).error(new ProgressEvent('error'));
+      TestBed.tick();
+      expect(sentence(facade)).toBe('admin.publications.amend.unansweredNotRead');
+
+      facade.amend({ reason: 'Wrong chart number', acknowledgedWarnings: [] });
+      httpTesting
+        .expectOne(AMEND_URL)
+        .flush({ code: 'STALE_VERSION' }, { status: 409, statusText: 'Conflict' });
+      TestBed.tick();
+      flushAll(httpTesting, { issue: { ...RELEASED, version: 5 } });
+      TestBed.tick();
+      expect(sentence(facade)).toBe('admin.publications.amend.unanswered');
+    });
   });
 
   /** An imported issue is a historical record; the refusal is named as itself. */

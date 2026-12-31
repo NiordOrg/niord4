@@ -4,6 +4,7 @@ import en from '../../../../../../../../../languages/en/i18n/admin/en.json';
 import {
   ISSUE_NOT_OPEN,
   decodePublicationError,
+  gotNoAnswer,
   issueCitationsOf,
   issueDraftWarningKey,
   publicationErrorCode,
@@ -53,6 +54,23 @@ describe('publicationErrorKey — an upload', () => {
     expect(publicationErrorKey({ error: { code: 'FILE_NAME_IMMUTABLE' } }, 'x')).toBe(
       'admin.publications.error.fileNameImmutable',
     );
+  });
+});
+
+describe('gotNoAnswer', () => {
+  it('is so for a network failure and for a proxy that answered in the server’s place', () => {
+    expect(gotNoAnswer({ status: 0, error: new ProgressEvent('error') })).toBe(true);
+    for (const status of [499, 502, 504]) {
+      expect(gotNoAnswer({ status, error: '<html></html>' })).toBe(true);
+      expect(gotNoAnswer({ status, error: null })).toBe(true);
+    }
+  });
+
+  it('is not so for anything the server said itself, nor for a request nobody took on', () => {
+    expect(gotNoAnswer(refusal({ code: 'RENDER_FAILED' }, 502))).toBe(false);
+    for (const status of [400, 409, 500, 503]) {
+      expect(gotNoAnswer({ status, error: null })).toBe(false);
+    }
   });
 });
 

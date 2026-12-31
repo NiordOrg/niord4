@@ -46,6 +46,11 @@
       @if (errorKey(); as key) {
         <p class="text-sm text-danger" role="alert">{{ key | transloco }}</p>
       }
+      @if (bothChanged(); as fields) {
+        <p class="text-sm text-danger" role="status" data-testid="issue-overrides-both-changed">
+          {{ 'admin.publications.error.bothChanged' | transloco: { fields } }}
+        </p>
+      }
 
       <!-- ======================================================== 1. Name ==== -->
       <fieldset class="flex flex-col gap-2" data-testid="issue-overrides-name">

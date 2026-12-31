@@ -518,13 +518,20 @@ A client that did not start the work re-reads the issue while the record stands 
 answer that carries none; the one that did start it waits for its own response instead, which is the only
 thing that knows the transaction finished.
 
-Where that response never comes (the network failed, so there is no HTTP status), the issue page reads the
+Where that response never comes (the network failed, so there is no HTTP status, or a proxy answered 499, 502
+or 504 in the server's place, without a code), the issue page reads the
 issue again and goes by what it finds: published is reported as published, work still running is waited for,
 and an issue that is open leaves it unknown whether the release went through, which the page says. A later
 write refused as out of date is then read in the same way before anybody else is said to have changed the
 issue, since the change may be that very release. Once the issue is known to have moved on while open (a
 later write was accepted, or was refused as out of date and the issue is still open), the unanswered release
-can no longer succeed: the page forgets it, and a release seen after that is somebody else's.
+can no longer succeed: the page forgets it, and a release seen after that is somebody else's. The page of a
+one-off reads the publication again once and goes by what that read shows: it does not wait for work still
+running, so an open publication is said to be unknown even while the server is releasing it. A second release
+refused after that (`STALE_VERSION`, `ISSUE_NOT_OPEN` or `ISSUE_BUSY`) is read again before the refusal is said,
+and a publication found published is shown as published, with nobody else blamed. An amend leaves the issue published, so no read tells
+whether it went through: the issue page reads the issue again, waits for work still running, and says that
+the outcome is not known.
 
 ### New edition
 
@@ -948,6 +955,12 @@ instead of a silent revert.
 - An **absent** version is the caller declining the check, so the parameter is omitted entirely rather than
   sent blank.
 - A stale write is refused with **`STALE_VERSION`** (409).
+- **The issue page's edit panel and tailoring drawer send the version their fields were filled from**, not the
+  last one the page read: the page reads the issue again while they are open, and a save under that newer
+  version would replace a change nobody was shown. While nothing has been typed, and where the change touches
+  none of their fields, they follow the issue to its new version. After a refusal the fields nobody typed in
+  take the stored values, and the fields both have changed are named, so a second save replaces only what the
+  screen has said it will.
 - **An issue's version also moves when its child rows change** — a curation forces it — so two curators on
   one open issue collide instead of one silently replacing the other's decision in a list neither re-reads.
 

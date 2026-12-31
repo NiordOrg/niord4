@@ -3129,7 +3129,9 @@
         "imported": "This issue was imported from the archive. Its messages and its document are a historical record and cannot be re-decided.",
         "archiveFailed": "The outgoing document could not be archived, so nothing was changed.",
         "renderFailed": "The document could not be rendered.",
-        "documentIncomplete": "The document does not hold every message of the issue, so it was not made."
+        "documentIncomplete": "The document does not hold every message of the issue, so it was not made.",
+        "unanswered": "No answer came back, so it is not known whether the issue was amended. The issue has been read again and is shown as it stands now: its history says whether it was amended.",
+        "unansweredNotRead": "No answer came back, so it is not known whether the issue was amended, and the issue could not be read again. Reload it before you amend again."
       },
       "newEdition": {
         "action": "New edition",
@@ -3202,6 +3204,7 @@
         "notInDomain": "This publication belongs to another domain. Switch to that domain to change it.",
         "staleVersion": "Somebody else changed this while you had it open, so nothing was saved. It has been reloaded — check what moved, and try again.",
         "staleNotShown": "Somebody else changed this while you had it open, so nothing was saved. Their change is not shown here, and saving again overwrites it. Reload the page to see their change.",
+        "bothChanged": "You and somebody else both changed: {{fields}}. What you typed is kept, and saving again replaces the other change. Press Cancel to see it.",
         "idUnservable": "The ID cannot hold /, \\, %, ; or a line break or other control character, and cannot be . or .. — the server could never open the record again.",
         "issuePublishedNotDeletable": "A published issue cannot be deleted. Withdraw it first, and delete it once it is withdrawn.",
         "issueCited": "This issue cannot be deleted while messages still cite it.",

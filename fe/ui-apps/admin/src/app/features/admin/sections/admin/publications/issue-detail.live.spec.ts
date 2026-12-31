@@ -20,6 +20,7 @@ import { provideNiordIcons } from '../../../../../shared/icons/niord-icons';
 import { DiscardConfirmService } from '../../../../../shared/services/discard-confirm.service';
 import { provideTestTransloco } from '../../../../../shared/testing/transloco-testing';
 import type {
+  IssueCriteria,
   PublicationIssue,
   PublicationSeries,
 } from '../../../services/api/publication-series-api.service';
@@ -51,9 +52,14 @@ const UPLOAD_SERIES = {
 
 @Component({
   imports: [IssueDetail],
-  template: `<app-issue-detail publicId="i-1" [series]="series()" [previewDebounceMs]="0" />`,
+  template: `<app-issue-detail
+    [publicId]="publicId()"
+    [series]="series()"
+    [previewDebounceMs]="0"
+  />`,
 })
 class Host {
+  readonly publicId = signal('i-1');
   readonly series = signal<PublicationSeries>(SERIES);
 }
 
@@ -61,7 +67,14 @@ class Host {
 interface Internals {
   toggleEditing: () => void;
   onEditionInput: (value: string) => void;
-  intervalModel: { set: (value: { from: Date | null; to: Date | null }) => void };
+  editionInput: () => string;
+  saveEdit: () => void;
+  openOverrides: () => void;
+  onCriteriaChange: (criteria: IssueCriteria | undefined) => void;
+  intervalModel: {
+    (): { from: Date | null; to: Date | null };
+    set: (value: { from: Date | null; to: Date | null }) => void;
+  };
 }
 
 let discardAnswer = true;
@@ -171,6 +184,11 @@ async function setup(issue: Partial<PublicationIssue> = {}, series = SERIES) {
     stored,
     detail,
     element,
+    /** Show another issue in the same page, as a new edition does. */
+    goTo: async (publicId: string) => {
+      fixture.componentInstance.publicId.set(publicId);
+      await settle();
+    },
     editPanel: () => element.querySelector('[data-testid="issue-edit-panel"]'),
     pressPublish: async () => {
       [...element.querySelectorAll<HTMLButtonElement>('button')]
@@ -292,6 +310,257 @@ describe('IssueDetail — publishing with the edit panel open', () => {
     await page.answer(2, { status: 'PUBLISHED' });
 
     expect(page.editPanel()).toBeNull();
+  });
+});
+
+/** Two administrators on one open issue: what one stored is seen by the other before it can be replaced. */
+describe('IssueDetail — editing an issue that somebody else changes', () => {
+  type Page = Awaited<ReturnType<typeof setup>>;
+
+  /** The panel open on version 4, with every read answered. */
+  async function openPanel(issue: Partial<PublicationIssue> = {}) {
+    const page = await setup(issue);
+    await page.answer(2);
+    page.detail.toggleEditing();
+    await page.settle();
+    await page.answer(2);
+    return page;
+  }
+
+  /** Answer every read that is waiting, and those that the answers start. */
+  async function answerAll(page: Page, change: Partial<PublicationIssue>) {
+    for (let round = 0; round < 3; round++) {
+      for (const read of page.reads()) {
+        read.flush({
+          issue: { ...page.stored, ...change },
+          members: [],
+          audit: [],
+          overrides: [],
+          checklist: { rows: [], canPublish: true },
+        });
+      }
+      await page.settle();
+    }
+  }
+
+  const sent = (page: Page) =>
+    page.http.expectOne((r) => r.method === 'PUT' && r.url === ISSUE_URL);
+
+  async function save(page: Page) {
+    page.detail.saveEdit();
+    await page.settle();
+    return sent(page);
+  }
+
+  /** Save, be refused as out of date, and read the issue as somebody else left it. */
+  async function refuse(page: Page, change: Partial<PublicationIssue>) {
+    (await save(page)).flush({ code: 'STALE_VERSION' }, { status: 409, statusText: 'Conflict' });
+    await page.settle();
+    await answerAll(page, { version: 5, ...change });
+  }
+
+  const note = (page: Page) =>
+    page.element.querySelector('[data-testid="issue-edit-both-changed"]')?.textContent?.trim();
+
+  it('takes over the start somebody else moved, and keeps the end that was typed', async () => {
+    const page = await openPanel();
+    const typed = page.now + DAY;
+    const moved = page.now - 3 * DAY;
+    page.detail.intervalModel.set({
+      from: page.detail.intervalModel().from,
+      to: new Date(typed),
+    });
+    await page.settle();
+    await answerAll(page, {});
+
+    await refuse(page, { intervalFrom: moved });
+    expect(page.detail.intervalModel().from?.getTime()).toBe(moved);
+    expect(page.detail.intervalModel().to?.getTime()).toBe(typed);
+    expect(note(page)).toBeUndefined();
+    expect(page.element.querySelector('[role="alert"]')?.textContent).toContain(
+      'admin.publications.error.staleVersion',
+    );
+
+    expect((await save(page)).request.body).toEqual({ intervalTo: typed, version: 5 });
+  });
+
+  it('names a field both changed, and keeps what was typed in it', async () => {
+    const page = await openPanel();
+    page.detail.onEditionInput('3');
+
+    await refuse(page, { edition: '2' });
+    expect(page.detail.editionInput()).toBe('3');
+    expect(note(page)).toBe('admin.publications.error.bothChanged');
+
+    // Their value typed back leaves nothing to replace.
+    page.detail.onEditionInput('2');
+    await page.settle();
+    expect(note(page)).toBeUndefined();
+  });
+
+  it('names the criteria when both tailored them', async () => {
+    const page = await openPanel();
+    const criteria = (value: string) =>
+      ({
+        criteria: [{ kind: 'area', operator: 'IN', values: [value] }],
+      }) as unknown as IssueCriteria;
+    page.detail.onCriteriaChange(criteria('mine'));
+
+    await refuse(page, { criteriaOverride: criteria('theirs'), criteriaOverridden: true });
+    expect(note(page)).toBe('admin.publications.error.bothChanged');
+    expect((await save(page)).request.body).toEqual({
+      criteriaOverride: criteria('mine'),
+      version: 5,
+    });
+  });
+
+  /** The read an open panel starts can bring somebody else's change, and nothing has said so. */
+  it('is refused when a read has moved the issue on under what was typed', async () => {
+    const page = await setup();
+    await page.answer(2);
+    page.detail.toggleEditing();
+    page.detail.onEditionInput('3');
+    await page.settle();
+    await answerAll(page, { version: 5, intervalTo: page.now + 4 * DAY });
+
+    expect((await save(page)).request.body).toEqual({ edition: '3', version: 4 });
+  });
+
+  it('shows the values as they are now while nothing has been typed', async () => {
+    const page = await setup();
+    await page.answer(2);
+    page.detail.toggleEditing();
+    await page.settle();
+    await answerAll(page, { version: 5, edition: '2' });
+    expect(page.detail.editionInput()).toBe('2');
+
+    page.detail.onEditionInput('3');
+    expect((await save(page)).request.body).toEqual({ edition: '3', version: 5 });
+  });
+
+  /** A decision about one message, or a preview, moves the version and nothing the panel shows. */
+  it('is not refused over a change that touches none of its fields', async () => {
+    const page = await setup();
+    await page.answer(2);
+    page.detail.toggleEditing();
+    page.detail.onEditionInput('3');
+    await page.settle();
+    await answerAll(page, { version: 5 });
+
+    expect((await save(page)).request.body).toEqual({ edition: '3', version: 5 });
+  });
+
+  it('does not carry what was typed on to another issue', async () => {
+    const page = await openPanel();
+    page.detail.onEditionInput('3');
+
+    await page.goTo('i-2');
+    page.http
+      .match((r) => r.url === '/rest/publication-issues/issue/i-2/workbench')
+      .forEach((read) =>
+        read.flush({
+          issue: { ...page.stored, publicId: 'i-2' },
+          members: [],
+          audit: [],
+          overrides: [],
+        }),
+      );
+    await page.settle();
+    expect(page.editPanel()).toBeNull();
+  });
+
+  /** The panel closes on the answer, so a date typed after Save would go with it. */
+  it('takes no other date while the save runs', async () => {
+    const page = await openPanel();
+    page.detail.onEditionInput('3');
+    await page.settle();
+    const dates = () => [
+      ...page.editPanel()!.querySelectorAll<HTMLButtonElement>('app-date-time-field button'),
+    ];
+    expect(dates().length).toBeGreaterThan(0);
+    expect(dates().some((button) => button.disabled)).toBe(false);
+
+    await save(page);
+    expect(dates().every((button) => button.disabled)).toBe(true);
+  });
+
+  describe('in the tailoring drawer', () => {
+    const drawer = () => document.querySelector<HTMLElement>('.niord-drawer-panel')!;
+    const box = (selector: string) => drawer().querySelector<HTMLInputElement>(selector)!;
+    const PARAM = 'input[aria-label="admin.publications.overrides.paramValueFor"]';
+
+    async function type(page: Page, input: HTMLInputElement, value: string) {
+      input.value = value;
+      input.dispatchEvent(new Event('input'));
+      await page.settle();
+    }
+
+    async function openDrawer() {
+      const page = await setup({ week: 1, year: 2027, reportParams: { mine: 'a' } });
+      await page.answer(2);
+      page.detail.openOverrides();
+      await page.settle();
+      return page;
+    }
+
+    async function saveDrawer(page: Page) {
+      [...drawer().querySelectorAll('button')]
+        .find((b) => b.textContent?.trim() === 'admin.publications.overrides.save')!
+        .click();
+      await page.settle();
+      return sent(page);
+    }
+
+    async function refuseDrawer(page: Page, change: Partial<PublicationIssue>) {
+      (await saveDrawer(page)).flush(
+        { code: 'STALE_VERSION' },
+        { status: 409, statusText: 'Conflict' },
+      );
+      await page.settle();
+      await answerAll(page, { version: 5, ...change });
+    }
+
+    const drawerNote = () =>
+      drawer().querySelector('[data-testid="issue-overrides-both-changed"]')?.textContent?.trim();
+
+    it('keeps a parameter somebody else added', async () => {
+      const page = await openDrawer();
+      await type(page, box(PARAM), 'b');
+
+      await refuseDrawer(page, { reportParams: { mine: 'a', theirs: 'x' }, edition: '2' });
+      expect(box('#issue-override-edition').value).toBe('2');
+      expect(drawerNote()).toBeUndefined();
+
+      expect((await saveDrawer(page)).request.body).toEqual({
+        reportParams: { mine: 'b', theirs: 'x' },
+        version: 5,
+      });
+    });
+
+    it('names a field both changed, and keeps what was typed in it', async () => {
+      const page = await openDrawer();
+      await type(page, box('#issue-override-week'), '1 & 2');
+
+      await refuseDrawer(page, { weekLabel: '1+2' });
+      expect(box('#issue-override-week').value).toBe('1 & 2');
+      expect(drawerNote()).toBe('admin.publications.error.bothChanged');
+    });
+
+    it('is refused when a read has moved the issue on under what was typed', async () => {
+      const page = await openDrawer();
+      await type(page, box(PARAM), 'b');
+      // Closing the panel behind it is one of the things that read the issue again.
+      page.detail.toggleEditing();
+      page.detail.toggleEditing();
+      page.detail.toggleEditing();
+      await page.settle();
+      await answerAll(page, { version: 5, reportParams: { mine: 'a', theirs: 'x' } });
+
+      expect((await saveDrawer(page)).request.body).toEqual({
+        reportParams: { mine: 'b' },
+        version: 4,
+      });
+    });
   });
 });
 

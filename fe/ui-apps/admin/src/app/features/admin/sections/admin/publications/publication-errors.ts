@@ -113,9 +113,30 @@ export const RELEASE_UNANSWERED = 'RELEASE_UNANSWERED';
 /** The same release while the issue could not be read again either, so the page may be out of date. */
 export const RELEASE_UNANSWERED_NOT_READ = 'RELEASE_UNANSWERED_NOT_READ';
 
-/** Whether a request got no answer at all: the network failed, so there is no HTTP status. */
+/**
+ * An amend that got no answer, on an issue that has been read again since.
+ *
+ * An amend leaves the issue published, so the read does not tell whether it went through.
+ */
+export const AMEND_UNANSWERED = 'AMEND_UNANSWERED';
+
+/** The same amend while the issue could not be read again either. */
+export const AMEND_UNANSWERED_NOT_READ = 'AMEND_UNANSWERED_NOT_READ';
+
+/** What a proxy answers when the browser left, the server's line broke, or the server took too long. */
+const PROXY_STATUSES: readonly unknown[] = [499, 502, 504];
+
+/**
+ * Whether the server gave a request no answer, so nobody can say whether it was carried out.
+ *
+ * Either the network failed and there is no HTTP status, or a proxy in front of the server answered in its place.
+ * A status of the second kind with a code in it is the server's own.
+ */
 export function gotNoAnswer(response: unknown): boolean {
-  return (response as { readonly status?: unknown } | undefined)?.status === 0;
+  const answer = response as
+    | { readonly status?: unknown; readonly error?: { readonly code?: string } | null }
+    | undefined;
+  return answer?.status === 0 || (PROXY_STATUSES.includes(answer?.status) && !answer?.error?.code);
 }
 
 /**
@@ -130,6 +151,8 @@ export function isServerCode(code: string): boolean {
     UPLOAD_FAILED,
     RELEASE_UNANSWERED,
     RELEASE_UNANSWERED_NOT_READ,
+    AMEND_UNANSWERED,
+    AMEND_UNANSWERED_NOT_READ,
   ].includes(code);
 }
 
@@ -163,6 +186,8 @@ const CODE_KEYS: Readonly<Record<string, string>> = {
   WARNING_NOT_ACKNOWLEDGED: 'admin.publications.publish.acknowledgeToContinue',
   [RELEASE_UNANSWERED]: 'admin.publications.publish.unanswered',
   [RELEASE_UNANSWERED_NOT_READ]: 'admin.publications.publish.unansweredNotRead',
+  [AMEND_UNANSWERED]: 'admin.publications.amend.unanswered',
+  [AMEND_UNANSWERED_NOT_READ]: 'admin.publications.amend.unansweredNotRead',
   REPORT_NOT_CONFIGURED: 'admin.publications.preview.noReport',
   // Neutral, because an edit, a curation, an upload, a file clear and a release
   // all meet it on a page that has gone stale. The preview keeps its own
