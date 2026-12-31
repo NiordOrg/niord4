@@ -6,7 +6,7 @@
   [dirty]="changed()"
   initialFocus="first"
   (closed)="closed.emit()"
-  (hidden)="hidden.emit()"
+  (hidden)="saves.drawerHidden()"
 >
   @if (model()) {
     <form (submit)="$event.preventDefault(); save()" class="flex min-w-0 flex-col gap-5">

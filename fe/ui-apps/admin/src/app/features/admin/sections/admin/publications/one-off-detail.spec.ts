@@ -1022,6 +1022,47 @@ describe('OneOffDetail', () => {
     expect(everything(element)).toContain('admin.publications.oneOff.editor.editTitle');
   });
 
+  /** The drawer can be closed over a save that takes its time, and the page still shows what was saved. */
+  it('reads the publication again when a save is answered after its drawer was closed', async () => {
+    const { fixture, httpTesting, element } = await setup();
+    Array.from(element.querySelectorAll<HTMLButtonElement>('button'))
+      .find((b) => (b.textContent ?? '').includes('admin.publications.oneOff.edit'))
+      ?.click();
+    await settle();
+    answer(httpTesting);
+    await fixture.whenStable();
+
+    const panel = document.querySelector<HTMLElement>('.niord-drawer-panel')!;
+    const name = [...panel.querySelectorAll('input')].find(
+      (input) => input.value === 'Navigation Through Danish Waters',
+    )!;
+    name.value = 'Navigation in Danish Waters';
+    name.dispatchEvent(new Event('input'));
+    await settle();
+    panel.querySelector('form')!.dispatchEvent(new Event('submit', { cancelable: true }));
+    await settle();
+    const save = httpTesting.expectOne((r) => r.method === 'PUT');
+
+    panel.querySelector<HTMLButtonElement>('header .icon-button')!.click();
+    await settle();
+    const slideOut = new Event('transitionend');
+    Object.defineProperty(slideOut, 'propertyName', { value: 'transform' });
+    panel.dispatchEvent(slideOut);
+    await settle();
+    expect(document.querySelector('.niord-drawer-panel')).toBeNull();
+
+    save.flush({ ...PUBLICATION });
+    await settle();
+    const reads = httpTesting.match(
+      (r) => r.method === 'GET' && r.url.includes('/one-off-publications/'),
+    );
+    expect(reads).toHaveLength(1);
+    expect(fixture.debugElement.query(By.css('app-one-off-editor'))).toBeNull();
+    reads[0].flush({ ...PUBLICATION });
+    await settle();
+    answer(httpTesting);
+  });
+
   /**
    * The overflow menu carries the two things done TO a publication.
    *

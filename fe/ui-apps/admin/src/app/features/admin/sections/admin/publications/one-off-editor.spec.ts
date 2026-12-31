@@ -1389,4 +1389,77 @@ describe('OneOffEditor — an answer about the publication open before', () => {
     expect(saved).toBe(2);
     expect(closed).toBe(1);
   });
+
+  /** What the host reads again hangs on `saved`, and an editor the host has destroyed tells nobody. */
+  it('its save under way holds back the word that the drawer is gone', async () => {
+    const { fixture, httpTesting } = await openFirst(EXISTING);
+    const told: string[] = [];
+    fixture.componentInstance.saved.subscribe(() => told.push('saved'));
+    fixture.componentInstance.hidden.subscribe(() => told.push('hidden'));
+    await retype(fixture, 'https://example.invalid/j', 'https://example.invalid/k');
+    buttonLabelled('save').click();
+    TestBed.tick();
+    const late = httpTesting.expectOne(`${BASE}/one-off-publications/journal-number`);
+
+    const drawerPane = pane()!;
+    fixture.componentRef.setInput('model', undefined);
+    await fixture.whenStable();
+    endSlideOut(drawerPane);
+    expect(told).toEqual([]);
+
+    late.flush(EXISTING);
+    expect(told).toEqual(['saved', 'hidden']);
+  });
+
+  it('its save, refused after the drawer has gone, lets the drawer go too', async () => {
+    const { fixture, httpTesting } = await openFirst(EXISTING);
+    let hidden = 0;
+    fixture.componentInstance.hidden.subscribe(() => hidden++);
+    await retype(fixture, 'https://example.invalid/j', 'https://example.invalid/k');
+    buttonLabelled('save').click();
+    TestBed.tick();
+    const late = httpTesting.expectOne(`${BASE}/one-off-publications/journal-number`);
+    const drawerPane = pane()!;
+    fixture.componentRef.setInput('model', undefined);
+    await fixture.whenStable();
+    endSlideOut(drawerPane);
+
+    late.flush({ code: 'OTHER' }, { status: 400, statusText: 'Bad Request' });
+    expect(hidden).toBe(1);
+  });
+
+  /** The same publication, opened again before its save was answered, was opened on the old values. */
+  it('its save, answered late, brings the same publication up to date when it is open again', async () => {
+    const { editor, fixture, httpTesting } = await openFirst(EXISTING);
+    await retype(fixture, 'https://example.invalid/j', 'https://example.invalid/k');
+    buttonLabelled('save').click();
+    TestBed.tick();
+    const late = httpTesting.expectOne(`${BASE}/one-off-publications/journal-number`);
+    fixture.componentRef.setInput('model', undefined);
+    TestBed.tick();
+    fixture.componentRef.setInput('model', { mode: 'edit', publication: EXISTING });
+    await settled();
+
+    late.flush({
+      ...EXISTING,
+      series: { ...LINKED_SERIES, version: 77 },
+      links: [{ lang: 'en', value: 'https://example.invalid/k' }],
+    });
+    await fixture.whenStable();
+    const values = Array.from(panel().querySelectorAll('input')).map((input) => input.value);
+    expect(values).toContain('https://example.invalid/k');
+    expect(editor.base().version).toBe(77);
+  });
 });
+
+/** Type over the field that holds `from`. */
+async function retype(
+  fixture: { whenStable: () => Promise<unknown> },
+  from: string,
+  to: string,
+): Promise<void> {
+  const field = Array.from(panel().querySelectorAll('input')).find((i) => i.value === from)!;
+  field.value = to;
+  field.dispatchEvent(new Event('input'));
+  await fixture.whenStable();
+}

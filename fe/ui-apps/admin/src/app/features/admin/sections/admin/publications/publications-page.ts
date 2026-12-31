@@ -568,8 +568,13 @@ export class PublicationsPage {
    * own request is in flight.
    */
   protected select(series: PublicationSeries): void {
+    // From another series' page the new one is a sibling, from the list it is below.
+    const up = this.routedSeriesId() === undefined ? [] : ['..'];
     this.selectedSeriesId.set(series.seriesId);
-    void this.router.navigate([series.seriesId], { relativeTo: this.route, state: { series } });
+    void this.router.navigate([...up, series.seriesId], {
+      relativeTo: this.route,
+      state: { series },
+    });
   }
 
   /**
@@ -1272,13 +1277,16 @@ export class PublicationsPage {
 
   /** Closes the drawer of what was saved; one opened since stays, with what is typed in it. */
   protected onSeriesSaved({ opened, series }: SeriesSaved): void {
-    this.editorModel.update((open) => (open === opened ? undefined : open));
+    const open = this.editorModel() === opened;
+    if (open) {
+      this.editorModel.set(undefined);
+    }
     this.facade.refresh();
-    // A newly created series is worth landing on: the next thing an admin does
-    // is give it its first issue, and that lives on the detail screen. Not from
-    // under a drawer opened since.
-    if (this.selectedSeriesId() === undefined) {
-      if (!this.editorModel() && !this.oneOffModel()) {
+    // A newly created series is worth landing on, a copy as well as a blank one:
+    // the next thing an admin does is give it its first issue, and that lives on
+    // the detail screen. Not once its drawer was closed: the reader has moved on.
+    if (opened.mode === 'add') {
+      if (open) {
         this.select(series);
       }
       return;
