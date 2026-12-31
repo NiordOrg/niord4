@@ -70,6 +70,16 @@ class CoreResourcePackagingTest {
         }
     }
 
+    /** The font the PDFs are set in ships with core, with its licence beside it as the licence asks. */
+    @Test
+    void theFontOfThePdfsShipsWithItsLicence() {
+        for (String file : new String[] {"LiberationSans-Regular.ttf", "LiberationSans-Bold.ttf",
+                "LiberationSans-Italic.ttf", "LiberationSans-BoldItalic.ttf", "LICENSE"}) {
+            assertNotNull(getClass().getResource("/fonts/liberation-sans/" + file),
+                    file + " must be packaged in niord-base");
+        }
+    }
+
     /** The base product's defaults ship with core: its README and its English backend texts. */
     @Test
     void baseProductDefaultsShipWithCore() {

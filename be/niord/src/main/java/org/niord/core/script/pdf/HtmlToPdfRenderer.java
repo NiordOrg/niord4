@@ -15,6 +15,7 @@
  */
 package org.niord.core.script.pdf;
 
+import com.itextpdf.text.pdf.BaseFont;
 import org.apache.commons.lang3.StringUtils;
 import org.jsoup.Jsoup;
 import org.jsoup.helper.W3CDom;
@@ -46,6 +47,11 @@ import java.util.stream.Collectors;
  *   display: inline-block;
  * }
  * </pre>
+ * A style sheet that names the font family "Liberation Sans" gets the embedded font of the backend, which has the signs
+ * a message uses. The fonts every PDF reader has (Helvetica, Times, Courier) are not embedded and have the Western
+ * European characters only. The renderer takes one font for a whole text and never looks a character up in the next
+ * font of the family list, so the embedded font must be named first. A character the chosen font lacks is left out of
+ * the PDF and named in the log.
  */
 public class HtmlToPdfRenderer {
 
@@ -54,6 +60,13 @@ public class HtmlToPdfRenderer {
     /** The resolution {@code new ITextRenderer()} renders at */
     private static final float DOTS_PER_POINT = 20f * 4f / 3f;
     private static final int DOTS_PER_PIXEL = 20;
+
+    /** The four cuts of the embedded font "Liberation Sans", on the class path, with their licence beside them */
+    private static final List<String> EMBEDDED_FONTS = List.of(
+            "fonts/liberation-sans/LiberationSans-Regular.ttf",
+            "fonts/liberation-sans/LiberationSans-Bold.ttf",
+            "fonts/liberation-sans/LiberationSans-Italic.ttf",
+            "fonts/liberation-sans/LiberationSans-BoldItalic.ttf");
 
     /**
      * The page margin boxes the map credit may take, in order of preference: the two beside the
@@ -112,6 +125,13 @@ public class HtmlToPdfRenderer {
         ITextRenderer renderer = new ITextRenderer(outputDevice,
                 new SameOriginUserAgent(outputDevice, DOTS_PER_PIXEL, baseUri));
 
+        // Only the characters a document uses are embedded
+        for (String font : EMBEDDED_FONTS) {
+            renderer.getFontResolver().addFont(font, BaseFont.IDENTITY_H, BaseFont.EMBEDDED);
+        }
+        PdfTextRenderer textRenderer = new PdfTextRenderer();
+        renderer.getSharedContext().setTextRenderer(textRenderer);
+
         // Add support for SVG in PDF generation
         ChainingReplacedElementFactory chainingReplacedElementFactory = new ChainingReplacedElementFactory();
         chainingReplacedElementFactory.addReplacedElementFactory(renderer.getSharedContext().getReplacedElementFactory());
@@ -136,6 +156,11 @@ public class HtmlToPdfRenderer {
         renderer.setDocument(xhtmlContent, baseUri);
         renderer.layout();
         renderer.createPDF(pdf);
+
+        String missing = textRenderer.describeMissing();
+        if (!missing.isEmpty()) {
+            log.warn("The PDF leaves out characters its fonts do not have: {}", missing);
+        }
     }
 
     /**

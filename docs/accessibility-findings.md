@@ -350,7 +350,8 @@ Two conditions:
 2. Port the custom element handling in `HtmlToPdfRenderer`.
 3. Make the report templates semantically correct, because the tags come from the HTML: headings in
    order, table header cells, a language attribute, a title, alternative text on images.
-4. Embed the fonts explicitly.
+4. Embed the fonts explicitly, as today's renderer does with Liberation Sans
+   (`be/niord/src/main/resources/fonts/`).
 5. Confirm the existing password-encryption option still works.
 6. Compare output visually with today's PDFs, since pagination and spacing may shift.
 7. Add veraPDF validation to the backend tests so a regression fails the build.
