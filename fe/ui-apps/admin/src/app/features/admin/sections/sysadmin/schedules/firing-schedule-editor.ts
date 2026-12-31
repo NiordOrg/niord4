@@ -8,7 +8,7 @@ import {
   signal,
   untracked,
 } from '@angular/core';
-import { form, FormField, min, required, validate } from '@angular/forms/signals';
+import { disabled, form, FormField, min, required, validate } from '@angular/forms/signals';
 import { TranslocoPipe } from '@jsverse/transloco';
 
 import { DomainFacade } from '../../../../../core/domain/facades/domain.facade';
@@ -49,7 +49,8 @@ interface ScheduleFormModel {
  * checkbox. The target-series option list is dependent: it repopulates from the
  * selected TARGET domain's `messageSeries`, clearing the current series when the
  * target domain changes, and auto-selecting the sole series when the target
- * domain has exactly one. A failed save keeps the drawer open with values intact.
+ * domain has exactly one. The fields are
+ * locked while a save runs. A failed save keeps the drawer open with values intact.
  */
 @Component({
   selector: 'app-firing-schedule-editor',
@@ -85,6 +86,8 @@ export class FiringScheduleEditor {
     active: false,
   });
   protected readonly form = form(this.formModel, (path) => {
+    // Nothing is typed while the save runs: its answer closes the drawer.
+    disabled(path, { when: () => this.saving() });
     required(path.sourceDomainId);
     required(path.targetDomainId);
     required(path.targetSeriesId);

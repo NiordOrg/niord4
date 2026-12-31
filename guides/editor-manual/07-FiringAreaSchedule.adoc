@@ -73,8 +73,9 @@ image::FiringAreaScheduleEdit.png[An area's firing periods being edited, 460]
 * *Clear* takes out all the lines, except a period that started on an earlier day (see below).
 * *Save* stores the lines as the area's firing periods, for that area and that day only, and closes
   the row. Nothing is stored before you click *Save*: *Clear* followed by *Save* deletes all the
-  periods of the day. *Cancel* closes the row and leaves the periods as they were; when you have
-  taken out a line or entered or changed a time, Niord first asks whether to leave without saving.
+  periods of the day. While Niord saves the lines they cannot be changed. *Cancel* closes the row
+  and leaves the periods as they were; when you have taken out a line or entered or changed a time,
+  Niord first asks whether to leave without saving.
 
 Save each area before you go on to another day. When a row holds changes you have not saved, Niord
 asks "You have unsaved changes. Leave without saving?" before it shows another day or other areas
@@ -120,11 +121,13 @@ day it starts you can change its start time, and it keeps its end on the next da
 time is read on the day shown, so an end before the start makes the line say "The period must end
 after it starts. It runs past midnight: to keep firing after midnight, end it at 00:00 and add a
 period from 00:00 on the next day." Times and dates are shown on both ends of such a period, and of
-a period until midnight. A period you do not change is saved as it was. When Niord cannot store the
-periods it says "Error updating firing periods", and the row stays open with the lines as you left
-them, so you can click *Save* again. That also happens when a colleague has deleted one of the periods
-since you opened the day: nothing is saved then, so cancel, reload the page, and enter your change
-again.
+a period until midnight. A period you do not change is saved as it was.
+
+When Niord cannot store the periods, the row stays open with the lines as you left them. When Niord
+refuses them, nothing is saved, and it says "The firing periods were not saved:" and the reason. The
+reason ends with "load the day again" when a colleague has deleted one of the periods since you opened
+the day: cancel, reload the page, and enter your change again. When there is no reason to give, for
+example because Niord could not be reached, it says "Error updating firing periods": click *Save* again.
 
 The times are read in the time zone of the domain you are working in. When the domain has no time
 zone, the pencil cannot be used ("No time zone — choose a domain first").

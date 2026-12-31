@@ -142,7 +142,7 @@ user's own clock.
 `id`, `legacyId` and stored instants). The backend updates a period sent with an id, adds one sent
 without, and deletes a period of the day that the body lacks only when its id is in the body's
 `loadedPeriodIds`. An id that is not a stored period of the area (another tab deleted it, or it is
-another area's) refuses the whole save with 409 and changes nothing: the error toast shows, the row
+another area's) refuses the whole save with 409 and changes nothing: the toast gives the reason, the row
 stays open, and the day must be loaded again. The stored `legacyId` is kept whatever the body says.
 So the editor sends every stored period back with its `id` and `legacyId`, and sends the ids of the periods it loaded (the row's search result,
 or the answer of its last save) as `loadedPeriodIds`, an empty list for a day it opened without
@@ -219,8 +219,19 @@ would read as that night, so it reads `24 Nov 2026, 10:00 PM - 24 Nov 2026, 2:00
 warning mark. Formatting goes through `LocaleFormatService` — see the dates and time zones
 rules in [coding standards](../coding-standards.md).
 
+**While a save runs** the row that is saved is locked: its time fields, the bins, Add and Clear are
+disabled until the answer, because the answer closes the row and would drop what was typed since. A
+row that was given up and opened again meanwhile, on another day for example, is not locked.
+
 A failed save toasts an error and keeps the editor open with the rows as typed, so Save can be
-pressed again; the view behind it keeps the last server state.
+pressed again; the view behind it keeps the last server state. A refusal shows the backend's reason
+(`schedule.toast.periodsRefused`, through `refusalReason`); a server fault, a 401 or no answer shows
+`schedule.toast.periodsError`.
+
+**A list that was read before a save was answered** may lack what was saved, and would show the saved
+row as empty. The editor tells `OpenPeriodRows` of each answered save, and `ScheduleFacade` drops a
+search that is still unanswered then and sends it again. A save answered while no search runs reads
+nothing.
 
 ## Update Firing Exercises
 
@@ -320,10 +331,12 @@ None of these is an accident. Anything worth revisiting is a row in the [backlog
   midnight (also on the autumn change day), the order check, `id` and `legacyId` sent back, a period
   across midnight locked on the later day and saved unchanged on its start day, a stored backward
   period flagged and corrected, its own line naming the stored end, its warning mark in the list, and
-  a stored backward period of the day before locked, not flagged and sent back unchanged.
+  a stored backward period of the day before locked, not flagged and sent back unchanged; the reason
+  of a refused save, and the row locked while it is saved.
 - `ui-apps/admin/src/app/features/schedule/schedule-unsaved-periods.spec.ts` — the page behind its
   route with real rows: the question before another day, other areas and leaving, the reload prompt,
-  and the open row kept through the name filter, a failed search and a domain that lost its firing schedule.
+  and the open row kept through the name filter, a failed search and a domain that lost its firing
+  schedule; a list read before a save was answered, which is read again.
 - `ui-apps/admin/src/app/features/schedule/services/firing-period-formatter.spec.ts` — the time-only
   interval, the dates on both ends of a period across midnight and of one whose end is not after its
   start, the zone on the `to` end, a zone on each end across the spring and the autumn change, and

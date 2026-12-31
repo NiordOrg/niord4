@@ -186,9 +186,7 @@ public class FiringScheduleService extends BaseService {
 
         // Substitute the domain with the persisted ones
         Domain domain = persistedDomain(schedule.getDomain(), "domain");
-        if (domain.getFiringSchedule() != null) {
-            throw new NiordWebException("The domain " + domain.getDomainId() + " already has a firing schedule", 409);
-        }
+        checkHasNoFiringSchedule(domain);
         schedule.setDomain(domain);
         domain.setFiringSchedule(schedule);
 
@@ -219,10 +217,23 @@ public class FiringScheduleService extends BaseService {
     }
 
     /**
+     * Checks that the domain can take a firing schedule: a domain has one at most
+     *
+     * @param domain the domain
+     * @throws NiordWebException (409) when the domain already has a firing schedule
+     */
+    private static void checkHasNoFiringSchedule(Domain domain) {
+        if (domain.getFiringSchedule() != null) {
+            throw new NiordWebException("The domain " + domain.getDomainId() + " already has a firing schedule", 409);
+        }
+    }
+
+    /**
      * Updates the firing schedule data from the schedule template
      *
      * @param schedule the firing schedule to update
      * @return the updated firing schedule
+     * @throws NiordWebException (409) when it names another domain, which already has a firing schedule
      */
     @Transactional
     public FiringSchedule updateFiringSchedule(FiringSchedule schedule) {
@@ -236,7 +247,10 @@ public class FiringScheduleService extends BaseService {
         // Substitute the domain with the persisted ones
         Domain domain = domainLookupService.findByDomainId(schedule.getDomain().getDomainId());
         if (!Objects.equals(original.getDomain().getDomainId(), domain.getDomainId())) {
+            checkHasNoFiringSchedule(domain);
             original.getDomain().setFiringSchedule(null);
+            // The domain it leaves is written first: the database lets one domain at a time refer to a schedule
+            em.flush();
         }
         original.setDomain(domain);
         domain.setFiringSchedule(original);

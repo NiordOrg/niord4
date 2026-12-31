@@ -10,6 +10,7 @@ import {
 } from '@angular/core';
 import { TranslocoPipe, translateSignal } from '@jsverse/transloco';
 
+import { refusalReason } from '../../../../shared/api/refusal-reason';
 import { Icon } from '../../../../shared/icons/icon';
 import { TimeField } from '../../../../shared/forms/time-field/time-field';
 import { DomainService } from '../../../../core/domain/services/domain.service';
@@ -83,6 +84,8 @@ let nextEditorId = 0;
  * closes the open rows itself, after its question, before it shows another day or other areas:
  * the editor enters itself in {@link OpenPeriodRows} while it is open.
  *
+ * **While a save runs** the rows it saves are locked, and a refused save shows the backend's reason.
+ *
  * **Order.** A row that does not end after it starts is flagged inline and Save is held back; this
  * includes a period stored backwards by the editor before that check existed, which is flagged the
  * moment its day is opened. The backend refuses such a period too. Such a stored row's line names
@@ -118,7 +121,9 @@ export class TimeScheduleEditor {
   readonly dayLoading = input(false);
 
   protected readonly editing = signal(false);
-  protected readonly saving = signal(false);
+  /** The rows of the edit whose save runs, as it opened with them ({@link seededDraft}). */
+  private readonly savingEdit = signal<readonly DraftInterval[] | undefined>(undefined);
+  protected readonly saving = computed(() => this.savingEdit() !== undefined);
   protected readonly periods = signal<readonly FiringPeriod[]>([]);
   /**
    * The ids of the periods this editor loaded: the row's search result, or the answer of its last
@@ -137,6 +142,11 @@ export class TimeScheduleEditor {
   protected readonly draft = signal<readonly DraftInterval[]>([]);
   /** The rows the edit opened with. */
   private readonly seededDraft = signal<readonly DraftInterval[]>([]);
+  /**
+   * The open rows are being saved: they take no changes, because the answer closes them. Rows that
+   * were opened after an earlier edit was given up during its save are not the ones being saved.
+   */
+  protected readonly locked = computed(() => this.savingEdit() === this.seededDraft());
   /**
    * The rows differ in substance from the ones the edit opened with: a row with a time was added
    * or taken out, or a row shows another time. A new row with no time carries nothing (a save
@@ -313,10 +323,11 @@ export class TimeScheduleEditor {
       loadedPeriodIds: this.loadedPeriodIds(),
     };
     const edit = this.seededDraft();
-    this.saving.set(true);
+    this.savingEdit.set(edit);
     this.api.updateFiringAreaPeriods(payload, date.valueOf()).subscribe({
       next: (saved) => {
-        this.saving.set(false);
+        this.savingEdit.set(undefined);
+        this.openRows.saved();
         // The row was given up while the save ran, and the page is on another day.
         if (date.valueOf() !== this.date().valueOf()) return;
         this.newerPeriods = saved.firingPeriods;
@@ -324,10 +335,15 @@ export class TimeScheduleEditor {
         if (this.editing() && this.seededDraft() !== edit) return;
         this.closeEditor();
       },
-      error: () => {
+      error: (error: unknown) => {
         // The editor stays open with the rows as typed, so a failed save can be tried again.
-        this.notifications.error('schedule.toast.periodsError');
-        this.saving.set(false);
+        this.savingEdit.set(undefined);
+        const detail = refusalReason(error);
+        if (detail === undefined) {
+          this.notifications.error('schedule.toast.periodsError');
+        } else {
+          this.notifications.error('schedule.toast.periodsRefused', { detail });
+        }
       },
     });
   }

@@ -531,4 +531,54 @@ describe('Firing schedule: typed periods that are not saved', () => {
     await page.settle();
     expect(page.typedHour('Alpha')).toBe(14);
   });
+
+  it('a list read before a save was answered does not empty the saved row', async () => {
+    const page = await setup();
+    const older = new Subject<readonly FiringAreaPeriods[]>();
+    const saved = new Subject<FiringAreaPeriods>();
+    page.open('Alpha');
+    page.type('Alpha', 8);
+    page.search.mockReturnValueOnce(older);
+    page.filter('alp');
+    await page.settle();
+    page.update.mockReturnValueOnce(saved);
+    page.button(page.row('Alpha')!, 'schedule.editor.save').click();
+    const searches = page.search.mock.calls.length;
+
+    // The save is answered first, and the list is read anew: the first read may not hold it.
+    page.search.mockReturnValueOnce(of([fap(ALPHA, [{ id: 7 }])]));
+    saved.next(fap(ALPHA, [{ id: 7 }]));
+    await page.settle();
+    older.next([fap(ALPHA)]);
+    await page.settle();
+    expect(page.row('Alpha')!.textContent).toContain('period 7');
+    expect(page.search).toHaveBeenCalledTimes(searches + 1);
+    expect(page.search.mock.lastCall?.[0].query).toBe('alp');
+  });
+
+  it('a save answered while no list is being read reads none', async () => {
+    const page = await setup();
+    page.open('Alpha');
+    page.type('Alpha', 8);
+    const searches = page.search.mock.calls.length;
+    page.button(page.row('Alpha')!, 'schedule.editor.save').click();
+    await page.settle();
+    expect(page.isOpen('Alpha')).toBe(false);
+    expect(page.search).toHaveBeenCalledTimes(searches);
+  });
+
+  it('a row opened while an earlier save still runs can be typed in', async () => {
+    const page = await setup();
+    page.update.mockReturnValueOnce(new Subject<FiringAreaPeriods>());
+    page.open('Alpha');
+    page.type('Alpha', 8);
+    page.button(page.row('Alpha')!, 'schedule.editor.save').click();
+    page.press('schedule.nextDay');
+    await page.answer(true);
+
+    page.open('Alpha');
+    expect(page.row('Alpha')!.querySelector('app-time-field button')!.matches(':disabled')).toBe(
+      false,
+    );
+  });
 });
