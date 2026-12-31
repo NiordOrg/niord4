@@ -22,8 +22,11 @@ const FEATURE_MESSAGE = 'message';
 /** Which of the two symbol sets the portrayal draws the feature with. */
 const FEATURE_MAIN_TYPE = 'mainType';
 
-/** The margin the fit leaves around the drawn messages. */
-const FIT_PADDING: [number, number, number, number] = [5, 5, 5, 5];
+/** The margin a fit leaves around the drawn messages, in pixels: top, right, bottom, left. */
+export type FitPadding = readonly [number, number, number, number];
+
+/** The margin around the messages on a map nothing lies over. */
+export const FIT_PADDING: FitPadding = [5, 5, 5, 5];
 
 /**
  * Both layers sit above every raster layer: a chart or a WMS overlay registering later must not
@@ -54,6 +57,8 @@ export class MessageFeaturesLayer {
   readonly messages = input.required<readonly Message[]>();
   readonly fitExtent = input(false);
   readonly maxZoom = input(10);
+  /** Wider margins, for a map whose host lays its own controls over the chart. */
+  readonly fitPadding = input<FitPadding>(FIT_PADDING);
   /** Where to point the map when nothing drawn has a position — the country's root area. */
   readonly fallbackView = input<OlMapView | undefined>(undefined);
   /**
@@ -204,7 +209,7 @@ export class MessageFeaturesLayer {
 
     if (!isEmpty(extent)) {
       map.getView().fit(extent, {
-        padding: FIT_PADDING,
+        padding: [...this.fitPadding()],
         size: map.getSize(),
         maxZoom: this.maxZoom(),
       });

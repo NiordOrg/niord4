@@ -121,7 +121,7 @@ describe('MessageTableViewComponent', () => {
   // a list drawn without bullets unless the list names it; either way a screen reader reports a
   // list of the wrong length, or none.
   it('puts each area heading above a list of its own messages, not into the list', () => {
-    const area = (id: number, name: string) => ({ id, descs: [{ lang: 'en', name }] });
+    const area = (id: number, name: string) => ({ area: { id, descs: [{ lang: 'en', name }] } });
     const store = fakeMessagesStore({
       messages: [
         { id: 'msg-1', mainType: 'NW', descs: [{ lang: 'en', title: 'One' }] },
@@ -161,6 +161,37 @@ describe('MessageTableViewComponent', () => {
     expect(list.children[2]).toBe(rows);
     expect(outline).toEqual(['H4: The Sound', 'list: One, Two', 'H4: Kattegat', 'list: Three']);
     expect(list.querySelector('li h4')).toBeNull();
+  });
+
+  it('puts the messages without an area under the general heading, in the words of the page', () => {
+    const store = fakeMessagesStore({
+      messages: [
+        { id: 'msg-1', mainType: 'NW', descs: [{ lang: 'en', title: 'One' }] },
+        { id: 'msg-2', mainType: 'NW', descs: [{ lang: 'en', title: 'Two' }] },
+      ],
+      areaHeadings: new Map([
+        ['msg-1', { area: { id: 1, descs: [{ lang: 'en', name: 'The Sound' }] } }],
+        ['msg-2', {}],
+      ]),
+    });
+
+    TestBed.configureTestingModule({
+      imports: [MessageTableViewComponent, getTranslocoTestingModule()],
+      providers: [
+        provideTestNiordConfig(),
+        { provide: MessagesStore, useValue: store },
+        { provide: Dialog, useValue: { open: vi.fn() } },
+      ],
+      schemas: [NO_ERRORS_SCHEMA],
+    });
+
+    const fixture = TestBed.createComponent(MessageTableViewComponent);
+    fixture.detectChanges();
+
+    const rows = (fixture.nativeElement as HTMLElement).querySelector('.message-rows')!;
+    const headings = [...rows.querySelectorAll('h4')].map((h4) => h4.textContent!.trim());
+    expect(headings).toEqual(['The Sound', 'General Messages']);
+    expect(rows.querySelectorAll('ul')).toHaveLength(2);
   });
 
   it('marks a title that is not in the language of the page with its own', () => {
@@ -250,7 +281,7 @@ describe('MessageTableViewComponent', () => {
   // nothing out, so this holds the structure the shared column needs: one grid around every
   // list, and each list, item and row passing its columns down.
   it('gives every row of the page the same columns, under each area heading alike', () => {
-    const area = (id: number, name: string) => ({ id, descs: [{ lang: 'en', name }] });
+    const area = (id: number, name: string) => ({ area: { id, descs: [{ lang: 'en', name }] } });
     const store = fakeMessagesStore({
       messages: [
         { id: 'msg-1', mainType: 'NW', descs: [{ lang: 'en', title: 'One' }] },

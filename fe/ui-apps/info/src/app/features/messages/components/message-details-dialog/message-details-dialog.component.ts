@@ -310,10 +310,13 @@ export class MessageDetailsDialogComponent {
   }
 
   /**
-   * The backend renders the sheet. `noopener` is what an `<a rel="noopener">` would buy: the
+   * The sheet is of the message on screen, which is not the one asked for while a step is still
+   * being read. The backend renders it. `noopener` is what an `<a rel="noopener">` would buy: the
    * tab the PDF lands in gets no handle on this one.
    */
   printMessage(): void {
-    window.open(messagePdfUrl(this.currentMessageId(), this.language()), '_blank', 'noopener');
+    const message = this.msg();
+    if (!message) return;
+    window.open(messagePdfUrl(message.id, this.language()), '_blank', 'noopener');
   }
 }

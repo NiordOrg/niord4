@@ -38,31 +38,37 @@ export function sortDescs(msg: Message, lang: string): Message {
 }
 
 /**
- * Message id → the area heading printed above it, set on the first message of each area run.
- * The heading is taken `maxLevels` down the lineage, so a country's sub-areas name themselves
- * rather than repeating the country on every group.
+ * What stands above a run of messages: the area they are filed under, or no area for the general
+ * messages, which are filed under none and have a heading of their own.
+ */
+export interface AreaHeading {
+  readonly area?: Area;
+}
+
+/**
+ * Message id → the heading printed above it, set on the first message of each area run. The
+ * heading is taken `maxLevels` down the lineage, so a country's sub-areas name themselves
+ * rather than repeating the country on every group. The messages without an area are a run like
+ * any other, as they are on the printed lists: with no heading they would read as filed under
+ * the area before them.
  */
 export function computeAreaHeadings(
   messages: readonly Message[],
   maxLevels = 2,
-): Map<string, Area> {
-  const headings = new Map<string, Area>();
-  let lastAreaId: number | undefined;
+): Map<string, AreaHeading> {
+  const headings = new Map<string, AreaHeading>();
+  let last: AreaHeading | undefined;
   for (const msg of messages) {
-    if (msg.areas && msg.areas.length > 0) {
-      const areas: Area[] = [];
-      let current: Area | undefined = msg.areas[0];
-      while (current) {
-        areas.unshift(current);
-        current = current.parent;
-      }
-      if (areas.length > 0) {
-        const area = areas[Math.min(areas.length - 1, maxLevels - 1)];
-        if (lastAreaId === undefined || area.id !== lastAreaId) {
-          lastAreaId = area.id;
-          headings.set(msg.id, area);
-        }
-      }
+    const lineage: Area[] = [];
+    let current: Area | undefined = msg.areas?.[0];
+    while (current) {
+      lineage.unshift(current);
+      current = current.parent;
+    }
+    const area = lineage[Math.min(lineage.length, maxLevels) - 1] as Area | undefined;
+    if (!last || last.area?.id !== area?.id) {
+      last = { area };
+      headings.set(msg.id, last);
     }
   }
   return headings;

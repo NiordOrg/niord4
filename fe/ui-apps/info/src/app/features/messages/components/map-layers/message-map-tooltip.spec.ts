@@ -66,14 +66,51 @@ describe('MessageMapTooltip', () => {
     expect(fixture.nativeElement.textContent).toContain('and 1 more messages');
   });
 
-  it('leaves the cursor clear of what it names', () => {
-    fixture.componentInstance.tooltip().setResolver(() => MESSAGES.slice(0, 1));
-    pointerMove(map, [100, 200]);
-    fixture.detectChanges();
+  // jsdom lays nothing out, so the box is given a size: 200 by 100 on a map of 800 by 600.
+  describe('where the box stands', () => {
+    beforeEach(() => {
+      vi.spyOn(HTMLElement.prototype, 'offsetWidth', 'get').mockReturnValue(200);
+      vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockReturnValue(100);
+      map.setSize([800, 600]);
+      fixture.componentInstance.tooltip().setResolver(() => MESSAGES);
+    });
 
-    const panel = fixture.nativeElement.querySelector('div');
-    expect(panel.style.left).toBe('100px');
-    expect(panel.style.top).toBe('185px');
+    afterEach(() => vi.restoreAllMocks());
+
+    function boxFor(pixel: [number, number]): HTMLElement {
+      pointerMove(map, pixel);
+      fixture.detectChanges();
+      return (fixture.nativeElement as HTMLElement).querySelector('app-message-map-tooltip > div')!;
+    }
+
+    it('is above the pointer and centred on it where there is room', () => {
+      expect(boxFor([400, 300]).style.transform).toBe('translate(300px, 185px)');
+    });
+
+    it('is below the pointer where the box would pass the top of the map', () => {
+      expect(boxFor([400, 60]).style.transform).toBe('translate(300px, 84px)');
+    });
+
+    it('keeps inside the sides of the map', () => {
+      expect(boxFor([20, 300]).style.transform).toBe('translate(4px, 185px)');
+    });
+
+    it('keeps inside the right side of the map', () => {
+      expect(boxFor([790, 300]).style.transform).toBe('translate(596px, 185px)');
+    });
+
+    // The first message named is the one a click opens, so the top is what is never lost.
+    it('shows its top on a map too low for it on either side of the pointer', () => {
+      map.setSize([800, 90]);
+      expect(boxFor([400, 45]).style.transform).toBe('translate(300px, 4px)');
+    });
+
+    it('lies over the panel of messages without a position, which is at z-30', () => {
+      const level = /(?:^|\s)z-(\d+)/.exec(boxFor([400, 300]).className)?.[1];
+      expect(Number(level)).toBeGreaterThan(30);
+      // Under the filter bar, which is at 40.
+      expect(Number(level)).toBeLessThan(40);
+    });
   });
 
   // A message with no English text arrives in Danish on an English page; its title in the
@@ -144,7 +181,7 @@ describe('MessageMapTooltip', () => {
       fixture.detectChanges();
 
       expect(rows()).toBe(1);
-      expect(tooltip.state()?.left).toBe(100);
+      expect(tooltip.state()?.pointer[0]).toBe(100);
     });
 
     it('goes away when the pointer leaves the map', () => {

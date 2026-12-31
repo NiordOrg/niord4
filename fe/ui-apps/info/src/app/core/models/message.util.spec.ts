@@ -86,11 +86,30 @@ describe('message.util', () => {
       const mid: Area = { id: 2, parent: root };
       const leaf: Area = { id: 3, parent: mid };
       const msgs: Message[] = [{ id: '1', mainType: 'NW', areas: [leaf] }];
-      expect(computeAreaHeadings(msgs, 2).get('1')?.id).toBe(2);
+      expect(computeAreaHeadings(msgs, 2).get('1')?.area?.id).toBe(2);
     });
 
-    it('should skip messages with no areas', () => {
-      expect(computeAreaHeadings([{ id: '1', mainType: 'NW' }]).has('1')).toBe(false);
+    // Left without a heading of their own, they read as filed under the area before them.
+    it('gives the messages without an area one heading of their own', () => {
+      const area: Area = { id: 10 };
+      const headings = computeAreaHeadings([
+        { id: '1', mainType: 'NW', areas: [area] },
+        { id: '2', mainType: 'NW', areas: [] },
+        { id: '3', mainType: 'NW' },
+      ]);
+      expect([...headings.keys()]).toEqual(['1', '2']);
+      expect(headings.get('2')?.area).toBeUndefined();
+    });
+
+    it('names an area again after the messages without one', () => {
+      const area: Area = { id: 10 };
+      const headings = computeAreaHeadings([
+        { id: '1', mainType: 'NW' },
+        { id: '2', mainType: 'NW', areas: [area] },
+        { id: '3', mainType: 'NW' },
+        { id: '4', mainType: 'NW', areas: [area] },
+      ]);
+      expect([...headings.keys()]).toEqual(['1', '2', '3', '4']);
     });
 
     // An area key is a number, so the run that has already been named has to be told from

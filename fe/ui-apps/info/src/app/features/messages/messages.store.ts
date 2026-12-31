@@ -272,7 +272,7 @@ export class MessagesStore {
 
   // ---- the groupings the three views render --------------------------------------------------
 
-  /** Message id → the area heading printed above it. */
+  /** Message id → the heading printed above it: its area's, or the general messages'. */
   readonly areaHeadings = computed(() => computeAreaHeadings(this.inForce()));
 
   /**
@@ -292,10 +292,11 @@ export class MessagesStore {
    */
   readonly subAreas = computed<Area[]>(() => {
     const ticked = this.selectedSubAreaIds();
-    const withRows = new Set([...this.areaHeadings().values()].map((area) => area.id));
+    const withRows = new Set([...this.areaHeadings().values()].map(({ area }) => area?.id));
     const offered = new Map<number, Area>();
-    for (const area of computeAreaHeadings(this.ordered()).values()) {
-      if (area.parent && (withRows.has(area.id) || ticked.has(area.id))) offered.set(area.id, area);
+    for (const { area } of computeAreaHeadings(this.ordered()).values()) {
+      if (area?.parent && (withRows.has(area.id) || ticked.has(area.id)))
+        offered.set(area.id, area);
     }
     return [...offered.values()];
   });

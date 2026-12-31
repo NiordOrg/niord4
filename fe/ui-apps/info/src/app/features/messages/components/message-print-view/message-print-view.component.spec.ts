@@ -204,7 +204,23 @@ describe('MessagePrintViewComponent', () => {
     await settle();
 
     expect(component.messages().map((message) => message.id)).toEqual(['msg-1']);
-    expect(component.areaHeadings().get('msg-1')?.id).toBe(11);
+    expect(component.areaHeadings().get('msg-1')?.area?.id).toBe(11);
+  });
+
+  it('puts the messages without an area under a heading of their own', async () => {
+    const sound = { id: 11, parent: { id: 453 }, descs: [{ lang: 'en', name: 'The Sound' }] };
+    setup();
+    await settle();
+    expectList().flush([
+      { id: 'msg-1', mainType: 'NW', areas: [sound] },
+      { id: 'msg-2', mainType: 'NW' },
+      { id: 'msg-3', mainType: 'NW' },
+    ]);
+    await settle();
+
+    const list = (fixture.nativeElement as HTMLElement).querySelector('.message-details-list')!;
+    const outline = [...list.querySelectorAll('.message-area-heading, .message-details-item')];
+    expect(outline.map((element) => element.tagName)).toEqual(['H4', 'DIV', 'H4', 'DIV', 'DIV']);
   });
 
   it('says so when the list read fails', async () => {

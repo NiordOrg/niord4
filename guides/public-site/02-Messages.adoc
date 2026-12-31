@@ -56,7 +56,8 @@ Dates are given in the time zone of the authority that published the message.
 === The Details view
 
 _Details_ is the view the site opens on. It shows the full text of every message, one under the
-other, under the name of the sea area it is in.
+other, under the name of the sea area it is in. Messages that are not filed under any sea area stand
+under a heading of their own, _General Messages_.
 
 .The Details view
 image::PublicSiteDetailsPage.png[The Details view, 800]
@@ -68,7 +69,7 @@ title shows that it opens.
 [#list-view]
 === The List view
 
-_List_ shows one line for each message, under the name of the sea area it is in: the message's
+_List_ shows one line for each message, under the same headings as the _Details_ view: the message's
 number and its title. It is the quickest way to see what is published for an area.
 
 .The List view
@@ -163,7 +164,7 @@ At the bottom of the window:
   the message is not in that list, for example when you followed a reference to it.
 * _back_ appears when you have followed a reference to another message, and takes you back to the
   message you came from.
-* The printer button makes a document of this one message (see <<printing>>).
+* The printer button makes a document of the one message the window shows (see <<printing>>).
 * _Close_ closes the window. The cross in the top right corner and the kbd:[Esc] key do the same.
 
 [#message-links]
@@ -200,7 +201,8 @@ browser, where you can print it or save it.
 .The printed list
 image::PublicSitePrintPdf.png[The printed list, 498]
 
-The printed list is grouped by sea area, as the _Details_ view is, and says at its top when it was
+The printed list is grouped by sea area, as the _Details_ view is, with the messages without one
+under _General Messages_, and says at its top when it was
 made. On a test site, every printed document says that it is test data, at the top of its first page
 and in a watermark on every page (see <<test-site>>).
 
