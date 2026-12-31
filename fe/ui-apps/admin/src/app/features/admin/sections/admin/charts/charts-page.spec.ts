@@ -1,6 +1,7 @@
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
+import { By } from '@angular/platform-browser';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { TicketedDownloadService } from '../../../../../core/auth/services/ticketed-download.service';
@@ -10,6 +11,7 @@ import { DomainFacade } from '../../../../../core/domain/facades/domain.facade';
 import { provideFakeAuthFacade } from '../../../../../shared/testing/fake-auth';
 import { provideTestTransloco } from '../../../../../shared/testing/transloco-testing';
 import type { Chart } from '../../../services/api/charts-admin-api.service';
+import { JsonImportDialog } from '../../../components/json-import-dialog/json-import-dialog';
 import { ChartsPage } from './charts-page';
 
 // jsdom lacks ResizeObserver, which ol.Map's constructor references (the page renders a map).
@@ -30,7 +32,7 @@ interface PageInternals {
   cogItems: () => { label: string; command: () => void }[];
 }
 
-function setup() {
+function setup(auth: { sysadmin?: boolean } = {}) {
   const openTicketed = vi.fn(() => Promise.resolve());
   TestBed.configureTestingModule({
     providers: [
@@ -38,7 +40,7 @@ function setup() {
       provideHttpClient(),
       provideHttpClientTesting(),
       provideTestTransloco(),
-      provideFakeAuthFacade(),
+      provideFakeAuthFacade(auth),
       // Stub DomainFacade (the geometry surfaces' domain-default map view reads
       // mapDefaults()) so the real facade's AuthFacade -> KEYCLOAK chain isn't pulled in.
       { provide: DomainFacade, useValue: { mapDefaults: () => ({}) } as unknown as DomainFacade },
@@ -147,5 +149,16 @@ describe('ChartsPage', () => {
       .flush('boom', { status: 500, statusText: 'Server Error' });
     fixture.detectChanges();
     expect(fixture.nativeElement.querySelector('app-error-banner')).not.toBeNull();
+  });
+
+  it.each([
+    { role: 'an administrator', sysadmin: false, link: undefined },
+    { role: 'a system administrator', sysadmin: true, link: '/sysadmin/batch/chart-import' },
+  ])('the import offers $role the job page: $link', ({ sysadmin, link }) => {
+    const { fixture, httpTesting } = setup({ sysadmin });
+    httpTesting.expectOne('/rest/charts/all').flush([]);
+    const dialog = fixture.debugElement.query(By.directive(JsonImportDialog))
+      .componentInstance as JsonImportDialog;
+    expect(dialog.jobLink()).toBe(link);
   });
 });

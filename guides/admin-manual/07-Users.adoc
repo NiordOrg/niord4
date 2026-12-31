@@ -87,14 +87,15 @@ username or the e-mail address is already in use (it says which), or Keycloak do
 value, such as a username with a space in it. Correct the value and click *Save* again.
 
 When Keycloak refuses only the password, for example because it is too short, the other fields are
-already saved, and Niord says so; only the preferred language is not. The drawer stays open:
+already saved; only the preferred language is not. Niord says "Saved in part:" with the reason, and
+the list shows what was saved:
 
-* When you were adding a user, the user now exists, without a password. Click *Cancel*, reload the
-  page to see the user in the list, click *Edit user*, give another password and choose the
-  preferred language again.
-* When you were changing a user, the user keeps the old password. Type another one, or empty the
-  field to keep the old one, and click *Save* again; this also saves the preferred language. If you
-  click *Cancel* instead, reload the page to see in the list what was saved.
+* When you were adding a user, the user now exists, without a password. The drawer closes, and the
+  message stays until you close it. Find the user in the list, click *Edit user*, give another
+  password and choose the preferred language again.
+* When you were changing a user, the user keeps the old password, and the drawer stays open. Type
+  another password, or empty the field to keep the old one, and click *Save* again; this also saves
+  the preferred language.
 
 An administrator of one domain manages the users of all domains, but only up to the administrator's
 own roles. When a user holds a role above your own, in any domain, Niord refuses to save the user, to

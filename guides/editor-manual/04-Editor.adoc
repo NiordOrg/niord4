@@ -649,7 +649,7 @@ its attachments in the order of the rows.
 
 An upload can be at most 50 MB. The files uploaded while a message is edited can be at most 200 and take at most
 500 MB together; for a copy of a message, the files that came with it count too. Niord refuses a file above
-these limits, and the field says that it could not be uploaded. An upload is also refused while the files of all the messages being edited fill the
+these limits, and a message names the file and gives the reason. An upload is also refused while the files of all the messages being edited fill the
 space the server has for them; ask your system administrator when that happens.
 
 For the same reason a copy of a message with files may not open: the editor shows _The message could not be loaded._

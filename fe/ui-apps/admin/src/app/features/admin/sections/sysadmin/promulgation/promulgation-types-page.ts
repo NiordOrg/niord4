@@ -20,6 +20,7 @@ import { PromulgationAdminApiService } from '../../../services/api/promulgation-
 import { AdminSectionPage } from '../../../shell/admin-section-page';
 import { createClientPager } from '../../../utils/client-pager';
 import { ADMIN_PAGE_SIZE } from '../../../utils/kit-constants';
+import { notifyRefusal } from '../../../utils/notify-refusal';
 import type { AdminPromulgationType } from './promulgation-admin.model';
 import { PromulgationTypeEditor } from './promulgation-type-editor';
 import { PromulgationTypesFacade } from './promulgation-types.facade';
@@ -166,7 +167,13 @@ export class PromulgationTypesPage {
             this.notifications.success('admin.promulgation.toast.deleted');
             this.facade.refresh();
           },
-          error: () => this.notifications.error('admin.promulgation.toast.deleteError'),
+          error: (error: unknown) =>
+            notifyRefusal(
+              this.notifications,
+              error,
+              'admin.promulgation.toast.deleteRefused',
+              'admin.promulgation.toast.deleteError',
+            ),
         });
       },
     });

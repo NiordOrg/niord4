@@ -27,6 +27,7 @@ import {
 } from '../../../models/geometry.model';
 import { DiscardConfirmService } from '../../../services/discard-confirm.service';
 import { GeometryApiService } from '../../../api/geometry-api.service';
+import { refusalReason } from '../../../api/refusal-reason';
 import { GeometryTextExamples } from '../geometry-text-examples/geometry-text-examples';
 import { OlGeometryPreviewLayer } from '../ol-geometry-preview-layer/ol-geometry-preview-layer';
 
@@ -68,6 +69,15 @@ const EMPTY_FC = emptyFeatureCollection();
         >
           <app-icon name="lucideTriangleAlert" class="mr-1" />
           {{ 'geometry.editAsText.parseError' | transloco }}
+        </div>
+      }
+      @if (refusal(); as detail) {
+        <div
+          role="alert"
+          class="mb-2 rounded border border-danger/30 bg-danger/10 px-3 py-2 text-sm text-danger"
+        >
+          <app-icon name="lucideTriangleAlert" class="mr-1" />
+          {{ 'geometry.editAsText.refused' | transloco: { detail } }}
         </div>
       }
       <p class="mb-2 text-sm text-fg-muted">{{ 'geometry.editAsText.help' | transloco }}</p>
@@ -140,6 +150,8 @@ export class EditAsTextDialog {
   private readonly initialText = signal('');
   protected readonly workingFc = signal<GeometryFeatureCollection>(EMPTY_FC);
   protected readonly parseError = signal(false);
+  /** Why the backend refused the text on screen (a line or a text that is too long). */
+  protected readonly refusal = signal<string | undefined>(undefined);
   // True from a keystroke until the parse of the text on screen answers — gates Save so the
   // previous text's workingFc cannot be committed.
   protected readonly parsePending = signal(false);
@@ -172,16 +184,22 @@ export class EditAsTextDialog {
           timer(500).pipe(
             switchMap(() =>
               text.trim().length > 0
-                ? this.geometryApi.parseGeometry(text).pipe(catchError(() => of(EMPTY_FC)))
-                : of(EMPTY_FC),
+                ? this.geometryApi.parseGeometry(text).pipe(
+                    map((fc) => ({ fc, refusal: undefined })),
+                    catchError((error: unknown) =>
+                      of({ fc: EMPTY_FC, refusal: refusalReason(error) }),
+                    ),
+                  )
+                : of({ fc: EMPTY_FC, refusal: undefined }),
             ),
-            map((fc) => ({ fc, token })),
+            map((parsed) => ({ ...parsed, token })),
           ),
         ),
         takeUntilDestroyed(),
       )
-      .subscribe(({ fc, token }) => {
+      .subscribe(({ fc, refusal, token }) => {
         if (token === this.openToken) {
+          this.refusal.set(refusal);
           this.workingFc.set(fc?.features?.length ? fc : EMPTY_FC);
           this.parsePending.set(false);
         }
@@ -193,6 +211,7 @@ export class EditAsTextDialog {
     this.openToken++;
     const token = this.openToken;
     this.parseError.set(false);
+    this.refusal.set(undefined);
     this.parsePending.set(false);
     const fc = this.featureCollection();
     if (!fc || fc.features.length === 0) {

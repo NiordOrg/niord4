@@ -14,7 +14,8 @@ image::BatchJobsPage.png[Batch Jobs Page, 800]
 
 The left side of the page lists the kinds of batch jobs that have run in the deployment, each with the number of
 its executions and, while some run, the number running. Click one to list its executions on the right. The address
-`/sysadmin/batch/<job name>` opens the page with that kind selected; the import dialogs link to it. The picture
+`/sysadmin/batch/<job name>` opens the page with that kind selected; the import dialogs of the other pages
+link to it. The picture
 shows the runs of the _script-executor_ job, which runs the scripts of *Execute JavaScript…* (see
 <<execute-javascript,Execute JavaScript>>).
 

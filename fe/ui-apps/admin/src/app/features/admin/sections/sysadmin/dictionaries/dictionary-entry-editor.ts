@@ -26,6 +26,7 @@ import {
   DictionaryEntryDesc,
 } from '../../../services/api/dictionaries-api.service';
 import { padAndOrderDescs } from '../../../utils/localized-descs';
+import { notifyRefusal } from '../../../utils/notify-refusal';
 
 export interface DictionaryEntryEditorModel {
   readonly mode: 'add' | 'edit';
@@ -202,9 +203,14 @@ export class DictionaryEntryEditor {
         this.notifications.success('admin.dictionaries.toast.saved');
         this.saved.emit();
       },
-      error: () => {
+      error: (error: unknown) => {
         this.saving.set(false);
-        this.notifications.error('admin.dictionaries.toast.saveError');
+        notifyRefusal(
+          this.notifications,
+          error,
+          'admin.dictionaries.toast.saveRefused',
+          'admin.dictionaries.toast.saveError',
+        );
       },
     });
   }

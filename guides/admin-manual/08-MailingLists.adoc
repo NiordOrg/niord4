@@ -210,7 +210,8 @@ For a status change trigger, pick the message to test with in *Test Message*; th
 it for the next test. Then click *Execute*. The trigger runs, but no mail is sent: the dialog lists
 the mails it made, with whom each is *To* and its *Subject*. Click a mail to see it under *Details*.
 A test with a message Niord does not have, or of a trigger whose template does not exist, makes no
-mail: the dialog says _Error testing trigger_. A list without recipients makes no mail either, and
+mail: the dialog says "The trigger was not tested:" with the reason, for example an error in the
+trigger's message filter. A list without recipients makes no mail either, and
 then a missing template is not noticed.
 The picture tests the status change trigger of a list with one published warning.
 
@@ -231,7 +232,8 @@ The cog, _Mailing list actions_, beside *New Mailing List* holds the export and 
   can save it as a file. The recipients are not part of it.
 * *Import...* opens _Upload Mailing-Lists File_: choose a JSON file, or drop it on the dialog. The
   file is imported by the batch job _mailing-list-import_ in the background; _Upload Result_ shows
-  the answer to the upload, and the job can be followed on the
+  the answer to the upload, or why the file was refused, and the link *View batch job* opens the job
+  on the
   link:../sysadmin-manual/manual.html#batch-jobs[Batch Jobs] page. A list in the file with the ID of
   an existing list updates it; any other is added.
 

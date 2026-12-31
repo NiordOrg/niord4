@@ -1,6 +1,7 @@
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
+import { By } from '@angular/platform-browser';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { TicketedDownloadService } from '../../../../../core/auth/services/ticketed-download.service';
@@ -8,6 +9,7 @@ import { APP_CONFIG } from '../../../../../core/config/app-config.token';
 import { NotificationService } from '../../../../../core/notifications/notification.service';
 import { provideTestTransloco } from '../../../../../shared/testing/transloco-testing';
 import { Setting } from '../../../services/api/settings-api.service';
+import { JsonImportDialog } from '../../../components/json-import-dialog/json-import-dialog';
 import { SettingsPage } from './settings-page';
 import { SettingEditorModel } from './setting-editor';
 
@@ -189,5 +191,13 @@ describe('SettingsPage', () => {
     page.onImportClosed();
     TestBed.tick();
     httpTesting.expectOne('/rest/settings/editable-settings').flush([]);
+  });
+
+  it('the import links to its job page', () => {
+    const { fixture, httpTesting } = setup();
+    flushInitial(httpTesting);
+    const dialog = fixture.debugElement.query(By.directive(JsonImportDialog))
+      .componentInstance as JsonImportDialog;
+    expect(dialog.jobLink()).toBe('/sysadmin/batch/settings-import');
   });
 });

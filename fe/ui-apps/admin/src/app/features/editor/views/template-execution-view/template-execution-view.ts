@@ -8,6 +8,7 @@ import { debounceTime, forkJoin, map, type Observable, Subject } from 'rxjs';
 import { HelpAnchor } from '../../../../core/main-shell/help/help-anchor';
 import { LanguageService } from '../../../../core/main-shell/services/language.service';
 import { NotificationService } from '../../../../core/notifications/notification.service';
+import { refusalReason } from '../../../../shared/api/refusal-reason';
 import { Card } from '../../../../shared/components/card/card';
 import { Confirm } from '../../../../shared/components/confirm/confirm';
 import { Drawer } from '../../../../shared/components/drawer/drawer';
@@ -214,6 +215,8 @@ export class TemplateExecutionView {
   /** The rendered preview message (last good render is kept across a pending / failed re-execute). */
   protected readonly previewMessage = signal<Message | undefined>(undefined);
   protected readonly previewState = signal<PreviewState>('idle');
+  /** Why the backend refused the last preview, when it said so. */
+  protected readonly previewRefusal = signal<string | undefined>(undefined);
   protected readonly executing = signal(false);
   /** The view's local dirtiness (the shared facade's `userTouched` is not tripped in this mode). */
   protected readonly touched = signal(false);
@@ -568,11 +571,13 @@ export class TemplateExecutionView {
             return;
           }
           this.previewMessage.set(result);
+          this.previewRefusal.set(undefined);
           this.previewState.set('ready');
         },
         // Keep the last good preview on error — surface a subtle inline state, never a per-keystroke toast.
-        error: () => {
+        error: (error: unknown) => {
           if (seq === this.previewSeq) {
+            this.previewRefusal.set(refusalReason(error));
             this.previewState.set('error');
           }
         },
@@ -624,9 +629,14 @@ export class TemplateExecutionView {
           this.valuesStore.set(result, templates, values);
           this.handoff(result);
         },
-        error: () => {
+        error: (error: unknown) => {
           this.executing.set(false);
-          this.notify.error('editor.template.error.execute');
+          const detail = refusalReason(error);
+          if (detail === undefined) {
+            this.notify.error('editor.template.error.execute');
+          } else {
+            this.notify.error('editor.template.error.executeRefused', { detail });
+          }
         },
       });
   }

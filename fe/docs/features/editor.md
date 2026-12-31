@@ -397,7 +397,9 @@ DRAFT ──▶ VERIFIED ──▶ PUBLISHED ──▶ CANCELLED
   publish and the cancellations are one transaction: a referenced message the current domain cannot
   change answers 409 before anything changes, and a failed cancellation rolls the publish back.
 - **A refused change** toasts the backend's reason, which `refusalReason` (`shared/api/`) reads off
-  any 4xx but a 401 for every status change, here and in the bulk dialog. A 409 (e.g. a transition
+  any 4xx but a 401 for every status change, here and in the bulk dialog. A reason the publish gate
+  sends with a code (`refusals`: no title, a mandatory channel off, an ID taken or missing) is shown in
+  the page's language with the bulk dialog's texts (`util/status-refusal.util.ts`). A 409 (e.g. a transition
   another officer's change made invalid, or one made in another tab) also reloads the message, so the
   panel shows its status as it is now (`editor.status.error.refusedReloaded`); any other refusal
   (`editor.status.error.refused`) keeps the message as it is. Any other failure keeps the action's
@@ -482,7 +484,9 @@ File surfaces are facade-driven, not form controls.
 - Uploads go to the message's attachment repository path, one request per file. The shared uploader
   sends them one at a time in pick order (also across picks made in a row), so files picked together
   are appended in that order; the backend keeps the list order it is sent, and the public site and
-  the PDF show it.
+  the PDF show it. A failed upload toasts the backend's reason. A file above 50 MB is refused by the
+  proxy in front of the backend, with an HTML page and no reason, so a 413 without one has a text of
+  its own that names the limit (`shared.fileUpload.tooLarge`); it follows the proxy's setting by hand.
 - The attachments table reorders by a grip on each row: dragged (CDK drag-drop on the `<tbody>`), or
   moved one place by the up and down arrow keys on the grip, which keeps the focus. Both go through
   `moveAttachment(from, to)`, which refuses out-of-range and no-op moves and marks touched.
@@ -644,7 +648,8 @@ The import dialog has three tabs: **From Area** (an area that carries a geometry
 the `AREA_GEOMETRY_SOURCE` token so the shared component does not depend on a feature service),
 **From Text** and **From UTM**, the latter two parsed by the backend. Drag-and-drop accepts GeoJSON,
 KML and WKT; a dropped feature carrying an `mrgid` property is special-cased because such exports
-order coordinate pairs lat,lon. "Edit as text" prefills from the backend's geometry formatter.
+order coordinate pairs lat,lon. "Edit as text" prefills from the backend's geometry formatter, and shows the backend's reason when it
+refuses the text (a line or a text that is too long).
 Apart from those three parse/format endpoints and the injected area source, the editing surface makes
 no HTTP calls.
 

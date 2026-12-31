@@ -32,6 +32,7 @@ import {
   MessageReportsAdminApiService,
   SystemMessageReport,
 } from '../../../services/api/message-reports-admin-api.service';
+import { notifyRefusal } from '../../../utils/notify-refusal';
 
 export interface ReportEditorModel {
   readonly mode: 'add' | 'edit';
@@ -186,9 +187,14 @@ export class ReportEditor {
         this.notifications.success('admin.reports.toast.saved');
         this.saved.emit();
       },
-      error: () => {
+      error: (error: unknown) => {
         this.saving.set(false);
-        this.notifications.error('admin.reports.toast.saveError');
+        notifyRefusal(
+          this.notifications,
+          error,
+          'admin.reports.toast.saveRefused',
+          'admin.reports.toast.saveError',
+        );
       },
     });
   }

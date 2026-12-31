@@ -18,6 +18,7 @@ import { Icon } from '../../../../../shared/icons/icon';
 import { LocalizedTextInput } from '../../../components/localized-text-input/localized-text-input';
 import { padAndOrderDescs } from '../../../utils/localized-descs';
 import { MailingListsApiService } from '../../../services/api/mailing-lists-api.service';
+import { notifyRefusal } from '../../../utils/notify-refusal';
 import { TriggerCard } from './trigger-card';
 import { TriggerTestDialog, type TriggerTestModel } from './trigger-test-dialog';
 import {
@@ -259,9 +260,14 @@ export class MailingListEditor {
         this.notifications.success('admin.mailingLists.toast.saved');
         this.saved.emit();
       },
-      error: () => {
+      error: (error: unknown) => {
         this.saving.set(false);
-        this.notifications.error('admin.mailingLists.toast.saveError');
+        notifyRefusal(
+          this.notifications,
+          error,
+          'admin.mailingLists.toast.saveRefused',
+          'admin.mailingLists.toast.saveError',
+        );
       },
     });
   }

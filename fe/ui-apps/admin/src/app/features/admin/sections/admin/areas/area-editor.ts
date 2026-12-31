@@ -42,6 +42,7 @@ import {
   AreasAdminApiService,
   type MessageSortingType,
 } from '../../../services/api/areas-admin-api.service';
+import { notifyRefusal } from '../../../utils/notify-refusal';
 
 export interface AreaEditorModel {
   readonly mode: 'add' | 'edit';
@@ -313,9 +314,14 @@ export class AreaEditor {
         this.notifications.success('admin.areas.toast.saved');
         this.saved.emit();
       },
-      error: () => {
+      error: (error: unknown) => {
         this.saving.set(false);
-        this.notifications.error('admin.areas.toast.saveError');
+        notifyRefusal(
+          this.notifications,
+          error,
+          'admin.areas.toast.saveRefused',
+          'admin.areas.toast.saveError',
+        );
       },
     });
   }

@@ -172,13 +172,11 @@
 
   <app-batch-log-file-dialog />
   <app-batch-javascript-dialog />
-  <!-- jobLink: a batch-set upload has no single job name to deep-link (the result is
-       free text), so fall back to the param-less monitor when no type is selected. -->
+  <!-- No jobLink: this is the page the link opens, and it shows the jobs of the set by itself. -->
   <app-json-import-dialog
     titleKey="admin.batch.import.title"
     [uploadUrl]="uploadUrl"
     entityKey="admin.sections.batch.label"
     accept=".zip"
-    [jobLink]="facade.selectedType() ? jobLinkFor(facade.selectedType()!) : '/sysadmin/batch'"
   />
 </app-admin-section-page>

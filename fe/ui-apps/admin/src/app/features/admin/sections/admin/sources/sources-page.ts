@@ -1,6 +1,7 @@
 import { Component, computed, inject, signal, viewChild } from '@angular/core';
 import { TranslocoPipe, TranslocoService, translateSignal } from '@jsverse/transloco';
 
+import { AuthFacade } from '../../../../../core/auth/facades/auth.facade';
 import { Menu } from '../../../../../shared/components/menu/menu';
 import type { MenuItem } from '../../../../../shared/models/menu-item.model';
 
@@ -23,6 +24,7 @@ import { SourceEditor, SourceEditorModel } from './source-editor';
 import { SourcesFacade } from './sources.facade';
 import { ModelLanguageSelection } from '../../../services/model-language-selection';
 import { ModelLanguagePicker } from '../../../components/model-language-picker/model-language-picker';
+import { notifyRefusal } from '../../../utils/notify-refusal';
 
 /**
  * Sources section: client-filtered, client-paged catalog list with a
@@ -61,6 +63,12 @@ export class SourcesPage {
   private readonly transloco = inject(TranslocoService);
 
   private readonly importDialog = viewChild.required(JsonImportDialog);
+
+  private readonly isSysadmin = inject(AuthFacade).hasRole('sysadmin');
+  /** The import job's page, for those it opens for: it is in Sysadmin, which refuses everybody else. */
+  protected readonly importJobLink = computed(() =>
+    this.isSysadmin() ? '/sysadmin/batch/source-import' : undefined,
+  );
 
   protected readonly search = signal('');
 
@@ -133,7 +141,13 @@ export class SourcesPage {
             this.notifications.success('admin.sources.toast.deleted');
             this.facade.refresh();
           },
-          error: () => this.notifications.error('admin.sources.toast.deleteError'),
+          error: (error: unknown) =>
+            notifyRefusal(
+              this.notifications,
+              error,
+              'admin.sources.toast.deleteRefused',
+              'admin.sources.toast.deleteError',
+            ),
         });
       },
     });

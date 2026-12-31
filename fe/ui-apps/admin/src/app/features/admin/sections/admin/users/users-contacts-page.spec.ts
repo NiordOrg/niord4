@@ -1,6 +1,6 @@
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
-import { signal } from '@angular/core';
+import { signal, type WritableSignal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { By } from '@angular/platform-browser';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -13,6 +13,7 @@ import { NotificationService } from '../../../../../core/notifications/notificat
 import { provideTestTransloco } from '../../../../../shared/testing/transloco-testing';
 import { ConfirmService } from '../../../../../shared/services/confirm.service';
 import type { User } from '../../../services/api/users-api.service';
+import { UserEditor, type UserEditorModel } from './user-editor';
 import { UsersContactsPage } from './users-contacts-page';
 import { UsersTab } from './users-tab';
 
@@ -102,6 +103,24 @@ describe('UsersContactsPage', () => {
       { key: 'admin.users.toast.userRefused', params: { detail } },
       { key: 'admin.users.toast.deleteError', params: undefined },
     ]);
+  });
+
+  it('a user changed without the password loads the list again and keeps the drawer', () => {
+    const { fixture, httpTesting } = setup(true);
+    const usersTab = fixture.debugElement.query(By.directive(UsersTab));
+    const tab = usersTab.componentInstance as unknown as {
+      editorModel: WritableSignal<UserEditorModel | undefined>;
+    };
+    const alice = { keycloakId: 'kc-1', username: 'alice', email: 'alice@example.org' };
+    tab.editorModel.set({ mode: 'edit', user: alice });
+    fixture.detectChanges();
+    httpTesting.expectOne('/rest/users/kc-user/kc-1/kc-groups').flush([]);
+    httpTesting.expectOne('/rest/mailing-lists/search?username=alice').flush([]);
+
+    usersTab.query(By.directive(UserEditor)).triggerEventHandler('savedInPart');
+
+    httpTesting.expectOne((req) => req.url.includes('/users/kc-users')).flush([alice]);
+    expect(tab.editorModel()).toBeDefined();
   });
 
   it('WITHOUT manage-users: only Contacts renders, becomes the default tab, and NO Keycloak-proxy fetch fires', () => {

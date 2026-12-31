@@ -115,5 +115,6 @@
   [groups]="facade.groups()"
   [mailingLists]="facade.mailingLists()"
   (saved)="onEditorSaved()"
+  (savedInPart)="facade.loadUsers()"
   (closed)="editorModel.set(undefined)"
 />

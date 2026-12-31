@@ -5,6 +5,7 @@ import { TranslocoPipe } from '@jsverse/transloco';
 import { catchError, concatMap, EMPTY, Observable, Subject, tap } from 'rxjs';
 
 import { NotificationService } from '../../../core/notifications/notification.service';
+import { refusalReason } from '../../api/refusal-reason';
 import { Icon } from '../../icons/icon';
 import { formatByteSize } from '../../utils/format-byte-size';
 import { ProgressBar } from '../progress-bar/progress-bar';
@@ -171,12 +172,27 @@ export class FileUpload {
         },
         error: (error: HttpErrorResponse) => {
           item.status.set('error');
-          this.notifications.error('shared.fileUpload.error', { fileName: item.fileName });
+          this.notifyFailure(item.fileName, error);
           this.failed.emit({ fileName: item.fileName, status: error.status ?? 0 });
         },
       }),
       catchError(() => EMPTY),
     );
+  }
+
+  /**
+   * Says why the file was not uploaded: the server's reason, or the limit for a file too large to
+   * reach it. The proxy in front of the server answers that one, with a page and no reason.
+   */
+  private notifyFailure(fileName: string, error: HttpErrorResponse): void {
+    const detail = refusalReason(error);
+    if (detail !== undefined) {
+      this.notifications.error('shared.fileUpload.refused', { fileName, detail });
+    } else if (error.status === 413) {
+      this.notifications.error('shared.fileUpload.tooLarge', { fileName });
+    } else {
+      this.notifications.error('shared.fileUpload.error', { fileName });
+    }
   }
 
   private request(target: string, formData: FormData): Observable<unknown> {

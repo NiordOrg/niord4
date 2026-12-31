@@ -209,7 +209,9 @@
       "browse": "Choose file",
       "dropHint": "or drop files here",
       "dropZoneLabel": "File upload drop zone",
-      "error": "Could not upload {{fileName}}"
+      "error": "Could not upload {{fileName}}",
+      "refused": "{{fileName}} was not uploaded: {{detail}}",
+      "tooLarge": "{{fileName}} was not uploaded: a file can be at most 50 MB."
     },
     "discard": {
       "header": "Unsaved changes",
@@ -282,8 +284,10 @@
       "toast": {
         "saved": "Chart saved",
         "saveError": "Error saving chart",
+        "saveRefused": "The chart was not saved: {{detail}}",
         "deleted": "Chart deleted",
-        "deleteError": "Error deleting chart"
+        "deleteError": "Error deleting chart",
+        "deleteRefused": "The chart was not deleted: {{detail}}"
       },
       "import": {
         "title": "Upload Charts File"
@@ -352,6 +356,7 @@
       "toast": {
         "saved": "Area saved",
         "saveError": "Error saving area",
+        "saveRefused": "The area was not saved: {{detail}}",
         "loadError": "Error loading area",
         "deleted": "Area deleted",
         "deleteError": "Error deleting area",
@@ -446,6 +451,7 @@
       "toast": {
         "saved": "Category saved",
         "saveError": "Error saving category",
+        "saveRefused": "The category was not saved: {{detail}}",
         "loadError": "Error loading category",
         "deleted": "Category deleted",
         "deleteError": "Error deleting category",
@@ -505,6 +511,8 @@
       "close": "Close",
       "viewBatchJob": "View batch job",
       "error": "Error importing {{entity}} (error {{status}})",
+      "notImported": "Not imported: {{detail}}",
+      "wrongType": "The file {{fileName}} was not uploaded: choose a file of the type {{types}}.",
       "unchanged": "Unchanged: {{count}}",
       "refused": "Refused ({{count}})",
       "nothingToImport": "The file adds and overwrites nothing.",
@@ -552,7 +560,9 @@
         "saved": "Source saved",
         "deleted": "Source deleted",
         "saveError": "Error saving source",
+        "saveRefused": "The source was not saved: {{detail}}",
         "deleteError": "Error deleting source",
+        "deleteRefused": "The source was not deleted: {{detail}}",
         "loadError": "Error loading source"
       },
       "loadError": "Failed to load sources",
@@ -639,6 +649,7 @@
         "saved": "Entry saved",
         "deleted": "Entry deleted",
         "saveError": "Error saving entry",
+        "saveRefused": "The entry was not saved: {{detail}}",
         "deleteError": "Error deleting entry",
         "deleteRefused": "The entry was not deleted: {{detail}}"
       },
@@ -735,7 +746,9 @@
         "saved": "Parameter type saved",
         "deleted": "Parameter type deleted",
         "saveError": "Error saving parameter type",
+        "saveRefused": "The parameter type was not saved: {{detail}}",
         "deleteError": "Error deleting parameter type",
+        "deleteRefused": "The parameter type was not deleted: {{detail}}",
         "loadError": "Error loading parameter type"
       },
       "loadError": "Failed to load parameter types",
@@ -829,6 +842,7 @@
       "toast": {
         "saved": "Message series saved",
         "saveError": "Error saving message series",
+        "saveRefused": "The message series was not saved: {{detail}}",
         "deleted": "Message series deleted",
         "deleteError": "Error deleting message series",
         "deleteRefused": "The message series was not deleted: {{detail}}"
@@ -921,8 +935,10 @@
       "toast": {
         "saved": "Domain saved",
         "saveError": "Error saving domain",
+        "saveRefused": "The domain was not saved: {{detail}}",
         "deleted": "Domain deleted",
         "deleteError": "Error deleting domain",
+        "deleteRefused": "The domain was not deleted: {{detail}}",
         "provisionError": "Error creating domain in Keycloak"
       },
       "loadError": "Failed to load domains",
@@ -1129,8 +1145,10 @@
         "createError": "Error creating promulgation type",
         "updated": "Promulgation type updated",
         "updateError": "Error updating promulgation type",
+        "saveRefused": "The promulgation type was not saved: {{detail}}",
         "deleted": "Promulgation type deleted",
         "deleteError": "Error deleting promulgation type",
+        "deleteRefused": "The promulgation type was not deleted: {{detail}}",
         "exportError": "Error exporting promulgation types"
       },
       "loadError": "Failed to load promulgation types",
@@ -1193,7 +1211,9 @@
         "saved": "Print report saved",
         "deleted": "Print report deleted",
         "saveError": "Error saving print report",
+        "saveRefused": "The print report was not saved: {{detail}}",
         "deleteError": "Error deleting print report",
+        "deleteRefused": "The print report was not deleted: {{detail}}",
         "exportError": "Error exporting print reports"
       },
       "loadError": "Failed to load print reports",
@@ -1290,7 +1310,9 @@
         "saved": "Script resource saved",
         "deleted": "Script resource deleted",
         "saveError": "Error saving script resource",
+        "saveRefused": "The script resource was not saved: {{detail}}",
         "deleteError": "Error deleting script resource",
+        "deleteRefused": "The script resource was not deleted: {{detail}}",
         "exportError": "Error exporting script resources",
         "notFound": "No script resource is stored at {{path}}"
       },
@@ -1398,8 +1420,10 @@
       "toast": {
         "saved": "Niord integration saved",
         "saveError": "Error saving Niord integration",
+        "saveRefused": "The Niord integration was not saved: {{detail}}",
         "deleted": "Niord integration deleted",
         "deleteError": "Error deleting Niord integration",
+        "deleteRefused": "The Niord integration was not deleted: {{detail}}",
         "executeStarted": "Integration pull started",
         "executeError": "Error starting Niord integration pull"
       },
@@ -1900,7 +1924,8 @@
         "leftGroup": "User left group",
         "groupError": "User operation failed",
         "groupRefused": "The group change failed: {{detail}}",
-        "userRefused": "The user change failed: {{detail}}"
+        "userRefused": "The user change failed: {{detail}}",
+        "savedInPart": "Saved in part: {{detail}}"
       },
       "editor": {
         "addTitle": "Add User",
@@ -2039,7 +2064,9 @@
         "saved": "Mailing list saved",
         "deleted": "Mailing list deleted",
         "saveError": "Error saving mailing list",
+        "saveRefused": "The mailing list was not saved: {{detail}}",
         "deleteError": "Error deleting mailing list",
+        "deleteRefused": "The mailing list was not deleted: {{detail}}",
         "loadError": "Error loading mailing list"
       },
       "loadError": "Failed to load mailing lists",
@@ -2124,7 +2151,8 @@
         "subject": "Subject",
         "noMails": "No mails",
         "details": "Details",
-        "error": "Error testing trigger"
+        "error": "Error testing trigger",
+        "refused": "The trigger was not tested: {{detail}}"
       }
     },
     "publications": {
@@ -3628,6 +3656,7 @@
       "result": "Result",
       "viewBatchJob": "View batch job",
       "error": "Error importing messages (error {{status}})",
+      "refused": "Not imported: {{detail}}",
       "close": "Close",
       "upload": "Import"
     },
@@ -4542,7 +4571,8 @@
       "title": "Edit as text",
       "help": "Edit a subset of GeoJSON as plain text.",
       "save": "Save geometry",
-      "parseError": "Could not parse the original geometry as plain text."
+      "parseError": "Could not parse the original geometry as plain text.",
+      "refused": "The text was not read: {{detail}}"
     }
   },
   "menu.action": "Actions",
@@ -4613,6 +4643,7 @@
   "editor.template.confirm.replaceBody": "The templates fill in their fields again, and your unsaved changes to those fields are replaced. Continue?",
   "editor.template.confirm.replaceHeader": "Replace message?",
   "editor.template.error.execute": "Could not execute the template.",
+  "editor.template.error.executeRefused": "The templates were not executed: {{detail}}",
   "editor.template.error.noPosition": "The template has no position to write from and would have emptied the description. Nothing was changed. Add a position, then execute again.",
   "editor.template.addDate": "Add date",
   "editor.template.allDay": "All day",
@@ -4653,6 +4684,7 @@
   "editor.template.noneSelected": "No templates selected yet.",
   "editor.template.posDecimals": "Decimals",
   "editor.template.preview.failed": "Preview failed — retry.",
+  "editor.template.preview.refused": "Preview failed: {{detail}}",
   "editor.template.preview.idle": "Preview renders as you edit.",
   "editor.template.preview.updated": "Preview updated.",
   "editor.template.preview.updating": "Updating preview…",

@@ -20,6 +20,7 @@ import {
   ScriptResource,
   ScriptResourcesApiService,
 } from '../../../services/api/script-resources-api.service';
+import { notifyRefusal } from '../../../utils/notify-refusal';
 import { ScriptResourceHistoryDialog } from './script-resource-history-dialog';
 
 export interface ScriptResourceEditorModel {
@@ -151,9 +152,14 @@ export class ScriptResourceEditor {
         this.notifications.success('admin.scriptResources.toast.saved');
         this.saved.emit();
       },
-      error: () => {
+      error: (error: unknown) => {
         this.saving.set(false);
-        this.notifications.error('admin.scriptResources.toast.saveError');
+        notifyRefusal(
+          this.notifications,
+          error,
+          'admin.scriptResources.toast.saveRefused',
+          'admin.scriptResources.toast.saveError',
+        );
       },
     });
   }

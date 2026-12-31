@@ -22,6 +22,7 @@ import { AdminSectionPage } from '../../../shell/admin-section-page';
 import { createClientPager } from '../../../utils/client-pager';
 import { keycloakConsoleUrl } from '../../../utils/keycloak-console-url';
 import { ADMIN_PAGE_SIZE } from '../../../utils/kit-constants';
+import { notifyRefusal } from '../../../utils/notify-refusal';
 import { DomainEditor } from './domain-editor';
 import { DomainsFacade } from './domains.facade';
 
@@ -164,7 +165,13 @@ export class DomainsPage {
             // leaves the session on the stale object until reload.
             this.domainCatalog.refresh();
           },
-          error: () => this.notifications.error('admin.domains.toast.deleteError'),
+          error: (error: unknown) =>
+            notifyRefusal(
+              this.notifications,
+              error,
+              'admin.domains.toast.deleteRefused',
+              'admin.domains.toast.deleteError',
+            ),
         });
       },
     });

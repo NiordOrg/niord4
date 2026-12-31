@@ -5,6 +5,7 @@ import { TestBed } from '@angular/core/testing';
 import { afterEach, describe, expect, it } from 'vitest';
 
 import { APP_CONFIG } from '../../../../../core/config/app-config.token';
+import type { NotificationOptions } from '../../../../../core/notifications/notification-options.model';
 import { NotificationService } from '../../../../../core/notifications/notification.service';
 import { provideTestTransloco } from '../../../../../shared/testing/transloco-testing';
 import type { MailingList } from '../../../services/api/mailing-lists-api.service';
@@ -27,6 +28,7 @@ globalThis.ResizeObserver ??= ResizeObserverStub;
       [groups]="groups()"
       [mailingLists]="mailingLists()"
       (saved)="savedCount = savedCount + 1"
+      (savedInPart)="savedInPartCount = savedInPartCount + 1"
       (closed)="model.set(undefined)"
     />
   `,
@@ -36,9 +38,11 @@ class Host {
   readonly groups = signal<readonly Group[]>([]);
   readonly mailingLists = signal<readonly MailingList[]>([]);
   savedCount = 0;
+  savedInPartCount = 0;
 }
 
 function setup() {
+  const sticky: NotificationOptions[] = [];
   const toasts: { kind: 'success' | 'error'; key: string; params?: Record<string, unknown> }[] = [];
   TestBed.configureTestingModule({
     providers: [
@@ -52,6 +56,7 @@ function setup() {
           success: (key: string) => toasts.push({ kind: 'success', key }),
           error: (key: string, params?: Record<string, unknown>) =>
             toasts.push({ kind: 'error', key, params }),
+          notify: (options: NotificationOptions) => sticky.push(options),
         },
       },
     ],
@@ -63,6 +68,7 @@ function setup() {
     host: fixture.componentInstance,
     httpTesting: TestBed.inject(HttpTestingController),
     toasts,
+    sticky,
   };
 }
 
@@ -288,6 +294,61 @@ describe('UserEditor', () => {
     expect(host.model()).toBeDefined();
     expect(fixture.componentInstance.savedCount).toBe(0);
     expect(editor.saving()).toBe(false);
+  });
+
+  describe('a user saved without the password', () => {
+    it('a new user exists now: the drawer is done, and the reason stays until it is closed', () => {
+      const { fixture, host, httpTesting, toasts, sticky } = setup();
+      host.model.set(ADD_MODEL);
+      fixture.detectChanges();
+      const editor = editorOf(fixture);
+      editor.form.username().value.set('bob');
+      editor.form.email().value.set('bob@x.dk');
+      editor.form.keycloakPassword().value.set('x');
+      editor.save();
+      const detail =
+        'The user is added, but Keycloak does not accept the password (too short), ' +
+        'so the user has none. Edit the user to set one';
+      httpTesting
+        .expectOne('/rest/users/kc-user/')
+        .flush({ status: 400, detail }, { status: 400, statusText: 'Bad Request' });
+
+      // `saved` closes the drawer and loads the list again: a second Save would add the user twice.
+      expect(host.savedCount).toBe(1);
+      expect(toasts).toEqual([]);
+      expect(sticky).toEqual([
+        {
+          severity: 'error',
+          summaryKey: 'admin.users.toast.savedInPart',
+          summaryParams: { detail },
+          life: 0,
+        },
+      ]);
+    });
+
+    it('a changed user keeps the drawer open for another password, and the list is loaded', () => {
+      const { fixture, host, httpTesting, toasts } = setup();
+      host.model.set({ mode: 'edit', user: PERSISTED });
+      fixture.detectChanges();
+      flushEditOpens(httpTesting);
+      const editor = editorOf(fixture);
+      editor.form.keycloakPassword().value.set('x');
+      editor.save();
+      const detail =
+        'Any other change is saved in Keycloak, but Keycloak does not accept the password, ' +
+        'so the password is unchanged';
+      httpTesting
+        .expectOne('/rest/users/kc-user/kc-1')
+        .flush({ status: 400, detail }, { status: 400, statusText: 'Bad Request' });
+
+      expect(toasts).toEqual([
+        { kind: 'error', key: 'admin.users.toast.savedInPart', params: { detail } },
+      ]);
+      expect(host.savedCount).toBe(0);
+      expect(host.savedInPartCount).toBe(1);
+      expect(editor.saving()).toBe(false);
+      expect(editor.saveDisabled()).toBe(false);
+    });
   });
 
   it('Enter submits through the <form> binding, not just a direct save() call', () => {

@@ -104,8 +104,8 @@ cards; drag a card by its handle, or use its up and down arrows, to change the o
 
 The _Live preview_ on the right shows the message as the templates write it, and is written again
 each time you change something. Above it, Niord says what it is doing: "Updating preview…",
-"Preview updated." or, when the templates could not run, "Preview failed — retry."; the last good
-preview stays. *Refresh preview* writes it again at once. In a window up to 1080 pixels wide, the
+"Preview updated." or, when the templates could not run, "Preview failed" with the reason, or "Preview failed — retry."
+when Niord has none to give; the last good preview stays. *Refresh preview* writes it again at once. In a window up to 1080 pixels wide, the
 preview opens in a panel from *Preview* at the top of the page.
 
 A parameter may not hold text that looks like web page markup: a `<` followed by a letter, `/`, `!`
@@ -114,7 +114,7 @@ out. A `<` before anything else, as in "< 2 m", is plain text.
 
 There are limits far above what a message needs: a text in a parameter may hold 5,000 characters, all the parameters
 of a message together 200,000, and a message may use 20 templates. Above them the templates refuse to run in the same
-way. A call sign of more than 50 characters is marked as not valid.
+way, and Niord names the limit. A call sign of more than 50 characters is marked as not valid.
 
 [#template-selection-dialog]
 === Selecting Templates
@@ -161,8 +161,9 @@ When you run templates on an open message, the templates write their fields agai
 the message is kept as it was on the page, your unsaved changes included. If the message has changes
 you have not saved, Niord asks first (_Replace message?_, "The templates fill in their fields again,
 and your unsaved changes to those fields are replaced. Continue?"): *Replace* goes on, *Cancel* goes
-back to the page. When the templates cannot run,
-Niord says "Could not execute the template." and the page stays as it was.
+back to the page. When Niord refuses to
+run the templates, it says "The templates were not executed:" with the reason; when they fail for
+another cause, it says "Could not execute the template." The page stays as it was.
 
 A template that writes its text from the positions has nothing to write when there is none. If the
 message has a description that *Execute* would then empty, Niord says "The template has no position to

@@ -127,6 +127,7 @@
     titleKey="admin.sources.import.title"
     [uploadUrl]="api.uploadUrl()"
     entityKey="admin.sections.sources.label"
+    [jobLink]="importJobLink()"
     (closed)="onImportClosed()"
   />
 

@@ -23,6 +23,7 @@ import { CategoriesField } from '../../../../messages/components/categories-fiel
 import { MessageSeriesField } from '../../../../messages/components/message-series-field/message-series-field';
 import type { AdminDomain } from '../../../models/admin-domain.model';
 import { DomainsAdminApiService } from '../../../services/api/domains-admin-api.service';
+import { notifyRefusal } from '../../../utils/notify-refusal';
 import {
   MESSAGE_SORT_ORDER_OPTIONS,
   ZOOM_MAX,
@@ -244,9 +245,14 @@ export class DomainEditor {
         this.notifications.success('admin.domains.toast.saved');
         this.saved.emit();
       },
-      error: () => {
+      error: (error: unknown) => {
         this.saving.set(false);
-        this.notifications.error('admin.domains.toast.saveError');
+        notifyRefusal(
+          this.notifications,
+          error,
+          'admin.domains.toast.saveRefused',
+          'admin.domains.toast.saveError',
+        );
       },
     });
   }

@@ -20,6 +20,7 @@ import {
   ParamTypesAdminApiService,
   TemplateParam,
 } from '../../../services/api/param-types-admin-api.service';
+import { notifyRefusal } from '../../../utils/notify-refusal';
 import { ListValuesEditor } from './list-values-editor';
 
 export interface ParamTypeEditorModel {
@@ -133,9 +134,14 @@ export class ParamTypeEditor {
         this.notifications.success('admin.paramTypes.toast.saved');
         this.saved.emit();
       },
-      error: () => {
+      error: (error: unknown) => {
         this.saving.set(false);
-        this.notifications.error('admin.paramTypes.toast.saveError');
+        notifyRefusal(
+          this.notifications,
+          error,
+          'admin.paramTypes.toast.saveRefused',
+          'admin.paramTypes.toast.saveError',
+        );
       },
     });
   }

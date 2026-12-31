@@ -1,23 +1,24 @@
-import { HttpClient } from '@angular/common/http';
+import { HttpClient, type HttpErrorResponse } from '@angular/common/http';
 import { Component, computed, inject, input, output, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { TranslocoPipe, TranslocoService } from '@jsverse/transloco';
 
+import { startedJob } from '../../../../shared/api/import-answer';
+import { refusalReason } from '../../../../shared/api/refusal-reason';
 import { Dialog } from '../../../../shared/components/dialog/dialog';
 
 /**
  * Shared JSON-import dialog for the admin sections: a custom drop zone whose
  * picker button + drop hint use app-language text, auto-uploads the chosen file
  * on selection/drop, and shows the backend's
- * raw response in a read-only result area. The dialog stays open after upload so
- * the operator can read the batch-job submission text; imports run as background
- * jobs server-side.
+ * raw response in a read-only result area: the text of a started job, or the
+ * reason of a refusal. The dialog stays open after upload so the operator can
+ * read it; imports run as background jobs server-side.
  *
- * Files whose extension is not in `accept` (default `.json`) are deliberately
- * dropped silently, with no feedback. Both the native `accept` attribute and
- * the silent-rejection guard
- * derive from the same `accept` input, so a consumer that allows other formats
- * (e.g. `.zip`) only sets one place. Consumers refetch their list when `closed`
+ * A file whose extension is not in `accept` (default `.json`) is not uploaded, and
+ * the result area says which types are. Both the native `accept` attribute and
+ * that check derive from the same `accept` input, so a consumer that allows other
+ * formats (e.g. `.zip`) only sets one place. Consumers refetch their list when `closed`
  * fires, regardless of close path.
  *
  * The upload goes through `HttpClient`, so the auth + domain interceptors add
@@ -40,14 +41,14 @@ export class JsonImportDialog {
   readonly entityKey = input.required<string>();
   /**
    * Comma-separated accepted file extensions (the value of the native `accept`
-   * attribute). Drives both the picker filter and the silent-rejection guard,
+   * attribute). Drives both the picker filter and the check of the chosen file,
    * so a consumer only sets it once. Defaults to `.json`.
    */
   readonly accept = input<string>('.json');
   /**
    * Optional router link to a related batch job (e.g. `/sysadmin/batch/{name}`).
-   * When set AND an upload has produced a result, a "view batch job" link
-   * renders in the result area (additive — consumers that omit it see no link).
+   * When set AND the upload started a job, a "view batch job" link renders in the
+   * result area (additive — consumers that omit it see no link).
    */
   readonly jobLink = input<string | undefined>(undefined);
 
@@ -57,6 +58,8 @@ export class JsonImportDialog {
   protected readonly uploading = signal(false);
   protected readonly dragOver = signal(false);
   protected readonly resultText = signal<string | undefined>(undefined);
+  /** Whether the upload the result area tells of started a job. */
+  protected readonly started = signal(false);
 
   /** Lowercased, dot-stripped extensions derived from `accept`. */
   private readonly acceptedExtensions = computed(() =>
@@ -67,7 +70,7 @@ export class JsonImportDialog {
   );
 
   open(): void {
-    this.resultText.set(undefined);
+    this.show(undefined);
     this.uploading.set(false);
     this.visible.set(true);
   }
@@ -114,32 +117,47 @@ export class JsonImportDialog {
     }
   }
 
-  /**
-   * Validate against the accepted extensions then auto-upload. A rejected file
-   * deliberately produces no state change at all.
-   */
+  /** Validate against the accepted extensions, then upload; a file of another type is refused here. */
   private handleFile(file: File): void {
     if (!this.acceptsFile(file.name)) {
+      this.show(
+        this.transloco.translate('admin.import.wrongType', {
+          fileName: file.name,
+          types: this.accept(),
+        }),
+      );
       return;
     }
     const formData = new FormData();
     formData.append('file', file);
+    this.show(undefined);
     this.uploading.set(true);
     this.http.post(this.uploadUrl(), formData, { responseType: 'text' }).subscribe({
       next: (text) => {
         this.uploading.set(false);
-        this.resultText.set(text);
+        this.show(text, startedJob(text));
       },
-      error: (error: { status?: number }) => {
+      error: (error: HttpErrorResponse) => {
         this.uploading.set(false);
-        this.resultText.set(
-          this.transloco.translate('admin.import.error', {
-            entity: this.transloco.translate(this.entityKey()),
-            status: error.status ?? 0,
-          }),
-        );
+        this.show(this.failureText(error));
       },
     });
+  }
+
+  private show(text: string | undefined, started = false): void {
+    this.resultText.set(text);
+    this.started.set(started);
+  }
+
+  /** The backend's reason where it refused the file, else the status alone. */
+  private failureText(error: HttpErrorResponse): string {
+    const detail = refusalReason(error);
+    return detail === undefined
+      ? this.transloco.translate('admin.import.error', {
+          entity: this.transloco.translate(this.entityKey()),
+          status: error.status ?? 0,
+        })
+      : this.transloco.translate('admin.import.notImported', { detail });
   }
 
   /** True iff the filename ends with one of the accepted extensions. */

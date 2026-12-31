@@ -4,6 +4,7 @@ import { RouterLink } from '@angular/router';
 import { TranslocoPipe, TranslocoService } from '@jsverse/transloco';
 import type { Subscription } from 'rxjs';
 
+import { JOB_STARTED } from '../../../../../shared/api/import-answer';
 import { Dialog } from '../../../../../shared/components/dialog/dialog';
 import { ProgressBar } from '../../../../../shared/components/progress-bar/progress-bar';
 import { CodeMergeView } from '../../../components/code-merge-view/code-merge-view';
@@ -14,7 +15,7 @@ import {
   ScriptResourcesApiService,
   ScriptResourceType,
 } from '../../../services/api/script-resources-api.service';
-import { backendReason, type ImportFailure, JOB_STARTED } from '../import-failure';
+import { backendReason, type ImportFailure } from '../import-failure';
 
 /**
  * The Script resources import: the sysadmin picks a file, sees what importing it would do, and

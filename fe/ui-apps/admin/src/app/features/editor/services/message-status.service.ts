@@ -10,6 +10,7 @@ import { MessageCopyDialogService } from '../../messages/dialogs/message-copy-di
 import type { Message, MessageStatus, ReferenceType } from '../../messages/models/message.model';
 import { MessagesApiService } from '../../messages/services/api/messages-api.service';
 import { canPublish } from '../util/message-publish-validation.util';
+import { codedRefusal } from '../util/status-refusal.util';
 import { EditorFacade } from './editor-facade';
 
 // Reference types whose PUBLISHED holders are offered for cascade-cancel when publishing.
@@ -233,7 +234,8 @@ export class MessageStatusService {
   }
 
   /**
-   * A change the backend refused shows the backend's reason; any other failure keeps the
+   * A change the backend refused shows the backend's reason, in the page's language where the
+   * reason has a code; any other failure keeps the
    * operation's own key. A 409 may mean that the message is no longer what the panel shows (another
    * officer changed it meanwhile), and nothing was changed: reload it as well. Nothing is lost:
    * every status action is disabled while the editor holds unsaved changes.
@@ -243,7 +245,7 @@ export class MessageStatusService {
     if (conflict) {
       this.facade.reload();
     }
-    const detail = refusalReason(error);
+    const detail = codedRefusal(error, this.transloco) ?? refusalReason(error);
     if (detail === undefined) {
       this.notify.error(errorKey);
     } else {

@@ -34,6 +34,7 @@ import {
   type GeometryFeatureCollection,
 } from '../../../../../shared/models/geometry.model';
 import { Chart, ChartsAdminApiService } from '../../../services/api/charts-admin-api.service';
+import { notifyRefusal } from '../../../utils/notify-refusal';
 
 export interface ChartEditorModel {
   readonly mode: 'add' | 'edit';
@@ -264,9 +265,14 @@ export class ChartEditor {
         this.notifications.success('admin.charts.toast.saved');
         this.saved.emit();
       },
-      error: () => {
+      error: (error: unknown) => {
         this.saving.set(false);
-        this.notifications.error('admin.charts.toast.saveError');
+        notifyRefusal(
+          this.notifications,
+          error,
+          'admin.charts.toast.saveRefused',
+          'admin.charts.toast.saveError',
+        );
       },
     });
   }

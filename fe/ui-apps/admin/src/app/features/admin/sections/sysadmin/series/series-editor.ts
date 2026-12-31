@@ -34,6 +34,7 @@ import {
 } from '../../../models/admin-message-series.model';
 import { MessageSeriesAdminApiService } from '../../../services/api/message-series-admin-api.service';
 import { EDITOR_FIELD_CANDIDATES } from '../../../utils/editor-field-candidates';
+import { notifyRefusal } from '../../../utils/notify-refusal';
 import { NextNumberPopover } from './next-number-popover';
 import {
   buildSeriesPayload,
@@ -320,9 +321,14 @@ export class SeriesEditor {
         this.notifications.success('admin.series.toast.saved');
         this.saved.emit();
       },
-      error: () => {
+      error: (error: unknown) => {
         this.saving.set(false);
-        this.notifications.error('admin.series.toast.saveError');
+        notifyRefusal(
+          this.notifications,
+          error,
+          'admin.series.toast.saveRefused',
+          'admin.series.toast.saveError',
+        );
       },
     });
   }

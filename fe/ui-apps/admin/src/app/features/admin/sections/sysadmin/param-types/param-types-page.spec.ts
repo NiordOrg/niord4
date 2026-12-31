@@ -1,6 +1,7 @@
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
+import { By } from '@angular/platform-browser';
 import { provideRouter } from '@angular/router';
 import { describe, expect, it, vi } from 'vitest';
 
@@ -12,6 +13,7 @@ import { ModelLanguageSelection } from '../../../services/model-language-selecti
 import { NotificationService } from '../../../../../core/notifications/notification.service';
 import { provideTestTransloco } from '../../../../../shared/testing/transloco-testing';
 import { ParamType } from '../../../services/api/param-types-admin-api.service';
+import { JsonImportDialog } from '../../../components/json-import-dialog/json-import-dialog';
 import { ParamTypesPage } from './param-types-page';
 import { ParamTypeEditorModel } from './param-type-editor';
 
@@ -206,5 +208,12 @@ describe('ParamTypesPage', () => {
     const model = page.editorModel();
     expect(model?.mode).toBe('edit');
     expect(model?.paramType.id).toBe(2);
+  });
+
+  it('the import links to its job page', () => {
+    const { fixture } = setup();
+    const dialog = fixture.debugElement.query(By.directive(JsonImportDialog))
+      .componentInstance as JsonImportDialog;
+    expect(dialog.jobLink()).toBe('/sysadmin/batch/param-type-import');
   });
 });
