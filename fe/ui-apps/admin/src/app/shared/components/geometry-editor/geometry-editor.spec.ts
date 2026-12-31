@@ -228,9 +228,6 @@ describe('GeometryEditor (commit-on-OK contract)', () => {
   });
 });
 
-// The editor layer brings a feature off the globe (drawn on a world copy, dropped with a longitude
-// beyond 180, dragged or reshaped past the antimeridian) back by whole turns before it emits, and
-// leaves out a dropped feature whose latitude is beyond 90. These tests drive the mounted layer.
 // OpenLayers names its own buttons in English, whatever language the editor works in.
 describe('GeometryEditor (the buttons of the map)', () => {
   it('have their tips in the language of the application, and follow a switch', () => {
@@ -261,6 +258,9 @@ describe('GeometryEditor (the buttons of the map)', () => {
   });
 });
 
+// The editor layer brings a feature off the globe (drawn on a world copy, dropped with a longitude
+// beyond 180, dragged or reshaped past the antimeridian) back by whole turns before it emits, and
+// leaves out a dropped feature whose latitude is beyond 90. These tests drive the mounted layer.
 describe('GeometryEditor (a geometry off the globe)', () => {
   function mountedLayer(fixture: ReturnType<typeof setup>['fixture']) {
     const layer = fixture.debugElement.query(By.directive(OlEditorLayer))
