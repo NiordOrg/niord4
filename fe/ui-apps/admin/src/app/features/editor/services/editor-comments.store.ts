@@ -1,5 +1,5 @@
 import { httpResource } from '@angular/common/http';
-import { Injectable, computed, inject, linkedSignal } from '@angular/core';
+import { Injectable, computed, inject, linkedSignal, signal } from '@angular/core';
 
 import { APP_CONFIG } from '../../../core/config/app-config.token';
 import { LanguageService } from '../../../core/main-shell/services/language.service';
@@ -87,15 +87,61 @@ export class EditorCommentsStore {
   /** Whether a compose draft is held: what the leave guards and the reload prompt ask about. */
   readonly hasComposeDraft = computed<boolean>(() => this.composeDraftState() !== undefined);
 
+  /**
+   * The blank comment the compose editor is bound to. The editor refills itself when this object is
+   * replaced, so it is replaced only when the draft is dropped, or with the thread. Kept beside the
+   * draft because a comment may be answered on another page instance than the one that sent it.
+   */
+  private readonly composeSeedState = linkedSignal<string | undefined, MessageComment>({
+    source: this.messageId,
+    computation: () => ({ comment: '' }),
+  });
+
+  readonly composeSeed = this.composeSeedState.asReadonly();
+
+  /** The messages with a compose card's comment on its way. */
+  private readonly composeSendingIds = signal<ReadonlySet<string>>(new Set());
+
+  /** Whether the compose card's comment on the open message is on its way: it is not sent again. */
+  readonly composeSending = computed<boolean>(() => {
+    const id = this.messageId();
+    return id !== undefined && this.composeSendingIds().has(id);
+  });
+
+  /** The compose card's comment on this message is being sent. */
+  beginComposeSend(messageId: string): void {
+    this.composeSendingIds.update((ids) => new Set(ids).add(messageId));
+  }
+
+  /**
+   * The compose card's comment was answered. A stored one leaves the editor, unless the editor
+   * holds something else by now: another message's draft, or more text typed meanwhile.
+   */
+  endComposeSend(messageId: string, comment: MessageComment, saved: boolean): void {
+    this.composeSendingIds.update((ids) => new Set([...ids].filter((id) => id !== messageId)));
+    if (!saved || this.messageId() !== messageId) {
+      return;
+    }
+    const draft = this.composeDraftState();
+    const unchanged =
+      !draft ||
+      (draft.comment === comment.comment &&
+        JSON.stringify(draft.emailAddresses) === JSON.stringify(comment.emailAddresses ?? []));
+    if (unchanged) {
+      this.clearComposeDraft();
+    }
+  }
+
   /** Keep what the compose editor holds now; an empty text with no recipients holds nothing. */
   setComposeDraft(draft: CommentDraft): void {
     const empty = draft.comment.trim() === '' && draft.emailAddresses.length === 0;
     this.composeDraftState.set(empty ? undefined : draft);
   }
 
-  /** Drop the compose draft: its own post succeeded, or the editor was left. */
+  /** Drop the compose draft and empty its editor: its own post succeeded, or the editor was left. */
   clearComposeDraft(): void {
     this.composeDraftState.set(undefined);
+    this.composeSeedState.set({ comment: '' });
   }
 
   /** Refetch after the thread is mutated (post / acknowledge / edit) without reloading the message. */

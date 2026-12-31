@@ -19,7 +19,9 @@ export type CommentDraft = Readonly<CommentFormModel>;
  * The editable comment form (shown only for a new / own / admin comment). The body is a
  * `basic`-preset rich-text editor (standard formatting, no niord insert buttons, no message-content
  * CSS); the e-mail field reuses the existing `EmailAddressField` CVA. The Save label flips to
- * "Save and Send" when e-mail addresses are present; Save is disabled while pristine or invalid.
+ * "Save and Send" when e-mail addresses are present; Save is disabled while pristine or invalid, and
+ * while the host sends the comment. The fields stay open then, and {@link typedOn} tells the host
+ * whether they were changed since.
  * Acknowledge shows for a saved, un-acked comment.
  */
 @Component({
@@ -66,6 +68,8 @@ export class CommentEditor {
    * the bound comment's, so a filled-in draft counts as a change and can be posted at once.
    */
   readonly draft = input<CommentDraft | undefined>(undefined);
+  /** The host is sending this comment: Save is locked until the answer. */
+  readonly sending = input(false);
   readonly save = output<MessageComment>();
   readonly acknowledge = output<void>();
   /** The current body and recipients while this is a new comment, on every change (fill included). */
@@ -91,7 +95,12 @@ export class CommentEditor {
     () => JSON.stringify(this.formModel()) !== this.baselineJson(),
   );
 
-  protected readonly saveDisabled = computed(() => !this.changed() || this.form().invalid());
+  protected readonly saveDisabled = computed(
+    () => !this.changed() || this.form().invalid() || this.sending(),
+  );
+
+  /** The values as last handed to the host by Save. */
+  private savedJson = '';
 
   // The recipient list is read straight off the form field (a signal), so the
   // Save-label reflects both (re)population and live edits — no separate mirror.
@@ -142,11 +151,17 @@ export class CommentEditor {
     });
   }
 
+  /** Whether the text or the recipients were changed since Save was pressed. */
+  typedOn(): boolean {
+    return JSON.stringify(this.formModel()) !== this.savedJson;
+  }
+
   protected onSave(): void {
     if (this.saveDisabled()) {
       return;
     }
     const raw = this.formModel();
+    this.savedJson = JSON.stringify(raw);
     this.save.emit({ ...this.comment(), comment: raw.comment, emailAddresses: raw.emailAddresses });
   }
 }

@@ -916,6 +916,11 @@ deliberately not on `EditorFacade`, which many specs construct bare.
   (`editorExitGuard`), a navigation that replaces the working copy (`unsavedChangesGuard`) and a
   reload or tab close (the shell's `beforeunload`) ask first, as for unsaved message edits; the
   shell's teardown drops it. The reply and edit editors of existing comments are not kept.
+- A comment is sent once: its button is locked until the answer. For the compose card the lock is on
+  `EditorCommentsStore`, per message, so a return to the tab before the answer does not offer the same
+  comment again; a comment card locks its own Save and its Edit and Reply. The fields stay open
+  meanwhile, and a success empties or closes the editor only if it still holds what was sent, so text
+  typed in between is kept. A failed reply or edit stays open with its text.
 
 ### History
 
