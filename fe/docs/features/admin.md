@@ -337,11 +337,13 @@ answer never replaces the list in the drawer.
 
 **Recipients.** The count on each row opens the recipients drawer, which is available to plain
 admins. Users and contacts are separate dual-list transfers, each with its own Save that is an
-**authoritative bulk replace** of that side's selection. Saving toasts and keeps the drawer open so
-both sides can be worked in one visit; an unsaved selection on either side guards the close. The
-bulk add-all and remove-all buttons are deliberately **filter-aware** — they move the currently
-filtered subset and show its count, never the whole list. Membership is keyed by `username` for
-users and by `email` for contacts.
+**authoritative bulk replace** of that side's selection. The drawer shows nobody until the
+recipients have loaded; closing it, or opening another list, ends the reads still in flight, so a
+late answer never puts one list's recipients in the drawer, or with Save in the list, of another.
+Saving toasts and keeps the drawer open so both sides can be worked in one visit; an unsaved
+selection on either side guards the close. The bulk add-all and remove-all buttons are deliberately
+**filter-aware** — they move the currently filtered subset and show its count, never the whole list.
+Membership is keyed by `username` for users and by `email` for contacts.
 
 ## Publications
 

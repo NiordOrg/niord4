@@ -9,6 +9,7 @@ import {
   untracked,
 } from '@angular/core';
 import { TranslocoPipe } from '@jsverse/transloco';
+import { Subscription } from 'rxjs';
 
 import { NotificationService } from '../../../../../core/notifications/notification.service';
 import { Drawer } from '../../../../../shared/components/drawer/drawer';
@@ -44,11 +45,16 @@ const contactItem = (contact: Contact): TransferItem => ({
 const selectionKeyJson = (selection: RecipientSelection): string =>
   JSON.stringify([...selection.selected.map((item) => item.key)].sort());
 
+const NO_RECIPIENTS: RecipientSelection = { selected: [], available: [] };
+const NO_RECIPIENTS_KEY = selectionKeyJson(NO_RECIPIENTS);
+
 /**
  * Manage-recipients drawer: Users and Contacts tabs, each a dual-list transfer with its OWN Save
  * (bulk PUT of the selected array). Saving toasts and KEEPS THE DRAWER OPEN so the user can work
  * both tabs in one visit; the drawer close is dirty-guarded across both tabs. Available to plain
- * admins (not sysadmin-gated). Partitions are (re)fetched when the drawer opens.
+ * admins (not sysadmin-gated). Partitions are (re)fetched when the drawer opens, and the drawer shows
+ * nobody until they have come. Closing it, or opening another list, ends the reads still in flight:
+ * a late answer would put one list's recipients on screen, and with Save into the other list.
  */
 @Component({
   selector: 'app-mailing-list-recipients-drawer',
@@ -77,15 +83,14 @@ export class MailingListRecipientsDrawer {
 
   protected readonly activeTab = signal<'users' | 'contacts'>('users');
 
-  protected readonly usersSelection = signal<RecipientSelection>({ selected: [], available: [] });
-  protected readonly contactsSelection = signal<RecipientSelection>({
-    selected: [],
-    available: [],
-  });
-  private usersBaseline = signal('');
-  private contactsBaseline = signal('');
+  protected readonly usersSelection = signal<RecipientSelection>(NO_RECIPIENTS);
+  protected readonly contactsSelection = signal<RecipientSelection>(NO_RECIPIENTS);
+  private usersBaseline = signal(NO_RECIPIENTS_KEY);
+  private contactsBaseline = signal(NO_RECIPIENTS_KEY);
   private usersByKey = new Map<string, User>();
   private contactsByKey = new Map<string, Contact>();
+  /** Counts the times a list was opened, so the answer to a save knows if its list is still shown. */
+  private opening = 0;
 
   protected readonly savingUsers = signal(false);
   protected readonly savingContacts = signal(false);
@@ -100,17 +105,18 @@ export class MailingListRecipientsDrawer {
   protected readonly dirty = computed(() => this.usersDirty() || this.contactsDirty());
 
   constructor() {
-    effect(() => {
+    effect((onCleanup) => {
       const list = this.mailingList();
       if (list) {
-        untracked(() => this.loadPartitions(list.mailingListId));
+        const reads = untracked(() => this.loadPartitions(list.mailingListId));
+        onCleanup(() => reads.unsubscribe());
       }
     });
   }
 
-  private loadPartitions(mailingListId: string): void {
-    this.activeTab.set('users');
-    this.api.getRecipientUsers(mailingListId).subscribe({
+  private loadPartitions(mailingListId: string): Subscription {
+    this.reset();
+    const users = this.api.getRecipientUsers(mailingListId).subscribe({
       next: (partition) => {
         this.usersByKey = new Map(
           [...partition.selectedRecipients, ...partition.availableRecipients].map((user) => [
@@ -127,7 +133,7 @@ export class MailingListRecipientsDrawer {
       },
       error: () => this.notifications.error('admin.mailingLists.recipients.loadError'),
     });
-    this.api.getRecipientContacts(mailingListId).subscribe({
+    const contacts = this.api.getRecipientContacts(mailingListId).subscribe({
       next: (partition) => {
         this.contactsByKey = new Map(
           [...partition.selectedRecipients, ...partition.availableRecipients].map((contact) => [
@@ -144,6 +150,24 @@ export class MailingListRecipientsDrawer {
       },
       error: () => this.notifications.error('admin.mailingLists.recipients.loadError'),
     });
+    const reads = new Subscription();
+    reads.add(users);
+    reads.add(contacts);
+    return reads;
+  }
+
+  /** Nothing of the list shown before stays: no recipients, no baseline and no save in flight. */
+  private reset(): void {
+    this.opening++;
+    this.activeTab.set('users');
+    this.usersSelection.set(NO_RECIPIENTS);
+    this.contactsSelection.set(NO_RECIPIENTS);
+    this.usersBaseline.set(NO_RECIPIENTS_KEY);
+    this.contactsBaseline.set(NO_RECIPIENTS_KEY);
+    this.usersByKey = new Map();
+    this.contactsByKey = new Map();
+    this.savingUsers.set(false);
+    this.savingContacts.set(false);
   }
 
   protected saveUsers(): void {
@@ -152,16 +176,19 @@ export class MailingListRecipientsDrawer {
     const users = this.usersSelection()
       .selected.map((item) => this.usersByKey.get(item.key))
       .filter((user): user is User => user !== undefined);
+    const opening = this.opening;
     this.savingUsers.set(true);
     this.api.updateRecipientUsers(list.mailingListId, users).subscribe({
       next: () => {
-        this.savingUsers.set(false);
-        this.usersBaseline.set(selectionKeyJson(this.usersSelection()));
+        if (opening === this.opening) {
+          this.savingUsers.set(false);
+          this.usersBaseline.set(selectionKeyJson(this.usersSelection()));
+        }
         this.notifications.success('admin.mailingLists.recipients.savedUsers');
         this.saved.emit();
       },
       error: () => {
-        this.savingUsers.set(false);
+        if (opening === this.opening) this.savingUsers.set(false);
         this.notifications.error('admin.mailingLists.recipients.saveError');
       },
     });
@@ -173,16 +200,19 @@ export class MailingListRecipientsDrawer {
     const contacts = this.contactsSelection()
       .selected.map((item) => this.contactsByKey.get(item.key))
       .filter((contact): contact is Contact => contact !== undefined);
+    const opening = this.opening;
     this.savingContacts.set(true);
     this.api.updateRecipientContacts(list.mailingListId, contacts).subscribe({
       next: () => {
-        this.savingContacts.set(false);
-        this.contactsBaseline.set(selectionKeyJson(this.contactsSelection()));
+        if (opening === this.opening) {
+          this.savingContacts.set(false);
+          this.contactsBaseline.set(selectionKeyJson(this.contactsSelection()));
+        }
         this.notifications.success('admin.mailingLists.recipients.savedContacts');
         this.saved.emit();
       },
       error: () => {
-        this.savingContacts.set(false);
+        if (opening === this.opening) this.savingContacts.set(false);
         this.notifications.error('admin.mailingLists.recipients.saveError');
       },
     });
