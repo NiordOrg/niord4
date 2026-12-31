@@ -72,6 +72,11 @@ pre, code, tt, kbd, samp {
     font-family: "Liberation Sans", Courier;
 }
 
+/* A line longer than the page is wide goes on in the next line; without this it runs off the page */
+pre {
+    white-space: pre-wrap;
+}
+
 a {
     color: #000000;
     text-decoration: none;

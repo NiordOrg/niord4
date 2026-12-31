@@ -214,6 +214,18 @@ class FmTemplatePrintCleaningTest {
         }
     }
 
+    /** A code block of the editor keeps its lines and its columns in every report that prints the details */
+    @ParameterizedTest
+    @ValueSource(strings = { "message-list-pdf", "fa-list-pdf", "nm-report-pdf", "nm-almanac-report-pdf",
+            "nm-annex-report-pdf", "nm-accumulated-report-pdf" })
+    void aReportKeepsTheLinesOfACodeBlock(String report) throws Exception {
+        String text = pdf(builder("templates/messages/" + report + ".ftl", List.of(message(1, "TitleOne",
+                "<p>Before</p><pre><code>buoy A   5 m\nbuoy BB  7 m</code></pre>"))));
+
+        assertTrue(text.lines().anyMatch(line -> line.strip().equals("buoy A   5 m")), text);
+        assertTrue(text.lines().anyMatch(line -> line.strip().equals("buoy BB  7 m")), text);
+    }
+
     /** The temporary and preliminary notices only: the others are named, and nothing is refused for them */
     @Test
     void aReportThatLeavesMessagesOutNamesThem() throws Exception {
