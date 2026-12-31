@@ -2,10 +2,10 @@ import { TestBed } from '@angular/core/testing';
 import { provideHttpClient } from '@angular/common/http';
 import { provideHttpClientTesting } from '@angular/common/http/testing';
 import { By } from '@angular/platform-browser';
-import { Feature, type Map as OlMap } from 'ol';
+import { Feature, MapBrowserEvent, type Map as OlMap } from 'ol';
 import Collection from 'ol/Collection';
 import { GeoJSON } from 'ol/format';
-import { LineString, Point } from 'ol/geom';
+import { type Geometry, LineString, Point, type Polygon } from 'ol/geom';
 import DragAndDrop, { DragAndDropEvent } from 'ol/interaction/DragAndDrop';
 import Modify, { ModifyEvent } from 'ol/interaction/Modify';
 import Translate, { TranslateEvent } from 'ol/interaction/Translate';
@@ -17,6 +17,8 @@ import { DomainFacade } from '../../../core/domain/facades/domain.facade';
 import { provideFakeAuthFacade } from '../../testing/fake-auth';
 import { provideTestTransloco } from '../../testing/transloco-testing';
 import type { GeometryFeatureCollection } from '../../models/geometry.model';
+import { readCoordNames } from './geometry-tree/coord-names';
+import { geometryToTree, positionCoordinatesByIndex } from './geometry-tree/geometry-tree-model';
 import { OlEditorLayer } from './ol-editor-layer/ol-editor-layer';
 import { GeometryEditor } from './geometry-editor';
 
@@ -578,5 +580,294 @@ describe('GeometryEditor (the order of the features)', () => {
     editor.layer.addFeatures([newPoint('new', 5)]);
 
     expect(editor.shown()).toEqual(['P01', 'L', 'P03', 'new']);
+  });
+});
+
+// The name of a corner is stored under the corner's number, so a corner added or deleted before it
+// must move the name along. These tests drive OpenLayers' own Modify with pointer events, so that
+// the corners change exactly as they do under the mouse.
+describe('GeometryEditor (the names of corners added and deleted on the map)', () => {
+  type LonLat = readonly [number, number];
+  type Names = Record<number, string>;
+
+  // The corners go round from the south-west; every edge is long at the resolution set below.
+  const SW: LonLat = [0, 50];
+  const SE: LonLat = [10, 50];
+  const NE: LonLat = [10, 55];
+  const NW: LonLat = [0, 55];
+  const HOLE: readonly LonLat[] = [
+    [4, 52],
+    [6, 52],
+    [6, 53],
+    [4, 53],
+  ];
+  const closed = (ring: readonly LonLat[]) => [...ring, ring[0]];
+  const area = (...rings: (readonly LonLat[])[]) => ({
+    type: 'Polygon',
+    coordinates: rings.map(closed) as unknown,
+  });
+  const line = (...corners: LonLat[]) => ({
+    type: 'LineString',
+    coordinates: corners as unknown,
+  });
+
+  function open(names: Names, geometry: { type: string; coordinates?: unknown }) {
+    const properties = Object.fromEntries(
+      Object.entries(names).flatMap(([index, name]) => [
+        [`name:${index}:en`, name],
+        [`name:${index}:da`, `${name} da`],
+      ]),
+    );
+    const { fixture, view } = setup({
+      type: 'FeatureCollection',
+      features: [{ type: 'Feature', properties, geometry }],
+    } as unknown as GeometryFeatureCollection);
+    view.drawMode.set('select');
+    fixture.detectChanges();
+    TestBed.tick();
+
+    const layer = fixture.debugElement.query(By.directive(OlEditorLayer))
+      .componentInstance as OlEditorLayer;
+    const map = (layer as unknown as { shell: { map(): OlMap | undefined } }).shell.map();
+    if (!map) throw new Error('the editor rendered no map');
+    // jsdom draws no frame, and without one the map turns no coordinate into a pixel.
+    const metresPerPixel = 1000;
+    map.getView().setResolution(metresPerPixel);
+    map.getPixelFromCoordinate = ([x, y]) => [x / metresPerPixel, -y / metresPerPixel];
+    const modify = map
+      .getInteractions()
+      .getArray()
+      .find((i) => i instanceof Modify);
+    if (!modify) throw new Error('no Modify interaction on the map');
+
+    const feature = () => view.features()[0] as Feature;
+    const send = (type: string, at: LonLat, shiftKey = false) => {
+      const original = {
+        isPrimary: true,
+        button: 0,
+        pointerId: 1,
+        shiftKey,
+        preventDefault: () => undefined,
+      };
+      const event = new MapBrowserEvent(type, map, original as unknown as PointerEvent);
+      event.coordinate = fromLonLat([...at]);
+      (event as unknown as { activePointers: unknown[] }).activePointers =
+        type === 'pointerup' ? [] : [original];
+      modify.handleEvent(event);
+    };
+    const select = () => layer.selectFeatures([String(feature().getId())]);
+    select();
+
+    return {
+      fixture,
+      view,
+      feature,
+      select,
+      send,
+      drag: (from: LonLat, to: LonLat) => {
+        send('pointermove', from);
+        send('pointerdown', from);
+        send('pointerdrag', to);
+        send('pointerup', to);
+      },
+      shiftClick: (at: LonLat) => {
+        send('pointermove', at, true);
+        send('pointerdown', at, true);
+        send('pointerup', at, true);
+        send('singleclick', at, true);
+      },
+      /** Each name in `lang` with the position that the editor's own numbering gives it. */
+      named: (lang = 'en') => namedPositions(feature(), lang),
+    };
+  }
+
+  /** Name to "lon lat"; a name whose number has no position (a ring's closing one) says so. */
+  function namedPositions(feature: Feature, lang: string): Record<string, string> {
+    const tree = geometryToTree(feature.getGeometry() as Geometry);
+    const positions = positionCoordinatesByIndex(tree);
+    return Object.fromEntries(
+      readCoordNames(feature)
+        .filter((name) => name.lang === lang)
+        .map((name) => {
+          const at = positions.get(name.coordIndex);
+          const text = at ? toText(toLonLat(at)) : `no position ${name.coordIndex}`;
+          return [String(name.value), text];
+        }),
+    );
+  }
+
+  const toText = ([lon, lat]: readonly number[]) => `${Math.round(lon)} ${Math.round(lat)}`;
+
+  const FOUR: Names = { 0: 'SW', 1: 'SE', 2: 'NE', 3: 'NW' };
+  const FOUR_IN_PLACE = { SW: '0 50', SE: '10 50', NE: '10 55', NW: '0 55' };
+  const without = (names: Record<string, string>, gone: string) =>
+    Object.fromEntries(Object.entries(names).filter(([name]) => name !== gone));
+
+  it.each<[string, LonLat, LonLat]>([
+    ['first', [5, 50], [5, 48]],
+    ['second', [10, 52.5], [13, 52.5]],
+    ['closing', [0, 52.5], [-3, 52.5]],
+  ])("keeps the names when a corner is dragged out of an area's %s edge", (_, from, to) => {
+    const editor = open(FOUR, area([SW, SE, NE, NW]));
+
+    editor.drag(from, to);
+
+    expect((editor.feature().getGeometry() as Polygon).getCoordinates()[0]).toHaveLength(6);
+    expect(editor.named()).toEqual(FOUR_IN_PLACE);
+    expect(editor.named('da')).toEqual({
+      'SW da': '0 50',
+      'SE da': '10 50',
+      'NE da': '10 55',
+      'NW da': '0 55',
+    });
+  });
+
+  it.each<[string, LonLat]>([
+    ['SW', SW],
+    ['SE', SE],
+    ['NE', NE],
+    ['NW', NW],
+  ])("deletes the name of an area's corner %s with it and keeps the others", (name, at) => {
+    const editor = open(FOUR, area([SW, SE, NE, NW]));
+
+    editor.shiftClick(at);
+
+    expect((editor.feature().getGeometry() as Polygon).getCoordinates()[0]).toHaveLength(4);
+    expect(editor.named()).toEqual(without(FOUR_IN_PLACE, name));
+  });
+
+  it('keeps every name when an area has no corner to spare', () => {
+    const editor = open({ 0: 'SW', 1: 'SE', 2: 'NE' }, area([SW, SE, NE]));
+
+    editor.shiftClick(SE);
+
+    expect(editor.named()).toEqual(without(FOUR_IN_PLACE, 'NW'));
+  });
+
+  it('keeps the names when a corner is only moved', () => {
+    const editor = open(FOUR, area([SW, SE, NE, NW]));
+
+    editor.drag(SW, [-3, 48]);
+
+    expect(editor.named()).toEqual({ ...FOUR_IN_PLACE, SW: '-3 48' });
+  });
+
+  it.each<[string, LonLat, LonLat]>([
+    ['first', [5, 50], [5, 48]],
+    ['last', [5, 55], [5, 57]],
+  ])("keeps the names when a corner is dragged out of a line's %s stretch", (_, from, to) => {
+    const editor = open(FOUR, line(SW, SE, NE, NW));
+
+    editor.drag(from, to);
+
+    expect((editor.feature().getGeometry() as LineString).getCoordinates()).toHaveLength(5);
+    expect(editor.named()).toEqual(FOUR_IN_PLACE);
+  });
+
+  it.each<[string, LonLat]>([
+    ['SW', SW],
+    ['SE', SE],
+    ['NW', NW],
+  ])("deletes the name of a line's position %s with it and keeps the others", (name, at) => {
+    const editor = open(FOUR, line(SW, SE, NE, NW));
+
+    editor.shiftClick(at);
+
+    expect((editor.feature().getGeometry() as LineString).getCoordinates()).toHaveLength(3);
+    expect(editor.named()).toEqual(without(FOUR_IN_PLACE, name));
+  });
+
+  // The outline's four corners and its closing position take the numbers 0-4, the hole starts at 5.
+  const WITH_HOLE: Names = { ...FOUR, 5: 'H1', 6: 'H2', 7: 'H3', 8: 'H4' };
+  const HOLE_IN_PLACE = { H1: '4 52', H2: '6 52', H3: '6 53', H4: '4 53' };
+
+  it('keeps the names of a hole when the outline gets or loses a corner', () => {
+    const editor = open(WITH_HOLE, area([SW, SE, NE, NW], HOLE));
+
+    editor.drag([0, 52.5], [-3, 52.5]);
+    expect(editor.named()).toEqual({ ...FOUR_IN_PLACE, ...HOLE_IN_PLACE });
+
+    editor.shiftClick(SW);
+    expect(editor.named()).toEqual({ ...without(FOUR_IN_PLACE, 'SW'), ...HOLE_IN_PLACE });
+  });
+
+  it('keeps the names when a hole gets or loses a corner', () => {
+    const editor = open(WITH_HOLE, area([SW, SE, NE, NW], HOLE));
+
+    editor.drag([6, 52.5], [7, 52.5]);
+    expect(editor.named()).toEqual({ ...FOUR_IN_PLACE, ...HOLE_IN_PLACE });
+
+    editor.shiftClick(HOLE[0]);
+    expect(editor.named()).toEqual({ ...FOUR_IN_PLACE, ...without(HOLE_IN_PLACE, 'H1') });
+  });
+
+  it('keeps the names of every area when a corner two areas share is deleted', () => {
+    const west = closed([SW, SE, NE, NW]);
+    const east = closed([SE, [20, 50], [20, 55], NE]);
+    const editor = open(
+      { ...FOUR, 5: 'E1', 6: 'E2', 7: 'E3', 8: 'E4' },
+      { type: 'MultiPolygon', coordinates: [[west], [east]] },
+    );
+
+    editor.shiftClick(SE);
+
+    expect(editor.named()).toEqual({
+      ...without(FOUR_IN_PLACE, 'SE'),
+      E2: '20 50',
+      E3: '20 55',
+      E4: '10 55',
+    });
+  });
+
+  it('keeps the names while the new corner is still being dragged', () => {
+    const editor = open(FOUR, area([SW, SE, NE, NW]));
+
+    editor.send('pointermove', [5, 50]);
+    editor.send('pointerdown', [5, 50]);
+    editor.send('pointerdrag', [5, 48]);
+
+    expect(editor.named()).toEqual(FOUR_IN_PLACE);
+  });
+
+  it('keeps the names through several changes, and saves them so', () => {
+    const editor = open(FOUR, area([SW, SE, NE, NW]));
+    const emitted: GeometryFeatureCollection[] = [];
+    editor.fixture.componentInstance.geometryChange.subscribe((g) => emitted.push(g));
+
+    editor.drag([5, 50], [5, 48]);
+    editor.drag([10, 52.5], [13, 52.5]);
+    editor.shiftClick(SW);
+    editor.view.commit();
+
+    expect(editor.named()).toEqual(without(FOUR_IN_PLACE, 'SW'));
+    const properties = emitted[0].features[0].properties as Record<string, unknown>;
+    // The outline is now: the new corner in the south, SE, the new corner in the east, NE, NW.
+    expect(Object.keys(properties).filter((key) => key.endsWith(':en'))).toHaveLength(3);
+    expect(properties).toMatchObject({ 'name:1:en': 'SE', 'name:3:en': 'NE', 'name:4:en': 'NW' });
+  });
+
+  it('undoes and redoes the corner and its name together', async () => {
+    const editor = open(FOUR, area([SW, SE, NE, NW]));
+    const settle = () => Promise.resolve();
+    editor.drag([5, 50], [5, 48]);
+    await settle();
+    editor.shiftClick(SE);
+    await settle();
+    expect(editor.named()).toEqual(without(FOUR_IN_PLACE, 'SE'));
+
+    editor.view.undo();
+    expect(editor.named()).toEqual(FOUR_IN_PLACE);
+    editor.view.undo();
+    expect(editor.named()).toEqual(FOUR_IN_PLACE);
+    expect((editor.feature().getGeometry() as Polygon).getCoordinates()[0]).toHaveLength(5);
+
+    editor.view.redo();
+    editor.view.redo();
+    expect(editor.named()).toEqual(without(FOUR_IN_PLACE, 'SE'));
+
+    editor.view.undo();
+    editor.select();
+    editor.shiftClick(NE);
+    expect(editor.named()).toEqual(without(FOUR_IN_PLACE, 'NE'));
   });
 });

@@ -1,4 +1,8 @@
 import type { Feature as OlFeature } from 'ol';
+import type { Coordinate } from 'ol/coordinate';
+import type Geometry from 'ol/geom/Geometry';
+
+import { geometryToTree, type TreeNode } from './geometry-tree-model';
 
 /** Matches a per-coordinate name key: `name:<coordIndex>:<lang>`. */
 const COORD_NAME_KEY = /^name:(\d+):([a-zA-Z_]+)$/;
@@ -66,4 +70,61 @@ export function applyCoordNameUpdates(
   for (const entry of reinserted) {
     feature.set(entry.key, entry.value);
   }
+}
+
+/** The corners of one line or one ring of an area (without its closing position). */
+export interface CornerList {
+  /** The coordinate index of the first corner, by which the names are keyed. */
+  readonly coordIndex: number;
+  readonly corners: readonly Coordinate[];
+}
+
+/** The corners of a geometry, one list for each of its lines and rings, in index order. */
+export function readCornerLists(geometry: Geometry): CornerList[] {
+  const lists: CornerList[] = [];
+  const collect = (node: TreeNode): void => {
+    const corners = node.children.flatMap((child) => (child.coordinate ? [child.coordinate] : []));
+    if (corners.length > 0) lists.push({ coordIndex: node.coordIndex, corners });
+    else node.children.forEach(collect);
+  };
+  collect(geometryToTree(geometry));
+  return lists;
+}
+
+/**
+ * Lets the names follow their corners after one edit on the map, where OpenLayers changes the
+ * geometry and does not say which corner it added or deleted. `before` and `after` are the corners
+ * on each side of that edit, in which no corner may also have moved: the first corner that differs
+ * is then the one added or deleted.
+ */
+export function followCornerEdit(
+  feature: OlFeature,
+  before: readonly CornerList[],
+  after: readonly CornerList[],
+): void {
+  // The last list first, so that the indexes of the lists still to come hold.
+  for (let i = before.length - 1; i >= 0; i--) {
+    const { coordIndex, corners } = before[i];
+    const now = after[i]?.corners ?? [];
+    const added = now.length - corners.length;
+    if (added === 0) continue;
+
+    const shorter = Math.min(corners.length, now.length);
+    let same = 0;
+    while (same < shorter && isSamePlace(corners[same], now[same])) same++;
+    const from = coordIndex + same;
+    applyCoordNameUpdates(
+      feature,
+      added > 0
+        ? [{ type: 'offset', fromIndex: from, offset: added }]
+        : [
+            { type: 'remove', fromIndex: from, toIndex: from - added },
+            { type: 'offset', fromIndex: from - added, offset: added },
+          ],
+    );
+  }
+}
+
+function isSamePlace(a: Coordinate, b: Coordinate): boolean {
+  return a[0] === b[0] && a[1] === b[1];
 }

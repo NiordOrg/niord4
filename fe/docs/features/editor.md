@@ -591,9 +591,12 @@ operations (subtract / intersect / union) are deliberately not offered.
 Per-coordinate names are feature properties keyed `name:<coordIndex>:<lang>`, where `coordIndex` is
 a breadth-first index over the feature's serialized coordinates that **matches the on-map label
 index**. Per-feature names use `name:<lang>`. Any operation that changes coordinate order (merge,
-split, convert, vertex insert/delete in the tree) must offset those indices, or labels silently
-attach to the wrong points; folder nodes in the tree carry the `[coordIndex, coordIndex + count)`
-span they cover, including a polygon ring's skipped closing vertex.
+split, convert, vertex insert/delete in the tree or on the map) must offset those indices, or labels
+silently attach to the wrong points; folder nodes in the tree carry the
+`[coordIndex, coordIndex + count)` span they cover, including a polygon ring's skipped closing vertex.
+OpenLayers' `Modify` does not say which vertex it inserted or deleted, so the editor layer compares
+the vertices before and after each single geometry change between `modifystart` and `modifyend`: over
+the whole drag a vertex can be both inserted and moved.
 
 At the message level, `startCoordIndex` is re-threaded across all parts on every structural or
 geometry commit **and on every load**, delegating each feature's coordinate count to the geometry
