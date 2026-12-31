@@ -18,7 +18,6 @@ package org.niord.core.publication.series;
 
 import jakarta.inject.Inject;
 
-import org.niord.core.publication.series.resolve.GapDetection;
 import org.niord.core.publication.series.vo.IssueReleaseVo;
 import org.niord.core.service.BaseService;
 import org.springframework.stereotype.Service;
@@ -107,7 +106,7 @@ public class IssueSuccession extends BaseService {
     PublicationIssue nextAfter(PublicationSeries series, Date stamp) {
         PublicationIssue next = unshapedNext(series, stamp);
         // The same shaping a hand-created issue gets, from the same helper: the
-        // nominal close one cadence period on, the edition, the numbers that close
+        // planned close on the series' schedule, the edition, the numbers that close
         // derives, and the per-language names. Without it the successor an admin finds every
         // week has no effective cut-off, sorts below every dated issue in its own
         // series, and the gap detector proposes a MISSING row for the very period
@@ -122,8 +121,10 @@ public class IssueSuccession extends BaseService {
         next.setPublicId(java.util.UUID.randomUUID().toString());
         next.setRepoPath("publications/" + next.getPublicId());
         next.setStatus(IssueStatus.OPEN);
-        // Chained off the STAMP, not a nominal plus-one-period. That chaining is
-        // what removes the drift the nominal calculation accumulated.
+        // OPENS at the STAMP, not at the time that was planned: the messages
+        // published between the two belong to one issue and no more. Where it
+        // closes is the schedule's (CutoffSchedule), so a late release does not
+        // move the ones after it.
         //
         // ONLY WHERE THE PERIODS TILE. An in-force issue says what stood at one
         // instant, so it has one bound and the create path refuses a second; its
@@ -136,7 +137,7 @@ public class IssueSuccession extends BaseService {
             // THE SAME CHAINING, expressed on the only bound this issue has.
             //
             // A tiling successor pins itself to the stamp by writing it as the
-            // lower bound, and the shaping then closes it one period on. An
+            // lower bound, and the shaping then closes it on the schedule. An
             // in-force successor has no lower bound to write, so writing nothing
             // would leave the shaping to go looking for a neighbour to measure
             // from -- and the newest neighbour is not necessarily the issue just
@@ -144,14 +145,10 @@ public class IssueSuccession extends BaseService {
             // nominal close that can sit later than this one, and the guard above
             // lets it through because it is neither open nor stamped ahead. The
             // close is therefore computed here, from the instant just stamped, so
-            // "one period after the cut-off this release recorded" is what the
+            // the scheduled time after the cut-off this release recorded is what the
             // successor carries rather than what a query happened to return.
-            long period = GapDetection.periodMillisOf(series.getCadence().name(),
-                    series.cutoffZone(), stamp);
-            if (period > 0) {
-                next.setIntervalTo(new Date(stamp.getTime() + period));
-                next.setIntervalToSource(IntervalBoundSource.NOMINAL);
-            }
+            next.setIntervalTo(CutoffSchedule.nextAfter(series, stamp));
+            next.setIntervalToSource(IntervalBoundSource.NOMINAL);
         }
 
         // One desc row per configured language, exactly as a hand-created issue

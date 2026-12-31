@@ -113,7 +113,7 @@ catalogued in [`DATA-MODEL.md`](DATA-MODEL.md).
 
 **A cadence opens its own next issue.** Having a frequency _is_ the statement that the successor opens
 itself when the current issue is published, whatever the time relation — an in-force successor is created
-with no period start and its end one cadence period after the stamp. Having no cadence is the statement
+with no period start and its end at the schedule's next time after the stamp (below, _The planned cut-off_). Having no cadence is the statement
 that each issue is made by hand. The editor states the answer rather than offering a control the server
 would refuse, and a stored value that contradicts the cadence heals on the next save.
 
@@ -149,6 +149,20 @@ publication and editable in series settings. It is a **default, never a rule**: 
 cannot end in the future without claiming to contain messages nobody has published.
 
 Next issue starts exactly at the previous stamped cut-off — chaining, on tiling series.
+
+**The planned cut-off** of the next issue is the series' next scheduled time (nominal weekday, day of the
+month, month and time, in the owner domain's zone) after the cut-off just stamped. If that would make the
+period shorter than half a normal one, it is the scheduled time after it. A series whose schedule is not
+complete keeps the cut-off plus one period. So a week published ten hours late does not move the weeks
+after it, and a yearly edition published two days early is followed by one that closes a year later, not two
+days later. The successor, the draft, an issue made by hand, the missing and upcoming rows and the expected
+public period all take it from one function, `CutoffSchedule.nextAfter`. The first edition of an in-force
+series still closes at its declared start.
+
+**A new edition is for the period of the issue it replaces**, on a series whose issues tile: it is created
+with that issue's period start and, as its planned cut-off, that issue's cut-off. The overlap check leaves
+out exactly the issue the edition replaces, and the ones that issue replaced in turn; every other published
+issue still refuses it. An in-force edition has no period to take over.
 
 ### Nominal vs stamped, and two provenance vocabularies
 
@@ -436,7 +450,7 @@ correcting its end is two writes with an issue standing between them whose perio
 
 A missing period in the archive is clickable: retro-create prefills from the neighbouring cut-offs with a
 live preview. Its bounds say where they came from like any other issue's: the neighbour's stamp, the
-cadence, or the hand that typed them. `RECOVERED` is only for a bound read back out of the archive.
+schedule, or the hand that typed them. `RECOVERED` is only for a bound read back out of the archive.
 
 ### Publish
 

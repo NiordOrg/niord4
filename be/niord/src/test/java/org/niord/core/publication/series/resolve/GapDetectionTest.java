@@ -90,6 +90,12 @@ public class GapDetectionTest {
         assertEquals(week34, gaps.get(0).from());
         assertEquals(at(start + WEEK), gaps.get(0).to());
 
+        // A release some hours past the planned time, or a day before it, is still that week's.
+        for (long off : List.of(10 * 3600_000L, -24 * 3600_000L)) {
+            assertEquals(1, GapDetection.withdrawn(gate, week34, week36, List.of(at(start + WEEK + off)), WEEK).size(),
+                    "withdrawn " + off + " ms from the planned close");
+        }
+
         // A withdrawal outside the stretch says nothing about it.
         assertTrue(GapDetection.withdrawn(gate, week34, week36, List.of(at(start + 5 * WEEK)), WEEK).isEmpty());
     }

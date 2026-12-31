@@ -738,7 +738,8 @@ public class IssueEditService extends BaseService {
         // reason: an edited interval that reaches back inside a released issue's
         // period would republish that week's messages under a second name. The
         // issue being edited is excluded from the test -- it is allowed to overlap
-        // where it already was.
+        // where it already was -- and so is the issue a new edition replaces, whose
+        // period is the edition's own.
         if (fromChanged) {
             lifecycle.assertNoOverlap(issue.getSeries(), from, issue);
         }

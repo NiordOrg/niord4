@@ -193,6 +193,13 @@ public class IssueLifecycleService extends BaseService {
      * do about a wrong published document, refused on behalf of the document they
      * had already withdrawn. Nothing publishes twice as a result, because the
      * retired issue is off the public list -- what is on it is the replacement.
+     *
+     * A NEW EDITION IS FOR THE PERIOD OF THE ISSUE IT REPLACES (the owner's ruling),
+     * so that issue does not stand in its way, nor do the ones that issue replaced.
+     * Every other published issue does.
+     *
+     * @param ignoring the issue whose own period is asked about, left out together
+     *                 with the issues it replaces, or null
      */
     public void assertNoOverlap(PublicationSeries series, Date intervalFrom, PublicationIssue ignoring) {
         if (series == null || intervalFrom == null
@@ -206,8 +213,9 @@ public class IssueLifecycleService extends BaseService {
                 .setParameter("st", IssuePublishService.COVERING_STATUSES)
                 .getResultList();
 
+        Set<Integer> own = withTheIssuesItReplaces(ignoring);
         for (PublicationIssue other : released) {
-            if (ignoring != null && other.getId() != null && other.getId().equals(ignoring.getId())) {
+            if (own.contains(other.getId())) {
                 continue;
             }
             Date closed = other.effectiveCutoff();
@@ -223,6 +231,16 @@ public class IssueLifecycleService extends BaseService {
                                 + "them twice under two names.");
             }
         }
+    }
+
+    /** The ids of the issue itself, the issue it supersedes, the one that superseded, and so on; empty for null. */
+    private static Set<Integer> withTheIssuesItReplaces(PublicationIssue issue) {
+        Set<Integer> ids = new HashSet<>();
+        PublicationIssue edition = issue;
+        while (edition != null && ids.add(edition.getId())) {
+            edition = edition.getSupersedes();
+        }
+        return ids;
     }
 
     /**
@@ -251,12 +269,7 @@ public class IssueLifecycleService extends BaseService {
                 || series.getTimeRelation() == null || !series.getTimeRelation().tiles()) {
             return;
         }
-        // The issue itself and the issues it supersedes
-        Set<Integer> own = new HashSet<>();
-        PublicationIssue edition = issue;
-        while (edition != null && own.add(edition.getId())) {
-            edition = edition.getSupersedes();
-        }
+        Set<Integer> own = withTheIssuesItReplaces(issue);
         List<PublicationIssue> released = em.createQuery(
                         "SELECT i FROM PublicationIssue i WHERE i.series = :s AND i.status IN :st "
                                 + "ORDER BY i.id DESC", PublicationIssue.class)
@@ -306,7 +319,13 @@ public class IssueLifecycleService extends BaseService {
     }
 
     /**
-     * A new edition of an in-force publication, superseding an existing one.
+     * A new edition of a published issue, superseding it.
+     *
+     * WHERE ISSUES TILE IT TAKES OVER THE PERIOD of the issue it supersedes, the
+     * start and the cut-off, unless the caller names another start. Without a period
+     * it would list every message the criteria ever matched, and could not be
+     * published. Anywhere else there is no period to take over: the cut-off is set
+     * when the edition is published.
      *
      * The LINK is made here, where it cannot be forgotten; the WINDOW changes
      * hands in the publish that takes over, where the successor becomes
@@ -342,8 +361,14 @@ public class IssueLifecycleService extends BaseService {
         }
 
         PublicationSeries series = predecessor.getSeries();
-        assertNoOverlap(series, intervalFrom, predecessor);
-        PublicationIssue edition = newIssue(series, intervalFrom, IntervalBoundSource.MANUAL);
+        Date opened = predecessor.getIntervalFrom();
+        boolean samePeriod = series.getTimeRelation() != null && series.getTimeRelation().tiles()
+                && opened != null && (intervalFrom == null || intervalFrom.getTime() == opened.getTime());
+        assertNoOverlap(series, samePeriod ? opened : intervalFrom, predecessor);
+        PublicationIssue edition = samePeriod
+                ? newIssue(series, opened, predecessor.getIntervalFromSource(),
+                        predecessor.effectiveCutoff(), IssueListService.cutoffSourceOf(predecessor))
+                : newIssue(series, intervalFrom, IntervalBoundSource.MANUAL, null, null);
         edition.setSupersedes(predecessor);
         // The number that tells the two apart, and then the names again -- a
         // pattern that names the edition has to render the one this issue
@@ -365,10 +390,6 @@ public class IssueLifecycleService extends BaseService {
         audit.created(edition, actor, AuditAction.CREATED_NEW_EDITION);
         audit.supersededBy(predecessor, edition, actor);
         return edition;
-    }
-
-    private PublicationIssue newIssue(PublicationSeries series, Date intervalFrom, IntervalBoundSource source) {
-        return newIssue(series, intervalFrom, source, null, null);
     }
 
     /**
