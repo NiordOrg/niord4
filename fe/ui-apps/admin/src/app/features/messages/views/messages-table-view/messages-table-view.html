@@ -8,7 +8,14 @@
   @if (facade.list.messages().length === 0 && !facade.list.loading()) {
     <app-empty-search-result />
   } @else {
-    <table class="message-table">
+    <!--
+      Below `xl` the six columns do not fit as they stand, and what sticks out is cut off: the cog and
+      the star first. There the cells are padded less, a date may wrap, and a long word of a title or an
+      area breaks when nothing else gives room.
+    -->
+    <table
+      class="message-table max-xl:[&_:is(td,th)]:px-2 max-xl:[&_app-message-event-dates_span]:whitespace-normal"
+    >
       <thead>
         <tr>
           <th [attr.aria-sort]="idAriaSort()">
@@ -115,7 +122,7 @@
             The row's one tab stop. Named after the message where the title is
             empty, so the link still says what it opens.
           -->
-            <td>
+            <td class="max-xl:wrap-anywhere">
               <a
                 appRowLinkAnchor
                 class="row-link block"
@@ -123,7 +130,9 @@
                 >{{ title(entry.message) }}</a
               >
             </td>
-            <td><app-message-areas [areas]="entry.message.areas" /></td>
+            <td class="max-xl:wrap-anywhere">
+              <app-message-areas [areas]="entry.message.areas" />
+            </td>
             <!-- leading-[0] removes the cell's line-height strut so the inline-flex
                icon centers on the cell middle instead of the text baseline. -->
             <td class="text-center leading-[0]">

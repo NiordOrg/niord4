@@ -2,6 +2,7 @@ import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { signal, WritableSignal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
+import { By } from '@angular/platform-browser';
 import { provideRouter } from '@angular/router';
 import { TranslocoService } from '@jsverse/transloco';
 import { of } from 'rxjs';
@@ -14,6 +15,7 @@ import { DomainFacade } from '../../../../core/domain/facades/domain.facade';
 import { provideFakeAuthFacade, type FakeAuthOptions } from '../../../../shared/testing/fake-auth';
 import { provideTestTransloco } from '../../../../shared/testing/transloco-testing';
 import { TagsApiService } from '../../services/api/tags-api.service';
+import { SingleTagField } from '../../../../shared/forms/single-tag-field/single-tag-field';
 import { MessageImportDialog } from './message-import-dialog';
 
 const API_BASE_URL = '/rest';
@@ -225,6 +227,14 @@ describe('MessageImportDialog — upload FormData assembly', () => {
 
     req.flush('ok');
     http.verify();
+  });
+
+  it('picks a tag it may add messages to: the backend refuses a public tag of another domain', () => {
+    const { fixture, comp } = setup();
+    comp.open();
+    fixture.detectChanges();
+    const field = fixture.debugElement.query(By.directive(SingleTagField));
+    expect((field.componentInstance as SingleTagField).changesTag()).toBe(true);
   });
 
   it('does not post when no file has been selected', () => {

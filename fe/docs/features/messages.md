@@ -24,7 +24,10 @@ lazy-loaded. `''` redirects to `table`, and `**` falls back to `table`.
 **Below `md` the table gives way to the Details view.** Its six columns do not fit, so
 `MessagesTableView` renders `MessagesDetailsView` in its place (the owner's ruling of 2026-12-31). The
 address stays `/messages/table`, so a link opens on any screen and turning the phone brings the table
-back. The narrow bar names the Details view there and does not offer Table.
+back. The narrow bar names the Details view there and does not offer Table. From `md` up to `xl` the
+table stands, drawn tighter: less padding, dates that wrap, and long words of titles and areas that break
+when nothing else gives room. Without that the cog and the star were pushed past the edge of a phone on
+its side and of a tablet held upright, where the layout cuts them off.
 
 The shell route provides three things every child depends on, and the app would misbehave without
 them: `TAG_SELECTION_STORE` → `LastTagSelectionService`, `MessageTagActionsService`, and
@@ -479,7 +482,8 @@ exist after switching.
 
 A public tag of **another domain** carries `otherDomain: true` in the answers of the three tag reads
 (`/tags/search`, `/tags/tag/{ids}`, `/tags/message/{uid}`). It can be read and filtered by, but the backend
-refuses any change of it with 403, so the picker's `add` mode and "Remove from…" leave it out, and the tag
+refuses any change of it with 403, so the picker's `add` mode, "Remove from…" in the message's menu, and the
+single-tag field of the import and of the firing area messages (`changesTag`) leave it out, and the tag
 manager lists it with Duplicate only. The rule is the backend's
 (`MessageTagService.belongsToAnotherDomain`); the client reads the mark and never compares domains.
 

@@ -228,7 +228,7 @@ image::AreasFiringGenerateDialog.png[The Generate Firing Area Messages dialog, 2
 
 * *Message series*: the series of the current domain the messages are written in. Required.
 * *Message tag*: optionally, a tag the messages are put in, so you can find them together. A public
-  tag of another domain is refused, and no message is made. The list holds at most 1,000 tags and says
+  tag of another domain is not listed, since only that domain can change it. The list holds at most 1,000 tags and says
   so when there may be more; search by name to find the others.
 
 *Generate messages* drafts one message for every active firing area of the domain: a miscellaneous

@@ -703,8 +703,8 @@ belongs to the current domain; _Always assign the default series below_ puts eve
 _Default message series_.
 
 |Tag|When you pick a tag, every imported message is added to it, beside the messages the tag already holds.
-You can pick your own private tags, the tags of the domain you work in, and the public tags. An import into
-a public tag that was made in another domain is refused.
+You can pick your own private tags, the tags of the domain you work in, and the public tags that were made
+in it. A public tag made in another domain is not listed, since only that domain can change it.
 |===
 
 Categories are managed by system administrators, so _Create non-existing areas, categories and charts_
@@ -912,9 +912,9 @@ messages it holds.
 
 When you add messages to tags, a tick shows that all the messages are in the tag, and a dash that
 some of them are. Ticking or unticking a tag adds the messages to it, or takes them out, at once.
-Locked tags, and public tags made in another domain, are not listed then, since you cannot change them. In the _Tag_ filter, ticking a tag
-filters the list by it instead, and locked tags, marked with a lock, are listed too. _Manage tags…_
-at the bottom opens the tag manager, and _Done_ closes the picker.
+Locked tags, and public tags made in another domain, are not listed then, since you cannot change
+them. In the _Tag_ filter, ticking a tag filters the list by it instead, and locked tags, marked with
+a lock, are listed too. _Manage tags…_ at the bottom opens the tag manager, and _Done_ closes the picker.
 
 The picker lists at most 1,000 tags, in the order of their names. When there may be more, a line
 above the tags says so; type part of a name in _Search tags_ to find the others. The list you pick a

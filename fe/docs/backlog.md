@@ -312,10 +312,6 @@ Background: [`country-deployments.md`](country-deployments.md).
 
 Background: [`features/messages.md`](features/messages.md).
 
-- **The tag dialog offers changes the backend refuses.** Unlock, edit, delete, and adding or removing
-  messages are offered on a PUBLIC tag that belongs to another domain; the backend refuses each of them from
-  any domain but the tag's own with 403, and the user sees a generic error. Hiding or disabling them needs the
-  tag's domain, which `MessageTagVo` does not carry.
 - No image or video in the attachment surfaces binds an `(error)` handler: a deleted or unreadable file renders as
   a broken image, in the thumbnail strip, the inline rendering and the preview dialog alike.
 - The preview dialog opens with an empty frame and no loading feedback, and a non-previewable file shows neither
