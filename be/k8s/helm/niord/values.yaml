@@ -139,8 +139,8 @@ app:
   # about 800 MB beside the heap. With a larger share the heap can grow until the two together pass
   # the limit, and the container is then killed for everybody; a heap that is full fails the work
   # that needed the memory, such as one very large document, and perhaps other requests of that
-  # moment, and the application goes on.
-  # The backend fetches OpenStreetMap tiles for the message map images (the osmUrl setting's host, tile.openstreetmap.org by default): where the pod
+  # moment, and the application goes on. The backend fetches OpenStreetMap tiles for the message
+  # map images (the osmUrl setting's host, tile.openstreetmap.org by default): where the pod
   # reaches the internet through a proxy, add -Dhttps.proxyHost=<host> -Dhttps.proxyPort=<port>
   # and -Dhttp.nonProxyHosts=<in-cluster hosts>. The pod runs in UTC (the image and the chart
   # set TZ, outside this value); do not add -Duser.timezone. One string that replaces this
