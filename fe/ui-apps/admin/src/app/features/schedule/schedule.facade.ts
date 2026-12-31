@@ -1,4 +1,4 @@
-import { computed, inject, Injectable, signal } from '@angular/core';
+import { computed, inject, Injectable, signal, untracked } from '@angular/core';
 import { toObservable, toSignal } from '@angular/core/rxjs-interop';
 import { of } from 'rxjs';
 import {
@@ -18,6 +18,7 @@ import { noonOfLocalDay } from '../../shared/utils/zoned-date';
 import type { AreaRef } from '../messages/models/messages-filter-params.model';
 import type { FiringAreaPeriods } from './models/firing-area-periods.model';
 import { ScheduleApiService } from './services/api/schedule-api.service';
+import { OpenPeriodRows } from './services/open-period-rows';
 
 const SEARCH_DEBOUNCE_MS = 250;
 const GROUP_LEVELS = 2;
@@ -25,12 +26,13 @@ const MS_PER_DAY = 24 * 60 * 60 * 1000;
 
 interface ScheduleState {
   readonly items: readonly FiringAreaPeriods[];
+  /** The day the items are of (the searched day anchor), once the search has answered. */
+  readonly day?: number;
   readonly loading: boolean;
   readonly error: boolean;
 }
 
 const LOADING: ScheduleState = { items: [], loading: true, error: false };
-const NONE: ScheduleState = { items: [], loading: false, error: false };
 
 /** A schedule table row, with the area-group heading set on the first row of each top-area. */
 export interface ScheduleRow {
@@ -49,6 +51,7 @@ export class ScheduleFacade {
   private readonly api = inject(ScheduleApiService);
   private readonly language = inject(LanguageService);
   private readonly domain = inject(DomainFacade);
+  private readonly openRows = inject(OpenPeriodRows);
 
   /**
    * The selected schedule day, held at browser-local noon. It travels to the server as an
@@ -96,11 +99,19 @@ export class ScheduleFacade {
                 language: t.lang,
               })
               .pipe(
-                map((items): ScheduleState => ({ items, loading: false, error: false })),
-                catchError(() => of<ScheduleState>({ items: [], loading: false, error: true })),
+                map((items) => ({ items, error: false })),
+                catchError(() => of({ items: [], error: true })),
+                map(
+                  ({ items, error }): ScheduleState => ({
+                    items: this.withOpenRows(items),
+                    day: t.date,
+                    loading: false,
+                    error,
+                  }),
+                ),
                 startWith(LOADING),
               )
-          : of(NONE),
+          : of<ScheduleState>({ items: this.withOpenRows([]), loading: false, error: false }),
       ),
     ),
     { initialValue: LOADING },
@@ -146,6 +157,38 @@ export class ScheduleFacade {
   /** The firing areas feeding the map's overlay — latched across refetches (no flicker). */
   readonly firingAreas = latchWhileSettled(this.settled, this.computedFiringAreas);
 
+  /** The day the shown rows are of — latched with them. */
+  private readonly rowsDay = latchWhileSettled(
+    this.settled,
+    computed(() => this.state().day),
+  );
+
+  /**
+   * True from a change of the day until its rows are here. The rows still are the ones of the day
+   * before then, so none may be opened: its periods would be typed on the wrong day, and be lost
+   * when the day's own rows arrive.
+   */
+  readonly dayLoading = computed(() => this.rowsDay() !== this.date().valueOf());
+
+  /**
+   * The result with every row that is open for editing: one that the search leaves out (the name
+   * filter does not match it, the search failed, or the session took a domain without a schedule)
+   * stays as it is shown, after the last row of the same top area, or first when the result has
+   * none. It is out with the next search after it is closed. The rows of another day are closed before that day is searched.
+   */
+  private withOpenRows(items: readonly FiringAreaPeriods[]): readonly FiringAreaPeriods[] {
+    const open = this.openRows.areaIds();
+    if (open.size === 0) return items;
+    const found = new Set(items.map((f) => f.area.id));
+    const topId = (f: FiringAreaPeriods) => topAreaWithinLevels(f.area, GROUP_LEVELS).id;
+    const all = [...items];
+    for (const { fap } of untracked(this.rows)) {
+      if (!open.has(fap.area.id) || found.has(fap.area.id)) continue;
+      all.splice(all.map(topId).lastIndexOf(topId(fap)) + 1, 0, fap);
+    }
+    return all;
+  }
+
   /** Shift the selected date by whole days (prev/next-day arrows), keeping local noon. */
   offsetDate(days: number): void {
     // A day of milliseconds off a noon anchor lands within an hour of noon even across a DST
@@ -154,7 +197,7 @@ export class ScheduleFacade {
   }
 
   /** Set the selected date from the picker, normalised to local noon. */
-  setDate(date: Date): void {
+  selectDay(date: Date): void {
     this.date.set(noonOfLocalDay(date));
   }
 

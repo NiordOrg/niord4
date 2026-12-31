@@ -25,11 +25,13 @@ import { MapShellService } from '@niord/map/map-shell.service';
 import { OlLayerSwitcher } from '@niord/map/ol-layer-switcher';
 import { OlMap, type OlMapView } from '@niord/map/ol-map';
 import { TreePicker } from '../../shared/components/tree-picker/tree-picker';
+import { noonOfLocalDay } from '../../shared/utils/zoned-date';
 // Sanctioned cross-feature reuse from the messages area/map kit:
 import { OlAreasLayer } from '../messages/components/map-layers/ol-areas-layer';
 import type { AreaRef } from '../messages/models/messages-filter-params.model';
 import { TimeScheduleEditor } from './components/time-schedule-editor/time-schedule-editor';
 import { ScheduleApiService } from './services/api/schedule-api.service';
+import { OpenPeriodRows } from './services/open-period-rows';
 import { ScheduleFacade } from './schedule.facade';
 
 /**
@@ -37,6 +39,10 @@ import { ScheduleFacade } from './schedule.facade';
  * bar (area-name query + area popover-select), date navigation, a top-area-grouped
  * schedule table with an inline per-row interval editor, a side-by-side
  * firing-areas map, and the Update Firing Exercises action.
+ *
+ * Firing periods typed in a row and not saved are never dropped without the app's "unsaved
+ * changes" question: another day, other areas and leaving the page ask first; the name filter
+ * keeps the open rows instead (see {@link ScheduleFacade}).
  */
 @Component({
   selector: 'app-schedule-view',
@@ -59,9 +65,12 @@ import { ScheduleFacade } from './schedule.facade';
   // The map shell is provided here so the projected layers + the layer switcher
   // (all inside <app-ol-map>) share OlMap's reused instance (skipSelf factory).
   // ConfirmService is re-provided so the component-scoped <app-confirm> renders this page's confirms.
-  providers: [ScheduleFacade, MapShellService, ConfirmService],
+  providers: [ScheduleFacade, OpenPeriodRows, MapShellService, ConfirmService],
   templateUrl: './schedule-view.html',
-  host: { class: 'flex min-w-0 flex-1 flex-col' },
+  host: {
+    class: 'flex min-w-0 flex-1 flex-col',
+    '(window:beforeunload)': 'onBeforeUnload($event)',
+  },
 })
 export class ScheduleView {
   protected readonly facade = inject(ScheduleFacade);
@@ -72,9 +81,19 @@ export class ScheduleView {
   private readonly confirm = inject(ConfirmService);
   private readonly notifications = inject(NotificationService);
   private readonly transloco = inject(TranslocoService);
+  private readonly openRows = inject(OpenPeriodRows);
 
   protected readonly firingScheduleDomain = computed(
     () => this.domain.capabilities().firingSchedule,
+  );
+
+  /**
+   * The schedule is shown in a domain that has one, and in another as long as a row holds something
+   * typed. The header takes the domain chosen there into the session before the browser asks about
+   * the reload: without the row there would be nothing to ask about, or to stay for.
+   */
+  protected readonly scheduleShown = computed(
+    () => this.firingScheduleDomain() || this.openRows.anyChanged(),
   );
 
   /** Area id under the pointer in the table — highlighted on the map. */
@@ -100,18 +119,80 @@ export class ScheduleView {
   protected readonly areaRoots = computed(() =>
     this.rootsResource.hasValue() ? [...this.rootsResource.value()] : [],
   );
-  protected readonly selectedAreaIds = computed(() => this.facade.selectedAreas().map((a) => a.id));
+  /**
+   * The day and the areas just picked, while the "unsaved changes" question about them is open.
+   * The date field and the area tree show a pick at once, by themselves; binding it here for that
+   * time is what puts them back when the answer is No.
+   */
+  protected readonly askedDay = signal<Date | undefined>(undefined);
+  private readonly askedAreas = signal<readonly AreaRef[] | undefined>(undefined);
+
+  protected readonly selectedAreaIds = computed(() =>
+    (this.askedAreas() ?? this.facade.selectedAreas()).map((a) => a.id),
+  );
 
   protected onAreasChange(areas: readonly AreaRef[]): void {
-    this.facade.selectedAreas.set([...areas]);
+    this.askedAreas.set(areas);
+    this.replaceRows(
+      () => this.facade.selectedAreas.set([...areas]),
+      () => this.askedAreas.set(undefined),
+    );
   }
 
   protected removeArea(area: AreaRef): void {
-    this.facade.selectedAreas.set(this.facade.selectedAreas().filter((a) => a.id !== area.id));
+    this.onAreasChange(this.facade.selectedAreas().filter((a) => a.id !== area.id));
   }
 
   protected clearAreas(): void {
-    this.facade.selectedAreas.set([]);
+    if (this.facade.selectedAreas().length > 0) this.onAreasChange([]);
+  }
+
+  /** The previous/next-day arrows. */
+  protected offsetDay(days: number): void {
+    this.replaceRows(() => this.facade.offsetDate(days));
+  }
+
+  /** The date field. Picking the day already shown replaces no row, so it asks nothing. */
+  protected pickDay(date: Date): void {
+    if (noonOfLocalDay(date).getTime() === this.facade.date().getTime()) {
+      this.facade.selectDay(date);
+      return;
+    }
+    this.askedDay.set(date);
+    this.replaceRows(
+      () => this.facade.selectDay(date),
+      () => this.askedDay.set(undefined),
+    );
+  }
+
+  /**
+   * Runs a change that gives the page other rows, with the open ones closed first. Typed periods
+   * that are not saved are given up only on a Yes. `answered` runs either way, before the change.
+   */
+  private replaceRows(change: () => void, answered?: () => void): void {
+    const proceed = (discard: boolean): void => {
+      answered?.();
+      if (!discard) return;
+      this.openRows.closeAll();
+      change();
+    };
+    if (this.openRows.anyChanged()) {
+      void this.openRows.confirmDiscard().then(proceed);
+    } else {
+      proceed(true);
+    }
+  }
+
+  /** Read by the route's leave guard. */
+  mayLeave(): boolean | Promise<boolean> {
+    return !this.openRows.anyChanged() || this.openRows.confirmDiscard();
+  }
+
+  /** Reload and tab close: only the browser's own question is possible there. */
+  protected onBeforeUnload(event: BeforeUnloadEvent): void {
+    if (this.openRows.anyChanged()) {
+      event.preventDefault();
+    }
   }
 
   /** Current-language area name (the search is lang-scoped, so descs[0] is the active language). */

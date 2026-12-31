@@ -4,6 +4,8 @@ import { TranslocoService } from '@jsverse/transloco';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { of, throwError } from 'rxjs';
 
+import type { Domain } from '../../../../core/domain/models/domain.model';
+import { DomainService } from '../../../../core/domain/services/domain.service';
 import { LocaleFormatService } from '../../../../core/main-shell/services/locale-format.service';
 import { NotificationService } from '../../../../core/notifications/notification.service';
 import { DiscardConfirmService } from '../../../../shared/services/discard-confirm.service';
@@ -12,6 +14,7 @@ import { provideTestSessionZone, wallClockIn } from '../../../../shared/testing/
 import type { FiringAreaPeriods, FiringPeriod } from '../../models/firing-area-periods.model';
 import { ScheduleApiService } from '../../services/api/schedule-api.service';
 import { FiringPeriodFormatter } from '../../services/firing-period-formatter';
+import { OpenPeriodRows } from '../../services/open-period-rows';
 import { TimeScheduleEditor } from './time-schedule-editor';
 
 interface Internals {
@@ -59,6 +62,7 @@ function setup(
     providers: [
       provideTestTransloco(),
       provideTestSessionZone(timeZone ?? undefined),
+      OpenPeriodRows,
       { provide: ScheduleApiService, useValue: { updateFiringAreaPeriods: update } },
       { provide: NotificationService, useValue: { success: vi.fn(), error: vi.fn() } },
       { provide: DiscardConfirmService, useValue: discard },
@@ -737,6 +741,47 @@ describe('TimeScheduleEditor', () => {
     expect(update).toHaveBeenCalledTimes(1);
     expect(comp.editing()).toBe(false);
     expect(discard.confirmDiscard).not.toHaveBeenCalled();
+  });
+
+  it('an open row keeps the zone it was opened in when another domain is taken into the session', () => {
+    const { fixture, comp, update } = setup();
+    comp.startEdit();
+    comp.setFrom(0, entered(8, 0));
+    comp.setTo(0, entered(10, 0));
+
+    const session = TestBed.inject(DomainService).sessionDomain;
+    session.set({ domainId: 'other-domain', timeZone: HALIFAX } as Domain);
+    fixture.detectChanges();
+    comp.save();
+    expect(clockIn(LISBON, savedPeriods(update)[0].fromDate)).toBe('2026-06-15 08:00:00');
+
+    // Closed by the save, the row is opened in the session's zone again.
+    comp.startEdit();
+    expect(shownClock(comp.draft()[0].from)).toBe('04:00');
+  });
+
+  it('a new search result changes nothing in an open row, and is shown once the row is closed', async () => {
+    const stored = { fromDate: '2026-06-15T07:00:00.000Z', toDate: '2026-06-15T09:00:00.000Z' };
+    const { fixture, comp, update } = setup([{ id: 5, ...stored }]);
+    comp.startEdit();
+    comp.setTo(0, entered(11, 0));
+
+    const fresh: FiringAreaPeriods = {
+      area: AREA,
+      firingPeriods: [
+        { id: 5, ...stored },
+        { id: 6, ...stored },
+      ],
+    };
+    fixture.componentRef.setInput('firingAreaPeriods', fresh);
+    fixture.detectChanges();
+    expect(comp.editing()).toBe(true);
+    expect(shownClock(comp.draft()[0].to)).toBe('11:00');
+
+    await comp.cancel();
+    expect(comp.editing()).toBe(false);
+    expect(comp.periods().map((p) => p.id)).toEqual([5, 6]);
+    expect(update).not.toHaveBeenCalled();
   });
 
   it('refuses to edit or save with no session domain zone', () => {

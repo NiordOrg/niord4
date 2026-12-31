@@ -97,8 +97,37 @@ it (when a row with a time was added, a row was removed or a time was changed, o
 usual unsaved-changes question, `shared.discard.*` through `DiscardConfirmService`; answered no, the
 rows stay as typed; a blank row added, or a time picked again as it was, asks nothing), Save PUTs
 the whole per-area list and replaces the shown periods with the server response. The source row is
-never mutated before a successful save. A new search result resets the row: the editor closes and
-adopts the fresh server periods.
+never mutated before a successful save.
+
+**Typed periods are never dropped without the question.** Every open row enters itself in
+`OpenPeriodRows` (provided by `ScheduleView`), and what would close it reads that first:
+
+| What happens                                                        | An open row with something typed and not saved                                                                            |
+| ------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------- |
+| Another day (arrows, date field), other areas (picker, chip, clear) | the unsaved-changes question; _Yes_ closes every open row and makes the change, _No_ keeps the day, the areas and the row |
+| Leaving the page by a link or the browser's Back                    | the same question, from the route's `scheduleUnsavedChangesGuard`                                                         |
+| Reload, tab close, another domain chosen in the header              | the browser's own question (`beforeunload` on `ScheduleView`)                                                             |
+| The name filter is typed in, the language is changed, Retry         | no question: the row stays open as typed                                                                                  |
+
+Rows with nothing typed ask nothing; another day or other areas close them. A row counts as
+changed until its save is answered, so a day change pressed in that moment asks too.
+
+A new result of the same day changes nothing in an open row; its periods are shown when the row is
+closed without a save. `ScheduleFacade.withOpenRows` keeps an open row that the result leaves out
+(the filter does not match its area, or the search failed, where it stands under the error banner):
+after the last row of its own group, or first when that group is not in the result. Once closed it
+is out with the next search. While a new day's rows load the pencils are disabled
+(`ScheduleFacade.dayLoading`): the rows shown are still the old day's. The date field and the area
+tree show a pick by themselves, so the page binds the pick to them while the question is open, and
+a _No_ puts them back.
+
+**Another domain chosen in the header.** `DomainFacade.selectSessionDomain` takes the new domain into
+the session first and then reloads, so the browser asks when the session already has changed. The
+page therefore stays up in a domain without a firing schedule as long as a row holds something
+typed (`ScheduleView.scheduleShown`), and an open row keeps the zone it was opened in. A person who
+stays has the row as typed, under the new domain: a save there is answered 403 when that domain has
+no firing schedule, changes nothing, and leaves the row open. Choosing the first domain again, and
+staying once more, makes it possible to save.
 
 **Zone.** A firing period is announced in the **session domain's** zone, so that is the zone the
 entered times belong to — not the browser's. A stored instant is seeded into the time fields as the
@@ -247,7 +276,7 @@ An overlay progress bar is mounted above whichever branch is showing and is visi
 _latched_ (`latchWhileSettled`), so a refetch keeps the table mounted and updates in place instead
 of flashing empty — the empty branch is guarded on `!loading` for exactly that reason.
 
-The gated-out state (no firing-schedule domain) replaces all of it.
+The gated-out state (no firing-schedule domain, and no row with something typed) replaces all of it.
 
 ## State and persistence
 
@@ -258,7 +287,8 @@ session domain id in `localStorage`, read during bootstrap — which is how the 
 firing-schedule domain.
 
 Switching domain reloads the browser, which is what resets the page for the new domain; there is no
-in-place reset path.
+in-place reset path. When typed periods hold the reload back, see
+[another domain chosen in the header](#inline-period-editor).
 
 ## Deliberate limits
 
@@ -289,6 +319,9 @@ None of these is an accident. Anything worth revisiting is a row in the [backlog
   across midnight locked on the later day and saved unchanged on its start day, a stored backward
   period flagged and corrected, its own line naming the stored end, its warning mark in the list, and
   a stored backward period of the day before locked, not flagged and sent back unchanged.
+- `ui-apps/admin/src/app/features/schedule/schedule-unsaved-periods.spec.ts` — the page behind its
+  route with real rows: the question before another day, other areas and leaving, the reload prompt,
+  and the open row kept through the name filter, a failed search and another domain in the session.
 - `ui-apps/admin/src/app/features/schedule/services/firing-period-formatter.spec.ts` — the time-only
   interval, the dates on both ends of a period across midnight and of one whose end is not after its
   start, the zone on the `to` end, a zone on each end across the spring and the autumn change, and
@@ -310,10 +343,11 @@ None of these is an accident. Anything worth revisiting is a row in the [backlog
 
 | Path                                                                           | Role                                                                                     |
 | ------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------- |
-| `ui-apps/admin/src/app/features/schedule/schedule.routes.ts`                   | the single route                                                                         |
+| `ui-apps/admin/src/app/features/schedule/schedule.routes.ts`                   | the single route, with its leave guard                                                   |
 | `ui-apps/admin/src/app/features/schedule/schedule-view.ts` / `.html`           | page shell, filters, day navigation, map, update action                                  |
 | `ui-apps/admin/src/app/features/schedule/schedule.facade.ts`                   | page-scoped state, debounced search, grouping, latching                                  |
 | `ui-apps/admin/src/app/features/schedule/services/api/schedule-api.service.ts` | the three `/firing-schedules/*` calls (the area-root list is fetched by the view itself) |
+| `ui-apps/admin/src/app/features/schedule/services/open-period-rows.ts`         | the rows open for editing, and the one unsaved-changes question about them               |
 | `ui-apps/admin/src/app/features/schedule/services/firing-period-formatter.ts`  | interval rendering: time-only within a day, dates on both ends otherwise                 |
 | `ui-apps/admin/src/app/features/schedule/components/time-schedule-editor/`     | the inline interval editor                                                               |
 | `ui-apps/admin/src/app/features/schedule/models/firing-area-periods.model.ts`  | wire shapes                                                                              |

@@ -94,7 +94,7 @@
     <button
       type="button"
       class="icon-button text-xs"
-      [disabled]="zoneMissing()"
+      [disabled]="zoneMissing() || dayLoading()"
       [attr.aria-label]="'schedule.editor.edit' | transloco"
       [title]="zoneMissing() ? noTimeZoneLabel() : ('schedule.editor.edit' | transloco)"
       (click)="startEdit()"

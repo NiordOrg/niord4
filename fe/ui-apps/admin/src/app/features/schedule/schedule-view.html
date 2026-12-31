@@ -15,7 +15,7 @@
     }
   </div>
 
-  @if (!firingScheduleDomain()) {
+  @if (!scheduleShown()) {
     <app-empty-state icon="lucideCalendar" [title]="'schedule.noFiringSchedule' | transloco" />
   } @else {
     <!-- Filter bar: free-text area-name query + the area popover-select (both feed the search). -->
@@ -96,7 +96,7 @@
         class="icon-button text-xs"
         [attr.aria-label]="'schedule.previousDay' | transloco"
         [title]="'schedule.previousDay' | transloco"
-        (click)="facade.offsetDate(-1)"
+        (click)="offsetDay(-1)"
       >
         <app-icon name="lucideChevronLeft" />
       </button>
@@ -105,8 +105,8 @@
       <app-date-picker
         class="w-40"
         [local]="true"
-        [value]="facade.date()"
-        (valueChange)="$event && facade.setDate($event)"
+        [value]="askedDay() ?? facade.date()"
+        (valueChange)="$event && pickDay($event)"
         [ariaLabel]="'schedule.scheduleDate' | transloco"
       />
       <button
@@ -114,7 +114,7 @@
         class="icon-button text-xs"
         [attr.aria-label]="'schedule.nextDay' | transloco"
         [title]="'schedule.nextDay' | transloco"
-        (click)="facade.offsetDate(1)"
+        (click)="offsetDay(1)"
       >
         <app-icon name="lucideChevronRight" />
       </button>
@@ -131,9 +131,11 @@
             [retryLabel]="'common.retry' | transloco"
             (retry)="facade.retry()"
           />
-        } @else if (!facade.loading() && facade.rows().length === 0) {
+        }
+        <!-- A failed search leaves only the rows that are open for editing, if any. -->
+        @if (!facade.error() && !facade.loading() && facade.rows().length === 0) {
           <app-empty-state icon="lucideInbox" [title]="'schedule.empty' | transloco" />
-        } @else {
+        } @else if (!facade.error() || facade.rows().length > 0) {
           <table class="niord-table bg-surface-0">
             <thead>
               <tr>
@@ -160,6 +162,7 @@
                     <app-time-schedule-editor
                       [firingAreaPeriods]="row.fap"
                       [date]="facade.date()"
+                      [dayLoading]="facade.dayLoading()"
                     />
                   </td>
                 </tr>
