@@ -425,19 +425,20 @@ public class KeycloakIntegrationService {
         changeRecordService.recordMade(ChangeKind.USER, user.getUsername(), ChangeAction.CREATED, null);
 
         if (withPassword) {
-            resetKeycloakPassword(createdId, user);
+            resetKeycloakPassword(createdId, user, asksForNewPassword(user.getKeycloakActions()));
         }
     }
 
     /**
-     * Updates the user in Keycloak and the local Niord DB
+     * Updates the user in Keycloak and the local Niord DB. A template without actions keeps the ones the account has
+     * pending; so a new password for a user who is still to choose their own is temporary, as the first one was.
      * @param user the template user to update
      * @throws KeycloakAdminException when Keycloak does not change the account
      * @throws KeycloakPasswordException when the account is changed, but its password is not set
      */
     public void updateKeycloakUser(UserVo user) throws Exception {
 
-        List<String> changedFields = adminCall(realm -> {
+        AccountUpdate update = adminCall(realm -> {
             UserResource userResource = realm.users().get(user.getKeycloakId());
 
             // Look up the original user
@@ -455,16 +456,25 @@ public class KeycloakIntegrationService {
             }
 
             userResource.update(origUser);
-            return changed;
+            return new AccountUpdate(changed, asksForNewPassword(origUser.getRequiredActions()));
         });
-        if (!changedFields.isEmpty()) {
+        if (!update.changedFields().isEmpty()) {
             changeRecordService.recordMade(ChangeKind.USER, user.getUsername(), ChangeAction.UPDATED,
-                    Map.of("changed", changedFields));
+                    Map.of("changed", update.changedFields()));
         }
 
         if (StringUtils.isNotBlank(user.getKeycloakPassword())) {
-            resetKeycloakPassword(user.getKeycloakId(), user);
+            resetKeycloakPassword(user.getKeycloakId(), user, update.asksForNewPassword());
         }
+    }
+
+    /** What an update changed on the account, and whether the account is left with a pending password change **/
+    private record AccountUpdate(List<String> changedFields, boolean asksForNewPassword) {
+    }
+
+    /** Whether the actions, which may be null, ask the user to choose a new password at the next sign-in **/
+    private static boolean asksForNewPassword(List<String> actions) {
+        return actions != null && actions.contains(UPDATE_PASSWORD);
     }
 
     /**
@@ -512,15 +522,14 @@ public class KeycloakIntegrationService {
      * The password is temporary when the user is to choose a new one (the required action UPDATE_PASSWORD): Keycloak
      * takes that action off an account whose password is set as one that is not temporary.
      */
-    private void resetKeycloakPassword(String userId, UserVo user) throws KeycloakPasswordException {
+    private void resetKeycloakPassword(String userId, UserVo user, boolean temporary) throws KeycloakPasswordException {
         String username = user.getUsername();
         try {
             adminCall(realm -> {
                 CredentialRepresentation credential = new CredentialRepresentation();
                 credential.setType(CredentialRepresentation.PASSWORD);
                 credential.setValue(user.getKeycloakPassword());
-                credential.setTemporary(user.getKeycloakActions() != null
-                        && user.getKeycloakActions().contains(UPDATE_PASSWORD));
+                credential.setTemporary(temporary);
 
                 realm.users().get(userId).resetPassword(credential);
                 return null;

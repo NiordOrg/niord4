@@ -124,6 +124,36 @@ describe('ChartEditor', () => {
     },
   );
 
+  it.each([
+    ['chart-int-number', '2147483648', '2147483647', 'admin.charts.field.intNumberRange'],
+    ['chart-int-number', '-2147483649', '-2147483648', 'admin.charts.field.intNumberRange'],
+    ['chart-int-number', '99001.5', '99001', 'admin.charts.field.intNumberInvalid'],
+    ['chart-scale', '2147483648', '2147483647', 'admin.charts.field.scaleTooLarge'],
+    ['chart-scale', '0', '1', 'admin.charts.field.scaleInvalid'],
+  ])(
+    '%s: %s is refused under the field with its reason, and %s is not',
+    (id, bad, good, reason) => {
+      const { fixture, host } = setup();
+      host.model.set({ mode: 'edit', chart: { chartNumber: '101', active: true } });
+      fixture.detectChanges();
+      const input = document.querySelector<HTMLInputElement>(`#${id}`)!;
+      const type = (value: string): void => {
+        input.value = value;
+        input.dispatchEvent(new Event('input'));
+        fixture.detectChanges();
+      };
+
+      type(bad);
+      expect(editorOf(fixture).saveDisabled()).toBe(true);
+      expect(document.querySelector(`#${id}-error`)?.textContent?.trim()).toBe(reason);
+
+      type(good);
+      expect(editorOf(fixture).saveDisabled()).toBe(false);
+      expect(document.querySelector(`#${id}-error`)).toBeNull();
+      fixture.destroy();
+    },
+  );
+
   it('add mode seeds the default values and gates Save on the required chartNumber', () => {
     const { fixture, host } = setup();
     host.model.set(ADD_MODEL);

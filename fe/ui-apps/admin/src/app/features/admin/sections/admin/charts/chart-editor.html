@@ -39,12 +39,12 @@
           id="chart-int-number"
           type="number"
           [formField]="form.internationalNumber"
-          [attr.aria-invalid]="internationalNumberInvalid() || null"
-          [attr.aria-describedby]="internationalNumberInvalid() ? 'chart-int-number-error' : null"
+          [attr.aria-invalid]="internationalNumberErrorKey() ? true : null"
+          [attr.aria-describedby]="internationalNumberErrorKey() ? 'chart-int-number-error' : null"
         />
-        @if (internationalNumberInvalid()) {
+        @if (internationalNumberErrorKey(); as errorKey) {
           <p id="chart-int-number-error" class="text-xs text-danger" role="alert">
-            {{ 'admin.charts.field.intNumberInvalid' | transloco }}
+            {{ errorKey | transloco }}
           </p>
         }
       </div>
@@ -78,13 +78,13 @@
             type="number"
             [formField]="form.scale"
             class="flex-1 text-input"
-            [attr.aria-invalid]="scaleInvalid() || null"
-            [attr.aria-describedby]="scaleInvalid() ? 'chart-scale-error' : null"
+            [attr.aria-invalid]="scaleErrorKey() ? true : null"
+            [attr.aria-describedby]="scaleErrorKey() ? 'chart-scale-error' : null"
           />
         </div>
-        @if (scaleInvalid()) {
+        @if (scaleErrorKey(); as errorKey) {
           <p id="chart-scale-error" class="text-xs text-danger" role="alert">
-            {{ 'admin.charts.field.scaleInvalid' | transloco }}
+            {{ errorKey | transloco }}
           </p>
         }
       </div>

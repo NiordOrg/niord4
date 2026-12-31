@@ -394,6 +394,43 @@ class ChartRestServiceITTest extends ITTest {
     }
 
     @Test
+    void aNumberThatDoesNotFitItsField_isRefusedWithTheFieldAndTheRange() {
+        String range = " must be a whole number from -2147483648 to 2147483647";
+        createChartAsAdmin(chartBody("IT-REST-Range-1", "IT-REST-Range-Name"));
+        Map<String, String> fields = Map.of("internationalNumber", "The international number", "scale", "The scale");
+        fields.forEach((field, name) -> {
+            for (Object value : List.of(2147483648L, -2147483649L, 99999999999999999999.0, "12345678901", "many")) {
+                Map<String, Object> body = chartBody("IT-REST-Range-1", "IT-REST-Range-Name");
+                body.put(field, value);
+                given().auth().oauth2(accessToken()).contentType(ContentType.JSON).body(body)
+                        .when().put("/rest/charts/chart/IT-REST-Range-1")
+                        .then().statusCode(400).body("detail", is(name + range));
+                body.put("chartNumber", "IT-REST-Range-2");
+                given().auth().oauth2(accessToken()).contentType(ContentType.JSON).body(body)
+                        .when().post("/rest/charts/chart/")
+                        .then().statusCode(400).body("detail", is(name + range))
+                        .body("title", is("Bad Request")).body("instance", is("/rest/charts/chart/"));
+            }
+        });
+
+        Map<String, Object> body = chartBody("IT-REST-Range-1", "IT-REST-Range-Name");
+        body.put("internationalNumber", 2147483647);
+        given().auth().oauth2(accessToken()).contentType(ContentType.JSON).body(body)
+                .when().put("/rest/charts/chart/IT-REST-Range-1")
+                .then().statusCode(200).body("internationalNumber", is(2147483647));
+    }
+
+    @Test
+    void aChartThatCannotBeReadOtherwise_keepsTheGeneralRefusal() {
+        for (String body : List.of("{\"chartNumber\":", "{\"active\": \"perhaps\"}")) {
+            given().auth().oauth2(accessToken()).contentType(ContentType.JSON).body(body)
+                    .when().post("/rest/charts/chart/")
+                    .then().statusCode(400).body("detail", is("Failed to read request"))
+                    .body("title", is("Bad Request")).body("instance", is("/rest/charts/chart/"));
+        }
+    }
+
+    @Test
     void intersectingChartsAsEditorWithEmptyCollectionReturnsEmptyList() {
         // sysadmin carries the editor role; an empty feature collection yields an empty geometry and
         // therefore an empty result list, which still proves the EDITOR-protected endpoint returns 200.

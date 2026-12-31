@@ -8,7 +8,7 @@ import {
   signal,
   untracked,
 } from '@angular/core';
-import { disabled, form, FormField, min, required, validate } from '@angular/forms/signals';
+import { disabled, form, FormField, max, min, required, validate } from '@angular/forms/signals';
 import { TranslocoPipe } from '@jsverse/transloco';
 import type { Geometry } from 'geojson';
 
@@ -43,6 +43,10 @@ export interface ChartEditorModel {
 
 /** The width of the chart's text columns (number, name, datum): varchar(255). */
 const CHART_TEXT_MAX = 255;
+
+/** The bounds of the international number's and the scale's columns, 32-bit integers. */
+const CHART_NUMBER_MIN = -2147483648;
+const CHART_NUMBER_MAX = 2147483647;
 
 function wholeNumberError(value: number | null): { kind: string } | null {
   return value === null || Number.isInteger(value) ? null : { kind: 'wholeNumber' };
@@ -126,6 +130,10 @@ export class ChartEditor {
     // skips null). [formField] reflects it onto the input as min="1", so the browser
     // marks a lower value the user typed.
     min(path.scale, 1);
+    // The server refuses a number its column cannot hold.
+    max(path.scale, CHART_NUMBER_MAX);
+    min(path.internationalNumber, CHART_NUMBER_MIN);
+    max(path.internationalNumber, CHART_NUMBER_MAX);
     // The server reads both as integers and cuts a fraction without a word.
     validate(path.scale, ({ value }) => wholeNumberError(value()));
     validate(path.internationalNumber, ({ value }) => wholeNumberError(value()));
@@ -138,10 +146,22 @@ export class ChartEditor {
   });
 
   protected readonly textMax = CHART_TEXT_MAX;
-  protected readonly internationalNumberInvalid = computed(() =>
-    this.form.internationalNumber().invalid(),
-  );
-  protected readonly scaleInvalid = computed(() => this.form.scale().invalid());
+  /** The reason under the international number; `undefined` while it is right. */
+  protected readonly internationalNumberErrorKey = computed(() => {
+    const errors = this.form.internationalNumber().errors();
+    if (errors.some(({ kind }) => kind === 'min' || kind === 'max')) {
+      return 'admin.charts.field.intNumberRange';
+    }
+    return errors.length > 0 ? 'admin.charts.field.intNumberInvalid' : undefined;
+  });
+  /** The reason under the scale; `undefined` while it is right. */
+  protected readonly scaleErrorKey = computed(() => {
+    const errors = this.form.scale().errors();
+    if (errors.some(({ kind }) => kind === 'max')) {
+      return 'admin.charts.field.scaleTooLarge';
+    }
+    return errors.length > 0 ? 'admin.charts.field.scaleInvalid' : undefined;
+  });
 
   /**
    * Net change against the opened values. Signal Forms' `dirty` tracks user

@@ -44,13 +44,14 @@ image::ChartsEditPage.png[The Edit Chart drawer, 324]
   one inactive.
 
 | International number
-| The international number of the chart, when it has one: a whole number.
+| The international number of the chart, when it has one: a whole number of at most 2147483647.
 
 | Name
 | The name of the chart.
 
 | Scale
-| The scale of the chart, written after "1:": a whole number of 1 or more. It can be used to sort the charts of a message.
+| The scale of the chart, written after "1:": a whole number from 1 to 2147483647. It can be used
+  to sort the charts of a message.
 
 | Horizontal datum
 | The horizontal datum of the chart, _WGS84_ for a new chart. Niord does not use it otherwise.

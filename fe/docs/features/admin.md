@@ -145,8 +145,10 @@ Charts carry no localized text, so a UI language switch does not refetch them ei
   extent. `chartNumber` is **immutable** — the field is disabled on edit, because it is the path
   id the update is sent to.
 - The international number and the scale are integers on the server, which cuts a fraction off
-  without a word, so the drawer refuses anything but a whole number, and a scale below 1. Both may be
-  empty.
+  without a word, so the drawer refuses anything but a whole number, and a scale below 1. It also
+  refuses a number outside the 32-bit range of the columns: the international number goes from
+  -2147483648 to 2147483647, the scale to 2147483647. The server answers such a number with a 400
+  that names the field and the range. Both may be empty.
 - The single filter box matches four fields case-insensitively: chart number, international
   number, horizontal datum and name. Horizontal datum is searchable although it is not a column;
   `scale` deliberately is not.
@@ -259,6 +261,8 @@ on the client; the realm holds operators, not end users, so one fetch is fine.
   required-action checkboxes (update profile, update password, verify email) are sent **on create
   only**; they cannot be re-applied through this form. A password sent together with
   `UPDATE_PASSWORD` is set as a temporary one, so Keycloak asks for a new one at the first sign-in.
+  A password sent without actions, as on every edit, is temporary too while the account still has
+  `UPDATE_PASSWORD` pending, so the user is still asked; a request that names actions decides by those.
 - A create or update that Keycloak does not carry out is answered with a sentence, which the toast
   shows: 409 (the user name or the e-mail address is already in use, and which), 400 (a value or the
   password Keycloak does not accept, with its reason), 403 (Keycloak refused), 404 (no such user) or 502

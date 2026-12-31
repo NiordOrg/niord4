@@ -131,6 +131,12 @@ public final class KeycloakAdminStub implements AutoCloseable {
         return this;
     }
 
+    /** Sets what Keycloak still asks of a registered user at the next sign-in */
+    public KeycloakAdminStub withPendingActions(String userId, String... actions) {
+        users.stream().filter(u -> userId.equals(u.getId())).forEach(u -> u.setRequiredActions(List.of(actions)));
+        return this;
+    }
+
     /** A created user is answered without the Location header that names the new account */
     public KeycloakAdminStub withoutUserLocation() {
         answerWithoutLocation = true;

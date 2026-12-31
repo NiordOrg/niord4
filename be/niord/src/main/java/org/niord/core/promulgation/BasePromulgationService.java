@@ -86,6 +86,17 @@ public abstract class BasePromulgationService extends BaseService {
     }
 
     /**
+     * When a message is imported from an archive, let the registered promulgation services check up on promulgations.
+     * The import may still give the message another message series and another status.
+     * Default implementation does as for a copy.
+     * @param message the imported message
+     * @param type the promulgation type
+     */
+    public void onImportMessage(SystemMessageVo message, PromulgationType type) throws PromulgationException {
+        onCopyMessage(message, type);
+    }
+
+    /**
      * Prior to creating a new message, let the registered promulgation services check up on promulgations.
      * Default implementation does nothing.
      * @param message the message about to be created

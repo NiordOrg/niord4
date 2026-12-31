@@ -332,6 +332,38 @@ public class KeycloakIntegrationServiceAdminStubTest {
         }
     }
 
+    /**
+     * A new password for an account that is still to choose its own leaves that pending, unless the caller says which
+     * actions the account has
+     */
+    @ParameterizedTest
+    @CsvSource(nullValues = "none", value = {
+            "UPDATE_PASSWORD, none, true",
+            "UPDATE_PROFILE;UPDATE_PASSWORD, none, true",
+            "UPDATE_PROFILE, none, false",
+            "none, none, false",
+            "UPDATE_PASSWORD, UPDATE_PROFILE, false",
+            "UPDATE_PASSWORD, '', false"})
+    public void aNewPasswordKeepsAPendingPasswordChange(String pending, String actions, boolean temporary)
+            throws Exception {
+        try (KeycloakAdminStub stub = KeycloakAdminStub.start().withUser("u-up", "alice")) {
+            if (pending != null) {
+                stub.withPendingActions("u-up", pending.split(";"));
+            }
+            UserVo user = new UserVo();
+            user.setKeycloakId("u-up");
+            user.setUsername("alice");
+            user.setKeycloakPassword("test-password");
+            user.setKeycloakActions(actions == null ? null : actions.isEmpty() ? List.of() : List.of(actions.split(";")));
+
+            service(stub).updateKeycloakUser(user);
+
+            String body = stub.http()
+                    .firstRequestForPath("/admin/realms/niord/users/u-up/reset-password").bodyString();
+            assertTrue(body.contains("\"temporary\":" + temporary), "got " + body);
+        }
+    }
+
     /** Without the header that names the new account, the account with exactly the username is the created one */
     @Test
     public void addKeycloakUserFindsTheCreatedAccountByItsExactUsernameWhenTheAnswerDoesNotNameIt() throws Exception {

@@ -1024,7 +1024,9 @@ image::CopyMessageDialog.png[The Copy Message dialog of a notice to mariners, 28
 For a notice to mariners, tick *Include reference to copied message* to give the copy a reference
 to the original. Click *Copy Message*: the copy opens on the _Edit_ tab as a new draft that is not
 saved yet, with its promulgations prepared anew. The copy keeps only the promulgation channels your
-own domain uses.
+own domain uses, and its NAVTEX heading holds the placeholders of its message series again, not the
+original's date and number. If you choose another message series before the first save, the copy is
+saved with the heading of that series.
 
 [#message-publications-panel]
 ==== Publications Panel
