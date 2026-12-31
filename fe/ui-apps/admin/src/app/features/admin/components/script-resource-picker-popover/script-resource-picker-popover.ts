@@ -1,6 +1,7 @@
 import { Component, computed, inject, output, signal, viewChild } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { TranslocoPipe } from '@jsverse/transloco';
+import type { Subscription } from 'rxjs';
 
 import { PickerPopover } from '../../../../shared/components/picker-popover/picker-popover';
 import { ProgressBar } from '../../../../shared/components/progress-bar/progress-bar';
@@ -33,6 +34,9 @@ export class ScriptResourcePickerPopover {
   protected readonly filter = signal('');
   private readonly resources = signal<readonly ScriptResource[]>([]);
 
+  /** The read of the catalog the popover was opened for last. */
+  private catalogRead?: Subscription;
+
   protected readonly filtered = computed(() => {
     const term = this.filter().trim().toLowerCase();
     const resources = this.resources();
@@ -48,7 +52,8 @@ export class ScriptResourcePickerPopover {
     this.resources.set([]);
     this.loading.set(true);
     this.shell().open(anchor);
-    this.api.getAll(type).subscribe({
+    this.catalogRead?.unsubscribe();
+    this.catalogRead = this.api.getAll(type).subscribe({
       next: (resources) => {
         this.resources.set(resources);
         this.loading.set(false);

@@ -313,6 +313,21 @@ describe('NavtexTransmittersPlugin', () => {
     expect(dialogPanel()?.textContent).toContain('Baltico');
   });
 
+  it('shows the list of the type it was opened for last, whichever answer comes last', () => {
+    const { fixture, host, httpTesting } = setup();
+    const internals = internalsOf(fixture);
+    openDialog(fixture);
+    const late = httpTesting.expectOne(LIST_URL);
+    host.typeId.set('other');
+    fixture.detectChanges();
+    openDialog(fixture);
+    httpTesting.expectOne(LIST_URL.replace('navtex%20dk', 'other')).flush([]);
+
+    // An ended read is cancelled; one that is still listened to gives its late answer.
+    if (!late.cancelled) late.flush([BALTICO]);
+    expect(internals.transmitters()).toEqual([]);
+  });
+
   it('every navtex key resolves in the en bundle', () => {
     const leafPaths = (node: unknown, prefix = ''): string[] =>
       Object.entries(node as Record<string, unknown>).flatMap(([key, value]) => {

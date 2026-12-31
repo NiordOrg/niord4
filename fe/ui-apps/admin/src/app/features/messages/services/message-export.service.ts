@@ -4,6 +4,7 @@ import { Observable, catchError, map, of, switchMap } from 'rxjs';
 import { AuthTicketService } from '../../../core/auth/services/auth-ticket.service';
 import { APP_CONFIG } from '../../../core/config/app-config.token';
 import { LanguageService } from '../../../core/main-shell/services/language.service';
+import { LocaleFormatService } from '../../../core/main-shell/services/locale-format.service';
 import { NotificationService } from '../../../core/notifications/notification.service';
 import { TagsApiService } from './api/tags-api.service';
 
@@ -62,6 +63,7 @@ export class MessageExportService {
   private readonly ticket = inject(AuthTicketService);
   private readonly tagsApi = inject(TagsApiService);
   private readonly language = inject(LanguageService);
+  private readonly localeFormat = inject(LocaleFormatService);
   private readonly notifications = inject(NotificationService);
   private readonly apiBaseUrl = inject(APP_CONFIG).apiBaseUrl;
 
@@ -77,7 +79,10 @@ export class MessageExportService {
           this.notifications.notify({
             severity: 'warn',
             summaryKey: 'messages.export.truncated',
-            summaryParams: { limit: MESSAGE_EXPORT_LIMIT, total: options.total },
+            summaryParams: {
+              limit: this.localeFormat.formatNumber(MESSAGE_EXPORT_LIMIT),
+              total: this.localeFormat.formatNumber(options.total),
+            },
             life: 0,
           });
         }

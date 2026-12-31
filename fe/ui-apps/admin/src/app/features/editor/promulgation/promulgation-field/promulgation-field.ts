@@ -183,36 +183,50 @@ export class PromulgationField {
     // back into this entry by `typeId`, so siblings survive.
     this.promulgationsApi.generatePromulgation(typeId, message).subscribe({
       next: (result) => {
-        this.facade.applyGeneratedPromulgation(typeId, result);
         this.setBusy(typeId, false);
+        if (this.isOpen(message.id)) {
+          this.facade.applyGeneratedPromulgation(typeId, result);
+        }
       },
       error: () => {
         this.setBusy(typeId, false);
-        this.notify.error('editor.promulgation.generateError', {
-          type: this.entryFor(typeId)?.type.name ?? '',
-        });
+        if (this.isOpen(message.id)) {
+          this.notify.error('editor.promulgation.generateError', {
+            type: this.entryFor(typeId)?.type.name ?? '',
+          });
+        }
       },
     });
   }
 
   private runReformat(serviceId: string, typeId: string): void {
     const entry = this.entryFor(typeId);
-    if (!entry) {
+    const message = this.facade.message();
+    if (!entry || !message) {
       return;
     }
     this.setBusy(typeId, true);
     this.promulgationsApi.reformat(serviceId, entry).subscribe({
       next: (result) => {
-        // Only the reformatted `text` is consumed.
-        const text = (result as BasePromulgation & { text?: string }).text;
-        this.facade.patchPromulgation(typeId, { text });
         this.setBusy(typeId, false);
+        if (this.isOpen(message.id)) {
+          // Only the reformatted `text` is consumed.
+          const text = (result as BasePromulgation & { text?: string }).text;
+          this.facade.patchPromulgation(typeId, { text });
+        }
       },
       error: () => {
         this.setBusy(typeId, false);
-        this.notify.error('editor.promulgation.formatError', { type: entry.type.name });
+        if (this.isOpen(message.id)) {
+          this.notify.error('editor.promulgation.formatError', { type: entry.type.name });
+        }
       },
     });
+  }
+
+  /** Whether the message asked about is still the open one; an answer about another is dropped. */
+  private isOpen(messageId: string): boolean {
+    return this.facade.message()?.id === messageId;
   }
 
   private entryFor(typeId: string): BasePromulgation | undefined {

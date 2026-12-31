@@ -171,6 +171,9 @@ export class RowLinkDirective {
     // the plain-click path. Handling the key too would activate the row twice.
     if (this.isOwnAnchorEvent(event)) return;
     if (isInteractiveDescendantEvent(event)) return;
+    // A box that scrolls sideways is a tab stop of its own: a key pressed in it is
+    // about the box, not about the row around it.
+    if (event.target instanceof Element && event.target.getAttribute('role') === 'region') return;
     event.preventDefault();
     if (event.repeat) return;
     this.appRowLinkActivate.emit();

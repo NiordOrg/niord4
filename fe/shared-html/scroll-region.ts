@@ -1,5 +1,6 @@
 import {
   afterNextRender,
+  computed,
   DestroyRef,
   Directive,
   ElementRef,
@@ -23,23 +24,27 @@ import {
  * then a tab stop also while its content is taller than it. A document with no link in it, a
  * disclaimer on a phone, has nothing else a keyboard reader could reach its end by — some
  * browsers put such a box into the tab order of their own accord, and others do not.
+ *
+ * Shared by both applications. A `null` name leaves the box as it is, whatever it holds: an
+ * excerpt that is cut off, such as a card's, is read by opening the message.
  */
 @Directive({
   selector: '[appScrollRegion]',
   host: {
-    '[attr.tabindex]': 'scrolls() ? 0 : null',
-    '[attr.role]': 'scrolls() ? "region" : null',
-    '[attr.aria-label]': 'scrolls() ? appScrollRegion() : null',
+    '[attr.tabindex]': 'stops() ? 0 : null',
+    '[attr.role]': 'stops() ? "region" : null',
+    '[attr.aria-label]': 'stops() ? appScrollRegion() : null',
   },
 })
 export class ScrollRegion {
-  /** The region's accessible name. */
-  readonly appScrollRegion = input.required<string>();
+  /** The region's accessible name; `null` for a box that is never a tab stop. */
+  readonly appScrollRegion = input.required<string | null>();
 
   /** Whether content taller than the box counts too: the box scrolls down as well as sideways. */
   readonly scrollsDown = input(false);
 
-  protected readonly scrolls = signal(false);
+  private readonly scrolls = signal(false);
+  protected readonly stops = computed(() => this.scrolls() && this.appScrollRegion() !== null);
 
   constructor() {
     const element = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;

@@ -12,7 +12,7 @@ import {
 import { toObservable, toSignal } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, Router } from '@angular/router';
 import { TranslocoPipe, TranslocoService, translateSignal } from '@jsverse/transloco';
-import { map, of } from 'rxjs';
+import { map, of, type Subscription } from 'rxjs';
 
 import { AuthFacade } from '../../../../../core/auth/facades/auth.facade';
 import { TicketedDownloadService } from '../../../../../core/auth/services/ticketed-download.service';
@@ -72,7 +72,7 @@ import {
   publicationVisibility,
   type PublicationVisibility,
 } from './publication-visibility';
-import { PublicationSeriesEditor, type SeriesEditorModel } from './series-editor';
+import { PublicationSeriesEditor, type SeriesEditorModel, type SeriesSaved } from './series-editor';
 import { PublicationsFacade } from './publications.facade';
 import { PublicationReasonDialog } from './reason-dialog';
 import { SeriesDetail } from './series-detail';
@@ -270,8 +270,12 @@ export class PublicationsPage {
    */
   protected readonly oneOffMounted = signal(false);
 
+  /** The template being read for a new series or a copy: the editor asked for last is the one that opens. */
+  private templateRead: Subscription | undefined;
+
   /** Create the one-off editor if need be, and open it on `model`. */
   private showOneOffEditor(model: OneOffEditorModel): void {
+    this.templateRead?.unsubscribe();
     this.oneOffMounted.set(true);
     this.oneOffModel.set(model);
   }
@@ -1028,7 +1032,8 @@ export class PublicationsPage {
    * this screen deciding to drop a row the server may not have moved.
    */
   protected submitTransfer(decision: TransferOwnerDecision): void {
-    const publication = this.currentOneOff(this.transferTarget());
+    const target = this.transferTarget();
+    const publication = this.currentOneOff(target);
     if (!publication || this.transferWorking()) {
       return;
     }
@@ -1045,19 +1050,26 @@ export class PublicationsPage {
       .subscribe({
         next: () => {
           this.transferWorking.set(false);
-          this.transferDialogOpen.set(false);
+          // The dialog can have been opened for another publication since.
+          if (this.transferTarget() === target) {
+            this.transferDialogOpen.set(false);
+          }
           this.notifications.success('admin.publications.transfer.done');
           this.onOneOffSaved();
         },
         error: (response: unknown) => {
           this.transferWorking.set(false);
-          const key = publicationErrorKey(response, 'admin.publications.transfer.failed');
-          this.transferErrorKey.set(
-            key === 'admin.publications.transfer.failed' && this.isForbidden(response)
+          const refusal = publicationErrorKey(response, 'admin.publications.transfer.failed');
+          const key =
+            refusal === 'admin.publications.transfer.failed' && this.isForbidden(response)
               ? 'admin.publications.transfer.notInDomain'
-              : key,
-          );
-          this.transferErrorDetail.set(this.serverMessage(response));
+              : refusal;
+          if (this.transferTarget() === target) {
+            this.transferErrorKey.set(key);
+            this.transferErrorDetail.set(this.serverMessage(response));
+          } else {
+            this.notifications.error(key);
+          }
           this.rereadOneOffsIfBehind(response);
         },
       });
@@ -1096,7 +1108,8 @@ export class PublicationsPage {
    * acts on the status alone and is version-checked against the issue.
    */
   protected submitWithdraw(reason: string): void {
-    const publication = this.currentOneOff(this.withdrawTarget());
+    const target = this.withdrawTarget();
+    const publication = this.currentOneOff(target);
     const publicId = publication?.issuePublicId;
     if (!publication || !publicId || this.withdrawWorking()) {
       return;
@@ -1107,15 +1120,21 @@ export class PublicationsPage {
     this.api.retireIssue(publicId, reason, publication.issueVersion).subscribe({
       next: () => {
         this.withdrawWorking.set(false);
-        this.withdrawDialogOpen.set(false);
+        // The dialog can have been opened for another publication since.
+        if (this.withdrawTarget() === target) {
+          this.withdrawDialogOpen.set(false);
+        }
         this.notifications.success('admin.publications.oneOff.toast.saved');
         this.onOneOffSaved();
       },
       error: (response: unknown) => {
         this.withdrawWorking.set(false);
-        this.withdrawErrorKey.set(
-          publicationErrorKey(response, 'admin.publications.oneOff.toast.saveError'),
-        );
+        const key = publicationErrorKey(response, 'admin.publications.oneOff.toast.saveError');
+        if (this.withdrawTarget() === target) {
+          this.withdrawErrorKey.set(key);
+        } else {
+          this.notifications.error(key);
+        }
         this.rereadOneOffsIfBehind(response);
       },
     });
@@ -1192,6 +1211,7 @@ export class PublicationsPage {
 
   /** Create the series editor if need be, and open it on `model`. */
   private showSeriesEditor(model: SeriesEditorModel): void {
+    this.templateRead?.unsubscribe();
     this.editorMounted.set(true);
     this.editorModel.set(model);
   }
@@ -1233,7 +1253,8 @@ export class PublicationsPage {
   }
 
   private openCreateEditor(seed?: (series: PublicationSeries) => PublicationSeries): void {
-    this.api.newSeriesTemplate().subscribe({
+    this.templateRead?.unsubscribe();
+    this.templateRead = this.api.newSeriesTemplate().subscribe({
       next: (series) =>
         this.showSeriesEditor({ mode: 'add', series: seed ? seed(series) : series }),
       error: () => this.notifications.error('admin.publications.toast.templateError'),
@@ -1249,13 +1270,17 @@ export class PublicationsPage {
    */
   protected readonly seriesRefreshTick = signal(0);
 
-  protected onSeriesSaved(series: PublicationSeries): void {
-    this.editorModel.set(undefined);
+  /** Closes the drawer of what was saved; one opened since stays, with what is typed in it. */
+  protected onSeriesSaved({ opened, series }: SeriesSaved): void {
+    this.editorModel.update((open) => (open === opened ? undefined : open));
     this.facade.refresh();
     // A newly created series is worth landing on: the next thing an admin does
-    // is give it its first issue, and that lives on the detail screen.
+    // is give it its first issue, and that lives on the detail screen. Not from
+    // under a drawer opened since.
     if (this.selectedSeriesId() === undefined) {
-      this.select(series);
+      if (!this.editorModel() && !this.oneOffModel()) {
+        this.select(series);
+      }
       return;
     }
     this.seriesRefreshTick.update((tick) => tick + 1);
@@ -1313,7 +1338,8 @@ export class PublicationsPage {
    * put a second answer beside the one the save is validated against.
    */
   protected copySeries(seriesId: string): void {
-    this.api.copySeriesTemplate(seriesId).subscribe({
+    this.templateRead?.unsubscribe();
+    this.templateRead = this.api.copySeriesTemplate(seriesId).subscribe({
       next: (series) => this.showSeriesEditor({ mode: 'add', series }),
       error: () => this.notifications.error('admin.publications.toast.copyError'),
     });

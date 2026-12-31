@@ -13,6 +13,7 @@ import {
 import { toObservable } from '@angular/core/rxjs-interop';
 import { disabled, form, FormField, max, min, required, validate } from '@angular/forms/signals';
 import { TranslocoPipe, TranslocoService } from '@jsverse/transloco';
+import type { Subscription } from 'rxjs';
 
 import { DomainFacade } from '../../../../../core/domain/facades/domain.facade';
 import { LanguageService } from '../../../../../core/main-shell/services/language.service';
@@ -128,6 +129,13 @@ export interface SeriesEditorModel {
   readonly series: PublicationSeries;
 }
 
+/** A save that succeeded: the series as stored, and the opening it was typed in. */
+export interface SeriesSaved {
+  /** Another series can be open when the save is answered. */
+  readonly opened: SeriesEditorModel;
+  readonly series: PublicationSeries;
+}
+
 /**
  * Tab ids. Strings rather than an enum because the tabs component keys on them.
  *
@@ -212,7 +220,7 @@ const DAY_OF_MONTH_MAX = 31;
 })
 export class PublicationSeriesEditor {
   readonly model = input.required<SeriesEditorModel | undefined>();
-  readonly saved = output<PublicationSeries>();
+  readonly saved = output<SeriesSaved>();
   readonly closed = output<void>();
   /**
    * The drawer has finished sliding out.
@@ -969,12 +977,21 @@ export class PublicationSeriesEditor {
    */
   private readonly seriesIdTyped = signal(false);
 
+  /** The reads under way for the series the drawer is open on: its rules, and the series again. */
+  private rulesRead: Subscription | undefined;
+  private seriesRead: Subscription | undefined;
+
   constructor() {
-    effect(() => {
+    effect((onCleanup) => {
       const model = this.model();
       if (model) {
         // untracked: rebuild only when the drawer (re)opens, not per keystroke.
         untracked(() => this.rebuild(model));
+        // An answer about this series never reaches the one opened after it.
+        onCleanup(() => {
+          this.rulesRead?.unsubscribe();
+          this.seriesRead?.unsubscribe();
+        });
       }
     });
   }
@@ -1023,6 +1040,7 @@ export class PublicationSeriesEditor {
     );
     this.activeTab.set('basics');
     this.saving.set(false);
+    this.validating.set(false);
     // A copy arrives with every field filled in but no id, so the proposal is
     // live again -- and an existing series is never proposed at, because its id
     // is frozen.
@@ -1241,8 +1259,9 @@ export class PublicationSeriesEditor {
   }
 
   protected validate(): void {
+    this.rulesRead?.unsubscribe();
     this.validating.set(true);
-    this.api.validateSeries(this.payload()).subscribe({
+    this.rulesRead = this.api.validateSeries(this.payload()).subscribe({
       next: (errors) => {
         this.validation.set(errors);
         this.validating.set(false);
@@ -1269,17 +1288,23 @@ export class PublicationSeriesEditor {
     request.subscribe({
       next: (saved) => {
         this.notifications.success('admin.publications.series.toast.saved');
-        this.saved.emit(saved);
+        this.saved.emit({ opened: model, series: saved });
       },
       error: (response: unknown) => {
-        this.saving.set(false);
+        // Told whichever series is open by now; the rest is about the one refused.
+        const open = this.model() === model;
+        if (open) {
+          this.saving.set(false);
+        }
         // A refusal over the revision is not about the values, so there are no
         // rules to show for it -- what it needs is the series as it now stands.
         // The toast says what this form does with it: the other change is not
         // shown, and saving again overwrites it.
         if (publicationErrorCode(response) === STALE_VERSION) {
           this.notifications.error(STALE_NOT_SHOWN_KEY);
-          this.reread(series.seriesId);
+          if (open) {
+            this.reread(series.seriesId);
+          }
           return;
         }
         // The server refused. Say what it said where the refusal names something
@@ -1288,7 +1313,9 @@ export class PublicationSeriesEditor {
         this.notifications.error(
           publicationErrorKey(response, 'admin.publications.series.toast.saveError'),
         );
-        this.validate();
+        if (open) {
+          this.validate();
+        }
       },
     });
   }
@@ -1307,7 +1334,7 @@ export class PublicationSeriesEditor {
    * in every field this form owns (last write wins).
    */
   private reread(seriesId: string): void {
-    this.api.getSeries(seriesId).subscribe({
+    this.seriesRead = this.api.getSeries(seriesId).subscribe({
       next: (series) => this.loadedSeries.set(series),
       // Left alone rather than reported twice: the refusal has already been
       // named, and a second toast about a background read says nothing an admin

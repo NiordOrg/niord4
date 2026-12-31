@@ -9,6 +9,7 @@ import {
   viewChild,
 } from '@angular/core';
 import { TranslocoPipe, TranslocoService } from '@jsverse/transloco';
+import type { Subscription } from 'rxjs';
 
 import { Icon } from '../../../../../shared/icons/icon';
 import { DomainService } from '../../../../../core/domain/services/domain.service';
@@ -102,6 +103,8 @@ export class MailsPage {
 
   protected readonly detailsMail = signal<ScheduledMail | undefined>(undefined);
   protected readonly detailsLoading = signal(false);
+  /** The read of the mail clicked last. */
+  private detailsRead?: Subscription;
 
   /**
    * Blocks re-entry while Send again reads the search or posts its request. The buttons only say
@@ -356,11 +359,9 @@ export class MailsPage {
   }
 
   protected openMail(mail: ScheduledMail): void {
-    if (this.detailsLoading()) {
-      return; // dedupe re-entry while a details fetch is in flight
-    }
+    this.detailsRead?.unsubscribe();
     this.detailsLoading.set(true);
-    this.api.getMailDetails(mail.id).subscribe({
+    this.detailsRead = this.api.getMailDetails(mail.id).subscribe({
       next: (details) => {
         this.detailsLoading.set(false);
         this.detailsMail.set(details);

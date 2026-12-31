@@ -64,7 +64,8 @@ export class FiringScheduleEditor {
 
   /** `undefined` = closed; the page owns visibility. */
   readonly model = input.required<FiringScheduleEditorModel | undefined>();
-  readonly saved = output<void>();
+  /** The entry as it was opened: another one can be open when the save is answered. */
+  readonly saved = output<FiringScheduleEditorModel>();
   readonly closed = output<void>();
 
   protected readonly saving = signal(false);
@@ -223,9 +224,10 @@ export class FiringScheduleEditor {
     const request = model.mode === 'add' ? this.api.create(schedule) : this.api.update(schedule);
     this.saving.set(true);
     request.subscribe({
-      next: () => this.saved.emit(),
+      next: () => this.saved.emit(model),
       error: (error: unknown) => {
-        this.saving.set(false);
+        // Another entry opened since has a save of its own.
+        if (this.model() === model) this.saving.set(false);
         notifyRefusal(
           this.notifications,
           error,

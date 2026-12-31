@@ -2,7 +2,7 @@ import { Component, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { By } from '@angular/platform-browser';
 import { TranslocoService } from '@jsverse/transloco';
-import { of, throwError } from 'rxjs';
+import { type Observable, of, Subject, throwError } from 'rxjs';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { NotificationService } from '../../../../core/notifications/notification.service';
@@ -69,8 +69,9 @@ interface Options {
 function setup(options: Options = {}) {
   const notifyError = vi.fn();
   const getAll = vi.fn(() => of([activeSource, inactiveSource, otherActive]));
-  const getSource = vi.fn((id: number) =>
-    options.getSourceError ? throwError(() => new Error('boom')) : of(detailById[id]),
+  const getSource = vi.fn(
+    (id: number): Observable<Source> =>
+      options.getSourceError ? throwError(() => new Error('boom')) : of(detailById[id]),
   );
 
   TestBed.configureTestingModule({
@@ -273,5 +274,26 @@ describe('SourcePickerDialog', () => {
     expect(notifyError).toHaveBeenCalledWith('editor.dialog.source.addError');
     expect(fixture.componentInstance.visible()).toBe(true);
     expect(q('.dialog-panel')).not.toBeNull();
+  });
+
+  it('adds nothing when the dialog was closed before the sources came', async () => {
+    const { fixture, getSource, sourcesAdded } = setup();
+    const answer = new Subject<Source>();
+    getSource.mockReturnValue(answer);
+    await open(fixture);
+    listCheckboxes()[0].click();
+    await fixture.whenStable();
+    addButton().click();
+    await fixture.whenStable();
+
+    fixture.componentInstance.visible.set(false);
+    await fixture.whenStable();
+    await open(fixture);
+    answer.next(detailById[1]);
+    answer.complete();
+    await fixture.whenStable();
+
+    expect(sourcesAdded).not.toHaveBeenCalled();
+    expect(fixture.componentInstance.visible()).toBe(true);
   });
 });

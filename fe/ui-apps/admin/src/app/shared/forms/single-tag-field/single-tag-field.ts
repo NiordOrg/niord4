@@ -119,16 +119,17 @@ export class SingleTagField implements FormValueControl<string | null> {
   constructor() {
     // Resolve an externally-written `tagId` (form/URL) to the display tag. The guard
     // skips the echo from choose()/clear(), which set both `value` and `selected`.
-    effect(() => {
+    effect((onCleanup) => {
       const tagId = this.value();
       untracked(() => {
         if ((this.selected()?.tagId ?? null) === tagId) {
           return;
         }
         if (tagId) {
-          this.dataSource
+          const resolving = this.dataSource
             .resolveByIds([tagId])
             .subscribe((tags) => this.selected.set(tags[0] ?? null));
+          onCleanup(() => resolving.unsubscribe());
         } else {
           this.selected.set(null);
         }

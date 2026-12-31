@@ -112,9 +112,10 @@ export class SettingsPage {
     this.editorModel.set({ setting: structuredClone(setting) });
   }
 
-  protected onEditorSaved(): void {
+  /** Closes the drawer of what was saved; one opened since stays, with what is typed in it. */
+  protected onEditorSaved(saved: SettingEditorModel): void {
     // Success: refetch and close (no success toast).
-    this.editorModel.set(undefined);
+    this.editorModel.update((open) => (open === saved ? undefined : open));
     this.facade.refresh();
   }
 

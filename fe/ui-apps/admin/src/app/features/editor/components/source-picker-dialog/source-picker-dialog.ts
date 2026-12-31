@@ -1,7 +1,16 @@
-import { Component, computed, DestroyRef, inject, model, output, signal } from '@angular/core';
+import {
+  Component,
+  computed,
+  DestroyRef,
+  effect,
+  inject,
+  model,
+  output,
+  signal,
+} from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { TranslocoPipe, TranslocoService } from '@jsverse/transloco';
-import { forkJoin } from 'rxjs';
+import { forkJoin, type Subscription } from 'rxjs';
 
 import { LanguageService } from '../../../../core/main-shell/services/language.service';
 import { LocaleFormatService } from '../../../../core/main-shell/services/locale-format.service';
@@ -201,6 +210,20 @@ export class SourcePickerDialog {
     });
   });
 
+  /** The reads under way for this opening: the list, and the chosen sources being added. */
+  private listRead: Subscription | undefined;
+  private addRead: Subscription | undefined;
+
+  constructor() {
+    // Closing the dialog ends them, so a cancelled Add puts nothing in the message.
+    effect(() => {
+      if (!this.visible()) {
+        this.listRead?.unsubscribe();
+        this.addRead?.unsubscribe();
+      }
+    });
+  }
+
   protected label(source: Source): string {
     return source.descs[0]?.name ?? '';
   }
@@ -214,7 +237,7 @@ export class SourcePickerDialog {
     this.selection.set([]);
     this.adding.set(false);
     this.sources.set([]);
-    this.sourcesApi
+    this.listRead = this.sourcesApi
       .getAll(this.languageService.selectedLanguage())
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe({
@@ -254,7 +277,7 @@ export class SourcePickerDialog {
     this.adding.set(true);
 
     const languages = this.languageService.modelLanguages;
-    forkJoin({
+    this.addRead = forkJoin({
       details: forkJoin(entries.map((entry) => this.sourcesApi.getSource(entry.source.id!))),
       // Load every model-language bundle so the localized "and" joiner resolves for
       // languages other than the active one (N-language support).

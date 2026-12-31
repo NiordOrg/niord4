@@ -7,8 +7,10 @@ import { APP_CONFIG } from '../../../../../core/config/app-config.token';
 import { NotificationService } from '../../../../../core/notifications/notification.service';
 import { ConfirmService } from '../../../../../shared/services/confirm.service';
 import { provideTestTransloco } from '../../../../../shared/testing/transloco-testing';
+import { expectPageKeepsTheOpenEntry } from '../../../../../shared/testing/late-save-testing';
 import { NiordIntegration } from '../../../services/api/niord-integrations-api.service';
 import { NiordIntegrationsPage } from './niord-integrations-page';
+import { NiordIntegrationEditor } from './niord-integration-editor';
 
 interface PageInternals {
   search: () => string;
@@ -227,5 +229,11 @@ describe('NiordIntegrationsPage', () => {
       .flush('boom', { status: 500, statusText: 'Server Error' });
     expect(notifications.error).toHaveBeenCalledWith('admin.niord-integration.toast.deleteError');
     expect(notifications.success).not.toHaveBeenCalled();
+  });
+
+  it('a save of an entry opened before keeps the open one', () => {
+    const { fixture, httpTesting } = setup();
+    flushInitial(httpTesting);
+    expectPageKeepsTheOpenEntry(fixture, NiordIntegrationEditor);
   });
 });

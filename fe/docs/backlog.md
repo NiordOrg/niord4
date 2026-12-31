@@ -471,15 +471,6 @@ Background: [`map-portrayal.md`](map-portrayal.md).
   country switches the cache on in its settings file. The public site gets no cache: its `/wms/` location is
   anonymous and stays dormant (_The `/wms/` proxy would not work as written_ and _Three `proxy_cache_valid`
   directives do nothing_, under the public site's image above).
-- **Geometry import: a text parse in flight when the dialog closes can fill it again after a reopen.** In a
-  dialog with no area source (it opens on _Text_), `reset()`
-  (`ui-apps/admin/src/app/shared/components/geometry-editor/geometry-import-dialog/geometry-import-dialog.ts`
-  259-268) cancels an area pick in flight but not the text and UTM parses, and their tab gate passes after a
-  reopen on the same tab. An answer that lands after a quick reopen fills the working set with the previous
-  open's positions while the text box is empty; the comment above the gate (206-207) says it covers a reopen. An
-  open token, as _Edit as text_ has, or a value pushed into the two parse streams from `reset()` that maps to
-  nothing, closes it. Met by the error hunt's phase 2 fix stage (2026-11-16, cluster P1-13), read in the code;
-  Low.
 - **A dropped file's latitude of 270 or more is taken as another latitude.** The editor leaves out a dropped
   feature whose position has no number in the map's projection
   (`ui-apps/admin/src/app/shared/components/geometry-editor/ol-editor-layer/ol-editor-layer.ts` 331-334,

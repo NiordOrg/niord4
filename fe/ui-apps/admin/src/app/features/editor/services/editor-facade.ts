@@ -64,6 +64,13 @@ export interface SaveValidation {
   readonly errorKey?: string;
 }
 
+/** A save that succeeded: the message as stored, and whether the editor shows it now. */
+export interface SavedMessage {
+  readonly message: Message;
+  /** False when the editor went on to something else while the save ran. */
+  readonly open: boolean;
+}
+
 /** Trailing debounce (ms) for keystroke-driven adjust triggers (number / vicinity / subject). */
 const ADJUST_DEBOUNCE_MS = 500;
 
@@ -161,6 +168,8 @@ export class EditorFacade implements OnDestroy {
   // Double-submit lock for the save roundtrip.
   private readonly _saving = signal(false);
   readonly saving = this._saving.asReadonly();
+  /** The newest save: an older one, still running for a message left since, does not end it. */
+  private saveSeq = 0;
 
   /**
    * Content-based change flag: the working copy's EDITABLE content differs from the loaded baseline,
@@ -1211,7 +1220,7 @@ export class EditorFacade implements OnDestroy {
       this.promulgationsApi.getPromulgationType(typeId).subscribe((promulgationType) => {
         const messageTypes = promulgationType?.messageTypes;
         if (messageTypes?.length === 1) {
-          this.applyTypeSelection(messageTypes[0] as MessageType);
+          this.ifOpen(message, () => this.applyTypeSelection(messageTypes[0] as MessageType));
         }
       });
     }
@@ -1305,8 +1314,8 @@ export class EditorFacade implements OnDestroy {
       return;
     }
     this.areasApi.intersectingAreas({ type: 'FeatureCollection', features }).subscribe({
-      next: (areas) => this.setAreas(areas),
-      error: () => this.notify.error('editor.areas.computeError'),
+      next: (areas) => this.ifOpen(message, () => this.setAreas(areas)),
+      error: () => this.ifOpen(message, () => this.notify.error('editor.areas.computeError')),
     });
   }
 
@@ -1325,8 +1334,8 @@ export class EditorFacade implements OnDestroy {
       return;
     }
     this.chartsApi.intersectingCharts({ type: 'FeatureCollection', features }).subscribe({
-      next: (charts) => this.setCharts(charts),
-      error: () => this.notify.error('editor.charts.computeError'),
+      next: (charts) => this.ifOpen(message, () => this.setCharts(charts)),
+      error: () => this.ifOpen(message, () => this.notify.error('editor.charts.computeError')),
     });
   }
 
@@ -1346,9 +1355,16 @@ export class EditorFacade implements OnDestroy {
       return;
     }
     this.areasApi.getByIds(ids, { allLanguages: true, includeGeometry: true }).subscribe({
-      next: (areas) => this.appendAreaLocationsToFirstPart(areas),
-      error: () => this.notify.error('editor.areas.copyLocationsError'),
+      next: (areas) => this.ifOpen(message, () => this.appendAreaLocationsToFirstPart(areas)),
+      error: () => this.ifOpen(message, () => this.notify.error('editor.areas.copyLocationsError')),
     });
+  }
+
+  /** Act on an answer about `message` only while it is the open one; about another it is dropped. */
+  private ifOpen(message: Message, act: () => void): void {
+    if (this._message()?.id === message.id) {
+      act();
+    }
   }
 
   /** Push the fetched areas' features onto `parts[0].geometry` via the geometry-commit path. */
@@ -1470,12 +1486,17 @@ export class EditorFacade implements OnDestroy {
    * temp edit repo to the permanent one server-side, so we re-resolve the saved id to pick up the
    * new revision / repo path. Resets to pristine on success. The double-submit lock spans the
    * whole roundtrip. Callers own validation, the VERIFIED confirm, navigation, and toasts.
+   *
+   * The editor can go on to another message while the save runs. The answer is then still
+   * reported, with `open` false, but the working copy is left alone.
    */
-  save(): Observable<Message> {
+  save(): Observable<SavedMessage> {
     const message = this._message();
     if (!message) {
       return EMPTY;
     }
+    const stillShown = this.watchShown();
+    const saveSeq = ++this.saveSeq;
     this._saving.set(true);
     return this.api.saveMessage(message).pipe(
       switchMap((saved) => this.api.editableDetails(saved.id)),
@@ -1487,9 +1508,33 @@ export class EditorFacade implements OnDestroy {
         }
         return reloaded;
       }),
-      tap((reloaded) => this.applyLoaded(reloaded)),
-      finalize(() => this._saving.set(false)),
+      map((reloaded) => {
+        const open = stillShown();
+        if (open) {
+          this.applyLoaded(reloaded);
+        }
+        return { message: reloaded, open };
+      }),
+      finalize(() => {
+        if (saveSeq === this.saveSeq) {
+          this._saving.set(false);
+        }
+      }),
     );
+  }
+
+  /**
+   * Taken before a request about the open message (a save, a status change) and asked when it is
+   * answered: whether the answer belongs in the editor. It does when nothing was loaded or left since,
+   * or when the same message is open again with nothing typed in it (it may have been read before the
+   * change was stored).
+   */
+  watchShown(): () => boolean {
+    const id = this._message()?.id;
+    const loadToken = this.loadToken;
+    return () =>
+      loadToken === this.loadToken ||
+      (this._message()?.id === id && this._loadStatus() === 'loaded' && !this.hasUnsavedChanges());
   }
 
   // ── Navigation guard allow-list ──────────────────────────────────────────────

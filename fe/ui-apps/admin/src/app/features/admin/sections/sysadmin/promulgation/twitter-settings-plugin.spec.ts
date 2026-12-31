@@ -318,6 +318,20 @@ describe('TwitterSettingsPlugin', () => {
     expect(internals.dialogVisible()).toBe(false);
   });
 
+  it('keeps what was typed when the answer of an earlier opening comes late', () => {
+    const { fixture, httpTesting } = setup();
+    const internals = internalsOf(fixture);
+    openDialog(fixture);
+    const late = httpTesting.expectOne(SETTINGS_URL);
+    openDialog(fixture);
+    httpTesting.expectOne(SETTINGS_URL).flush(SETTINGS);
+    internals.form.apiKey().value.set('key-2');
+
+    // An ended read is cancelled; one that is still listened to gives its late answer.
+    if (!late.cancelled) late.flush(SETTINGS);
+    expect(internals.form.apiKey().value()).toBe('key-2');
+  });
+
   it('every twitter key resolves in the en bundle', () => {
     const leafPaths = (node: unknown, prefix = ''): string[] =>
       Object.entries(node as Record<string, unknown>).flatMap(([key, value]) => {

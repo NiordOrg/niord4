@@ -137,4 +137,20 @@ describe('MailingListReportsDialog', () => {
     expect(link).not.toBeNull();
     expect(link?.target).toBe('_blank');
   });
+
+  it('a report that comes after the dialog was opened again is not shown in it', () => {
+    const { dialog, httpTesting } = setup();
+    const reportsUrl = '/rest/mailing-lists/reports?lang=en';
+    dialog.open();
+    httpTesting.expectOne(reportsUrl).flush([{ id: 'r1', name: 'R' }]);
+    dialog.execute({ id: 'r1' });
+    const late = httpTesting.expectOne('/rest/mailing-lists/execute-report/r1.html?lang=en');
+    dialog.open();
+    httpTesting.expectOne(reportsUrl).flush([{ id: 'r1', name: 'R' }]);
+
+    // An ended run is cancelled; one that is still listened to gives its late answer.
+    if (!late.cancelled) late.flush('<h1>Report</h1>');
+    expect(dialog.result()).toBeUndefined();
+    expect(dialog.resultReport()).toBeUndefined();
+  });
 });

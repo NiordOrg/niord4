@@ -17,8 +17,10 @@ import { TranslationRefreshService } from '../../../../../core/i18n/translation-
 import { provideNiordIcons } from '../../../../../shared/icons/niord-icons';
 import { ConfirmService } from '../../../../../shared/services/confirm.service';
 import { provideTestTransloco } from '../../../../../shared/testing/transloco-testing';
+import { expectPageKeepsTheOpenEntry } from '../../../../../shared/testing/late-save-testing';
 import { DictionaryEntry } from '../../../services/api/dictionaries-api.service';
 import { DictionariesPage } from './dictionaries-page';
+import { DictionaryEntryEditor } from './dictionary-entry-editor';
 
 interface DeleteInternals {
   deleteEntry: (entry: DictionaryEntry) => void;
@@ -443,5 +445,10 @@ describe('DictionariesPage', () => {
     expect(page.pager.first()).toBe(40);
     page.onSearch('key');
     expect(page.pager.first()).toBe(0);
+  });
+
+  it('a save of an entry opened before keeps the open one', () => {
+    const { fixture } = setup([]);
+    expectPageKeepsTheOpenEntry(fixture, DictionaryEntryEditor);
   });
 });

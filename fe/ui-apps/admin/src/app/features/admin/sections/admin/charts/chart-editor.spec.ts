@@ -10,6 +10,7 @@ import type { GeometryFeatureCollection } from '../../../../../shared/models/geo
 import { DomainFacade } from '../../../../../core/domain/facades/domain.facade';
 import { provideFakeAuthFacade } from '../../../../../shared/testing/fake-auth';
 import { provideTestTransloco } from '../../../../../shared/testing/transloco-testing';
+import { expectLateSaveKeepsToItsEntry } from '../../../../../shared/testing/late-save-testing';
 import type { Chart } from '../../../services/api/charts-admin-api.service';
 import { ChartEditor, ChartEditorModel } from './chart-editor';
 
@@ -462,5 +463,18 @@ describe('ChartEditor', () => {
 
     httpTesting.expectOne('/rest/charts/chart/').flush({});
     expect(host.savedCount).toBe(1);
+  });
+
+  it('a late answer to its save is about the entry that was saved', () => {
+    const { fixture, host, httpTesting } = setup();
+    const editor: unknown = fixture.debugElement.children[0].componentInstance;
+    const show = (model: ReturnType<typeof host.model>): void => {
+      host.model.set(model);
+      fixture.detectChanges();
+    };
+    expectLateSaveKeepsToItsEntry(
+      { editor, httpTesting, show },
+      { mode: 'edit', chart: { chartNumber: '101', active: true } },
+    );
   });
 });

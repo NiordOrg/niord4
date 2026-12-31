@@ -146,9 +146,10 @@ export class NiordIntegrationsPage {
     });
   }
 
-  protected onEditorSaved(): void {
+  /** Closes the drawer of what was saved; one opened since stays, with what is typed in it. */
+  protected onEditorSaved(saved: NiordIntegrationEditorModel): void {
     this.notifications.success('admin.niord-integration.toast.saved');
-    this.editorModel.set(undefined);
+    this.editorModel.update((open) => (open === saved ? undefined : open));
     this.facade.refresh();
   }
 }

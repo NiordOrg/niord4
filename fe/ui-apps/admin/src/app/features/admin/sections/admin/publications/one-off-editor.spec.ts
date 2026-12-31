@@ -1276,3 +1276,117 @@ describe('OneOffEditor — the shape of the drawer', () => {
     expect(editor.validation()).toBeUndefined();
   });
 });
+
+describe('OneOffEditor — an answer about the publication open before', () => {
+  afterEach(() => {
+    document.querySelectorAll('.cdk-overlay-container').forEach((el) => el.replaceChildren());
+  });
+
+  const OTHER: OneOffPublication = {
+    ...EXISTING,
+    series: { ...LINKED_SERIES, seriesId: 'other', version: 9 } as PublicationSeries,
+    issuePublicId: 'i-2',
+    links: [{ lang: 'en', value: 'https://example.invalid/o' }],
+  };
+
+  interface Internals extends EditorInternals {
+    base: () => PublicationSeries;
+    fileNames: () => Record<string, string>;
+    onFileChosen: (lang: string, event: Event) => void;
+  }
+
+  async function openFirst(publication: OneOffPublication) {
+    const ctx = await setup({ mode: 'edit', publication });
+    const editor = ctx.fixture.componentInstance as unknown as Internals;
+    const openOther = async () => {
+      ctx.fixture.componentRef.setInput('model', undefined);
+      TestBed.tick();
+      ctx.fixture.componentRef.setInput('model', { mode: 'edit', publication: OTHER });
+      TestBed.tick();
+      await settled();
+    };
+    return { ...ctx, editor, openOther };
+  }
+
+  it('does not show its rules for the open one', async () => {
+    const { editor, httpTesting, openOther } = await openFirst(EXISTING);
+    editor.validate();
+    const late = httpTesting.expectOne(`${BASE}/publication-series/validate`);
+    await openOther();
+
+    // An ended read is cancelled; one that is still listened to gives its late answer.
+    if (!late.cancelled) late.flush([{ rule: 'S-19', field: 'categoryId', message: 'x' }]);
+    await settled();
+    expect(editor.validation()).toBeUndefined();
+  });
+
+  it('does not put its series, read again after a refused save, under the open one', async () => {
+    const { editor, fixture, httpTesting, openOther } = await openFirst(EXISTING);
+    const link = Array.from(panel().querySelectorAll('input')).find(
+      (input) => input.value === 'https://example.invalid/j',
+    )!;
+    link.value = 'https://example.invalid/k';
+    link.dispatchEvent(new Event('input'));
+    await fixture.whenStable();
+    buttonLabelled('save').click();
+    TestBed.tick();
+    httpTesting
+      .expectOne(`${BASE}/one-off-publications/journal-number`)
+      .flush({ code: 'STALE_VERSION' }, { status: 409, statusText: 'Conflict' });
+    const late = httpTesting.expectOne(`${BASE}/publication-series/editable-series/journal-number`);
+    await openOther();
+
+    if (!late.cancelled) late.flush({ ...LINKED_SERIES, version: 5 });
+    await settled();
+    expect(editor.base().seriesId).toBe('other');
+  });
+
+  it('does not show its uploaded file as the file of the open one', async () => {
+    const { editor, httpTesting, openOther } = await openFirst({
+      ...EXISTING,
+      series: { ...LINKED_SERIES, contentMode: 'UPLOADED_FILE' } as PublicationSeries,
+    });
+    const file = new File(['%PDF'], 'first.pdf', { type: 'application/pdf' });
+    editor.onFileChosen('en', { target: { files: [file], value: '' } } as unknown as Event);
+    const upload = httpTesting.expectOne(`${BASE}/publication-issues/issue/i-1/file/en`);
+    await openOther();
+
+    upload.flush({ publicId: 'i-1', status: 'PUBLISHED', descs: [] });
+    await settled();
+    expect(editor.fileNames()).toEqual({});
+  });
+
+  it('its save, answered late, neither closes the open one nor counts what is typed there as saved', async () => {
+    const { editor, fixture, httpTesting, openOther } = await openFirst(EXISTING);
+    const type = async (from: string, to: string) => {
+      const link = Array.from(panel().querySelectorAll('input')).find((i) => i.value === from)!;
+      link.value = to;
+      link.dispatchEvent(new Event('input'));
+      await fixture.whenStable();
+    };
+    let saved = 0;
+    let closed = 0;
+    fixture.componentInstance.saved.subscribe(() => saved++);
+    fixture.componentInstance.closed.subscribe(() => closed++);
+    await type('https://example.invalid/j', 'https://example.invalid/k');
+    buttonLabelled('save').click();
+    TestBed.tick();
+    const late = httpTesting.expectOne(`${BASE}/one-off-publications/journal-number`);
+    await openOther();
+    await type('https://example.invalid/o', 'https://example.invalid/p');
+    expect(editor.canSave()).toBe(true);
+
+    late.flush(EXISTING);
+    await settled();
+    expect(saved).toBe(1);
+    expect(closed).toBe(0);
+    expect(editor.canSave()).toBe(true);
+
+    // The save of the open one still closes the drawer.
+    buttonLabelled('save').click();
+    TestBed.tick();
+    httpTesting.expectOne(`${BASE}/one-off-publications/other`).flush(OTHER);
+    expect(saved).toBe(2);
+    expect(closed).toBe(1);
+  });
+});

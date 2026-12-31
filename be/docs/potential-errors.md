@@ -1102,16 +1102,13 @@ Found by the inventory behind `docs/code-data-config-plan.md` (2026-10-19/20).
   case seen was a release import. In `niord_test` and `niord_guides` (read on 2026-11-11) every
   history follows row version + 1 except `templates/messages/nm-accumulated-report-pdf.ftl`, the one resource
   this backend has changed: two entries, both version 1 (created 2026-09-14, release import 2026-11-02), row version 1.
-- **Why it looks wrong:** the History dialog keys its rows and its selection on the version
-  (`fe/ui-apps/admin/.../sysadmin/script-resources/script-resource-history-dialog.ts` 57-62 and `.html` 25-38): ticking
-  either version-1 row ticks both and shows the two compared, neither can be shown alone, and a third tick selects
-  three rows and shows nothing [read in the code; not clicked on the rig].
+- **Why it looks wrong:** two entries of one resource have the same version number, so the number does not say which
+  revision is meant: the History dialog lists both as version 1.
 - **Exposed by:** the user guides' screenshot rig (2026-11-11, `guides/sysadmin-manual/09-ScriptResources.adoc`,
   `ScriptResourceHistory.png`, which shows the two rows). Not reproduced over the editor's REST calls by the error
   hunt of 2026-11-12 (track A1): `AdminDataRoundTripITTest#aScriptResourceKeepsItsContentAndNumbersItsHistory` (a
   guard) reads 1, 2, 3; the release import's path is the one to re-check.
-- **Severity:** Low. Fix: number an entry one above the resource's highest history version, and key the dialog on
-  the entry's id.
+- **Severity:** Low. Fix: number an entry one above the resource's highest history version.
 
 ## KEYCLOAK3. The integration tests sign in against Keycloak 22.0.5, a version no environment runs
 

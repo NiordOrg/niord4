@@ -9,6 +9,7 @@ import {
   untracked,
 } from '@angular/core';
 import { TranslocoPipe } from '@jsverse/transloco';
+import type { Subscription } from 'rxjs';
 
 import { refusalReason } from '../../../../../shared/api/refusal-reason';
 import { Dialog } from '../../../../../shared/components/dialog/dialog';
@@ -54,6 +55,8 @@ export class TriggerTestDialog {
   protected readonly mails = signal<TestExecutionMail[] | undefined>(undefined);
   protected readonly selectedMail = signal<TestExecutionMail | undefined>(undefined);
   protected readonly executing = signal(false);
+  /** The test under way. */
+  private running?: Subscription;
   /** Set when the last test failed, with the backend's reason when it refused the test. */
   protected readonly failure = signal<{ readonly detail?: string } | undefined>(undefined);
 
@@ -69,7 +72,7 @@ export class TriggerTestDialog {
   );
 
   constructor() {
-    effect(() => {
+    effect((onCleanup) => {
       const model = this.model();
       if (model) {
         untracked(() => {
@@ -84,6 +87,8 @@ export class TriggerTestDialog {
               : null,
           );
         });
+        // The mails of one trigger's test are not shown for the trigger opened since.
+        onCleanup(() => this.running?.unsubscribe());
       }
     });
   }
@@ -108,15 +113,17 @@ export class TriggerTestDialog {
     this.failure.set(undefined);
     this.mails.set(undefined);
     this.selectedMail.set(undefined);
-    this.api.testExecuteTrigger(model.list, model.triggerIndex, messageId).subscribe({
-      next: (mails) => {
-        this.executing.set(false);
-        this.mails.set(mails);
-      },
-      error: (error: unknown) => {
-        this.executing.set(false);
-        this.failure.set({ detail: refusalReason(error) });
-      },
-    });
+    this.running = this.api
+      .testExecuteTrigger(model.list, model.triggerIndex, messageId)
+      .subscribe({
+        next: (mails) => {
+          this.executing.set(false);
+          this.mails.set(mails);
+        },
+        error: (error: unknown) => {
+          this.executing.set(false);
+          this.failure.set({ detail: refusalReason(error) });
+        },
+      });
   }
 }

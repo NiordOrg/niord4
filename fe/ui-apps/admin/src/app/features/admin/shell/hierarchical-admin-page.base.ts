@@ -125,7 +125,7 @@ export abstract class HierarchicalAdminPage<
         this.deleteEntity(id).subscribe({
           next: () => {
             this.notifications.success(`${this.keyPrefix}.toast.deleted`);
-            this.clearSelection();
+            if (this.selectedNode()?.id === id) this.clearSelection();
             this.refresh();
           },
           error: (error: unknown) =>
@@ -154,9 +154,12 @@ export abstract class HierarchicalAdminPage<
       }),
       accept: () => {
         const parentId = move.targetParentId === null ? null : Number(move.targetParentId);
+        const selected = this.selectedNode();
         this.moveEntity(Number(move.movedId), parentId).subscribe({
           next: () => {
-            this.clearSelection();
+            // An entry selected since stays, with its edits; the moved one was read with its old parent.
+            const now = this.selectedNode();
+            if (now === selected || now?.id === Number(move.movedId)) this.clearSelection();
             this.refresh();
           },
           error: (error: unknown) =>
@@ -197,8 +200,9 @@ export abstract class HierarchicalAdminPage<
     }
   }
 
-  protected onEditorSaved(): void {
-    this.clearSelection();
+  /** Closes the editor of what was saved; an entry selected or added since stays, with its edits. */
+  protected onEditorSaved(saved: TEditorModel): void {
+    if (this.editorModel() === saved) this.clearSelection();
     this.refresh();
   }
   protected onEditorCancel(): void {

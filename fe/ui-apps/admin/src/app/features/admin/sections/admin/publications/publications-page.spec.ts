@@ -192,7 +192,7 @@ interface PageInternals {
   copySeries: (seriesId: string) => void;
   editorModel: () => { mode: string; series: PublicationSeries } | undefined;
   seriesRefreshTick: () => number;
-  onSeriesSaved: (series: PublicationSeries) => void;
+  onSeriesSaved: (saved: { opened: unknown; series: PublicationSeries }) => void;
   oneOffModel: () => { mode: string } | undefined;
   cogItems: () => readonly MenuRow[];
   newItems: () => readonly MenuRow[];
@@ -650,7 +650,7 @@ describe('PublicationsPage — the detail branch', () => {
     const { fixture, httpTesting, page } = await setup(OPEN);
     expect(page.seriesRefreshTick()).toBe(0);
 
-    page.onSeriesSaved(series({ seriesId: 'weekly-ntm' }));
+    page.onSeriesSaved({ opened: undefined, series: series({ seriesId: 'weekly-ntm' }) });
     fixture.detectChanges();
 
     expect(page.seriesRefreshTick()).toBe(1);
@@ -1141,6 +1141,94 @@ describe('PublicationsPage — importing', () => {
   });
 });
 
+describe('PublicationsPage — an answer about the entry open before', () => {
+  afterEach(() => {
+    TestBed.inject(HttpTestingController).verify();
+    document.querySelectorAll('.cdk-overlay-container').forEach((el) => el.replaceChildren());
+  });
+
+  const TWO = [
+    oneOff(true),
+    oneOff(true, { issuePublicId: 'tide-1', series: { seriesId: 'tide-tables' } }),
+  ];
+
+  it('a series saved while another was opened keeps the open one, and goes nowhere', async () => {
+    const { fixture, httpTesting, page } = await setup();
+    const internals = page as unknown as {
+      showSeriesEditor: (model: { mode: string; series: PublicationSeries }) => void;
+      editorModel: { set: (model: undefined) => void };
+    };
+    const first = { mode: 'add', series: series({ seriesId: 'weekly-ntm' }) };
+    const second = { mode: 'add', series: series({ seriesId: 'annual-list' }) };
+    internals.showSeriesEditor(first);
+    internals.editorModel.set(undefined);
+    internals.showSeriesEditor(second);
+    fixture.detectChanges();
+    const editor = fixture.debugElement.query(By.directive(PublicationSeriesEditor));
+
+    editor.triggerEventHandler('saved', { opened: first, series: first.series });
+    expect(page.editorModel()).toBe(second);
+    expect(facade.refresh).toHaveBeenCalledTimes(1);
+    expect(router.navigate).not.toHaveBeenCalled();
+
+    editor.triggerEventHandler('saved', { opened: second, series: second.series });
+    expect(page.editorModel()).toBeUndefined();
+    expect(router.navigate).toHaveBeenCalledTimes(1);
+    for (const pending of httpTesting.match(() => true)) {
+      if (!pending.cancelled) pending.flush([]);
+    }
+  });
+
+  it('a withdrawal answered late leaves the dialog of the next publication open', async () => {
+    const { fixture, httpTesting, page, notifications } = await setup({ oneOffs: TWO });
+    const withdraw = (seriesId: string) => page.oneOffMenus().get(seriesId)?.at(-1)?.command?.();
+    const retire = (r: { url: string }) => r.url.endsWith('/retire');
+    withdraw('fyrliste-2026');
+    page.submitWithdraw('replaced');
+    withdraw('tide-tables');
+    httpTesting.expectOne(retire).flush({});
+    expect(page.withdrawDialogOpen()).toBe(true);
+    expect(notifications.success).toHaveBeenCalledTimes(1);
+
+    // A late refusal is told, but not as the refusal of the next publication.
+    withdraw('fyrliste-2026');
+    page.submitWithdraw('replaced');
+    withdraw('tide-tables');
+    httpTesting
+      .expectOne(retire)
+      .flush({ code: 'ISSUE_NOT_OPEN' }, { status: 409, statusText: 'Conflict' });
+    expect(page.withdrawErrorKey()).toBeUndefined();
+    expect(notifications.error).toHaveBeenCalledTimes(1);
+    fixture.detectChanges();
+    flushAll(httpTesting);
+  });
+
+  it('a move answered late leaves the dialog of the next publication open', async () => {
+    const { fixture, httpTesting, page, notifications } = await setup({
+      oneOffs: TWO,
+      transferTargets: ['niord-nm'],
+    });
+    const decision = { domainId: 'niord-nm', reason: 'ruled at the desk review' };
+    const move = (seriesId: string) => page.oneOffMenus().get(seriesId)?.[1].command?.();
+    const owner = (r: { url: string }) => r.url.endsWith('/fyrliste-2026/owner');
+    move('fyrliste-2026');
+    page.submitTransfer(decision);
+    move('tide-tables');
+    httpTesting.expectOne(owner).flush({});
+    expect(page.transferDialogOpen()).toBe(true);
+    expect(notifications.success).toHaveBeenCalledTimes(1);
+
+    move('fyrliste-2026');
+    page.submitTransfer(decision);
+    move('tide-tables');
+    httpTesting.expectOne(owner).flush({}, { status: 500, statusText: 'Server Error' });
+    expect(page.transferErrorKey()).toBeUndefined();
+    expect(notifications.error).toHaveBeenCalledTimes(1);
+    fixture.detectChanges();
+    flushAll(httpTesting);
+  });
+});
+
 describe('PublicationsPage — copying a series', () => {
   afterEach(() => {
     TestBed.inject(HttpTestingController).verify();
@@ -1172,6 +1260,24 @@ describe('PublicationsPage — copying a series', () => {
     // test about the copy rather than about the editor.
     for (const pending of httpTesting.match(() => true)) {
       pending.flush([]);
+    }
+  });
+
+  it('opens the copy asked for last, whichever answer comes last', async () => {
+    const { httpTesting, page } = await setup({ selected: 'weekly-ntm' });
+    const url = (id: string) => `/rest/publication-series/copy-series-template/${id}`;
+    page.copySeries('weekly-ntm');
+    const late = httpTesting.expectOne(url('weekly-ntm'));
+    page.copySeries('annual-list');
+    httpTesting
+      .expectOne(url('annual-list'))
+      .flush(series({ seriesId: '', status: 'DRAFT', cadence: 'YEARLY' }));
+
+    // An ended read is cancelled; one that is still listened to gives its late answer.
+    if (!late.cancelled) late.flush(series({ seriesId: '', status: 'DRAFT', cadence: 'WEEKLY' }));
+    expect(page.editorModel()?.series.cadence).toBe('YEARLY');
+    for (const pending of httpTesting.match(() => true)) {
+      if (!pending.cancelled) pending.flush([]);
     }
   });
 

@@ -1,5 +1,9 @@
 import { provideHttpClient } from '@angular/common/http';
-import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
+import {
+  HttpTestingController,
+  provideHttpClientTesting,
+  type TestRequest,
+} from '@angular/common/http/testing';
 import { Component, signal, type WritableSignal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { afterEach, describe, expect, it } from 'vitest';
@@ -507,6 +511,240 @@ describe('UserEditor', () => {
       const available = editor.availableGroups();
       expect(available.map((g) => g.id)).toEqual(['p']);
       expect(available[0].children?.map((g) => g.id)).toEqual(['c']);
+    });
+  });
+
+  describe('with another user opened after the first', () => {
+    const BOB: User = { keycloakId: 'kc-2', username: 'bob', email: 'bob@x.dk' };
+    const groupsUrl = (id: string) => `/rest/users/kc-user/${id}/kc-groups`;
+    const listsUrl = (username: string) => `/rest/mailing-lists/search?username=${username}`;
+    const group = (id: string): Group =>
+      ({ id, active: true, key: id, value: id, children: [] }) as unknown as Group;
+    const REFUSED = { status: 403, statusText: 'Forbidden' };
+    const GONE = { status: 502, statusText: 'Bad Gateway' };
+
+    /** An ended read is cancelled; one that is still listened to gives its late answer. */
+    function late(
+      request: TestRequest,
+      body: Parameters<TestRequest['flush']>[0],
+      options?: Parameters<TestRequest['flush']>[1],
+    ): void {
+      if (!request.cancelled) request.flush(body, options);
+    }
+
+    function show(ctx: ReturnType<typeof setup>, model: UserEditorModel | undefined): void {
+      ctx.host.model.set(model);
+      ctx.fixture.detectChanges();
+    }
+
+    /** Alice is open and loaded, with both reads answered. */
+    function openAlice(ctx: ReturnType<typeof setup>): EditorInternals {
+      ctx.host.groups.set([group('g-alice'), group('g-bob'), group('g-free')]);
+      show(ctx, { mode: 'edit', user: PERSISTED });
+      ctx.httpTesting.expectOne(groupsUrl('kc-1')).flush([group('g-alice')]);
+      ctx.httpTesting.expectOne(listsUrl('alice')).flush([{ mailingListId: 'list-alice' }]);
+      return editorOf(ctx.fixture);
+    }
+
+    /** The drawer goes from the first user to Bob, whose two reads answer. */
+    function openBob(ctx: ReturnType<typeof setup>): void {
+      show(ctx, undefined);
+      show(ctx, { mode: 'edit', user: BOB });
+      ctx.httpTesting.expectOne(groupsUrl('kc-2')).flush([group('g-bob')]);
+      ctx.httpTesting.expectOne(listsUrl('bob')).flush([{ mailingListId: 'list-bob' }]);
+    }
+
+    /** The drawer shows Bob, and nothing of the first user. */
+    function expectBob(editor: EditorInternals): void {
+      expect(editor.userGroups()?.map((g) => g.id)).toEqual(['g-bob']);
+      expect(editor.availableGroups().map((g) => g.id)).toEqual(['g-alice', 'g-free']);
+      expect(editor.memberIds()).toEqual(new Set(['list-bob']));
+    }
+
+    it('keeps the groups and lists of the open user when the first answers late', () => {
+      const ctx = setup();
+      ctx.host.groups.set([group('g-alice'), group('g-bob'), group('g-free')]);
+      show(ctx, { mode: 'edit', user: PERSISTED });
+      const lateGroups = ctx.httpTesting.expectOne(groupsUrl('kc-1'));
+      const lateLists = ctx.httpTesting.expectOne(listsUrl('alice'));
+      openBob(ctx);
+
+      late(lateGroups, [group('g-alice')]);
+      late(lateLists, [{ mailingListId: 'list-alice' }]);
+      expectBob(editorOf(ctx.fixture));
+    });
+
+    it('shows neither groups nor lists until the open user has answered', () => {
+      const ctx = setup();
+      show(ctx, { mode: 'edit', user: PERSISTED });
+      const lateGroups = ctx.httpTesting.expectOne(groupsUrl('kc-1'));
+      const lateLists = ctx.httpTesting.expectOne(listsUrl('alice'));
+      show(ctx, { mode: 'edit', user: BOB });
+      const bobsGroups = ctx.httpTesting.expectOne(groupsUrl('kc-2'));
+      const bobsLists = ctx.httpTesting.expectOne(listsUrl('bob'));
+
+      late(lateGroups, [group('g-alice')]);
+      late(lateLists, [{ mailingListId: 'list-alice' }]);
+      const editor = editorOf(ctx.fixture);
+      expect(editor.userGroups()).toBeUndefined();
+      expect(editor.memberIds()).toBeUndefined();
+
+      bobsGroups.flush([group('g-bob')]);
+      bobsLists.flush([{ mailingListId: 'list-bob' }]);
+      expect(editor.userGroups()?.map((g) => g.id)).toEqual(['g-bob']);
+      expect(editor.memberIds()).toEqual(new Set(['list-bob']));
+    });
+
+    it('a late failure of the first read empties nothing of the open user', () => {
+      const ctx = setup();
+      ctx.host.groups.set([group('g-alice'), group('g-bob'), group('g-free')]);
+      show(ctx, { mode: 'edit', user: PERSISTED });
+      const lateGroups = ctx.httpTesting.expectOne(groupsUrl('kc-1'));
+      const lateLists = ctx.httpTesting.expectOne(listsUrl('alice'));
+      openBob(ctx);
+
+      late(lateGroups, 'down', GONE);
+      late(lateLists, 'down', GONE);
+      expectBob(editorOf(ctx.fixture));
+      expect(ctx.toasts).toEqual([]);
+    });
+
+    it('ends the reads when the drawer closes', () => {
+      const ctx = setup();
+      show(ctx, { mode: 'edit', user: PERSISTED });
+      const groups = ctx.httpTesting.expectOne(groupsUrl('kc-1'));
+      const lists = ctx.httpTesting.expectOne(listsUrl('alice'));
+      show(ctx, undefined);
+      expect(groups.cancelled).toBe(true);
+      expect(lists.cancelled).toBe(true);
+    });
+
+    it('a late answer to a Leave of the first user leaves the open one as it is', () => {
+      const ctx = setup();
+      const editor = openAlice(ctx);
+      editor.leaveGroup(group('g-alice'));
+      const leave = ctx.httpTesting.expectOne(`${groupsUrl('kc-1')}/g-alice`);
+      expect(leave.request.method).toBe('DELETE');
+      openBob(ctx);
+      editor.onGroupSelected(group('g-free'));
+
+      leave.flush({});
+      ctx.httpTesting.match(groupsUrl('kc-1')).forEach((read) => late(read, []));
+      expectBob(editor);
+      expect(ctx.toasts).toEqual([{ kind: 'success', key: 'admin.users.toast.leftGroup' }]);
+    });
+
+    it('a late answer to a Join of the first user keeps the group chosen for the open one', () => {
+      const ctx = setup();
+      const editor = openAlice(ctx);
+      editor.onGroupSelected(group('g-free'));
+      editor.joinSelectedGroup();
+      const join = ctx.httpTesting.expectOne(`${groupsUrl('kc-1')}/g-free`);
+      expect(join.request.method).toBe('PUT');
+      openBob(ctx);
+      editor.onGroupSelected(group('g-alice'));
+
+      join.flush({});
+      ctx.httpTesting
+        .match(groupsUrl('kc-1'))
+        .forEach((read) => late(read, [group('g-alice'), group('g-free')]));
+      expectBob(editor);
+
+      // The next Join is for the open user and the group chosen for that user.
+      editor.joinSelectedGroup();
+      ctx.httpTesting.expectOne(`${groupsUrl('kc-2')}/g-alice`).flush({});
+      ctx.httpTesting.expectOne(groupsUrl('kc-2')).flush([group('g-bob'), group('g-alice')]);
+      expect(editor.userGroups()?.map((g) => g.id)).toEqual(['g-bob', 'g-alice']);
+    });
+
+    it('a late answer to a list toggle of the first user leaves the lists of the open one', () => {
+      const ctx = setup();
+      const editor = openAlice(ctx);
+      editor.onMembershipToggle({ list: { mailingListId: 'list-new' }, recipient: true });
+      const toggle = ctx.httpTesting.expectOne(
+        '/rest/mailing-lists/mailing-list/list-new/update-status',
+      );
+      openBob(ctx);
+
+      toggle.flush(true);
+      ctx.httpTesting
+        .match(listsUrl('alice'))
+        .forEach((read) => late(read, [{ mailingListId: 'list-new' }]));
+      expectBob(editor);
+
+      // The open user's own record is what the next toggle sends.
+      editor.onMembershipToggle({ list: { mailingListId: 'list-new' }, recipient: true });
+      const next = ctx.httpTesting.expectOne(
+        '/rest/mailing-lists/mailing-list/list-new/update-status',
+      );
+      expect(next.request.body).toEqual({ user: BOB, recipient: true });
+      next.flush(true);
+      ctx.httpTesting.expectOne(listsUrl('bob')).flush([{ mailingListId: 'list-new' }]);
+      expect(editor.memberIds()).toEqual(new Set(['list-new']));
+    });
+
+    it('a change of the first user that is refused late is still told', () => {
+      const ctx = setup();
+      const editor = openAlice(ctx);
+      editor.leaveGroup(group('g-alice'));
+      const leave = ctx.httpTesting.expectOne(`${groupsUrl('kc-1')}/g-alice`);
+      openBob(ctx);
+
+      leave.flush({ status: 403, detail: 'Not allowed' }, REFUSED);
+      expectBob(editor);
+      expect(ctx.toasts).toEqual([
+        { kind: 'error', key: 'admin.users.toast.groupRefused', params: { detail: 'Not allowed' } },
+      ]);
+    });
+
+    it('the first user, opened once more, gets the groups as a late Leave left them', () => {
+      const ctx = setup();
+      const editor = openAlice(ctx);
+      editor.leaveGroup(group('g-alice'));
+      const leave = ctx.httpTesting.expectOne(`${groupsUrl('kc-1')}/g-alice`);
+      show(ctx, undefined);
+      show(ctx, { mode: 'edit', user: PERSISTED });
+      ctx.httpTesting.expectOne(groupsUrl('kc-1')).flush([group('g-alice')]);
+      ctx.httpTesting.expectOne(listsUrl('alice')).flush([]);
+
+      leave.flush({});
+      ctx.httpTesting.expectOne(groupsUrl('kc-1')).flush([]);
+      expect(editor.userGroups()).toEqual([]);
+    });
+
+    it('the last of two list toggles decides, whichever read answers last', () => {
+      const ctx = setup();
+      const editor = openAlice(ctx);
+      const url = (id: string) => `/rest/mailing-lists/mailing-list/${id}/update-status`;
+      editor.onMembershipToggle({ list: { mailingListId: 'list-a' }, recipient: true });
+      ctx.httpTesting.expectOne(url('list-a')).flush(true);
+      const first = ctx.httpTesting.expectOne(listsUrl('alice'));
+      editor.onMembershipToggle({ list: { mailingListId: 'list-b' }, recipient: true });
+      ctx.httpTesting.expectOne(url('list-b')).flush(true);
+      const [second] = ctx.httpTesting.match(listsUrl('alice')).slice(-1);
+
+      second.flush([{ mailingListId: 'list-a' }, { mailingListId: 'list-b' }]);
+      late(first, [{ mailingListId: 'list-a' }]);
+      expect(editor.memberIds()).toEqual(new Set(['list-a', 'list-b']));
+    });
+
+    it('a late refusal of a save of the first user does not release the save of the open one', () => {
+      const ctx = setup();
+      const editor = openAlice(ctx);
+      editor.form.firstName().value.set('Alice');
+      editor.save();
+      const lateSave = ctx.httpTesting.expectOne('/rest/users/kc-user/kc-1');
+      openBob(ctx);
+      editor.form.firstName().value.set('Bob');
+      editor.save();
+      const save = ctx.httpTesting.expectOne('/rest/users/kc-user/kc-2');
+
+      lateSave.flush({ status: 403, detail: 'Not allowed' }, REFUSED);
+      expect(editor.saving()).toBe(true);
+      expect(ctx.toasts).toEqual([
+        { kind: 'error', key: 'admin.users.toast.userRefused', params: { detail: 'Not allowed' } },
+      ]);
+      save.flush({});
     });
   });
 });

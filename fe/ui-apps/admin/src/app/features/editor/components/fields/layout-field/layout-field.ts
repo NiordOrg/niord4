@@ -120,6 +120,10 @@ export class LayoutField {
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe({
         next: (body) => {
+          // A picture of the message open before is not put on the one open now.
+          if (this.facade.message()?.id !== message.id) {
+            return;
+          }
           const path = body.trim();
           if (path) {
             this.facade.setThumbnail(path);
@@ -127,7 +131,11 @@ export class LayoutField {
             this.notifications.success('editor.layout.thumbnailUpdated');
           }
         },
-        error: () => this.notifications.error('editor.layout.thumbnailCaptureError'),
+        error: () => {
+          if (this.facade.message()?.id === message.id) {
+            this.notifications.error('editor.layout.thumbnailCaptureError');
+          }
+        },
       });
   }
 }

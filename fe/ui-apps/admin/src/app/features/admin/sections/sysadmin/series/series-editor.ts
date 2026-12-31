@@ -12,6 +12,7 @@ import {
 } from '@angular/core';
 import { disabled, form, FormField, required, validate } from '@angular/forms/signals';
 import { TranslocoPipe, TranslocoService } from '@jsverse/transloco';
+import type { Subscription } from 'rxjs';
 
 import { LanguageService } from '../../../../../core/main-shell/services/language.service';
 import { LocaleFormatService } from '../../../../../core/main-shell/services/locale-format.service';
@@ -122,7 +123,8 @@ export class SeriesEditor {
 
   /** `undefined` = closed; the page owns visibility. */
   readonly model = input.required<SeriesEditorModel | undefined>();
-  readonly saved = output<void>();
+  /** The entry as it was opened: another one can be open when the save is answered. */
+  readonly saved = output<SeriesEditorModel>();
   readonly closed = output<void>();
 
   protected readonly saving = signal(false);
@@ -234,12 +236,17 @@ export class SeriesEditor {
 
   private readonly seriesIdField = viewChild<ElementRef<HTMLInputElement>>('seriesIdField');
 
+  /** The read of the open series' next number. */
+  private nextNumberRead?: Subscription;
+
   constructor() {
-    effect(() => {
+    effect((onCleanup) => {
       const model = this.model();
       if (model) {
         // untracked: rebuild only when the drawer (re)opens — not on every keystroke.
         untracked(() => this.rebuildForm(model));
+        // One series' number is not shown for the series opened since.
+        onCleanup(() => this.nextNumberRead?.unsubscribe());
       }
     });
 
@@ -300,11 +307,14 @@ export class SeriesEditor {
       return;
     }
     this.facade.refresh();
-    this.api.getNextNumber(model.series.seriesId, this.currentYear()).subscribe({
-      next: (nextNumber) => this.displayNextNumber.set(nextNumber ?? undefined),
-      // The list refresh already ran; a failed display refetch just keeps the old value.
-      error: () => undefined,
-    });
+    this.nextNumberRead?.unsubscribe();
+    this.nextNumberRead = this.api
+      .getNextNumber(model.series.seriesId, this.currentYear())
+      .subscribe({
+        next: (nextNumber) => this.displayNextNumber.set(nextNumber ?? undefined),
+        // The list refresh already ran; a failed display refetch just keeps the old value.
+        error: () => undefined,
+      });
   }
 
   protected save(): void {
@@ -319,10 +329,11 @@ export class SeriesEditor {
     request.subscribe({
       next: () => {
         this.notifications.success('admin.series.toast.saved');
-        this.saved.emit();
+        this.saved.emit(model);
       },
       error: (error: unknown) => {
-        this.saving.set(false);
+        // Another entry opened since has a save of its own.
+        if (this.model() === model) this.saving.set(false);
         notifyRefusal(
           this.notifications,
           error,

@@ -67,7 +67,9 @@ means closed. The form is rebuilt only when the drawer (re)opens, so a language 
 cannot wipe unsaved input. Save is gated on the serialized-baseline comparison of
 [`../angular-conventions.md`](../angular-conventions.md) → _Signal Forms_, never on `dirty`. A
 failed save keeps the drawer open with the values intact. `[dirty]` on `<app-drawer>` arms the
-discard prompt on every close path (button, ✕, Esc, backdrop).
+discard prompt on every close path (button, ✕, Esc, backdrop). A drawer can be closed while its save
+runs and opened on another entry, so `saved` carries the model that was saved: the page closes the
+drawer only while that model is the open one, and loads the list again either way.
 
 **Text limits.** A text input whose database column has a limit carries `<app-length-counter>`
 under it, "n of max characters": the category, series and one-off names and the category
@@ -340,6 +342,7 @@ admins. Users and contacts are separate dual-list transfers, each with its own S
 **authoritative bulk replace** of that side's selection. The drawer shows nobody until the
 recipients have loaded; closing it, or opening another list, ends the reads still in flight, so a
 late answer never puts one list's recipients in the drawer, or with Save in the list, of another.
+A Save counts what it sent as saved: a change made while it runs stays an unsaved change.
 Saving toasts and keeps the drawer open so both sides can be worked in one visit; an unsaved
 selection on either side guards the close. The bulk add-all and remove-all buttons are deliberately
 **filter-aware** — they move the currently filtered subset and show its count, never the whole list.

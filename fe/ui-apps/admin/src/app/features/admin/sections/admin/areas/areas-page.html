@@ -20,7 +20,7 @@
 >
   <app-area-editor
     [model]="editorModel()"
-    (saved)="onEditorSaved()"
+    (saved)="onEditorSaved($event)"
     (cancelled)="onEditorCancel()"
     (dirtyChange)="editorDirty.set($event)"
   />

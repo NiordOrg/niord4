@@ -158,8 +158,9 @@ export class SourcesPage {
     });
   }
 
-  protected onEditorSaved(): void {
-    this.editorModel.set(undefined);
+  /** Closes the drawer of what was saved; one opened since stays, with what is typed in it. */
+  protected onEditorSaved(saved: SourceEditorModel): void {
+    this.editorModel.update((open) => (open === saved ? undefined : open));
     this.facade.refresh();
   }
 

@@ -241,7 +241,9 @@ followed by the reason, and your changes stay in the editor.
 Your changes are kept when you switch between the four tabs. If you leave the editor, or open
 another message in it, while there are unsaved changes, Niord asks whether to leave without
 saving. A new message, a copy or the result of a template that you have not saved yet counts, even
-when you have not changed a field. Closing the browser tab asks too.
+when you have not changed a field. Closing the browser tab asks too. If you go on to another message
+while a save is still running, Niord tells you when the first message is saved, and what you write in
+the other one stays.
 
 If two editors change the same message at the same time, the one who saves last wins: the
 earlier save is overwritten without a warning. Agree with your colleagues who works on a message,
@@ -908,7 +910,8 @@ or publish — missing: Title", and the status is not changed. An ID you gave
 by hand must also be free: when a published, expired or cancelled message of another series has the
 same ID, Niord says so and the status is not changed. A number or an ID that Niord gives itself is
 never refused for this. If Niord refuses a status change for any other reason, a message gives the
-reason.
+reason. If you go on to another message while a status change is still running, Niord tells you how it
+went, and the message you opened stays as it is, with what you write in it.
 
 What else happens when the status changes:
 
@@ -975,7 +978,9 @@ image::CancelMessageDialog.png[The Cancel message dialog of a notice to mariners
 
 For a notice to mariners, tick *Create cancellation message* to write the notice that announces the
 cancellation: after cancelling, Niord opens a new, unsaved copy of the message with a _(cancelled)_
-reference to it.
+reference to it. If you have gone on to another message before the cancellation is done, Niord only
+tells you that the message was cancelled. To write the notice then, open the cancelled message, copy it
+with a reference to it (<<copy-message>>), and set the type of the reference to _(cancelled)_.
 
 The dialog has two buttons named _Cancel_: the red one cancels the message; the other closes the
 dialog and leaves the message as it is.

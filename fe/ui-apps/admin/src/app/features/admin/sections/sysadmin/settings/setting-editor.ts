@@ -94,7 +94,8 @@ export class SettingEditor {
 
   /** `undefined` = closed; the page owns visibility. */
   readonly model = input.required<SettingEditorModel | undefined>();
-  readonly saved = output<void>();
+  /** The entry as it was opened: another one can be open when the save is answered. */
+  readonly saved = output<SettingEditorModel>();
   readonly closed = output<void>();
 
   protected readonly editKind = signal<ValueKind>('text');
@@ -193,11 +194,12 @@ export class SettingEditor {
     this.api.updateSetting(setting).subscribe({
       next: () => {
         // Success: no toast — the page refetches and closes.
-        this.saved.emit();
+        this.saved.emit(model);
       },
       error: (error: unknown) => {
         // Stay on the drawer for retry.
-        this.saving.set(false);
+        // Another entry opened since has a save of its own.
+        if (this.model() === model) this.saving.set(false);
         // A 400 is a value the setting does not take, and its detail says what it takes. Any other
         // failure's detail may be raw exception text, which is never shown.
         const refused = error instanceof HttpErrorResponse && error.status === 400;

@@ -14,9 +14,11 @@ import { NotificationService } from '../../../../../core/notifications/notificat
 import type { MenuItem } from '../../../../../shared/models/menu-item.model';
 import { ConfirmService } from '../../../../../shared/services/confirm.service';
 import { provideTestTransloco } from '../../../../../shared/testing/transloco-testing';
+import { expectPageKeepsTheOpenEntry } from '../../../../../shared/testing/late-save-testing';
 import { JsonImportDialog } from '../../../components/json-import-dialog/json-import-dialog';
 import type { AdminDomain } from '../../../models/admin-domain.model';
 import { DomainEditorModel, DomainsPage } from './domains-page';
+import { DomainEditor } from './domain-editor';
 
 interface PageInternals {
   editorModel: () => DomainEditorModel | undefined;
@@ -28,7 +30,7 @@ interface PageInternals {
   editDomain: (domain: AdminDomain) => void;
   copyDomain: (domain: AdminDomain) => void;
   deleteDomain: (domain: AdminDomain) => void;
-  onEditorSaved: () => void;
+  onEditorSaved: (saved: unknown) => void;
   onEditorClosed: () => void;
 }
 
@@ -282,7 +284,7 @@ describe('DomainsPage', () => {
   it('editor saved: closes the drawer, refetches the list and refreshes the live catalog', async () => {
     const { page, httpTesting } = await setup([NW]);
     page.editDomain(NW);
-    page.onEditorSaved();
+    page.onEditorSaved(page.editorModel());
     expect(page.editorModel()).toBeUndefined();
     expect(TestBed.inject(DomainService).refresh).toHaveBeenCalled();
     await settle();
@@ -338,5 +340,10 @@ describe('DomainsPage', () => {
     const { fixture } = await setup([], { status: 500 });
     expect(fixture.nativeElement.querySelector('app-error-banner')).not.toBeNull();
     expect(fixture.nativeElement.querySelector('table')).toBeNull();
+  });
+
+  it('a save of an entry opened before keeps the open one', async () => {
+    const { fixture } = await setup([NW]);
+    expectPageKeepsTheOpenEntry(fixture, DomainEditor);
   });
 });

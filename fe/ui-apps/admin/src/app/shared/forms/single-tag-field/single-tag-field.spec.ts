@@ -2,7 +2,7 @@ import { WritableSignal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { TranslocoService } from '@jsverse/transloco';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { of } from 'rxjs';
+import { type Observable, of, Subject } from 'rxjs';
 
 import en from '../../../../../../../languages/en/i18n/admin/en.json';
 import { SingleTagField } from './single-tag-field';
@@ -24,7 +24,9 @@ interface SetupOptions {
 function setup(opts: SetupOptions = {}) {
   const search = vi.fn(() => of(opts.searchResult ?? []));
   const searchScoped = vi.fn(() => of(opts.searchResult ?? []));
-  const resolveByIds = vi.fn(() => of(opts.resolveResult ?? []));
+  const resolveByIds = vi.fn<(ids: readonly string[]) => Observable<readonly MessageTag[]>>(() =>
+    of(opts.resolveResult ?? []),
+  );
 
   TestBed.configureTestingModule({
     providers: [
@@ -194,5 +196,19 @@ describe('SingleTagField', () => {
       await openWith(120);
       expect(notice()).toBeNull();
     });
+  });
+
+  it('shows the tag of the value set last, whichever answer comes last', () => {
+    const { fixture, comp, resolveByIds } = setup();
+    const answers = [new Subject<readonly MessageTag[]>(), new Subject<readonly MessageTag[]>()];
+    resolveByIds.mockReturnValueOnce(answers[0]).mockReturnValueOnce(answers[1]);
+    comp.value.set('t1');
+    fixture.detectChanges();
+    comp.value.set('t2');
+    fixture.detectChanges();
+
+    answers[1].next([mkTag('t2', 'Tag 2')]);
+    answers[0].next([mkTag('t1', 'Tag 1')]);
+    expect(internals(comp).selected()?.tagId).toBe('t2');
   });
 });

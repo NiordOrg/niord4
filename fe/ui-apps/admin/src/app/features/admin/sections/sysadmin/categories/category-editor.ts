@@ -11,6 +11,7 @@ import {
 } from '@angular/core';
 import { FormField, form } from '@angular/forms/signals';
 import { TranslocoPipe } from '@jsverse/transloco';
+import type { Subscription } from 'rxjs';
 
 import type { Domain } from '../../../../../core/domain/models/domain.model';
 import { DomainMultiselectField } from '../../../../../core/domain/components/domain-multiselect-field/domain-multiselect-field';
@@ -104,7 +105,8 @@ export class CategoryEditor {
 
   /** `undefined` = nothing selected (empty pane); the page owns which category is being edited. */
   readonly model = input.required<CategoryEditorModel | undefined>();
-  readonly saved = output<void>();
+  /** The entry as it was opened: another one can be open when the save is answered. */
+  readonly saved = output<CategoryEditorModel>();
   readonly cancelled = output<void>();
   readonly dirtyChange = output<boolean>();
   /** The live-edited type (mirrors the radio) — the page gates "Add" off this, not the loaded snapshot. */
@@ -114,6 +116,8 @@ export class CategoryEditor {
 
   protected readonly saving = signal(false);
   protected readonly testing = signal(false);
+  /** The test under way. */
+  private running?: Subscription;
   protected readonly editorFieldCandidates = EDITOR_FIELD_CANDIDATES;
   protected readonly stdTemplateFieldCandidates = STD_TEMPLATE_FIELDS;
   protected readonly categoryTypes = CATEGORY_TYPES;
@@ -159,10 +163,12 @@ export class CategoryEditor {
   );
 
   constructor() {
-    effect(() => {
+    effect((onCleanup) => {
       const model = this.model();
       if (model) {
         untracked(() => this.rebuildForm(model));
+        // The result of one template's test does not open over the category chosen since.
+        onCleanup(() => this.running?.unsubscribe());
       }
     });
     // Dirty is only meaningful while a category is open (the empty-state baseline reads dirty).
@@ -249,10 +255,11 @@ export class CategoryEditor {
     request.subscribe({
       next: () => {
         this.notifications.success('admin.categories.toast.saved');
-        this.saved.emit();
+        this.saved.emit(model);
       },
       error: (error: unknown) => {
-        this.saving.set(false);
+        // Another entry opened since has a save of its own.
+        if (this.model() === model) this.saving.set(false);
         notifyRefusal(
           this.notifications,
           error,
@@ -269,7 +276,7 @@ export class CategoryEditor {
       return;
     }
     this.testing.set(true);
-    this.api.executeTemplate(this.buildCategory(), messageId).subscribe({
+    this.running = this.api.executeTemplate(this.buildCategory(), messageId).subscribe({
       next: (message) => {
         this.testing.set(false);
         this.resultDialog().open(message);

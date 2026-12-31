@@ -183,6 +183,10 @@ export class EditorCommentsPage {
       : this.api.createComment(messageId, comment, { language });
     request$.subscribe({
       next: () => {
+        // Another message is open by now: its thread and the comment typed for it stay as they are.
+        if (this.facade.message()?.id !== messageId) {
+          return;
+        }
         // Only the compose card's own post clears the compose draft — a reply/edit saved from a
         // comment card must not wipe an unrelated draft in the bottom editor.
         if (options?.resetCompose) {

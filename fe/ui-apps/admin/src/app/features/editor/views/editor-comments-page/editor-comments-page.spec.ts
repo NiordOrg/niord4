@@ -5,7 +5,7 @@ import { HttpTestingController, provideHttpClientTesting } from '@angular/common
 import { By } from '@angular/platform-browser';
 import { ActivatedRoute, convertToParamMap } from '@angular/router';
 import { TranslocoService } from '@jsverse/transloco';
-import { of, throwError } from 'rxjs';
+import { of, Subject, throwError } from 'rxjs';
 import { describe, expect, it, vi } from 'vitest';
 
 import { APP_CONFIG } from '../../../../core/config/app-config.token';
@@ -343,6 +343,23 @@ describe('EditorCommentsPage compose draft kept on the store', () => {
     await settle();
 
     expect(store.hasComposeDraft()).toBe(false);
+  });
+
+  it('a post answered after another message was opened keeps the draft typed for that one', async () => {
+    const { view, store, api, facade } = await setup({ comments: [] });
+    const answer = new Subject<MessageComment>();
+    api.createComment.mockReturnValueOnce(answer);
+    view.saveCompose({ comment: 'new comment' });
+
+    facade.applyLoaded({ ...message, id: 'm-2' });
+    await settle();
+    store.setComposeDraft({ comment: 'for the second', emailAddresses: [] });
+    const seed = view.composeSeed();
+
+    answer.next({ id: 'c', comment: 'new comment' });
+    await settle();
+    expect(store.composeDraft()?.comment).toBe('for the second');
+    expect(view.composeSeed()).toBe(seed);
   });
 
   it('a failed post keeps the kept draft', async () => {

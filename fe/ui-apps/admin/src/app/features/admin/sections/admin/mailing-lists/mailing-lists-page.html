@@ -152,7 +152,7 @@
 
   <app-mailing-list-editor
     [model]="editorModel()"
-    (saved)="onEditorSaved()"
+    (saved)="onEditorSaved($event)"
     (closed)="editorModel.set(undefined)"
   />
 

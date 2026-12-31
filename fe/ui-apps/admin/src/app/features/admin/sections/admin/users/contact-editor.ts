@@ -10,6 +10,7 @@ import {
 } from '@angular/core';
 import { email, form, FormField, required } from '@angular/forms/signals';
 import { TranslocoPipe } from '@jsverse/transloco';
+import type { Subscription } from 'rxjs';
 
 import { LanguageService } from '../../../../../core/main-shell/services/language.service';
 import { NotificationService } from '../../../../../core/notifications/notification.service';
@@ -69,7 +70,8 @@ export class ContactEditor {
 
   /** `undefined` = closed; the tab owns visibility. */
   readonly model = input.required<ContactEditorModel | undefined>();
-  readonly saved = output<void>();
+  /** The contact as it was opened: another one can be open when the save is answered. */
+  readonly saved = output<ContactEditorModel>();
   readonly closed = output<void>();
 
   protected readonly languages = this.languageSettings.modelLanguages;
@@ -78,6 +80,9 @@ export class ContactEditor {
   protected readonly activeTab = signal<'details' | 'lists'>('details');
   /** Mailing-list membership ids — `undefined` while the lookup is in flight. */
   protected readonly memberIds = signal<ReadonlySet<string> | undefined>(undefined);
+
+  /** The newest read of the open contact's mailing lists. */
+  private membershipsRead?: Subscription;
 
   private readonly formModel = signal<ContactFormModel>({ email: '', name: '', language: '' });
   protected readonly form = form(this.formModel, (path) => {
@@ -108,10 +113,12 @@ export class ContactEditor {
   protected readonly isEdit = computed(() => this.model()?.mode === 'edit');
 
   constructor() {
-    effect(() => {
+    effect((onCleanup) => {
       const model = this.model();
       if (model) {
         untracked(() => this.rebuild(model));
+        // A late answer would show one contact's lists as those of the contact opened since.
+        onCleanup(() => this.membershipsRead?.unsubscribe());
       }
     });
   }
@@ -134,8 +141,15 @@ export class ContactEditor {
     }
   }
 
+  /** Whether the drawer shows `contact` now; a change is answered while any, or none, can be open. */
+  private showsContact(contact: Contact): boolean {
+    const open = this.model();
+    return open?.mode === 'edit' && open.contact.id === contact.id;
+  }
+
   private loadMemberships(email: string): void {
-    this.mailingListsApi.getForContact(email).subscribe({
+    this.membershipsRead?.unsubscribe();
+    this.membershipsRead = this.mailingListsApi.getForContact(email).subscribe({
       next: (lists) => this.memberIds.set(new Set(lists.map((l) => l.mailingListId))),
       error: () => {
         this.memberIds.set(new Set());
@@ -151,7 +165,9 @@ export class ContactEditor {
     this.mailingListsApi
       .updateContactStatus(toggle.list.mailingListId, model.contact, toggle.recipient)
       .subscribe({
-        next: () => this.loadMemberships(model.contact.email),
+        next: () => {
+          if (this.showsContact(model.contact)) this.loadMemberships(model.contact.email);
+        },
         error: () => this.notifications.error('admin.users.toast.membershipError'),
       });
   }
@@ -178,10 +194,11 @@ export class ContactEditor {
             ? 'admin.users.contacts.toast.added'
             : 'admin.users.contacts.toast.updated',
         );
-        this.saved.emit();
+        this.saved.emit(model);
       },
       error: (error: unknown) => {
-        this.saving.set(false);
+        // Another contact opened since has a save of its own.
+        if (this.model() === model) this.saving.set(false);
         // Refused, for an address another contact has: the backend says so in a sentence.
         const detail = problemDetail(error);
         if (detail === undefined) {

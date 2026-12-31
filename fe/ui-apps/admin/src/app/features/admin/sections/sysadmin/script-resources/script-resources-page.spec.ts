@@ -14,9 +14,10 @@ import { TicketedDownloadService } from '../../../../../core/auth/services/ticke
 import { APP_CONFIG } from '../../../../../core/config/app-config.token';
 import { NotificationService } from '../../../../../core/notifications/notification.service';
 import { provideTestTransloco } from '../../../../../shared/testing/transloco-testing';
+import { expectPageKeepsTheOpenEntry } from '../../../../../shared/testing/late-save-testing';
 import { ScriptResource } from '../../../services/api/script-resources-api.service';
 import { ScriptResourcesPage } from './script-resources-page';
-import { ScriptResourceEditorModel } from './script-resource-editor';
+import { ScriptResourceEditor, type ScriptResourceEditorModel } from './script-resource-editor';
 
 interface PageInternals {
   editorModel: () => ScriptResourceEditorModel | undefined;
@@ -168,5 +169,10 @@ describe('ScriptResourcesPage — ?path= deep-link', () => {
     expect(listRequests.length).toBe(1);
     httpTesting.verify();
     expect(page.facade.error()).toBe(true);
+  });
+
+  it('a save of an entry opened before keeps the open one', () => {
+    const { fixture } = setup(null);
+    expectPageKeepsTheOpenEntry(fixture, ScriptResourceEditor);
   });
 });

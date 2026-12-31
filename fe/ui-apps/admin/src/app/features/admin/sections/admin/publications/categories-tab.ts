@@ -487,14 +487,15 @@ export class PublicationCategoriesTab {
     request.subscribe({
       next: () => {
         this.notifications.success('admin.publications.categories.toast.saved');
-        this.editorModel.set(undefined);
+        // One opened since stays, with what is typed in it.
+        this.editorModel.update((open) => (open === model ? undefined : open));
         this.refresh();
       },
       // Through the section's code mapping, so a duplicate id or a
       // category the server's own checks refuse says why; anything else keeps
       // the generic sentence. The drawer stays open on what was typed.
       error: (response: unknown) => {
-        this.saving.set(false);
+        if (this.editorModel() === model) this.saving.set(false);
         this.notifications.error(
           publicationErrorKey(response, 'admin.publications.categories.toast.saveError'),
         );
@@ -539,8 +540,11 @@ export class PublicationCategoriesTab {
           next: () => {
             this.notifications.success('admin.publications.categories.toast.deleted');
             // The editor is closed only on success: a refused delete leaves the
-            // admin where the message applies, with the category still open.
-            this.editorModel.set(undefined);
+            // admin where the message applies, with the category still open. One
+            // opened since stays, with what is typed in it.
+            this.editorModel.update((open) =>
+              open?.category.categoryId === category.categoryId ? undefined : open,
+            );
             this.refresh();
           },
           error: (response: unknown) => this.reportDeleteFailure(category, response),

@@ -19,7 +19,10 @@ import { RowLinkAnchorDirective, RowLinkDirective } from './row-link.directive';
           (appRowLinkActivate)="activations = activations + 1"
         >
           <td><a appRowLinkAnchor class="row-link">Title</a></td>
-          <td class="body">plain cell</td>
+          <td class="body">
+            plain cell
+            <div class="wide" role="region" aria-label="Positions" tabindex="0">wide text</div>
+          </td>
           <td><button type="button" class="inner">inner</button></td>
         </tr>
       </tbody>
@@ -142,6 +145,18 @@ describe('RowLinkDirective — row body', () => {
     row.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
     row.dispatchEvent(new KeyboardEvent('keydown', { key: ' ', bubbles: true }));
     expect(host.activations).toBe(2);
+  });
+
+  it('leaves the keys pressed in a scroll box to the box, while a click in it opens the row', () => {
+    const { host, el } = setup(HostComponent);
+    const space = new KeyboardEvent('keydown', { key: ' ', bubbles: true, cancelable: true });
+    el('.wide').dispatchEvent(space);
+    el('.wide').dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+    expect(host.activations).toBe(0);
+    expect(space.defaultPrevented).toBe(false);
+
+    click(el('.wide'));
+    expect(host.activations).toBe(1);
   });
 
   it('does nothing at all for a click on an inner control', () => {

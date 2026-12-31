@@ -8,6 +8,7 @@ import {
 } from '../../../core/auth/services/auth-ticket.service';
 import { APP_CONFIG } from '../../../core/config/app-config.token';
 import { LanguageService } from '../../../core/main-shell/services/language.service';
+import { LocaleFormatService } from '../../../core/main-shell/services/locale-format.service';
 import { NotificationService } from '../../../core/notifications/notification.service';
 import type { MessageTag } from '../../../shared/models/message-tag.model';
 import { TagsApiService } from './api/tags-api.service';
@@ -35,6 +36,10 @@ function setup(opts: { tempTagError?: boolean } = {}) {
       { provide: AuthTicketService, useValue: { fetch } },
       { provide: TagsApiService, useValue: { createTempMessageTag } },
       { provide: LanguageService, useValue: { selectedLanguage: () => 'en' } },
+      {
+        provide: LocaleFormatService,
+        useValue: { formatNumber: (value: number) => value.toLocaleString('en') },
+      },
       {
         provide: NotificationService,
         useValue: { error, notify, success: vi.fn(), info: vi.fn(), warn: vi.fn() },
@@ -87,7 +92,7 @@ describe('MessageExportService', () => {
     expect(notify).toHaveBeenCalledWith({
       severity: 'warn',
       summaryKey: 'messages.export.truncated',
-      summaryParams: { limit: 1000, total: 1234 },
+      summaryParams: { limit: '1,000', total: '1,234' },
       life: 0,
     });
   });
@@ -105,7 +110,7 @@ describe('MessageExportService', () => {
     const ids = Array.from({ length: MESSAGE_EXPORT_LIMIT + 1 }, (_, i) => `m${i}`);
     service.exportSelection(ids).subscribe();
     expect(notify).toHaveBeenCalledWith(
-      expect.objectContaining({ summaryParams: { limit: 1000, total: 1001 } }),
+      expect.objectContaining({ summaryParams: { limit: '1,000', total: '1,001' } }),
     );
   });
 

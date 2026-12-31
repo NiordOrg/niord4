@@ -1,6 +1,7 @@
 import { Component, computed, inject, input, signal } from '@angular/core';
 import { disabled, form, FormField, required } from '@angular/forms/signals';
 import { TranslocoPipe, TranslocoService } from '@jsverse/transloco';
+import type { Subscription } from 'rxjs';
 
 import { LanguageService } from '../../../../../core/main-shell/services/language.service';
 import { NotificationService } from '../../../../../core/notifications/notification.service';
@@ -85,6 +86,9 @@ export class NavtexTransmittersPlugin {
     });
   });
 
+  /** The list being read; a newer read ends it, so a late answer never replaces the newer one. */
+  private reading: Subscription | undefined;
+
   protected openDialog(): void {
     this.dialogVisible.set(true);
     this.load();
@@ -96,10 +100,11 @@ export class NavtexTransmittersPlugin {
    * the dialog with a retry.
    */
   protected load(): void {
+    this.reading?.unsubscribe();
     this.editing.set(undefined);
     this.loadFailed.set(false);
     this.transmitters.set(undefined);
-    this.api.getTransmitters(this.typeId()).subscribe({
+    this.reading = this.api.getTransmitters(this.typeId()).subscribe({
       next: (transmitters) => this.transmitters.set(transmitters),
       error: () => this.loadFailed.set(true),
     });

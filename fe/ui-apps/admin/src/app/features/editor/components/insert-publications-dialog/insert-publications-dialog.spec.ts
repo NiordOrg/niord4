@@ -2,7 +2,7 @@ import { Component, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { By } from '@angular/platform-browser';
 import { TranslocoService } from '@jsverse/transloco';
-import { of, throwError } from 'rxjs';
+import { of, Subject, throwError } from 'rxjs';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { DomainFacade } from '../../../../core/domain/facades/domain.facade';
@@ -413,5 +413,61 @@ describe('InsertPublicationsDialog', () => {
     expect(notify.error).toHaveBeenCalledWith('editor.dialog.publications.updateError');
     expect(facade.applyPublicationsUpdate).not.toHaveBeenCalled();
     expect(fixture.componentInstance.visible()).toBe(true);
+  });
+
+  describe('an answer about the publication shown before', () => {
+    const publicationField = () => paramsInput()?.value;
+
+    it('is not put in the dialog opened for another', async () => {
+      const fixture = setup();
+      const late = new Subject<PublicationRef[]>();
+      publicationsApi.getByIds.mockReturnValueOnce(late);
+      fixture.componentInstance.publicationId.set('p1');
+      fixture.componentInstance.visible.set(true);
+      await fixture.whenStable();
+      fixture.componentInstance.visible.set(false);
+      await fixture.whenStable();
+      fixture.componentInstance.publicationId.set(undefined);
+      fixture.componentInstance.visible.set(true);
+      await fixture.whenStable();
+
+      late.next([PUB_WITH_PARAMS]);
+      await fixture.whenStable();
+      expect(publicationField()).toBeUndefined();
+      expect(updateButtons().every((b) => b.disabled)).toBe(true);
+    });
+
+    it('does not fill the fields of the publication chosen since', async () => {
+      const fixture = setup();
+      const late = new Subject<{ parameters: string }>();
+      api.extractMessagePublication
+        .mockReturnValueOnce(late)
+        .mockReturnValueOnce(of({ parameters: 'of the second' }));
+      fixture.componentInstance.visible.set(true);
+      await fixture.whenStable();
+      pickField(fixture, PUB_WITH_PARAMS);
+      pickField(fixture, { ...PUB_WITH_PARAMS, publicationId: 'p9' });
+      await fixture.whenStable();
+
+      late.next({ parameters: 'of the first' });
+      await fixture.whenStable();
+      expect(publicationField()).toBe('of the second');
+    });
+
+    it('changes nothing in the message once the dialog is cancelled', async () => {
+      const fixture = setup();
+      const late = new Subject<Message>();
+      api.updateMessagePublications.mockReturnValueOnce(late);
+      fixture.componentInstance.visible.set(true);
+      await fixture.whenStable();
+      pickField(fixture, PUB_WITH_PARAMS);
+      await fixture.whenStable();
+      updateButtons()[0].click();
+      fixture.componentInstance.visible.set(false);
+      await fixture.whenStable();
+
+      late.next(MESSAGE);
+      expect(facade.applyPublicationsUpdate).not.toHaveBeenCalled();
+    });
   });
 });

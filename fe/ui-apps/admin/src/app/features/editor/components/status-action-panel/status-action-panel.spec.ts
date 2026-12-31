@@ -1,7 +1,7 @@
 import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { TranslocoService } from '@jsverse/transloco';
-import { of } from 'rxjs';
+import { type Observable, of, Subject } from 'rxjs';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { NotificationService } from '../../../../core/notifications/notification.service';
@@ -55,7 +55,7 @@ async function setup(opts: SetupOptions = {}) {
   const statusService = {
     busy: signal(opts.busy ?? false),
     validateForPublish: vi.fn(() => opts.valid ?? true),
-    referencedMessages: vi.fn(() => of([] as Message[])),
+    referencedMessages: vi.fn((): Observable<Message[]> => of([] as Message[])),
     verify: vi.fn(),
     delete: vi.fn(),
     publish: vi.fn(),
@@ -340,4 +340,18 @@ describe('StatusActionPanel — dispatch to the right flow', () => {
     expect(confirmNeutral).not.toHaveBeenCalled();
     expect(confirmDestructive).not.toHaveBeenCalled();
   });
+});
+
+it('the publish dialog of the message open before does not open over the one open now', async () => {
+  const { fixture, facade, statusService } = await setup({ status: 'VERIFIED' });
+  const late = new Subject<Message[]>();
+  statusService.referencedMessages.mockReturnValueOnce(late);
+  findButton(fixture, 'publishAction')!.click();
+  facade.message.update((message) => ({ ...message, id: 'm-2' }) as Message);
+  await fixture.whenStable();
+
+  late.next([]);
+  await fixture.whenStable();
+  const internals = fixture.componentInstance as unknown as { publishVisible: () => boolean };
+  expect(internals.publishVisible()).toBe(false);
 });

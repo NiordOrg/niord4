@@ -190,16 +190,24 @@ export class StatusActionPanel {
     if (!this.statusService.validateForPublish()) {
       return;
     }
+    const messageId = this.facade.message()?.id;
     this.statusService
       .referencedMessages()
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe({
         next: (refs) => {
+          // Asked for the message open before: its dialog does not open over this one.
+          if (this.facade.message()?.id !== messageId) {
+            return;
+          }
           this.references.set(refs);
           this.publishVisible.set(true);
         },
         // A failed lookup must not silently no-op: toast, then open the plain confirm (no cascade).
         error: () => {
+          if (this.facade.message()?.id !== messageId) {
+            return;
+          }
           this.notify.error('editor.status.error.lookupFailed');
           this.references.set([]);
           this.publishVisible.set(true);

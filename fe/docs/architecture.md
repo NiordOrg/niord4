@@ -323,7 +323,8 @@ future hierarchical CRUD tree.
 The base owns the read of the clicked node: a page supplies `fetchEditModel` and never sets
 `editorModel` from an answer itself. Selecting a node empties the editor at once, and another
 selection, New, or clearing the selection ends a read still in flight, so a late answer cannot put
-another entry in the form than the one on screen.
+another entry in the form than the one on screen. A save, a delete or a move answered after another
+node was selected leaves that node and its editor alone.
 
 **Naming.** Section pages live under `features/admin/sections/<admin|sysadmin>/<path>/`, with
 shared machinery at the admin module root. View components are named by role —
@@ -478,7 +479,9 @@ once, in `shared-html/` — the second folder that belongs to neither applicatio
 compile — behind the alias `@niord/html/*`, with the same shape as the map kit: no barrel (and no country file
 imports it: lint bans the alias in country code), both
 tsconfigs include it, both projects run its specs and lint it, and its ESLint block allows
-`@angular/*` and relative siblings and nothing else.
+`@angular/*` and relative siblings and nothing else. Beside the sanitiser it holds `ScrollRegion`
+(`shared-html/scroll-region.ts`), which makes a box around such HTML a named tab stop for as long as
+the content is wider than the box.
 
 `MessageHtmlSanitizer` (`shared-html/message-html-sanitizer.ts`) does four things:
 
