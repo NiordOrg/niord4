@@ -29,7 +29,8 @@
  *      focus is the topmost element where its focus ring starts.
  *   4. At 320 px neither list view nor the publications page scrolls sideways, the publications
  *      table fits its panel with every link whole, and a message part wider than its cell is a
- *      focusable region with a name, while a part that fits takes no tab stop at all.
+ *      focusable region with a name, while a part that fits takes no tab stop at all. At 390 px,
+ *      in every language, the names of both publication tabs show whole, whichever is chosen.
  *   5. On a deployment that names itself in the corner ribbon, the skip link is the first tab stop
  *      and, focused, is the topmost element along its whole line of text. There, at 320 × 568 and
  *      1280 × 900, the map view and the teaser each carry the test-data watermark exactly over the
@@ -1357,6 +1358,39 @@ function publicationTableProblems(page) {
   });
 }
 
+/**
+ * Both tabs of the publications page lie whole inside their strip, whichever is chosen. The strip
+ * pans inside itself without a scroll bar, so a name wider than the screen is cut off, and pushes
+ * the other tab out of sight, while the page itself scrolls nowhere.
+ */
+async function publicationTabProblems(page) {
+  const problems = [];
+  const tabs = page.locator('app-publications [role="tab"]');
+  const count = await tabs.count();
+  if (count === 0) return ['the publications page shows no tabs'];
+  // The first tab last, so the page is left as it opened.
+  for (let index = count - 1; index >= 0; index--) {
+    await tabs.nth(index).click();
+    await settle(page);
+    problems.push(
+      ...(await tabs.evaluateAll((all) => {
+        const strip = all[0].parentElement.getBoundingClientRect();
+        const chosen = all.find((tab) => tab.getAttribute('aria-selected') === 'true');
+        return all
+          .filter((tab) => {
+            const box = tab.getBoundingClientRect();
+            return box.left < strip.left - 1 || box.right > strip.right + 1;
+          })
+          .map(
+            (tab) =>
+              `"${tab.textContent.trim()}" is cut off with "${chosen?.textContent.trim()}" chosen`,
+          );
+      })),
+    );
+  }
+  return problems;
+}
+
 function sidewaysScroll(page) {
   return page.evaluate(() => {
     const width = document.documentElement.scrollWidth;
@@ -1680,6 +1714,15 @@ if (invokedDirectly) {
           record(`publications table at 320 px, ${lang}`, await publicationTableProblems(page));
         }
       }
+    }
+
+    //    The two tab names of the publications page show whole on an ordinary phone.
+    await page.setViewportSize({ width: 390, height: 844 });
+    await open(page, '/publications');
+    const tabFlags = await page.locator(FLAGS).count();
+    for (let index = 0; index < tabFlags; index++) {
+      const lang = await switchLanguage(page, index);
+      record(`publication tabs at 390 px, ${lang}`, await publicationTabProblems(page));
     }
 
     // 5. A test site names itself in a corner ribbon, and the focused skip link is drawn above it.

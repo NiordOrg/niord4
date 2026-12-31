@@ -506,7 +506,8 @@ Five repo-level checks sit outside both suites:
 - `npm run layout:info` (`node scripts/info-layout-check.mjs`) — opens the last public-site build in
   Chromium with every `/rest` call answered from a fixture, and asserts what only a browser can
   see: every menu control on top at four widths in each of the build's languages, no bar pinned
-  at 400 % zoom, focus never landing under a bar, nothing scrolling sideways at 320 px, the focused
+  at 400 % zoom, focus never landing under a bar, nothing scrolling sideways at 320 px, the names of
+  the publications page's two tabs whole at 390 px in each language, the focused
   skip link drawn above a test site's corner ribbon, every field name of a message card whole in
   each language (the bundle's longest among them), a 40 px filter chip on a phone, on the current
   list and while an issue is browsed, a pressed chip told apart in a forced-colours theme, a link

@@ -423,4 +423,57 @@ describe('PublicationsComponent', () => {
 
     expect(component.activeRows()).toEqual([]);
   });
+
+  // An empty white box cannot be told from a page that did not work, so an answer without rows
+  // is said in words, and only then: not before there is a range, not while a read is on its way
+  // and not when it failed, which has a line of its own.
+  describe('a list with nothing in it', () => {
+    /** What each panel says about an empty list. */
+    const empties = () => {
+      fixture.detectChanges();
+      return [...el().querySelectorAll('[role="status"]')].map((r) => r.textContent!.trim());
+    };
+    const NONE = 'No publications to show';
+
+    it('says so on the current tab once the read has answered', async () => {
+      await settle();
+      expect(empties()).toEqual(['', '']);
+
+      await loadActive();
+      expect(empties()).toEqual([NONE, '']);
+    });
+
+    it('says nothing on the current tab when it lists something', async () => {
+      await loadActive([{ publicationId: 'p1', descs: [{ lang: 'en', title: 'NtM week 38' }] }]);
+      expect(empties()).toEqual(['', '']);
+    });
+
+    it('says so for a year without publications, and not while the next year is read', async () => {
+      await loadActive([{ publicationId: 'p1', descs: [{ lang: 'en', title: 'NtM week 38' }] }]);
+
+      el().querySelectorAll<HTMLButtonElement>('.chip')[1].click();
+      await settle();
+      expect(empties()).toEqual(['', '']);
+      historical().flush([]);
+      await settle();
+      expect(empties()).toEqual(['', NONE]);
+
+      el().querySelectorAll<HTMLButtonElement>('.chip')[0].click();
+      await settle();
+      expect(empties()).toEqual(['', '']);
+      historical().flush([{ publicationId: 'p2', descs: [{ lang: 'en', title: 'NtM' }] }]);
+      await settle();
+      expect(empties()).toEqual(['', '']);
+    });
+
+    it('says only that the read failed when it did', async () => {
+      await settle();
+      httpTesting
+        .expectOne((r) => r.url.includes('/rest/public/v1/publication'))
+        .flush('no', { status: 503, statusText: 'Service Unavailable' });
+      await settle();
+      expect(empties()).toEqual(['', '']);
+      expect(notices()).toEqual(['Failed to load publications', '']);
+    });
+  });
 });
