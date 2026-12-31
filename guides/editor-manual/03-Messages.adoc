@@ -494,9 +494,9 @@ has these settings:
   Usually there is a _Standard_ report, which prints the details of the messages, and a _Draft_
   report, which prints every language of the messages with more of their fields, useful for reading
   messages through. A domain for Notices to Mariners often has more reports, for example for the
-  weekly Notices to Mariners. When the list is sorted by area, these reports print the headings the
-  list has on screen, _General Messages_ among them, and the _Standard_ and _Draft_ reports list the
-  headings in a table of contents.
+  weekly Notices to Mariners. When the list is sorted by area, a report that prints area headings
+  prints those the list has on screen, _General Messages_ among them, and the _Standard_ and _Draft_
+  reports list them in a table of contents.
 * _Layout_ (_Portrait_ or _Landscape_) and _Paper size_.
 * _include thumbnails_, a thumbnail map beside each message. It is offered only when the report
   leaves the choice to you.
