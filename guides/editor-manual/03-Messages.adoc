@@ -530,7 +530,8 @@ to a domain you have a role in.
 
 Click _Print_ to make the PDF; the browser downloads it when it is ready, which for a long list can
 take a while. When the PDF cannot be made, for example because a message was deleted in the
-meantime, Niord says so instead: _The document could not be generated._ The browser remembers the
+meantime, or is not ready after five minutes (your system may be set to another time), Niord says so
+instead: _The document could not be generated._ The browser remembers the
 layout, the paper size and the thumbnails for the next time. The report you chose is kept only until
 you leave the page, and only while the dialog offers it; what you typed in its settings is not kept.
 On a test system the PDF is marked as test data (see <<test-system,Test System>>).

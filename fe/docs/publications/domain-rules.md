@@ -476,6 +476,10 @@ the rows, or the button and the backend disagree about the same issue. Submittin
 gated on ticking everything: the server re-resolves at publish time, a warning can appear in between, and
 a refusal names exactly what is still owed.
 
+**A document per language is a link or a file**, in a series of uploads and in a series of links alike
+(`FILE_PRESENT_PER_LANGUAGE`): a link counts in a series of uploads, and a file in a series of links. Where
+one file serves every language, that file is the document of each.
+
 The rail follows the **chosen** cut-off, not the screen's: membership is resolved as of it, and a rail
 taken at the other instant describes a release the admin has just declined to make.
 
@@ -854,6 +858,9 @@ every dashboard group so it is never listed twice.
 - **A one-off is created as a draft, of every type**, and published on its own page. While it is a draft its
   series is `DRAFT` as well: publishing it activates the series, under the activation rules, and a rule that
   fails refuses the publish. A draft series of any other kind is activated on its own page first.
+- **Through the REST API a one-off can be released by its save**: a create with `active: true`, or a save whose
+  `active: true` activates a draft, releases it at once when it has its documents. A one-off of uploads with a
+  link in every language has them, as a one-off of links does.
 - **The public period has both ends hand-set** and editable on the one-off. A future start is allowed, so a
   one-off can be prepared and go public on a set day; publish never overwrites a prepared window.
 - A one-off can carry any content mode, criteria and a report — three of the one-offs in the archive carry

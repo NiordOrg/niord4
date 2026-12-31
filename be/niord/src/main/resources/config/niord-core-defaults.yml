@@ -34,6 +34,15 @@ spring:
     # the ResponseStatusException-based NiordWebException the resources throw (its reason -> ProblemDetail detail).
     problemdetails:
       enabled: true
+    # The time a streamed answer may take, from the request to its last byte: a signed-in caller's PDF
+    # (/rest/message-reports/report.pdf and /message/{id}.pdf) and the message archive
+    # (/rest/message-io/export.zip). With nothing set here Tomcat's own 30 seconds apply: a long print whose
+    # map thumbnails were not made yet was answered 503 while its rendering went on for nothing. A deployment
+    # can set its own (SPRING_MVC_ASYNC_REQUEST_TIMEOUT; zero or less is no limit); with a longer one, a proxy in
+    # front must wait as long (the chart's waits 300 seconds for the next byte, and a PDF's first byte comes when
+    # it is all made). An anonymous caller's PDF is made before its answer begins, so for it only the sending counts.
+    async:
+      request-timeout: 5m
   jackson:
     # Spring Boot 4 defaults the auto-configured mapper to Jackson 3 (tools.jackson), whose out-of-the-box
     # defaults differ from Jackson 2 (e.g. alphabetical property sorting). The app and its REST/JSON contract

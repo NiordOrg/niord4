@@ -110,6 +110,22 @@ came from, together) takes at most 32 KB: `server.max-http-request-header-size`.
 takes an address of up to 16 KB (`large_client_header_buffers` in its nginx configuration). Another
 proxy in front of Niord needs room for the same, or a long text filter is refused there.
 
+## The time a print or an export may take
+
+The PDF of a signed-in user's print and the zip archive of an export may each take five minutes, from
+the request to the last byte: `spring.mvc.async.request-timeout`, `5m` by default. An answer that is
+not begun by then is refused with 503, and one still being sent is cut off. The first print of a long
+list with map thumbnails takes longest, since the server makes each thumbnail the first time it is
+needed.
+
+It is a Spring property, read at the start. On the chart, add it to the value `app.javaOpts`, beside
+the options it holds, for example `-Dspring.mvc.async.request-timeout=3m`; elsewhere the environment
+variable `SPRING_MVC_ASYNC_REQUEST_TIMEOUT` sets it too. Give the unit: a bare number is
+milliseconds, and zero or a negative time means no limit at all, which is not advised. A proxy in
+front of Niord must wait as long. The chart's waits 300 seconds for an answer (`proxy_read_timeout`
+in its nginx configuration, which no chart value sets), so on the chart a time above five minutes
+does not help a print.
+
 ## If the sysadmin pages are out of reach
 
 The administration app grants a role from the Keycloak client of the domain chosen in the menu, and

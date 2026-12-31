@@ -1027,7 +1027,10 @@ kubectl delete crd objectstores.barmancloud.cnpg.io
   via `SPRING_CONFIG_ADDITIONAL_LOCATION` (higher precedence than the packaged
   `application.yml`). Sets the datasource (`niord-db`), the OAuth2 resource-server URLs and the
   mail host. The actuator probe
-  groups the probes use ship in the image (`config/niord-core-defaults.yml`).
+  groups the probes use ship in the image (`config/niord-core-defaults.yml`). A property the
+  chart has no value for goes in `app.javaOpts` as a `-D`, for example
+  `-Dspring.mvc.async.request-timeout=3m`, the time a signed-in user's PDF or an export may take
+  (five minutes by default, as long as the chart's proxy waits).
 - **The mail relay** — locally and on the stagings the app sends to MailHog, which wants no
   login and no TLS. An environment on a relay that asks for them seals a Secret with the keys
   `username` and `password` beside its values and sets, with `mailhog.enabled: false`:
