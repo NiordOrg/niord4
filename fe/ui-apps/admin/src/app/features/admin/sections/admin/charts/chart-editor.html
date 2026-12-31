@@ -39,7 +39,14 @@
           id="chart-int-number"
           type="number"
           [formField]="form.internationalNumber"
+          [attr.aria-invalid]="internationalNumberInvalid() || null"
+          [attr.aria-describedby]="internationalNumberInvalid() ? 'chart-int-number-error' : null"
         />
+        @if (internationalNumberInvalid()) {
+          <p id="chart-int-number-error" class="text-xs text-danger" role="alert">
+            {{ 'admin.charts.field.intNumberInvalid' | transloco }}
+          </p>
+        }
       </div>
 
       <div class="flex flex-col gap-1">
@@ -71,8 +78,15 @@
             type="number"
             [formField]="form.scale"
             class="flex-1 text-input"
+            [attr.aria-invalid]="scaleInvalid() || null"
+            [attr.aria-describedby]="scaleInvalid() ? 'chart-scale-error' : null"
           />
         </div>
+        @if (scaleInvalid()) {
+          <p id="chart-scale-error" class="text-xs text-danger" role="alert">
+            {{ 'admin.charts.field.scaleInvalid' | transloco }}
+          </p>
+        }
       </div>
 
       <div class="flex flex-col gap-1">
@@ -108,7 +122,7 @@
           </app-ol-map>
           @if (!hasExtent()) {
             <span
-              class="pointer-events-none absolute inset-x-0 top-2 text-center text-xs text-fg-muted"
+              class="pointer-events-none absolute inset-x-2 top-1/2 -translate-y-1/2 text-center text-xs text-fg-muted"
             >
               {{ 'admin.charts.editor.extent.none' | transloco }}
             </span>

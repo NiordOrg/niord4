@@ -3,10 +3,13 @@ import { TestBed } from '@angular/core/testing';
 import { TranslocoService } from '@jsverse/transloco';
 import { describe, expect, it, vi } from 'vitest';
 
+import { APP_CONFIG } from '../../../../core/config/app-config.token';
 import { LanguageService } from '../../../../core/main-shell/services/language.service';
 import { provideTestTransloco } from '../../../../shared/testing/transloco-testing';
+import { provideTestSessionZone } from '../../../../shared/testing/zone-testing';
 import type { Message } from '../../../messages/models/message.model';
 import { MessageDetailsRenderer } from '../../../messages/components/message-details-renderer/message-details-renderer';
+import { MessageDetailsDialogService } from '../../../messages/services/message-details-dialog.service';
 import { EditorFacade } from '../../services/editor-facade';
 import { EditorFieldsService } from '../../services/editor-fields.service';
 import {
@@ -148,7 +151,11 @@ function firePointer(target: Element, type: string, clientX: number): void {
   target.dispatchEvent(event);
 }
 
-async function setup(mode: 'inline' | 'drawer' = 'inline') {
+async function setup(
+  mode: 'inline' | 'drawer' = 'inline',
+  { message = MESSAGE, realRenderer = false }: { message?: Message; realRenderer?: boolean } = {},
+) {
+  const detailsDialog = { open: vi.fn() };
   TestBed.resetTestingModule();
   TestBed.configureTestingModule({
     imports: [LivePreview],
@@ -157,21 +164,26 @@ async function setup(mode: 'inline' | 'drawer' = 'inline') {
       EditorFieldsService,
       { provide: EditorFacade, useValue: editorFacadeStub() },
       { provide: LanguageService, useValue: languageServiceStub() },
+      { provide: MessageDetailsDialogService, useValue: detailsDialog },
+      { provide: APP_CONFIG, useValue: { apiBaseUrl: '/rest', appName: 'Niord', helpUrls: {} } },
+      provideTestSessionZone('Europe/Copenhagen'),
     ],
   });
-  TestBed.overrideComponent(LivePreview, {
-    remove: { imports: [MessageDetailsRenderer] },
-    add: { imports: [RendererStub] },
-  });
+  if (!realRenderer) {
+    TestBed.overrideComponent(LivePreview, {
+      remove: { imports: [MessageDetailsRenderer] },
+      add: { imports: [RendererStub] },
+    });
+  }
   TestBed.inject(TranslocoService).load('en').subscribe();
 
   const fixture = TestBed.createComponent(LivePreview);
-  fixture.componentRef.setInput('message', MESSAGE);
+  fixture.componentRef.setInput('message', message);
   fixture.componentRef.setInput('mode', mode);
   fixture.autoDetectChanges();
   await fixture.whenStable();
   const el = fixture.nativeElement as HTMLElement;
-  return { fixture, el };
+  return { fixture, el, detailsDialog };
 }
 
 describe('LivePreview', () => {
@@ -247,5 +259,41 @@ describe('LivePreview', () => {
   it('hides the splitter handle in drawer mode', async () => {
     const { el } = await setup('drawer');
     expect(el.querySelector('[role="separator"]')).toBeNull();
+  });
+
+  describe('a reference to another message', () => {
+    const message = {
+      ...MESSAGE,
+      references: [{ messageId: 'NW-100-26', type: 'CANCELLATION' }],
+    } as Message;
+
+    it('its ID opens the message it points to, and no field', async () => {
+      const { fixture, el, detailsDialog } = await setup('inline', { message, realRenderer: true });
+      const emitted: PreviewFocusRequest[] = [];
+      fixture.componentInstance.focusField.subscribe((request) => emitted.push(request));
+
+      el.querySelector<HTMLElement>('.reference-link')!.click();
+      await fixture.whenStable();
+
+      expect(detailsDialog.open).toHaveBeenCalledExactlyOnceWith('NW-100-26', ['NW-100-26']);
+      expect(emitted).toEqual([]);
+    });
+
+    it('the line around the ID and its label open the References field', async () => {
+      const { fixture, el, detailsDialog } = await setup('inline', { message, realRenderer: true });
+      const emitted: PreviewFocusRequest[] = [];
+      fixture.componentInstance.focusField.subscribe((request) => emitted.push(request));
+
+      const label = [...el.querySelectorAll('dt')].find((dt) =>
+        dt.textContent?.includes('messages.field.references'),
+      );
+      label!.click();
+      el.querySelector<HTMLElement>('app-message-reference-type')!.click();
+      await fixture.whenStable();
+
+      const references = { fieldId: 'references', index: 0 };
+      expect(emitted).toEqual([references, references]);
+      expect(detailsDialog.open).not.toHaveBeenCalled();
+    });
   });
 });

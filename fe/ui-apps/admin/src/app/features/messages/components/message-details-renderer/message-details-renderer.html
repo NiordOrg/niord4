@@ -25,10 +25,11 @@
 
   <dl class="grid grid-cols-[max-content_1fr] gap-x-4 gap-y-1 items-start text-sm m-0">
     @if (hasReferences()) {
-      <dt class="font-medium text-surface-600 whitespace-nowrap">
+      <!-- data-pv-field: a click on it in the editor's live preview opens that field. -->
+      <dt class="font-medium text-surface-600 whitespace-nowrap" data-pv-field="references">
         {{ 'messages.field.references' | transloco }}
       </dt>
-      <dd class="m-0">
+      <dd class="m-0" data-pv-field="references">
         @for (ref of references(); track ref.messageId) {
           <div>
             <app-message-reference-type

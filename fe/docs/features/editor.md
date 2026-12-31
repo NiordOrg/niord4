@@ -109,7 +109,7 @@ for every guarded route of the application, not only the editor's.
   `PUBLISHED` and `CANCELLED` messages) — except a message Niord made by itself (`kind` present and
   not `WARNING`, `isSystemMessage`), which nobody edits: the backend refuses its save. A cancellation
   warning shows a read-only banner above every tab and offers no Copy; its status actions stay, so
-  it can be cancelled.
+  it can be cancelled. The banner says to cancel it only while it is `PUBLISHED`.
 - `EditorFacade.editableNow() = editable() && isEditor()` is the single "may mutate now" gate. Every
   form-control `disabled` rule, every part control and the Save button key off it, so they cannot
   diverge; the facade's structural mutators refuse when it is false, so a broken UI cannot write
@@ -294,6 +294,15 @@ after it: a flag, the label, the date and the calendar days to it ("in 43 days",
 - `followUpDate` is epoch milliseconds as loaded and an ISO string once the form has written it
   back, whatever the model's type says; the badge reads both.
 
+### Languages in the closed rows
+
+A closed row shows its text in the interface language and falls back to the message's first language
+(`MessageDescService.descForLangOrDefault`). A language that has a title but no source or vicinity
+is common, so Source and Areas fall back to the first language that has that text
+(`textForLangOrDefault`). An area or a category that was just picked holds the one language it was
+searched in, so after a switch its name is read from the search-by-id endpoint for the row's text
+alone (`util/entity-names.util.ts`); the message keeps what the picker gave it.
+
 ### The adjust round-trip
 
 `POST /messages/adjust-editable-message` re-derives server-owned values. It is the only thing that
@@ -438,6 +447,10 @@ cancel → create-cancellation re-entry.
 References themselves are structural rows on the working copy: add, delete, drag-reorder, retype,
 autocomplete a target, and a per-language description. All of them mutate immutably through facade
 methods and none of them adjust.
+
+A reference's ID opens the message it points to in the details dialog the editor shell hosts, on the
+Status tab, in the read-only Edit tab and in the live preview. In the live preview the rest of the
+references region opens the References row, as the other regions open theirs.
 
 ---
 

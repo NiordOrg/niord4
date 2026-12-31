@@ -32,6 +32,21 @@ export class MessageDescService {
   }
 
   /**
+   * The source or vicinity in `lang`, falling back to the first language that has one. A language
+   * has a desc as soon as it has a title, so a desc being there does not mean its text is.
+   */
+  textForLangOrDefault(
+    descs: readonly MessageDescription[] | undefined,
+    lang: string,
+    field: 'source' | 'vicinity',
+  ): string {
+    const texts = [this.descForLanguage(descs, lang), ...(descs ?? [])].map(
+      (desc) => desc?.[field],
+    );
+    return texts.find((text) => text?.trim()) ?? '';
+  }
+
+  /**
    * A copy of `descs` ordered by `languages`. Descs whose language is not in the list keep
    * their relative order at the end (Array.prototype.sort is stable). Never mutates `descs`.
    */

@@ -155,7 +155,10 @@ function restrictCheckboxLabels(): string[] {
 
 describe('PromulgationTypeEditor', () => {
   afterEach(() => {
-    TestBed.inject(HttpTestingController).verify();
+    const http = TestBed.inject(HttpTestingController);
+    // The script paths field looks its paths up; no test here is about that.
+    http.match('/rest/script-resources/all');
+    http.verify();
     document.querySelectorAll('.cdk-overlay-container').forEach((el) => el.replaceChildren());
   });
 

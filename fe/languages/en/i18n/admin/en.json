@@ -25,6 +25,10 @@
     "dateTime": {
       "noTimeZone": "No time zone: choose a domain, or ask a sysadmin to give this domain a time zone"
     },
+    "position": {
+      "latitudeInvalid": "Latitude must be from -90 to 90.",
+      "longitudeInvalid": "Longitude must be from -180 to 180."
+    },
     "distanceUnit": {
       "m": "m",
       "km": "km",
@@ -313,8 +317,10 @@
         "active": "Active",
         "chartNumber": "Chart number",
         "intNumber": "International number",
+        "intNumberInvalid": "The international number must be a whole number.",
         "name": "Name",
         "scale": "Scale",
+        "scaleInvalid": "The scale must be a whole number of 1 or more.",
         "horizontalDatum": "Horizontal datum"
       }
     },
@@ -1279,7 +1285,8 @@
         "remove": "Remove path",
         "moveUp": "Move up",
         "moveDown": "Move down",
-        "reorderHandle": "Reorder"
+        "reorderHandle": "Reorder",
+        "unknownPath": "No template or script has this path."
       },
       "history": {
         "title": "Revision History",
@@ -4017,7 +4024,8 @@
   },
   "editor": {
     "cancellationWarning": {
-      "banner": "This is a cancellation warning, published by Niord when the warning it references was cancelled. It cannot be edited. Cancel it to retire it."
+      "about": "This is a cancellation warning, published by Niord when the warning it references was cancelled. It cannot be edited.",
+      "cancelToRetire": "Cancel it to retire it."
     },
     "header": {
       "untitled": "Untitled message",
@@ -4431,7 +4439,8 @@
         "IMPORTANT": "Important",
         "VITAL": "Vital",
         "SAFETY": "Safety",
-        "URGENCY": "Urgency"
+        "URGENCY": "Urgency",
+        "DISTRESS": "Distress"
       },
       "audio": {
         "generate": "Generate",

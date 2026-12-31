@@ -90,7 +90,12 @@ function fillRequired(editor: EditorInternals, fixture: ReturnType<typeof setup>
 }
 
 describe('ReportEditor', () => {
-  afterEach(() => TestBed.inject(HttpTestingController).verify());
+  afterEach(() => {
+    const http = TestBed.inject(HttpTestingController);
+    // The template path field looks its path up; no test here is about that.
+    http.match('/rest/script-resources/all');
+    http.verify();
+  });
 
   it('gates Save on the required reportId, name, and (via CVA interop) a valid templatePath', () => {
     const { fixture, host } = setup();

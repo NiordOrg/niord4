@@ -19,9 +19,14 @@ const base = {
 } as const;
 
 describe('NavtexView', () => {
-  it('renders the priority value', () => {
+  it('names the priority by its translated name, not by the stored code', () => {
     const fixture = setup({ ...base, priority: 'VITAL' });
-    expect(fixture.nativeElement.textContent).toContain('VITAL');
+    expect(fixture.nativeElement.textContent).toContain('editor.promulgation.priority.VITAL');
+  });
+
+  it('writes no priority when the channel has none', () => {
+    const fixture = setup({ ...base });
+    expect(fixture.nativeElement.textContent).not.toContain('editor.promulgation.priority');
   });
 
   it('renders only the transmitters whose flag is true', () => {

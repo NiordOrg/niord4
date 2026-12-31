@@ -414,4 +414,27 @@ describe('DomainEditor', () => {
     expect(JSON.parse(JSON.stringify(req.request.body))).not.toHaveProperty('messageSortOrder');
     req.flush({});
   });
+
+  it.each([
+    ['domain-lat', 'domain-lat-error', 90, 95],
+    ['domain-lon', 'domain-lon-error', -180, 200],
+  ])('refuses a map centre off the globe in %s, with the reason', (id, errorId, on, off) => {
+    const { fixture, host } = setup();
+    const editor = open(fixture, host, { mode: 'edit', domain: EXISTING });
+    const input = document.querySelector<HTMLInputElement>(`#${id}`)!;
+    const type = (value: number): void => {
+      input.value = String(value);
+      input.dispatchEvent(new Event('input'));
+      fixture.detectChanges();
+    };
+
+    type(off);
+    expect(editor.saveDisabled()).toBe(true);
+    expect(document.querySelector(`#${errorId}`)?.getAttribute('role')).toBe('alert');
+    expect(input.getAttribute('aria-describedby')).toBe(errorId);
+
+    type(on);
+    expect(editor.saveDisabled()).toBe(false);
+    expect(document.querySelector(`#${errorId}`)).toBeNull();
+  });
 });

@@ -129,7 +129,8 @@ What every trigger has:
 | The script resources that make the mail's text: usually one Freemarker template, sometimes with
   a JavaScript before it that looks up more data. *Add path* adds one; the magnifier, *Select script
   resource*, picks one from a list, the pencil, *Edit script resource*, opens it, and the arrows put
-  them in order. A trigger without a Freemarker template sends nothing. Script resources are
+  them in order. When no script resource has the path, the row says _No template or script has this
+  path._; the list can still be saved. A trigger without a Freemarker template sends nothing. Script resources are
   described in the
   link:../sysadmin-manual/manual.html#script-resources[Script Resources] chapter of the System
   Administrator Manual.

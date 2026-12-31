@@ -99,7 +99,8 @@ a| Whether the type is ticked for a message:
   All*, which does it for every ticked type), and when an editor creates a message from a message
   template. A NAVTEX template can, for instance, begin the text with the message's area. *Add path*
   adds a row; each row has buttons to move it up
-  or down, to pick a script resource from a list, to open it, and to remove the row. Script
+  or down, to pick a script resource from a list, to open it, and to remove the row. A path that no
+  script resource has is marked _No template or script has this path._, but can be saved. Script
   resources are described in the <<script-resources,Script Resources>> chapter.
 |===
 

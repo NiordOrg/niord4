@@ -1,5 +1,7 @@
 import { TestBed } from '@angular/core/testing';
-import { signal, type WritableSignal } from '@angular/core';
+import { provideHttpClient } from '@angular/common/http';
+import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
+import { Component, signal, type WritableSignal } from '@angular/core';
 import { ActivatedRoute, convertToParamMap, Router } from '@angular/router';
 import { of } from 'rxjs';
 import { describe, expect, it, vi } from 'vitest';
@@ -8,6 +10,11 @@ import { APP_CONFIG } from '../../../../core/config/app-config.token';
 import { LanguageService } from '../../../../core/main-shell/services/language.service';
 import { provideNiordIcons } from '../../../../shared/icons/niord-icons';
 import { provideTestTransloco } from '../../../../shared/testing/transloco-testing';
+import { provideTestSessionZone } from '../../../../shared/testing/zone-testing';
+import type { Message } from '../../../messages/models/message.model';
+import { MessageDetailsDialogService } from '../../../messages/services/message-details-dialog.service';
+import { EditorViewHeader } from '../../components/editor-view-header/editor-view-header';
+import { StatusActionPanel } from '../../components/status-action-panel/status-action-panel';
 import { EditorFacade } from '../../services/editor-facade';
 import { EditorStatusPage } from './editor-status-page';
 
@@ -15,6 +22,12 @@ interface Internals {
   previewLang: WritableSignal<string>;
   languages: readonly { value: string }[];
 }
+
+@Component({ selector: 'app-editor-view-header', template: '' })
+class StubHeader {}
+
+@Component({ selector: 'app-status-action-panel', template: '' })
+class StubActions {}
 
 function setup(appLanguage = 'en') {
   const selectedLanguage = signal(appLanguage);
@@ -24,9 +37,10 @@ function setup(appLanguage = 'en') {
       { value: 'da', flagPath: '/img/flags/da.png', locale: 'da' },
     ],
     selectedLanguage,
+    activeLocale: signal('en-GB'),
   };
   const facade = {
-    message: signal(undefined),
+    message: signal<Message | undefined>(undefined),
     loadStatus: signal('idle'),
     loadExisting: vi.fn(),
   };
@@ -53,12 +67,20 @@ function setup(appLanguage = 'en') {
       },
       provideTestTransloco(),
       provideNiordIcons(),
+      provideHttpClient(),
+      provideHttpClientTesting(),
+      provideTestSessionZone('Europe/Copenhagen'),
+      { provide: MessageDetailsDialogService, useValue: { open: vi.fn() } },
     ],
+  });
+  TestBed.overrideComponent(EditorStatusPage, {
+    remove: { imports: [EditorViewHeader, StatusActionPanel] },
+    add: { imports: [StubHeader, StubActions] },
   });
 
   const fixture = TestBed.createComponent(EditorStatusPage);
   const internals = fixture.componentInstance as unknown as Internals;
-  return { internals, selectedLanguage };
+  return { fixture, facade, internals, selectedLanguage };
 }
 
 describe('EditorStatusPage preview-language switcher', () => {
@@ -77,5 +99,66 @@ describe('EditorStatusPage preview-language switcher', () => {
     internals.previewLang.set('da');
     expect(internals.previewLang()).toBe('da');
     expect(selectedLanguage()).toBe('en');
+  });
+});
+
+describe('EditorStatusPage message', () => {
+  const VERIFIED: Message = {
+    id: 'm-1',
+    status: 'VERIFIED',
+    mainType: 'NM',
+    created: '2026-12-01T00:00:00Z',
+    references: [{ messageId: 'NM-100-26', type: 'CANCELLATION' }],
+  };
+  const BY_MESSAGE = '/rest/publication-issues/by-message/m-1';
+
+  it('opens the message a reference points to', () => {
+    const { fixture, facade } = setup();
+    facade.message.set(VERIFIED);
+    fixture.detectChanges();
+
+    (fixture.nativeElement as HTMLElement).querySelector<HTMLElement>('.reference-link')!.click();
+    expect(TestBed.inject(MessageDetailsDialogService).open).toHaveBeenCalledExactlyOnceWith(
+      'NM-100-26',
+      ['NM-100-26'],
+    );
+  });
+
+  it('asks for the publications again after a publish and after a cancel', async () => {
+    const { fixture, facade } = setup();
+    const http = TestBed.inject(HttpTestingController);
+    const text = () => (fixture.nativeElement as HTMLElement).textContent ?? '';
+    const answer = async (rows: unknown[]): Promise<void> => {
+      http.expectOne(BY_MESSAGE).flush(rows);
+      await fixture.whenStable();
+      fixture.detectChanges();
+    };
+    facade.message.set(VERIFIED);
+    fixture.detectChanges();
+    await answer([]);
+    expect(text()).toContain('editor.status.publications.empty');
+
+    facade.message.set({ ...VERIFIED, status: 'PUBLISHED' });
+    fixture.detectChanges();
+    await answer([
+      {
+        issuePublicId: 'week-50',
+        seriesId: 'weekly',
+        status: 'OPEN',
+        membership: 'LIVE',
+        names: { en: 'Week 50' },
+      },
+    ]);
+    expect(text()).toContain('Week 50');
+
+    facade.message.set({ ...VERIFIED, status: 'CANCELLED' });
+    fixture.detectChanges();
+    await answer([]);
+    expect(text()).not.toContain('Week 50');
+
+    // Nothing that could move the message between issues changed: no further request.
+    facade.message.set({ ...VERIFIED, status: 'CANCELLED', unackComments: 1 });
+    fixture.detectChanges();
+    http.expectNone(BY_MESSAGE);
   });
 });

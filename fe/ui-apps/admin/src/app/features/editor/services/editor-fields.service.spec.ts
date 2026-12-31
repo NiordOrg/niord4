@@ -221,6 +221,47 @@ describe('EditorFieldsService', () => {
       expect(service.edited('source')).toBe(false);
     });
 
+    describe('attachments', () => {
+      const base: Message = {
+        id: 'm',
+        attachments: [
+          {
+            path: 'messages/m/chart.png',
+            fileName: 'chart.png',
+            display: 'BELOW',
+            descs: [{ lang: 'en', caption: 'The harbour' }],
+          },
+        ],
+      };
+      const [file] = base.attachments!;
+
+      it.each<[string, Message['attachments']]>([
+        ['a caption', [{ ...file, descs: [{ lang: 'en', caption: 'The outer harbour' }] }]],
+        ['the place in the message', [{ ...file, display: 'ABOVE' }]],
+        ['the size', [{ ...file, width: '50%' }]],
+        ['an added file', [file, { path: 'messages/m/new.pdf', fileName: 'new.pdf' }]],
+        ['a removed file', []],
+      ])('flips when the user changes %s', (_label, attachments) => {
+        const { service, facade } = setup({ message: base, baseline: base });
+        TestBed.tick();
+        expect(service.edited('attachments')).toBe(false);
+
+        facade.message.set({ ...base, attachments });
+        expect(service.edited('attachments')).toBe(true);
+      });
+
+      it('stays off for a blank caption in another language', () => {
+        const { service, facade } = setup({ message: base, baseline: base });
+        TestBed.tick();
+
+        facade.message.set({
+          ...base,
+          attachments: [{ ...file, descs: [{ lang: 'da', caption: '' }, ...(file.descs ?? [])] }],
+        });
+        expect(service.edited('attachments')).toBe(false);
+      });
+    });
+
     it('flips a part-indexed per-language field for the changed part only', () => {
       const base: Message = {
         id: 'm',

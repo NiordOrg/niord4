@@ -9,6 +9,7 @@ import { ErrorBanner } from '../../../../shared/components/error-banner/error-ba
 import { ProgressBar } from '../../../../shared/components/progress-bar/progress-bar';
 import { Icon } from '../../../../shared/icons/icon';
 import { LocaleDatePipe } from '../../../../shared/pipes/locale-date.pipe';
+import type { MessageStatus } from '../../../../shared/models/message-status.model';
 import type { MessageIssueRef } from '../../../messages/models/message-issue.model';
 
 /**
@@ -164,6 +165,8 @@ interface IssueRow {
 export class MessageIssuesPanel {
   /** The message's uid. Absent while the message is still loading, or for an unsaved draft. */
   readonly messageUid = input<string>();
+  /** The message's status. A publish or a cancel moves it into or out of issues, so a change asks again. */
+  readonly messageStatus = input<MessageStatus>();
 
   private readonly apiBaseUrl = inject(APP_CONFIG).apiBaseUrl;
   private readonly language = inject(LanguageService);
@@ -174,6 +177,7 @@ export class MessageIssuesPanel {
   protected readonly resource = httpResource<readonly MessageIssueRef[]>(
     () => {
       const uid = this.messageUid();
+      this.messageStatus();
       return uid
         ? `${this.apiBaseUrl}/publication-issues/by-message/${encodeURIComponent(uid)}`
         : undefined;

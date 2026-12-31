@@ -34,7 +34,7 @@ import { EditorFacade } from './services/editor-facade';
  * service; without a host here nothing is drawn).
  *
  * Over every tab, a cancellation warning carries a note that says what it is and that it cannot be
- * edited, only cancelled.
+ * edited; while it is published, also that it is cancelled to retire it.
  */
 @Component({
   selector: 'app-editor',
@@ -57,7 +57,12 @@ import { EditorFacade } from './services/editor-facade';
         data-testid="cancellation-warning-banner"
       >
         <app-icon name="lucideInfo" class="message-icon" />
-        <span>{{ 'editor.cancellationWarning.banner' | transloco }}</span>
+        <span>
+          {{ 'editor.cancellationWarning.about' | transloco }}
+          @if (cancellable()) {
+            {{ 'editor.cancellationWarning.cancelToRetire' | transloco }}
+          }
+        </span>
       </div>
     }
     <router-outlet />
@@ -80,6 +85,9 @@ export class EditorShell implements OnDestroy {
   protected readonly cancellationWarning = computed(() =>
     isCancellationWarning(this.facade.message()),
   );
+
+  /** Only a published message can be cancelled. */
+  protected readonly cancellable = computed(() => this.facade.message()?.status === 'PUBLISHED');
 
   constructor() {
     // A comment's mail is sent from here: an editor who never opens the messages area is told

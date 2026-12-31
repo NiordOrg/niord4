@@ -64,6 +64,7 @@ image::DomainsEditPage.png[The Edit Domain drawer, 324]
   15) of the view a map shows when it has nothing to show of its own, such as the messages map, the
   front page's map or the position editor of a new message (see the
   link:../editor-manual/manual.html#position-editor[Position Editor]). An empty field shows its name.
+  The latitude must be from -90 to 90 and the longitude from -180 to 180.
 
 | Message Sort Order
 | How the domain's message lists are sorted at first: by _Area_, _ID_ or _Date_, each _ascending_ or

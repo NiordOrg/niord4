@@ -94,7 +94,7 @@ immutable; **Copy** clones a domain with the id blanked.
 
 A domain record carries: active flag, sort order, name (a single plain string — domain names are not
 localized), an IANA time zone, a map centre (latitude/longitude plus a zoom level constrained to
-3–15), a default message sort order, an HTML colour, the bound areas / categories / message series,
+3–15; the drawer refuses a latitude beyond ±90 and a longitude beyond ±180), a default message sort order, an HTML colour, the bound areas / categories / message series,
 and three capability flags — **Publish** (promulgate by default), **AtoNs** and **Templates**
 (message template execution).
 
@@ -341,6 +341,12 @@ keyed by a numeric `id` for PUT/DELETE/history but by its human-readable `path` 
 `resources/foo.ftl`) everywhere a user or another entity references it. Script resources back print
 reports, mails and message templates. The catalogue is global — no domain scoping, no per-language
 descriptions — so neither a domain switch nor a language switch affects the page.
+
+The field that takes such a path (`components/script-resources-field/`: mailing-list triggers,
+promulgation types, reports, categories) reads the catalogue once a path is entered and says under a
+path that nothing has. While a path is marked it reads the catalogue again when an entry is finished
+and when the window gets the focus back, so a script made in another tab clears the mark. It is
+a warning and never blocks Save: what uses a script may be set up before the script is made.
 
 - **The database is the source of truth.** A deployed database commonly carries resources that are
   _newer_ than any copy checked into a source tree — branding, contact details and wording change in

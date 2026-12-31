@@ -19,6 +19,7 @@ import type {
   MessagePart,
   MessageType,
 } from '../../../messages/models/message.model';
+import { MessageDetailsDialogService } from '../../../messages/services/message-details-dialog.service';
 import { ManageOptionalFields } from '../../components/manage-optional-fields/manage-optional-fields';
 import { EditorViewHeader } from '../../components/editor-view-header/editor-view-header';
 import { AreasVicinityField } from '../../components/fields/areas-vicinity-field/areas-vicinity-field';
@@ -157,6 +158,7 @@ function stableJson(value: unknown): string {
 export class EditForm {
   private readonly route = inject(ActivatedRoute);
   private readonly language = inject(LanguageService);
+  private readonly detailsDialog = inject(MessageDetailsDialogService);
   private readonly hostEl = inject<ElementRef<HTMLElement>>(ElementRef);
   protected readonly facade = inject(EditorFacade);
   protected readonly fields = inject(EditorFieldsService);
@@ -285,6 +287,10 @@ export class EditForm {
         this.formModel.set(next);
       });
     });
+  }
+
+  protected openReference(messageId: string): void {
+    this.detailsDialog.open(messageId, [messageId]);
   }
 
   // ── Value layer (single write path) ──────────────────────────────────────────

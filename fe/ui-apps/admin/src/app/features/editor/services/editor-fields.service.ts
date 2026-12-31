@@ -1,6 +1,11 @@
 import { computed, effect, inject, Injectable, linkedSignal, untracked } from '@angular/core';
 
-import type { Message, MessageDescription, MessagePart } from '../../messages/models/message.model';
+import type {
+  Message,
+  MessageAttachment,
+  MessageDescription,
+  MessagePart,
+} from '../../messages/models/message.model';
 import {
   canonicalKey,
   normalizeDate,
@@ -138,6 +143,24 @@ function perLangText(
     }
   }
   return out;
+}
+
+/** What the Attachments row lets the user change of one file; captions keyed by language. */
+function attachmentContent(attachment: MessageAttachment): unknown {
+  const captions: Record<string, string> = {};
+  for (const { lang, caption } of attachment.descs ?? []) {
+    if (lang && caption) {
+      captions[lang] = caption;
+    }
+  }
+  return {
+    path: attachment.path,
+    fileName: attachment.fileName,
+    display: attachment.display,
+    width: attachment.width,
+    height: attachment.height,
+    captions,
+  };
 }
 
 /**
@@ -494,6 +517,7 @@ export class EditorFieldsService {
       publication: perLangText(m.descs, 'publication'),
       internalPublication: perLangText(m.descs, 'internalPublication'),
     }),
+    attachments: (m) => (m.attachments ?? []).map(attachmentContent),
     layout: (m) => ({
       separatePage: m.separatePage ?? null,
       thumbnail: m.thumbnailPath ?? null,

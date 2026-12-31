@@ -48,6 +48,7 @@
         [message]="message"
         [language]="previewLanguage()"
         [showPromulgation]="true"
+        (referenceClicked)="openReference($event)"
       />
     </div>
   } @else {

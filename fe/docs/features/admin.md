@@ -137,11 +137,13 @@ A global, domain-agnostic catalogue: no domain picker, and a domain switch chang
 Charts carry no localized text, so a UI language switch does not refetch them either.
 
 - A chart holds `chartNumber` (the string primary key, required), an optional international
-  number, name, scale (rendered `1:{scale}` with the active locale's grouping separator; the
-  editor refuses a scale below 1 and leaves an empty one allowed),
+  number, name, scale (rendered `1:{scale}` with the active locale's grouping separator),
   horizontal datum (free text, `WGS84` on a new chart), an active flag, and an optional coverage
   extent. `chartNumber` is **immutable** — the field is disabled on edit, because it is the path
   id the update is sent to.
+- The international number and the scale are integers on the server, which cuts a fraction off
+  without a word, so the drawer refuses anything but a whole number, and a scale below 1. Both may be
+  empty.
 - The single filter box matches four fields case-insensitively: chart number, international
   number, horizontal datum and name. Horizontal datum is searchable although it is not a column;
   `scale` deliberately is not.

@@ -7,6 +7,8 @@ import { of } from 'rxjs';
 import { describe, expect, it, vi } from 'vitest';
 
 import { AuthFacade } from '../../../../../core/auth/facades/auth.facade';
+import { LanguageService } from '../../../../../core/main-shell/services/language.service';
+import { provideTestLanguages } from '../../../../../shared/testing/language-testing';
 import { provideTestTransloco } from '../../../../../shared/testing/transloco-testing';
 import type { Message } from '../../../../messages/models/message.model';
 import { SourcesApiService } from '../../../../messages/services/api/sources-api.service';
@@ -56,6 +58,7 @@ function setup() {
   TestBed.configureTestingModule({
     providers: [
       provideTestTransloco(),
+      provideTestLanguages(),
       { provide: EditorFieldsService, useValue: fields },
       { provide: EditorFacade, useValue: facade },
       { provide: AuthFacade, useValue: authStub() },
@@ -73,20 +76,47 @@ function setup() {
 }
 
 describe('SourceField', () => {
-  it('reads the primary desc source (descs[0]) for the collapsed viewer, not the UI-language desc', async () => {
+  it('shows the source in the interface language in the closed row, and follows a switch', async () => {
     const { fixture, fields, facade, el } = setup();
     fields.expanded.set(false);
     facade.messageState.set({
       id: 'm',
       descs: [
-        { lang: 'da', source: 'Primary DA source' },
-        { lang: 'en', source: 'Secondary EN source' },
+        { lang: 'da', source: 'Danish source' },
+        { lang: 'en', source: 'English source' },
       ],
     });
     await fixture.whenStable();
-    // Current UI language is 'en', but the viewer must read descs[0] (the Danish primary).
-    expect(el.textContent).toContain('Primary DA source');
-    expect(el.textContent).not.toContain('Secondary EN source');
+    expect(el.textContent).toContain('English source');
+    expect(el.textContent).not.toContain('Danish source');
+
+    TestBed.inject(LanguageService).selectLanguage('da');
+    await fixture.whenStable();
+    expect(el.textContent).toContain('Danish source');
+    expect(el.textContent).not.toContain('English source');
+  });
+
+  it('falls back to the first language when the message has none for the interface', async () => {
+    const { fixture, fields, facade, el } = setup();
+    fields.expanded.set(false);
+    facade.messageState.set({ id: 'm', descs: [{ lang: 'da', source: 'Danish source' }] });
+    await fixture.whenStable();
+    expect(el.textContent).toContain('Danish source');
+  });
+
+  it('shows the source there is when the interface language has a title but no source', async () => {
+    const { fixture, fields, facade, el } = setup();
+    fields.expanded.set(false);
+    facade.messageState.set({
+      id: 'm',
+      descs: [
+        { lang: 'en', title: 'English title' },
+        { lang: 'da', source: 'Danish source' },
+      ],
+    });
+    await fixture.whenStable();
+    expect(el.textContent).toContain('Danish source');
+    expect(el.textContent).not.toContain('editor.field.source.empty');
   });
 
   it('renders the editable form sources (not the message descs)', async () => {

@@ -12,6 +12,7 @@ import type { AdminArea } from '../../../services/api/areas-admin-api.service';
 import { AreaEditor, type AreaEditorModel } from './area-editor';
 
 interface EditorInternals {
+  form: AreaEditor['form'];
   setName: (lang: string, value: string) => void;
   save: () => void;
   saveDisabled: () => boolean;
@@ -121,5 +122,40 @@ describe('AreaEditor', () => {
 
     editor.setName('en', 'a'.repeat(255));
     expect(editor.saveDisabled()).toBe(false);
+  });
+
+  describe('the origin of a sorting around a point', () => {
+    const RADIAL: AdminArea = {
+      ...STORED,
+      messageSorting: 'CW',
+      originLatitude: 56,
+      originLongitude: 11,
+    };
+
+    it.each([
+      [90, 180, false],
+      [-90, -180, false],
+      [90.1, 11, true],
+      [-95, 11, true],
+      [56, 180.5, true],
+      [56, -200, true],
+    ])('latitude %d and longitude %d: refused %s', (latitude, longitude, refused) => {
+      const { open, editor } = setup();
+      open({ mode: 'edit', area: RADIAL });
+
+      editor.form.originLatitude().value.set(latitude);
+      editor.form.originLongitude().value.set(longitude);
+      expect(editor.saveDisabled()).toBe(refused);
+    });
+
+    it('a stored origin outside the limits does not hold Save back once it is not used', () => {
+      const { open, editor } = setup();
+      open({ mode: 'edit', area: { ...RADIAL, originLatitude: 95 } });
+      editor.setName('en', 'North Sea, west');
+      expect(editor.saveDisabled()).toBe(true);
+
+      editor.form.messageSorting().value.set('NS');
+      expect(editor.saveDisabled()).toBe(false);
+    });
   });
 });

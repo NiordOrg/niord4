@@ -113,9 +113,25 @@ describe('EditorShell', () => {
     const banner = host.querySelector('[data-testid="cancellation-warning-banner"]');
     expect(banner).not.toBeNull();
     expect(banner!.getAttribute('role')).toBe('note');
-    expect(banner!.textContent).toContain('editor.cancellationWarning.banner');
+    expect(banner!.textContent).toContain('editor.cancellationWarning.about');
+    expect(banner!.textContent).toContain('editor.cancellationWarning.cancelToRetire');
     fixture.destroy();
   });
+
+  it.each<'CANCELLED' | 'EXPIRED'>(['CANCELLED', 'EXPIRED'])(
+    'does not tell to cancel a cancellation warning that is %s',
+    (status) => {
+      const { fixture } = setup({
+        message: { id: 'm-1', status, mainType: 'NW', kind: 'CANCELLATION' },
+      });
+      const banner = (fixture.nativeElement as HTMLElement).querySelector(
+        '[data-testid="cancellation-warning-banner"]',
+      );
+      expect(banner!.textContent).toContain('editor.cancellationWarning.about');
+      expect(banner!.textContent).not.toContain('cancelToRetire');
+      fixture.destroy();
+    },
+  );
 
   it.each<[string, Message | undefined]>([
     ['a warning', { id: 'm-1', status: 'PUBLISHED', kind: 'WARNING' }],

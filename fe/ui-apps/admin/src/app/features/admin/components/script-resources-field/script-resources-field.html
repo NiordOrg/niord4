@@ -22,8 +22,15 @@
                 [value]="path"
                 [disabled]="disabled()"
                 (input)="onPathInput(index, $any($event.target).value)"
+                (change)="lookAgain()"
                 [attr.aria-label]="'admin.scriptResources.field.path' | transloco"
+                [attr.aria-describedby]="isUnknown(path) ? noteId + '-' + index : null"
               />
+              @if (isUnknown(path)) {
+                <p [id]="noteId + '-' + index" class="mt-1 text-xs text-warning" role="status">
+                  {{ 'admin.scriptResources.field.unknownPath' | transloco }}
+                </p>
+              }
             </td>
             <td class="w-40 text-right whitespace-nowrap">
               <button
@@ -89,8 +96,10 @@
       [value]="single()"
       [disabled]="disabled()"
       (input)="onSingleInput($any($event.target).value)"
+      (change)="lookAgain()"
       (blur)="touch.emit()"
       [attr.aria-label]="'admin.scriptResources.field.path' | transloco"
+      [attr.aria-describedby]="isUnknown(single()) ? noteId : null"
     />
     <button
       type="button"
@@ -111,6 +120,11 @@
       <app-icon name="lucidePencil" />
     </a>
   </div>
+  @if (isUnknown(single())) {
+    <p [id]="noteId" class="mt-1 text-xs text-warning" role="status">
+      {{ 'admin.scriptResources.field.unknownPath' | transloco }}
+    </p>
+  }
 }
 
 <app-script-resource-picker-popover (picked)="onPicked($event)" />

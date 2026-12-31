@@ -93,6 +93,36 @@ const pointFc = (lon: number, lat: number): GeometryFeatureCollection => ({
 describe('ChartEditor', () => {
   afterEach(() => TestBed.inject(HttpTestingController).verify());
 
+  it.each([
+    ['chart-int-number', 'chart-int-number-error', '99001.5'],
+    ['chart-scale', 'chart-scale-error', '25000.5'],
+    ['chart-scale', 'chart-scale-error', '0'],
+  ])(
+    'refuses %s with the reason in %s for %s, as the server would cut it',
+    (id, errorId, typed) => {
+      const { fixture, host } = setup();
+      host.model.set({ mode: 'edit', chart: { chartNumber: '101', active: true } });
+      fixture.detectChanges();
+      const root = document.body;
+      const input = root.querySelector<HTMLInputElement>(`#${id}`)!;
+      const type = (value: string): void => {
+        input.value = value;
+        input.dispatchEvent(new Event('input'));
+        fixture.detectChanges();
+      };
+
+      type(typed);
+      expect(editorOf(fixture).saveDisabled()).toBe(true);
+      expect(root.querySelector(`#${errorId}`)?.getAttribute('role')).toBe('alert');
+      expect(input.getAttribute('aria-describedby')).toBe(errorId);
+
+      type('99001');
+      expect(editorOf(fixture).saveDisabled()).toBe(false);
+      expect(root.querySelector(`#${errorId}`)).toBeNull();
+      fixture.destroy();
+    },
+  );
+
   it('add mode seeds the default values and gates Save on the required chartNumber', () => {
     const { fixture, host } = setup();
     host.model.set(ADD_MODEL);

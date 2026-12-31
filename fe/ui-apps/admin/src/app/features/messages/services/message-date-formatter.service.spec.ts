@@ -66,6 +66,15 @@ describe('MessageDateFormatterService', () => {
       expect(result).toContain('2025');
     });
 
+    it('an end alone shows its open side, so it does not read as a start', () => {
+      const day = '2025-06-15T12:00:00Z';
+      const start = service.formatDateInterval({ fromDate: day });
+      const end = service.formatDateInterval({ toDate: day });
+
+      expect(start).not.toContain('–');
+      expect(end).toBe(`– ${start}`);
+    });
+
     it('should return empty for no dates', () => {
       expect(service.formatDateInterval({})).toBe('');
     });
