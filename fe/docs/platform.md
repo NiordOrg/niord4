@@ -335,8 +335,9 @@ Domain filter travels as `searchDomain` on the address, so it never selects the 
 **Every request to the backend carries `NiordDomain: <sessionDomainId>`** when a session domain
 exists — including anonymous requests. This is the multi-tenancy channel.
 
-**Switching the domain reloads the browser**
-(`window.location.href = window.location.pathname + window.location.search`), deliberately, so every domain-scoped slice starts clean. It lands on the address the reader is on unless
+**Switching the domain reloads the browser**, deliberately, so every domain-scoped slice starts clean.
+The new domain travels on the address as `?domain=<id>` and is taken in by the start-up, so a user who
+answers the browser's question about unsaved changes with "stay" is still in the old one. It lands on the address the reader is on unless
 the deepest activated route declares another with `data: { onDeskChange: '<address>' }` — how a page
 addressed inside one desk sends a desk change somewhere that still means something. The rule, that
 contract, and the one-shot

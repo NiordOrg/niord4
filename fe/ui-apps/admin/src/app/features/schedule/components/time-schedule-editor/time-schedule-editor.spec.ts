@@ -743,7 +743,7 @@ describe('TimeScheduleEditor', () => {
     expect(discard.confirmDiscard).not.toHaveBeenCalled();
   });
 
-  it('an open row keeps the zone it was opened in when another domain is taken into the session', () => {
+  it('an open row keeps the zone it was opened in when the session domain changes under it', () => {
     const { fixture, comp, update } = setup();
     comp.startEdit();
     comp.setFrom(0, entered(8, 0));

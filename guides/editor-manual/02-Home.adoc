@@ -112,7 +112,8 @@ image::GuestBanner.png[Guest Banner, 800]
 
 Click _Login_ to log in again. Logging in or
 out loads the application afresh: your message selection is emptied, and if the editor holds
-changes you have not saved, the browser first asks whether you want to leave the page.
+changes you have not saved, the browser first asks whether you want to leave the page. If you choose
+to stay after clicking _Logout_, you are still logged in and can save them.
 
 [#domain-selection]
 === Choosing the Domain
@@ -129,7 +130,7 @@ can only view its published messages. The current domain is shown in bold on a g
 Choosing another domain loads the application afresh, at the same address in most cases. Your
 message selection is emptied. If the editor holds changes you have not saved, the browser first
 asks whether you want to leave the page, and the changes are lost if you go on, so save your work
-before you switch.
+before you switch. If you choose to stay, you are still in the same domain, and your changes are kept.
 
 The browser remembers your choice, so Niord opens in the same domain the next time. A link to Niord
 that ends in `?domain=` followed by the id of a domain opens Niord in that domain.

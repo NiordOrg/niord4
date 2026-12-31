@@ -401,12 +401,12 @@ describe('Firing schedule: typed periods that are not saved', () => {
     expect(unloadIsHeld()).toBe(false);
   });
 
-  it('keeps the typed row when another domain is chosen and the browser is told to stay', async () => {
+  it('keeps the typed row when the domain loses its firing schedule under it', async () => {
     const page = await setup();
     page.open('Alpha');
     page.type('Alpha', 8);
 
-    // The header takes the new domain into the session before the browser asks about the reload.
+    // The domains were read again, and the domain no longer has a firing schedule.
     page.capabilities.set({ firingSchedule: false });
     page.harness.detectChanges();
     expect(unloadIsHeld()).toBe(true);
@@ -414,7 +414,7 @@ describe('Firing schedule: typed periods that are not saved', () => {
     expect(page.typedHour('Alpha')).toBe(8);
     expect(page.row('Bravo')).toBeUndefined();
 
-    // Back in the first domain the row still is as typed, among the day's others.
+    // With the schedule back the row still is as typed, among the day's others.
     page.capabilities.set({ firingSchedule: true });
     await page.settle();
     expect(page.typedHour('Alpha')).toBe(8);

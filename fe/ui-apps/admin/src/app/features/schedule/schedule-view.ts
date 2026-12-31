@@ -92,8 +92,8 @@ export class ScheduleView {
 
   /**
    * The schedule is shown in a domain that has one, and in another as long as a row holds something
-   * typed. The header takes the domain chosen there into the session before the browser asks about
-   * the reload: without the row there would be nothing to ask about, or to stay for.
+   * typed. The domains are read again while the page is open (after a change of language, say), and
+   * a domain that has lost its schedule by then does not take the typed row with it.
    */
   protected readonly scheduleShown = computed(
     () => this.firingScheduleDomain() || this.openRows.anyChanged(),

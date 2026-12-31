@@ -40,6 +40,10 @@ import { AuthService } from './core/auth/services/auth.service';
 import { KEYCLOAK } from './core/auth/services/keycloak.token';
 import { createTestKeycloak, readTestAuthBundle } from './core/auth/services/test-keycloak';
 import { DomainService } from './core/domain/services/domain.service';
+import {
+  SESSION_DOMAIN_QUERY_PARAM,
+  startSessionDomain,
+} from './core/domain/services/session-domain-address';
 import { I18nTitleStrategy } from './core/main-shell/title.strategy';
 import { reportMissingChunkOnNavigationError } from './core/version/build-version.service';
 import { provideCorePromulgationRenderers } from './features/messages/promulgation/core-renderers.providers';
@@ -150,9 +154,10 @@ export const appConfig: ApplicationConfig = {
       const language = inject(LanguageService);
       const domainService = inject(DomainService);
       const router = inject(Router);
-      const initialPath = inject(Location).path();
+      const location = inject(Location);
+      const initialPath = location.path();
       const deepLinkDomainId =
-        router.parseUrl(initialPath).queryParamMap.get('domain') ?? undefined;
+        router.parseUrl(initialPath).queryParamMap.get(SESSION_DOMAIN_QUERY_PARAM) ?? undefined;
       return webSettingsInitializer().then(() => {
         language.configure();
         return Promise.all([
@@ -163,7 +168,7 @@ export const appConfig: ApplicationConfig = {
             ),
             { defaultValue: undefined },
           ),
-          domainService.bootstrap(deepLinkDomainId),
+          startSessionDomain(domainService, location, deepLinkDomainId),
         ]);
       });
     }),

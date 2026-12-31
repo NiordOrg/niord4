@@ -152,8 +152,8 @@ export class TimeScheduleEditor {
   private readonly editZone = signal<string | undefined>(undefined);
   /**
    * The zone the entered times are read and written in. An open row keeps the one it was opened
-   * in: the session may take another domain under it, when the person chose one in the header and
-   * then told the browser to stay.
+   * in: the domains are read again while the page is open (after a change of language, say), and
+   * the domain's zone may be another by then.
    */
   protected readonly timeZone = computed(
     () => this.editZone() ?? this.domain.sessionDomain()?.timeZone,

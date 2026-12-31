@@ -1,5 +1,14 @@
 import { isPlatformBrowser } from '@angular/common';
-import { Injectable, PLATFORM_ID, Signal, computed, effect, inject, signal } from '@angular/core';
+import {
+  Injectable,
+  PLATFORM_ID,
+  Signal,
+  computed,
+  effect,
+  inject,
+  signal,
+  untracked,
+} from '@angular/core';
 
 import { DomainService } from '../../../core/domain/services/domain.service';
 import type { TagSelectionStore } from '../../../core/domain/services/tag-selection-store.token';
@@ -38,7 +47,8 @@ export class LastTagSelectionService implements TagSelectionStore {
   });
 
   constructor() {
-    // Wipe the persisted selection when the session domain changes.
+    // Wipe the persisted selection when the session domain changes. A change of domain loads the
+    // application anew, so it shows at the first run: the selection was stored in another domain.
     // This lives here — not in the root DomainService, which can only ever resolve the no-op
     // TAG_SELECTION_STORE stub — so the clear actually runs against the real store.
     let lastDomainId: string | undefined;
@@ -48,6 +58,10 @@ export class LastTagSelectionService implements TagSelectionStore {
       if (!initialised) {
         initialised = true;
         lastDomainId = id;
+        const stored = untracked(this.storedDomain);
+        if (id !== undefined && stored !== undefined && stored !== id) {
+          this.clearLastSelection();
+        }
         return;
       }
       if (id === lastDomainId) return;
