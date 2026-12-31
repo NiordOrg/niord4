@@ -278,9 +278,10 @@ links has only the file and link patterns.
 | The order of the messages in the document: by _Areas_, _Publish date_, _Event dates_,
   _Follow-up date_ or _ID_, _Ascending_ or _Descending_. _The domain's sort order_ leaves the order
   to the publication's domain, and to areas, ascending, when the domain sets none. With
-  _Areas_, whether chosen here or left to the domain, the report can print a heading for each area,
-  and the contents list of the "NM report" takes its page numbers from these headings. With any
-  other choice there are no area headings. A compilation keeps the order of its source issues: here
+  _Areas_, whether chosen here or left to the domain, the report can print a heading for each area
+  and the heading _General Messages_ for the messages without an area, and the contents list of the
+  "NM report" takes its page numbers from these headings. With any other choice there are no such
+  headings. A compilation keeps the order of its source issues: here
   the setting decides only the area headings and the order of the messages added by hand (see
   <<publication-compilations>>).
 
