@@ -26,6 +26,10 @@ On a narrow window or a tablet, the menu items fold into one menu button that op
 of everything the header holds. The domain menu stays visible beside that button, because it tells
 you which data you are working on.
 
+On a phone the views of the message list, the _Filter_ menu and the _Actions_ menu fold into a menu
+button of their own above the list, and every entry works from there. In the editor the header's
+buttons take a line below the title, and an open field takes the full width of the screen.
+
 [#everyone-home-page]
 ==== The home page
 

@@ -135,7 +135,10 @@ router-outlet {
 }
 
 /* OL's default zoom control sits top-left, where the result-list overlay
-   would cover it. Move it to bottom-right, just above the attribution. */
+   would cover it. Move it to bottom-right, just above the attribution.
+   Below `md` a map is too narrow for the layer box and the attribution side
+   by side: there the hosts lift the box above the attribution's line, and give
+   it no more than its own width, so it ends before the zoom buttons. */
 app-ol-map .ol-zoom {
   top: auto;
   left: auto;

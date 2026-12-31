@@ -394,7 +394,7 @@ Three app-wide behaviours ride on those breakpoints:
   [`styling-reference.md`](./styling-reference.md) → _Responsive rules that live in the stylesheet_.
 
 Two related traps: `.sr-only` is `position: absolute` and escapes an unpositioned scroll box (which
-is why `.admin-card` is `relative`), and a `min-width` floor that helps at 768 can break a
+is why `.admin-card` and the shell's outermost box are `relative`), and a `min-width` floor that helps at 768 can break a
 seven-column table at 1280 — scope such floors with `sm:max-xl:`.
 
 ## Styling layers

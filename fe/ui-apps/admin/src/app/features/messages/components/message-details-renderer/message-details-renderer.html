@@ -1,4 +1,6 @@
-<article class="flex flex-col gap-2">
+<!-- The second column may get narrower than what stands in it: a long word breaks, and a position
+     table, whose coordinates stay on one line, scrolls inside its own box (app-message-part). -->
+<article class="flex min-w-0 flex-col gap-2 wrap-break-word">
   @for (att of attachmentsAbove(); track att.path) {
     <app-message-attachment [attachment]="att" mode="source" [language]="language()" />
   }
@@ -23,7 +25,7 @@
     </div>
   }
 
-  <dl class="grid grid-cols-[max-content_1fr] gap-x-4 gap-y-1 items-start text-sm m-0">
+  <dl class="grid grid-cols-[max-content_minmax(0,1fr)] gap-x-4 gap-y-1 items-start text-sm m-0">
     @if (hasReferences()) {
       <!-- data-pv-field: a click on it in the editor's live preview opens that field. -->
       <dt class="font-medium text-surface-600 whitespace-nowrap" data-pv-field="references">

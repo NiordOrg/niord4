@@ -456,6 +456,7 @@ consumer must not add its own overflow or width utilities to `<app-tabs>`.
 | Breakpoint         | What flips                                                                |
 | ------------------ | ------------------------------------------------------------------------- |
 | `width < 40rem`    | `.seg.is-stack-2` becomes a 2×2 grid.                                     |
+| `width < 48rem`    | `.ed-row-editor` (the editor's own row) takes the full width.             |
 | `max-width: 767px` | `.details-row` stacks to one column and `.details-thumb` spans the width. |
 | `width < 64rem`    | The `<app-tabs>` strip pans inside itself; the touch floors below.        |
 | `width < 80rem`    | `.admin-card` pins the table's last column.                               |

@@ -437,6 +437,11 @@ neither a backend nor a login: it makes up the session and answers every `/rest`
 checks that a notice lies above an open drawer or dialog, which the unit tests' DOM cannot show. Run
 it in the three engines with `npx playwright test e2e/notices.spec.ts --browser=all`.
 
+[`ui-apps/admin/e2e/phone.spec.ts`](../ui-apps/admin/e2e/phone.spec.ts) works the same way. At 390 and
+375 px it checks that the menus, drawers and editor buttons lie on the screen, or in a box that scrolls
+sideways, and can be pressed; at 768 and 1,024 px that no message text is cut. Run it in the two engines
+a phone has, `--browser=chromium` and `--browser=webkit`: Firefox has no phone mode.
+
 ## What CI runs, and what it does not
 
 The two workflows and their steps are listed in [platform.md](./platform.md) — one owner per fact.
