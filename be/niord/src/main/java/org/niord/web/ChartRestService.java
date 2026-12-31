@@ -30,7 +30,10 @@ import org.niord.model.geojson.GeometryVo;
 import org.slf4j.Logger;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
+import org.springframework.http.ProblemDetail;
+import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.web.bind.annotation.DeleteMapping;
+import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -41,6 +44,7 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.multipart.MultipartHttpServletRequest;
+import tools.jackson.core.JacksonException;
 
 import jakarta.annotation.security.PermitAll;
 import jakarta.annotation.security.RolesAllowed;
@@ -48,6 +52,7 @@ import org.springframework.transaction.annotation.Transactional;
 import org.niord.core.web.NiordWebException;
 import java.util.Collections;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.stream.Collectors;
 
@@ -61,6 +66,10 @@ import java.util.stream.Collectors;
 public class ChartRestService extends AbstractBatchableRestService {
 
     static final org.slf4j.Logger log = org.slf4j.LoggerFactory.getLogger(ChartRestService.class);
+
+    /** The number fields of a chart, as a refusal names them */
+    private static final Map<String, String> NUMBER_FIELDS =
+            Map.of("internationalNumber", "The international number", "scale", "The scale");
 
     private final ChartService chartService;
 
@@ -114,6 +123,20 @@ public class ChartRestService extends AbstractBatchableRestService {
                 .limit(limit)
                 .map(c -> c.toVo(SystemChartVo.class))
                 .collect(Collectors.toList());
+    }
+
+    /**
+     * A chart that cannot be read. When the cause is the value of one of its two number fields, such as a number too
+     * large for the field, the refusal names the field and what it holds; any other cause keeps Spring's own sentence.
+     */
+    @ExceptionHandler(HttpMessageNotReadableException.class)
+    public ProblemDetail handleUnreadableChart(HttpMessageNotReadableException ex) {
+        String field = ex.getCause() instanceof JacksonException cause && cause.getPath().size() == 1
+                ? NUMBER_FIELDS.get(String.valueOf(cause.getPath().getFirst().getPropertyName())) : null;
+        log.debug("Refusing a chart that cannot be read: {}", ex.getMessage());
+        return ProblemDetail.forStatusAndDetail(HttpStatus.BAD_REQUEST, field == null
+                ? "Failed to read request"
+                : field + " must be a whole number from " + Integer.MIN_VALUE + " to " + Integer.MAX_VALUE);
     }
 
     /** Creates a new chart */

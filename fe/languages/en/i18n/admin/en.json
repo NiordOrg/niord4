@@ -323,9 +323,11 @@
         "chartNumber": "Chart number",
         "intNumber": "International number",
         "intNumberInvalid": "The international number must be a whole number.",
+        "intNumberRange": "The international number must be from -2147483648 to 2147483647.",
         "name": "Name",
         "scale": "Scale",
         "scaleInvalid": "The scale must be a whole number of 1 or more.",
+        "scaleTooLarge": "The scale must be at most 2147483647.",
         "horizontalDatum": "Horizontal datum"
       }
     },
