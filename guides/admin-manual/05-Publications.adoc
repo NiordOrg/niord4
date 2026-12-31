@@ -185,6 +185,7 @@ publishes nothing until you activate it (see <<publication-series-lifecycle>>).
 
 To start from an existing series, open it and choose _Copy series_ in its cog menu: the drawer
 opens as a new series with every setting of the original filled in, and a new _Series ID_ to give.
+When the copy is saved, its own page opens.
 
 [#publication-series-basics]
 ==== Basics
@@ -709,7 +710,8 @@ A check that does not concern the issue, such as a report for a series of upload
 it is not shown, and it is not counted in the number of checks passed or in the verdict. That is
 why two issues can show a different number of checks passed.
 
-To publish, click _Publish…_. The dialog asks for the cut-off:
+To publish, click _Publish…_. An issue goes out as it was last saved, so if its editor holds changes
+you have not saved, Niord first asks whether to leave them. The dialog asks for the cut-off:
 
 image::PublicationPublishDialog.png[Publish, 400]
 
@@ -866,8 +868,8 @@ image::PublicationOneOffPage.png[A One-off Publication, 800]
 
 * *Document* shows the file or the link, with _Upload file…_ or _Replace file…_, and the
   citation a message will show. A publication with a separate file per language has a row for each
-  language, in the order the languages are set up in, and the button is for the file of the first
-  row; the files of the other languages are uploaded and replaced in the _Edit_ drawer. A file must
+  language, in the order the languages are set up in, and each row has a button of its own for the
+  file of that language. The _Edit_ drawer has the same buttons. A file must
   be smaller than 50 MB, and once the publication is published, its file can only be replaced by one
   with the same name. Until the publication is published, its file opens only for users of the
   publication's own domain who are logged in; the copied address works for others from then on.

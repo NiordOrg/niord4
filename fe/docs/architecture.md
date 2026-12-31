@@ -181,7 +181,8 @@ opens and cleared on `(hidden)`, so the editor is destroyed rather than merely e
 (`admin/sections/admin/publications/publications-page.ts` and `one-off-detail.ts` are the
 examples). Either way the drawer's two close events differ and the rule depends on the
 distinction: `closed` clears the model and starts the slide-out animation, `hidden` fires once the
-animation has finished.
+animation has finished. An editor that saves for itself passes `hidden` on only when its save is
+answered: destroyed before that, it could not tell the page to read again.
 
 Two things this does not forbid: a facade keeping its own rows visible while its own re-read of
 the same thing is in flight (replaced when the answer lands, dropped if the read fails), and a

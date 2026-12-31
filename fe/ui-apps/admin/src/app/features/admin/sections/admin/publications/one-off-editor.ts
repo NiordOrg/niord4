@@ -55,6 +55,7 @@ import {
   seriesFieldLabel,
   seriesRuleText,
 } from './publication-errors';
+import { UnansweredSaves } from './unanswered-saves';
 import { SeriesCriteriaEditor } from './series-criteria-editor';
 import {
   availabilityNeedsDomain,
@@ -736,6 +737,9 @@ export class OneOffEditor {
   private rulesRead: Subscription | undefined;
   private seriesRead: Subscription | undefined;
 
+  /** The host may destroy this editor once its drawer is off screen, but not over a save under way. */
+  protected readonly saves = new UnansweredSaves(() => this.hidden.emit());
+
   constructor() {
     // Seeded from the model rather than bound to it: the drawer edits a working
     // copy, so cancelling leaves the row on the dashboard untouched.
@@ -744,6 +748,7 @@ export class OneOffEditor {
       if (!model) {
         return;
       }
+      this.saves.drawerOpened();
       untracked(() => {
         this.saving.set(false);
         this.uploading.set(false);
@@ -850,7 +855,7 @@ export class OneOffEditor {
     input.value = '';
     const model = this.model();
     this.uploading.set(true);
-    this.seriesApi.uploadIssueFile(publicId, lang, file).subscribe({
+    this.saves.track(this.seriesApi.uploadIssueFile(publicId, lang, file)).subscribe({
       next: (issue) => {
         // The file is stored whichever publication is open by now, but it is shown
         // only as the file of the publication it was chosen for.
@@ -1045,6 +1050,24 @@ export class OneOffEditor {
     this.send(model);
   }
 
+  /**
+   * The publication just saved, where it was opened again before the answer: it was opened on the old values.
+   *
+   * Not over anything typed since. That save is then refused as out of date, which the refusal explains.
+   */
+  private bringUpToDate(saved: OneOffPublication): void {
+    const open = this.model();
+    if (
+      open?.mode === 'edit' &&
+      open.publication.series.seriesId === saved.series.seriesId &&
+      !this.changed()
+    ) {
+      const advanced = this.showAdvanced();
+      this.seed({ mode: 'edit', publication: saved });
+      this.showAdvanced.set(advanced);
+    }
+  }
+
   /** The series as it would be sent, revision included. */
   private payload(): PublicationSeries {
     return buildSeriesPayload(
@@ -1086,7 +1109,7 @@ export class OneOffEditor {
         ? this.api.update(model.publication.series.seriesId, request)
         : this.api.create(request);
 
-    call.subscribe({
+    this.saves.track(call).subscribe({
       next: (result) => {
         // An uploaded publication is created but NOT released: it has no bytes
         // yet, and saying so is the difference between "it worked" and an admin
@@ -1111,6 +1134,8 @@ export class OneOffEditor {
           // gated on the values that were just sent.
           this.baseline.set(this.snapshot());
           this.closed.emit();
+        } else {
+          this.bringUpToDate(result);
         }
       },
       error: (response: unknown) => {

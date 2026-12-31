@@ -76,6 +76,8 @@ const facade = {
   viewedAt: signal(undefined),
   viewedFrom: signal(undefined),
   setPreviewPeriod: vi.fn(),
+  readSettled: signal(true),
+  answersThisPeriod: signal(true),
   periodProblem: signal(undefined),
   setViewInstant: vi.fn(),
   attachSeries: vi.fn(),
@@ -282,6 +284,36 @@ describe('the entry point onto the tailoring drawer', () => {
 
     (facade.edit.mock.calls[0][1] as () => void)();
     expect(detail.overridesOpen()).toBe(false);
+  });
+
+  /** Closed while its save ran and opened again, the drawer holds what is typed in it since. */
+  it('leaves a drawer opened since its save standing when the answer comes', () => {
+    const { fixture, detail } = setup({ status: 'OPEN' });
+    detail.openOverrides();
+    fixture.detectChanges();
+    detail.saveOverrides({ weekLabel: '36+37' });
+    detail.overridesOpen.set(false);
+    fixture.detectChanges();
+    detail.openOverrides();
+    fixture.detectChanges();
+
+    (facade.edit.mock.calls[0][1] as () => void)();
+    expect(detail.overridesOpen()).toBe(true);
+  });
+
+  /** The drawer prints the sentence alone, so it may not be the one that ends in a colon. */
+  it('says a refusal without a sentence of its own in a whole one', () => {
+    const { fixture, detail } = setup({ status: 'OPEN' });
+    detail.openOverrides();
+    const refused = facade as unknown as Record<string, { set: (value?: string) => void }>;
+    refused['lastActionError'].set('SOMETHING_NEW');
+    refused['lastActionMessage'].set('a sentence of the server');
+    fixture.detectChanges();
+
+    const alert = document.querySelector('.niord-drawer-panel [role="alert"]');
+    refused['lastActionError'].set(undefined);
+    refused['lastActionMessage'].set(undefined);
+    expect(alert?.textContent?.trim()).toBe('admin.publications.issue.actionFailedPlain');
   });
 });
 

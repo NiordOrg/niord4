@@ -598,15 +598,14 @@ describe('OneOffDetail', () => {
 
   /**
    * The server returns the languages in any order, the one just uploaded last.
-   * The page keeps its own, so the one replace control aims at the same language
-   * before and after an upload.
+   * The page keeps its own, and every row replaces the file of its own language.
    */
-  it('keeps the rows in the configured order of languages, whichever was uploaded last', async () => {
+  it('gives each language its own replace control, in the configured order', async () => {
     const desc = (lang: string) => ({
       lang,
       name: lang,
-      fileName: `${lang}.pdf`,
-      href: `/rest/repo/file/${lang}.pdf`,
+      fileName: lang === 'kl' ? undefined : `${lang}.pdf`,
+      href: lang === 'kl' ? undefined : `/rest/repo/file/${lang}.pdf`,
     });
     const options = (...order: string[]) => ({
       languages: ['da', 'en', 'kl'],
@@ -617,12 +616,17 @@ describe('OneOffDetail', () => {
       issue: { ...ISSUE, descs: order.map(desc) } as unknown as PublicationIssue,
     });
     const { fixture, httpTesting, element } = await setup(options('en', 'fr', 'kl', 'da'));
-    const files = () =>
-      [...element.querySelectorAll(`a[href^="${ORIGIN}/rest/repo/file/"]`)].map((link) =>
-        link.textContent?.trim(),
+    const inputs = () => [...element.querySelectorAll<HTMLInputElement>('input[type="file"]')];
+    /** What each control is called: its language, and what pressing it does. */
+    const names = () =>
+      inputs().map((input) =>
+        (input.getAttribute('aria-labelledby') ?? '')
+          .split(' ')
+          .map((id) => document.getElementById(id)?.textContent?.trim())
+          .join(' '),
       );
-    const replace = async () => {
-      const input = element.querySelector<HTMLInputElement>('input[type="file"]')!;
+    const replace = async (index: number) => {
+      const input = inputs()[index];
       Object.defineProperty(input, 'files', {
         value: [new File(['%PDF'], 'new.pdf')],
         configurable: true,
@@ -634,15 +638,23 @@ describe('OneOffDetail', () => {
       await fixture.whenStable();
       return upload.request.url;
     };
-
+    const replaceKey = 'admin.publications.oneOff.detail.replaceFile';
     // A language that is no longer configured stands last.
-    expect(files()).toEqual(['da.pdf', 'en.pdf', 'kl.pdf', 'fr.pdf']);
-    const target = `${BASE}/publication-issues/issue/${ISSUE_ID}/file/da`;
-    expect(await replace()).toBe(target);
-    answer(httpTesting, options('kl', 'fr', 'en', 'da'));
+    const expected = [
+      `DA ${replaceKey}`,
+      `EN ${replaceKey}`,
+      'KL admin.publications.oneOff.detail.uploadFile',
+      `FR ${replaceKey}`,
+    ];
+    const target = (lang: string) => `${BASE}/publication-issues/issue/${ISSUE_ID}/file/${lang}`;
+
+    expect(names()).toEqual(expected);
+    expect(await replace(1)).toBe(target('en'));
+    answer(httpTesting, options('kl', 'fr', 'da', 'en'));
     await fixture.whenStable();
-    expect(files()).toEqual(['da.pdf', 'en.pdf', 'kl.pdf', 'fr.pdf']);
-    expect(await replace()).toBe(target);
+
+    expect(names()).toEqual(expected);
+    expect(await replace(0)).toBe(target('da'));
     answer(httpTesting, options('en', 'kl', 'fr', 'da'));
     await fixture.whenStable();
   });
@@ -1020,6 +1032,47 @@ describe('OneOffDetail', () => {
     await open();
     expect(editor()).not.toBeNull();
     expect(everything(element)).toContain('admin.publications.oneOff.editor.editTitle');
+  });
+
+  /** The drawer can be closed over a save that takes its time, and the page still shows what was saved. */
+  it('reads the publication again when a save is answered after its drawer was closed', async () => {
+    const { fixture, httpTesting, element } = await setup();
+    Array.from(element.querySelectorAll<HTMLButtonElement>('button'))
+      .find((b) => (b.textContent ?? '').includes('admin.publications.oneOff.edit'))
+      ?.click();
+    await settle();
+    answer(httpTesting);
+    await fixture.whenStable();
+
+    const panel = document.querySelector<HTMLElement>('.niord-drawer-panel')!;
+    const name = [...panel.querySelectorAll('input')].find(
+      (input) => input.value === 'Navigation Through Danish Waters',
+    )!;
+    name.value = 'Navigation in Danish Waters';
+    name.dispatchEvent(new Event('input'));
+    await settle();
+    panel.querySelector('form')!.dispatchEvent(new Event('submit', { cancelable: true }));
+    await settle();
+    const save = httpTesting.expectOne((r) => r.method === 'PUT');
+
+    panel.querySelector<HTMLButtonElement>('header .icon-button')!.click();
+    await settle();
+    const slideOut = new Event('transitionend');
+    Object.defineProperty(slideOut, 'propertyName', { value: 'transform' });
+    panel.dispatchEvent(slideOut);
+    await settle();
+    expect(document.querySelector('.niord-drawer-panel')).toBeNull();
+
+    save.flush({ ...PUBLICATION });
+    await settle();
+    const reads = httpTesting.match(
+      (r) => r.method === 'GET' && r.url.includes('/one-off-publications/'),
+    );
+    expect(reads).toHaveLength(1);
+    expect(fixture.debugElement.query(By.css('app-one-off-editor'))).toBeNull();
+    reads[0].flush({ ...PUBLICATION });
+    await settle();
+    answer(httpTesting);
   });
 
   /**

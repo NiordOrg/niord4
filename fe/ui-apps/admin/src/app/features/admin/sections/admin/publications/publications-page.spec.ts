@@ -331,6 +331,7 @@ async function setup(options: SetupOptions = {}) {
         useValue: {
           formatDate: (v: number) => String(v),
           formatDateTime: (v: number) => String(v),
+          formatTime: (v: number) => String(v),
           formatWeekdayDateTime: (v: number) => String(v),
           uses12HourClock: () => false,
           sessionTimeZone: () => 'UTC',
@@ -650,7 +651,8 @@ describe('PublicationsPage — the detail branch', () => {
     const { fixture, httpTesting, page } = await setup(OPEN);
     expect(page.seriesRefreshTick()).toBe(0);
 
-    page.onSeriesSaved({ opened: undefined, series: series({ seriesId: 'weekly-ntm' }) });
+    const saved = series({ seriesId: 'weekly-ntm' });
+    page.onSeriesSaved({ opened: { mode: 'edit', series: saved }, series: saved });
     fixture.detectChanges();
 
     expect(page.seriesRefreshTick()).toBe(1);
@@ -1279,6 +1281,35 @@ describe('PublicationsPage — copying a series', () => {
     for (const pending of httpTesting.match(() => true)) {
       if (!pending.cancelled) pending.flush([]);
     }
+  });
+
+  /** The next press on the page is about the series it shows, so it has to be the one just made. */
+  it('lands on the copy once it is saved', async () => {
+    const { httpTesting, page } = await setup({ selected: 'weekly-ntm' });
+    page.copySeries('weekly-ntm');
+    httpTesting
+      .expectOne('/rest/publication-series/copy-series-template/weekly-ntm')
+      .flush(series({ seriesId: '', status: 'DRAFT' }));
+
+    const copy = series({ seriesId: 'weekly-ntm-copy', status: 'DRAFT' });
+    page.onSeriesSaved({ opened: page.editorModel(), series: copy });
+
+    expect(page.selectedSeriesId()).toBe('weekly-ntm-copy');
+    expect(router.navigate).toHaveBeenCalledWith(['..', 'weekly-ntm-copy'], expect.anything());
+    expect(page.editorModel()).toBeUndefined();
+    flushAll(httpTesting);
+  });
+
+  it('stays where the reader is when the drawer of the copy was closed before its save', async () => {
+    const { httpTesting, page } = await setup({ selected: 'weekly-ntm' });
+    page.onSeriesSaved({
+      opened: { mode: 'add', series: series({ seriesId: '' }) },
+      series: series({ seriesId: 'weekly-ntm-copy' }),
+    });
+
+    expect(page.selectedSeriesId()).toBe('weekly-ntm');
+    expect(router.navigate).not.toHaveBeenCalled();
+    flushAll(httpTesting);
   });
 
   it('names the failure rather than opening an empty drawer', async () => {
@@ -2557,5 +2588,52 @@ describe('PublicationsPage — the editors’ own lists', () => {
 
     expect(seriesEditor(fixture)).not.toBeNull();
     expect(flushAll(httpTesting)).toEqual(expect.arrayContaining(PICKER_LISTS));
+  });
+
+  /** The drawer can be closed over a save that takes its time, and the page still shows what was saved. */
+  it('reads the series again when a save is answered after its drawer was closed', async () => {
+    const { fixture, page, httpTesting } = await setup({ ...OPEN, sessionDomain: 'niord-nm' });
+    const opened = series({
+      seriesId: 'weekly-ntm',
+      kind: 'SCHEDULED',
+      status: 'DRAFT',
+      categoryId: 'c-1',
+      domainId: 'niord-nm',
+      cadence: 'WEEKLY',
+      contentMode: 'UPLOADED_FILE',
+      nominalCutoffDay: 'WEDNESDAY',
+      nominalCutoffTime: '12:00',
+      languages: ['en'],
+    });
+    seriesDetail(fixture).settings.emit(opened);
+    fixture.detectChanges();
+    flushAll(httpTesting);
+    const editor = seriesEditor(fixture)!.componentInstance as unknown as {
+      setDescField: (lang: string, field: string, value: string) => void;
+      saveDisabled: () => boolean;
+      save: () => void;
+    };
+    editor.setDescField('en', 'name', 'Weekly notices');
+    expect(editor.saveDisabled()).toBe(false);
+    editor.save();
+    const save = httpTesting.expectOne((r) => r.method === 'PUT');
+
+    const panel = document.querySelector<HTMLElement>('.niord-drawer-panel')!;
+    (page as unknown as { editorModel: { set: (model: undefined) => void } }).editorModel.set(
+      undefined,
+    );
+    fixture.detectChanges();
+    const slideOut = new Event('transitionend');
+    Object.defineProperty(slideOut, 'propertyName', { value: 'transform' });
+    panel.dispatchEvent(slideOut);
+    fixture.detectChanges();
+    expect(document.querySelector('.niord-drawer-panel')).toBeNull();
+
+    save.flush({ ...opened, version: 2 });
+    fixture.detectChanges();
+    expect(page.seriesRefreshTick()).toBe(1);
+    expect(facade.refresh).toHaveBeenCalledTimes(1);
+    expect(seriesEditor(fixture)).toBeNull();
+    await drainDetail(fixture, httpTesting, OPEN);
   });
 });

@@ -2469,4 +2469,63 @@ describe('PublicationSeriesEditor — an answer about the series open before', (
     expect(told).toEqual([{ opened, series: WEEKLY }]);
     expect((told[0] as { opened: unknown }).opened).toBe(opened);
   });
+
+  /** What the host reads again hangs on `saved`, and an editor the host has destroyed tells nobody. */
+  it('its save under way holds back the word that the drawer is gone', () => {
+    const ctx = setup(DOMAINS);
+    const editor = open(ctx.fixture, ctx.host, { mode: 'edit', series: WEEKLY }, ctx.httpTesting);
+    editor.setDescField('en', 'name', 'Weekly notices to mariners');
+    editor.save();
+    const late = ctx.httpTesting.expectOne((r) => r.method === 'PUT');
+    const drawerPane = pane()!;
+    ctx.host.model.set(undefined);
+    ctx.fixture.detectChanges();
+    endSlideOut(drawerPane);
+    expect(ctx.host.hiddenCount).toBe(0);
+
+    late.flush(WEEKLY);
+    expect(ctx.host.savedCount).toBe(1);
+    expect(ctx.host.hiddenCount).toBe(1);
+  });
+
+  it('its save, refused after the drawer has gone, lets the drawer go too', () => {
+    const ctx = setup(DOMAINS);
+    const editor = open(ctx.fixture, ctx.host, { mode: 'edit', series: WEEKLY }, ctx.httpTesting);
+    editor.setDescField('en', 'name', 'Weekly notices to mariners');
+    editor.save();
+    const late = ctx.httpTesting.expectOne((r) => r.method === 'PUT');
+    const drawerPane = pane()!;
+    ctx.host.model.set(undefined);
+    ctx.fixture.detectChanges();
+    endSlideOut(drawerPane);
+
+    late.flush({ code: 'OTHER' }, { status: 400, statusText: 'Bad Request' });
+    expect(ctx.host.hiddenCount).toBe(1);
+  });
+
+  /** The same series, opened again before its save was answered, was opened on the old values. */
+  it('its save, answered late, brings the same series up to date when it is open again', () => {
+    const ctx = setup(DOMAINS);
+    const editor = open(ctx.fixture, ctx.host, { mode: 'edit', series: WEEKLY }, ctx.httpTesting);
+    editor.setDescField('en', 'name', 'Weekly notices to mariners');
+    editor.save();
+    const late = ctx.httpTesting.expectOne((r) => r.method === 'PUT');
+    ctx.host.model.set(undefined);
+    ctx.fixture.detectChanges();
+    open(ctx.fixture, ctx.host, { mode: 'edit', series: WEEKLY }, ctx.httpTesting);
+
+    late.flush({
+      ...WEEKLY,
+      version: 77,
+      descs: [{ lang: 'en', name: 'Weekly notices to mariners' }],
+    });
+    expect(editor.descs()['en'].name).toBe('Weekly notices to mariners');
+    expect(editor.changed()).toBe(false);
+
+    editor.setDescField('en', 'name', 'Weekly notices');
+    editor.save();
+    const put = ctx.httpTesting.expectOne((r) => r.method === 'PUT');
+    expect((put.request.body as PublicationSeries).version).toBe(77);
+    put.flush(WEEKLY);
+  });
 });

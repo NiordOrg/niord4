@@ -15,7 +15,8 @@
 </button>
 
 @if (!foreignOwnerDomainId()) {
-  <app-progress-bar [visible]="facade.loading()" [overlay]="true" />
+  <!-- For the writes as well: an upload takes as long as the line does, and nothing else shows it. -->
+  <app-progress-bar [visible]="facade.loading() || facade.working()" [overlay]="true" />
 }
 
 <!--
@@ -203,8 +204,8 @@
         actionErrorKey() ?? 'admin.publications.issue.actionFailed'
           | transloco: facade.lastActionDetails()
       }}
-      <!-- Not where nobody named a code: the word for that says nothing. -->
-      @if (code !== 'UNKNOWN') {
+      <!-- Not where the server named none: the code is then this page's own, and nobody can look it up. -->
+      @if (isServerCode(code)) {
         <span class="font-mono text-xs">{{ code }}</span>
       }
     </p>
@@ -606,6 +607,8 @@
             <dd class="mt-1 text-sm text-fg">
               @if (expectedPublicWindow(issue)) {
                 <app-expected-date [value]="issue.publicFrom" [to]="issue.publicTo" format="date" />
+              } @else if (publicSince(); as since) {
+                {{ since.compactKey | transloco: since.params }}
               } @else {
                 {{ publicFrom(issue) }}
                 @if (issue.publicTo) {
@@ -1505,7 +1508,7 @@
               class="text-xs"
             />
             {{
-              'admin.publications.issue.historyCount' | transloco: { count: facade.audit().length }
+              historyCountKey(facade.audit().length) | transloco: { count: facade.audit().length }
             }}
           </button>
 
@@ -1973,7 +1976,10 @@
             <!-- When it was released. The stamped cut-off is the end of the period and can lie well
                  before it; it answers only where no time of release is recorded. -->
             <span>{{ dateTime(issue.publishedAt ?? issue.cutoffStampedAt) }}</span>
-            @if (issue.publicFrom) {
+            @if (publicSince(); as since) {
+              <span aria-hidden="true">·</span>
+              <span>{{ since.key | transloco: since.params }}</span>
+            } @else if (issue.publicFrom) {
               <span aria-hidden="true">·</span>
               <span>{{ 'admin.publications.issue.publicFrom' | transloco }}</span>
               <span>{{ publicFrom(issue) }}</span>
@@ -2259,7 +2265,9 @@
                   @if (row.editable) {
                     @if (row.takesFile) {
                       <div class="flex flex-wrap items-center gap-2">
-                        <label class="btn-secondary cursor-pointer text-xs">
+                        <label
+                          class="btn-secondary cursor-pointer text-xs has-[:disabled]:cursor-not-allowed has-[:disabled]:opacity-45"
+                        >
                           <input
                             type="file"
                             class="sr-only"
@@ -2403,7 +2411,7 @@
     [effectKey]="curationEffectKey()"
     [confirmKey]="curationConfirmKey()"
     [working]="facade.working()"
-    [errorKey]="actionErrorKey()"
+    [errorKey]="dialogErrorKey()"
     [errorDetail]="actionErrorDetail()"
     (submitted)="submitCuration($event)"
   />
@@ -2416,7 +2424,7 @@
     [intervalFrom]="issue.intervalFrom"
     [intervalTo]="issue.intervalTo"
     [working]="facade.working()"
-    [errorKey]="actionErrorKey()"
+    [errorKey]="dialogErrorKey()"
     [errorDetail]="actionErrorDetail()"
     (submitted)="submitInclude($event)"
   />
@@ -2433,7 +2441,7 @@
       [issue]="issue"
       [series]="series()"
       [saving]="facade.working()"
-      [errorKey]="actionErrorKey()"
+      [errorKey]="overridesErrorKey()"
       (closed)="overridesOpen.set(false)"
       (hidden)="overridesMounted.set(false)"
       (save)="saveOverrides($event)"

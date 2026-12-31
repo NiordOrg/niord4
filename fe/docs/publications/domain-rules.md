@@ -191,6 +191,10 @@ cut-off (unavailable while it lies in the future) and now. There is no free "ano
 cut-off from the dialog edits the _plan itself_, through the issue's own edit path, so a cut-off changed
 here and one changed in the edit panel are the same act with the same numbers.
 
+The server releases the issue **as it is stored**, so the dialog never opens over an edit panel. _Publish…_
+asks about unsaved changes, closes the panel, and opens the dialog once the numbers on the page are those of
+the stored period again.
+
 ---
 
 ## Membership

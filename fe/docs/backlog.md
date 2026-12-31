@@ -566,10 +566,6 @@ Background: [`features/admin.md`](features/admin.md), [`features/sysadmin.md`](f
 - A published compilation whose sources have moved since its release shows **no banner**. The issue records
   the source issues it covered, so comparing that record against today's published set is cheap; what to do
   about a difference (amend to refresh) is the decision, and it is sequenced after the first annual is out.
-- **An issue's History reads "1 entries".** `admin.publications.issue.historyCount` is `{{count}} entries` with
-  no singular (`fe/languages/en/i18n/admin/en.json`, used in `issue-detail.html` 1456), so an issue with one
-  history entry, such as a newly opened one, says "1 entries". The member count beside it already picks a key
-  by the count (`memberCountKey`). Found by the user guides' pictures (2026-11-12).
 - **The publication category's description promises a place on the public site.** The editor's hint under
   _Description_ (`admin.publications.categories.hint.description`, "Optional. Shown beside the category where
   the public page has room for it.", `categories-tab.html` 226) says the public site shows it. The public site
@@ -595,8 +591,8 @@ Background: [`features/admin.md`](features/admin.md), [`features/sysadmin.md`](f
   (`guides/sysadmin-manual/10-Categories.adoc`, the _Test…_ paragraphs) describes it as it is; change it with the
   fix. Found by the user guides' check (2026-11-11, `CategoryTemplateResult.png`).
 - **The Batch Jobs card reads "1 executions".** `admin.batch.executionsCount` is `{{count}} executions` with no
-  singular (`languages/en/i18n/admin/en.json` 1658, used in `batch-page.html` 31), as the issue history's "1
-  entries" above. Found by the user guides' picture review (2026-11-12).
+  singular (`languages/en/i18n/admin/en.json` 1658, used in `batch-page.html` 31). Found by the user guides'
+  picture review (2026-11-12).
 - **The domain editor's _Map Center_ boxes have no visible labels.** Latitude, longitude and zoom are three number
   boxes under one heading, named by their placeholders and aria-labels only
   (`ui-apps/admin/src/app/features/admin/sections/sysadmin/domains/domain-editor.html` 108-141), so once they hold
