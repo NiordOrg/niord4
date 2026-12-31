@@ -703,6 +703,14 @@ section. `SortAreaDialog` lists one area's messages in area-sort order and lets 
 each drop resolves the dropped row's new neighbours and calls `change-area-sort-order` with
 after/before-id semantics, then reloads to show the authoritative order. Capped at 1000 rows.
 
+The backend gives the moved message a value between its neighbours'. Where there is none, as between
+messages without a position, which all have 0, it gets a slightly lower value than the row below the
+drop, and the messages of the area that are tied with that row and listed before the drop get a lower
+one still, also those the dialog does not list, so every other message keeps its place. A message created
+later without a position gets 0 and is still listed after such a drop. Saving a draft or a
+verified message computes its value anew, so a place it was given by hand is lost. A message only moves
+within its area: the area tree comes first in the order.
+
 Two entry points (`MessageAreaSortLauncher`):
 
 - **From an area heading** — the contiguous run of message ids under that heading is collected into a

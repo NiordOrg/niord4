@@ -1337,8 +1337,17 @@ public class MessageService extends BaseService {
         saveMessage(message);
     }
 
+    /** How far apart messages are placed where there is no value between two neighbours, unless that is too far */
+    private static final double AREA_SORT_STEP = 0.001;
+
+    /** Where the search puts a message without area: the same number as in MessageSearchService */
+    private static final int NO_AREA_TREE_SORT_ORDER = 999_999;
+
     /**
-     * Changes the area sort order of a message to position it between two other messages
+     * Changes the area sort order of a message to position it between two other messages.
+     * <p>
+     * The messages are listed by the place of their area in the tree first, so a neighbour in another place than the
+     * message does not limit it when the other neighbour is in the same place.
      * @param uid the UID of the message to reorder
      * @param afterUid if defined, the message must come after this message
      * @param beforeUid if defined, the message must come before this message
@@ -1353,6 +1362,13 @@ public class MessageService extends BaseService {
                     + ", afterUid=" + afterUid + ", beforeUid=" + beforeUid);
         }
 
+        boolean withAfter = am != null && areaTreeSortOrder(am) == areaTreeSortOrder(m);
+        boolean withBefore = bm != null && areaTreeSortOrder(bm) == areaTreeSortOrder(m);
+        if (am != null && bm != null && withAfter != withBefore) {
+            am = withAfter ? am : null;
+            bm = withBefore ? bm : null;
+        }
+
         if (am == null) {
             m.setAreaSortOrder(bm.getAreaSortOrder() - 1);
             log.info("Changed area sort order of " + uid + ": moved before " + beforeUid);
@@ -1360,8 +1376,80 @@ public class MessageService extends BaseService {
             m.setAreaSortOrder(am.getAreaSortOrder() + 1);
             log.info("Changed area sort order of " + uid + ": moved after " + afterUid);
         } else {
-            m.setAreaSortOrder((am.getAreaSortOrder() + bm.getAreaSortOrder()) / 2.0);
+            double after = am.getAreaSortOrder();
+            double before = bm.getAreaSortOrder();
+            double between = (after + before) / 2.0;
+            if (withAfter && withBefore && (between == after || between == before)) {
+                placeJustBefore(m, bm);
+            } else {
+                m.setAreaSortOrder(between);
+            }
             log.info("Changed area sort order of " + uid + ": moved between " + afterUid + " and " + beforeUid);
+        }
+    }
+
+    /** The place of the message's area in the area tree, as the search sorts by it: a message without area is last */
+    private static int areaTreeSortOrder(Message message) {
+        return message.getArea() == null ? NO_AREA_TREE_SORT_ORDER : message.getArea().getTreeSortOrder();
+    }
+
+    /**
+     * Places a message just before another one where no value is left between that one and the message before it:
+     * mostly because the two have the same value, as all messages without a position have.
+     * <p>
+     * The other message and all those listed after it keep their value. The ones of the same value listed before it get a
+     * slightly lower one, which they share, so they keep their order. Messages of a lower value follow only as far as
+     * they are in the way. Room is made downwards, since a message created or saved later without a position gets 0: it
+     * is then still listed after this place, with the messages that kept their 0.
+     * <p>
+     * The messages are taken whatever their status or series, since every list of the area must keep its order. They
+     * are not edited by this, so their version and time of update stay: an editor who has one of them open can still
+     * save it.
+     *
+     * @param message the message to place
+     * @param next    the message it must come before
+     */
+    private void placeJustBefore(Message message, Message next) {
+        double value = next.getAreaSortOrder();
+
+        // The order is the reverse of the one MessageSearchService lists messages by area in
+        List<Tuple> rows = em.createQuery("select m.id, m.areaSortOrder from Message m left join m.area a "
+                        + "where coalesce(a.treeSortOrder, " + NO_AREA_TREE_SORT_ORDER + ") = :tree "
+                        + "and m.areaSortOrder <= :value and m.id <> :id "
+                        + "order by m.areaSortOrder desc, m.year desc, m.number desc, m.id desc", Tuple.class)
+                .setParameter("tree", areaTreeSortOrder(message))
+                .setParameter("value", value)
+                .setParameter("id", message.getId())
+                .getResultList();
+        int from = 0;
+        while (from < rows.size() && !next.getId().equals(rows.get(from).get(0, Integer.class))) {
+            from++;
+        }
+        from++;
+
+        // Stay above the next lower value when there is room for two values
+        double lower = rows.stream().map(r -> r.get(1, Double.class)).filter(v -> v < value).findFirst()
+                .orElse(Double.NEGATIVE_INFINITY);
+        double step = Math.min(AREA_SORT_STEP, (value - lower) / 3);
+        if (value - step >= value || value - 2 * step >= value - step || value - 2 * step <= lower) {
+            step = AREA_SORT_STEP;
+        }
+
+        double placed = value - step;
+        message.setAreaSortOrder(placed);
+        while (from < rows.size() && rows.get(from).get(1, Double.class) >= placed) {
+            double tied = rows.get(from).get(1, Double.class);
+            List<Integer> ids = new ArrayList<>();
+            while (from < rows.size() && rows.get(from).get(1, Double.class) == tied) {
+                ids.add(rows.get(from++).get(0, Integer.class));
+            }
+            placed -= step;
+            for (int i = 0; i < ids.size(); i += 1000) {
+                em.createQuery("update Message m set m.areaSortOrder = :value where m.id in (:ids)")
+                        .setParameter("value", placed)
+                        .setParameter("ids", ids.subList(i, Math.min(ids.size(), i + 1000)))
+                        .executeUpdate();
+            }
         }
     }
 

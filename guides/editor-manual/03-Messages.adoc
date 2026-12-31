@@ -805,8 +805,9 @@ they are listed and printed in when sorted by area.
 
 In the dialog _Sort Messages_, pick the _Area_ and the status of the messages to sort, _Published_,
 _Verified_ or _Draft_. The messages are listed in their current order. Drag a message by its handle,
-image:DragHandle.png[Drag Handle, 16], to its place. Each move is saved at once. Click _Close_ when
-you are done; the list of messages is then updated.
+image:DragHandle.png[Drag Handle, 16], to its place. Each move is saved at once: the message stays
+where you drop it among the messages of its area, and the other messages keep their order. Click
+_Close_ when you are done; the list of messages is then updated.
 
 You can also click _sort…_ next to an area's heading in the list, which is shown while the list is
 sorted by area:
