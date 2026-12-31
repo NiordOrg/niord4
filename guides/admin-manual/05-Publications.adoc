@@ -949,7 +949,10 @@ image::PublicationPublicPeriodDialog.png[Public Period, 380]
 * *History* records what was done to the publication. A change made with _Edit_ is _Settings changed_,
   with the names of the settings that were changed, or _Link set_ and _Link cleared_ for a link.
 * _Edit_ opens the same drawer as on creation, and the cog menu _Publication actions_ offers _Move
-  to domain…_.
+  to domain…_. A name corrected after the publication was published is also the name on the public
+  site and in the list from which an editor cites a publication. If somebody else has withdrawn the
+  publication or published it again since you opened _Edit_, your save is refused, and the
+  publication stays as they left it.
 
 [#publication-domains]
 === Domains: Owner, Citing and Moving

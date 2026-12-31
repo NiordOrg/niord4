@@ -871,6 +871,11 @@ every dashboard group so it is never listed twice.
   link in every language has them, as a one-off of links does.
 - **The public period has both ends hand-set** and editable on the one-off. A future start is allowed, so a
   one-off can be prepared and go public on a set day; publish never overwrites a prepared window.
+- **A one-off has one name.** A save gives its names to the issue as well, whatever the status, so a name
+  corrected after the release is the title on the public list and in the citation picker. A name typed on the
+  issue itself is kept, and a language whose name is cleared keeps its title.
+- **Withdrawing and publishing again move the series' revision**, as setting the public period does, so a save
+  composed before either is refused as `STALE_VERSION` and the publication keeps its status.
 - A one-off can carry any content mode, criteria and a report — three of the one-offs in the archive carry
   content mode `NONE`, and nothing stops one being generated from a query. What it cannot have is a
   cadence, a cut-off schedule, a numbering scheme, a first interval or an automatic successor: those are

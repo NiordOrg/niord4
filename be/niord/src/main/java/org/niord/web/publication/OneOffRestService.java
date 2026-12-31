@@ -583,6 +583,7 @@ public class OneOffRestService {
         if (issue != null) {
             applyLinks(issue, request);
             List<PublicationIssueDesc> dropped = dropLanguagesTheSeriesLeft(issue, saved.getLanguages());
+            applyNames(issue, saved);
             issueService.update(issue);
             auditDroppedDocuments(issue, dropped);
             auditEdit(issue, settingsBefore.changesTo(OneOffSettings.of(saved)), linksBefore);
@@ -894,6 +895,24 @@ public class OneOffRestService {
             // refuseInvalidLinks has already checked it on both endpoints; the rule
             // is applied again so this method never stores what it would refuse.
             desc.setLink(IssueLinkRule.validated(value));
+        }
+    }
+
+    /**
+     * The one-off's names, onto its issue.
+     *
+     * The public list and the citation picker show the issue's name, and a one-off has only the one name, so a name
+     * corrected after the release is given to the issue in the same save, also while it is withdrawn. A name typed
+     * on the issue itself is kept, and a language the series has no name in keeps the one the issue has.
+     */
+    private static void applyNames(PublicationIssue issue, PublicationSeries series) {
+        for (PublicationSeriesDesc named : series.getDescs()) {
+            if (named.getName() == null || named.getName().isBlank()) {
+                continue;
+            }
+            issue.getDescs().stream()
+                    .filter(d -> named.getLang().equals(d.getLang()) && !d.isNameOverridden())
+                    .forEach(d -> d.setName(named.getName()));
         }
     }
 

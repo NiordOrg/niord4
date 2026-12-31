@@ -547,7 +547,7 @@ public class IssueLifecycleService extends BaseService {
         issue.setPublicTo(fileBefore);
 
         audit.retired(issue, actor, reason);
-        return em.merge(issue);
+        return stored(issue);
     }
 
     /** T4. Put a retired issue back, unless another published issue covers its period now. */
@@ -563,7 +563,25 @@ public class IssueLifecycleService extends BaseService {
         issue.setRetiredBy(null);
         issue.setRetiredReason(null);
         audit.reactivated(issue, actor, reason);
-        return em.merge(issue);
+        return stored(issue);
+    }
+
+    /**
+     * Stores the issue after a withdrawal or a reinstatement, and moves a one-off's series revision with it.
+     *
+     * A one-off's save is checked against the series' revision and carries the publication's state back, so a save
+     * composed before the transition has to be refused: accepted, it would undo the transition. The public period
+     * moves the revision for the same reason ({@link IssuePublicWindowService}). An issue of any other series is
+     * never written by a save of its series, so there the revision stays.
+     */
+    private PublicationIssue stored(PublicationIssue issue) {
+        PublicationIssue saved = em.merge(issue);
+        if (saved.getSeries().getKind() == SeriesKind.ONE_OFF) {
+            // Written first: the increment rides an update of the series' row
+            em.flush();
+            StaleVersionGuard.forceIncrement(em, saved.getSeries());
+        }
+        return saved;
     }
 
     // ================================================================= delete

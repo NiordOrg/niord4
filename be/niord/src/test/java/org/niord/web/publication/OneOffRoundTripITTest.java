@@ -152,6 +152,45 @@ class OneOffRoundTripITTest extends PublicationHttpFixture {
         assertEquals(before.size() + 3, issueActions(seriesId).size(), "a save that changes nothing writes nothing");
     }
 
+    /**
+     * A one-off has one name. Corrected after the release, it is the title on the public list and in the citation
+     * picker too, in each language; a withdrawn one takes the correction as well, and comes back under it. A language
+     * whose name is cleared keeps the title it had.
+     */
+    @Test
+    void aCorrectedNameReachesThePublicListAndTheCitationPicker() {
+        String seriesId = createLinkOneOff();
+        String publicId = (String) read(seriesId).get("issuePublicId");
+
+        rename(seriesId, "Harbour guide", "Havneguide");
+        assertEquals("Harbour guide", publicTitle(publicId, "en"), "the public list in English");
+        assertEquals("Havneguide", publicTitle(publicId, "da"), "the public list in Danish");
+        assertEquals("Harbour guide", pickerTitle(seriesId, "en", "PUBLISHED"), "the picker in English");
+        assertEquals("Havneguide", pickerTitle(seriesId, "da", "PUBLISHED"), "the picker in Danish");
+
+        withdraw(publicId, "Printed with an error");
+        rename(seriesId, "Harbour guide, corrected", "");
+        assertEquals("Harbour guide, corrected", pickerTitle(seriesId, "en", "RETIRED"), "corrected while withdrawn");
+        assertEquals("Havneguide", pickerTitle(seriesId, "da", "RETIRED"), "a cleared name leaves the title");
+        assertEquals("RETIRED", read(seriesId).get("issueStatus"), "a correction does not put it back");
+        object(as("admin").put(ISSUES + "/issue/" + publicId + "/reactivate"));
+        assertEquals("Harbour guide, corrected", publicTitle(publicId, "en"), "published again under the new name");
+    }
+
+    /** A name typed on the issue itself before the release is a decision, and a save of the one-off leaves it. */
+    @Test
+    void aNameTypedOnTheIssueIsKeptWhenTheOneOffIsRenamed() {
+        Map<String, Object> created = object(as("admin").body(oneOff("IT typed " + TestIds.suffix(), "EXTERNAL_LINK",
+                false, link("da", "https://example.org/da.pdf"), link("en", "https://example.org/en.pdf"))).post(BASE));
+        String seriesId = track((String) mapOf(created, "series").get("seriesId"));
+        String publicId = (String) created.get("issuePublicId");
+        object(as("admin").body(Map.of("names", Map.of("en", "Typed by hand"))).put(ISSUES + "/issue/" + publicId));
+
+        rename(seriesId, "Harbour guide", "Havneguide");
+        assertEquals("Typed by hand", pickerTitle(seriesId, "en", "OPEN"), "the typed name");
+        assertEquals("Havneguide", pickerTitle(seriesId, "da", "OPEN"), "the other language follows the one-off");
+    }
+
     // ------------------------------------------------------------------------------------------- //
     // The public period, the withdrawal and the reinstatement
     // ------------------------------------------------------------------------------------------- //
@@ -575,6 +614,52 @@ class OneOffRoundTripITTest extends PublicationHttpFixture {
     }
 
     /**
+     * A withdrawal and a publishing again are changes of the one-off, so a save composed before either is refused:
+     * it would carry back the state the one-off had when it was read.
+     */
+    @Test
+    void aSaveFromBeforeAWithdrawalOrAReinstatementIsRefusedAndLeavesTheStatus() {
+        String seriesId = createLinkOneOff();
+        String publicId = (String) read(seriesId).get("issuePublicId");
+        Map<String, Object> readWhilePublished = read(seriesId);
+        withdraw(publicId, "Printed with an error");
+        Map<String, Object> withdrawn = read(seriesId);
+        List<Object> withdrawal = withdrawal(publicId);
+
+        descsByLang(mapOf(readWhilePublished, "series")).get("en").put("name", "Harbour guide");
+        refusedWith(as("admin").body(readWhilePublished).put(BASE + "/" + seriesId), 409, "STALE_VERSION",
+                "a save read before the withdrawal");
+        assertEquals("RETIRED", read(seriesId).get("issueStatus"), "still withdrawn");
+        assertEquals(withdrawn, read(seriesId), "and otherwise as it was");
+        assertEquals(withdrawal, withdrawal(publicId), "with its reason, its time and its person");
+        assertFalse(publiclyListed(publicId), "and not on the public list");
+
+        object(as("admin").put(ISSUES + "/issue/" + publicId + "/reactivate?version="
+                + withdrawn.get("issueVersion")));
+        refusedWith(as("admin").body(withdrawn).put(BASE + "/" + seriesId), 409, "STALE_VERSION",
+                "a save read before the reinstatement");
+        assertEquals("PUBLISHED", read(seriesId).get("issueStatus"), "still published");
+
+        object(as("admin").body(read(seriesId)).put(BASE + "/" + seriesId));
+    }
+
+    /** Withdrawing and restoring by the save's own switch answer with the revisions they made, as every save does. */
+    @Test
+    void theAnswerToATransitionBySaveCarriesTheStoredRevisions() {
+        String seriesId = createLinkOneOff();
+        for (boolean active : List.of(false, true)) {
+            Map<String, Object> body = read(seriesId);
+            body.put("active", active);
+            body.put("reason", "Printed with an error");
+            Map<String, Object> answer = object(as("admin").body(body).put(BASE + "/" + seriesId));
+            Map<String, Object> stored = read(seriesId);
+            assertEquals(mapOf(stored, "series").get("version"), mapOf(answer, "series").get("version"),
+                    "the series' revision, active " + active);
+            assertEquals(stored.get("issueVersion"), answer.get("issueVersion"), "the issue's, active " + active);
+        }
+    }
+
+    /**
      * The answer to a save is what the client writes its next save against, so it carries the revisions the save made
      * and not the ones it spent, whatever the save changed: a field, the sharing list or a link of the issue.
      */
@@ -651,6 +736,42 @@ class OneOffRoundTripITTest extends PublicationHttpFixture {
                 .multiPart("file", "fyrliste-" + lang + ".pdf", PdfFixtures.bytesWithHeader(lang),
                         "application/pdf")
                 .post(ISSUES + "/issue/" + publicId + "/file/" + lang + "?version=" + v).then().statusCode(200);
+    }
+
+    /** Another administrator's withdrawal, through the issue's own action, as the pages make it. */
+    private void withdraw(String publicId, String reason) {
+        object(as("admin").put(ISSUES + "/issue/" + publicId + "/retire?reason=" + reason));
+    }
+
+    /** The reason, the time and the person of the withdrawal, as stored. */
+    private List<Object> withdrawal(String publicId) {
+        Object[] row = rows("SELECT i.\"retiredReason\", i.\"retiredAt\", u.username FROM public.\"PublicationIssue\" i"
+                + " LEFT JOIN public.\"User\" u ON u.id = i.\"retiredBy_id\" WHERE i.\"publicId\" = :p",
+                "p", publicId).getFirst();
+        for (Object value : row) {
+            assertNotNull(value, "the withdrawal is recorded: " + java.util.Arrays.toString(row));
+        }
+        return List.of(row);
+    }
+
+    private void rename(String seriesId, String en, String da) {
+        Map<String, Object> edit = read(seriesId);
+        descsByLang(mapOf(edit, "series")).get("en").put("name", en);
+        descsByLang(mapOf(edit, "series")).get("da").put("name", da);
+        object(as("admin").body(edit).put(BASE + "/" + seriesId));
+    }
+
+    private static String publicTitle(String publicId, String lang) {
+        return array(anonymous().get("/rest/public/v1/publications?lang=" + lang)).stream()
+                .filter(p -> publicId.equals(p.get("publicationId"))).findFirst()
+                .map(p -> (String) descsByLang(p).get(lang).get("title")).orElse(null);
+    }
+
+    private static String pickerTitle(String seriesId, String lang, String status) {
+        List<Map<String, Object>> rows = listOf(object(as("admin").get(ISSUES + "/picker?lang=" + lang
+                + "&publicationSeriesId=" + seriesId + "&status=" + status)), "data");
+        assertEquals(1, rows.size(), "one row in the picker for " + status + ": " + rows);
+        return (String) descsByLang(rows.getFirst()).get(lang).get("title");
     }
 
     private boolean publiclyListed(String publicId) {
