@@ -1,5 +1,14 @@
 import { HttpErrorResponse } from '@angular/common/http';
-import { computed, inject, Injectable, type OnDestroy, signal } from '@angular/core';
+import {
+  computed,
+  effect,
+  inject,
+  Injectable,
+  Injector,
+  signal,
+  type Signal,
+  type OnDestroy,
+} from '@angular/core';
 import { Router } from '@angular/router';
 import { EMPTY, finalize, map, Observable, switchMap, tap } from 'rxjs';
 
@@ -142,6 +151,7 @@ export class EditorFacade implements OnDestroy {
   private readonly areasApi = inject(AreasApiService);
   private readonly chartsApi = inject(ChartsApiService);
   private readonly geometry = inject(MessageGeometryService);
+  private readonly injector = inject(Injector);
 
   private readonly _message = signal<Message | undefined>(undefined);
   readonly message = this._message.asReadonly();
@@ -219,6 +229,18 @@ export class EditorFacade implements OnDestroy {
   // NOT on the per-field `patchMessage` writes the form itself makes (which would loop).
   private readonly _loadSeq = signal(0);
   readonly loadSeq = this._loadSeq.asReadonly();
+
+  /** The fields that can upload a file, each with whether one of its uploads runs now. */
+  private readonly uploads = signal<ReadonlyMap<string, Signal<boolean>>>(new Map());
+
+  /**
+   * A file or a thumbnail of the open message is on its way to its edit folder. A save, a status change
+   * and a reload give the message a new edit folder, and a file that arrives in the old one is lost, so
+   * Save and a change of tab wait, the status buttons are disabled, and leaving asks first.
+   */
+  readonly uploading = computed<boolean>(() =>
+    [...this.uploads().values()].some((running) => running()),
+  );
 
   // The last load action, replayed by `retryLoad()` from the inline error panel.
   private retry: (() => void) | undefined;
@@ -1066,9 +1088,61 @@ export class EditorFacade implements OnDestroy {
   // dropped from the model so revision history stays intact. None of these adjust; none of them
   // affect server-derived fields.
 
-  /** Append freshly uploaded attachment VOs (the uploader's parsed response). Marks touched. */
-  addAttachments(attachments: readonly MessageAttachment[]): void {
+  /**
+   * A field that uploads files says so for as long as it is on the page; `running` tells whether an
+   * upload of it runs. Returns the call that ends it.
+   */
+  trackUploads(fieldId: string, running: Signal<boolean>): () => void {
+    this.uploads.update((uploads) => new Map(uploads).set(fieldId, running));
+    return () =>
+      this.uploads.update((uploads) => {
+        // A new instance of the field may have taken the place already.
+        if (uploads.get(fieldId) !== running) {
+          return uploads;
+        }
+        const next = new Map(uploads);
+        next.delete(fieldId);
+        return next;
+      });
+  }
+
+  /** Whether an upload of this field runs: its row stays until then, as it carries the upload. */
+  uploadingIn(fieldId: string): boolean {
+    return this.uploads().get(fieldId)?.() ?? false;
+  }
+
+  /** Resolves when no upload runs any more: each was added, failed, or ended with its field. */
+  uploadsEnded(): Promise<void> {
+    return new Promise((resolve) => {
+      const watch = effect(
+        () => {
+          if (!this.uploading()) {
+            watch.destroy();
+            resolve();
+          }
+        },
+        { injector: this.injector },
+      );
+    });
+  }
+
+  /**
+   * Whether an uploaded file lies in an edit folder the message no longer has. Every load gives the
+   * message a new one, and the backend refuses a save that names a file in another.
+   */
+  private inFormerEditFolder(message: Message, path: string | undefined): boolean {
+    return !!path && !!message.editRepoPath && !isCurrentRevisionPath(message, path);
+  }
+
+  /**
+   * Append freshly uploaded attachment VOs (the uploader's parsed response), except one that was
+   * uploaded to a former edit folder. Marks touched.
+   */
+  addAttachments(uploaded: readonly MessageAttachment[]): void {
     const message = this.editableTarget();
+    const attachments = message
+      ? uploaded.filter(({ path }) => !this.inFormerEditFolder(message, path))
+      : [];
     if (!message || attachments.length === 0) {
       return;
     }
@@ -1156,10 +1230,13 @@ export class EditorFacade implements OnDestroy {
     }
   }
 
-  /** Point the message at a freshly uploaded thumbnail (the map-image endpoint's response path). */
+  /**
+   * Point the message at a freshly uploaded thumbnail (the map-image endpoint's response path), unless
+   * it was uploaded to a former edit folder.
+   */
   setThumbnail(path: string): void {
     const message = this.editableTarget();
-    if (!message) {
+    if (!message || this.inFormerEditFolder(message, path)) {
       return;
     }
     this._message.set({ ...message, thumbnailPath: path });

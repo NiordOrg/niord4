@@ -37,6 +37,7 @@ async function setup(opts: SetupOptions = {}) {
     isEditor: signal(opts.isEditor ?? true),
     dirty: signal(opts.dirty ?? false),
     hasUnsavedChanges: signal(opts.unsaved ?? false),
+    uploading: signal(false),
     message,
   };
 
@@ -204,6 +205,13 @@ describe('StatusFlow — actions', () => {
     expect((fixture.nativeElement.querySelector('ol button') as HTMLButtonElement).disabled).toBe(
       true,
     );
+  });
+
+  it('Verify waits while a file uploads', async () => {
+    const { fixture, facade } = await setup({ status: 'DRAFT' });
+    facade.uploading.set(true);
+    await fixture.whenStable();
+    expect(button(fixture, 'verify_short')!.disabled).toBe(true);
   });
 
   it('an edit undone enables Verify again (the sticky dirty latch is not read)', async () => {

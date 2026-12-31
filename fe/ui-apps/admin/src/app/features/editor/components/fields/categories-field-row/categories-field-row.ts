@@ -48,6 +48,7 @@ import { EditorFieldRow } from '../../editor-field-row/editor-field-row';
           <button
             type="button"
             class="link-button is-subtle inline-flex items-center gap-1 self-start text-xs"
+            [disabled]="facade.uploading()"
             (click)="runTemplate()"
           >
             <app-icon name="lucidePlay" />
@@ -86,7 +87,10 @@ export class CategoriesFieldRow {
     this.facade.setCategories(categories);
   }
 
-  /** Seed a clone of the working message and enter the execution view (Cancel returns here). */
+  /**
+   * Seed a clone of the working message and enter the execution view (Cancel returns here). Disabled
+   * while a file uploads: the clone, which the result is made from, would not have it.
+   */
   protected runTemplate(): void {
     const message = this.facade.message();
     if (!message) {

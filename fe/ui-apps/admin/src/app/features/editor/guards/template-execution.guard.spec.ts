@@ -32,6 +32,7 @@ function setup(opts: {
     consumeGuardBypass: vi.fn(() => opts.bypass ?? false),
     resetWorkingState,
     hasUnsavedChanges: () => opts.unsaved ?? false,
+    uploading: () => false,
     message: () => ({
       id: 'm-1',
       created: (opts.stored ?? true) ? '2026-11-01T10:00:00Z' : undefined,

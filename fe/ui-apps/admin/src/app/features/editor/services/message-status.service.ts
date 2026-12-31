@@ -215,11 +215,12 @@ export class MessageStatusService {
   }
 
   /**
-   * Says that nothing was changed when a status change cannot be sent now. The buttons are disabled
-   * then; a dialog that was opened before can still be confirmed.
+   * Says that nothing was changed when a status change cannot be sent now: another one runs, or a
+   * file uploads, which the reload after the change would lose. The buttons are disabled then; a
+   * dialog that was opened before can still be confirmed.
    */
   private refusedForNow(): boolean {
-    if (!this.busy()) {
+    if (!this.busy() && !this.facade.uploading()) {
       return false;
     }
     this.notify.error('editor.status.error.busy');

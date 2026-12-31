@@ -2130,6 +2130,61 @@ describe('EditorFacade', () => {
       expect(facade.userTouched()).toBe(false);
     });
 
+    it('tells which field uploads, and forgets a field that is gone', () => {
+      const { facade } = setup();
+      const files = signal(false);
+      const picture = signal(true);
+      const filesGone = facade.trackUploads('attachments', files);
+      const pictureGone = facade.trackUploads('layout', picture);
+      expect(facade.uploading()).toBe(true);
+      expect(facade.uploadingIn('attachments')).toBe(false);
+      expect(facade.uploadingIn('layout')).toBe(true);
+
+      // A new instance of the row takes the place before the old one says that it is gone.
+      const next = signal(true);
+      facade.trackUploads('attachments', next);
+      filesGone();
+      expect(facade.uploadingIn('attachments')).toBe(true);
+      next.set(false);
+
+      pictureGone();
+      expect(facade.uploading()).toBe(false);
+      expect(facade.uploadingIn('layout')).toBe(false);
+    });
+
+    it('uploadsEnded waits until no upload runs in any field', async () => {
+      const { facade } = setup();
+      const first = signal(true);
+      const second = signal(true);
+      facade.trackUploads('attachments', first);
+      facade.trackUploads('layout', second);
+      let ended = false;
+      const waiting = facade.uploadsEnded().then(() => (ended = true));
+
+      first.set(false);
+      TestBed.tick();
+      await Promise.resolve();
+      expect(ended).toBe(false);
+
+      second.set(false);
+      TestBed.tick();
+      await waiting;
+      expect(ended).toBe(true);
+    });
+
+    it('an upload answered for an edit folder given up since is not added', () => {
+      const { facade } = setup({ editor: true });
+      facade.applyLoaded(loadedWithAttachments([att()]));
+
+      facade.addAttachments([att({ path: 'messages/other/3/late.png', fileName: 'late.png' })]);
+      facade.addAttachments([att({ path: 'messages/uid-1/2/late.png', fileName: 'late.png' })]);
+      facade.setThumbnail('messages/other/3/custom_thumb_256.png');
+
+      expect(facade.message()?.attachments).toHaveLength(1);
+      expect(facade.message()?.thumbnailPath).toBeUndefined();
+      expect(facade.userTouched()).toBe(false);
+    });
+
     it('updateAttachment merges a caption/display patch into the addressed attachment', () => {
       const { facade } = setup({ editor: true });
       facade.applyLoaded(loadedWithAttachments([att(), att({ fileName: 'other.png' })]));

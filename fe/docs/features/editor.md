@@ -63,6 +63,12 @@ consumed, so it can never leak into a later genuine prompt. A `beforeunload` han
 covers tab close. A half-typed comment counts as unsaved for `editorExitGuard`, `unsavedChangesGuard`
 and `beforeunload` (see [Comments](#comments)).
 
+A file that is still uploading ends with the edit form, so the same guards look at
+`EditorFacade.uploading` (see [Attachments and thumbnail](#attachments-and-thumbnail)). A move that
+keeps the message (another tab, Start with a stored message) waits until the upload has ended and then
+goes on; a move that replaces the message or leaves the editor asks first, with a text about the upload,
+also when nothing else is unsaved. `beforeunload` holds the page as well.
+
 Going to the Start screen (the browser's Back included) with edits on a stored message passes
 silently: opening the same message again dedupes onto the working copy, edits intact. A message the
 database does not hold (no `created`: a copy, a new message, a template's result) cannot be reached
@@ -391,6 +397,12 @@ renderer child component.
   during a status change of the open message and during a reload, whose answers repopulate the form
   too. The header and the preview stay live;
   a field that had focus loses it for the round trip.
+- **Save waits for an upload.** A save gives the message a new edit folder, and a file that arrives in
+  the old one is lost, or makes the backend refuse every later save. Pressed while a file uploads, Save
+  validates and asks as always, then waits (`EditorFacade.uploadsEnded`), validates again and sends the
+  message as it stands then; the form stays open meanwhile. A failed upload has its own toast and does
+  not hold the rest back. Nothing is saved when the message was left or reloaded during the wait. Clear
+  and Reload ask first while a file uploads.
 - Save lives on the shared editor header, not on the edit form, because the save gate spans the
   whole editor: unsaved edits survive tab switches, so the user must be able to save from any tab.
 - `created` ("saved at least once") also gates the Status / Comments / History tabs, the Reload
@@ -449,7 +461,8 @@ DRAFT ──▶ VERIFIED ──▶ PUBLISHED ──▶ CANCELLED
 - **Copy** is the one action with no status precondition; it is gated on `isEditor` alone.
 - Every status action is disabled while the editor has unsaved changes (`hasUnsavedChanges`): save
   or discard first. An edit changed back enables them again; a message never saved keeps them
-  disabled until its first save.
+  disabled until its first save. They are disabled while a file uploads too, because the reload after a
+  change gives the message a new edit folder.
 - The Status page also carries the rendered message with its own **content-language** switcher
   (independent of the UI language) and the publication-membership panel.
 
@@ -527,6 +540,14 @@ File surfaces are facade-driven, not form controls.
   the proxy in front of the backend, with an HTML page and no reason, or by the backend itself where no
   proxy does, with Spring's fixed sentence that leaves the limit out. Both have a text of their own
   that names the limit (`shared.fileUpload.tooLarge`); it follows the two settings by hand.
+- Both fields tell the facade while an upload of theirs runs (`EditorFacade.trackUploads`), a snapshot on
+  its way included. Save, a change of tab, the status buttons and "Run template…" wait for it, and the
+  header's chip says that a file uploads. A new surface that uploads into the edit folder must register
+  the same way.
+- Every load gives the message a new edit folder, so each uploader belongs to one folder: opening another
+  message, or loading this one again, ends its upload and drops the files still waiting. An answer for a
+  former folder is not added (`addAttachments`, `setThumbnail`). A row whose upload runs stays on the
+  page until it has ended, also when the field is taken away meanwhile.
 - The attachments table reorders by a grip on each row: dragged (CDK drag-drop on the `<tbody>`), or
   moved one place by the up and down arrow keys on the grip, which keeps the focus. Both go through
   `moveAttachment(from, to)`, which refuses out-of-range and no-op moves and marks touched.

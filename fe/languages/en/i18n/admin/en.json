@@ -4046,7 +4046,10 @@
       "unsaved": "Unsaved changes",
       "saved": "All changes saved",
       "preview": "Preview",
-      "reloadConfirm": "Discard unsaved changes and reload?"
+      "reloadConfirm": "Discard unsaved changes and reload?",
+      "uploading": "Uploading a file…",
+      "savesAfterUpload": "Saving when the file is uploaded…",
+      "uploadLeaveConfirm": "A file is still uploading. If you go on, it is not added to the message, and changes you have not saved are lost."
     },
     "tab": {
       "ariaLabel": "Editor views",

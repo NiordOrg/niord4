@@ -38,6 +38,7 @@ function setup(message?: Message) {
   const msg = signal<Message | undefined>(message);
   const facade = {
     message: msg,
+    uploading: signal(false),
     reload: vi.fn(),
     bypassGuardOnce: vi.fn(),
     watchShown: () => () => true,
@@ -454,6 +455,14 @@ describe('MessageStatusService', () => {
       answer.next({} as Message);
       answer.complete();
       expect(service.changingOpenMessage()).toBe(false);
+    });
+
+    it('a change confirmed while a file uploads is not sent, and says so', () => {
+      const { service, api, facade, notify } = setup(valid('VERIFIED'));
+      facade.uploading.set(true);
+      service.publish(false);
+      expect(api.updateMessageStatus).not.toHaveBeenCalled();
+      expect(notify.error).toHaveBeenCalledExactlyOnceWith('editor.status.error.busy');
     });
 
     it('is no longer busy after a failed change, so the officer can try again', () => {

@@ -149,9 +149,9 @@ export class StatusActionPanel {
   protected readonly systemMessage = computed<boolean>(() =>
     isSystemMessage(this.facade.message()),
   );
-  /** Every action waits while the editor holds unsaved changes or a status change runs. */
+  /** Every action waits while the editor holds unsaved changes, a file uploads or a status change runs. */
   protected readonly actionsDisabled = computed<boolean>(
-    () => this.facade.hasUnsavedChanges() || this.statusService.busy(),
+    () => this.facade.hasUnsavedChanges() || this.facade.uploading() || this.statusService.busy(),
   );
   protected readonly scheduled = computed<boolean>(() => !!this.facade.message()?.publishDateFrom);
   protected readonly publishDateFrom = computed<string | undefined>(

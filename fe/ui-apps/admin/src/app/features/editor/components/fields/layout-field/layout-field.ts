@@ -6,10 +6,12 @@ import {
   input,
   linkedSignal,
   signal,
+  viewChild,
 } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { TranslocoPipe } from '@jsverse/transloco';
 import type { FieldTree } from '@angular/forms/signals';
+import { finalize } from 'rxjs';
 
 import { APP_CONFIG } from '../../../../../core/config/app-config.token';
 import { NotificationService } from '../../../../../core/notifications/notification.service';
@@ -32,7 +34,8 @@ import { ThumbnailMapDialog } from '../../thumbnail-map-dialog/thumbnail-map-dia
  * the image straight to the message-map-image endpoint (multipart, plain-text response =
  * the new repo path) and the facade re-points the message at it; Clear delegates to the
  * facade, which also owns the current-revision-only physical delete. "Select from map" opens
- * the capture dialog and PUTs the returned PNG data URL to the same endpoint.
+ * the capture dialog and PUTs the returned PNG data URL to the same endpoint. The facade is told while
+ * either is on its way, so that a save waits for it.
  *
  * Binds the ONE form model's `separatePage` boolean slice via {@link field} (`form.separatePage`,
  * `FieldTree<boolean>`). Writes the field signal so the change flows through the host's single sync
@@ -60,6 +63,16 @@ export class LayoutField {
   protected readonly mapDialogVisible = signal(false);
 
   protected readonly control = computed(() => this.field()());
+
+  private readonly uploader = viewChild(FileUpload);
+  /** The captured map pictures on their way to the backend. */
+  private readonly storing = signal(0);
+
+  /** One uploader per edit folder: it is made anew for another message and after every load. */
+  protected readonly editFolder = computed<string>(() => {
+    const message = this.facade.message();
+    return `${message?.id}:${message?.editRepoPath}`;
+  });
 
   /**
    * Cache-breaker for the thumbnail `<img>`: recomputes (bumps) whenever `thumbnailPath`
@@ -89,6 +102,14 @@ export class LayoutField {
       : '';
   });
 
+  constructor() {
+    const ended = this.facade.trackUploads(
+      'layout',
+      computed(() => this.storing() > 0 || (this.uploader()?.uploading() ?? false)),
+    );
+    this.destroyRef.onDestroy(ended);
+  }
+
   protected onToggle(event: Event): void {
     this.control().value.set((event.target as HTMLInputElement).checked);
   }
@@ -115,13 +136,19 @@ export class LayoutField {
     if (!message) {
       return;
     }
+    const editFolder = this.editFolder();
+    this.storing.update((n) => n + 1);
     this.api
       .changeMessageMapImage(message, dataUrl)
-      .pipe(takeUntilDestroyed(this.destroyRef))
+      .pipe(
+        takeUntilDestroyed(this.destroyRef),
+        finalize(() => this.storing.update((n) => n - 1)),
+      )
       .subscribe({
         next: (body) => {
-          // A picture of the message open before is not put on the one open now.
-          if (this.facade.message()?.id !== message.id) {
+          // A picture of the message open before, or for its former edit folder, is not put on the
+          // one open now.
+          if (this.editFolder() !== editFolder) {
             return;
           }
           const path = body.trim();
@@ -132,7 +159,7 @@ export class LayoutField {
           }
         },
         error: () => {
-          if (this.facade.message()?.id === message.id) {
+          if (this.editFolder() === editFolder) {
             this.notifications.error('editor.layout.thumbnailCaptureError');
           }
         },

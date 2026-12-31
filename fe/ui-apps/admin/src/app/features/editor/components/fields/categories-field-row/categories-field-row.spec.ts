@@ -139,6 +139,18 @@ describe('CategoriesFieldRow', () => {
     expect(router.navigate).toHaveBeenCalledWith(['/editor/execute-template']);
   });
 
+  it('"Run template…" waits while a file uploads: the page would run on a copy without it', () => {
+    const { fixture, facade, fields } = setup({ templates: true });
+    facade.applyLoaded(draft);
+    fields.expand('categories');
+    vi.spyOn(facade, 'uploading').mockReturnValue(true);
+    fixture.detectChanges();
+    const run = [
+      ...(fixture.nativeElement as HTMLElement).querySelectorAll<HTMLButtonElement>('button'),
+    ].find((button) => button.textContent?.includes('editor.template.run'));
+    expect(run?.disabled).toBe(true);
+  });
+
   it('looks up the name of a just picked category, which holds one language, after a switch', async () => {
     const { fixture, facade, handle, language } = setup();
     const http = TestBed.inject(HttpTestingController);

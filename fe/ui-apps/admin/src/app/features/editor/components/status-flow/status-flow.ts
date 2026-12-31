@@ -174,9 +174,12 @@ export class StatusFlow {
   protected readonly status = computed<MessageStatus | undefined>(
     () => this.facade.message()?.status,
   );
-  /** As on the Status page: every action waits while there are unsaved changes or a status change runs. */
+  /**
+   * As on the Status page: every action waits while there are unsaved changes, a file uploads or a
+   * status change runs.
+   */
   protected readonly actionsDisabled = computed<boolean>(
-    () => this.facade.hasUnsavedChanges() || this.statusService.busy(),
+    () => this.facade.hasUnsavedChanges() || this.facade.uploading() || this.statusService.busy(),
   );
   protected readonly scheduled = computed<boolean>(() => !!this.facade.message()?.publishDateFrom);
   protected readonly publishDateFrom = computed<string | undefined>(
