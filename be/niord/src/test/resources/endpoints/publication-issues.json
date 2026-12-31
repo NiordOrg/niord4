@@ -704,7 +704,7 @@
       "codeCheckEvidence": [
         "not followed: CompilationResolver, EffectiveReport, IssueResolutionService, IssueStatus, MemberResolutionService, MembershipRegime, PublicationIssue, PublicationIssueDesc, PublicationSeries, PublicationSeriesDesc, PublishChecklistService, ResolutionWarningCode, SeriesStatus, TimeRelation"
       ],
-      "params": ["publicId", "allowFuture", "cutoff"],
+      "params": ["publicId", "allowFuture", "cutoff", "lang"],
       "rules": [],
       "realmRole": null,
       "answers": {},

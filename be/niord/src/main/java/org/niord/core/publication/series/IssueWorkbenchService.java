@@ -234,7 +234,7 @@ public class IssueWorkbenchService {
             // the publish dialog, which asks for its own rail at the instant it is
             // offering, and a screen that waived it by default would show a check
             // as satisfied that nobody had made.
-            vo.setChecklist(PublishChecklistVo.of(checklist.compute(issue, false, resolved),
+            vo.setChecklist(PublishChecklistVo.of(checklist.compute(issue, false, resolved, lang),
                     succession.outlook(issue, resolved.at())));
         }
 

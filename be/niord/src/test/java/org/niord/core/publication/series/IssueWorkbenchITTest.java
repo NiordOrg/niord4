@@ -266,7 +266,7 @@ public class IssueWorkbenchITTest extends ITTest {
         em.flush();
 
         IssueResolution pre = resolutions.forIssue(i, new Date());
-        PublishChecklistService.Checklist rail = checklist.compute(i, false, pre);
+        PublishChecklistService.Checklist rail = checklist.compute(i, false, pre, "da");
 
         assertEquals(2, rail.resolution().members().size(),
                 "the shared resolution did not reach the rail's member count");
@@ -450,7 +450,7 @@ public class IssueWorkbenchITTest extends ITTest {
         Date at = new Date();
         PublishChecklistService.Checklist alone = checklist.compute(i, at, false);
         PublishChecklistService.Checklist shared =
-                checklist.compute(i, false, resolutions.forIssue(i, at));
+                checklist.compute(i, false, resolutions.forIssue(i, at), "da");
 
         for (PublishChecklistService.Checklist rail : List.of(alone, shared)) {
             assertNotNull(rail.resolution(),
@@ -533,7 +533,10 @@ public class IssueWorkbenchITTest extends ITTest {
                 "a line about no message named one");
     }
 
-    /** The overlap warning names the other issue as people do, and not by its id. */
+    /**
+     * The overlap warning names the other issue as people do, and not by its id, and in the reader's language. FAILS
+     * for one of the two languages where the name is taken from whichever language row comes first.
+     */
     @Test
     @Transactional
     public void theOverlapWarningNamesTheOtherIssue() {
@@ -542,6 +545,7 @@ public class IssueWorkbenchITTest extends ITTest {
         PublicationIssue before = lifecycle.create(s, OPENS, IntervalBoundSource.STAMPED, user());
         (before.getDescs().isEmpty() ? before.createDesc("da") : before.getDescs().getFirst())
                 .setName("EfS uge 45");
+        before.createDesc("en").setName("NtM week 45");
         before.setStatus(IssueStatus.PUBLISHED);
         Date close = new Date(OPENS.getTime() + 7 * DAY);
         before.setCutoffStampedAt(close);
@@ -559,9 +563,13 @@ public class IssueWorkbenchITTest extends ITTest {
         curation.include(next, shared.getUid(), user(), "printed again on purpose");
         em.flush();
 
-        PublishCheckRowVo row = rowOf(checklist.compute(next, new Date(), false), "OVERLAPPING_ISSUE");
-        assertFalse(row.isPassed(), "the shared message was not noticed");
-        assertEquals("EfS uge 45", row.getDetailParams().get("issue"));
+        for (Map.Entry<String, String> name : Map.of("da", "EfS uge 45", "en", "NtM week 45").entrySet()) {
+            PublishCheckRowVo row = rowOf(workbench.forIssue(next, name.getKey(), true).getChecklist(),
+                    "OVERLAPPING_ISSUE");
+            assertFalse(row.isPassed(), "the shared message was not noticed");
+            assertEquals(name.getValue(), row.getDetailParams().get("issue"), "the name in " + name.getKey());
+            assertTrue(row.getDetail().contains(name.getValue()), row.getDetail());
+        }
     }
 
     /**
