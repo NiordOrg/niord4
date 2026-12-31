@@ -669,7 +669,9 @@ categories and charts_.
 belongs to the current domain; _Always assign the default series below_ puts every message in the
 _Default message series_.
 
-|Tag|When you pick a tag, every imported message is added to it.
+|Tag|When you pick a tag, every imported message is added to it, beside the messages the tag already holds.
+You can pick your own private tags, the tags of the domain you work in, and the public tags. An import into
+a public tag that was made in another domain is refused.
 |===
 
 Categories are managed by system administrators, so _Create non-existing areas, categories and charts_
@@ -698,7 +700,12 @@ are: Niord does not compare them with the messages it already holds, so check an
 system for IDs that are in use before you import it.
 
 A message whose positions are over the <<position-editor-limits,limits>> is refused, and the import
-stops there: the messages before it have been imported, and the log of the batch job says why.
+stops there: the messages before it have been imported, and the log of the batch job says why. The same
+goes for an import that stops for another reason: each message before that point is there with its files and
+its tag, and nothing is left of the message it stopped at. A system administrator can restart the job on the
+batch job page, and it goes on with that message. If you import the archive again instead, the messages that
+came in the first time are left out when both imports use _Ignore messages with existing UIDs_; when either
+uses _Assign new UIDs to all messages_, they come in once more.
 
 An import does not itself set off the mailing lists that send a mail when a message changes its status.
 A message imported as verified with a publish-from date is published by Niord at that date, or within

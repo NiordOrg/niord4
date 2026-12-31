@@ -98,6 +98,13 @@ class RepositoryUploadNameTest {
         assertEquals(expected, sent);
     }
 
+    /** The number is the end of the name when there is no extension: no full stop follows it */
+    @Test
+    void aTakenNameWithoutAnExtensionGetsNoFullStop() throws Exception {
+        assertEquals(List.of(FOLDER + "/README", FOLDER + "/README 2", FOLDER + "/README 3"),
+                upload("README", "README", "README"));
+    }
+
     /** The write decides: a name that was free when it was looked up may be taken by another upload meanwhile */
     @Test
     void aNameTakenByAnotherUploadMeanwhileGivesTheNextFreeName() throws Exception {
