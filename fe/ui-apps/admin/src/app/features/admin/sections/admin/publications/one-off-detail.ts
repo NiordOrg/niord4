@@ -340,14 +340,15 @@ export class OneOffDetail {
     );
     return descs.map((desc) => {
       const href = desc.href ?? addresses.get(desc.lang);
+      const linked = isExternalLink(desc.link, descs);
       return {
         lang: desc.lang,
         fileName: desc.fileName,
         fileSource: desc.fileSource,
         // A link is served before a file, so where there is one the row shows it
         // and neither the name nor the date of the file behind it.
-        isFile: !isExternalLink(desc.link),
-        shownAs: isExternalLink(desc.link) ? desc.link : desc.fileName,
+        isFile: !linked,
+        shownAs: linked ? desc.link : desc.fileName,
         href: href === undefined ? undefined : this.apiUrls.absoluteApiUrl(href),
         ticketed: opensWithTicket(issue?.status, href),
         link: desc.link === undefined ? undefined : this.apiUrls.absoluteApiUrl(desc.link),

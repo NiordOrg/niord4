@@ -3030,6 +3030,8 @@
           "uploaded": "The uploaded document is used.",
           "uploadedAndGenerated": "The uploaded document is used where there is one, and the other languages are generated.",
           "uploadedAndLink": "The link you entered is used where there is one, and the uploaded document for the other languages.",
+          "generatedAndLink": "The link you entered is used where there is one, and the other languages are generated.",
+          "uploadedGeneratedAndLink": "The link you entered is used where there is one, then the uploaded document, and the remaining languages are generated.",
           "link": "The document is the link you entered."
         }
       },

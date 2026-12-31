@@ -634,7 +634,8 @@ preliminary notices, is not stopped; the messages it leaves out are named under 
 * For a series of links, type the address in _Link_ and click _Save link_.
 * The last document you give is the one readers get. A link saved on a language that has a file takes the
   file's place; empty the box and save again to go back to the file. A file uploaded where there is a link
-  removes the link.
+  removes the link. In a series generated from criteria the document is still generated at publication, but
+  readers get the link for as long as it is there.
 
 [#publication-curation]
 === Adding and Excluding Messages by Hand
@@ -733,7 +734,7 @@ text at the top says what will happen: how many messages go out (for a series th
 messages), when the cut-off is stamped, whether the next issue opens and what it is called,
 and where the document comes from: it is generated, an uploaded file is used, or it is the link
 you entered. An issue can have an uploaded file in one language and a generated one, or a link, in
-another. If the checklist has warnings, they are listed and you acknowledge each before _Publish_
+another. Where a language has a link, readers get the link, whatever else the language has. If the checklist has warnings, they are listed and you acknowledge each before _Publish_
 can be pressed.
 
 An issue you create for a period that was missed, after a later issue has been published, cannot

@@ -1348,13 +1348,18 @@ describe('the release summary wording', () => {
     }
   });
 
-  it.each(['generated', 'uploaded', 'uploadedAndGenerated', 'link'])(
-    'has a sentence for a document that is %s',
-    (origin) => {
-      const { document } = en.admin.publications.publish;
-      expect(document[origin as keyof typeof document]).toBeTruthy();
-    },
-  );
+  it.each([
+    'generated',
+    'uploaded',
+    'link',
+    'uploadedAndGenerated',
+    'uploadedAndLink',
+    'generatedAndLink',
+    'uploadedGeneratedAndLink',
+  ])('has a sentence for a document that is %s', (origin) => {
+    const { document } = en.admin.publications.publish;
+    expect(document[origin as keyof typeof document]).toBeTruthy();
+  });
 
   /**
    * The successor's name is a sentence of its own.

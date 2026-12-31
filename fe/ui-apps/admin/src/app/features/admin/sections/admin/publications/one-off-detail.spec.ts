@@ -891,8 +891,14 @@ describe('OneOffDetail', () => {
   });
 
   /** The link is what the public site serves then, so the card shows it and not the file behind it. */
-  it('shows the link where one is served instead of the uploaded file', async () => {
-    const link = 'https://example.org/ntdw.pdf';
+  it.each([
+    ['https://example.org/ntdw.pdf', 'https://example.org/ntdw.pdf'],
+    // Another publication's file is a link too, though this repository serves it.
+    [
+      '/rest/repo/file/publications/9/other.pdf',
+      `${ORIGIN}/rest/repo/file/publications/9/other.pdf`,
+    ],
+  ])('shows the link where one is served instead of the uploaded file: %s', async (link, href) => {
     const { element } = await setup({
       issue: {
         ...ISSUE,
@@ -900,7 +906,7 @@ describe('OneOffDetail', () => {
       } as PublicationIssue,
     });
 
-    const anchor = element.querySelector(`a[href="${link}"]`)!;
+    const anchor = element.querySelector(`a[href="${href}"]`)!;
     expect(anchor.textContent.trim()).toBe(link);
     expect(element.textContent).not.toContain('ntdw-feb-2017.pdf');
     expect(element.textContent).not.toContain('admin.publications.oneOff.detail.uploadedAt');
