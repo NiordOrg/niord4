@@ -125,6 +125,12 @@ with no period start and its end at the schedule's next time after the stamp (be
 that each issue is made by hand. The editor states the answer rather than offering a control the server
 would refuse, and a stored value that contradicts the cadence heals on the next save.
 
+The release opens no next issue while another issue of the series is `OPEN`, or while one with a later
+cut-off is `PUBLISHED`: an issue made for a missed week must not open a period that is long covered. A
+withdrawn issue does not count, whatever its cut-off, so an issue released in the place of a withdrawn one
+opens the next issue also where the withdrawn one closed later. `IssueSuccession` holds the rule, for the
+release and for the release dialog (`release.opensNext`).
+
 ---
 
 ## The cut-off model — four facts, not one
@@ -724,7 +730,8 @@ by hand or opened by a publish (`IssueShape.nextEdition`; the draft proposes the
 - `1`, for every numbering scheme but the running edition number.
 - With the running edition number (`EDITION_SEQUENCE`), the number of the issue before it by cut-off plus one,
   never restarting. A withdrawn issue counts, also when the new issue takes its period over: with number 6
-  withdrawn at the end of the series, the issue that covers its period is number 7. A deleted issue gives its
+  withdrawn at the end of the series, the issue that covers its period is number 7, and the issue after that
+  is number 8, also where number 6 has the later cut-off. A deleted issue gives its
   number back. Where none of these has a numeric edition, it is the highest number in the series plus one, or
   `1`. An issue created afterwards for a missing period with a later issue that stands is counted from the
   issue before it alone, so it gets a number that is already used, and the admin corrects it.

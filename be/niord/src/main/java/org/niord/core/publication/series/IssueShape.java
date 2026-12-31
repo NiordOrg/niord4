@@ -438,7 +438,9 @@ public class IssueShape extends BaseService {
      * It counts from the issue before this one by cut-off, whatever became of that
      * issue: a withdrawn one was published under its number. For the same reason an
      * issue that takes over the period of a withdrawn one at the end of the series
-     * is numbered after it as well. Where there is no such
+     * is numbered after it as well. An issue released in the place of a withdrawn
+     * one can have the earlier cut-off and the later number, so the latest issue
+     * before this one that stands is counted too. Where there is no such
      * issue, or its edition is not a number, it goes on from the highest number in
      * the series, and starts at one where there is none.
      *
@@ -458,12 +460,15 @@ public class IssueShape extends BaseService {
         }
         PublicationIssue previous = cutoff == null
                 ? newestDated(siblings.get()) : newestDatedBefore(siblings.get(), cutoff);
+        PublicationIssue standing = newestDatedBefore(siblings.get().stream()
+                .filter(i -> i.getStatus() != IssueStatus.RETIRED).toList(), cutoff);
         boolean last = cutoff != null && siblings.get().stream().noneMatch(i ->
                 i.getStatus() != IssueStatus.RETIRED && closesFrom(i, cutoff));
         // An issue and its new edition can close at the same instant, and the later number is the one to go on from.
         // The last issue of a series also goes on from the withdrawn ones that closed where it does, or later.
         Integer counted = siblings.get().stream()
-                .filter(i -> closesWith(i, previous) || last && closesFrom(i, cutoff))
+                .filter(i -> closesWith(i, previous) || closesWith(i, standing)
+                        || last && closesFrom(i, cutoff))
                 .map(IssueShape::editionOf)
                 .filter(Objects::nonNull)
                 .max(Integer::compare)

@@ -809,9 +809,9 @@ Publishing an issue:
   any other earlier issue of the series that has no end yet, such as a new edition published after
   another one was withdrawn (a compilation's public period is set differently, see
   <<publication-compilations>>);
-. opens the next issue of a series with a frequency, unless a later issue is already there or another
-  issue of the series is still open. If the series then has no open issue, create the next one yourself
-  (see <<publication-new-issue>>).
+. opens the next issue of a series with a frequency, unless a later issue is already published (a
+  withdrawn one does not count) or another issue of the series is still open. If the series then has
+  no open issue, create the next one yourself (see <<publication-new-issue>>).
 
 [#publication-after-publish]
 === After Publishing: Amend, New Edition, Withdraw and Delete

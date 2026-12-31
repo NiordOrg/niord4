@@ -66,6 +66,9 @@ public class IssueSuccessionITTest extends ITTest {
     IssueLifecycleService lifecycle;
 
     @Autowired
+    IssueDeleteService deletion;
+
+    @Autowired
     PublicationIssueService issues;
 
     @PersistenceContext
@@ -280,11 +283,11 @@ public class IssueSuccessionITTest extends ITTest {
         assertFalse(assertHolds(open(byHand, at(2025, 8, 27, 12), null), at(2025, 9, 3, 12)).isOpensNext());
     }
 
-    /** A missed week opens nothing while a later issue stands, open, published or withdrawn. */
+    /** A missed week opens nothing while a later issue stands, open or published. */
     @Test
     @Transactional
     public void aMissedWeekBeforeALaterIssueOpensNothing() {
-        for (IssueStatus later : IssueStatus.values()) {
+        for (IssueStatus later : List.of(IssueStatus.OPEN, IssueStatus.PUBLISHED)) {
             PublicationSeries s = series(ContentMode.GENERATED_FROM_QUERY, SeriesCadence.WEEKLY,
                     TimeRelation.PUBLISHED_IN_INTERVAL, NumberingScheme.ISO_WEEK_YEAR, "Week ${week}");
             PublicationIssue missed = open(s, at(2025, 8, 27, 12), at(2025, 9, 3, 12));
@@ -297,6 +300,58 @@ public class IssueSuccessionITTest extends ITTest {
             assertFalse(outlook.isOpensNext(), "a later issue that is " + later);
             assertEquals("Week 36 en", outlook.getNames().get("en"));
         }
+    }
+
+    /**
+     * An issue released late and withdrawn, and another released at the planned cut-off in its place.
+     *
+     * The withdrawn one has the later cut-off, and no issue stands after the replacement, so the next one opens
+     * where the replacement closed.
+     */
+    @Test
+    @Transactional
+    public void aWithdrawnLaterIssueDoesNotKeepTheNextOneFromOpening() {
+        for (TimeRelation relation : List.of(TimeRelation.PUBLISHED_IN_INTERVAL, TimeRelation.IN_FORCE_AT_CUTOFF)) {
+            boolean tiles = relation.tiles();
+            PublicationSeries s = series(ContentMode.GENERATED_FROM_QUERY, SeriesCadence.WEEKLY,
+                    relation, NumberingScheme.ISO_WEEK_YEAR, "Week ${week}");
+            Date from = tiles ? at(2025, 8, 27, 12) : null;
+            PublicationIssue late = open(s, from, at(2025, 9, 3, 12));
+            var first = publishService.publish(late.getId(), new IssuePublishService.PublishRequest(
+                    IssuePublishService.PublishRequest.ALL_WARNINGS, null, at(2025, 9, 3, 20)));
+            deletion.delete(issues.findByPublicId(first.successorId()), null, "The week is made again");
+            lifecycle.retire(late, null, "Released with the wrong document");
+            em.flush();
+
+            Date stamp = at(2025, 9, 3, 12);
+            PublicationIssue replacement = open(s, from, stamp);
+            IssueReleaseVo outlook = assertHolds(replacement, stamp);
+            assertTrue(outlook.isOpensNext(), "no issue stands after it: " + relation);
+            assertEquals("Week 37 en", outlook.getNextNames().get("en"), relation + "");
+
+            List<PublicationIssue> open = em.createQuery(
+                            "SELECT i FROM PublicationIssue i WHERE i.series = :s AND i.status = :open",
+                            PublicationIssue.class)
+                    .setParameter("s", s).setParameter("open", IssueStatus.OPEN).getResultList();
+            assertEquals(1, open.size(), relation + "");
+            assertEquals(tiles ? stamp : null, open.get(0).getIntervalFrom(), relation + "");
+            assertEquals(at(2025, 9, 10, 12), open.get(0).getIntervalTo(), relation + "");
+        }
+    }
+
+    /** The next issue has the number after the one just released, also where a withdrawn issue closed later. */
+    @Test
+    @Transactional
+    public void aRunningNumberGoesOnFromTheReplacementOfAWithdrawnIssue() {
+        PublicationSeries s = series(ContentMode.GENERATED_FROM_QUERY, SeriesCadence.WEEKLY,
+                TimeRelation.PUBLISHED_IN_INTERVAL, NumberingScheme.EDITION_SEQUENCE, "No ${edition}");
+        released(s, at(2025, 8, 20, 12), at(2025, 8, 27, 12), IssueStatus.PUBLISHED, "6");
+        released(s, at(2025, 8, 27, 12), at(2025, 9, 3, 20), IssueStatus.RETIRED, "7");
+        PublicationIssue replacement = open(s, at(2025, 8, 27, 12), at(2025, 9, 3, 12));
+
+        IssueReleaseVo outlook = assertHolds(replacement, at(2025, 9, 3, 12));
+        assertEquals("No 8 en", outlook.getNames().get("en"));
+        assertEquals("No 9 en", outlook.getNextNames().get("en"));
     }
 
     /** A name somebody typed is the name it goes out under, in that language alone. */

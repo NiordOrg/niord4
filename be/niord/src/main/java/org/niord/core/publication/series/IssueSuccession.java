@@ -89,15 +89,18 @@ public class IssueSuccession extends BaseService {
         // the editor's publication panel then reports every message published
         // since as a live member of a two-year-old period.
         //
-        // Both cases are "already there": a later issue means the chain has moved
-        // past this stamp, and an OPEN issue means the next one exists and is
-        // still being worked on.
+        // Both cases are "already there": a later PUBLISHED issue means the chain has
+        // moved past this stamp, and an OPEN issue means the next one exists and is
+        // still being worked on. A withdrawn issue is neither: its period is free
+        // again, and an issue released in its place may have the earlier cut-off.
         return em.createQuery(
                         "SELECT COUNT(i) FROM PublicationIssue i WHERE i.series = :s AND i.id <> :self "
-                                + "AND (i.status = :open OR i.cutoffStampedAt > :stamp)", Long.class)
+                                + "AND (i.status = :open "
+                                + "OR (i.status = :published AND i.cutoffStampedAt > :stamp))", Long.class)
                 .setParameter("s", series)
                 .setParameter("self", issue.getId() == null ? -1 : issue.getId())
                 .setParameter("open", IssueStatus.OPEN)
+                .setParameter("published", IssueStatus.PUBLISHED)
                 .setParameter("stamp", stamp)
                 .getSingleResult() == 0;
     }
