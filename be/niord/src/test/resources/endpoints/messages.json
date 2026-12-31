@@ -206,13 +206,13 @@
       "guard": "RolesAllowed(ADMIN)",
       "codeCheck": "none-found",
       "codeCheckEvidence": [
-        "status 401/403 in MessageExportRestService.checkBatchJob",
+        "currentUser() in MessageExportRestService.checkBatchJob",
+        "currentDomain() in MessageExportRestService.checkBatchJob",
+        "requireTagForImport in MessageExportRestService.checkBatchJob",
         "isCallerInRole(SYSADMIN) in MessageExportRestService.checkBatchJob",
-        "currentDomain() in MessageTagService.findTags",
-        "currentUser() in MessageTagService.findTags",
-        "currentDomain() in MessageTagService.belongsToAnotherDomain",
+        "status 401/403 in MessageTagService.requireTagForImport",
         "currentUser() in BatchService.startBatchJobWithDataFile",
-        "currentDomain() in BatchService.initBatchData",
+        "currentDomain() in BatchService.startBatchJobWithDataFile",
         "not followed: BatchData, CurrentUserContext, Domain, DomainService, KeycloakIntegrationService, MessageTag, SequenceService, User, UserService, WebUtils, ZipUtils"
       ],
       "params": [],

@@ -186,8 +186,9 @@ non-production deployment does not post", and nothing else happens.
 === Deleting a Promulgation Type
 
 Click the bin of a row (*Delete Promulgation Type*) and confirm with *Yes*. Niord deletes only the
-type itself, so it refuses a type that something still refers to, and answers "Error deleting
-promulgation type":
+type itself, so it refuses a type that something still refers to, and the page says "Error deleting
+promulgation type". The server's answer to the delete, which the page does not show, names what
+refers to the type and how many there are:
 
 * a type that messages have been promulgated with. Untick *Active* instead.
 * a NAVTEX type that still has transmitters, or a SafetyNET type that still has areas. Delete them

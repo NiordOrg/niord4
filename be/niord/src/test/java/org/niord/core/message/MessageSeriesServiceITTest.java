@@ -137,8 +137,11 @@ class MessageSeriesServiceITTest extends ITTest {
 
         IllegalArgumentException ex = assertThrows(IllegalArgumentException.class,
                 () -> messageSeriesService.createMessageSeries(dup));
-        assertTrue(ex.getMessage().contains("duplicate"),
-                "duplicate series-id creation must be rejected with a 'duplicate' message");
+        assertEquals("Cannot create message series with duplicate message series IDs dma-nw", ex.getMessage());
+
+        IllegalArgumentException unknown = assertThrows(IllegalArgumentException.class,
+                () -> messageSeriesService.updateMessageSeries(newSeries("IT-none", MainType.NW)));
+        assertEquals("Cannot update message series non-existing message series IDs IT-none", unknown.getMessage());
     }
 
     @Test

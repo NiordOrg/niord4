@@ -667,9 +667,10 @@ public class RepositoryService {
         }
     }
 
-    /** The name a file takes when its name is taken: {@code <base> <n>.<ext>} */
+    /** The name a file takes when its name is taken: {@code <base> <n>.<ext>}, or {@code <base> <n>} without an extension */
     static String numberedName(String name, int n) {
-        return FilenameUtils.removeExtension(name) + " " + n + "." + FilenameUtils.getExtension(name);
+        String extension = FilenameUtils.getExtension(name);
+        return FilenameUtils.removeExtension(name) + " " + n + (extension.isEmpty() ? "" : "." + extension);
     }
 
     /**

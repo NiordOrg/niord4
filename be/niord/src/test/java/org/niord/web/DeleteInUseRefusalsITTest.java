@@ -15,6 +15,7 @@
  */
 package org.niord.web;
 
+import io.restassured.response.ValidatableResponse;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.niord.core.message.Message;
@@ -29,11 +30,12 @@ import java.util.Map;
 
 import static org.hamcrest.Matchers.allOf;
 import static org.hamcrest.Matchers.containsString;
+import static org.hamcrest.Matchers.equalTo;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
 /**
- * Deleting an area, a category or a message series that is in use is refused with a 409 whose detail names the
- * uses, and nothing is changed (ERR5). The foreign keys to these rows are NO ACTION: before the check, the delete
+ * Deleting an area, a category, a message series, a chart or a promulgation type that is in use is refused with a 409
+ * whose detail names the uses, and nothing is changed (ERR5). The foreign keys to these rows are NO ACTION: before the check, the delete
  * failed at the flush and answered 500 with no reason. The right path beside each refusal: once the use is removed,
  * the same delete goes through.
  *
@@ -162,8 +164,125 @@ class DeleteInUseRefusalsITTest extends RoundTripSupport {
     }
 
     // ------------------------------------------------------------------------------------------- //
+    // Charts
+    // ------------------------------------------------------------------------------------------- //
+
+    @Test
+    void aChartOfAMessageIsRefusedWithTheMessagesAndDeletedOnceTheyAreGone() {
+        String number = "IT-del-" + unique();
+        post("admin", "/rest/charts/chart", map("chartNumber", number, "active", true, "scale", 1000));
+        cleanups.add(() -> delete("admin", "/rest/charts/chart/" + number));
+        String first = draftMessage("IT-del chart message 1 " + unique(), map("charts", list(map("chartNumber", number))));
+        String second = draftMessage("IT-del chart message 2 " + unique(), map("charts", list(map("chartNumber", number))));
+
+        delete("admin", "/rest/charts/chart/" + number).statusCode(409)
+                .body("detail", equalTo("The chart is in use: 2 messages. Make it inactive instead, or take it out of"
+                        + " use first."));
+        removeMessage(first);
+        delete("admin", "/rest/charts/chart/" + number).statusCode(409)
+                .body("detail", containsString("in use: 1 message."));
+        assertEquals(1L, count("SELECT count(*) FROM public.\"Message_Chart\" mc JOIN public.\"Chart\" c"
+                + " ON c.id = mc.charts_id WHERE c.\"chartNumber\" = ?1", number), "the chart and the link remain");
+
+        // The right path
+        removeMessage(second);
+        delete("admin", "/rest/charts/chart/" + number).statusCode(204);
+        assertEquals(0L, count("SELECT count(*) FROM public.\"Chart\" WHERE \"chartNumber\" = ?1", number));
+    }
+
+    // ------------------------------------------------------------------------------------------- //
+    // Promulgation types
+    // ------------------------------------------------------------------------------------------- //
+
+    @Test
+    void aPromulgationTypeWithATransmitterIsRefusedWithItAndDeletedOnceItIsGone() {
+        String typeId = promulgationType("navtex");
+        String transmitters = "/rest/promulgation/navtex/transmitters/" + typeId + "/transmitter";
+        String name = "IT-del transmitter " + unique();
+        post("sysadmin", transmitters, map("promulgationType", map("typeId", typeId), "name", name, "active", true,
+                "areas", list()));
+        cleanups.add(() -> delete("sysadmin", transmitters + "/" + name));
+
+        deleteType(typeId).statusCode(409)
+                .body("detail", equalTo("The promulgation type is in use: 1 NAVTEX transmitter. Delete those first,"
+                        + " or make it inactive instead."));
+        assertEquals(1L, types(typeId), "the type remains");
+
+        // The right path
+        delete("sysadmin", transmitters + "/" + name).statusCode(204);
+        deleteType(typeId).statusCode(204);
+        assertEquals(0L, types(typeId));
+    }
+
+    @Test
+    void aPromulgationTypeWithASafetyNetAreaIsRefusedWithItAndDeletedOnceItIsGone() {
+        String typeId = promulgationType("safetynet");
+        execute("INSERT INTO public.\"SafetyNetArea\" (\"DTYPE\", id, active, name, \"sortOrder\", \"promulgationType_id\")"
+                + " SELECT 'SafetyNetNavareaArea', nextval('public.\"SafetyNetArea_SEQ\"'), true, ?1, 1, id"
+                + " FROM public.\"PromulgationType\" WHERE \"typeId\" = ?2", "IT-del area " + unique(), typeId);
+        cleanups.add(() -> deleteOfType("SafetyNetArea", "promulgationType_id", typeId));
+
+        deleteType(typeId).statusCode(409).body("detail", containsString("in use: 1 SafetyNET area."));
+        assertEquals(1L, types(typeId), "the type remains");
+
+        // The right path
+        deleteOfType("SafetyNetArea", "promulgationType_id", typeId);
+        deleteType(typeId).statusCode(204);
+        assertEquals(0L, types(typeId));
+    }
+
+    @Test
+    void aPromulgationTypeOfAMessageOrWithTwitterSettingsIsRefusedWithBoth() {
+        String typeId = promulgationType("twitter");
+        String uid = draftMessage("IT-del promulgation message " + unique(), map());
+        cleanups.add(() -> deleteOfType("BaseMessagePromulgation", "type_id", typeId));
+        cleanups.add(() -> deleteOfType("TwitterSettings", "promulgationType_id", typeId));
+        execute("INSERT INTO public.\"BaseMessagePromulgation\" (id, version, promulgate, message_id, type_id)"
+                + " SELECT nextval('public.\"BaseMessagePromulgation_SEQ\"'), 0, true, m.id, t.id FROM public.\"Message\" m,"
+                + " public.\"PromulgationType\" t WHERE m.uid = ?1 AND t.\"typeId\" = ?2", uid, typeId);
+        execute("INSERT INTO public.\"TwitterSettings\" (id, \"promulgationType_id\") SELECT"
+                + " nextval('public.\"TwitterSettings_SEQ\"'), id FROM public.\"PromulgationType\" WHERE \"typeId\" = ?1",
+                typeId);
+
+        // Neither can be deleted, so the way out is to make the type inactive
+        deleteType(typeId).statusCode(409)
+                .body("detail", equalTo("The promulgation type is in use: 1 message; its Twitter settings. Make it"
+                        + " inactive instead."));
+        assertEquals(1L, types(typeId), "the type remains");
+
+        deleteOfType("BaseMessagePromulgation", "type_id", typeId);
+        deleteType(typeId).statusCode(409).body("detail", containsString("in use: its Twitter settings."));
+        deleteOfType("TwitterSettings", "promulgationType_id", typeId);
+        deleteType(typeId).statusCode(204);
+        assertEquals(0L, types(typeId));
+    }
+
+    // ------------------------------------------------------------------------------------------- //
     // Helpers
     // ------------------------------------------------------------------------------------------- //
+
+    /** An inactive promulgation type of the given service, removed at the end */
+    private String promulgationType(String serviceId) {
+        String typeId = "it-del-type-" + unique();
+        post("sysadmin", "/rest/promulgations/promulgation-type", map("typeId", typeId, "serviceId", serviceId,
+                "name", "IT-del type", "active", false, "priority", 99, "requirement", "OPTIONAL"));
+        cleanups.add(() -> deleteType(typeId));
+        return typeId;
+    }
+
+    private ValidatableResponse deleteType(String typeId) {
+        return delete("sysadmin", "/rest/promulgations/promulgation-type/" + typeId);
+    }
+
+    private long types(String typeId) {
+        return count("SELECT count(*) FROM public.\"PromulgationType\" WHERE \"typeId\" = ?1", typeId);
+    }
+
+    /** Deletes the rows of a table that refer to a promulgation type, past the interface */
+    private void deleteOfType(String table, String column, String typeId) {
+        execute("DELETE FROM public.\"" + table + "\" WHERE \"" + column + "\" IN (SELECT id FROM"
+                + " public.\"PromulgationType\" WHERE \"typeId\" = ?1)", typeId);
+    }
 
     private int area(String name, Integer parentId) {
         Map<String, Object> body = map("active", true, "descs", list(map("lang", "en", "name", name)));
