@@ -429,8 +429,10 @@ permits (3 by default) while its PDF is made, on either endpoint. When none is f
 **503** at once, a problem+json body with `Retry-After: 10`, before anything is searched or looked up;
 the same request a moment later can succeed. Such a PDF is rendered in full before its first byte is
 sent, and never with map thumbnails. A signed-in or ticketed caller takes no permit, and its PDF is
-streamed as it is rendered. The public site opens both PDFs in a new tab, so its container answers
-that 503 with a page of the site's own (`ui-apps/info/public/pdf-busy.html`), still a 503 with
+streamed as it is rendered; it may take five minutes in all (`spring.mvc.async.request-timeout`, a
+default of niord-base), and one not begun by then is answered **503**.
+
+The public site opens both PDFs in a new tab, so its container answers the 503 of a busy backend with a page of the site's own (`ui-apps/info/public/pdf-busy.html`), still a 503 with
 `Retry-After: 10`, which says in the language the PDF was asked in (the bundle's `PDF_BUSY`) that
 documents are being prepared for other readers and to try again in a moment. Any other failure of
 the two — a 400, 403, 404 or 500, or a backend that does not answer — gets the site's
@@ -593,7 +595,8 @@ get **403**.
 
 The backend makes `niord.message-export.concurrency` archives at a time (3 by default). A further export
 is answered **503** at once with `Retry-After: 10`, before anything is searched; the same request a
-moment later can succeed.
+moment later can succeed. An archive may take five minutes, the time a print has
+(`spring.mvc.async.request-timeout`); one still being sent then is cut off.
 
 The matching import is `POST /message-io/import` — multipart with **two** parts, the archive under
 `file` and the import options as a JSON `data` part, answering a plain-text status line that must be
