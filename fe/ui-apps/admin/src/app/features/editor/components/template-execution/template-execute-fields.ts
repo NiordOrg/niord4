@@ -28,10 +28,7 @@ import { SectionPanel } from '../section-panel/section-panel';
 import { type Marking, TemplateMarkingsField } from './template-markings-field';
 import { TemplateVesselField, type VesselData } from './template-vessel-field';
 import type { GeometryFeatureCollection } from '../../../../shared/models/geometry.model';
-import {
-  MessageGeometryService,
-  type MessageGeoJsonFeature,
-} from '../../../messages/services/message-geometry.service';
+import { MessageGeometryService } from '../../../messages/services/message-geometry.service';
 import {
   MESSAGE_TYPES_BY_MAIN_TYPE,
   type BasePromulgation,
@@ -51,6 +48,7 @@ import type {
 } from '../../../messages/models/template.model';
 import type { ParamChange } from './template-param-field';
 import { TemplateParamField } from './template-param-field';
+import { type PositionRow, positionRowsOf, samePlace } from './template-position-rows.util';
 import { forceAllDayBounds } from '../../util/event-date-bounds.util';
 
 const NW_TYPES: readonly MessageType[] = MESSAGE_TYPES_BY_MAIN_TYPE.NW;
@@ -401,8 +399,7 @@ export class TemplateExecuteFields {
   /** Ensure a DETAILS part + geometry + eventDates per template, and refresh derived positions. */
   private scaffold(count: number): void {
     // Idempotent: rewrite (and notify) ONLY when a part is missing one of the scaffolded fields —
-    // returning the unchanged reference keeps the tracking effect above from re-running forever,
-    // and skipping `updatePositions` avoids churning the per-template value records on no-ops.
+    // returning the unchanged reference keeps the tracking effect above from re-running forever.
     let changed = false;
     this.message.update((message) => {
       const parts = [...(message.parts ?? [])];
@@ -425,43 +422,29 @@ export class TemplateExecuteFields {
       }
       return changed ? { ...message, parts } : message;
     });
-    if (changed) {
-      this.updatePositions();
-    }
+    // Also when no part was missing anything: the parts of an executed result, or of a message with
+    // event dates, are complete, and their positions still have to be read from the geometry.
+    this.updatePositions();
   }
 
   /**
-   * Rebuild each template's `positions` from its part geometry:
-   * one entry per non-buffer, non-affected feature — the rows a `positionList` parameter repeats over.
+   * Rebuild each template's `positions` from its part geometry ({@link positionRowsOf}), keeping what
+   * was typed for a position. Returns the same list and records where nothing changed, so a change
+   * elsewhere in the message does not count as a change of the values.
    */
   private updatePositions(): void {
     const parts = this.message().parts ?? [];
-    this.templateData.update((list) =>
-      list.map((record, index) => {
-        const features = (parts[index]?.geometry?.features ?? []).filter((feature) => {
-          const props = feature.properties ?? {};
-          return props['parentFeatureIds'] === undefined && props['restriction'] !== 'affected';
-        });
-        const existing = (record.positions as Record<string, unknown>[]) ?? [];
-        const positions = features.map((feature, i) => ({
-          ...(existing[i] ?? {}),
-          // The backend's FreeMarker position-list templates iterate `geometry` as a SEQUENCE of
-          // serialized features (`<#list geomParam.geometry as feature>` → `feature.coordinates`),
-          // so raw GeoJSON (a Polygon hash) throws server-side and fails the whole execute preview.
-          // Hence a one-feature list whose coordinates are `{coordinates:[lon,lat]}` point
-          // objects (interior rings + the ring-closing vertex already dropped by
-          // serializeReadableCoordinates).
-          geometry: [
-            {
-              coordinates: this.geometry
-                .serializeReadableCoordinates(feature as MessageGeoJsonFeature)
-                .map((coord) => ({ coordinates: [coord.lonLat[0], coord.lonLat[1]] })),
-            },
-          ],
-        }));
-        return { ...record, positions };
-      }),
-    );
+    this.templateData.update((list) => {
+      const next = list.map((record, index) => {
+        const existing = (record.positions as PositionRow[]) ?? [];
+        const rows = positionRowsOf(parts[index], this.geometry);
+        return rows.length === existing.length &&
+          rows.every((row, i) => samePlace(row, existing[i]))
+          ? record
+          : { ...record, positions: rows.map((row, i) => ({ ...existing[i], ...row })) };
+      });
+      return next.every((record, i) => record === list[i]) ? list : next;
+    });
   }
 }
 

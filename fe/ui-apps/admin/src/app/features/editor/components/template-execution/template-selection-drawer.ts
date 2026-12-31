@@ -59,8 +59,8 @@ export class TemplateSelectionDrawer {
 
   /** Parent-owned visibility. */
   readonly visible = input<boolean>(false);
-  /** Ids of the templates already chosen — pre-checked when the drawer opens. */
-  readonly preselectedIds = input<readonly number[]>([]);
+  /** The templates already chosen — pre-checked when the drawer opens. */
+  readonly preselected = input<readonly SystemCategory[]>([]);
 
   /** The checked templates (hydrated), emitted on Confirm. */
   readonly confirmed = output<readonly SystemCategory[]>();
@@ -82,7 +82,11 @@ export class TemplateSelectionDrawer {
   protected readonly rootsFailed = signal(false);
   /** The template list could not be read; set and cleared only by {@link fetch}. */
   protected readonly listFailed = signal(false);
-  protected readonly checkedIds = signal<ReadonlySet<number>>(new Set());
+  /**
+   * The checked templates by id. The templates themselves, not their ids: a search or a category
+   * takes a checked template out of `results`, and it stays chosen.
+   */
+  protected readonly checked = signal<ReadonlyMap<number, SystemCategory>>(new Map());
 
   /** The template whose example is shown in the right pane (on hover). */
   protected readonly hovered = signal<SystemCategory | undefined>(undefined);
@@ -102,7 +106,7 @@ export class TemplateSelectionDrawer {
       : undefined;
   });
 
-  protected readonly selectedCount = computed<number>(() => this.checkedIds().size);
+  protected readonly selectedCount = computed<number>(() => this.checked().size);
 
   private readonly search$ = new Subject<void>();
   private fetchSeq = 0;
@@ -122,7 +126,7 @@ export class TemplateSelectionDrawer {
   }
 
   private onOpened(): void {
-    this.checkedIds.set(new Set(this.preselectedIds()));
+    this.checked.set(new Map(this.preselected().map((cat) => [cat.id, cat])));
     this.hovered.set(undefined);
     this.searchName.set('');
     this.ancestorId.set(undefined);
@@ -209,16 +213,16 @@ export class TemplateSelectionDrawer {
   protected readonly isPerPosition = isPerPosition;
 
   protected isChecked(cat: SystemCategory): boolean {
-    return this.checkedIds().has(cat.id);
+    return this.checked().has(cat.id);
   }
 
   protected toggle(cat: SystemCategory): void {
-    this.checkedIds.update((set) => {
-      const next = new Set(set);
+    this.checked.update((checked) => {
+      const next = new Map(checked);
       if (next.has(cat.id)) {
         next.delete(cat.id);
       } else {
-        next.add(cat.id);
+        next.set(cat.id, cat);
       }
       return next;
     });
@@ -229,8 +233,12 @@ export class TemplateSelectionDrawer {
   }
 
   protected confirm(): void {
-    const checked = this.checkedIds();
-    this.confirmed.emit(this.results().filter((cat) => checked.has(cat.id)));
+    const checked = this.checked();
+    const shown = this.results().filter((cat) => checked.has(cat.id));
+    const shownIds = new Set(shown.map((cat) => cat.id));
+    // The checked ones the search or category hides, then the shown ones in the order of the list.
+    const hidden = [...checked.values()].filter((cat) => !shownIds.has(cat.id));
+    this.confirmed.emit([...hidden, ...shown]);
   }
 }
 

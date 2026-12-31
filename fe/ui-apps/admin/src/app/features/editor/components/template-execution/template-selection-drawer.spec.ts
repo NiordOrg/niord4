@@ -18,13 +18,13 @@ import { TemplateSelectionDrawer } from './template-selection-drawer';
 
 interface DrawerHandle {
   readonly results: WritableSignal<readonly SystemCategory[]>;
-  readonly checkedIds: WritableSignal<ReadonlySet<number>>;
   readonly hovered: WritableSignal<SystemCategory | undefined>;
   readonly rootsFailed: () => boolean;
   readonly listFailed: () => boolean;
   retryRoots(): void;
   retryList(): void;
   onSearch(name: string): void;
+  selectAncestor(id: number | undefined): void;
   isPerPosition(cat: SystemCategory): boolean;
   isChecked(cat: SystemCategory): boolean;
   toggle(cat: SystemCategory): void;
@@ -211,7 +211,7 @@ describe('TemplateSelectionDrawer', () => {
   it('confirm emits exactly the checked templates (hydrated results)', () => {
     const { fixture, handle } = setup();
     handle.results.set([perPosition, templateLevel]);
-    handle.checkedIds.set(new Set([2]));
+    handle.toggle(templateLevel);
 
     const emitted = vi.fn();
     fixture.componentInstance.confirmed.subscribe(emitted);
@@ -239,5 +239,42 @@ describe('TemplateSelectionDrawer', () => {
     open(true);
     expect(roots).toHaveBeenCalledTimes(2);
     expect(roots).toHaveBeenLastCalledWith({ domainId: 'e', language: 'en' });
+  });
+
+  it('the templates chosen before stay chosen when the list does not show them', () => {
+    const { fixture, handle } = setup(() => of([perPosition]));
+    fixture.componentRef.setInput('preselected', [templateLevel]);
+    fixture.componentRef.setInput('visible', true);
+    fixture.detectChanges();
+    handle.toggle(perPosition);
+
+    const emitted = vi.fn();
+    fixture.componentInstance.confirmed.subscribe(emitted);
+    handle.confirm();
+    expect(handle.selectedCount()).toBe(2);
+    expect(emitted).toHaveBeenCalledWith([templateLevel, perPosition]);
+
+    handle.toggle(templateLevel);
+    handle.confirm();
+    expect(emitted).toHaveBeenLastCalledWith([perPosition]);
+  });
+
+  it('a search or a group keeps the templates already ticked: the count and what is used agree', () => {
+    let answer: readonly SystemCategory[] = [perPosition, templateLevel];
+    const { fixture, handle } = setup(() => of(answer));
+    fixture.componentRef.setInput('visible', true);
+    fixture.detectChanges();
+    handle.toggle(templateLevel);
+
+    answer = [perPosition];
+    handle.selectAncestor(9);
+    handle.toggle(perPosition);
+    expect(handle.selectedCount()).toBe(2);
+
+    const emitted = vi.fn();
+    fixture.componentInstance.confirmed.subscribe(emitted);
+    handle.confirm();
+    const ids = emitted.mock.calls[0][0].map((c: SystemCategory) => c.id);
+    expect([...ids].sort()).toEqual([1, 2]);
   });
 });

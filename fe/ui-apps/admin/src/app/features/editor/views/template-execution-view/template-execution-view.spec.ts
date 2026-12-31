@@ -11,7 +11,7 @@ import { NotificationService } from '../../../../core/notifications/notification
 import { ConfirmService } from '../../../../shared/services/confirm.service';
 import { DiscardConfirmService } from '../../../../shared/services/discard-confirm.service';
 import { provideTestTransloco } from '../../../../shared/testing/transloco-testing';
-import type { Message } from '../../../messages/models/message.model';
+import type { Message, MessagePart } from '../../../messages/models/message.model';
 import type {
   ParamType,
   SystemCategory,
@@ -81,11 +81,18 @@ function setup(options: {
   const intersectingAreas = vi.fn(() => of([]));
   const areasApi = { intersectingAreas };
   const getFeatures = vi.fn(() => []);
-  const geometryService = { getFeatures };
+  const geometryService = {
+    getFeatures,
+    // Points only: all these tests draw.
+    serializeReadableCoordinates: (feature: { geometry: { coordinates: number[] } }) => [
+      { lonLat: feature.geometry.coordinates },
+    ],
+  };
   const messagesApi = {
     newMessageTemplate: vi.fn(() => of(options.serverBlank ?? null)),
     adjustEditableMessage: vi.fn(() => of({ id: '', promulgations: [] } as Message)),
   };
+  const notifyError = vi.fn();
   const navigate = vi.fn();
   const navigateByUrl = vi.fn();
   const templateStore = { set: vi.fn(), consume: vi.fn(), clear: vi.fn() };
@@ -111,7 +118,7 @@ function setup(options: {
         provide: LanguageService,
         useValue: { selectedLanguage: signal('en'), modelLanguages: [{ value: 'en' }] },
       },
-      { provide: NotificationService, useValue: { error: vi.fn() } },
+      { provide: NotificationService, useValue: { error: notifyError } },
       { provide: EditorFacade, useValue: facade },
       { provide: TemplateMessageStore, useValue: templateStore },
       { provide: TemplateExecutionSeedStore, useValue: seedStore },
@@ -143,6 +150,7 @@ function setup(options: {
     facade,
     intersectingAreas,
     getFeatures,
+    notifyError,
   };
 }
 
@@ -660,5 +668,180 @@ describe('TemplateExecutionView mandatory parameters', () => {
     expect(el.querySelector('#template-missing-mandatory')).toBeNull();
     expect(button.disabled).toBe(false);
     expect(button.hasAttribute('aria-describedby')).toBe(false);
+  });
+});
+
+describe('TemplateExecutionView running a template again', () => {
+  const name: TemplateParam = { paramId: 'name', type: 'text', positionList: true };
+  const light: SystemCategory = {
+    ...tmpl(5, 'Light'),
+    stdTemplateFields: ['positions'],
+    templateParams: [name, { paramId: 'note', type: 'text' }],
+  };
+  const at = (lon: number) => ({
+    type: 'Feature' as const,
+    properties: {},
+    geometry: { type: 'Point' as const, coordinates: [lon, 56] },
+  });
+  const message = (lons: readonly number[], details = '<p>The light is unlit.</p>'): Message => ({
+    id: 'uuid-1',
+    mainType: 'NW',
+    categories: [{ id: 5 } as SystemCategory],
+    parts: [
+      {
+        type: 'DETAILS',
+        eventDates: [],
+        geometry: { type: 'FeatureCollection', features: lons.map(at) },
+        descs: [{ lang: 'en', details }],
+      },
+    ],
+  });
+  const withDescs = (descs: MessagePart['descs']): Message => ({
+    ...message([10, 11]),
+    parts: [{ ...message([10, 11]).parts![0], descs }],
+  });
+  const row = (lon: number) => ({ geometry: [{ coordinates: [{ coordinates: [lon, 56] }] }] });
+
+  /** Execute a first run with a name for each position, then open the page again on `again`. */
+  function runAgain(again: Message) {
+    const options: Parameters<typeof setup>[0] = {
+      seed: { message: message([10, 11]), returnUrl: '/editor/edit', blank: false },
+      hydrated: [light],
+      executeResult: message([10, 11]),
+      render: true,
+    };
+    const context = setup(options);
+    context.handle.values.set([
+      {
+        posDecimals: '1',
+        note: 'typed',
+        positions: [
+          { name: 'North', ...row(10) },
+          { name: 'South', ...row(11) },
+        ],
+      },
+    ]);
+    context.handle.execute();
+    context.fixture.destroy();
+    options.seed = { message: again, returnUrl: '/editor/edit', blank: false };
+    const fixture = TestBed.createComponent(TemplateExecutionView);
+    return { fixture, handle: fixture.componentInstance as unknown as ViewHandle };
+  }
+
+  const notKept = (fixture: { nativeElement: unknown }) =>
+    (fixture.nativeElement as HTMLElement).querySelector(
+      '[data-testid="template-values-not-kept"]',
+    );
+  const otherText = (fixture: { nativeElement: unknown }) =>
+    (fixture.nativeElement as HTMLElement).querySelector('[data-testid="template-other-text"]');
+
+  it('fills in the values of the last Execute on that message', async () => {
+    const { fixture, handle } = runAgain(message([10, 11]));
+    await fixture.whenStable();
+
+    expect(handle.values()).toEqual([
+      {
+        posDecimals: '1',
+        note: 'typed',
+        positions: [
+          { name: 'North', ...row(10) },
+          { name: 'South', ...row(11) },
+        ],
+      },
+    ]);
+    expect(notKept(fixture)).toBeNull();
+  });
+
+  it('a value stays with its position when another was deleted in the editor', () => {
+    const { handle } = runAgain(message([11]));
+
+    expect(handle.values()[0].positions).toEqual([{ name: 'South', ...row(11) }]);
+  });
+
+  it('a position moved in the editor has no value, and the page says so', async () => {
+    const { fixture, handle } = runAgain(message([10, 12]));
+    await fixture.whenStable();
+
+    expect(handle.values()[0].positions).toEqual([{ name: 'North', ...row(10) }, row(12)]);
+    expect(notKept(fixture)).not.toBeNull();
+  });
+
+  it('another message does not take the values, and the page says they are not kept', async () => {
+    const { fixture, handle } = runAgain({ ...message([10, 11]), id: 'uuid-2' });
+    await fixture.whenStable();
+
+    expect(handle.values()[0]['note']).toBeUndefined();
+    expect(notKept(fixture)).not.toBeNull();
+  });
+
+  // The result was discarded, a colleague ran the templates since, or the text was edited by hand.
+  it('says so when the text of the message is not the one the values wrote', async () => {
+    const { fixture, handle } = runAgain(message([10, 11], '<p>The light is lit again.</p>'));
+    await fixture.whenStable();
+
+    expect(handle.values()[0]['note']).toBe('typed');
+    expect(otherText(fixture)).not.toBeNull();
+    expect(notKept(fixture)).toBeNull();
+  });
+
+  it('a subject the values did not write counts as another text', async () => {
+    const { fixture } = runAgain(
+      withDescs([{ lang: 'en', subject: 'Light unlit.', details: '<p>The light is unlit.</p>' }]),
+    );
+    await fixture.whenStable();
+
+    expect(otherText(fixture)).not.toBeNull();
+  });
+
+  it('the text as saved is still the one the values wrote', async () => {
+    // Saving lays the HTML out anew and drops a language without a text.
+    const { fixture } = runAgain(
+      withDescs([
+        { lang: 'da', details: '' },
+        { lang: 'en', details: '<p>\n  The light is&nbsp;<span>unlit.</span>\n</p>' },
+      ]),
+    );
+    await fixture.whenStable();
+
+    expect(otherText(fixture)).toBeNull();
+  });
+
+  it('a message without a text yet is not said to have lost values', async () => {
+    const { fixture } = setup({
+      seed: { message: message([10], '<p> </p>'), returnUrl: '/editor/edit', blank: false },
+      hydrated: [light],
+      render: true,
+    });
+    await fixture.whenStable();
+
+    expect(notKept(fixture)).toBeNull();
+  });
+
+  it('Execute without a position does not empty the description: it says so and changes nothing', () => {
+    const { handle, facade, templateStore, navigate, notifyError } = setup({
+      seed: { message: message([]), returnUrl: '/editor/edit', blank: false },
+      hydrated: [light],
+      executeResult: message([], ''),
+    });
+
+    handle.execute();
+
+    expect(notifyError).toHaveBeenCalledWith('editor.template.error.noPosition');
+    expect(templateStore.set).not.toHaveBeenCalled();
+    expect(facade.templateExecuted).not.toHaveBeenCalled();
+    expect(navigate).not.toHaveBeenCalled();
+    expect(handle.canExecute()).toBe(true);
+  });
+
+  it('Execute without a position goes through when the template still writes a text', () => {
+    const { handle, templateStore } = setup({
+      seed: { message: message([]), returnUrl: '/editor/edit', blank: false },
+      hydrated: [light],
+      executeResult: message([], '<p>All lights are unlit.</p>'),
+    });
+
+    handle.execute();
+
+    expect(templateStore.set).toHaveBeenCalledTimes(1);
   });
 });

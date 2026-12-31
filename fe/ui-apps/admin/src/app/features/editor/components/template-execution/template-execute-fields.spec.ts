@@ -243,4 +243,46 @@ describe('TemplateExecuteFields', () => {
     // The shape the backend FreeMarker position-list templates require — NOT raw GeoJSON.
     expect(positions[0].geometry).toEqual([{ coordinates: [{ coordinates: [12, 56] }] }]);
   });
+
+  /** A part that lacks nothing: an executed result not saved yet, or a saved message with event dates. */
+  const completePart = () => ({
+    type: 'DETAILS',
+    eventDates: [{ allDay: false, fromDate: '2026-06-10T09:30:00.000Z' }],
+    geometry: { type: 'FeatureCollection' as const, features: [point()] },
+  });
+
+  it('shows the parameter of each position when the part lacks nothing', async () => {
+    const { fixture, host, el } = setup();
+    host.message.set({ id: 'm', mainType: 'NW', parts: [completePart()] });
+    host.templates.set([
+      tmpl({ templateParams: [{ paramId: 'fyr', type: 'text', positionList: true }] }),
+    ]);
+    await fixture.whenStable();
+
+    expect(paramFields(el)).toHaveLength(1);
+    expect(host.data()[0].positions).toEqual([
+      { geometry: [{ coordinates: [{ coordinates: [12, 56] }] }] },
+    ]);
+  });
+
+  it('keeps what a position holds, and the records themselves, when the message changes elsewhere', async () => {
+    const { fixture, host } = setup();
+    const records = [
+      {
+        posDecimals: '1',
+        positions: [{ fyr: 'Stevns', geometry: [{ coordinates: [{ coordinates: [12, 56] }] }] }],
+      },
+    ];
+    host.data.set(records);
+    host.message.set({ id: 'm', mainType: 'NW', parts: [completePart()] });
+    host.templates.set([
+      tmpl({ templateParams: [{ paramId: 'fyr', type: 'text', positionList: true }] }),
+    ]);
+    await fixture.whenStable();
+    host.message.update((message) => ({ ...message, areas: [{ id: 7 }] }));
+    await fixture.whenStable();
+
+    // The same list: a new one on every change would run the preview again for nothing.
+    expect(host.data()).toBe(records);
+  });
 });

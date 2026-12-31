@@ -16,6 +16,7 @@ import { DiscardConfirmService } from '../../../../shared/services/discard-confi
 import { Icon } from '../../../../shared/icons/icon';
 import { mediaQuerySignal } from '../../../../shared/utils/media-query';
 import type { GeometryFeatureCollection } from '../../../../shared/models/geometry.model';
+import { isBlankHtml } from '../../../messages/components/message-details-renderer/message-details-renderer';
 import type { Message } from '../../../messages/models/message.model';
 import type {
   ParamType,
@@ -30,11 +31,17 @@ import { MessageGeometryService } from '../../../messages/services/message-geome
 import { LivePreview } from '../../components/live-preview/live-preview';
 import { TemplateExecuteFields } from '../../components/template-execution/template-execute-fields';
 import { TemplateSelectionDrawer } from '../../components/template-execution/template-selection-drawer';
+import {
+  type PositionRow,
+  positionRowsOf,
+  samePlace,
+} from '../../components/template-execution/template-position-rows.util';
 import { mergeTemplateLanguages } from '../../components/template-execution/template-language-merge.util';
 import { TemplatesApiService } from '../../services/api/templates-api.service';
 import { EditorFacade } from '../../services/editor-facade';
 import { TemplateExecutionSeedStore } from '../../services/template-execution-seed-store';
 import { TemplateMessageStore } from '../../services/template-message-store';
+import { TemplateValuesStore } from '../../services/template-values-store';
 
 /** ≤1080 px flips the preview from an inline splitter pane to a header-triggered drawer (as the edit form). */
 const NARROW_QUERY = '(max-width: 1080px)';
@@ -124,6 +131,21 @@ function missingMandatoryLabels(
   return [...missing];
 }
 
+/** Whether the template asks for values of its own; the base fields are read from the message. */
+function asksForValues(template: SystemCategory): boolean {
+  return (
+    (template.templateParams ?? []).length > 0 ||
+    (template.stdTemplateFields ?? []).some((f) => f === 'work_vessel' || f === 'markings')
+  );
+}
+
+/** For each DETAILS part, in the order the templates write them: whether it has a description. */
+function detailsPartsWithText(message: Message): boolean[] {
+  return (message.parts ?? [])
+    .filter((part) => part.type === 'DETAILS')
+    .map((part) => (part.descs ?? []).some((desc) => !isBlankHtml(desc.details)));
+}
+
 /** The live-preview generation state, driving the Refresh-preview control's indicator. */
 type PreviewState = 'idle' | 'loading' | 'ready' | 'error';
 
@@ -176,6 +198,7 @@ export class TemplateExecutionView {
   protected readonly facade = inject(EditorFacade);
   private readonly seedStore = inject(TemplateExecutionSeedStore);
   private readonly templateStore = inject(TemplateMessageStore);
+  private readonly valuesStore = inject(TemplateValuesStore);
 
   // ── State (lifted from the retired execute dialog) ────────────────────────────
   /** The working copy the base/param fields edit and that execute renders — LOCAL until Execute. */
@@ -203,8 +226,15 @@ export class TemplateExecutionView {
   private returnUrl = '/editor';
 
   protected readonly lang = computed<string>(() => this.language.selectedLanguage());
-  protected readonly selectedIds = computed<readonly number[]>(() =>
-    this.templates().map((cat) => cat.id),
+  /** The templates that wrote the open message with values that are not known any more. */
+  private readonly templatesWithoutValues = signal<ReadonlySet<number>>(new Set());
+  protected readonly valuesNotKept = computed<boolean>(() =>
+    this.templates().some((cat) => this.templatesWithoutValues().has(cat.id)),
+  );
+  /** The templates whose fields hold values that did not write the text the open message has. */
+  private readonly templatesWithOtherText = signal<ReadonlySet<number>>(new Set());
+  protected readonly otherText = computed<boolean>(() =>
+    this.templates().some((cat) => this.templatesWithOtherText().has(cat.id)),
   );
   /**
    * The labels of the mandatory parameters still empty, in the order of the cards (each label once).
@@ -285,13 +315,65 @@ export class TemplateExecutionView {
   }
 
   /**
-   * Seed the chosen templates + fresh value records WITHOUT touching the working copy's parts — the
+   * Seed the chosen templates + their value records WITHOUT touching the working copy's parts — the
    * seed's existing parts (and their geometry) stay index-aligned to the templates; the scaffold
    * effect in the fields ensures a DETAILS part per template and re-derives the positions from them.
+   *
+   * The records are those of the last Execute on this message, when they are still known. A message
+   * does not carry the values it was made from, so otherwise they are empty and the page says so. It
+   * also says so when the message has another text than the one those values wrote.
    */
   private initTemplates(templates: readonly SystemCategory[]): void {
     this.templates.set(templates);
-    this.values.set(templates.map(() => ({ posDecimals: '1', positions: [] })));
+    const message = this.messageCopy();
+    const written = detailsPartsWithText(message).some(Boolean);
+    const incomplete = new Set<number>();
+    this.values.set(
+      templates.map((template, index) => {
+        const { record, complete } = this.recordOf(message, template, index);
+        if (written && !complete && asksForValues(template)) {
+          incomplete.add(template.id);
+        }
+        return record;
+      }),
+    );
+    this.templatesWithoutValues.set(incomplete);
+    const filled = templates.filter(
+      (template) => asksForValues(template) && this.valuesStore.get(message.id, template.id),
+    );
+    this.templatesWithOtherText.set(
+      new Set(
+        filled.length > 0 && !this.valuesStore.wrote(message) ? filled.map((cat) => cat.id) : [],
+      ),
+    );
+  }
+
+  /**
+   * The value record a template starts with. The message may have been edited since the values were
+   * typed, so a position gets back only what was typed for the same place: by its number alone, the
+   * name of a deleted position would pass to the next one.
+   */
+  private recordOf(
+    message: Message,
+    template: SystemCategory,
+    index: number,
+  ): { record: TemplateParamValues; complete: boolean } {
+    const last = this.valuesStore.get(message.id, template.id);
+    if (!last) {
+      return { record: { posDecimals: '1', positions: [] }, complete: false };
+    }
+    const lastRows = (last.positions ?? []) as readonly PositionRow[];
+    let complete = true;
+    const positions = positionRowsOf(message.parts?.[index], this.geometry).map((row, i) => {
+      const known = samePlace(lastRows[i], row)
+        ? lastRows[i]
+        : lastRows.find((candidate) => samePlace(candidate, row));
+      if (!known && (template.templateParams ?? []).some((param) => param.positionList)) {
+        complete = false;
+      }
+      return known ?? row;
+    });
+    return { record: { ...last, positions }, complete };
   }
 
   /**
@@ -526,16 +608,49 @@ export class TemplateExecutionView {
 
   private runExecute(): void {
     this.executing.set(true);
+    const payload = this.buildPayload();
+    const templates = this.templates();
+    const values = this.values();
     this.templatesApi
-      .execute(this.buildPayload(), this.values())
+      .execute(payload, values)
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe({
-        next: (result) => this.handoff(result),
+        next: (result) => {
+          if (this.emptiesForWantOfPosition(payload, result, templates, values)) {
+            this.executing.set(false);
+            this.notify.error('editor.template.error.noPosition');
+            return;
+          }
+          this.valuesStore.set(result, templates, values);
+          this.handoff(result);
+        },
         error: () => {
           this.executing.set(false);
           this.notify.error('editor.template.error.execute');
         },
       });
+  }
+
+  /**
+   * Whether the result lost the description of a part whose template writes from positions and had
+   * none. A template that writes a text without a position is not held back.
+   */
+  private emptiesForWantOfPosition(
+    before: Message,
+    result: Message,
+    templates: readonly SystemCategory[],
+    values: readonly TemplateParamValues[],
+  ): boolean {
+    const hadText = detailsPartsWithText(before);
+    const hasText = detailsPartsWithText(result);
+    return templates.some(
+      (template, i) =>
+        hadText[i] &&
+        !hasText[i] &&
+        (values[i]?.positions ?? []).length === 0 &&
+        ((template.stdTemplateFields ?? []).includes('positions') ||
+          (template.templateParams ?? []).some((param) => param.positionList)),
+    );
   }
 
   /**

@@ -53,6 +53,20 @@ it is, including your unsaved changes, whether it has been saved before or not, 
 templates among its categories already chosen. When it has none, the template selection opens
 first (<<template-selection-dialog>>).
 
+The parameters hold what you last executed the templates with on this message, also after you have
+saved it. When you have changed the positions in the editor since then, a value asked for once for each
+position is filled in where a position lies at the same place as before; a position you have added or
+moved has empty fields. Niord does not keep the values with the message: they are gone when you reload
+the page or execute templates on another message, and a colleague does not see them. The parameters are then empty, and when the message already has a text, a line above
+them says "Niord does not have all the values this message was made from. Fill in the parameters below
+before you execute: the templates write the text again from them."
+
+The message may have another text than the one the parameters wrote: you discarded the result instead
+of saving it, a colleague has changed the message, or you have corrected the text by hand. The
+parameters still hold what you last executed with, and a line above them says "The text of this
+message is not the one the templates last wrote with the parameters below. Check the parameters before
+you execute: the templates write the text again from them."
+
 [#template-execution-dialog]
 === The Execute Templates Page
 
@@ -117,7 +131,8 @@ image::TemplateSelectionDrawer.png[The Select templates panel with the Light gro
 * *Example*, on the right: point at a template to see its example message.
 
 Tick the templates you want, and click *Use templates*; below the list, Niord counts the templates
-ticked. *Cancel* closes the panel and leaves the choice as it was. Usually you run a single
+ticked. A template you have ticked stays ticked when you search or choose another group, also while
+the list does not show it. *Cancel* closes the panel and leaves the choice as it was. Usually you run a single
 template, but several can run together: a message with a part for each template.
 
 [#template-execute]
@@ -148,6 +163,11 @@ you have not saved, Niord asks first (_Replace message?_, "The templates fill in
 and your unsaved changes to those fields are replaced. Continue?"): *Replace* goes on, *Cancel* goes
 back to the page. When the templates cannot run,
 Niord says "Could not execute the template." and the page stays as it was.
+
+A template that writes its text from the positions has nothing to write when there is none. If the
+message has a description that *Execute* would then empty, Niord says "The template has no position to
+write from and would have emptied the description. Nothing was changed. Add a position, then execute
+again." and the page stays as it was.
 
 *Cancel* at the top of the page goes back to where you came from, the start screen or the message,
 and changes nothing; when you have changed something on the page, Niord asks first. The page holds
