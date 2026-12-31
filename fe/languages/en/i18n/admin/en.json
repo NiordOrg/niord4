@@ -71,7 +71,8 @@
       "exercisesPartlyFailed": "Firing exercises updated, but {{count}} changes failed. They are tried again within the hour.",
       "exercisesPartlyFailedOne": "Firing exercises updated, but 1 change failed. It is tried again within the hour.",
       "exercisesError": "Error updating firing exercises",
-      "periodsError": "Error updating firing periods"
+      "periodsError": "Error updating firing periods",
+      "periodsRefused": "The firing periods were not saved: {{detail}}"
     }
   },
   "main": {

@@ -846,6 +846,34 @@ class FiringScheduleRestServiceITTest extends ITTest {
                 .body("findAll { it.domain.domainId == '" + SEED_FA_DOMAIN_ID + "' }.size()", is(1));
     }
 
+    @Test
+    void movingAFiringScheduleOntoADomainThatHasOneAnswers409AndMovesNothing() {
+        createFaSchedule();
+        Map<String, Object> other = scheduleBody(null, 7);
+        other.put("domain", Map.of("domainId", NO_SCHEDULE_DOMAIN_ID));
+        int id = given().auth().oauth2(accessToken()).contentType(ContentType.JSON).body(other)
+                .when().post("/rest/firing-schedules/firing-schedule/")
+                .then().statusCode(200).extract().path("id");
+        createdScheduleIds.add(id);
+
+        given().auth().oauth2(accessToken()).contentType(ContentType.JSON).body(scheduleBody(id, 9))
+                .when().put("/rest/firing-schedules/firing-schedule/" + id)
+                .then().statusCode(409)
+                .body("detail", containsString("The domain " + SEED_FA_DOMAIN_ID + " already has a firing schedule"));
+
+        given().auth().oauth2(accessToken("user")).header("NiordDomain", "niord-nw").when().get("/rest/firing-schedules/all").then().statusCode(200)
+                .body("find { it.id == " + id + " }.domain.domainId", is(NO_SCHEDULE_DOMAIN_ID))
+                .body("find { it.id == " + id + " }.scheduleDays", is(7))
+                .body("findAll { it.domain.domainId == '" + SEED_FA_DOMAIN_ID + "' }.size()", is(1));
+
+        // Saved on the domain it has, it is not refused for being there itself
+        other.put("id", id);
+        other.put("scheduleDays", 9);
+        given().auth().oauth2(accessToken()).contentType(ContentType.JSON).body(other)
+                .when().put("/rest/firing-schedules/firing-schedule/" + id)
+                .then().statusCode(200).body("scheduleDays", is(9));
+    }
+
     // ------------------------------------------------------------------------------------------- //
     // FIRING9: a schedule's days are 1 or more, or empty (the firingExerciseScheduleDays setting). A value
     // below 1 would end the run's window before today, and the next hourly run would cancel every current

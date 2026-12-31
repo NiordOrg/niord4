@@ -229,6 +229,48 @@ describe('FiringScheduleEditor', () => {
     expect(editor.saving()).toBe(false); // re-saveable
   });
 
+  it('takes no changes while it is saved, and takes them again when the save fails', () => {
+    const { fixture, host, httpTesting } = setup();
+    host.model.set({
+      mode: 'edit',
+      schedule: {
+        id: 4,
+        domain: { domainId: 'niord-da' },
+        targetDomain: { domainId: 'niord-fa' },
+        targetSeriesId: 'fa-nw',
+        scheduleDays: 5,
+        active: false,
+      },
+    });
+    fixture.detectChanges();
+    const editor = editorOf(fixture);
+    editor.form.scheduleDays().value.set(6);
+    const days = (): HTMLInputElement =>
+      document.querySelector<HTMLInputElement>('#schedule-days')!;
+    const locked = (): boolean[] => {
+      fixture.detectChanges();
+      return [
+        days().disabled,
+        document.querySelector<HTMLInputElement>('#schedule-active')!.disabled,
+        ...['source-domain', 'target-domain', 'target-series'].map((name) => {
+          const select = document.querySelector(`#schedule-${name}`)!;
+          return select.matches(':disabled, [aria-disabled="true"]');
+        }),
+      ];
+    };
+    expect(locked()).toEqual([false, false, false, false, false]);
+
+    editor.save();
+    expect(locked()).toEqual([true, true, true, true, true]);
+    expect(days().value).toBe('6');
+
+    httpTesting
+      .expectOne('/rest/firing-schedules/firing-schedule/4')
+      .flush('boom', { status: 500, statusText: 'Server Error' });
+    expect(locked()).toEqual([false, false, false, false, false]);
+    expect(editor.saveDisabled()).toBe(false);
+  });
+
   it('Enter submits through the <form> binding, not just a direct save() call', () => {
     const { fixture, host, httpTesting } = setup();
     host.model.set({ mode: 'add', schedule: { domain: { domainId: 'niord-da' }, active: false } });

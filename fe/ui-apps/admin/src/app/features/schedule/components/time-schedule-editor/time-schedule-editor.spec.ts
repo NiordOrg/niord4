@@ -1,8 +1,9 @@
+import { HttpErrorResponse } from '@angular/common/http';
 import { WritableSignal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { TranslocoService } from '@jsverse/transloco';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { of, throwError } from 'rxjs';
+import { type Observable, of, Subject, throwError } from 'rxjs';
 
 import type { Domain } from '../../../../core/domain/models/domain.model';
 import { DomainService } from '../../../../core/domain/services/domain.service';
@@ -55,7 +56,7 @@ function setup(
   timeZone: string | null = LISBON,
   date: Date = SELECTED_DATE,
 ) {
-  const update = vi.fn((fap: FiringAreaPeriods) => of(fap));
+  const update = vi.fn((fap: FiringAreaPeriods): Observable<FiringAreaPeriods> => of(fap));
   // The answer to the "unsaved changes" question Cancel asks; `true` gives the rows up.
   const discard = { result: true, confirmDiscard: vi.fn(() => Promise.resolve(discard.result)) };
   TestBed.configureTestingModule({
@@ -640,6 +641,53 @@ describe('TimeScheduleEditor', () => {
     comp.save();
     expect(update).toHaveBeenCalledTimes(2);
     expect(comp.editing()).toBe(false);
+  });
+
+  it('a refused save says why, with the reason the server gave', () => {
+    const { comp, update } = setup([]);
+    const notifications = TestBed.inject(NotificationService) as unknown as {
+      error: ReturnType<typeof vi.fn>;
+    };
+    const detail = 'Firing period 3 is not among the periods of area 7; load the day again';
+    update.mockReturnValueOnce(
+      throwError(() => new HttpErrorResponse({ status: 409, error: { status: 409, detail } })),
+    );
+    comp.startEdit();
+    comp.setFrom(0, entered(5, 0));
+    comp.save();
+
+    expect(notifications.error).toHaveBeenCalledExactlyOnceWith('schedule.toast.periodsRefused', {
+      detail,
+    });
+    expect(comp.editing()).toBe(true);
+  });
+
+  it('a row takes no changes while it is saved, and takes them again when the save fails', () => {
+    const { fixture, comp, update } = setup([
+      { id: 3, fromDate: '2026-06-15T08:00:00Z', toDate: '2026-06-15T10:00:00Z' },
+    ]);
+    const answer = new Subject<FiringAreaPeriods>();
+    update.mockReturnValueOnce(answer);
+    const host = fixture.nativeElement as HTMLElement;
+    /** Whether the time fields, the bin, Add and Clear can be used; Cancel and Save are apart. */
+    const usable = (): boolean[] => {
+      fixture.detectChanges();
+      const buttons = [...host.querySelectorAll('button')].filter(
+        (b) => !['term.cancel', 'schedule.editor.save'].includes(b.textContent.trim()),
+      );
+      return [...host.querySelectorAll('input'), ...buttons].map((control) => !control.disabled);
+    };
+    comp.startEdit();
+    comp.setTo(0, entered(12, 0));
+    const before = usable();
+    expect(before.length).toBeGreaterThanOrEqual(5);
+    expect(before).not.toContain(false);
+
+    comp.save();
+    expect(usable()).not.toContain(true);
+
+    answer.error(new Error('offline'));
+    expect(usable()).not.toContain(false);
   });
 
   it('cancel asks before it discards changed rows, and discards them without saving', async () => {
