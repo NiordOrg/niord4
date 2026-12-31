@@ -944,6 +944,37 @@
   font-size: 1.875rem;
 }
 
+/* Where nothing hovers, the star of an unselected message always shows, and the middle of
+   the thumbnail is where the symbol of a message with one position is drawn. So the star
+   stands beside the symbol, dark on a light disc. The symbol grows with the thumbnail: its
+   ring reaches about 5.5% of the thumbnail's width from the middle, hence the percentage.
+   The rest of the width is the disc (1.75rem) and a gap, on both sides of the middle, so that
+   the tap target stays the same when a selected message's star takes its place there. */
+@media (hover: none) {
+  .selection-star-overlay {
+    width: calc(11% + 3.75rem);
+  }
+  .selection-star-overlay app-message-selection-toggle {
+    width: 100%;
+  }
+  .selection-star-overlay .selection-star {
+    flex: 1;
+    text-align: center;
+  }
+  .selection-star-overlay:not(.is-selected) .selection-star {
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    min-height: 2.75rem;
+  }
+  .selection-star-overlay:not(.is-selected) .selection-star app-icon {
+    padding: 0.375rem;
+    border-radius: 9999px;
+    background: var(--niord-surface-0);
+    color: var(--niord-fg);
+  }
+}
+
 /* The width cap on a content-sized autocomplete panel (`[panelWidth]="'content'"`).
    Unlayered because the CDK injects its OWN copy of `.cdk-overlay-pane` — including
    `max-width: 100%` — as a runtime <style> outside every layer, and unlayered CSS

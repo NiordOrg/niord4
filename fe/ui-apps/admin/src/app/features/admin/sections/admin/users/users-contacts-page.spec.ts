@@ -10,6 +10,7 @@ import { APP_CONFIG } from '../../../../../core/config/app-config.token';
 import { KEYCLOAK } from '../../../../../core/auth/services/keycloak.token';
 import { LanguageService } from '../../../../../core/main-shell/services/language.service';
 import { NotificationService } from '../../../../../core/notifications/notification.service';
+import { expectRowWaitsForItsSave } from '../../../../../shared/testing/late-save-testing';
 import { provideTestTransloco } from '../../../../../shared/testing/transloco-testing';
 import { ConfirmService } from '../../../../../shared/services/confirm.service';
 import type { User } from '../../../services/api/users-api.service';
@@ -222,5 +223,30 @@ describe('UsersContactsPage', () => {
     fixture.detectChanges();
     opened();
     expect(tab.editorModel()?.user.lastName).toBe('Berg');
+  });
+
+  it('Edit user waits for a save of that user, and then opens what was saved', () => {
+    const { fixture, httpTesting } = setup(true);
+    const usersTab = fixture.debugElement.query(By.directive(UsersTab));
+    const alice = { keycloakId: 'kc-1', username: 'alice', email: 'alice@example.org' };
+    const list = () => httpTesting.expectOne((req) => req.url.includes('/users/kc-users'));
+    usersTab.componentInstance.facade.loadUsers();
+    list().flush([alice]);
+    fixture.detectChanges();
+    expectRowWaitsForItsSave({
+      fixture,
+      httpTesting,
+      page: usersTab.componentInstance,
+      editor: usersTab.query(By.directive(UserEditor)).componentInstance,
+      editLabel: 'admin.users.editUser',
+      answerOpening: () => {
+        const own = [
+          '/rest/users/kc-user/kc-1/kc-groups',
+          '/rest/mailing-lists/search?username=alice',
+        ];
+        own.forEach((url) => httpTesting.match(url).forEach((read) => read.flush([])));
+      },
+      answerList: () => list().flush([{ ...alice, lastName: 'Berg' }]),
+    });
   });
 });

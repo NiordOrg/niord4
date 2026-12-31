@@ -275,6 +275,22 @@ describe('PublicationIssueDraftDialog', () => {
     expect(text()).toContain('admin.publications.issueDraft.wouldMatchUnknown');
   });
 
+  it.each([
+    [0, 'admin.publications.issueDraft.wouldMatchCount'],
+    [1, 'admin.publications.issueDraft.wouldMatchCountOne'],
+    [2, 'admin.publications.issueDraft.wouldMatchCount'],
+  ])('words a count of %s in its own number', async (wouldMatchCount, key) => {
+    const fixture = await setup();
+    await openWith(fixture, { recovered: false });
+    fixture.httpTesting
+      .expectOne('/rest/publication-series/series/weekly-ntm/issue-draft?lang=en')
+      .flush({ ...DRAFT, wouldMatchCount });
+    await fixture.fixture.whenStable();
+
+    const counts = [...panel()!.querySelectorAll('dd')].map((dd) => dd.textContent.trim());
+    expect(counts).toContain(key);
+  });
+
   it('renders a warning through the mapping, and an unknown one as itself', async () => {
     const fixture = await setup();
     await openWith(fixture, { recovered: false });

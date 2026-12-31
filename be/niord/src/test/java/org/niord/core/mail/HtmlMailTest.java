@@ -522,4 +522,33 @@ public class HtmlMailTest {
             assertTrue(mail.getHtmlText().contains("<p>Hi</p>"), mail.getHtmlText());
         }
     }
+
+    // ------------------------------------------------------------------
+    // Code blocks
+    // ------------------------------------------------------------------
+
+    /** A code block keeps its line breaks and its spaces in both versions of the mail, whatever stands around it. */
+    @Test
+    public void aCodeBlockKeepsItsLinesInTheHtmlAndInThePlainText() throws IOException {
+        String block = "buoy A   5 m\n\n  buoy BB  7 m";
+        String html = "<html><body><p>before   it</p><pre><code>" + block + "</code></pre><p>after</p></body></html>";
+
+        HtmlMail mail = HtmlMail.fromHtml(html, BASE_URI, HtmlMail.StyleHandling.INLINE_STYLES, true);
+
+        assertTrue(mail.getHtmlText().contains("<pre><code>" + block + "</code></pre>"), mail.getHtmlText());
+        assertEquals("before it\n" + block + "\nafter", mail.getPlainText().trim());
+    }
+
+    /** A line of a code block is not wrapped in the plain text, and the text after the block is. */
+    @Test
+    public void aLongLineOfACodeBlockIsNotWrappedInThePlainText() throws IOException {
+        String line = "position ".repeat(12) + "end";
+        String html = "<html><body><pre>" + line + "</pre><p>" + line + "</p></body></html>";
+
+        HtmlMail mail = HtmlMail.fromHtml(html, BASE_URI, HtmlMail.StyleHandling.INLINE_STYLES, true);
+
+        String[] lines = mail.getPlainText().trim().split("\n");
+        assertEquals(line, lines[0]);
+        assertEquals(3, lines.length, mail.getPlainText());
+    }
 }

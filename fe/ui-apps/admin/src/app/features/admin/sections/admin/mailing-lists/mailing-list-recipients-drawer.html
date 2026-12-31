@@ -4,6 +4,7 @@
   header="admin.mailingLists.recipients.title"
   size="xwide"
   [dirty]="dirty()"
+  [saving]="savingUsers() || savingContacts()"
   (closed)="closed.emit()"
 >
   @if (mailingList()) {

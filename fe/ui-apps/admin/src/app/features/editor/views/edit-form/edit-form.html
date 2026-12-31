@@ -124,10 +124,10 @@
             @if (fields.showAttachmentsField() || facade.uploadingIn('attachments')) {
               <app-attachments-field />
             }
-            @if (fields.showField('publication')) {
+            @if (fields.showPublicationField()) {
               <app-publication-field />
             }
-            @if (fields.showField('source')) {
+            @if (fields.showSourceField()) {
               <app-source-field [sourcesField]="form.sources" />
             }
             @if (fields.showLayoutField() || facade.uploadingIn('layout')) {

@@ -395,7 +395,7 @@ class MessageMailServiceITTest extends ITTest {
     /**
      * The production template prints the texts of a message unescaped. They are cleaned first: a script, an
      * event handler, a style, a class outside the message-HTML vocabulary, a foreign image and a {@code data:}
-     * image in the details do not reach the mail; ordinary formatting, the position table's classes and the
+     * image in the details do not reach the mail; ordinary formatting, the lines of a code block, the position table's classes and the
      * application's own images do, and a root-relative link or image becomes absolute. FAILS on the pre-fix
      * code, which mailed the details as the editor wrote them.
      */
@@ -414,7 +414,7 @@ class MessageMailServiceITTest extends ITTest {
         message.setDescs(new ArrayList<>(List.of(desc)));
         MessagePartDescVo partDesc = new MessagePartDescVo();
         partDesc.setLang("en");
-        partDesc.setDetails("<p>IT <strong>bold</strong></p><ul><li>it-item</li></ul>"
+        partDesc.setDetails("<p>IT <strong>bold</strong></p><pre><code>it-A   5 m\nit-BB  7 m</code></pre><ul><li>it-item</li></ul>"
                 + "<table><tbody><tr><td>it-cell</td></tr></tbody></table>"
                 + "<p><a href=\"/rest/repo/file/messages/it/notice.pdf\">it-notice</a></p>"
                 + "<table class=\"positions it-unknown\"><tbody><tr><td class=\"pos-col\">it-pos</td></tr></tbody></table>"
@@ -445,6 +445,8 @@ class MessageMailServiceITTest extends ITTest {
         String html = mails.get(0).getHtmlContents();
         assertTrue(html.contains("IT title"), "the title must be in the mail; body was: " + html);
         assertTrue(html.contains("<strong>bold</strong>"), html);
+        assertTrue(html.contains("<pre><code>it-A   5 m\nit-BB  7 m</code></pre>"),
+                "a code block keeps its lines and its spaces: " + html);
         assertTrue(html.contains("<li>it-item</li>"), html);
         assertTrue(html.contains("<td>it-cell</td>"), html);
         assertTrue(html.contains("<p>it-clicked</p>"), html);

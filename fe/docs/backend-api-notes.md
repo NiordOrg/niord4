@@ -752,7 +752,8 @@ Dictionary entries are the runtime override layer for UI text.
   preview read them), `unchanged` (a count) and `refused` (`dictionary`, `key`, `reason`; an entry
   with no translation is refused, a blank value is not). `longValues` leaves out an empty long value,
   so a language in `incoming.values` with no `incoming.longValues` entry clears the row's long value.
-  A malformed file answers 400 with the parser's message as the problem document's `detail`.
+  A file that is not a `.json` file, is not valid JSON or does not hold a list of dictionaries answers
+  400, and the problem document's `detail` names the file and says which, as the upload does.
   `POST /dictionaries/upload-dictionaries` takes the same file plus two optional text fields, `add`
   and `overwrite`, each a JSON array: `add` of `{ "dictionary": …, "key": … }`, `overwrite` of
   `{ "dictionary": …, "key": …, "basedOn": … }` with `basedOn` optional. The job adds only the
@@ -777,8 +778,9 @@ job …` instead.
   `basedOn` — `sha256:<hex>` of the row's content as the preview read it), `unchanged` (paths) and
   `refused` (`path`, `reason`: the backend's script check, the template check or a path it does not
   accept, reasons joined). Paths are compared case-insensitively, as `findByPath` and the template
-  loader compare them. A malformed file answers 400 with the parser's message as the problem
-  document's `detail`. `POST /script-resources/upload-script-resources` takes the same file plus two
+  loader compare them. A file that is not a `.json` file, is not valid JSON or does not
+  hold a list of script resources answers 400, and the problem document's `detail` names the file and
+  says which, as the upload does. `POST /script-resources/upload-script-resources` takes the same file plus two
   optional text fields, `add` and `overwrite`, each a JSON array: `add` of paths, `overwrite` of
   paths or `{ "path": …, "basedOn": … }`. The job adds only the missing paths `add` names and
   overwrites only the paths `overwrite` names; an overwrite whose `basedOn` no longer matches the

@@ -25,6 +25,8 @@
     (saved)="onEditorSaved($event)"
     (cancelled)="onEditorCancel()"
     (dirtyChange)="editorDirty.set($event)"
+    (savingChange)="editorSaving.set($event)"
+    (unanswered)="refresh()"
     (typeChange)="liveType.set($event)"
   />
 </app-master-detail-tree-admin>

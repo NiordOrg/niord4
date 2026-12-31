@@ -225,8 +225,9 @@ admin page.
   areas and cancellations it could not do and of periods in areas without a published firing area
   message: a clean run toasts success, any failure a warning with their sum, and such periods a warning
   with their number. The row is disabled while the request runs.
-- A refused save or delete toasts the backend's reason. A domain has one firing schedule at most:
-  creating a second one, and moving a schedule onto a domain that has one, are both answered 409.
+- A saved schedule toasts `admin.schedules.toast.saved`; a refused save or delete toasts the backend's
+  reason. A domain has one firing schedule at most: creating a second one, and moving a schedule onto
+  a domain that has one, are both answered 409.
 - The form is locked while its save runs, because the answer closes the drawer.
 
 ---
@@ -269,7 +270,7 @@ names the types.
 
 **Import previews before it writes.** The cog's Import takes one `.json` file in the export format
 and first asks the backend what importing it would do (`import-preview`, which writes nothing; see
-[../backend-api-notes.md](../backend-api-notes.md) → _Dictionaries_). The dialog then lists the keys
+[../backend-api-notes.md](../backend-api-notes.md) → _Dictionaries_). A file of another type is refused in the dialog, with a message. The dialog then lists the keys
 the file would add, grouped by dictionary and ticked — except a key an operator deleted here, which
 is marked as such and offered unticked, so restoring one key does not bring back every key an
 operator removed; the keys it would overwrite, unticked, each as a table of what the overwrite
@@ -373,7 +374,7 @@ a warning and never blocks Save: what uses a script may be set up before the scr
   editor; a revision written before the source was recorded leaves it empty.
 - **Import previews before it writes.** The cog's Import takes one `.json` file in the export format
   and first asks the backend what importing it would do (`import-preview`, which writes nothing; see
-  [../backend-api-notes.md](../backend-api-notes.md) → _Script resources_). The dialog then lists the
+  [../backend-api-notes.md](../backend-api-notes.md) → _Script resources_). A file of another type is refused in the dialog, with a message. The dialog then lists the
   paths the file would add, ticked, each marked when the missing-path report lists it, with an
   action that ticks only those (what a release's README advises); the paths it would overwrite,
   unticked, each with a side-by-side diff of the deployment's row (left) against the file (right);
@@ -716,7 +717,7 @@ The value control is chosen from the setting's declared `type` by **exact, case-
 - The backend refuses a value the setting does not take (400): an address, the mail filter, a number
   outside its range, a `${...}` token. The error toast then carries the backend's sentence, and the
   drawer stays open.
-- A successful save is deliberately silent — no toast, unlike other sections. A failed save shows an
+- A successful save toasts `admin.settings.toast.saved` and closes the drawer. A failed save shows an
   error and keeps the drawer open. Every close path, Cancel included, refetches the list.
 - The drawer edits a **deep copy** of the row, so the list is never mutated before a save lands.
 

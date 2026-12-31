@@ -33,6 +33,7 @@ import {
   lengthErrorAny,
 } from '../../../../../shared/forms/length-counter/length-counter';
 import { latitudeError, longitudeError } from '../../../../../shared/forms/position-limits';
+import { wasUnanswered } from '../../../../../shared/api/unanswered';
 import { Icon } from '../../../../../shared/icons/icon';
 import {
   emptyFeatureCollection,
@@ -45,6 +46,7 @@ import {
   type MessageSortingType,
 } from '../../../services/api/areas-admin-api.service';
 import { RefusalNoticeService } from '../../../services/refusal-notice.service';
+import { RunningSavesService } from '../../../services/running-saves.service';
 
 export interface AreaEditorModel {
   readonly mode: 'add' | 'edit';
@@ -113,6 +115,7 @@ const EMPTY: AreaFormModel = {
 export class AreaEditor {
   private readonly api = inject(AreasAdminApiService);
   private readonly notifications = inject(NotificationService);
+  private readonly runningSaves = inject(RunningSavesService);
   private readonly refusals = inject(RefusalNoticeService);
   private readonly config = inject(APP_CONFIG);
   private readonly domain = inject(DomainFacade);
@@ -125,6 +128,11 @@ export class AreaEditor {
   readonly cancelled = output<void>();
   /** Mirrors the unsaved-changes state so the page can gate Move up/down (only while pristine). */
   readonly dirtyChange = output<boolean>();
+
+  /** Mirrors whether the save of the open entry runs, for the question asked before it is left. */
+  readonly savingChange = output<boolean>();
+  /** A save had no answer, so what the page has read may be out of date. */
+  readonly unanswered = output<void>();
 
   protected readonly saving = signal(false);
   protected readonly editorFieldCandidates = EDITOR_FIELD_CANDIDATES;
@@ -235,6 +243,7 @@ export class AreaEditor {
     // Dirty is only meaningful while an area is open: with no model the baseline is empty, so
     // `changed()` reads true against the EMPTY form and would spuriously arm the discard guard.
     effect(() => this.dirtyChange.emit(this.model() !== undefined && this.changed()));
+    effect(() => this.savingChange.emit(this.model() !== undefined && this.saving()));
   }
 
   private rebuildForm(model: AreaEditorModel): void {
@@ -327,19 +336,26 @@ export class AreaEditor {
     };
     const request = model.mode === 'add' ? this.api.create(area) : this.api.update(area);
     this.saving.set(true);
-    request.subscribe({
+    this.runningSaves.track('area', model.area.id, request).subscribe({
       next: () => {
         this.notifications.success('admin.areas.toast.saved');
         this.saved.emit(model);
       },
       error: (error: unknown) => {
         // Another entry opened since has a save of its own.
-        if (this.model() === model) this.saving.set(false);
+        const open = this.model() === model;
+        if (open) this.saving.set(false);
+        const entry = open ? undefined : descs[0]?.name;
+        if (wasUnanswered(error)) {
+          this.refusals.unanswered(entry);
+          this.unanswered.emit();
+          return;
+        }
         this.refusals.tell(
           error,
           'admin.areas.toast.saveRefused',
           'admin.areas.toast.saveError',
-          this.model() === model ? undefined : descs[0]?.name,
+          entry,
         );
       },
     });

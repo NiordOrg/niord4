@@ -1415,17 +1415,25 @@ describe('OneOffEditor — an answer about the publication open before', () => {
     const { fixture, httpTesting } = await openFirst(EXISTING);
     let hidden = 0;
     fixture.componentInstance.hidden.subscribe(() => hidden++);
+    const error = vi.spyOn(TestBed.inject(NotificationService), 'error');
+    confirmDiscard.mockClear();
     await retype(fixture, 'https://example.invalid/j', 'https://example.invalid/k');
     buttonLabelled('save').click();
     TestBed.tick();
     const late = httpTesting.expectOne(`${BASE}/one-off-publications/journal-number`);
     const drawerPane = pane()!;
+    drawerPane.querySelector<HTMLButtonElement>('header button')!.click();
+    expect(confirmDiscard).toHaveBeenCalledExactlyOnceWith('shared.discard.saving');
     fixture.componentRef.setInput('model', undefined);
     await fixture.whenStable();
     endSlideOut(drawerPane);
 
     late.flush({ code: 'OTHER' }, { status: 400, statusText: 'Bad Request' });
     expect(hidden).toBe(1);
+    expect(error).toHaveBeenCalledExactlyOnceWith('admin.shell.aboutEntry', {
+      entry: 'Journal number',
+      notice: 'admin.publications.oneOff.toast.saveError',
+    });
   });
 
   /** The same publication, opened again before its save was answered, was opened on the old values. */

@@ -184,7 +184,8 @@ you have changed since the message was opened.
 Click a row to open it. An open row says "editing…" and shows the field's editor below it; click
 the row again to close it. You can also work with the keyboard: with a row selected, the right
 arrow opens it, the left arrow closes it, Space or Enter opens or closes it, and the up and down
-arrows move to the previous or next row. Tab and Shift+Tab move between the inputs of an open row.
+arrows move to the previous or next row. Tab reaches the rows at the first one, _Type_, or at the one
+you last moved to with the arrows. Tab and Shift+Tab move between the inputs of an open row.
 *Expand all fields* and *Collapse all fields* in the _Actions_ menu open or close every row.
 
 image::EditorFieldAreasCollapsed.png[The Areas field when closed, 494]
@@ -211,8 +212,8 @@ administrator has set up the domain: a general set of fields, one set for NWs an
 fields switched on or off by the message's areas, categories and message series. A message in a
 firing area, for example, also offers the part types _Prohibition_ and _Signals_. The fields that
 are shown can change while you work, for example when you choose another area. _References_, _Charts_,
-_Attachments_ and _Layout_ are always shown on a message that has something in them, and _Event dates_ on a
-part that has them.
+_Attachments_, _Publication_, _Source_ and _Layout_ are always shown on a message that has something in them,
+and _Event dates_ on a part that has them.
 
 To use a field that is not shown, click *Manage optional fields…* below the panels. The menu lists
 the fields the domain's set-up leaves out; a dot marks the ones you have added (_Layout_ in the picture).
@@ -238,7 +239,14 @@ nothing is saved. The server checks more, such as how large the positions are
 (<<position-editor-limits>>). When it refuses the message, the text "The message was not saved:" is
 followed by the reason, and your changes stay in the editor. The reason comes from the server and is
 in English. If your session has ended, the message is not saved either, and Niord says how to keep your
-changes (<<session-expired>>).
+changes (<<session-expired>>). If the connection breaks while a message is being saved, Niord says "Error
+saving message", though the server may have stored it. Your changes stay in the editor: click *Save* again
+when the connection is back, and the same message is saved with them.
+
+If you click *Save* just after you have changed the number, the type, the message series, an area or a
+category, Niord first makes the ID, the title and the promulgations that follow from it, so the save can take
+a moment longer. If that fails, the message is saved all the same, and a notice asks you to check its ID and
+promulgations.
 
 * Saving a _Verified_ message makes it a _Draft_ again, because it must be verified anew. Niord
   asks you first: "Saving a verified message reverts it to Draft. Continue?".
@@ -371,7 +379,8 @@ Click *Add reference* to add a row. In each row:
   the ID of a message Niord does not find, is not a reference: when you leave the field, a line in
   red under it says so, and the row is left out when you save the message. A notice then names the
   text that was left out. If you click *Save* while Niord is still looking for the ID, it saves when
-  the answer has come.
+  the answer has come. If the ID could not be looked up, because the connection was broken, *Save* looks it
+  up again. If that fails too, nothing is saved, and a notice names the ID: try again, or clear the ID.
 * The type of the reference: _(reference)_, _(repetition)_, _(repetition with new time)_,
   _(cancelled)_ or _(updated repetition)_. It says how the two messages relate.
 * *Description*: an optional text in each language.

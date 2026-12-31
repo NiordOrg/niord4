@@ -22,6 +22,7 @@ import {
 } from '../../../services/api/contacts-api.service';
 import { ADMIN_PAGE_SIZE, ADMIN_TEXT_FILTER_DEBOUNCE_MS } from '../../../utils/kit-constants';
 import { clampPageToTotal } from '../../../utils/server-page-clamp';
+import { RunningSavesService } from '../../../services/running-saves.service';
 import { ContactEditor, ContactEditorModel } from './contact-editor';
 import { ImportEmailsDialog } from './import-emails-dialog';
 import { LanguageFlag } from '../../../../../shared/components/language-flag/language-flag';
@@ -57,6 +58,7 @@ export class ContactsTab {
   private readonly downloads = inject(TicketedDownloadService);
   private readonly confirm = inject(ConfirmService);
   private readonly notifications = inject(NotificationService);
+  private readonly runningSaves = inject(RunningSavesService);
   private readonly transloco = inject(TranslocoService);
 
   protected readonly filter = signal('');
@@ -99,6 +101,7 @@ export class ContactsTab {
       .pipe(debounceTime(ADMIN_TEXT_FILTER_DEBOUNCE_MS), takeUntilDestroyed())
       .subscribe((value) => this.commitFilter(value));
     this.search();
+    this.runningSaves.rereadAfterEarlierSaves('contact', () => this.searchAfterSave());
   }
 
   protected onFilterInput(value: string): void {
@@ -171,9 +174,13 @@ export class ContactsTab {
     this.editorModel.set({ mode: 'add', contact: { email: '' } });
   }
 
+  /** The row is from before the last save, which may still run; saved again, it would undo it. */
+  protected waitsForSave(contact: Contact): boolean {
+    return this.rowsOutdated() || this.runningSaves.isRunning('contact', contact.id);
+  }
+
   protected editContact(contact: Contact): void {
-    // A row from before the last save would, saved again, undo it.
-    if (this.rowsOutdated()) return;
+    if (this.waitsForSave(contact)) return;
     this.editorModel.set({ mode: 'edit', contact });
   }
 
@@ -199,6 +206,11 @@ export class ContactsTab {
   /** Closes the drawer of what was saved; one opened since stays, with what is typed in it. */
   protected onEditorSaved(saved: ContactEditorModel): void {
     this.editorModel.update((open) => (open === saved ? undefined : open));
+    this.searchAfterSave();
+  }
+
+  /** The rows stay on the screen while the search runs, so they are marked as from before the save. */
+  private searchAfterSave(): void {
     this.rowsOutdated.set(true);
     this.search();
   }

@@ -82,6 +82,12 @@ export class MessageIdField
     return this.shouldSearch(text) && this.searched() !== text && !this.fetchError();
   });
 
+  /** The typed text whose look-up failed, so that it is not known whether it is an id; empty when none. */
+  readonly failedText = computed(() => {
+    const text = this.unresolvedText();
+    return this.shouldSearch(text) && this.fetchError() ? text : '';
+  });
+
   /** Why the text left in the box is no value: no message has that id, or the search failed. */
   protected readonly noteKey = computed(() => {
     if (!this.left() || !this.unresolvedText() || this.lookingUp()) {
@@ -172,6 +178,15 @@ export class MessageIdField
       this.searchNow(this.unresolvedText());
     }
     this.markTouched();
+  }
+
+  /** Asks once more for the text whose look-up failed. */
+  lookUpAgain(): void {
+    const text = this.failedText();
+    if (text) {
+      this.fetchError.set(false);
+      this.searchNow(text);
+    }
   }
 
   /** Primitive `(select)`: adopt the picked suggestion. */

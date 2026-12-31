@@ -17,6 +17,7 @@ import type { Domain } from '../../../../../core/domain/models/domain.model';
 import { DomainMultiselectField } from '../../../../../core/domain/components/domain-multiselect-field/domain-multiselect-field';
 import { LanguageService } from '../../../../../core/main-shell/services/language.service';
 import { NotificationService } from '../../../../../core/notifications/notification.service';
+import { wasUnanswered } from '../../../../../shared/api/unanswered';
 import { problemDetail } from '../../../../../shared/api/problem-detail';
 import { MessageIdField } from '../../../../messages/components/message-id-field/message-id-field';
 import { EditorFieldsGrid } from '../../../components/editor-fields-grid/editor-fields-grid';
@@ -32,6 +33,7 @@ import { LocalizedTextInput } from '../../../components/localized-text-input/loc
 import { RequiredNameHint } from '../../../components/required-name-hint/required-name-hint';
 import { EDITOR_FIELD_CANDIDATES } from '../../../utils/editor-field-candidates';
 import { RefusalNoticeService } from '../../../services/refusal-notice.service';
+import { RunningSavesService } from '../../../services/running-saves.service';
 import { CategoryTemplateResultDialog } from './category-template-result-dialog';
 
 export interface CategoryEditorModel {
@@ -103,6 +105,7 @@ const EMPTY: CategoryFormModel = {
 export class CategoryEditor {
   private readonly api = inject(CategoriesAdminApiService);
   private readonly notifications = inject(NotificationService);
+  private readonly runningSaves = inject(RunningSavesService);
   private readonly refusals = inject(RefusalNoticeService);
   private readonly language = inject(LanguageService);
 
@@ -116,6 +119,11 @@ export class CategoryEditor {
   readonly typeChange = output<CategoryType>();
 
   private readonly resultDialog = viewChild.required(CategoryTemplateResultDialog);
+
+  /** Mirrors whether the save of the open entry runs, for the question asked before it is left. */
+  readonly savingChange = output<boolean>();
+  /** A save had no answer, so what the page has read may be out of date. */
+  readonly unanswered = output<void>();
 
   protected readonly saving = signal(false);
   protected readonly testing = signal(false);
@@ -180,6 +188,7 @@ export class CategoryEditor {
     });
     // Dirty is only meaningful while a category is open (the empty-state baseline reads dirty).
     effect(() => this.dirtyChange.emit(this.model() !== undefined && this.changed()));
+    effect(() => this.savingChange.emit(this.model() !== undefined && this.saving()));
     // Mirror the live type to the page (drives the toolbar Add-disabled state) while a model is open.
     effect(() => {
       const type = this.formModel().type;
@@ -259,19 +268,26 @@ export class CategoryEditor {
     const category = this.buildCategory();
     const request = model.mode === 'add' ? this.api.create(category) : this.api.update(category);
     this.saving.set(true);
-    request.subscribe({
+    this.runningSaves.track('category', model.category.id, request).subscribe({
       next: () => {
         this.notifications.success('admin.categories.toast.saved');
         this.saved.emit(model);
       },
       error: (error: unknown) => {
         // Another entry opened since has a save of its own.
-        if (this.model() === model) this.saving.set(false);
+        const open = this.model() === model;
+        if (open) this.saving.set(false);
+        const entry = open ? undefined : category.descs?.[0]?.name;
+        if (wasUnanswered(error)) {
+          this.refusals.unanswered(entry);
+          this.unanswered.emit();
+          return;
+        }
         this.refusals.tell(
           error,
           'admin.categories.toast.saveRefused',
           'admin.categories.toast.saveError',
-          this.model() === model ? undefined : category.descs?.[0]?.name,
+          entry,
         );
       },
     });

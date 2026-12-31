@@ -40,9 +40,13 @@ import {
 import {
   ISSUE_BUSY,
   ISSUE_CITED,
+  ISSUE_NOT_OPEN,
   NO_CODE,
+  RELEASE_UNANSWERED,
+  RELEASE_UNANSWERED_NOT_READ,
   STALE_VERSION,
   UPLOAD_FAILED,
+  gotNoAnswer,
   issueCitationsOf,
   unacknowledgedWarningsOf,
   type CitingMessage,
@@ -317,6 +321,17 @@ export class IssueDetailFacade {
    * while it runs.
    */
   private readonly action = signal<IssueAction | undefined>(undefined);
+
+  /**
+   * The last release sent from here that got no answer, until something says what became of it.
+   *
+   * The server may have published the issue all the same, and only a read tells. `asked` is true while the next
+   * read has to: until then the release counts as running. `refusal` is the code of a later write the server
+   * refused because the issue had moved on, which that very release can be the reason for.
+   */
+  private unansweredRelease:
+    | { asked: boolean; refusal?: string; readonly onPublished?: () => void }
+    | undefined;
 
   /** The last mutation that failed, for the screen to name rather than swallow. */
   private readonly actionError = signal<string | undefined>(undefined);
@@ -1012,6 +1027,14 @@ export class IssueDetailFacade {
         takeUntilDestroyed(),
       )
       .subscribe(() => this.refreshTick.update((tick) => tick + 1));
+
+    toObservable(computed(() => (this.readSettled() ? this.state() : undefined)))
+      .pipe(takeUntilDestroyed())
+      .subscribe((state) => {
+        if (state) {
+          this.tellUnansweredRelease(state);
+        }
+      });
   }
 
   readonly lastActionError = computed(() => this.actionError());
@@ -1127,6 +1150,12 @@ export class IssueDetailFacade {
   );
 
   load(publicId: string): void {
+    if (publicId !== this.publicId()) {
+      if (this.unansweredRelease?.asked) {
+        this.action.set(undefined);
+      }
+      this.unansweredRelease = undefined;
+    }
     this.publicId.set(publicId);
     // The instant belongs to ONE issue as much as the previews below do: a
     // planned cut-off carried across would key the first read of the next issue
@@ -1181,9 +1210,10 @@ export class IssueDetailFacade {
    *   click. A refusal leaves both alone and the dialog holds what was typed.
    *   The result carries the two facts the screen cannot see from the refetch
    *   alone: the instant membership was frozen, and the successor the release
-   *   opened.
+   *   opened. It is absent where the answer was lost and the issue, read again,
+   *   turned out to be published.
    */
-  publish(request: PublishRequest, onPublished?: (result: PublishResult) => void): void {
+  publish(request: PublishRequest, onPublished?: (result?: PublishResult) => void): void {
     const publicId = this.publicId();
     if (!publicId || this.working()) {
       return;
@@ -1195,11 +1225,17 @@ export class IssueDetailFacade {
 
     this.api.publishIssue(publicId, { ...request, version: this.heldVersion() }).subscribe({
       next: (result) => {
+        this.unansweredRelease = undefined;
         this.action.set(undefined);
         this.refreshTick.update((tick) => tick + 1);
         onPublished?.(result);
       },
       error: (response: { error?: { code?: string; message?: string }; status?: number }) => {
+        if (gotNoAnswer(response) && this.publicId() === publicId) {
+          this.unansweredRelease = { asked: false, onPublished: () => onPublished?.() };
+          this.askWhatBecameOfRelease();
+          return;
+        }
         this.action.set(undefined);
         this.actionError.set(refusalCode(response));
         this.actionDetails.set(publicationErrorParams(response));
@@ -1579,12 +1615,75 @@ export class IssueDetailFacade {
    * sentence saying it is not. Every other refusal leaves the screen alone:
    * re-reading after a rule refusal would replace the state the admin is
    * looking at with the same state they were already looking at.
+   *
+   * After a release that got no answer, the refusal can be about that very
+   * release. So it is not said before the read has told.
    */
   private rereadIfBehind(response: { error?: { code?: string } }): void {
     const code = response?.error?.code;
-    if (code === STALE_VERSION || code === ISSUE_BUSY) {
+    const behind = code === STALE_VERSION || code === ISSUE_BUSY;
+    if (this.unansweredRelease && (behind || code === ISSUE_NOT_OPEN)) {
+      this.askWhatBecameOfRelease(code);
+    } else if (behind) {
       this.refreshTick.update((tick) => tick + 1);
     }
+  }
+
+  /** Read the issue to learn what became of the unanswered release, which counts as running until then. */
+  private askWhatBecameOfRelease(refusal?: string): void {
+    if (!this.unansweredRelease) {
+      return;
+    }
+    this.unansweredRelease.asked = true;
+    this.unansweredRelease.refusal = refusal;
+    this.actionError.set(undefined);
+    this.actionMessage.set(undefined);
+    this.action.set('publish');
+    this.refreshTick.update((tick) => tick + 1);
+  }
+
+  /**
+   * Say what a finished read tells about the unanswered release.
+   *
+   * Published is published, whichever read shows it. While the server is still at work the answer is yet to come,
+   * and the screen goes on asking. An issue that is open leaves it unknown: the request may never have arrived.
+   */
+  private tellUnansweredRelease(state: IssueDetailState): void {
+    const release = this.unansweredRelease;
+    if (!release || !state.issue) {
+      return;
+    }
+    if (state.issue.status !== 'OPEN') {
+      this.unansweredRelease = undefined;
+      if (release.asked) {
+        this.action.set(undefined);
+      }
+      this.clearError();
+      if (state.issue.status === 'PUBLISHED') {
+        release.onPublished?.();
+      }
+      return;
+    }
+    if (!release.asked) {
+      return;
+    }
+    this.action.set(undefined);
+    if (state.inFlight) {
+      return;
+    }
+    if (state.error || this.periodProblem() !== undefined) {
+      // Still to be told: by the next read that is answered.
+      this.actionError.set(RELEASE_UNANSWERED_NOT_READ);
+      return;
+    }
+    if (release.refusal === STALE_VERSION) {
+      // Open, and moved on all the same: that was somebody else, and the release can no longer succeed.
+      this.unansweredRelease = undefined;
+      this.actionError.set(STALE_VERSION);
+      return;
+    }
+    release.asked = false;
+    this.actionError.set(RELEASE_UNANSWERED);
   }
 
   /** @param noCode the code to keep for a refusal that names none. */
@@ -1603,6 +1702,8 @@ export class IssueDetailFacade {
 
     call(publicId).subscribe({
       next: () => {
+        // Accepted under the revision held here, so the unanswered release did not happen and no longer can.
+        this.unansweredRelease = undefined;
         this.action.set(undefined);
         this.refreshTick.update((tick) => tick + 1);
         onDone?.();

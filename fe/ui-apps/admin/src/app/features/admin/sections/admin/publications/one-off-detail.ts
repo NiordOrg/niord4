@@ -38,6 +38,7 @@ import {
   auditActorKey,
   changedSettings,
   type ChangedSetting,
+  fileLanguage,
   ownerTransfer,
 } from './publication-status';
 import {
@@ -404,19 +405,26 @@ export class OneOffDetail {
   protected readonly primaryLang = computed(() => this.fileRows()[0]?.lang);
 
   /**
-   * When the current file was put there, where the history says so.
+   * When the current file of a language was put there, where the history says so.
    *
    * Taken from the audit rather than from the file, because there is no file
-   * metadata on the wire — an upload is recorded, and the most recent record is
-   * the one that describes what is on the page now.
+   * metadata on the wire — an upload is recorded, as is the replacement of a
+   * published file, and the most recent record is the one that describes what is
+   * on the page now. The one file for all languages is filed under one of them,
+   * and any record is about it.
    */
-  protected readonly uploadedAt = computed(() => {
-    const entry = this.facade
+  protected uploadedAt(lang: string): number | undefined {
+    const perLanguage = this.perLanguageFiles();
+    return this.facade
       .audit()
-      .filter((row) => row.action === 'FILE_UPLOADED' && row.created !== undefined)
-      .sort((a, b) => (b.created ?? 0) - (a.created ?? 0))[0];
-    return entry?.created;
-  });
+      .filter((row) => row.action === 'FILE_UPLOADED' || row.action === 'FILE_REPLACED_MANUALLY')
+      .filter((row) => !perLanguage || fileLanguage(row) === lang)
+      .reduce<number | undefined>(
+        (latest, { created }) =>
+          created === undefined ? latest : Math.max(created, latest ?? created),
+        undefined,
+      );
+  }
 
   /** The citation the publication prints on a message, in the reader's language. */
   protected readonly referenceFormat = computed(() => {

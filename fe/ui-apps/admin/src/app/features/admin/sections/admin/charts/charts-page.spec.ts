@@ -10,7 +10,10 @@ import { NotificationService } from '../../../../../core/notifications/notificat
 import { DomainFacade } from '../../../../../core/domain/facades/domain.facade';
 import { provideFakeAuthFacade } from '../../../../../shared/testing/fake-auth';
 import { provideTestTransloco } from '../../../../../shared/testing/transloco-testing';
-import { expectPageKeepsTheOpenEntry } from '../../../../../shared/testing/late-save-testing';
+import {
+  expectPageKeepsTheOpenEntry,
+  expectRowWaitsForItsSave,
+} from '../../../../../shared/testing/late-save-testing';
 import type { Chart } from '../../../services/api/charts-admin-api.service';
 import { JsonImportDialog } from '../../../components/json-import-dialog/json-import-dialog';
 import { ChartsPage } from './charts-page';
@@ -168,5 +171,42 @@ describe('ChartsPage', () => {
     const { fixture, httpTesting } = setup();
     httpTesting.expectOne('/rest/charts/all').flush([]);
     expectPageKeepsTheOpenEntry(fixture, ChartEditor);
+  });
+
+  it('Edit chart waits for a save of that chart, and then opens what was saved', () => {
+    const { fixture, httpTesting } = setup();
+    const list = (name: string) =>
+      httpTesting.expectOne('/rest/charts/all').flush([chart('101', { name })]);
+    list('Skagerrak');
+    fixture.detectChanges();
+    expectRowWaitsForItsSave({
+      fixture,
+      httpTesting,
+      page: fixture.componentInstance,
+      editor: fixture.debugElement.query(By.directive(ChartEditor)).componentInstance,
+      editLabel: 'admin.charts.editChart',
+      answerOpening: () => undefined,
+      answerList: () => list('Kattegat'),
+    });
+  });
+
+  it('opened anew while a save runs, it reads the list again when the save is answered', () => {
+    const { fixture, httpTesting } = setup();
+    httpTesting.expectOne('/rest/charts/all').flush([chart('101')]);
+    fixture.detectChanges();
+    fixture.nativeElement.querySelector('button[aria-label="admin.charts.editChart"]').click();
+    fixture.detectChanges();
+    const editor = fixture.debugElement.query(By.directive(ChartEditor)).componentInstance;
+    editor.saveDisabled = () => false;
+    editor.save();
+    const save = httpTesting.expectOne('/rest/charts/chart/101');
+
+    const later = TestBed.createComponent(ChartsPage);
+    later.detectChanges();
+    httpTesting.expectOne('/rest/charts/all').flush([chart('101')]);
+    fixture.componentInstance['facade'].refresh = () => undefined;
+    save.flush({});
+    later.detectChanges();
+    httpTesting.expectOne('/rest/charts/all').flush([chart('101', { name: 'Saved' })]);
   });
 });

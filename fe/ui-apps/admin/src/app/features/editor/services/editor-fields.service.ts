@@ -208,6 +208,8 @@ export class EditorFieldsService {
   // live DOM, so no manual ordering is maintained here.
   private readonly labels = new Set<HTMLElement>();
   private activeLabel: HTMLElement | undefined;
+  // The person moved the tab stop, so a row that registers later does not take it.
+  private stopMoved = false;
 
   constructor() {
     // Length-safety net: keep the part-indexed arrays sized to the working message's part count.
@@ -255,6 +257,22 @@ export class EditorFieldsService {
     () =>
       this.showField('layout') ||
       this.holds((message) => !!message.separatePage || !!message.thumbnailPath),
+  );
+
+  /** Publication stays visible whenever a language has a text of one (sticky-visible, see `holds`). */
+  readonly showPublicationField = computed<boolean>(
+    () =>
+      this.showField('publication') ||
+      this.holds((message) =>
+        (message.descs ?? []).some((desc) => !!desc.publication || !!desc.internalPublication),
+      ),
+  );
+
+  /** Source stays visible whenever a language has one (sticky-visible, see `holds`). */
+  readonly showSourceField = computed<boolean>(
+    () =>
+      this.showField('source') ||
+      this.holds((message) => (message.descs ?? []).some((desc) => !!desc.source)),
   );
 
   /**
@@ -630,10 +648,13 @@ export class EditorFieldsService {
   // holds the tab stop (tabindex 0) and the rest are removed from the tab order (tabindex -1).
   // Move order is the live document order, recomputed at call time.
 
-  /** A row registers its focusable label; the first one to register receives the tab stop. */
+  /**
+   * A row registers its focusable label. The first one on the page holds the tab stop until the person
+   * moves it; the rows do not register in the order they stand in.
+   */
   registerLabel(el: HTMLElement): void {
     this.labels.add(el);
-    if (!this.activeLabel) {
+    if (!this.activeLabel || (!this.stopMoved && this.orderedLabels()[0] === el)) {
       this.setActive(el);
     } else if (el !== this.activeLabel) {
       el.setAttribute('tabindex', '-1');
@@ -654,6 +675,9 @@ export class EditorFieldsService {
       neighbour = ordered[i + 1] ?? ordered[i - 1];
     }
     this.labels.delete(el);
+    if (this.labels.size === 0) {
+      this.stopMoved = false;
+    }
     if (wasActive) {
       this.activeLabel = undefined;
       if (neighbour) {
@@ -680,6 +704,7 @@ export class EditorFieldsService {
     }
     const target = ordered[i + delta];
     if (target) {
+      this.stopMoved = true;
       this.setActive(target);
       target.focus();
     }

@@ -46,6 +46,7 @@ import {
   type PublicationSeries,
   type SeriesFieldError,
 } from '../../../services/api/publication-series-api.service';
+import { RefusalNoticeService } from '../../../services/refusal-notice.service';
 import { PublicationAvailabilityField } from './availability-field';
 import { isServableId, UNSERVABLE_ID, UNSERVABLE_ID_KEY } from './publication-id';
 import {
@@ -236,6 +237,7 @@ export class PublicationSeriesEditor {
   private readonly reportsApi = inject(MessageReportsApiService);
   private readonly domainsApi = inject(DomainsAdminApiService);
   private readonly notifications = inject(NotificationService);
+  private readonly refusals = inject(RefusalNoticeService);
   private readonly language = inject(LanguageService);
   private readonly transloco = inject(TranslocoService);
   private readonly domainFacade = inject(DomainFacade);
@@ -1304,12 +1306,13 @@ export class PublicationSeriesEditor {
         if (open) {
           this.saving.set(false);
         }
+        const entry = open ? undefined : this.seriesName(series);
         // A refusal over the revision is not about the values, so there are no
         // rules to show for it -- what it needs is the series as it now stands.
         // The toast says what this form does with it: the other change is not
         // shown, and saving again overwrites it.
         if (publicationErrorCode(response) === STALE_VERSION) {
-          this.notifications.error(STALE_NOT_SHOWN_KEY);
+          this.refusals.error({ key: STALE_NOT_SHOWN_KEY }, entry);
           if (open) {
             this.reread(series.seriesId);
           }
@@ -1318,8 +1321,9 @@ export class PublicationSeriesEditor {
         // The server refused. Say what it said where the refusal names something
         // actionable, then ask it WHY and show the rules -- rather than leaving a
         // toast that says only that something went wrong.
-        this.notifications.error(
-          publicationErrorKey(response, 'admin.publications.series.toast.saveError'),
+        this.refusals.error(
+          { key: publicationErrorKey(response, 'admin.publications.series.toast.saveError') },
+          entry,
         );
         if (open) {
           this.validate();

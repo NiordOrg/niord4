@@ -35,6 +35,7 @@ import {
 } from '../../../../../shared/models/geometry.model';
 import { Chart, ChartsAdminApiService } from '../../../services/api/charts-admin-api.service';
 import { RefusalNoticeService } from '../../../services/refusal-notice.service';
+import { RunningSavesService } from '../../../services/running-saves.service';
 
 export interface ChartEditorModel {
   readonly mode: 'add' | 'edit';
@@ -102,6 +103,7 @@ interface ChartFormModel {
 export class ChartEditor {
   private readonly api = inject(ChartsAdminApiService);
   private readonly notifications = inject(NotificationService);
+  private readonly runningSaves = inject(RunningSavesService);
   private readonly refusals = inject(RefusalNoticeService);
   private readonly config = inject(APP_CONFIG);
   private readonly domain = inject(DomainFacade);
@@ -293,7 +295,7 @@ export class ChartEditor {
     };
     const request = model.mode === 'add' ? this.api.create(chart) : this.api.update(chart);
     this.saving.set(true);
-    request.subscribe({
+    this.runningSaves.track('chart', model.chart.chartNumber, request).subscribe({
       next: () => {
         this.notifications.success('admin.charts.toast.saved');
         this.saved.emit(model);

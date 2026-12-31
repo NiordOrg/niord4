@@ -17,11 +17,13 @@ package org.niord.core.script.pdf;
 
 import com.itextpdf.text.pdf.BaseFont;
 import org.xhtmlrenderer.extend.FontContext;
+import org.xhtmlrenderer.extend.OutputDevice;
 import org.xhtmlrenderer.pdf.ITextFSFont;
 import org.xhtmlrenderer.pdf.ITextFSFontMetrics;
 import org.xhtmlrenderer.pdf.ITextTextRenderer;
 import org.xhtmlrenderer.render.FSFont;
 import org.xhtmlrenderer.render.FSFontMetrics;
+import org.xhtmlrenderer.render.JustificationInfo;
 
 import java.util.BitSet;
 import java.util.HashMap;
@@ -39,6 +41,9 @@ import java.util.stream.Collectors;
  * reported, and what it adds is. Reading it as it is drawn would miss a text that holds nothing but such characters:
  * it has no width, so it is never drawn.
  * <p>
+ * A non-breaking hyphen is measured and drawn as an ordinary one, which looks the same and which every font has. The
+ * layout still reads the character itself, so no line breaks there.
+ * <p>
  * It also corrects the measures of the embedded font ({@link #getFSFontMetrics}).
  * <p>
  * One instance serves one document.
@@ -48,6 +53,8 @@ class PdfTextRenderer extends ITextTextRenderer {
     /** The most characters {@link #describeMissing()} names: a text in another script can lack hundreds */
     private static final int MAX_NAMED = 20;
 
+    private static final char NON_BREAKING_HYPHEN = '\u2011';
+
     /** The characters looked up so far, by font */
     private final Map<BaseFont, BitSet> lookedUp = new HashMap<>();
 
@@ -56,7 +63,8 @@ class PdfTextRenderer extends ITextTextRenderer {
 
     /** {@inheritDoc} */
     @Override
-    public int getWidth(FontContext context, FSFont font, String string) {
+    public int getWidth(FontContext context, FSFont font, String text) {
+        String string = printed(text);
         BaseFont baseFont = ((ITextFSFont) font).getFontDescription().getFont();
         BitSet known = lookedUp.computeIfAbsent(baseFont, f -> new BitSet());
         string.codePoints().filter(c -> !known.get(c)).forEach(c -> {
@@ -67,6 +75,23 @@ class PdfTextRenderer extends ITextTextRenderer {
             }
         });
         return super.getWidth(context, font, string);
+    }
+
+    /** {@inheritDoc} */
+    @Override
+    public void drawString(OutputDevice outputDevice, String string, float x, float y) {
+        super.drawString(outputDevice, printed(string), x, y);
+    }
+
+    /** {@inheritDoc} */
+    @Override
+    public void drawString(OutputDevice outputDevice, String string, float x, float y, JustificationInfo info) {
+        super.drawString(outputDevice, printed(string), x, y, info);
+    }
+
+    /** The text as it is printed, as long as the text itself */
+    private static String printed(String text) {
+        return text.replace(NON_BREAKING_HYPHEN, '-');
     }
 
     /**

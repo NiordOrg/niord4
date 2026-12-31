@@ -653,6 +653,8 @@ preliminary notices, is not stopped; the messages it leaves out are named under 
   the issue is published, the file opens only for users of the series' own domain who are logged in;
   to everybody else it does not exist yet.
 * For a series of links, type the address in _Link_ and click _Save link_.
+* An issue of either kind can hold a file in one language and a link in another. It can be published
+  when every language has one or the other.
 * The last document you give is the one readers get. A link saved on a language that has a file takes the
   file's place; empty the box and save again to go back to the file. A file uploaded where there is a link
   removes the link. In a series generated from criteria the document is still generated at publication, but
@@ -728,8 +730,10 @@ others. The checks:
 | Every manual include or exclude still applies
 | A decision made by hand that no longer concerns any message.
 
-| Every language has a file; every language has a citation format; a report is configured
-| What the document and the citations need.
+| Every language has a file or a link; every language has a citation format; a report is configured
+| What the document and the citations need. In a series of uploaded files and in a series of links
+  alike, a language has its document when it has a link or a file. If the series has one document for
+  every language, one file is enough for all of them.
 
 | Every period of the source series has a published issue
 | For a compilation: a source period that has passed with nothing published, also after the last
@@ -755,8 +759,15 @@ text at the top says what will happen: how many messages go out (for a series th
 messages), when the cut-off is stamped, whether the next issue opens and what it is called,
 and where the document comes from: it is generated, an uploaded file is used, or it is the link
 you entered. An issue can have an uploaded file in one language and a generated one, or a link, in
-another. Where a language has a link, readers get the link, whatever else the language has. If the checklist has warnings, they are listed and you acknowledge each before _Publish_
-can be pressed.
+another. Where a language has a link, readers get the link, whatever else the language has.
+
+If the checklist has warnings, the dialog lists them. Tick each warning that has a box: if you leave
+one, Niord does not publish the issue and shows the warning again. A warning without a box is for
+your information.
+
+If the connection fails while the issue is being published, Niord reads the issue again. An issue
+that was published is shown as published. Otherwise the dialog says that it is not known whether it
+went through: look at the issue's status before you click _Publish_ again.
 
 An issue you create for a period that was missed, after a later issue has been published, cannot
 close at the present moment. _Publish…_ is then unavailable while the page shows the issue as of

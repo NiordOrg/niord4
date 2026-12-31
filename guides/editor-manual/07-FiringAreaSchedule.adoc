@@ -130,6 +130,7 @@ a period until midnight. A period you do not change is saved as it was.
 
 When Niord cannot store the periods, the row stays open with the lines as you left them. When Niord
 refuses them, nothing is saved, and it says "The firing periods were not saved:" and the reason. The
+message begins with the name of the area and the day it is about. The
 reason ends with "load the day again" when a colleague has deleted one of the periods since you opened
 the day: cancel, reload the page, and enter your change again. When there is no reason to give, for
 example because Niord could not be reached, it says "Error updating firing periods": click *Save* again.

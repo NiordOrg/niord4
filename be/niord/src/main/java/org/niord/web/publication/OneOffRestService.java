@@ -1108,9 +1108,9 @@ public class OneOffRestService {
     /**
      * Publish when there is something to publish.
      *
-     * An uploaded publication with no bytes yet is left OPEN: the checklist
-     * would refuse it, and refusing here would turn "you still need to attach
-     * the file" into an error on save. An uploaded one that HAS its bytes is
+     * A publication with a language that has neither a file nor a link yet is left
+     * OPEN: the checklist would refuse it, and refusing here would turn "you still
+     * need to attach the file" into an error on save. One that HAS its documents is
      * left alone by the release's render step -- the file is sticky and no
      * report is configured -- so the same call serves both kinds.
      *
@@ -1142,12 +1142,9 @@ public class OneOffRestService {
         if (issue == null || issue.getStatus() != IssueStatus.OPEN) {
             return false;
         }
-        if (series.getContentMode() == ContentMode.UPLOADED_FILE) {
-            return !issue.getDescs().isEmpty() && PublishChecklistService.hasItsFiles(issue, series);
-        }
-        if (series.getContentMode() == ContentMode.EXTERNAL_LINK) {
-            return !issue.getDescs().isEmpty() && issue.getDescs().stream()
-                    .allMatch(d -> d.getLink() != null && !d.getLink().isBlank());
+        if (series.getContentMode() == ContentMode.UPLOADED_FILE
+                || series.getContentMode() == ContentMode.EXTERNAL_LINK) {
+            return PublishChecklistService.hasItsDocuments(issue);
         }
         // GENERATED_FROM_QUERY publishes by running its report; NONE has nothing
         // to attach at all.

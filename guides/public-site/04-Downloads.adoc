@@ -51,8 +51,8 @@ the authority, so a year runs from 1 January to 31 December there.
 
 The page's address holds the tab and the period you chose, so you can reload the page or send its
 address to someone. When you open a publication with _Browse_ and then press your browser's Back
-button, you return to the same tab and period. _Downloads_ in the menu bar opens the page on
-_Active NtM and Publications_ again.
+button, you return to the same tab and period, at the place in the list where you were. _Downloads_
+in the menu bar opens the page on _Active NtM and Publications_ again.
 
 A publication that collects a whole period, such as a yearly accumulated edition of the Notices to
 Mariners, is found here only, under the year it covers: the 2025 edition is listed when you press
@@ -88,4 +88,5 @@ so it is listed in _Details_ and _List_ only; an expired one is drawn (see <<map
 
 _Details_, _List_ and _Map_ in the menu bar keep the publication, so you can see its messages in
 each of the three views. _Downloads_ leaves it; to see the publication again, click _Browse_ there
-once more. Your browser's Back button takes you back to the list you clicked _Browse_ in.
+once more. Your browser's Back button takes you back to the list you clicked _Browse_ in, at the
+place where you were.

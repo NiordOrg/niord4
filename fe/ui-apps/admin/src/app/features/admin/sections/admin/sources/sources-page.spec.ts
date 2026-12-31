@@ -9,7 +9,10 @@ import { TicketedDownloadService } from '../../../../../core/auth/services/ticke
 import { NotificationService } from '../../../../../core/notifications/notification.service';
 import { provideFakeAuthFacade } from '../../../../../shared/testing/fake-auth';
 import { provideTestTransloco } from '../../../../../shared/testing/transloco-testing';
-import { expectPageKeepsTheOpenEntry } from '../../../../../shared/testing/late-save-testing';
+import {
+  expectPageKeepsTheOpenEntry,
+  expectRowWaitsForItsSave,
+} from '../../../../../shared/testing/late-save-testing';
 import { JsonImportDialog } from '../../../components/json-import-dialog/json-import-dialog';
 import { SourceEditor, type SourceEditorModel } from './source-editor';
 import { SourcesPage } from './sources-page';
@@ -169,5 +172,25 @@ describe('SourcesPage', () => {
     const { fixture, httpTesting } = setup();
     httpTesting.expectOne('/rest/sources/all?lang=en').flush([]);
     expectPageKeepsTheOpenEntry(fixture, SourceEditor);
+  });
+
+  it('Edit source waits for a save of that source, and then opens what was saved', () => {
+    const { fixture, httpTesting } = setup();
+    let stored = 'Old name';
+    httpTesting.expectOne('/rest/sources/all?lang=en').flush([vo(1, stored)]);
+    fixture.detectChanges();
+    expectRowWaitsForItsSave({
+      fixture,
+      httpTesting,
+      page: fixture.componentInstance,
+      editor: fixture.debugElement.query(By.directive(SourceEditor)).componentInstance,
+      editLabel: 'admin.sources.editSource',
+      answerOpening: () =>
+        httpTesting.match('/rest/sources/source/1').forEach((read) => read.flush(vo(1, stored))),
+      answerList: () => {
+        stored = 'New name';
+        httpTesting.expectOne('/rest/sources/all?lang=en').flush([vo(1, stored)]);
+      },
+    });
   });
 });

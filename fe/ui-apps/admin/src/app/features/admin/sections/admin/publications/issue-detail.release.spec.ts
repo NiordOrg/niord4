@@ -1214,6 +1214,27 @@ describe('IssueDetail — releasing and withdrawing', () => {
     expect(facade.publish).not.toHaveBeenCalled();
   });
 
+  /** The refusal was the dialog's: on the page it would point at warnings that are not there. */
+  it('forgets a refused release when its dialog is closed', async () => {
+    const { fixture } = setup({ status: 'OPEN' }, SERIES_WITH_REPORT);
+    facade.clearError.mockImplementation(() => facade.lastActionError.set(undefined));
+    click(fixture, 'admin.publications.issue.publish');
+    await fixture.whenStable();
+    facade.lastActionError.set('WARNING_NOT_ACKNOWLEDGED');
+    await fixture.whenStable();
+    expect(text(fixture)).toContain('WARNING_NOT_ACKNOWLEDGED');
+
+    [...panel()!.querySelectorAll<HTMLButtonElement>('button')]
+      .find((b) => b.textContent.trim() === 'admin.publications.publish.cancel')!
+      .click();
+    await fixture.whenStable();
+
+    expect(panel()).toBeNull();
+    expect(text(fixture)).not.toContain('WARNING_NOT_ACKNOWLEDGED');
+    expect(text(fixture)).not.toContain('admin.publications.publish.acknowledgeToContinue');
+    facade.clearError.mockReset();
+  });
+
   /**
    * The release runs in the facade, so the PAGE has to show it.
    *

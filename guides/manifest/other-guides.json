@@ -321,10 +321,10 @@
     "app": "info",
     "route": "/messages/map",
     "role": "anonymous",
-    "steps": "Open /messages/map; Minimize the Additional Messages panel; click Notices to Mariners in the filter bar to switch it off, and wait until the map draws warnings only (showWarningsOnly; the map around the warning shows no notice's symbol); move the map to the point of NW-319-26 (or the first published message with a point and an English title of 40 characters or fewer), at zoom 10, in the middle of the map; move the pointer there; check that the tooltip names that message and that its number stands on one line",
+    "steps": "Open /messages/map; Minimize the Additional Messages panel; click Notices to Mariners in the filter bar to switch it off, and wait until the map draws warnings only (showWarningsOnly; the map around the warning shows no notice's symbol); move the map to the point of NW-319-26 (or the first published message with a point and a short English title), at zoom 10, in the middle of the map; move the pointer there; check that the tooltip names that message and that its number stands on one line",
     "crop": "the tooltip with 48 px of the map around it",
-    "needsData": "a published message, English throughout, with a point and a title short enough to stand beside its number on one line (NW-319-26 in niord_guides, 37 characters)",
-    "note": "Hover is resolved at a bounded rate: move the pointer, then wait before the shot. Clicking a feature opens the message dialog (same as PublicSiteMessageDialog.png). The tooltip is at most 20rem wide, and a title longer than its line squeezes the number badge beside it, which then breaks at its hyphens onto two or three lines (NM- / 776- / 24): every tooltip over several messages in niord_guides does that, so the picture names one message whose title is short; the text describes the 'and N more messages' line in words. Reported for the backlog: the badge in app-message-map-tooltip needs white-space: nowrap or flex-shrink: 0."
+    "needsData": "a published message, English throughout, with a point and a short title (NW-319-26 in niord_guides, 37 characters)",
+    "note": "Hover is resolved at a bounded rate: move the pointer, then wait before the shot. Clicking a feature opens the message dialog (same as PublicSiteMessageDialog.png). The tooltip is at most 20rem wide; a title longer than its line wraps beside the number, which stays on one line. The picture names one message whose title is short; the text describes the 'and N more messages' line in words."
   },
   {
     "manual": "public-site",

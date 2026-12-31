@@ -689,6 +689,23 @@ describe('IssueDetail — amend and new edition', () => {
     );
   });
 
+  /** The refusal was the dialog's: on the page it would point at warnings that are not there. */
+  it('forgets a refused amend when its dialog is closed', async () => {
+    const { fixture } = setup({ status: 'PUBLISHED' }, { curatable: false });
+    facade.clearError.mockImplementation(() => facade.lastActionError.set(undefined));
+    (await menuItem(fixture, 'admin.publications.amend.action'))!.click();
+    await fixture.whenStable();
+    facade.lastActionError.set('WARNING_NOT_ACKNOWLEDGED');
+    await fixture.whenStable();
+
+    q<HTMLButtonElement>('.dialog-panel .btn-tertiary')!.click();
+    await fixture.whenStable();
+
+    expect(q('.dialog-panel')).toBeNull();
+    expect(facade.lastActionError()).toBeUndefined();
+    facade.clearError.mockReset();
+  });
+
   /**
    * The successor is a different issue at a different address, so the panel hands
    * over rather than staying where it was.

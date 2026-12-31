@@ -95,9 +95,10 @@ export class IssueOverridesDrawer {
   /**
    * The issue being tailored.
    *
-   * Read once, when the first one arrives: the boxes are seeded from it and a
-   * later refetch — a preview render, somebody else's curation — must not reach
-   * in and replace what is being typed.
+   * The boxes are seeded from it. A later refetch — the answer of a save the
+   * drawer was opened again during, a preview render, somebody else's curation —
+   * seeds them anew only while nothing has been typed, and never replaces what
+   * is being typed.
    */
   readonly issue = input<PublicationIssue | undefined>(undefined);
 
@@ -143,19 +144,21 @@ export class IssueOverridesDrawer {
   constructor() {
     effect(() => {
       const issue = this.issue();
-      if (!issue || untracked(() => this.seeded())) {
+      if (!issue) {
         return;
       }
       untracked(() => {
-        this.seed(issue);
-        this.seeded.set(true);
+        if (this.seededIssue() === undefined || this.drafts() === this.seededDrafts()) {
+          this.seed(issue);
+        }
       });
+    });
+    effect(() => {
+      if (!this.saving()) this.sent.set(false);
     });
   }
 
   // ------------------------------------------------------------------ drafts
-
-  private readonly seeded = signal(false);
 
   /**
    * The name boxes that have stopped following the series, per language.
@@ -207,6 +210,21 @@ export class IssueOverridesDrawer {
   /** What was on file when the drawer opened, so a save can send only changes. */
   private readonly seededIssue = signal<PublicationIssue | undefined>(undefined);
 
+  /** Everything the boxes hold, to tell what was typed from what was seeded. */
+  private readonly drafts = computed(() =>
+    JSON.stringify([
+      this.nameEdits(),
+      this.fileNameEdits(),
+      this.weekDraft(),
+      this.yearDraft(),
+      this.editionDraft(),
+      this.reportIdDraft(),
+      this.paramValues(),
+      this.addedParams(),
+    ]),
+  );
+  private readonly seededDrafts = signal('');
+
   private seed(issue: PublicationIssue): void {
     this.seededIssue.set(issue);
     const names: Record<string, string | undefined> = {};
@@ -239,6 +257,7 @@ export class IssueOverridesDrawer {
     this.reportIdDraft.set(issue.reportId?.trim() ?? '');
     this.paramValues.set({ ...paramText(issue.reportParams) });
     this.addedParams.set([]);
+    this.seededDrafts.set(this.drafts());
   }
 
   /**
@@ -920,10 +939,15 @@ export class IssueOverridesDrawer {
       this.fileNameClash().length === 0,
   );
 
+  /** The save pressed in this drawer; `saving` covers every request of the page. */
+  private readonly sent = signal(false);
+  protected readonly ownSaving = computed(() => this.sent() && this.saving());
+
   protected submit(): void {
     if (!this.canSave()) {
       return;
     }
+    this.sent.set(true);
     this.save.emit(this.patch());
   }
 }

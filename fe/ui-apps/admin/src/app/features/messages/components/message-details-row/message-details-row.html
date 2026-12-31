@@ -3,7 +3,8 @@
     Thumb (220×170 via the .details-thumb Layer 3 class). The selection-
     toggle floats centered over the image as a hover-reveal: invisible
     until the row is hovered or focused, persistent once the message is
-    in the user's selection set. Surface-sunken bg in .details-thumb
+    in the user's selection set. Where nothing hovers it always shows,
+    beside the map symbol until the message is selected. Surface-sunken bg in .details-thumb
     fills the box before the image resolves.
   -->
   <div class="details-thumb relative">
@@ -23,7 +24,7 @@
       />
     </a>
     <div
-      class="selection-star-overlay absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 z-20 text-3xl drop-shadow-md transition-opacity duration-150"
+      class="selection-star-overlay absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 z-20 text-3xl drop-shadow-md transition-opacity duration-150 [@media(hover:none)]:opacity-100"
       [class.is-selected]="isSelected()"
       [class.opacity-100]="isSelected()"
       [class.opacity-0]="!isSelected()"

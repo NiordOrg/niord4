@@ -21,6 +21,7 @@ import { AppConfigService } from '../../../../core/services/app-config.service';
 import { Area, Message } from '../../../../core/models/message.model';
 import { featuresForMessage } from '../../../../core/models/message.util';
 import { openInfoDialog } from '../../../../shared/components/dialog/open-dialog';
+import { LanguageFlag } from '../../../../shared/components/language-flag/language-flag';
 import {
   FIT_PADDING,
   type FitPadding,
@@ -75,6 +76,7 @@ const MAP_COPYRIGHT = 'MAP_COPYRIGHT';
     MessageMapTooltip,
     MessageIdBadgeComponent,
     ContentLang,
+    LanguageFlag,
     TestDataWatermark,
   ],
   host: { class: 'block' },
@@ -152,6 +154,7 @@ const MAP_COPYRIGHT = 'MAP_COPYRIGHT';
                 <app-message-id-badge [msg]="msg" [showStatus]="true" />
                 @if (msg.descs) {
                   <strong [appContentLang]="msg.descs[0].lang">{{ msg.descs[0].title }}</strong>
+                  <app-language-flag [lang]="msg.descs[0].lang" />
                 }
               </button>
             }

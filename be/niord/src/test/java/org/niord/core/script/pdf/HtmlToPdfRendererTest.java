@@ -379,6 +379,50 @@ public class HtmlToPdfRendererTest {
     }
 
     @Test
+    public void aCodeBlockKeepsItsLinesAndItsSpaces() throws Exception {
+        List<TextRun> runs = firstPageRuns(renderReport(
+                "<pre><code>buoy A   5 m\n  buoy BB  7 m\n\nlast</code></pre><p>after</p>"));
+
+        TextRun first = run(runs, "buoy A   5 m");
+        TextRun second = run(runs, "  buoy BB  7 m");
+        Assertions.assertTrue(second.baseline() < first.baseline() - 5, "a line of its own: " + runs);
+        Assertions.assertEquals(2 * (first.baseline() - second.baseline()),
+                second.baseline() - run(runs, "last").baseline(), 0.5, "the empty line stays: " + runs);
+    }
+
+    @Test
+    public void aLongLineOfACodeBlockGoesOnInTheNextLineInsideThePage() throws Exception {
+        List<TextRun> runs = firstPageRuns(renderReport("<pre>" + "position ".repeat(60) + "end</pre>"));
+
+        // A4 is 595 points wide, with a margin of 1 cm
+        for (TextRun run : runs) {
+            Assertions.assertTrue(run.right() < 595 - 28, "inside the margin: " + run);
+        }
+        Assertions.assertTrue(run(runs, "end").baseline() < runs.getFirst().baseline() - 5, runs.toString());
+    }
+
+    @Test
+    public void aNonBreakingHyphenIsPrintedAsAHyphen() throws Exception {
+        // The embedded font has no U+2011, and neither have the fonts of a PDF reader
+        for (String font : List.of("", " style=\"font-family: Helvetica\"")) {
+            String body = "<p" + font + ">NW\u2011123\u201126</p>";
+            Assertions.assertTrue(pageTexts(renderReport(body)).getFirst().contains("NW-123-26"), body);
+            Assertions.assertEquals(List.of(), warningsOf(body));
+        }
+    }
+
+    @Test
+    public void aLineDoesNotBreakAtANonBreakingHyphen() throws Exception {
+        // The box holds "bbbb-" and a little more, never the whole of the second word
+        String box = "<div style=\"width: 50px\">aaaa bbbb%scccc</div>";
+
+        String broken = pageTexts(renderReport(box.formatted("-"))).getFirst();
+        Assertions.assertTrue(broken.contains("bbbb-\ncccc"), "a plain hyphen ends the line: " + broken);
+        String kept = pageTexts(renderReport(box.formatted("\u2011"))).getFirst();
+        Assertions.assertTrue(kept.contains("bbbb-cccc"), "the word stays whole: " + kept);
+    }
+
+    @Test
     public void theLinesOfAPrintedTextKeepTheHeightOfHelvetica() throws Exception {
         // The embedded font's own line height is another, which would change where every printed document breaks
         List<TextRun> runs = firstPageRuns(renderReport("<div>first</div><div><b>second</b></div><div>third</div>"));
@@ -616,6 +660,21 @@ public class HtmlToPdfRendererTest {
             Assertions.assertEquals(2, pages.size());
             for (String page : pages) {
                 Assertions.assertTrue(page.contains(CREDIT), "every page carries the credit: " + page);
+            }
+        }
+    }
+
+    @Test
+    public void theCreditIsSetInTheEmbeddedFont() throws Exception {
+        try (HttpStub own = ownOrigin()) {
+            byte[] pdf = renderWithMapCredit(twoPagesShowing(MAP_IMAGE_ADDRESS + "1.png"), own.baseUrl(), CREDIT);
+            PdfReader reader = new PdfReader(pdf);
+            try {
+                List<String> fonts = BaseFont.getDocumentFonts(reader).stream()
+                        .map(font -> ((String) font[0]).replaceFirst("^[A-Z]{6}\\+", "")).distinct().toList();
+                Assertions.assertEquals(List.of("LiberationSans"), fonts, "one font for the text and the credit");
+            } finally {
+                reader.close();
             }
         }
     }

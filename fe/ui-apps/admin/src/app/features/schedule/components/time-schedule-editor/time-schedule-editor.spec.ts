@@ -48,7 +48,9 @@ const LISBON = 'Europe/Lisbon';
 const HALIFAX = 'America/Halifax';
 
 const SELECTED_DATE = new Date(2026, 5, 15, 12, 0, 0, 0); // the day anchor for 15 June 2026
-const AREA = { id: 7 };
+const AREA = { id: 7, descs: [{ lang: 'en', name: 'Range 7' }] };
+/** The entry a failed save names: the area, and noon of the selected day in the domain's zone. */
+const RANGE_ON_15_JUNE = 'Range 7, 2026-06-15T11:00:00.000Z';
 
 // `null` is the "no session domain" case — an explicit `undefined` would fall back to the default.
 function setup(
@@ -73,13 +75,20 @@ function setup(
       },
       {
         provide: LocaleFormatService,
-        useValue: { uses12HourClock: () => false, formatTime: () => '' },
+        useValue: {
+          uses12HourClock: () => false,
+          formatTime: () => '',
+          formatDate: (instant: Date) => instant.toISOString(),
+        },
       },
     ],
   });
   // Real text for the one key whose parameter the assertions read (the stub loader ships none).
   TestBed.inject(TranslocoService).setTranslation(
-    { 'schedule.editor.storedEndBeforeStart': 'Saved ending {{end}}.' },
+    {
+      'schedule.editor.storedEndBeforeStart': 'Saved ending {{end}}.',
+      'schedule.toast.periodsRefused': 'Not saved: {{detail}}',
+    },
     'en',
     { merge: true },
   );
@@ -632,7 +641,10 @@ describe('TimeScheduleEditor', () => {
     const typed = comp.draft();
     comp.save();
 
-    expect(notifications.error).toHaveBeenCalledWith('schedule.toast.periodsError');
+    expect(notifications.error).toHaveBeenCalledExactlyOnceWith('admin.shell.aboutEntry', {
+      entry: RANGE_ON_15_JUNE,
+      notice: 'schedule.toast.periodsError',
+    });
     expect(comp.editing()).toBe(true);
     expect(comp.draft()).toEqual(typed);
     expect(comp.periods().map((p) => p.id)).toEqual([3]); // the stored day is shown unchanged
@@ -641,6 +653,26 @@ describe('TimeScheduleEditor', () => {
     comp.save();
     expect(update).toHaveBeenCalledTimes(2);
     expect(comp.editing()).toBe(false);
+  });
+
+  it('a save that fails when the page is on another day names the day it was for', () => {
+    const { comp, update, fixture } = setup([]);
+    const notifications = TestBed.inject(NotificationService) as unknown as {
+      error: ReturnType<typeof vi.fn>;
+    };
+    const answer = new Subject<FiringAreaPeriods>();
+    update.mockReturnValueOnce(answer);
+    comp.startEdit();
+    comp.setFrom(0, entered(5, 0));
+    comp.save();
+    fixture.componentRef.setInput('date', new Date(2026, 5, 16, 12, 0, 0, 0));
+    fixture.detectChanges();
+    answer.error(new Error('offline'));
+
+    expect(notifications.error).toHaveBeenCalledExactlyOnceWith('admin.shell.aboutEntry', {
+      entry: RANGE_ON_15_JUNE,
+      notice: 'schedule.toast.periodsError',
+    });
   });
 
   it('a refused save says why, with the reason the server gave', () => {
@@ -656,8 +688,9 @@ describe('TimeScheduleEditor', () => {
     comp.setFrom(0, entered(5, 0));
     comp.save();
 
-    expect(notifications.error).toHaveBeenCalledExactlyOnceWith('schedule.toast.periodsRefused', {
-      detail,
+    expect(notifications.error).toHaveBeenCalledExactlyOnceWith('admin.shell.aboutEntry', {
+      entry: RANGE_ON_15_JUNE,
+      notice: `Not saved: ${detail}`,
     });
     expect(comp.editing()).toBe(true);
   });

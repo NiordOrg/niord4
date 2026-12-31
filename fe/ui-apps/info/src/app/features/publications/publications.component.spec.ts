@@ -1,10 +1,11 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
-import { Location } from '@angular/common';
+import { Location, ViewportScroller } from '@angular/common';
 import { Component, NO_ERRORS_SCHEMA } from '@angular/core';
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
-import { provideRouter, Router } from '@angular/router';
+import { NavigationEnd, provideRouter, Router, Scroll } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
+import { Subject } from 'rxjs';
 import { PublicationsComponent } from './publications.component';
 import { provideTestNiordConfig, getTranslocoTestingModule } from '../../testing/test-config';
 import { settle } from '../../testing/settle';
@@ -576,6 +577,59 @@ describe('PublicationsComponent — the tab and the period in the address', () =
     expect([...dates].map((input) => input.value)).toEqual(['2024-01-01', '2024-12-31']);
     // 1 January 2024 in the deployment's zone: the year's own list is read again.
     expect(asked).toContain('1704063600000');
+  });
+
+  /**
+   * Leaves for a publication and comes Back, with what the router then says: the place it puts the
+   * page back to. The router's part is set up when an application starts, which none does here.
+   */
+  async function backTo(url: string, position: [number, number]) {
+    await harness.navigateByUrl('/messages/details?publicationId=p-1', Browsed);
+    const scrolled = vi
+      .spyOn(TestBed.inject(ViewportScroller), 'scrollToPosition')
+      .mockReturnValue();
+    const router = TestBed.inject(Router);
+    TestBed.inject(Location).back();
+    await vi.waitFor(() => expect(router.url).toBe(url));
+    (router.events as Subject<unknown>).next(
+      new Scroll(new NavigationEnd(9, url, url), position, null),
+    );
+    await settle();
+    page = harness.routeDebugElement!.componentInstance as PublicationsComponent;
+    return scrolled;
+  }
+
+  // The router puts the page back as soon as the navigation ends, when the list is not there yet
+  // and the page is too short to hold the place.
+  it('returns to the place in the list once the list is there again', async () => {
+    await open(YEAR_2024);
+    const scrolled = await backTo(YEAR_2024, [0, 3000]);
+
+    const requests = httpTesting.match((r) => r.url === '/rest/public/v1/publications');
+    const [current, older] = [false, true].map(
+      (period) => requests.find((request) => request.request.params.has('from') === period)!,
+    );
+    current.flush([]);
+    await settle();
+    expect(scrolled).not.toHaveBeenCalled();
+
+    older.flush([]);
+    await settle();
+    expect(scrolled).toHaveBeenCalledExactlyOnceWith([0, 3000]);
+
+    // Another year is another list: the page stays where the reader is.
+    page.setDateRange('2023-01-01', '2023-12-31');
+    await answer();
+    expect(scrolled).toHaveBeenCalledOnce();
+  });
+
+  // The older publications are not read until a period is chosen, so they are not waited for.
+  it('returns to the place in the list of the current publications', async () => {
+    await open('/publications');
+    const scrolled = await backTo('/publications', [0, 700]);
+    expect(scrolled).not.toHaveBeenCalled();
+    await answer();
+    expect(scrolled).toHaveBeenCalledExactlyOnceWith([0, 700]);
   });
 
   it('goes back to the start when Downloads is pressed in the menu', async () => {

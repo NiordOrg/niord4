@@ -27,6 +27,7 @@ import {
 } from '../../../../messages/services/api/sources-api.service';
 import { padAndOrderDescs } from '../../../utils/localized-descs';
 import { RefusalNoticeService } from '../../../services/refusal-notice.service';
+import { RunningSavesService } from '../../../services/running-saves.service';
 
 export interface SourceEditorModel {
   readonly mode: 'add' | 'edit';
@@ -61,6 +62,7 @@ export class SourceEditor {
   private readonly languageSettings = inject(LanguageService);
   private readonly api = inject(SourcesApiService);
   private readonly notifications = inject(NotificationService);
+  private readonly runningSaves = inject(RunningSavesService);
   private readonly refusals = inject(RefusalNoticeService);
 
   /** `undefined` = closed; the page owns visibility. */
@@ -148,7 +150,7 @@ export class SourceEditor {
     };
     const request = model.mode === 'add' ? this.api.create(source) : this.api.update(source);
     this.saving.set(true);
-    request.subscribe({
+    this.runningSaves.track('source', model.source.id, request).subscribe({
       next: () => {
         this.notifications.success('admin.sources.toast.saved');
         this.saved.emit(model);

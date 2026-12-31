@@ -2,10 +2,12 @@ import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { Component, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
+import { By } from '@angular/platform-browser';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { APP_CONFIG } from '../../../../../core/config/app-config.token';
 import { NotificationService } from '../../../../../core/notifications/notification.service';
+import { Drawer } from '../../../../../shared/components/drawer/drawer';
 import { provideTestTransloco } from '../../../../../shared/testing/transloco-testing';
 import type { RecipientSelection } from '../../../components/recipient-transfer/recipient-transfer';
 import { MailingListRecipientsDrawer } from './mailing-list-recipients-drawer';
@@ -129,6 +131,38 @@ describe('MailingListRecipientsDrawer', () => {
     expect(host.savedCount).toBe(1);
   });
 
+  it('tells the drawer that a save of its recipients runs, so that closing it says so', () => {
+    const { fixture, host, httpTesting } = setup();
+    host.model.set(list);
+    fixture.detectChanges();
+    httpTesting.expectOne('/rest/mailing-lists/mailing-list/nm/users').flush({
+      selectedRecipients: [],
+      availableRecipients: [{ username: 'u1', email: 'u1@x.dk', firstName: 'Ann' }],
+    });
+    httpTesting.expectOne('/rest/mailing-lists/mailing-list/nm/contacts').flush({
+      selectedRecipients: [],
+      availableRecipients: [],
+    });
+    const shell = fixture.debugElement.query(By.directive(Drawer)).componentInstance as Drawer;
+    expect(shell.saving()).toBe(false);
+
+    const internals = drawerOf(fixture);
+    internals.usersSelection.set({
+      selected: [{ key: 'u1', email: 'u1@x.dk', name: 'Ann' }],
+      available: [],
+    });
+    internals.saveUsers();
+    fixture.detectChanges();
+    expect(shell.saving()).toBe(true);
+
+    httpTesting.expectOne('/rest/mailing-lists/mailing-list/nm/users').flush({
+      selectedRecipients: [{ username: 'u1', email: 'u1@x.dk', firstName: 'Ann' }],
+      availableRecipients: [],
+    });
+    fixture.detectChanges();
+    expect(shell.saving()).toBe(false);
+  });
+
   it.each([
     ['users', 'usersSelection', 'usersDirty', 'saveUsers'],
     ['contacts', 'contactsSelection', 'contactsDirty', 'saveContacts'],
@@ -225,6 +259,77 @@ describe('MailingListRecipientsDrawer', () => {
       );
     },
   );
+
+  it('a list that holds users without an e-mail address can be read, filtered, changed and saved', () => {
+    const { fixture, host, httpTesting, notifications } = setup();
+    host.model.set(list);
+    fixture.detectChanges();
+    const url = (s: string) => `/rest/mailing-lists/mailing-list/nm/${s}`;
+    // The kept records of deleted users: the server leaves the address out of its answer.
+    httpTesting.expectOne(url('users')).flush({
+      selectedRecipients: [
+        { username: 'gone' },
+        { username: 'left', firstName: 'Lea', lastName: 'Left' },
+        { username: 'ann', email: 'ann@x.dk', firstName: 'Ann' },
+      ],
+      availableRecipients: [{ username: 'bo', email: 'bo@x.dk', firstName: 'Bo' }],
+    });
+    httpTesting
+      .expectOne(url('contacts'))
+      .flush({ selectedRecipients: [], availableRecipients: [] });
+    fixture.detectChanges();
+
+    const panes = () => [...document.querySelectorAll('app-recipient-transfer .max-h-72')];
+    const rows = (pane: number) =>
+      [...panes()[pane].querySelectorAll('tbody tr')].map((row) =>
+        [...row.querySelectorAll('td')]
+          .slice(0, 2)
+          .map((cell) => cell.textContent.trim())
+          .join('|'),
+      );
+    const press = (pane: number, row: number) => {
+      panes()[pane].querySelectorAll<HTMLButtonElement>('tbody button')[row].click();
+      fixture.detectChanges();
+    };
+    // Without an address and a name, the user name tells who it is.
+    expect(rows(0)).toEqual(['|gone', '|Lea Left', 'ann@x.dk|Ann']);
+    expect(rows(1)).toEqual(['bo@x.dk|Bo']);
+
+    const filter = document.querySelector<HTMLInputElement>('app-recipient-transfer input')!;
+    filter.value = 'lea';
+    filter.dispatchEvent(new Event('input'));
+    fixture.detectChanges();
+    expect(rows(0)).toEqual(['|Lea Left']);
+    filter.value = '';
+    filter.dispatchEvent(new Event('input'));
+    fixture.detectChanges();
+
+    press(0, 0);
+    press(1, 1);
+    expect(rows(0)).toEqual(['|Lea Left', 'ann@x.dk|Ann', 'bo@x.dk|Bo']);
+    drawerOf(fixture).saveUsers();
+    const save = httpTesting.expectOne(url('users'));
+    expect((save.request.body as { username: string }[]).map((user) => user.username)).toEqual([
+      'left',
+      'ann',
+      'bo',
+    ]);
+    // The server stores no recipient without an address; the notice names the one left out.
+    save.flush({
+      selectedRecipients: [
+        { username: 'ann', email: 'ann@x.dk', firstName: 'Ann' },
+        { username: 'bo', email: 'bo@x.dk', firstName: 'Bo' },
+      ],
+      availableRecipients: [],
+    });
+    fixture.detectChanges();
+    expect(notifications.warn).toHaveBeenCalledExactlyOnceWith(
+      'admin.mailingLists.recipients.savedWithout',
+      { recipients: 'Lea Left' },
+    );
+    expect(rows(0)).toEqual(['ann@x.dk|Ann', 'bo@x.dk|Bo']);
+    expect(drawerOf(fixture).dirty()).toBe(false);
+  });
 
   describe('with another list opened after the first', () => {
     const other: MailingList = { mailingListId: 'nw', active: true, descs: [] };

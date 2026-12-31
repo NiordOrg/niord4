@@ -52,6 +52,22 @@ class FieldHost {
   readonly visible = signal(false);
 }
 
+/** An editor whose Save waits, disabled, while the save runs. */
+@Component({
+  imports: [Drawer],
+  template: `
+    <app-drawer [visible]="true" header="Saving drawer">
+      <input class="field" [disabled]="saving()" />
+      <div drawerFooter>
+        <button type="button" class="save" [disabled]="saving()">Save</button>
+      </div>
+    </app-drawer>
+  `,
+})
+class SavingHost {
+  readonly saving = signal(false);
+}
+
 async function setup() {
   // Controllable discard-confirm result; `confirmDiscard` resolves it per call.
   const discard = { result: true, confirmDiscard: vi.fn(() => Promise.resolve(discard.result)) };
@@ -384,5 +400,70 @@ describe('Drawer', () => {
     host.dirty.set(false);
     await fixture.whenStable();
     expect(fire()).toBe(false);
+  });
+
+  describe('the focus of a button that is disabled while its save runs', () => {
+    async function openSaving() {
+      TestBed.configureTestingModule({
+        providers: [provideTestTransloco(), provideNiordIcons()],
+      });
+      const fixture = TestBed.createComponent(SavingHost);
+      fixture.autoDetectChanges();
+      await fixture.whenStable();
+      const inDrawer = (selector: string) => drawerRoot()!.querySelector<HTMLElement>(selector)!;
+      /** What a browser does to a focused element that is disabled; the test DOM leaves it focused. */
+      const setSaving = async (saving: boolean) => {
+        fixture.componentInstance.saving.set(saving);
+        await fixture.whenStable();
+        const active = document.activeElement;
+        if (active instanceof HTMLButtonElement || active instanceof HTMLInputElement) {
+          if (!active.disabled) return;
+          // It does not blur a disabled element either, so the element is enabled for that moment.
+          active.disabled = false;
+          active.blur();
+          active.disabled = true;
+        }
+      };
+      return { inDrawer, setSaving };
+    }
+
+    it.each(['.save', '.field'])('comes back to %s after a refused save', async (selector) => {
+      const { inDrawer, setSaving } = await openSaving();
+      inDrawer(selector).focus();
+
+      await setSaving(true);
+      expect(document.activeElement).toBe(document.body);
+      await setSaving(false);
+      expect(document.activeElement).toBe(inDrawer(selector));
+    });
+
+    it('comes back to a button pressed in a browser that gives a pressed button no focus', async () => {
+      const { inDrawer, setSaving } = await openSaving();
+      (document.activeElement as HTMLElement).blur();
+      inDrawer('.save').dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 1 }));
+
+      await setSaving(true);
+      await setSaving(false);
+      expect(document.activeElement).toBe(inDrawer('.save'));
+    });
+
+    it('stays where the person has moved it meanwhile', async () => {
+      const { inDrawer, setSaving } = await openSaving();
+      inDrawer('.save').focus();
+
+      await setSaving(true);
+      closeButton()!.focus();
+      await setSaving(false);
+      expect(document.activeElement).toBe(closeButton());
+    });
+
+    it('is not taken by a button that was enabled without having had it', async () => {
+      const { inDrawer, setSaving } = await openSaving();
+      await setSaving(true);
+      closeButton()!.focus();
+      closeButton()!.blur();
+      await setSaving(false);
+      expect(document.activeElement).not.toBe(inDrawer('.save'));
+    });
   });
 });

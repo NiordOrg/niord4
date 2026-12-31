@@ -163,7 +163,8 @@ Two monotonic counters protect the working copy:
   **not** bump the counter, unless a load is still on its way: every switch of tab is such a return,
   and a save or status change on its way would be taken for one of a message left since.
 - `adjustSeq` is bumped on every fired adjust **and** every load, so a superseded or racing adjust
-  response is dropped. A load also cancels any pending debounced adjust.
+  response is dropped. A load also cancels any pending debounced adjust. `save()` waits for the adjusts
+  first (see [Saving](#saving)).
 
 `save()` bumps neither: it remembers `loadToken` as it was and reports `open: false`, leaving the working
 copy alone, when the editor went on to another message while the save ran (`watchShown`, which compares
@@ -245,10 +246,11 @@ for keys the map omits and pins the order of the "Manage optional fields" menu
   opt-in-able and are excluded from that menu even when the map carries them present-but-false.
 - `note` is excluded too: NOTE is a message-**part type** chosen from the part-type switcher, not a
   standalone row, so an opt-in would reveal nothing.
-- References, Charts, Attachments and Layout are _sticky-visible_: they render whenever the message
-  already carries references, charts, files or a layout setting (`separatePage`, `thumbnailPath`), whatever
-  the map says. Attachments and Layout look at the loaded baseline as well, so that the row does not vanish
-  while its last file is removed or its box unticked.
+- References, Charts, Attachments, Publication, Source and Layout are _sticky-visible_: they render whenever
+  the message already carries references, charts, files, a publication text or a source in some language, or a
+  layout setting (`separatePage`, `thumbnailPath`), whatever the map says. All but References and Charts look at
+  the loaded baseline as well, so that the row does not vanish while its last file is removed, its text
+  cleared or its box unticked.
 - The map spells the event-dates gate `time`; call sites spell it `event_dates`. Both spellings are
   accepted everywhere and collapse to one canonical key.
 - Four fields are **part-indexed** (`event_dates`, `positions`, `subject`, `description`): their
@@ -363,7 +365,7 @@ The merge (`applyAdjustment`) is selective, never a blind replace: titles are co
 only while `autoTitle` is on and only for languages already on the working copy; the short id
 follows only when the number drives it; promulgations only when requested; `editorFields` always
 follows. A failed adjust is logged, not toasted — nothing is lost, because the working copy is only
-touched on a fresh response.
+touched on a fresh response — and the next save asks for it again.
 
 ### Message parts
 
@@ -399,6 +401,17 @@ renderer child component.
 - The first save is the safety-critical moment: the backend assigns the permanent id and moves the
   temporary edit repository folder to its permanent location, so the editor re-resolves the saved id
   to pick up the new `revision` and `editRepoPath` before anything else touches repository files.
+- **An answer that is lost.** The server may have stored a new message whose first save, or the read after
+  it, got no answer. The working copy then has no `created`, and the next `POST` is refused with a 409 (the id is
+  in use). `EditorFacade` remembers the ids it sent a first save for; for one of those it reads the message and
+  sends the working copy as a `PUT`, with its own `editRepoPath` and `revision`: its uploaded files are there,
+  and the backend counts the revision itself. A 409 at the first save of an id is another message's: it stays a
+  refusal, and the id is forgotten, so that a later save does not overwrite that message.
+- **Save waits for the adjusts.** The short id of a hand-numbered message, and the promulgations of a newly
+  chosen type, are made by the adjust round-trip and stored as sent. So `save()` fires a debounced adjust at
+  once, asks again for one that failed, and sends the message when the answer is merged. When the editor went
+  on meanwhile, the answer is merged into the message as it was left. When the adjust fails, the message is
+  saved as it is, and the header says so (`SavedMessage.adjusted`, `editor.save.notAdjusted`).
 - Pre-save validation is synchronous: main type + type required, series required, and the publish
   interval rejected only when **both** endpoints are set and `from > to` (a from-only interval is
   valid).
@@ -407,7 +420,7 @@ renderer child component.
   (the first save of a copy mints the real id). Saving from the Status / Comments / History tabs
   stays put.
 - While a save is in flight the edit form's pane is `inert` and `aria-busy`: the save sends the
-  message as it stood at the click and then repopulates the form from the server's copy, so an edit
+  message as it stood at the click, adjusted, and then repopulates the form from the server's copy, so an edit
   made in the round trip would be overwritten without a word. The same lock (`EditForm.locked`) holds
   during a status change of the open message and during a reload, whose answers repopulate the form
   too. The header and the preview stay live;
@@ -523,7 +536,10 @@ first among equally long ones, so a whole id is among the answers however many l
 Until the search has answered, a typed whole id is not in the working copy. The look-up starts at once
 when the box is left, and the field registers it with `EditorFacade.trackUploads`, so Save, a change of
 tab and the status buttons wait for it as for an upload; the header's chip names files only. A save
-that drops a row with such a text says which in a toast (`editor.field.references.leftOut`).
+that drops a row with such a text says which in a toast (`editor.field.references.leftOut`). That is said
+only of a text the search has answered: Save asks again for one whose look-up failed
+(`EditorFacade.lookUpAgain`), and when it fails again it saves nothing and names the text
+(`editor.field.references.lookUpFailed`).
 
 A reference's ID opens the message it points to in the details dialog the editor shell hosts, on the
 Status tab, in the read-only Edit tab, in the live preview and in the example message of the template

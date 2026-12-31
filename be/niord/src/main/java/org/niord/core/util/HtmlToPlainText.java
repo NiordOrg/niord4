@@ -46,6 +46,21 @@ public class HtmlToPlainText {
     private static final String userAgent = "Mozilla/5.0 (jsoup)";
     private static final int timeout = 5 * 1000;
 
+    /** Whether the text of a pre element keeps its line breaks and its spaces, and is not wrapped */
+    private final boolean keepPreformatted;
+
+    /** Every text flows, also that of a pre element */
+    public HtmlToPlainText() {
+        this(false);
+    }
+
+    /**
+     * @param keepPreformatted whether the text of a pre element keeps its line breaks and its spaces, and is not wrapped
+     */
+    public HtmlToPlainText(boolean keepPreformatted) {
+        this.keepPreformatted = keepPreformatted;
+    }
+
     public static void main(String... args) throws IOException {
         Validate.isTrue(args.length == 1 || args.length == 2, "usage: java -cp jsoup.jar org.jsoup.examples.HtmlToPlainText url [selector]");
         final String url = args[0];
@@ -74,7 +89,7 @@ public class HtmlToPlainText {
      * @return formatted text
      */
     public String getPlainText(Element element) {
-        FormattingVisitor formatter = new FormattingVisitor();
+        FormattingVisitor formatter = new FormattingVisitor(keepPreformatted);
         NodeTraversor.traverse(formatter, element); // walk the DOM, and call .head() and .tail() for each node
 
         return formatter.toString();
@@ -94,11 +109,18 @@ public class HtmlToPlainText {
         // a line break ('\n') or a space (' ') owed before the next text, or 0: written only if that text does not
         // start with one itself, so a block inside a block adds no blank line, and nothing is written at the end
         private char owed = 0;
+        private final boolean keepPreformatted;
+
+        private FormattingVisitor(boolean keepPreformatted) {
+            this.keepPreformatted = keepPreformatted;
+        }
 
         // hit when the node is first seen
         public void head(Node node, int depth) {
             String name = node.nodeName();
-            if (node instanceof TextNode)
+            if (node instanceof TextNode textNode && keepPreformatted && isPreformatted(textNode))
+                appendPreformatted(textNode.getWholeText());
+            else if (node instanceof TextNode)
                 append(((TextNode) node).text()); // TextNodes carry all user-readable text in the DOM.
             else if (name.equals("li"))
                 append("\n * ");
@@ -128,6 +150,21 @@ public class HtmlToPlainText {
         private void appendAddress(String url) {
             if (!url.isEmpty())
                 append(String.format(" <%s>", url));
+        }
+
+        private static boolean isPreformatted(TextNode node) {
+            return node.parent() instanceof Element parent && parent.closest("pre") != null;
+        }
+
+        // the text as it is written
+        private void appendPreformatted(String text) {
+            if (text.isEmpty())
+                return;
+            if (owed != 0)
+                payOwed(text);
+            accum.append(text);
+            int lineStart = text.lastIndexOf('\n') + 1;
+            width = lineStart == 0 ? width + text.length() : text.length() - lineStart;
         }
 
         // a line break owed is not lowered to a space
