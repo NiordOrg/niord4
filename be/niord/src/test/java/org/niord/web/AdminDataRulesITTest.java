@@ -155,6 +155,47 @@ class AdminDataRulesITTest extends ImportRoundTripSupport {
         }
     }
 
+    /**
+     * An active entry dropped under an inactive one makes the entries above it active, as saving it there does, and
+     * an inactive entry dropped there makes nothing active.
+     */
+    @Test
+    void anActiveAreaMovedUnderAnInactiveOneMakesTheAreasAboveItActive() {
+        anActiveEntryMovedUnderAnInactiveOneMakesTheEntriesAboveItActive(Tree.AREA);
+    }
+
+    @Test
+    void anActiveCategoryMovedUnderAnInactiveOneMakesTheCategoriesAboveItActive() {
+        anActiveEntryMovedUnderAnInactiveOneMakesTheEntriesAboveItActive(Tree.CATEGORY);
+    }
+
+    private void anActiveEntryMovedUnderAnInactiveOneMakesTheEntriesAboveItActive(Tree tree) {
+        String u = "IT-active-" + unique();
+        int root = create(tree, u + "-root", null, "active", false);
+        int parent = create(tree, u + "-parent", root, "active", false);
+        int beside = create(tree, u + "-beside", root, "active", false);
+        int inactive = create(tree, u + "-inactive", null, "active", false);
+        int active = create(tree, u + "-active", null);
+        assertEquals(List.of(active), active(tree, root, parent, beside, inactive, active), tree + ": as made");
+
+        assertEquals(200, move(tree, inactive, parent).statusCode());
+        assertEquals(List.of(active), active(tree, root, parent, beside, inactive, active),
+                tree + ": an inactive entry makes nothing active");
+
+        assertEquals(200, move(tree, active, parent).statusCode());
+        assertEquals(List.of(root, parent, active), active(tree, root, parent, beside, inactive, active),
+                tree + ": the parent and the root above it are active, the others are as they were");
+        assertEquals(List.of(inactive, active), children(tree, parent), tree + ": and the entry was moved");
+    }
+
+    /** Those of the given entries that are active, in the order given */
+    private List<Integer> active(Tree tree, int... ids) {
+        return java.util.Arrays.stream(ids)
+                .filter(id -> count("SELECT count(*) FROM public." + tree.table + " WHERE id = ?1 AND active", id) == 1)
+                .boxed()
+                .toList();
+    }
+
     /** An API client that gives a sort order gets it */
     @Test
     void aSortOrderInTheBodyIsKept() {
