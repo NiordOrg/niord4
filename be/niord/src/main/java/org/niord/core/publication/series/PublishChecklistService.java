@@ -876,6 +876,9 @@ public class PublishChecklistService extends BaseService {
      *
      * An issue with no lower bound has no place but the one being proposed, so it
      * pivots there. Its issues do not tile, so there is no chain to misread.
+     *
+     * WHERE ISSUES TILE, THE ISSUE A NEW EDITION REPLACES IS NOT ITS NEIGHBOUR.
+     * The edition is for the same period, so its neighbours are the replaced one's.
      */
     private PublicationIssue neighbour(PublicationIssue issue, PublicationSeries series,
                                        Date proposedCutoff, boolean before) {
@@ -885,11 +888,11 @@ public class PublishChecklistService extends BaseService {
         String comparison = before ? "<=" : ">";
         List<PublicationIssue> found = em.createQuery(
                         "SELECT i FROM PublicationIssue i WHERE i.series = :s AND i.status IN :st "
-                                + "AND i.id <> :self AND i.cutoffStampedAt " + comparison + " :pivot "
+                                + "AND i.id NOT IN :own AND i.cutoffStampedAt " + comparison + " :pivot "
                                 + "ORDER BY i.cutoffStampedAt " + order, PublicationIssue.class)
                 .setParameter("s", series)
                 .setParameter("st", IssuePublishService.COVERING_STATUSES)
-                .setParameter("self", issue.getId() == null ? -1 : issue.getId())
+                .setParameter("own", IssueLifecycleService.ofTheSamePeriod(issue))
                 .setParameter("pivot", pivot)
                 .setMaxResults(1)
                 .getResultList();

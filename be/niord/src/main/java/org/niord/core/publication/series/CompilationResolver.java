@@ -17,7 +17,6 @@
 package org.niord.core.publication.series;
 
 import org.springframework.stereotype.Service;
-import org.niord.core.publication.series.resolve.GapDetection;
 import org.niord.core.publication.series.resolve.Interval;
 import org.niord.core.publication.series.resolve.MemberDecision;
 import org.niord.core.publication.series.resolve.MembershipReason;
@@ -436,7 +435,7 @@ public class CompilationResolver extends BaseService {
         Date from = null;
         Date closed = anchor;
         while (true) {
-            Date next = GapDetection.nextCutoff(closed, source.getCadence().name(), source.cutoffZone());
+            Date next = CutoffSchedule.nextAfter(source, closed);
             if (next == null || next.after(until)) {
                 break;
             }

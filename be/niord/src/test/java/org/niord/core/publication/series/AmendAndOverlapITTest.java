@@ -662,6 +662,67 @@ public class AmendAndOverlapITTest extends ITTest {
         assertNull(next.getPublicTo());
     }
 
+    /** The edition goes out at the replaced issue's own cut-off, or later, and takes its place on the public site then. */
+    @Test
+    @Transactional
+    public void aNewEditionIsPublishedAtTheCutoffOfTheIssueItReplaces() {
+        PublicationSeries s = series(TimeRelation.PUBLISHED_IN_INTERVAL);
+        PublicationIssue before = publishedIssue(s, new Date(PUT_BACK_FROM.getTime() - WEEK), PUT_BACK_FROM);
+        PublicationIssue first = publishedIssue(s, PUT_BACK_FROM, PUT_BACK_CLOSE);
+        Date beforeEnded = before.getPublicTo();
+
+        PublicationIssue edition = lifecycle.newEdition(first, null, user());
+        em.flush();
+        publishAt(edition, PUT_BACK_CLOSE);
+        assertEquals(PUT_BACK_CLOSE, edition.getCutoffStampedAt());
+        assertTookOver(edition, first);
+        assertEquals(beforeEnded, before.getPublicTo(), "the issue before the two is not touched");
+        Date firstEnded = first.getPublicTo();
+
+        // An edition of the edition closes later than it, so the two cut-offs part their public periods
+        PublicationIssue third = lifecycle.newEdition(edition, null, user());
+        em.flush();
+        Date later = new Date(PUT_BACK_CLOSE.getTime() + 3_600_000L);
+        publishAt(third, later);
+        assertEquals(later, third.getPublicFrom());
+        assertNull(third.getPublicTo());
+        assertEquals(later.getTime() - 1, edition.getPublicTo().getTime());
+        assertEquals(firstEnded, first.getPublicTo());
+
+        // The next issue follows the third edition alone
+        Date nextClose = new Date(PUT_BACK_CLOSE.getTime() + WEEK);
+        PublicationIssue next = publishedIssue(s, later, nextClose);
+        assertEquals(nextClose.getTime() - 1, third.getPublicTo().getTime());
+        assertEquals(firstEnded, first.getPublicTo());
+        assertNull(next.getPublicTo());
+
+        // It is a successor, not of the same period, so an edition still may not reach past it
+        PublicationIssue fourth = lifecycle.newEdition(third, null, user());
+        em.flush();
+        IssueLifecycleService.TransitionRefusedException e =
+                assertThrows(IssueLifecycleService.TransitionRefusedException.class,
+                        () -> publishAt(fourth, nextClose));
+        assertEquals("CUTOFF_AFTER_SUCCESSOR", e.code());
+    }
+
+    /** With one cut-off for two issues, the next issue ends the public period of the edition and not of the first. */
+    @Test
+    @Transactional
+    public void theNextIssueEndsTheEditionThatSharesACutoff() {
+        PublicationSeries s = series(TimeRelation.PUBLISHED_IN_INTERVAL);
+        PublicationIssue first = publishedIssue(s, PUT_BACK_FROM, PUT_BACK_CLOSE);
+        PublicationIssue edition = lifecycle.newEdition(first, null, user());
+        em.flush();
+        publishAt(edition, PUT_BACK_CLOSE);
+        Date firstEnded = first.getPublicTo();
+
+        Date nextClose = new Date(PUT_BACK_CLOSE.getTime() + WEEK);
+        PublicationIssue next = publishedIssue(s, PUT_BACK_CLOSE, nextClose);
+        assertEquals(nextClose.getTime() - 1, edition.getPublicTo().getTime());
+        assertEquals(firstEnded, first.getPublicTo());
+        assertNull(next.getPublicTo());
+    }
+
     private void publishAt(PublicationIssue issue, Date cutoff) {
         publishService.publish(issue.getId(), new IssuePublishService.PublishRequest(
                 IssuePublishService.PublishRequest.ALL_WARNINGS, user(), cutoff));
