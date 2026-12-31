@@ -58,6 +58,10 @@ imports a message it refuses as a draft (a cancellation warning, which nobody ca
 `MANDATORY` type is off); the JSON `message-import` stores drafts only; the integration with another Niord server asks
 it too, and only logs a `MANDATORY` type that is off.
 
+For an archive import the base product calls a promulgation service's `onImportMessage`, which does as `onCopyMessage`
+unless the service overrides it. A service whose `onCopyMessage` fills in values of the message series overrides it, as
+the NAVTEX service does: the import may still give the message another series.
+
 On a deployment that is not production (its `mode` is not `production`, in any case), the base product labels what
 it sends to the public as test data: the public API's message titles, every mail through `MailService`, every PDF
 rendered through `FmTemplateService` or served from the repository; and its Twitter service posts nothing. A

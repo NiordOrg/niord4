@@ -632,6 +632,18 @@ class UserRestServiceITTest extends ITTest {
                     .body("username", is(List.of(NEW_USER)))
                     .body("[0].requiredActions", is(List.of("UPDATE_PASSWORD")));
 
+            // Another password before the first sign-in, sent as the page sends an edit: without actions
+            String id = given().auth().oauth2(accessToken()).queryParam("username", NEW_USER)
+                    .queryParam("exact", true).when().get(users).then().extract().path("[0].id");
+            given().auth().oauth2(accessToken()).header("NiordDomain", "niord-nw").contentType(ContentType.JSON)
+                    .body(Map.of("keycloakId", id, "username", NEW_USER, "email", email, "firstName", "New",
+                            "lastName", "User", "keycloakPassword", "another-password"))
+                    .when().put("/rest/users/kc-user/" + id)
+                    .then().statusCode(200);
+            given().auth().oauth2(accessToken()).when().get(users + "/" + id)
+                    .then().statusCode(200)
+                    .body("requiredActions", is(List.of("UPDATE_PASSWORD")));
+
             saveAsSysadmin(Map.of("username", NEW_USER, "email", "it-rest-other@example.org")).statusCode(409)
                     .body("detail", is("The user name 'it-rest-new-user' is already in use, so no user is added"));
             saveAsSysadmin(Map.of("username", "it-rest-other", "email", email)).statusCode(409)

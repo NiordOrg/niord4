@@ -244,6 +244,18 @@ class MessageRestCopyReferencedITTest extends ITTest {
     }
 
     @Test
+    void copyPublishedHasTheNavtexHeadingOfItsSeriesNotFilledIn() {
+        String sourceUid = createCommittedPublished("IT copy NAVTEX heading source");
+
+        given().auth().oauth2(accessToken("editor"))
+                .header("NiordDomain", "niord-nw")
+                .when().get("/rest/messages/copy-message-template/" + sourceUid)
+                .then().statusCode(200)
+                .body("promulgations.find { it.type.typeId == 'navtex' }.preamble",
+                        is("${publish-date}\nDANISH NAV WARN ${number-year-id}"));
+    }
+
+    @Test
     void copyDraftWithoutReferenceTypeReturnsDraftTemplateWithNoReference() {
         String sourceUid = createCommittedDraft("IT copy no-ref source");
 

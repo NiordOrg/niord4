@@ -166,7 +166,7 @@ public class PromulgationManager {
                     .collect(Collectors.toSet());
             message.getPromulgations().removeIf(p -> !activeTypeIds.contains(p.getType().getTypeId()));
         }
-        resetCopiedPromulgations(message);
+        resetCopiedPromulgations(message, BasePromulgationService::onCopyMessage);
     }
 
     /**
@@ -177,7 +177,7 @@ public class PromulgationManager {
      * @param message the message value object
      */
     public void onImportMessage(SystemMessageVo message) throws PromulgationException {
-        resetCopiedPromulgations(message);
+        resetCopiedPromulgations(message, BasePromulgationService::onImportMessage);
     }
 
     /**
@@ -226,7 +226,7 @@ public class PromulgationManager {
     }
 
     /** Resets the ids of copied promulgations, and lets the registered promulgation services check up on them **/
-    private void resetCopiedPromulgations(SystemMessageVo message) throws PromulgationException {
+    private void resetCopiedPromulgations(SystemMessageVo message, PromulgationHook hook) throws PromulgationException {
         if (message.getPromulgations() != null) {
             // Always reset the ID of the copied promulgation
             message.getPromulgations().forEach(p -> p.setId(null));
@@ -234,12 +234,19 @@ public class PromulgationManager {
             for (PromulgationType type : promulgationTypeService.getPromulgationTypes(message)) {
                 BasePromulgationService service = instantiatePromulgationService(type.getServiceId());
                 if (service != null) {
-                    service.onCopyMessage(message, type);
+                    hook.call(service, message, type);
                 } else {
                     log.warn("Unable to instantiate promulgation service for type " + type.getTypeId());
                 }
             }
         }
+    }
+
+    /** The method of the promulgation services that checks up on a copied or an imported message **/
+    @FunctionalInterface
+    private interface PromulgationHook {
+        void call(BasePromulgationService service, SystemMessageVo message, PromulgationType type)
+                throws PromulgationException;
     }
 
     /**

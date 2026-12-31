@@ -22,6 +22,9 @@ import jakarta.persistence.PersistenceContext;
 import org.junit.jupiter.api.Test;
 import org.niord.core.area.Area;
 import org.niord.core.message.Message;
+import org.niord.core.message.MessageSeries;
+import org.niord.core.message.MessageSeriesService;
+import org.niord.core.message.vo.SystemMessageSeriesVo;
 import org.niord.core.message.vo.SystemMessageVo;
 import org.niord.core.promulgation.NavtexMessagePromulgation.NavtexPriority;
 import org.niord.core.promulgation.PromulgationType.Requirement;
@@ -77,6 +80,9 @@ class NavtexPromulgationGenerationITTest extends ITTest {
 
     private static final String NAVTEX = "navtex";
 
+    /** The NAVTEX heading of the seeded series dma-nw */
+    private static final String SEED_HEADING = "${publish-date}\nDANISH NAV WARN ${number-year-id}";
+
     // Postgres assigns its own per-entity ids, so the seeded areas no longer carry the legacy
     // MySQL numeric ids. We therefore resolve the two areas we need by their stable MRN business
     // key (see niord-test-seed.sql / Area.mrn) and use the resolved numeric ids below.
@@ -91,6 +97,9 @@ class NavtexPromulgationGenerationITTest extends ITTest {
 
     @Autowired
     PromulgationManager promulgationManager;
+
+    @Autowired
+    MessageSeriesService messageSeriesService;
 
     @PersistenceContext
     EntityManager em;
@@ -645,7 +654,7 @@ class NavtexPromulgationGenerationITTest extends ITTest {
 
     @Test
     @Transactional
-    void onCopyMessage_nullsCopiedPreamble() throws Exception {
+    void onCopyMessage_withoutASeries_emptiesTheHeading() throws Exception {
         SystemMessageVo message = messageWithEnDetails("<p>placeholder</p>");
         NavtexMessagePromulgationVo navtex = attachNavtexVo(message, Requirement.DEFAULT);
         navtex.setPreamble("A PREAMBLE FROM THE ORIGINAL MESSAGE");
@@ -654,10 +663,78 @@ class NavtexPromulgationGenerationITTest extends ITTest {
         navtexPromulgationService.onCopyMessage(message, navtexType(Requirement.DEFAULT));
 
         assertNull(navtex.getPreamble(),
-                "copying a message must reset (null) the NAVTEX preamble");
+                "a copy without a series has no heading until it is given one");
         // The copy hook only touches the preamble, not the text.
         assertEquals("UNTOUCHED TEXT", navtex.getText(),
                 "onCopyMessage must not modify the NAVTEX text");
+    }
+
+    @Test
+    @Transactional
+    void onCopyMessage_fillsTheHeadingFromTheSeriesWithItsPlaceholders() throws Exception {
+        // The status and the date are the original's: the placeholders stay whatever they are
+        SystemMessageVo message = messageWithEnDetails("<p>placeholder</p>");
+        message.setMessageSeries(seriesVo("dma-nw"));
+        message.setStatus(Status.PUBLISHED);
+        message.setPublishDateFrom(new Date(0L));
+        NavtexMessagePromulgationVo navtex = attachNavtexVo(message, Requirement.DEFAULT);
+        navtex.setPreamble("010000 UTC JAN 70\nDANISH NAV WARN 1/70");
+
+        navtexPromulgationService.onCopyMessage(message, navtexType(Requirement.DEFAULT));
+
+        assertEquals(SEED_HEADING, navtex.getPreamble());
+    }
+
+    @Test
+    @Transactional
+    void onImportMessage_leavesTheHeadingToTheSeriesTheImportGives() throws Exception {
+        SystemMessageVo message = messageWithEnDetails("<p>placeholder</p>");
+        message.setMessageSeries(seriesVo("dma-nw"));
+        message.setStatus(Status.PUBLISHED);
+        NavtexMessagePromulgationVo navtex = attachNavtexVo(message, Requirement.DEFAULT);
+        navtex.setPreamble("010000 UTC JAN 70\nDANISH NAV WARN 1/70");
+
+        promulgationManager.onImportMessage(message);
+
+        assertNull(navtex.getPreamble(), "the import may store the message in another series");
+    }
+
+    // ------------------------------------------------------------------------------------------- //
+    // onCreateMessage - the heading of a copy whose series was changed before the first save
+    // ------------------------------------------------------------------------------------------- //
+
+    @Test
+    @Transactional
+    void onCreateMessage_replacesTheHeadingOfAnotherSeries() throws Exception {
+        MessageSeries other = new MessageSeries("it-navtex-other");
+        other.setMainType(MainType.NW);
+        other.setNumberSequenceType(SystemMessageSeriesVo.NumberSequenceType.YEARLY);
+        other.setNavtexFormat("OTHER NAV WARN ${number-year-id}");
+        messageSeriesService.createMessageSeries(other);
+
+        assertEquals("OTHER NAV WARN ${number-year-id}", headingOfNew("it-navtex-other", SEED_HEADING));
+        assertNull(headingOfNew("dma-nw-local", SEED_HEADING), "a series without a heading gives none");
+        assertEquals(SEED_HEADING, headingOfNew("dma-nw", SEED_HEADING));
+        assertEquals("A HEADING OF NO SERIES", headingOfNew("dma-nw", "A HEADING OF NO SERIES"));
+    }
+
+    /** The heading a new message of the series is stored with, when it is sent with the given one */
+    private String headingOfNew(String seriesId, String heading) throws Exception {
+        Message message = new Message();
+        message.setMessageSeries(messageSeriesService.findBySeriesId(seriesId));
+        message.setStatus(Status.DRAFT);
+        NavtexMessagePromulgation navtex = new NavtexMessagePromulgation();
+        navtex.setType(navtexType(Requirement.DEFAULT));
+        navtex.setPreamble(heading);
+        message.addPromulgation(navtex);
+        navtexPromulgationService.onCreateMessage(message, navtexType(Requirement.DEFAULT));
+        return navtex.getPreamble();
+    }
+
+    private static SystemMessageSeriesVo seriesVo(String seriesId) {
+        SystemMessageSeriesVo series = new SystemMessageSeriesVo();
+        series.setSeriesId(seriesId);
+        return series;
     }
 
     @Test

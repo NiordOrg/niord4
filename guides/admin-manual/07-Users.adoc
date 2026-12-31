@@ -75,8 +75,9 @@ image::UserDetailsPanel.png[The User details tab of the Edit User drawer, 512]
   e-mail address), *Update Password* (choose a new password, useful after you gave a first one)
   and *Verify Email* (confirm the e-mail address). With *Update Password*, the first password you
   gave is used once, to sign in and choose a new one; without it, the first password stays the
-  user's password. The actions are sent to Keycloak when the user is added only; ticking them when
-  you change a user has no effect.
+  user's password. While *Update Password* is still pending, a new password you give the user is also
+  used once: the user is still asked to choose their own. The actions are sent to Keycloak when the
+  user is added only; ticking them when you change a user has no effect.
 |===
 
 *Save* saves the user and closes the drawer; it can be clicked once you have changed something and
