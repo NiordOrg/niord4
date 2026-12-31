@@ -62,7 +62,8 @@ them apart, or point at them (see <<map-pointing>>).
 
 Rest the mouse pointer on a symbol, or inside an area, to see which messages are there: a small box
 names up to three of them, each with its number and title. When there are more, the box ends with
-the number of the others, for example _and 9 more messages_.
+the number of the others, for example _and 9 more messages_. The box stands above the pointer, or
+below it near the top of the map.
 
 .Pointing at a message on the map
 image::PublicSiteMapTooltip.png[Pointing at a message on the map, 255]

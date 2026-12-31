@@ -24,7 +24,8 @@ image::PublicSiteDetailsPagePhone.png[The Details view on a phone, 244]
 === A message's window
 
 A message's window takes most of the screen, with the map at the top and the text under it. Scroll
-the window to read the whole message; the buttons are at the bottom.
+the window to read the whole message; the buttons are at the bottom. The map opens with the message's
+positions clear of the _Labels_ box and of the credits.
 
 .A message on a phone
 image::PublicSiteMessageDialogPhone.png[A message on a phone, 244]

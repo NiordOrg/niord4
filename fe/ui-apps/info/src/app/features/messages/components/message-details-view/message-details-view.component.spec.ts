@@ -55,6 +55,23 @@ describe('MessageDetailsViewComponent', () => {
     return { fixture, dialogSpy, store, closed, location, navigate };
   }
 
+  it('names the area above its messages, and the general messages above those without one', () => {
+    const { fixture, store } = setUp({});
+    store.areaHeadings.set(
+      new Map([
+        ['msg-1', { area: { id: 1, descs: [{ lang: 'en', name: 'The Sound' }] } }],
+        ['msg-2', {}],
+      ]),
+    );
+    fixture.detectChanges();
+
+    const headings = (fixture.nativeElement as HTMLElement).querySelectorAll('h4');
+    expect([...headings].map((h4) => h4.textContent!.trim())).toEqual([
+      'The Sound',
+      'General Messages',
+    ]);
+  });
+
   it('opens the dialog for the message a deep link names, on the list the store holds', async () => {
     const { dialogSpy } = setUp({ messageId: 'msg-2' }, '/messages/details/message/msg-2');
 

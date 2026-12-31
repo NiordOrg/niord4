@@ -4,6 +4,7 @@ import { TranslocoTestingModule } from '@jsverse/transloco';
 import { EMPTY, of } from 'rxjs';
 import { NiordInfoConfig, NIORD_INFO_CONFIG } from '../niord-info.config';
 import { Area, Message } from '../core/models/message.model';
+import { AreaHeading } from '../core/models/message.util';
 import { Publication } from '../core/models/publication.model';
 import enTranslations from '../../../../../languages/en/i18n/info/en.json';
 
@@ -139,7 +140,7 @@ export function provideTranslocoSpy(): Provider {
 /** What a spec over one of the three message views seeds its store with. */
 export interface FakeMessagesStoreSeed {
   messages?: Message[];
-  areaHeadings?: Map<string, Area>;
+  areaHeadings?: Map<string, AreaHeading>;
   rootArea?: Area;
   failed?: boolean;
   loading?: boolean;
@@ -158,7 +159,7 @@ export function fakeMessagesStore(seed?: FakeMessagesStoreSeed) {
   return {
     messages,
     messageIds: computed(() => messages().map((message) => message.id)),
-    areaHeadings: signal(seed?.areaHeadings ?? new Map<string, Area>()),
+    areaHeadings: signal(seed?.areaHeadings ?? new Map<string, AreaHeading>()),
     areaRoots: signal<Area[]>([]),
     rootArea: signal(seed?.rootArea),
     subAreas: signal<Area[]>([]),

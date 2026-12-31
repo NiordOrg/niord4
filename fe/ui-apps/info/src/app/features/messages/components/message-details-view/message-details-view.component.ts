@@ -53,7 +53,11 @@ import type { MessageDetailsDialogData } from '../message-details-dialog/message
       @for (msg of store.messages(); track msg.id) {
         @if (store.areaHeadings().get(msg.id); as heading) {
           <h4 class="message-area-heading">
-            <app-message-area-name [area]="heading" [lineage]="false" />
+            @if (heading.area; as area) {
+              <app-message-area-name [area]="area" [lineage]="false" />
+            } @else {
+              {{ 'MSGS_GENERAL' | transloco }}
+            }
           </h4>
         }
         <div class="message-details-item">

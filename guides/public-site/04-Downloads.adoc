@@ -54,7 +54,8 @@ out.
 === Browsing a publication
 
 _Browse_ opens the _Details_ view with the messages of that publication only, the way they were
-published in it.
+published in it. Messages of the publication that are not filed under any sea area stand under the
+heading _General Messages_.
 
 .Browsing a publication
 image::PublicSiteBrowsePublication.png[Browsing a publication, 800]

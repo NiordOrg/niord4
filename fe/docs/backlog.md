@@ -151,7 +151,7 @@ Background: [`niord-info-integration-plan.md`](niord-info-integration-plan.md).
   id chip rather than in line with the title's first line. An opaque background and a hanging indent close it.
 - **The map tooltip's id badge breaks at its hyphens.** Each row of the map's hover tooltip is a flex row of the id
   badge and the title inside a box at most `max-w-xs` wide
-  (`ui-apps/info/src/app/features/messages/components/map-layers/message-map-tooltip.ts` 37-49). The badge may
+  (`ui-apps/info/src/app/features/messages/components/map-layers/message-map-tooltip.ts`, the template). The badge may
   shrink and its pill (`.status-badge.mono-id`, `styles/components-core.css` 111-136) does not forbid wrapping, so
   whenever a title fills its line the id breaks at its hyphens and stands on two or three lines ("NW-" / "319-" /
   "26"). `shrink-0` on the badge in the tooltip, or `white-space: nowrap` on the id pill, closes it. Found by the

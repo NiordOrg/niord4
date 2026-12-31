@@ -280,7 +280,8 @@ describe('MessageDetailsDialogComponent', () => {
       'noopener',
     );
 
-    // A followed reference is what the button prints once it is the one on screen.
+    // A followed reference is what the button prints once it is the one on screen, by the
+    // message's own id.
     component.selectMessage('NW-333-26');
     await settle();
     expectRead('NW-333-26').flush({ id: 'msg-ref', mainType: 'NW' });
@@ -288,10 +289,32 @@ describe('MessageDetailsDialogComponent', () => {
 
     component.printMessage();
     expect(openSpy).toHaveBeenLastCalledWith(
-      '/rest/message-reports/message/NW-333-26.pdf?lang=en',
+      '/rest/message-reports/message/msg-ref.pdf?lang=en',
       '_blank',
       'noopener',
     );
+  });
+
+  // The message shown stays up while the next one is read, and Print is about what is shown.
+  it('prints the message on screen while the next one is still being read', async () => {
+    const openSpy = vi.fn<typeof window.open>();
+    vi.spyOn(window, 'open').mockImplementation(openSpy);
+    setUp();
+    await settle();
+    expectRead('msg-1').flush({ id: 'msg-1', mainType: 'NW' });
+    await settle();
+
+    component.selectNext();
+    await settle();
+    const next = expectRead('msg-2');
+    expect(component.msg()?.id).toBe('msg-1');
+    component.printMessage();
+    expect(openSpy.mock.lastCall?.[0]).toBe('/rest/message-reports/message/msg-1.pdf?lang=en');
+
+    next.flush({ id: 'msg-2', mainType: 'NW' });
+    await settle();
+    component.printMessage();
+    expect(openSpy.mock.lastCall?.[0]).toBe('/rest/message-reports/message/msg-2.pdf?lang=en');
   });
 
   it('says the same when the read fails', async () => {
