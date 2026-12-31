@@ -117,14 +117,14 @@ describe('MessageIdField', () => {
   });
 
   describe('chip rendering toggle', () => {
-    it('should show chip when value is set and allowFreeText is false', () => {
+    it('should show chip when value is set and an id cannot be typed', () => {
       component.value.set('NW-001-25');
 
       expect(component.showAsChip()).toBe(true);
     });
 
-    it('should NOT show chip when allowFreeText is true', () => {
-      fixture.componentRef.setInput('allowFreeText', true);
+    it('should NOT show chip when an id may be typed', () => {
+      fixture.componentRef.setInput('allowTypedId', true);
       component.value.set('NW-001-25');
 
       expect(component.showAsChip()).toBe(false);
@@ -160,52 +160,10 @@ describe('MessageIdField', () => {
     });
   });
 
-  describe('onInput — allowFreeText disabled (default)', () => {
-    it('should not update value when allowFreeText is false', () => {
-      const changes: (string | null)[] = [];
-      component.value.subscribe((v) => changes.push(v));
+  it('takes no typed text as the value where an id cannot be typed (default)', () => {
+    component.onType('typed');
 
-      component.onInput('typed');
-
-      expect(component.value()).toBeNull();
-      expect(changes).toHaveLength(0);
-    });
-  });
-
-  describe('onInput — allowFreeText enabled', () => {
-    beforeEach(() => {
-      fixture.componentRef.setInput('allowFreeText', true);
-    });
-
-    it('should set value to typed text', () => {
-      const changes: (string | null)[] = [];
-      component.value.subscribe((v) => changes.push(v));
-
-      component.onInput('manual-id');
-
-      expect(component.value()).toBe('manual-id');
-      expect(changes).toEqual(['manual-id']);
-    });
-
-    it('should set value to null when input is cleared', () => {
-      component.value.set('previous');
-      const changes: (string | null)[] = [];
-      component.value.subscribe((v) => changes.push(v));
-
-      component.onInput('');
-
-      expect(component.value()).toBeNull();
-      expect(changes).toEqual([null]);
-    });
-
-    it('should emit null selectedResult when typing free text', () => {
-      const emitted: (MessageIdSearchResult | null)[] = [];
-      component.selectedResultChange.subscribe((r) => emitted.push(r));
-
-      component.onInput('free');
-
-      expect(emitted).toEqual([null]);
-    });
+    expect(component.value()).toBeNull();
   });
 
   describe('statusLabel', () => {
@@ -370,17 +328,17 @@ describe('MessageIdField — Signal Forms round trip', () => {
   });
 });
 
-/** The editor's References row: a free-text field whose value is bound in and out. */
+/** The editor's References row: a box an id may be typed into, whose value is bound in and out. */
 @Component({
-  selector: 'app-free-text-host',
+  selector: 'app-typed-id-host',
   imports: [MessageIdField],
-  template: `<app-message-id-field [allowFreeText]="true" [(value)]="messageId" />`,
+  template: `<app-message-id-field [allowTypedId]="true" [(value)]="messageId" />`,
 })
-class FreeTextHostComponent {
+class TypedIdHostComponent {
   readonly messageId = signal<string | null>(null);
 }
 
-describe('MessageIdField — free text, picking a suggestion', () => {
+describe('MessageIdField — an id may be typed, picking a suggestion', () => {
   const found: MessageIdSearchResult = {
     messageId: 'NM-819-26',
     type: 'SHORT_ID',
@@ -388,11 +346,11 @@ describe('MessageIdField — free text, picking a suggestion', () => {
     title: 'A notice',
   };
 
-  let fixture: ComponentFixture<FreeTextHostComponent>;
+  let fixture: ComponentFixture<TypedIdHostComponent>;
 
   beforeEach(async () => {
     TestBed.configureTestingModule({
-      imports: [FreeTextHostComponent],
+      imports: [TypedIdHostComponent],
       providers: [
         { provide: APP_CONFIG, useValue: { apiBaseUrl: '/rest' } },
         { provide: LanguageService, useValue: { selectedLanguage: () => 'en' } },
@@ -403,7 +361,7 @@ describe('MessageIdField — free text, picking a suggestion', () => {
         },
       ],
     });
-    fixture = TestBed.createComponent(FreeTextHostComponent);
+    fixture = TestBed.createComponent(TypedIdHostComponent);
     fixture.autoDetectChanges();
     await fixture.whenStable();
   });
@@ -440,5 +398,27 @@ describe('MessageIdField — free text, picking a suggestion', () => {
 
     expect(fixture.componentInstance.messageId()).toBe('NM-819-26');
     expect(box().value).toBe('NM-819-26');
+  });
+
+  it('takes a whole id at once when the answers for a part of it hold it', async () => {
+    box().value = 'NM-819';
+    box().dispatchEvent(new Event('input'));
+    await vi.waitFor(() => expect(document.querySelector('.ac-panel .ac-option')).not.toBeNull());
+    expect(fixture.componentInstance.messageId()).toBeNull();
+
+    box().value = 'NM-819-26';
+    box().dispatchEvent(new Event('input'));
+    await fixture.whenStable();
+    expect(fixture.componentInstance.messageId()).toBe('NM-819-26');
+  });
+
+  it('shows another value in place of what was typed', async () => {
+    box().value = 'NM-8';
+    box().dispatchEvent(new Event('input'));
+    await fixture.whenStable();
+
+    fixture.componentInstance.messageId.set('NM-100-26');
+    await fixture.whenStable();
+    expect(box().value).toBe('NM-100-26');
   });
 });

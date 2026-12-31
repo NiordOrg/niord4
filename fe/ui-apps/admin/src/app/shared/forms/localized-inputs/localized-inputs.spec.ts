@@ -174,3 +174,81 @@ describe('LocalizedInputs', () => {
     expect(kl.placeholder).toBe('editor.field.areas.vicinityPlaceholder:kl');
   });
 });
+
+/** A host that fills a blank field with another language's text when it is entered, as Vicinity does. */
+@Component({
+  imports: [LocalizedInputs],
+  template: `<app-localized-inputs
+    [value]="value()"
+    [multiline]="multiline()"
+    (valueInput)="set($event.lang, $event.value)"
+    (inputFocus)="fill($event)"
+  />`,
+})
+class FillingHost {
+  readonly value = signal<Record<string, string>>({ en: 'Off Skagen' });
+  readonly multiline = signal(false);
+  set(lang: string, text: string): void {
+    this.value.update((value) => ({ ...value, [lang]: text }));
+  }
+  fill(lang: string): void {
+    if (!this.value()[lang]) {
+      this.set(lang, 'Off Skagen');
+    }
+  }
+}
+
+describe('LocalizedInputs, a blank field filled when it is entered', () => {
+  async function filling(multiline = false) {
+    TestBed.configureTestingModule({
+      providers: [
+        provideTestTransloco(),
+        { provide: LanguageService, useValue: { modelLanguages: THREE_LANGUAGES } },
+      ],
+    });
+    const fixture = TestBed.createComponent(FillingHost);
+    fixture.componentInstance.multiline.set(multiline);
+    fixture.autoDetectChanges();
+    await fixture.whenStable();
+    document.body.appendChild(fixture.nativeElement);
+    const fields = [
+      ...(fixture.nativeElement as HTMLElement).querySelectorAll<
+        HTMLInputElement | HTMLTextAreaElement
+      >('input, textarea'),
+    ];
+    return { fixture, fields };
+  }
+  const selected = (field: HTMLInputElement | HTMLTextAreaElement) =>
+    field.value.slice(field.selectionStart ?? 0, field.selectionEnd ?? 0);
+
+  it.each([false, true])(
+    'selects the text it was filled with (multiline %s)',
+    async (multiline) => {
+      const { fixture, fields } = await filling(multiline);
+      fields[1].focus();
+      await fixture.whenStable();
+      expect(fields[1].value).toBe('Off Skagen');
+      expect(selected(fields[1])).toBe('Off Skagen');
+    },
+  );
+
+  it('leaves the caret of a field that already had a text', async () => {
+    const { fixture, fields } = await filling();
+    fields[0].setSelectionRange(3, 3);
+    fields[0].focus();
+    await fixture.whenStable();
+    expect(selected(fields[0])).toBe('');
+  });
+
+  it('never selects what is typed into a field the host left blank', async () => {
+    const { fixture, fields } = await filling();
+    vi.spyOn(fixture.componentInstance, 'fill').mockImplementation(() => undefined);
+    fields[1].focus();
+    fields[1].value = 'H';
+    fields[1].setSelectionRange(1, 1);
+    fields[1].dispatchEvent(new Event('input'));
+    await fixture.whenStable();
+    expect(fields[1].value).toBe('H');
+    expect(selected(fields[1])).toBe('');
+  });
+});

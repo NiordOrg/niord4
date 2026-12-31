@@ -36,6 +36,35 @@
   margin-bottom: 0;
 }
 
+/* Restore the look of a heading. Tailwind's preflight takes size, weight and margin from h1 to h6, and
+   the text editor offers the first four. The sizes follow the text around them, in about the steps
+   the printed page has (pdf.css of the backend), without its colours and its centred first level. */
+.message-details-html :is(h1, h2, h3, h4, h5, h6) {
+  font-weight: 700;
+  line-height: 1.25;
+  margin: 0.75rem 0 0.25rem;
+}
+
+.message-details-html :is(h1, h2, h3, h4, h5, h6):first-child {
+  margin-top: 0;
+}
+
+.message-details-html h1 {
+  font-size: 2em;
+}
+
+.message-details-html h2 {
+  font-size: 1.7em;
+}
+
+.message-details-html h3 {
+  font-size: 1.4em;
+}
+
+.message-details-html h4 {
+  font-size: 1.15em;
+}
+
 /* Restore list markers. Tailwind's preflight resets `list-style: none` (and zeroes padding) on
    ul/ol, so backend/rich-text lists rendered here lost their bullets/numbers. Match the editor's
    own `.ProseMirror` list rule (padding-left: 1.5rem) so the WYSIWYG surface and the rendered

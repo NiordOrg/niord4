@@ -141,7 +141,10 @@ message and the buttons stand on lines of their own below the title.
 
 To the right of the fields, the _Live preview_ shows the message as it will be printed and shown
 to readers, and it changes as you type. The language buttons above it (such as _EN_) choose which
-language version it shows. Click a part of the preview, such as its references or its details, to
+language version it shows. When the message has no title in that language, the preview shows the title
+of a language it has, and a dimmed flag after the title says which, as in the
+<<message-details,message panel>>. The flag is only a mark: you can still verify and publish the
+message. Click a part of the preview, such as its references or its details, to
 open the matching field on the left. The ID of a message it refers to is a link, as it is wherever
 Niord shows a message to you, except on the _Changes_ and _Data_ tabs of a
 <<compare-messages,comparison>>: click the ID to read that message.
@@ -362,7 +365,11 @@ for example to cancel an earlier notice, but a navigational warning can use it t
 Click *Add reference* to add a row. In each row:
 
 * *Message ID*: the short ID or the UID of the other message. As you type, matching messages are
-  suggested; you can also type an ID that is not suggested.
+  suggested; choose one, or type the whole ID. A part of an ID, such as "NM-470" for "NM-470-26", or
+  the ID of a message Niord does not find, is not a reference: when you leave the field, a line in
+  red under it says so, and the row is left out when you save the message. A notice then names the
+  text that was left out. If you click *Save* while Niord is still looking for the ID, it saves when
+  the answer has come.
 * The type of the reference: _(reference)_, _(repetition)_, _(repetition with new time)_,
   _(cancelled)_ or _(updated repetition)_. It says how the two messages relate.
 * *Description*: an optional text in each language.
@@ -418,7 +425,9 @@ Below the areas:
 * *Compute from locations* chooses the areas from the message's positions. It is enabled when the
   message has positions.
 * *Vicinity*: the inputs below the buttons, one per language with its flag, for the precise place, such
-  as the name of a harbour. It is part of the title.
+  as the name of a harbour. It is part of the title. When you enter an empty input and another
+  language has a text, that text is copied into it and selected: type to replace it, or leave it as
+  it is.
 
 [#categories-editor-field]
 ==== Categories Field
@@ -550,7 +559,8 @@ is a text editor with a toolbar, like a word processor:
 |===
 |Tool|What it does
 
-|Paragraph style (_Normal_)|Normal text or a heading.
+|Paragraph style (_Normal_)|Normal text or a heading. _Heading 1_ is the largest and _Heading 4_ the smallest, while you write
+as well as in the message.
 |Bold, Italic|Bold or italic text.
 |Text colour, Highlight|The colour of the text, or of its background.
 |Align left, Align centre, Align right, Justify|The alignment of a paragraph.
@@ -849,7 +859,8 @@ image::EditorStatusPage.png[The Status page of a verified message, 800]
 
 On the left, _Rendered message_ shows the message as readers will see it, with its promulgations.
 The language buttons in its corner choose the language it is shown in, whatever language you use
-Niord in.
+Niord in. A dimmed flag after the title says that the message has no title in that language, as in
+the <<editor-live-preview,live preview>>.
 
 On the right, the status panel shows the message's status and the buttons for what can be done
 with it now, and the _Publications_ panel shows the publications the message is in

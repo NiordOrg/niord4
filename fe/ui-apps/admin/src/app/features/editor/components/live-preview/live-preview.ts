@@ -1,9 +1,19 @@
-import { Component, ElementRef, inject, input, output, signal, viewChild } from '@angular/core';
+import {
+  Component,
+  computed,
+  ElementRef,
+  inject,
+  input,
+  output,
+  signal,
+  viewChild,
+} from '@angular/core';
 import { TranslocoPipe } from '@jsverse/transloco';
 
 import { LanguageService } from '../../../../core/main-shell/services/language.service';
 import type { Message } from '../../../messages/models/message.model';
 import { MessageDetailsRenderer } from '../../../messages/components/message-details-renderer/message-details-renderer';
+import { MessageDescriptionService } from '../../../messages/services/message-description.service';
 import { MessageDetailsDialogService } from '../../../messages/services/message-details-dialog.service';
 import { EditorFieldsService } from '../../services/editor-fields.service';
 import { LanguageFlag } from '../../../../shared/components/language-flag/language-flag';
@@ -136,6 +146,7 @@ export class LivePreview {
   private readonly language = inject(LanguageService);
   private readonly fields = inject(EditorFieldsService);
   private readonly detailsDialog = inject(MessageDetailsDialogService);
+  private readonly descriptions = inject(MessageDescriptionService);
 
   /** The working message to preview — the host binds `facade.message()` (live, no refetch). */
   readonly message = input<Message | undefined>(undefined);
@@ -151,6 +162,10 @@ export class LivePreview {
   protected readonly languages = this.language.modelLanguages;
   /** Locally-selected preview language, defaulting to the current app language. */
   protected readonly previewLang = signal(this.language.selectedLanguage());
+  /** The language shown in place of the chosen one when the message has no title in it. */
+  protected readonly foreignLanguage = computed(() =>
+    this.descriptions.getForeignLanguage(this.message()?.descs, this.previewLang()),
+  );
   /** Inline-pane width in px (drag/keyboard adjustable), clamped per the design. */
   protected readonly width = signal(DEFAULT_PREVIEW_WIDTH);
   protected readonly dragging = signal(false);

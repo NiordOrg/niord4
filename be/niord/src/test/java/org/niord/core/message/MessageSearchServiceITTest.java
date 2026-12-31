@@ -889,6 +889,42 @@ class MessageSearchServiceITTest extends ITTest {
     }
 
     /**
+     * The editor takes a typed reference only when an answer has it as its whole short id, so that message must be
+     * among the answers also when more short ids than asked for contain the text.
+     */
+    @Test
+    @Transactional
+    void searchMessageIdsReturnsTheWholeShortIdAmongMoreMatchesThanAskedFor() {
+        String shortId = "ITWH-7";
+        for (int i = 0; i < 4; i++) {
+            Message longer = newDraft("dma-nw", Type.COASTAL_WARNING, "whole-id-longer-" + i);
+            longer.setShortId(shortId + i);
+            create(longer);
+        }
+        Message whole = newDraft("dma-nw", Type.COASTAL_WARNING, "whole-id");
+        whole.setShortId(shortId);
+        create(whole);
+
+        Set<String> matches = shortIdMatches(messageService.searchMessageIds("en", "itwh-7", 3, false, false, OWN));
+        assertEquals(3, matches.size());
+        assertTrue(matches.contains(shortId), "the message whose whole short id was typed must be returned: " + matches);
+    }
+
+    /** The short ids of one number in many years are equally long: the newest message is the one most often referred to. */
+    @Test
+    @Transactional
+    void searchMessageIdsReturnsTheNewestOfMoreEquallyLongMatchesThanAskedFor() {
+        for (int year = 21; year <= 26; year++) {
+            Message message = newDraft("dma-nw", Type.COASTAL_WARNING, "same-number-" + year);
+            message.setShortId("ITYR-047-" + year);
+            create(message);
+        }
+
+        assertEquals(Set.of("ITYR-047-24", "ITYR-047-25", "ITYR-047-26"),
+                shortIdMatches(messageService.searchMessageIds("en", "ityr-047", 3, false, false, OWN)));
+    }
+
+    /**
      * A caller without a message series of its own (an empty set), or with another one, matches published, cancelled
      * and expired messages only, by short id or by uid, whatever includeDeleted says.
      */

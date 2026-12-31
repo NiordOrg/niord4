@@ -4090,6 +4090,8 @@
         "add": "Add reference",
         "remove": "Remove reference",
         "newRow": "New reference",
+        "unknownId": "Niord finds no message with this ID, so the reference is not saved.",
+        "leftOut": "Reference left out of the saved message, as Niord did not find its message: {{ids}}",
         "empty": "No references",
         "type": "Type",
         "messageIdPlaceholder": "Message ID",
