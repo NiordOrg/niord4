@@ -7,20 +7,26 @@ import { computed, Injectable, signal } from '@angular/core';
  * one close path it cannot see).
  *
  * Drawers register via `setDirty`, keyed by component instance; guards only
- * read the aggregate `anyDirty`.
+ * read the aggregates `anyDirty` and `allSaving`.
  */
 @Injectable({ providedIn: 'root' })
 export class DrawerGateService {
-  private readonly dirtyDrawers = signal<ReadonlySet<object>>(new Set());
+  /** Each drawer with unsaved changes, and whether its own save of them runs. */
+  private readonly dirtyDrawers = signal<ReadonlyMap<object, boolean>>(new Map());
 
   readonly anyDirty = computed(() => this.dirtyDrawers().size > 0);
 
-  setDirty(drawer: object, dirty: boolean): void {
+  /** Whether all the unsaved changes are on their way in a running save. */
+  readonly allSaving = computed(
+    () => this.anyDirty() && [...this.dirtyDrawers().values()].every(Boolean),
+  );
+
+  setDirty(drawer: object, dirty: boolean, saving = false): void {
     this.dirtyDrawers.update((current) => {
-      if (current.has(drawer) === dirty) return current;
-      const next = new Set(current);
+      if (current.get(drawer) === (dirty ? saving : undefined)) return current;
+      const next = new Map(current);
       if (dirty) {
-        next.add(drawer);
+        next.set(drawer, saving);
       } else {
         next.delete(drawer);
       }

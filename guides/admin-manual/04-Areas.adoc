@@ -91,6 +91,10 @@ While you have unsaved changes in the editor, Niord asks before it lets you sele
 add one or leave the page (_Unsaved changes_), and the browser warns you before it reloads or
 closes the page.
 
+When the connection fails while you save, move or delete an area, Niord cannot know whether the change
+went through. It says so ("There was no answer, so it is not known whether the change went through.")
+and reads the tree again: look there before you repeat the change. What you typed stays in the editor.
+
 [#message-sorting-editor-field]
 ==== Message Sorting
 

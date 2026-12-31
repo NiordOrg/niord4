@@ -17,9 +17,10 @@ import { Overlay, OverlayRef } from '@angular/cdk/overlay';
 import { TemplatePortal } from '@angular/cdk/portal';
 import { TranslocoPipe } from '@jsverse/transloco';
 
-import { DiscardConfirmService } from '../../services/discard-confirm.service';
+import { DiscardConfirmService, discardMessageKey } from '../../services/discard-confirm.service';
 
 import { DrawerGateService } from './drawer-gate.service';
+import { returnFocusAfterDisabled } from './return-focus-after-disabled';
 import { Icon } from '../../icons/icon';
 
 export type DrawerSize = 'default' | 'wide' | 'xwide';
@@ -103,6 +104,11 @@ export class Drawer {
   /** Unsaved-changes flag — gates every close intent, refresh and navigation. */
   readonly dirty = input<boolean>(false);
   /**
+   * Whether the drawer's own save of those changes runs. Closing then says that the save goes on
+   * instead of asking to leave without saving.
+   */
+  readonly saving = input<boolean>(false);
+  /**
    * Where the caret lands when the drawer opens.
    *
    * `'close'` (the default) puts it on the ✕, which is right for a drawer that
@@ -139,6 +145,9 @@ export class Drawer {
   /** Cancels a pending slide-out (reopen mid-animation reuses the overlay). */
   private cancelCloseAnimation: (() => void) | null = null;
 
+  /** Ends what `returnFocusAfterDisabled` watches in the live pane. */
+  private stopReturningFocus: (() => void) | null = null;
+
   /** Element that held focus before the drawer opened; restored on close. */
   private restoreFocusTo: HTMLElement | null = null;
   /** Whether the opener showed a focus ring — i.e. the drawer was opened by keyboard. */
@@ -148,7 +157,7 @@ export class Drawer {
     // Mirror the open+dirty state into the gate registry so
     // drawerUnsavedChangesGuard can block in-app navigation — the one close
     // path the drawer itself cannot intercept.
-    effect(() => this.gate.setDirty(this, this.visible() && this.dirty()));
+    effect(() => this.gate.setDirty(this, this.visible() && this.dirty(), this.saving()));
 
     // Capture/restore the opener's focus (+ ring state) around the trap. Kept
     // hand-rolled: CDK's auto-capture cannot round-trip the focus-visible ring.
@@ -199,6 +208,7 @@ export class Drawer {
 
     inject(DestroyRef).onDestroy(() => {
       this.cancelCloseAnimation?.();
+      this.stopReturningFocus?.();
       this.overlayRef?.dispose();
       this.overlayRef = null;
       this.gate.remove(this);
@@ -235,6 +245,7 @@ export class Drawer {
         [{ transform: 'translateX(100%)' }, { transform: 'translateX(0)' }],
         { duration: 300, easing: 'ease' },
       );
+      this.stopReturningFocus = returnFocusAfterDisabled(ref.overlayElement, () => this.visible());
       ref.backdropClick().subscribe(() => this.requestClose());
       ref.keydownEvents().subscribe((event) => {
         if (event.key !== 'Escape') return;
@@ -300,6 +311,8 @@ export class Drawer {
       clearTimeout(timer);
       this.cancelCloseAnimation = null;
       this.overlayRef = null;
+      this.stopReturningFocus?.();
+      this.stopReturningFocus = null;
       ref.dispose();
       // Last, and only on this path: the pane is off screen and disposed, so a
       // listener is free to tear down whatever hosts this drawer. A reopen
@@ -332,7 +345,10 @@ export class Drawer {
   async requestClose(): Promise<void> {
     // App discard-confirm dialog — the same surface as the route guards; only the
     // beforeunload refresh/tab-close leg stays on the native mechanism.
-    if (this.dirty() && !(await this.discardConfirm.confirmDiscard())) {
+    if (
+      this.dirty() &&
+      !(await this.discardConfirm.confirmDiscard(discardMessageKey(this.saving())))
+    ) {
       return;
     }
     this.closed.emit();

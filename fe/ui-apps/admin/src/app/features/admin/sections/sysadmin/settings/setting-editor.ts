@@ -19,6 +19,7 @@ import { jsonStringValid } from '../../../../../shared/forms/json-syntax.validat
 import { LengthCounter, tooLong } from '../../../../../shared/forms/length-counter/length-counter';
 import { CodeTextInput } from '../../../components/code-text-input/code-text-input';
 import { Setting, SettingsApiService } from '../../../services/api/settings-api.service';
+import { RefusalNoticeService } from '../../../services/refusal-notice.service';
 
 export interface SettingEditorModel {
   readonly setting: Setting;
@@ -91,6 +92,7 @@ interface SettingFormModel {
 export class SettingEditor {
   private readonly api = inject(SettingsApiService);
   private readonly notifications = inject(NotificationService);
+  private readonly refusals = inject(RefusalNoticeService);
 
   /** `undefined` = closed; the page owns visibility. */
   readonly model = input.required<SettingEditorModel | undefined>();
@@ -193,22 +195,24 @@ export class SettingEditor {
     this.saving.set(true);
     this.api.updateSetting(setting).subscribe({
       next: () => {
-        // Success: no toast — the page refetches and closes.
+        this.notifications.success('admin.settings.toast.saved');
         this.saved.emit(model);
       },
       error: (error: unknown) => {
         // Stay on the drawer for retry.
         // Another entry opened since has a save of its own.
-        if (this.model() === model) this.saving.set(false);
+        const open = this.model() === model;
+        if (open) this.saving.set(false);
         // A 400 is a value the setting does not take, and its detail says what it takes. Any other
         // failure's detail may be raw exception text, which is never shown.
         const refused = error instanceof HttpErrorResponse && error.status === 400;
         const detail = refused ? problemDetail(error) : undefined;
-        if (detail === undefined) {
-          this.notifications.error('admin.settings.toast.saveError');
-        } else {
-          this.notifications.error('admin.settings.toast.saveRefused', { detail });
-        }
+        this.refusals.error(
+          detail === undefined
+            ? { key: 'admin.settings.toast.saveError' }
+            : { key: 'admin.settings.toast.saveRefused', params: { detail } },
+          open ? undefined : source.key,
+        );
       },
     });
   }

@@ -25,6 +25,7 @@ import { AdminSectionPage } from '../../../shell/admin-section-page';
 import { createClientPager } from '../../../utils/client-pager';
 import { ADMIN_PAGE_SIZE } from '../../../utils/kit-constants';
 import { notifyRefusal } from '../../../utils/notify-refusal';
+import { RunningSavesService } from '../../../services/running-saves.service';
 import { ChartEditor, ChartEditorModel } from './chart-editor';
 import { ChartsExtentLayer } from './charts-extent-layer';
 import { ChartsFacade } from './charts.facade';
@@ -65,6 +66,7 @@ export class ChartsPage {
   private readonly downloads = inject(TicketedDownloadService);
   private readonly confirm = inject(ConfirmService);
   private readonly notifications = inject(NotificationService);
+  private readonly runningSaves = inject(RunningSavesService);
   private readonly transloco = inject(TranslocoService);
   private readonly localeFormat = inject(LocaleFormatService);
 
@@ -123,6 +125,10 @@ export class ChartsPage {
     return this.localeFormat.formatNumber(scale);
   }
 
+  constructor() {
+    this.runningSaves.rereadAfterEarlierSaves('chart', () => this.facade.refresh());
+  }
+
   protected onSearch(value: string): void {
     this.search.set(value);
     this.pager.reset();
@@ -136,7 +142,13 @@ export class ChartsPage {
     });
   }
 
+  /** The row is the one from before a save that still runs; opened, and saved again, it would undo it. */
+  protected waitsForSave(chart: Chart): boolean {
+    return this.runningSaves.isRunning('chart', chart.chartNumber);
+  }
+
   protected editChart(chart: Chart): void {
+    if (this.waitsForSave(chart)) return;
     // The list payload already carries the full record incl. geometry — no
     // details fetch. The editor deep-copies via the form.
     this.editorModel.set({ mode: 'edit', chart });

@@ -52,6 +52,9 @@ class BothChangedPage {
   hasUnsavedChanges(): boolean {
     return true;
   }
+  isSaving(): boolean {
+    return false;
+  }
 }
 
 @Component({ template: '' })
@@ -318,8 +321,8 @@ describe('buildAdminAreaRoutes', () => {
       );
 
       const { confirmDiscard } = provideConfirm(false);
-      const unsaved = { hasUnsavedChanges: () => true };
-      const saved = { hasUnsavedChanges: () => false };
+      const unsaved = { hasUnsavedChanges: () => true, isSaving: () => false };
+      const saved = { hasUnsavedChanges: () => false, isSaving: () => false };
       await expect(runLeaveGuard(areas[0], unsaved)).resolves.toBe(false);
       await expect(runLeaveGuard(categories[0], unsaved)).resolves.toBe(false);
       expect(confirmDiscard).toHaveBeenCalledTimes(2);

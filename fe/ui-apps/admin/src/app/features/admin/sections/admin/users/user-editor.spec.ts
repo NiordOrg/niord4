@@ -6,7 +6,7 @@ import {
 } from '@angular/common/http/testing';
 import { Component, signal, type WritableSignal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { AuthFacade } from '../../../../../core/auth/facades/auth.facade';
 import { APP_CONFIG } from '../../../../../core/config/app-config.token';
@@ -16,6 +16,7 @@ import {
   ConfirmService,
   type ConfirmOptions,
 } from '../../../../../shared/services/confirm.service';
+import { DiscardConfirmService } from '../../../../../shared/services/discard-confirm.service';
 import { provideTestTransloco } from '../../../../../shared/testing/transloco-testing';
 import type { MailingList } from '../../../services/api/mailing-lists-api.service';
 import type { Group, User } from '../../../services/api/users-api.service';
@@ -896,9 +897,34 @@ describe('UserEditor', () => {
       lateSave.flush({ status: 403, detail: 'Not allowed' }, REFUSED);
       expect(editor.saving()).toBe(true);
       expect(ctx.toasts).toEqual([
-        { kind: 'error', key: 'admin.users.toast.userRefused', params: { detail: 'Not allowed' } },
+        {
+          kind: 'error',
+          key: 'admin.shell.aboutEntry',
+          params: { entry: 'alice', notice: 'admin.users.toast.userRefused' },
+        },
       ]);
       save.flush({});
     });
+  });
+});
+
+describe('UserEditor closed while its save runs', () => {
+  it('says that the save runs', () => {
+    const { fixture, host, httpTesting } = setup();
+    const ask = vi
+      .spyOn(TestBed.inject(DiscardConfirmService), 'confirmDiscard')
+      .mockReturnValue(Promise.resolve(false));
+    host.model.set(ADD_MODEL);
+    fixture.detectChanges();
+    const editor = editorOf(fixture);
+    editor.form.username().value.set('alice');
+    editor.form.email().value.set('alice@example.org');
+    editor.save();
+    fixture.detectChanges();
+    [...document.querySelectorAll<HTMLButtonElement>('.niord-drawer-panel header button')]
+      .at(-1)!
+      .click();
+    expect(ask).toHaveBeenCalledExactlyOnceWith('shared.discard.saving');
+    httpTesting.expectOne('/rest/users/kc-user/').flush({});
   });
 });

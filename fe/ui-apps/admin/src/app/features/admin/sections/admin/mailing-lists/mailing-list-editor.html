@@ -4,6 +4,7 @@
   [header]="headerKey()"
   size="wide"
   [dirty]="changed()"
+  [saving]="saving()"
   (closed)="closed.emit()"
 >
   @if (formReady()) {

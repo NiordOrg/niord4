@@ -8,6 +8,8 @@ import { APP_CONFIG } from '../../../../../core/config/app-config.token';
 import { LanguageService } from '../../../../../core/main-shell/services/language.service';
 import { NotificationService } from '../../../../../core/notifications/notification.service';
 import { provideNiordIcons } from '../../../../../shared/icons/niord-icons';
+import { expectRowWaitsForItsSave } from '../../../../../shared/testing/late-save-testing';
+import { DiscardConfirmService } from '../../../../../shared/services/discard-confirm.service';
 import { provideTestTransloco } from '../../../../../shared/testing/transloco-testing';
 import { ConfirmService } from '../../../../../shared/services/confirm.service';
 import type {
@@ -1020,6 +1022,29 @@ describe('PublicationCategoriesTab', () => {
     expect(notifications.error).toHaveBeenCalledWith('admin.publications.error.noFile');
   });
 
+  it('says why the server took nothing from a file, where the refusal has no text of its own', () => {
+    const { httpTesting, tab, notifications } = setup();
+    const refuse = (body: object, status: number) => {
+      tab.onFileSelected({
+        target: { files: [new File(['{}'], 'categories.json')], value: '' },
+      } as unknown as Event);
+      httpTesting
+        .expectOne('/rest/publication-categories/upload-publication-categories')
+        .flush(body, { status, statusText: 'Refused' });
+    };
+
+    refuse({ status: 400, detail: 'The file does not hold a list of entries' }, 400);
+    expect(notifications.error).toHaveBeenLastCalledWith('admin.import.notImported', {
+      detail: 'The file does not hold a list of entries',
+    });
+
+    // The text of a server fault is never shown.
+    refuse({ status: 500, detail: 'NullPointerException' }, 500);
+    expect(notifications.error).toHaveBeenLastCalledWith(
+      'admin.publications.categories.toast.importError',
+    );
+  });
+
   it('does not upload a file of another type, and names the type to choose', () => {
     const { httpTesting, tab, notifications } = setup();
     const choose = (name: string) =>
@@ -1082,7 +1107,10 @@ describe('PublicationCategoriesTab', () => {
     tab.save();
     const own = put(EXTERNAL.categoryId);
     refused.flush({}, { status: 500, statusText: 'Server Error' });
-    expect(notifications.error).toHaveBeenCalledTimes(1);
+    expect(notifications.error).toHaveBeenCalledExactlyOnceWith('admin.shell.aboutEntry', {
+      entry: 'Internal',
+      notice: 'admin.publications.categories.toast.saveError',
+    });
     expect(tab.saving()).toBe(true);
     own.flush(EXTERNAL);
     expect(tab.editorModel()).toBeUndefined();
@@ -1099,5 +1127,37 @@ describe('PublicationCategoriesTab', () => {
     expect(tab.editorModel()).toMatchObject({ category: EXTERNAL });
     expect(tab.names()['en']).toBe('External');
     list();
+  });
+
+  it('the pencil waits for a save of that category, and then opens what was saved', () => {
+    const { fixture, tab, httpTesting } = setup();
+    expectRowWaitsForItsSave({
+      fixture,
+      httpTesting,
+      page: tab,
+      editor: tab,
+      editLabel: 'admin.publications.categories.editAria',
+      answerOpening: () => undefined,
+      answerList: () =>
+        httpTesting
+          .expectOne((r) => r.url.includes('/publication-categories/all'))
+          .flush([{ ...INTERNAL, priority: 61 }]),
+    });
+  });
+
+  it('closed while its save runs, says that the save runs', () => {
+    const { fixture, tab, httpTesting } = setup();
+    const ask = vi
+      .spyOn(TestBed.inject(DiscardConfirmService), 'confirmDiscard')
+      .mockReturnValue(Promise.resolve(false));
+    tab.edit(INTERNAL);
+    fixture.detectChanges();
+    tab.setName('en', 'Internal');
+    tab.save();
+    fixture.detectChanges();
+    document.querySelector<HTMLButtonElement>('.niord-drawer-panel header button')!.click();
+    expect(ask).toHaveBeenCalledExactlyOnceWith('shared.discard.saving');
+    httpTesting.expectOne((r) => r.method === 'PUT').flush(INTERNAL);
+    httpTesting.match((r) => r.method === 'GET');
   });
 });

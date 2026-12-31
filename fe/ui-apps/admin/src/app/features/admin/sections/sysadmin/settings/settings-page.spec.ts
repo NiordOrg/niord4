@@ -128,7 +128,7 @@ describe('SettingsPage', () => {
     expect(page.filtered()[0].value).toBe('original');
   });
 
-  it('a successful editor save closes the drawer and refetches (no success toast)', () => {
+  it('a successful editor save closes the drawer and refetches', () => {
     const notifications = { success: vi.fn(), error: vi.fn(), info: vi.fn() };
     const { page, httpTesting } = setup(notifications);
     flushInitial(httpTesting);
@@ -138,7 +138,6 @@ describe('SettingsPage', () => {
 
     page.onEditorSaved(page.editorModel());
     expect(page.editorModel()).toBeUndefined(); // drawer closed
-    expect(notifications.success).not.toHaveBeenCalled(); // no success toast
     TestBed.tick();
     httpTesting.expectOne('/rest/settings/editable-settings').flush([]); // refetch
   });

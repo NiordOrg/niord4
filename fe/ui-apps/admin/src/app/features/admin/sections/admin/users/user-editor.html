@@ -4,6 +4,7 @@
   [visible]="model() !== undefined"
   [header]="headerKey()"
   [dirty]="changed()"
+  [saving]="saving()"
   (closed)="closed.emit()"
 >
   @if (model(); as m) {

@@ -84,6 +84,7 @@ export class CategoriesPage extends HierarchicalAdminPage<CategoryRef, CategoryE
 
   private readonly importDialog = viewChild.required(JsonImportDialog);
 
+  protected readonly entryKind = 'category';
   protected readonly keyPrefix = 'admin.categories';
   protected readonly config = CONFIG;
 

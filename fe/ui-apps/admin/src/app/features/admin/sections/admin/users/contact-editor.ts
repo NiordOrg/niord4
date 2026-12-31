@@ -26,6 +26,7 @@ import {
 import { Contact, ContactsApiService } from '../../../services/api/contacts-api.service';
 import { MailingListsApiService } from '../../../services/api/mailing-lists-api.service';
 import { RefusalNoticeService } from '../../../services/refusal-notice.service';
+import { RunningSavesService } from '../../../services/running-saves.service';
 import { MailingListMembershipPanel, MembershipToggle } from './mailing-list-membership-panel';
 import { UsersFacade } from './users.facade';
 
@@ -67,6 +68,7 @@ export class ContactEditor {
   private readonly api = inject(ContactsApiService);
   private readonly mailingListsApi = inject(MailingListsApiService);
   private readonly notifications = inject(NotificationService);
+  private readonly runningSaves = inject(RunningSavesService);
   private readonly refusals = inject(RefusalNoticeService);
   protected readonly facade = inject(UsersFacade);
 
@@ -208,7 +210,7 @@ export class ContactEditor {
     };
     const request = model.mode === 'add' ? this.api.create(contact) : this.api.update(contact);
     this.saving.set(true);
-    request.subscribe({
+    this.runningSaves.track('contact', model.contact.id, request).subscribe({
       next: () => {
         this.notifications.success(
           model.mode === 'add'
@@ -219,14 +221,16 @@ export class ContactEditor {
       },
       error: (error: unknown) => {
         // Another contact opened since has a save of its own.
-        if (this.model() === model) this.saving.set(false);
+        const open = this.model() === model;
+        if (open) this.saving.set(false);
         // Refused, for an address another contact has: the backend says so in a sentence.
         const detail = problemDetail(error);
-        if (detail === undefined) {
-          this.notifications.error('admin.users.contacts.toast.saveError');
-        } else {
-          this.notifications.error('admin.users.contacts.toast.saveRefused', { detail });
-        }
+        this.refusals.error(
+          detail === undefined
+            ? { key: 'admin.users.contacts.toast.saveError' }
+            : { key: 'admin.users.contacts.toast.saveRefused', params: { detail } },
+          open ? undefined : contact.email,
+        );
       },
     });
   }

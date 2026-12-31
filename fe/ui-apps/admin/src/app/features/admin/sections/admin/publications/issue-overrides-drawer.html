@@ -4,6 +4,7 @@
   [visible]="open()"
   header="admin.publications.overrides.title"
   [dirty]="changed()"
+  [saving]="ownSaving()"
   initialFocus="first"
   (closed)="closed.emit()"
   (hidden)="hidden.emit()"

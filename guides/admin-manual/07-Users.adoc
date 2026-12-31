@@ -83,7 +83,8 @@ image::UserDetailsPanel.png[The User details tab of the Edit User drawer, 512]
 
 *Save* saves the user and closes the drawer; it can be clicked once you have changed something and
 the user has a username and a valid e-mail address. *Cancel* closes the drawer without saving. The
-pencils of the list are dimmed for the moment it takes to read the list again after a save.
+pencil of a user is dimmed while a save of that user runs, and all pencils of the list for the moment
+it takes to read the list again after a save.
 
 When Keycloak refuses the user, nothing is saved. The drawer stays open, and Niord says why: the
 username or the e-mail address is already in use (it says which), or Keycloak does not accept a

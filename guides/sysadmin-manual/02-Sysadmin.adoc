@@ -89,7 +89,8 @@ The sections of the area work alike, so this is said once here:
   to give, while a dictionary entry keeps the key and a script resource the folder of its path, for
   you to change. If
   you close the drawer with changes that are not saved, Niord asks "You have unsaved changes. Leave
-  without saving?" first.
+  without saving?" first. While the save itself runs, it says instead that the changes are still being
+  saved: the save goes on when you close the drawer, and Niord tells you how it went.
 * Where a section can export and import its rows, the cog at the right end of the toolbar opens its
   action menu with *Export...* and *Import...*. *Export...* downloads the rows as a JSON file.
   *Import...* opens a dialog where you choose a JSON file (*Choose file…*, or drop it on the dialog).

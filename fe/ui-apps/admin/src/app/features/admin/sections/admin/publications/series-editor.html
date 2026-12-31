@@ -4,6 +4,7 @@
   [visible]="model() !== undefined"
   [header]="headerKey()"
   [dirty]="changed()"
+  [saving]="saving()"
   initialFocus="first"
   (closed)="closed.emit()"
   (hidden)="saves.drawerHidden()"

@@ -72,7 +72,13 @@ The editor shows the attributes every category has:
 
 |===
 
-*Save category* saves the category, and *Cancel* closes the editor without saving.
+*Save category* saves the category, and *Cancel* closes the editor without saving. When you select the
+category again while its save still runs, its editor stays empty until the save is done, and then shows what
+was saved.
+
+When the connection fails while you save, move or delete a category, Niord cannot know whether the change went
+through. It says so ("There was no answer, so it is not known whether the change went through.") and reads the
+tree again: look there before you repeat the change. What you typed stays in the editor.
 
 NOTE: The category with the English name "Firing Exercises" is the one the firing schedules give the
 messages they generate (see <<firing-schedules,Firing Schedules>>). Niord finds it by that exact English name, so

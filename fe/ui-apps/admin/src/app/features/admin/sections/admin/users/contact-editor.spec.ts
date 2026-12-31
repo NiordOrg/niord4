@@ -290,7 +290,12 @@ describe('ContactEditor', () => {
 
       lateSave.flush('down', { status: 502, statusText: 'Bad Gateway' });
       expect(editor.saving()).toBe(true);
-      expect(ctx.errors).toEqual([{ key: 'admin.users.contacts.toast.saveError' }]);
+      expect(ctx.errors).toEqual([
+        {
+          key: 'admin.shell.aboutEntry',
+          params: { entry: 'a@x.dk', notice: 'admin.users.contacts.toast.saveError' },
+        },
+      ]);
       save.flush({});
     });
   });

@@ -14,6 +14,7 @@ import { KEYCLOAK } from '../../../../../core/auth/services/keycloak.token';
 import { LanguageService } from '../../../../../core/main-shell/services/language.service';
 import { NotificationService } from '../../../../../core/notifications/notification.service';
 import { ConfirmService } from '../../../../../shared/services/confirm.service';
+import { expectRowWaitsForItsSave } from '../../../../../shared/testing/late-save-testing';
 import { provideTestTransloco } from '../../../../../shared/testing/transloco-testing';
 import { ContactEditor, type ContactEditorModel } from './contact-editor';
 import { ContactsTab } from './contacts-tab';
@@ -243,5 +244,73 @@ describe('ContactsTab', () => {
     fixture.detectChanges();
     opened();
     expect(tab.editorModel()?.contact.name).toBe('Anne');
+  });
+
+  it('Edit contact waits for a save of that contact, and then opens what was saved', () => {
+    const { fixture, httpTesting } = setup();
+    const contactsTab = fixture.debugElement.query(By.directive(ContactsTab));
+    contactsTab.componentInstance.search();
+    searchFor(httpTesting, undefined).flush(answer('a@example.org'));
+    fixture.detectChanges();
+    expectRowWaitsForItsSave({
+      fixture,
+      httpTesting,
+      page: contactsTab.componentInstance,
+      editor: contactsTab.query(By.directive(ContactEditor)).componentInstance,
+      editLabel: 'admin.users.contacts.editContact',
+      answerOpening: () =>
+        httpTesting
+          .match('/rest/mailing-lists/search?contactEmail=a@example.org')
+          .forEach((read) => read.flush([])),
+      answerList: () => {
+        const { data, ...page } = answer('a@example.org');
+        searchFor(httpTesting, undefined).flush({ ...page, data: [{ ...data[0], name: 'Anne' }] });
+      },
+    });
+  });
+
+  it('opened anew while a save runs, Edit contact waits until the list has been read after it', () => {
+    const { fixture, httpTesting } = setup();
+    const before = answer('a@example.org');
+    const contactsTab = fixture.debugElement.query(By.directive(ContactsTab));
+    contactsTab.componentInstance.search();
+    searchFor(httpTesting, undefined).flush(before);
+    fixture.detectChanges();
+    const edit = (tab: ComponentFixture<Host>) =>
+      (tab.nativeElement as HTMLElement).querySelector<HTMLButtonElement>(
+        'button[aria-label="admin.users.contacts.editContact"]',
+      )!;
+    edit(fixture).click();
+    fixture.detectChanges();
+    httpTesting.expectOne('/rest/mailing-lists/search?contactEmail=a@example.org').flush([]);
+    const editor = contactsTab.query(By.directive(ContactEditor)).componentInstance;
+    editor.form.name().value.set('Anne');
+    editor.save();
+    const save = httpTesting.expectOne(`/rest/contacts/contact/${before.data[0].id}`);
+    fixture.destroy();
+
+    const later = TestBed.createComponent(Host);
+    later.detectChanges();
+    httpTesting.expectOne('/rest/mailing-lists/search?lang=en').flush([]);
+    searchFor(httpTesting, undefined).flush(before);
+    later.detectChanges();
+    expect(edit(later).getAttribute('aria-disabled')).toBe('true');
+
+    save.flush({});
+    later.detectChanges();
+    expect(edit(later).getAttribute('aria-disabled')).toBe('true');
+
+    // The rows on the screen are still those from before the save when the list cannot be read.
+    searchFor(httpTesting, undefined).flush('down', { status: 502, statusText: 'Bad Gateway' });
+    later.detectChanges();
+    expect(edit(later).getAttribute('aria-disabled')).toBe('true');
+
+    later.debugElement.query(By.directive(ContactsTab)).componentInstance.search();
+    searchFor(httpTesting, undefined).flush({
+      ...before,
+      data: [{ ...before.data[0], name: 'Anne' }],
+    });
+    later.detectChanges();
+    expect(edit(later).hasAttribute('aria-disabled')).toBe(false);
   });
 });

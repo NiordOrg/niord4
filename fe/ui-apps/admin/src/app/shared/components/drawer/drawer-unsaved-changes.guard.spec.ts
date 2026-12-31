@@ -76,6 +76,23 @@ async function setupPage(confirmResult: boolean) {
 }
 
 describe('drawerUnsavedChangesGuard', () => {
+  it.each([
+    ['its save runs', [true], 'shared.discard.saving'],
+    ['nothing is being saved', [false], 'shared.discard.message'],
+    [
+      'another drawer has changes that are not being saved',
+      [true, false],
+      'shared.discard.message',
+    ],
+  ])('asks in the words that fit when %s', async (_when, drawers, question) => {
+    const { confirmDiscard } = setup(true);
+    drawers.forEach((saving) => TestBed.inject(DrawerGateService).setDirty({}, true, saving));
+    const result = runGuard();
+    TestBed.tick();
+    expect(await result).toBe(true);
+    expect(confirmDiscard).toHaveBeenCalledExactlyOnceWith(question);
+  });
+
   it('allows navigation when no drawer is dirty', () => {
     const { confirmDiscard } = setup(true);
 

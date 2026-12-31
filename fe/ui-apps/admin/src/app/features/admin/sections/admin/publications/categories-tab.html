@@ -136,9 +136,11 @@
               <!-- Edit only. Delete lives in the editor's own footer, so a list that
                    changes a few times a year carries no destructive control beside
                    the pencil on every row. -->
+              <!-- Enabled for the focus the closing drawer gives back; the click itself waits. -->
               <button
                 type="button"
-                class="icon-button text-xs"
+                class="icon-button text-xs aria-disabled:cursor-not-allowed aria-disabled:opacity-40"
+                [attr.aria-disabled]="waitsForSave(category) ? 'true' : null"
                 [attr.aria-label]="
                   'admin.publications.categories.editAria' | transloco: { name: text.value }
                 "
@@ -159,6 +161,7 @@
   [visible]="editorModel() !== undefined"
   [header]="headerKey()"
   [dirty]="changed()"
+  [saving]="saving()"
   (closed)="close()"
 >
   @if (editorModel()) {

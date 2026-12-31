@@ -72,6 +72,7 @@ export class AreasPage extends HierarchicalAdminPage<AreaRef, AreaEditorModel> {
     this.isSysadmin() ? '/sysadmin/batch/area-import' : undefined,
   );
 
+  protected readonly entryKind = 'area';
   protected readonly keyPrefix = 'admin.areas';
   protected readonly config = CONFIG;
   protected readonly firingVisible = signal(false);

@@ -227,7 +227,8 @@ row that was given up and opened again meanwhile, on another day for example, is
 A failed save toasts an error and keeps the editor open with the rows as typed, so Save can be
 pressed again; the view behind it keeps the last server state. A refusal shows the backend's reason
 (`schedule.toast.periodsRefused`, through `refusalReason`); a server fault, a 401 or no answer shows
-`schedule.toast.periodsError`.
+`schedule.toast.periodsError`. Either begins with the area and the day (`admin.shell.aboutEntry`),
+since the page holds many rows and may have gone on to another day.
 
 **A list that was read before a save was answered** may lack what was saved, and would show the saved
 row as empty. The editor tells `OpenPeriodRows` of each answered save, and `ScheduleFacade` drops a

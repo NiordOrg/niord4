@@ -1107,6 +1107,77 @@ describe('the tailoring drawer', () => {
 });
 
 /** The report picker reads the editor-tier list, never the sysadmin inventory. */
+describe('the tailoring drawer and its own save', () => {
+  const RENAMED = {
+    ...CLEAN,
+    version: 5,
+    descs: [
+      { lang: 'da', name: 'Aktive P&T uge 38 - 2026' },
+      { lang: 'en', name: 'Double week', nameOverridden: true },
+    ],
+  } as unknown as PublicationIssue;
+
+  it('shows what was saved when it was opened again before the save was answered', async () => {
+    const { fixture } = await setup(CLEAN);
+    fixture.componentRef.setInput('saving', true);
+    await fixture.whenStable();
+
+    fixture.componentRef.setInput('issue', RENAMED);
+    fixture.componentRef.setInput('saving', false);
+    await fixture.whenStable();
+    expect(nameValues()).toContain('Double week');
+    expect(nameValues()).not.toContain('Active P&T Week 38 - 2026');
+    expect(buttons('admin.publications.overrides.save')[0].disabled).toBe(true);
+  });
+
+  it('keeps what is typed when the issue is read again', async () => {
+    const { fixture } = await setup(CLEAN);
+    const box = nameInputs().find((input) => input.value === 'Active P&T Week 38 - 2026')!;
+    type(box, 'Typed since');
+    await fixture.whenStable();
+
+    fixture.componentRef.setInput('issue', RENAMED);
+    await fixture.whenStable();
+    expect(nameValues()).toContain('Typed since');
+  });
+
+  it('closed while its own save runs, says that the save runs; another request changes nothing', async () => {
+    const { fixture } = await setup(CLEAN);
+    const box = nameInputs().find((input) => input.value === 'Active P&T Week 38 - 2026')!;
+    type(box, 'Double week');
+    fixture.componentRef.setInput('saving', true);
+    await fixture.whenStable();
+    const close = () => panel().querySelector<HTMLButtonElement>('header button')!.click();
+    close();
+    expect(confirmDiscard).toHaveBeenLastCalledWith('shared.discard.message');
+    fixture.componentRef.setInput('saving', false);
+    await fixture.whenStable();
+
+    await save(fixture);
+    fixture.componentRef.setInput('saving', true);
+    await fixture.whenStable();
+    close();
+    expect(confirmDiscard).toHaveBeenLastCalledWith('shared.discard.saving');
+
+    // Refused: what is typed is again only typed.
+    fixture.componentRef.setInput('saving', false);
+    await fixture.whenStable();
+    close();
+    expect(confirmDiscard).toHaveBeenLastCalledWith('shared.discard.message');
+  });
+});
+
+/** The name boxes, one per language. */
+function nameInputs(): HTMLInputElement[] {
+  return [
+    ...panel().querySelectorAll<HTMLInputElement>('[data-testid="issue-overrides-name"] input'),
+  ];
+}
+
+function nameValues(): string[] {
+  return nameInputs().map((input) => input.value);
+}
+
 describe('the report picker', () => {
   let urls: string[];
 
