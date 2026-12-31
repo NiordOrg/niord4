@@ -166,4 +166,28 @@ describe('SingleTagField', () => {
       } satisfies MessageTagsSearchParams);
     });
   });
+
+  describe('more tags than one answer holds', () => {
+    const notice = () => document.querySelector('[data-testid="tags-truncated"]');
+
+    async function openWith(count: number) {
+      const searchResult = Array.from({ length: count }, (_, i) => mkTag(`t${i}`, `Tag ${i}`));
+      const { fixture } = setup({ searchResult });
+      (fixture.nativeElement as HTMLElement).querySelector('button')!.click();
+      await vi.waitFor(() => {
+        fixture.detectChanges();
+        expect(document.querySelectorAll('li button').length).toBe(count);
+      });
+    }
+
+    it('says so when the list is cut', async () => {
+      await openWith(1000);
+      expect(notice()?.textContent?.trim()).toBe('messages.tags.truncated');
+    });
+
+    it('says nothing when the list is whole', async () => {
+      await openWith(120);
+      expect(notice()).toBeNull();
+    });
+  });
 });

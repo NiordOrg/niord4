@@ -191,7 +191,10 @@ const RENDERERS: Record<string, (identity: IdentityName) => Promise<string[]>> =
     ]);
     const fixture = TestBed.createComponent(MessageDetailsMenu);
     fixture.componentRef.setInput('messageId', MESSAGE.id);
-    fixture.componentRef.setInput('message', MESSAGE);
+    fixture.componentRef.setInput('message', {
+      ...MESSAGE,
+      messageSeries: { seriesId: SERIES_OF[offers.identities[identity].sessionDomain] },
+    });
     await settle();
     (fixture.componentInstance as unknown as { onOpened(): void }).onOpened();
     await settle();

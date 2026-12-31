@@ -23,7 +23,10 @@
               class="bg-surface-sunken text-left text-base font-semibold px-4 py-3"
             >
               <span class="area-dot" aria-hidden="true"></span>
-              <app-message-area-heading [areaHeading]="entry.areaHeading" />
+              <app-message-area-heading
+                [areaHeading]="entry.areaHeading"
+                [seriesIds]="entry.headingSeriesIds ?? []"
+              />
             </th>
           </tr>
         }

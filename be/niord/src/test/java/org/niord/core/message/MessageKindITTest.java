@@ -31,6 +31,11 @@ import java.util.List;
 import java.util.Map;
 
 import static io.restassured.RestAssured.given;
+import static org.hamcrest.Matchers.equalTo;
+import static org.hamcrest.Matchers.everyItem;
+import static org.hamcrest.Matchers.hasItem;
+import static org.hamcrest.Matchers.hasItems;
+import static org.hamcrest.Matchers.nullValue;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -45,6 +50,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
  *     <li>{@code createMessage} validation: system-managed kinds are NW-only</li>
  *     <li>the read-only guard: content edits of non-WARNING messages are rejected both at the
  *         service layer and with a 400 at the REST layer</li>
+ *     <li>the kind on the list rows and on the message window's answer, for the users of the domain only</li>
  * </ul>
  *
  * The tests create committed messages (no surrounding test transaction, so the rows are visible
@@ -213,6 +219,76 @@ class MessageKindITTest extends ITTest {
                             .setParameter("uid", uid)
                             .getSingleResult());
             assertEquals("REST read-only test", title);
+        } finally {
+            deleteMessage(uid);
+        }
+    }
+
+    // ------------------------------------------------------------------------------------------- //
+    // The kind in the lists and the message window
+    // ------------------------------------------------------------------------------------------- //
+
+    @Test
+    void listRowsAndTheMessageWindowCarryTheKindForTheUsersOfTheDomain() throws Exception {
+        Message warning = messageService.createMessage(
+                newDraft("dma-nw", Type.COASTAL_WARNING, null, "Kind in the list: a warning"));
+        Message cancellation = messageService.createMessage(
+                newDraft("dma-nw", Type.COASTAL_WARNING, MessageKind.CANCELLATION, "Kind in the list: a cancellation"));
+        try {
+            for (Message message : List.of(warning, cancellation)) {
+                String kind = message == warning ? "WARNING" : "CANCELLATION";
+                given().auth().oauth2(accessToken())
+                        .header("NiordDomain", "niord-nw")
+                        .queryParam("status", "DRAFT")
+                        .queryParam("kind", kind)
+                        .queryParam("maxSize", 500)
+                        .when().get("/rest/messages/search")
+                        .then().statusCode(200)
+                        .body("data.find { it.id == '" + message.getUid() + "' }.kind", equalTo(kind));
+                given().auth().oauth2(accessToken())
+                        .header("NiordDomain", "niord-nw")
+                        .when().get("/rest/messages/message/" + message.getUid())
+                        .then().statusCode(200)
+                        .body("kind", equalTo(kind));
+            }
+            // Both kinds can be asked for at once, as the print of a selection does
+            given().auth().oauth2(accessToken())
+                    .header("NiordDomain", "niord-nw")
+                    .queryParam("status", "DRAFT")
+                    .queryParam("kind", "WARNING", "CANCELLATION")
+                    .queryParam("maxSize", 500)
+                    .when().get("/rest/messages/search")
+                    .then().statusCode(200)
+                    .body("data.id", hasItems(warning.getUid(), cancellation.getUid()));
+        } finally {
+            deleteMessage(warning.getUid());
+            deleteMessage(cancellation.getUid());
+        }
+    }
+
+    @Test
+    void aVisitorIsNotToldTheKind() throws Exception {
+        Message cancellation = newDraft("dma-nw", Type.COASTAL_WARNING, MessageKind.CANCELLATION, "Kind for a visitor");
+        // A far-past date keeps the number it takes off the current year's sequence
+        cancellation.setPublishDateFrom(new java.util.GregorianCalendar(2001, java.util.Calendar.JUNE, 15).getTime());
+        String uid = Tx.requiringNew().call(() -> {
+            String created = messageService.createMessage(cancellation).getUid();
+            messageService.updateStatus(created, Status.VERIFIED);
+            messageService.updateStatus(created, Status.PUBLISHED);
+            return created;
+        });
+        try {
+            given().queryParam("domain", "niord-nw")
+                    .queryParam("kind", "CANCELLATION")
+                    .queryParam("maxSize", 500)
+                    .when().get("/rest/messages/search")
+                    .then().statusCode(200)
+                    .body("data.id", hasItem(uid))
+                    .body("data.kind", everyItem(nullValue()));
+            given().when().get("/rest/messages/message/" + uid)
+                    .then().statusCode(200)
+                    .body("id", equalTo(uid))
+                    .body("kind", nullValue());
         } finally {
             deleteMessage(uid);
         }

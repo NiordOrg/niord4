@@ -10,7 +10,7 @@ import { provideFakeAuthFacade } from '../../../../shared/testing/fake-auth';
 import { provideTestTransloco } from '../../../../shared/testing/transloco-testing';
 import { MessageTagsDialogService } from '../../dialogs/message-tags-dialog/message-tags-dialog.service';
 import { MessageTagActionsService } from '../../services/message-tag-actions.service';
-import { TagsApiService } from '../../services/api/tags-api.service';
+import { TAG_SEARCH_LIMIT, TagsApiService } from '../../services/api/tags-api.service';
 import { TagPicker, type TagPickerMode, type TagPickerToggle } from './tag-picker';
 
 function mkTag(tagId: string, opts: Partial<MessageTag> = {}): MessageTag {
@@ -323,6 +323,7 @@ describe('TagPicker tag list', () => {
       sortBy: 'NAME',
       sortOrder: 'ASC',
       locked: false,
+      limit: TAG_SEARCH_LIMIT,
     });
     anchor.remove();
   });
@@ -449,6 +450,40 @@ describe('TagPicker manager hand-off', () => {
     internals(picker).openManager();
 
     expect(managerOpen).toHaveBeenCalledWith({ includeLocked: true });
+    anchor.remove();
+  });
+});
+
+describe('TagPicker — more tags than one answer holds', () => {
+  const notice = () => document.querySelector('[data-testid="tags-truncated"]');
+  const manyTags = (count: number) => Array.from({ length: count }, (_, i) => mkTag(`t${i}`));
+
+  async function openFilter(count: number) {
+    const env = setup({ mode: 'filter', searchResult: manyTags(count) });
+    env.picker.open(env.anchor);
+    await settle();
+    env.fixture.detectChanges();
+    return env;
+  }
+
+  it('asks for as many tags as the backend gives', async () => {
+    const { searchTags, anchor } = await openFilter(1);
+    expect(searchTags).toHaveBeenCalledWith(expect.objectContaining({ limit: TAG_SEARCH_LIMIT }));
+    anchor.remove();
+  });
+
+  it('says so when the list is cut', async () => {
+    const { anchor, picker } = await openFilter(TAG_SEARCH_LIMIT);
+    expect(notice()?.textContent?.trim()).toBe('messages.tags.truncated');
+    picker.close();
+    anchor.remove();
+  });
+
+  it('says nothing when the list is whole', async () => {
+    const { anchor, picker } = await openFilter(120);
+    expect(document.querySelectorAll('[id^="tag-picker-option-"]').length).toBe(120);
+    expect(notice()).toBeNull();
+    picker.close();
     anchor.remove();
   });
 });

@@ -4,10 +4,13 @@ import { Observable, forkJoin, map, of } from 'rxjs';
 
 import { APP_CONFIG } from '../../../../core/config/app-config.token';
 import type { MessageTag, MessageTagType } from '../../../../shared/models/message-tag.model';
-import type {
-  MessageTagsDataSource,
-  MessageTagsSearchParams,
+import {
+  TAG_SEARCH_LIMIT,
+  type MessageTagsDataSource,
+  type MessageTagsSearchParams,
 } from '../../../../shared/forms/message-tags-field/message-tags-data.token';
+
+export { TAG_SEARCH_LIMIT };
 
 export type TagSortBy = 'NAME' | 'TYPE' | 'CREATED' | 'EXPIRY_DATE' | 'MESSAGE_COUNT';
 export type SortOrder = 'ASC' | 'DESC';
@@ -180,13 +183,14 @@ export class TagsApiService implements MessageTagsDataSource {
     return this.searchTags({ name: query, limit: 10 });
   }
 
-  /** Scope-aware search for the single-tag picker — empty `name` returns all tags. */
+  /** Scope-aware search for the single-tag picker — empty `name` returns all tags, up to the limit. */
   searchScoped(params: MessageTagsSearchParams): Observable<readonly MessageTag[]> {
     return this.searchTags({
       name: params.name || undefined,
       types: params.types && params.types.length > 0 ? params.types : undefined,
       sortBy: 'NAME',
       sortOrder: 'ASC',
+      limit: TAG_SEARCH_LIMIT,
     });
   }
 

@@ -3,14 +3,16 @@ import { describe, expect, it } from 'vitest';
 
 import { MessageAreaHeading } from './message-area-heading';
 import { AuthFacade } from '../../../../core/auth/facades/auth.facade';
+import { DomainFacade } from '../../../../core/domain/facades/domain.facade';
 import { LanguageService } from '../../../../core/main-shell/services/language.service';
 import type { MessageArea } from '../../models/message.model';
 import { MessageAreaSortLauncher } from '../../services/message-area-sort.launcher';
 import { provideTestTransloco } from '../../../../shared/testing/transloco-testing';
 
-function createComponent(area: MessageArea) {
+function createComponent(area: MessageArea, seriesIds: readonly string[] = ['own']) {
   const fixture = TestBed.createComponent(MessageAreaHeading);
   fixture.componentRef.setInput('areaHeading', area);
+  fixture.componentRef.setInput('seriesIds', seriesIds);
   fixture.detectChanges();
   return fixture;
 }
@@ -27,6 +29,10 @@ describe('MessageAreaHeading', () => {
             hasRole: () => () => options?.isEditor ?? false,
             hasDomainUserRole: () => options?.domainUserRole ?? true,
           },
+        },
+        {
+          provide: DomainFacade,
+          useValue: { canEditMessageSeries: (id: string) => () => id === 'own' },
         },
         { provide: MessageAreaSortLauncher, useValue: { sortAreaHeading: () => undefined } },
       ],
@@ -79,6 +85,21 @@ describe('MessageAreaHeading', () => {
     configure({ isEditor: true, domainUserRole: false });
     const fixture = createComponent({ id: 7, descs: [{ lang: 'en', name: 'A' }] });
     expect(fixture.nativeElement.querySelector('button')).toBeNull();
+  });
+
+  it('hides the sort link on messages of another domain, whose order the backend refuses to change', () => {
+    configure({ isEditor: true });
+    const fixture = createComponent({ id: 7, descs: [{ lang: 'en', name: 'A' }] }, ['foreign']);
+    expect(fixture.nativeElement.querySelector('button')).toBeNull();
+  });
+
+  it('keeps the sort link where some of the messages are the current domain’s', () => {
+    configure({ isEditor: true });
+    const fixture = createComponent({ id: 7, descs: [{ lang: 'en', name: 'A' }] }, [
+      'foreign',
+      'own',
+    ]);
+    expect(fixture.nativeElement.querySelector('button')).not.toBeNull();
   });
 
   it('hides the sort link on the no-area sentinel even for an editor', () => {

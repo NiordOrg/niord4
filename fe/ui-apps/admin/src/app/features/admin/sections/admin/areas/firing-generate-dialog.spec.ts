@@ -25,8 +25,8 @@ const GENERATE = 'admin.areas.firing.generate';
 
 /**
  * 150 tags in name order. The tags endpoint returns at most 100 rows unless asked for
- * another limit (MessageTagRestService.searchTags), so "Range 120" is never in a list
- * fetched without a name. "Range 140" is locked: the generator adds messages to a
+ * another limit (MessageTagRestService.searchTags), so "Range 120" is in a list fetched
+ * without a name only when the field asks for more. "Range 140" is locked: the generator adds messages to a
  * locked tag as to any other, and the dialog always offered locked tags.
  */
 const CATALOG: readonly MessageTag[] = Array.from({ length: 150 }, (_, i) => {
@@ -127,13 +127,12 @@ describe('FiringGenerateDialog: the message tag', () => {
     document.querySelectorAll('.cdk-overlay-container').forEach((c) => (c.innerHTML = ''));
   });
 
-  it('a tag that sorts after the 100th is found by typing and is sent with the series', async () => {
+  it('a tag that sorts after the 100th is listed, found by typing and sent with the series', async () => {
     const { fixture, api } = setup();
     await open(fixture);
     await openPicker(fixture);
-    // The list fetched without a name stops at the 100th tag.
-    expect(tagRows()).toHaveLength(100);
-    expect(tagRows()).not.toContain('Range 120');
+    expect(tagRows()).toHaveLength(150);
+    expect(tagRows()).toContain('Range 120');
 
     await typeSearch(fixture, 'range 120');
     expect(tagRows()).toEqual(['Range 120']);

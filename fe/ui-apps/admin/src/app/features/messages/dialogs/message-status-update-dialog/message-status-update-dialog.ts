@@ -126,8 +126,8 @@ export class MessageStatusUpdateDialog {
 
   /**
    * An NW row set to Cancelled: cancelling a warning in a series that numbers its messages itself
-   * makes Niord publish a cancellation warning for it. A list row carries neither the message's kind
-   * nor its series' numbering, so the note states the rule rather than a promise about each row.
+   * makes Niord publish a cancellation warning for it. A list row does not carry its series'
+   * numbering, so the note states the rule rather than a promise about each row.
    */
   protected readonly cancelsNwWarning = computed(() => {
     const targets = this.targets();
@@ -252,12 +252,13 @@ export class MessageStatusUpdateDialog {
       accept: () => {
         this.saving.set(true);
         this.api.updateStatuses(updates).subscribe({
-          next: () => {
+          next: (updated) => {
             this.notifications.success('messages.statusUpdate.toast.success');
-            // Recolour the selection snapshots immediately: list.refresh() only re-syncs
-            // messages still matching the active filter, but a status change can drop a
-            // message out of it — leaving the Selection tab on the old status colour.
-            this.selection.applyStatusUpdates(updates);
+            // Bring the selection snapshots up to date immediately: list.refresh() only re-syncs
+            // messages still matching the active filter, but a status change can drop a message
+            // out of it, leaving the Selection tab, and this dialog when it is opened again, on
+            // the old status and without the ID a publish gave.
+            this.selection.applyStatusUpdates(updated);
             this.list.refresh();
             this.visible.set(false);
           },

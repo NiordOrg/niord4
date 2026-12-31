@@ -12,7 +12,7 @@ import type { Message } from '../models/message.model';
  * Tracks whether the plain `E` key is currently held (ignoring presses inside
  * text fields and modifier combos) and, while it is, lets a message activation
  * route directly to the editor instead of the details dialog — gated by the same
- * permission as the action menu's Edit item (logged in + an editable series).
+ * permission as the action menu's Edit item (the user role in the session domain + an editable series).
  */
 @Injectable({ providedIn: 'root' })
 export class MessageEditShortcutService {
@@ -62,7 +62,7 @@ export class MessageEditShortcutService {
 
   /** Whether the current user may open this message in the editor (mirrors the menu's Edit gate). */
   canEdit(message: Message): boolean {
-    if (!this.auth.hasRole('user')()) {
+    if (!this.auth.hasDomainUserRole()) {
       return false;
     }
     const series = message.messageSeries?.seriesId;

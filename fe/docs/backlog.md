@@ -360,14 +360,6 @@ Background: [`features/messages.md`](features/messages.md).
   backend's handlers); Low. Left by the error hunt's fix stage (2026-11-13): no result changes and nothing wrong is
   shown, and the useful fix is in the backend handlers, which is performance work rather than a fault; recommended
   as a follow-up when the chart and area lookups are next touched.
-- **The tag manager offers nothing to the owner of a locked private tag.** The tag manager
-  (`message-tags-dialog`) offers no edit, duplicate or delete for a locked tag, and offers Unlock, which calls the
-  admin-only `/unlock-tag`, to admin and sysadmin only. Since 2026-11-13 the backend lets the owner of a PRIVATE or
-  TEMP tag change, unlock (a PUT with `locked` false) and delete it whatever its lock, so such an owner has no way
-  in the app to do what the backend allows. Offering those actions to the owner of a locked private tag closes it;
-  [features/messages.md](features/messages.md) (the tag manager: "A locked tag offers no edit, duplicate or
-  delete") describes the dialog as it is until then. Found by the error hunt's fix stage (2026-11-13, cluster
-  A19).
 - **The admin app sends query parameters that eleven handlers do not read.** Spring drops each without a word, and
   no answer changes: `lang` to `GET /rest/areas/area/{id}` (`areas-admin-api.service.ts`),
   `/rest/firing-schedules/all`, `/rest/publication-series/{id}/history`, `/rest/charts/search` and

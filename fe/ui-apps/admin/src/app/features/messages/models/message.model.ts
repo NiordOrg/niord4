@@ -257,7 +257,8 @@ export interface Message {
   readonly editorFields?: Record<string, boolean>;
   readonly autoTitle?: boolean;
   readonly unackComments?: number;
-  // The message's kind. A list row does not carry it; a message without one is a WARNING.
+  // The message's kind, which the backend tells the users of the current domain, in a list as well;
+  // a message without one is taken for a WARNING.
   readonly kind?: MessageKind;
   // Cancelling this message makes Niord publish a cancellation warning for it at once.
   readonly autoCancellationWarning?: boolean;

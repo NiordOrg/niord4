@@ -22,6 +22,7 @@ import org.niord.core.domain.DomainLookupService;
 import org.niord.core.domain.DomainService;
 import org.niord.core.message.*;
 import org.niord.core.message.vo.MessageTagVo.MessageTagType;
+import org.niord.core.message.vo.MessageWithKindVo;
 import org.niord.core.message.vo.SystemMessageVo;
 import org.niord.core.user.Roles;
 import org.niord.core.user.UserService;
@@ -322,6 +323,7 @@ public class MessageSearchRestService {
     /**
      * Main search method.
      * Validates the message search parameters and enforces security.
+     * A user of the current domain is told the kind of each message as well.
      *
      * @param params the search parameters
      * @return the search result
@@ -331,7 +333,8 @@ public class MessageSearchRestService {
         DataFilter filter = ("map".equalsIgnoreCase(params.getViewMode()))
                 ? Message.MESSAGE_MAP_FILTER.lang(params.getLanguage())
                 : Message.MESSAGE_DETAILS_FILTER.lang(params.getLanguage()).user(userService.userResolver());
-        return withoutHiddenReferences(search(params).map(m -> m.toVo(MessageVo.class, filter)));
+        boolean staff = userService.isStaffCaller();
+        return withoutHiddenReferences(search(params).map(m -> MessageWithKindVo.of(m, filter, staff)));
     }
 
     /**

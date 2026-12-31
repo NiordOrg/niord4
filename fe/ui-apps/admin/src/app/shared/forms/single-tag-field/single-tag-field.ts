@@ -22,7 +22,10 @@ import { TagScopeSelect } from '../../components/tag-scope-select/tag-scope-sele
 import { TAG_TYPE_ICONS } from '../../models/tag-type-icons';
 import type { MessageTag, MessageTagType } from '../../models/message-tag.model';
 import { latchWhileSettled } from '../../utils/latch-while-settled';
-import { MESSAGE_TAGS_DATA_SOURCE } from '../message-tags-field/message-tags-data.token';
+import {
+  MESSAGE_TAGS_DATA_SOURCE,
+  TAG_SEARCH_LIMIT,
+} from '../message-tags-field/message-tags-data.token';
 
 /** Stable empty rows for the latch's not-yet-loaded state (avoids a fresh array per read). */
 const EMPTY_TAGS: readonly MessageTag[] = [];
@@ -104,6 +107,9 @@ export class SingleTagField implements FormValueControl<string | null> {
     ),
     computed(() => (this.tagsResource.hasValue() ? this.tagsResource.value() : EMPTY_TAGS)),
   );
+  protected readonly tagLimit = TAG_SEARCH_LIMIT;
+  /** The answer is as long as an answer gets, so there may be more tags than the list shows. */
+  protected readonly truncated = computed(() => this.tags().length >= TAG_SEARCH_LIMIT);
   protected readonly showSpinner = computed(
     () => this.tagsResource.isLoading() && this.tags().length === 0,
   );

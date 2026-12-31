@@ -26,7 +26,7 @@ import { latchWhileSettled } from '../../../../shared/utils/latch-while-settled'
 import { PickerPopover } from '../../../../shared/components/picker-popover/picker-popover';
 import { TagScopeSelect } from '../../../../shared/components/tag-scope-select/tag-scope-select';
 import { MessageTagActionsService } from '../../services/message-tag-actions.service';
-import { TagsApiService } from '../../services/api/tags-api.service';
+import { TAG_SEARCH_LIMIT, TagsApiService } from '../../services/api/tags-api.service';
 
 export type TagPickerMode = 'add' | 'filter';
 
@@ -144,6 +144,7 @@ export class TagPicker {
                 sortOrder: 'ASC',
                 // Locked tags are not hand-editable; the filter list keeps them.
                 locked: this.mode() === 'add' ? false : undefined,
+                limit: TAG_SEARCH_LIMIT,
               }),
             ),
           ),
@@ -180,6 +181,12 @@ export class TagPicker {
         (!query || tag.name.toLowerCase().includes(query)),
     );
   });
+
+  protected readonly tagLimit = TAG_SEARCH_LIMIT;
+  /** Whether the backend may have cut the list: it answered as many tags as it gives at most. */
+  protected readonly truncated = computed(
+    () => !this.membershipOnly() && this.latchedTags().length >= TAG_SEARCH_LIMIT,
+  );
 
   /**
    * The spinner only covers states with nothing meaningful to show: the

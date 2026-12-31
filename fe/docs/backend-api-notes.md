@@ -197,6 +197,9 @@ The workhorse read, and the one that lies most quietly.
 - **The uid is `id`.** `Message.id` is the UUID; `shortId` is the printed number and is absent until a
   message is numbered. There is no separate `uid` field on the public shape. Selection, tagging and
   bulk operations key on `id`.
+- **`kind` is sent to staff only.** `messages/search` and `messages/message/{id}` give each message's
+  `kind` (`WARNING`, `CANCELLATION`) to a caller with the `user` role in the current domain, and leave it
+  out for everybody else. The public API never sends it.
 - Page size is `maxSize`, page index is `page` (zero-based). `MessagesApiService.searchMessages` owns
   `lang`, `page`, `maxSize`, `viewMode` and `includeNoPos` and overwrites any same-named key in the
   caller's filter string. Map view asks for `viewMode=map` and a 1000-row page; other views take 200
@@ -568,9 +571,10 @@ needs a fresh fetch, not a re-render.
 `GET /message-reports/report.pdf` (list and selection) and `GET /message-reports/message/{id}.pdf`
 (single). Parameters: `report`, `pageSize`, `pageOrientation`, `mapThumbnails`, `lang`, `ticket`, and
 each report parameter under a **`param:` prefix**. Selection printing creates a server-side temporary
-tag from the selected ids and passes `tag=`; the filter query string is appended to the list and
-selection URLs (never to the single-message one, whose id is in the path) and the backend prefers the
-tag when present. See `ui-apps/admin/src/app/features/messages/services/message-print.service.ts`.
+tag from the selected ids and passes `tag=`. The backend applies the other filters **beside** the tag, so
+the selection's URL carries only the `sortBy` and `sortOrder` of the filter, and both values of `kind`,
+which would otherwise default to `WARNING` and leave the cancellation warnings out; the whole filter query string
+goes with the list alone. See `ui-apps/admin/src/app/features/messages/services/message-print.service.ts`.
 
 ### Export and mail
 
@@ -604,7 +608,9 @@ Two distinct caps, easily confused:
 
 - The interactive print and mail endpoints (`/message-reports/report.pdf`, `/message-mail/send`)
   **truncate silently at 1000 messages**. Nothing in the response says the list was cut, so anything
-  that must be complete cannot go through them.
+  that must be complete cannot go through them. The admin app's print dialog compares the count with
+  `MESSAGE_PRINT_LIMIT` (`message-print-dialog.service.ts`, kept equal to the backend's `maxSize`) and
+  says so before printing.
 - The export (`/message-io/export.zip`) takes the first 1000 messages of the search in the same way,
   and its answer, a download, says nothing either. The admin app compares the search's total (or
   the selection's size) with `MESSAGE_EXPORT_LIMIT` (`message-export.service.ts`, kept equal to the

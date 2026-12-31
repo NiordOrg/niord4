@@ -17,7 +17,10 @@
         <div class="col-span-full -my-3">
           <h4 class="m-0 text-base font-semibold text-surface-700 dark:text-surface-200 px-4 py-3">
             <span class="area-dot" aria-hidden="true"></span>
-            <app-message-area-heading [areaHeading]="entry.areaHeading" />
+            <app-message-area-heading
+              [areaHeading]="entry.areaHeading"
+              [seriesIds]="entry.headingSeriesIds ?? []"
+            />
           </h4>
         </div>
       }

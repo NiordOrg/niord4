@@ -16,7 +16,7 @@ import { MessageDetailsMenu } from './message-details-menu';
 import { TagsApiService } from '../services/api/tags-api.service';
 import { MessagePrintService } from '../services/message-print.service';
 import { MessageTagActionsService } from '../services/message-tag-actions.service';
-import type { Message } from '../models/message.model';
+import type { Message, MessageKind } from '../models/message.model';
 import type { MessageTag } from '../../../shared/models/message-tag.model';
 import { provideTestTransloco } from '../../../shared/testing/transloco-testing';
 import { provideFakeAuthFacade, provideFakeDomainFacade } from '../../../shared/testing/fake-auth';
@@ -28,6 +28,8 @@ interface ScenarioInputs {
   readonly hasSeries?: boolean;
   /** The backend's `user` role in the session domain; defaults to isLoggedIn. */
   readonly domainUserRole?: boolean;
+  /** The message's kind, when the backend names it. */
+  readonly kind?: MessageKind;
 }
 
 function mkTag(tagId: string, name: string): MessageTag {
@@ -100,6 +102,7 @@ function setup(inputs: ScenarioInputs, optsOrTags: SetupOptions | MessageTag[] =
     id: 'NM-1-26',
     mainType: 'NM',
     messageSeries: inputs.hasSeries === false ? undefined : { seriesId: 'series-1' },
+    kind: inputs.kind,
   } as Message);
   fixture.detectChanges();
 
@@ -224,6 +227,33 @@ describe('MessageDetailsMenu permission visibility', () => {
     expect(ls).not.toContain('menu.action.tag.add');
     expect(ls).not.toContain('menu.action.tag.add_named');
     expect(ls).not.toContain('menu.action.tag.remove_named');
+  });
+
+  it('signed in without a role in the session domain: no Edit, which the editor would refuse', () => {
+    const { comp } = setup({
+      isLoggedIn: true,
+      isEditor: false,
+      canEditSeries: true,
+      domainUserRole: false,
+    });
+    expect(labels(comp)).toEqual(['messages.detailsMenu.print']);
+  });
+
+  it('a cancellation warning: Edit, which shows it read-only, but no Copy', () => {
+    const inputs = { isLoggedIn: true, isEditor: true, canEditSeries: true };
+    const { comp } = setup({ ...inputs, kind: 'CANCELLATION' });
+    expect(labels(comp)).toContain('menu.action.edit');
+    expect(labels(comp)).not.toContain('menu.action.copy');
+  });
+
+  it('an ordinary message whose kind is named: Copy stays', () => {
+    const { comp } = setup({
+      isLoggedIn: true,
+      isEditor: true,
+      canEditSeries: true,
+      kind: 'WARNING',
+    });
+    expect(labels(comp)).toContain('menu.action.copy');
   });
 
   it('logged-in non-editor on a domain-editable series: Edit is shown (to comment) but NOT Copy', () => {
