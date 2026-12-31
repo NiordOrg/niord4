@@ -35,6 +35,13 @@ public class MessageTagVo implements IJsonSerializable {
     boolean locked;
     int messageCount;
 
+    /**
+     * True for a PUBLIC tag of a domain other than the caller's current one: it is that domain's list, so a
+     * change of it is refused here. Left out otherwise. Set by the tag endpoints that read tags only, and
+     * ignored in a request.
+     */
+    Boolean otherDomain;
+
     /*************************/
     /** Getters and Setters **/
     /*************************/
@@ -93,5 +100,13 @@ public class MessageTagVo implements IJsonSerializable {
 
     public void setMessageCount(int messageCount) {
         this.messageCount = messageCount;
+    }
+
+    public Boolean getOtherDomain() {
+        return otherDomain;
+    }
+
+    public void setOtherDomain(Boolean otherDomain) {
+        this.otherDomain = otherDomain;
     }
 }

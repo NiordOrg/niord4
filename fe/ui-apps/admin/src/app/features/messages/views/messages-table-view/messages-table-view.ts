@@ -13,6 +13,7 @@ import { MessageListStatus } from '../../components/message-list-status/message-
 import { MessageSelectionToggle } from '../../components/message-selection-toggle/message-selection-toggle';
 import { MessageRowMenu } from '../../message-details-menu/message-row-menu';
 import type { Message } from '../../models/message.model';
+import { MessagesDetailsView } from '../messages-details-view/messages-details-view';
 import { MessageDetailsDialogService } from '../../services/message-details-dialog.service';
 import {
   isMessageDateColumnType,
@@ -26,7 +27,11 @@ import {
   RowLinkDirective,
 } from '../../../../shared/directives/row-link.directive';
 import { RowAttentionDirective } from '../../components/row-attention.directive';
+import { mediaQuerySignal } from '../../../../shared/utils/media-query';
 import { paintedOnce } from '../../../../shared/utils/next-paint';
+
+/** Below Tailwind's `md`, where the message bar folds its tabs away too. */
+const NARROW_SCREEN = '(width < 48rem)';
 
 const DATE_COLUMN_STORAGE_KEY = 'dateColumnType';
 
@@ -44,6 +49,7 @@ const DATE_COLUMN_STORAGE_KEY = 'dateColumnType';
     MessageSelectionToggle,
     MessageDateColumnHeader,
     MessageRowMenu,
+    MessagesDetailsView,
     RowLinkDirective,
     RowLinkAnchorDirective,
     RowAttentionDirective,
@@ -61,6 +67,9 @@ export class MessagesTableView {
    * way, so the frame after a tab click already shows this view; its rows are built in the task after.
    */
   protected readonly painted = paintedOnce();
+
+  /** Whether the screen is too narrow for the table's six columns: the Details view stands here then. */
+  protected readonly narrow = mediaQuerySignal(NARROW_SCREEN);
 
   readonly dateColumnType = signal<MessageDateColumnType>(this.readFromStorage() ?? 'DATE');
 

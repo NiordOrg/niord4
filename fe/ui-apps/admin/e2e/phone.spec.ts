@@ -323,6 +323,29 @@ for (const viewport of [
       await expectPressable(menuItem(page, 'Select all'));
     });
 
+    test('the address of the table shows the messages in full, each with its menu', async ({
+      page,
+    }) => {
+      await start(page, '/messages/table');
+      const row = page.locator('app-messages-table-view app-message-details-row').first();
+      await expect(row.getByText('Harbour number 1')).toBeVisible();
+      await expectPressable(row.getByRole('button', { name: 'Message actions' }));
+      await expect(page.getByRole('columnheader', { name: 'Title' })).toHaveCount(0);
+      await foldOut(page).tap();
+      const views = page.locator('app-messages-tab-menu').getByRole('link');
+      await expect(views.filter({ visible: true })).toHaveText([
+        /Grid/,
+        /Details/,
+        /Map/,
+        /Selection/,
+      ]);
+
+      // Room for the table: it is back at the same address.
+      await page.setViewportSize({ width: 1024, height: 768 });
+      await expect(page.getByRole('columnheader', { name: 'Title' })).toBeVisible();
+      expect(new URL(page.url()).pathname).toBe('/messages/table');
+    });
+
     test('a message can be read to the end of its lines, in the list and in its window', async ({
       page,
     }) => {

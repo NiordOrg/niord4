@@ -416,7 +416,21 @@ export class MessageTagsDialog {
     });
   }
 
+  /** Empties the tag. There is no way back, so a tag that others use too asks first. */
   protected clearTagMessages(tag: MessageTag): void {
+    if (this.isOwn(tag)) {
+      this.clearMessages(tag);
+      return;
+    }
+    this.confirm.confirmDestructive({
+      message: this.transloco.translate('messages.tags.dialog.clearConfirm.message', {
+        name: tag.name,
+      }),
+      accept: () => this.clearMessages(tag),
+    });
+  }
+
+  private clearMessages(tag: MessageTag): void {
     this.api.clearMessageTagMessages(tag.tagId).subscribe({
       next: () => {
         this.tagActions.tagContentsChanged([tag.tagId]);

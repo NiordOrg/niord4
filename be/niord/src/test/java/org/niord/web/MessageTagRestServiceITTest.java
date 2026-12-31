@@ -46,6 +46,7 @@ import static org.hamcrest.Matchers.hasItem;
 import static org.hamcrest.Matchers.is;
 import static org.hamcrest.Matchers.not;
 import static org.hamcrest.Matchers.notNullValue;
+import static org.hamcrest.Matchers.nullValue;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -884,6 +885,29 @@ class MessageTagRestServiceITTest extends ITTest {
         addMessages(NW_DOMAIN, tagId, List.of(publishedUid))
                 .then().statusCode(200)
                 .body("messageCount", is(1));
+    }
+
+    /**
+     * Every read of a tag tells the caller that a PUBLIC tag belongs to another domain, so that a client
+     * offers no change of it; a tag the caller's domain may change says nothing.
+     */
+    @Test
+    void aPublicTagOfAnotherDomainIsMarkedInEveryReadOfIt() throws Exception {
+        String name = uniqueName("public-marked");
+        String tagId = createTagAsUser(name, "PUBLIC", false);   // a PUBLIC tag of niord-nw
+        String publishedUid = createCommittedNwMessage(Status.PUBLISHED);
+        addMessages(NW_DOMAIN, tagId, List.of(publishedUid)).then().statusCode(200);
+
+        for (String read : List.of("/rest/tags/tag/" + tagId, "/rest/tags/search?name=" + name,
+                "/rest/tags/message/" + publishedUid)) {
+            as("sysadmin", NM_DOMAIN).when().get(read)
+                    .then().statusCode(200)
+                    .body("find { it.tagId == '" + tagId + "' }.otherDomain", is(true));
+            as("sysadmin", NW_DOMAIN).when().get(read)
+                    .then().statusCode(200)
+                    .body("find { it.tagId == '" + tagId + "' }.name", is(name))
+                    .body("find { it.tagId == '" + tagId + "' }.otherDomain", nullValue());
+        }
     }
 
     // ------------------------------------------------------------------------------------------- //

@@ -46,6 +46,8 @@ interface ScenarioInputs {
   domainUserRole?: boolean;
   /** The list on screen was answered while the search index was being rebuilt. */
   indexIncomplete?: boolean;
+  /** The search on screen was answered and found no message. */
+  foundNothing?: boolean;
 }
 
 function setup(
@@ -96,6 +98,7 @@ function setup(
     messages: signal<readonly Message[]>(loadedMessages),
     indexIncomplete: signal(inputs.indexIncomplete ?? false),
     total: signal(0),
+    foundNothing: signal(inputs.foundNothing ?? false),
   } as unknown as MessageListFacade;
 
   TestBed.configureTestingModule({
@@ -262,6 +265,15 @@ describe('MessagesActionMenu permission visibility', () => {
     // What the backend serves to any caller stays.
     expect(ls).toContain('menu.action.print');
     expect(ls).toContain('menu.action.message.compare');
+  });
+
+  it('a list without messages: Print is greyed out; a list that has some, or is on its way, prints', () => {
+    const inputs = { isLoggedIn: false, isEditor: false, isAdmin: false, selectionSize: 0 };
+    expect(
+      findItem(setup({ ...inputs, foundNothing: true }).component, 'menu.action.print')?.disabled,
+    ).toBe(true);
+    TestBed.resetTestingModule();
+    expect(findItem(setup(inputs).component, 'menu.action.print')?.disabled).toBeFalsy();
   });
 
   it('a role in the domain offers the tag manager and the report with no selection', () => {

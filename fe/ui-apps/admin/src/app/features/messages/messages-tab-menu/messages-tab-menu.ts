@@ -48,6 +48,11 @@ export class MessagesTabMenu {
   private readonly overlays = inject(OverlayContainer);
 
   readonly tabs = TABS;
+  /**
+   * The views the narrow screen offers: the table gives way to the Details view there
+   * (`MessagesTableView`), so it is not offered beside it.
+   */
+  protected readonly narrowTabs = TABS.filter((tab) => tab.id !== 'table');
   readonly selectionSize = this.selection.selectedCount;
   readonly hasSelection = computed(() => this.selectionSize() > 0);
   readonly selectionSizeLabel = computed(() =>
@@ -73,9 +78,10 @@ export class MessagesTabMenu {
     return target ?? this.shell.viewMode();
   });
 
+  /** The view a narrow screen shows as chosen: on the table's address, the Details view. */
   readonly currentTab = computed<TabDescriptor | undefined>(() => {
     const mode = this.shownTab();
-    return mode ? this.tabs.find((tab) => tab.id === mode) : undefined;
+    return this.narrowTabs.find((tab) => tab.id === (mode === 'table' ? 'details' : mode));
   });
 
   toggleBurger(): void {

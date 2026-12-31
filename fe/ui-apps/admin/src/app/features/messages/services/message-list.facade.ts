@@ -57,6 +57,8 @@ export class MessageListFacade {
   private readonly _loading = signal(false);
   private readonly _error = signal<unknown | null>(null);
   private readonly _indexIncomplete = signal(false);
+  /** Whether a search has been answered since the list was last cleared. */
+  private readonly _answered = signal(false);
 
   readonly messages = this._messages.asReadonly();
   readonly total = this._total.asReadonly();
@@ -64,6 +66,14 @@ export class MessageListFacade {
   readonly loading = this._loading.asReadonly();
   readonly error = this._error.asReadonly();
   readonly hasMore = computed(() => this._messages().length < this._total());
+
+  /**
+   * Whether the search on screen was answered and found no message. False while a search is under
+   * way or has failed, and before the first one, when an empty list says nothing yet.
+   */
+  readonly foundNothing = computed(
+    () => this._answered() && !this._loading() && this._error() === null && this._total() === 0,
+  );
 
   /**
    * Whether it was a further page that failed: its error belongs at the end of the rows, where the
@@ -144,6 +154,7 @@ export class MessageListFacade {
         this._total.set(0);
         this._page.set(0);
         this._indexIncomplete.set(false);
+        this._answered.set(false);
       }
     });
 
@@ -280,6 +291,7 @@ export class MessageListFacade {
       this._messages.set(rows);
     }
     this._total.set(result.total);
+    this._answered.set(true);
     // An appended page keeps the mark of the pages before it: their rows are still on screen and
     // may still miss messages, even when this page came from a complete index.
     const marked = result.indexIncomplete === true;

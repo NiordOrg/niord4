@@ -236,6 +236,26 @@ describe('AuthFacade', () => {
     expect(facade.hasRolesFor('niord-unknown')).toBe(false);
   });
 
+  describe('holdsAnyIn', () => {
+    it('reads the client roles on the named domain and on the base client, not the session domain', () => {
+      auth.setAuthenticated(true);
+      auth.setResourceRoles({ 'niord-dk': ['user', 'admin'], 'niord-gl': ['user'] });
+      domain.setSessionDomain('niord-dk');
+      expect(facade.holdsAnyIn('niord-dk', ['admin', 'sysadmin'])).toBe(true);
+      expect(facade.holdsAnyIn('niord-gl', ['admin', 'sysadmin'])).toBe(false);
+      expect(facade.holdsAnyIn('niord-gl', ['user', 'editor'])).toBe(true);
+
+      auth.setResourceRoles({ [BASE_CLIENT_ID]: ['sysadmin'] });
+      expect(facade.holdsAnyIn('niord-gl', ['admin', 'sysadmin'])).toBe(true);
+    });
+
+    it('does not count being signed in as the user role', () => {
+      auth.setAuthenticated(true);
+      auth.setResourceRoles({ 'niord-dk': ['user'] });
+      expect(facade.holdsAnyIn('niord-gl', ['user', 'editor'])).toBe(false);
+    });
+  });
+
   describe('adminIn', () => {
     it('is true on the admin or sysadmin client role of the named domain', () => {
       auth.setResourceRoles({

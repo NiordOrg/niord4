@@ -81,6 +81,7 @@ The non-obvious helpers in `ui-apps/admin/src/app/core/auth/facades/auth.facade.
 | `hasRole('user')`       | A synonym for `isAuthenticated()` — the app assumes every signed-in account holds `user`; the backend still requires it as a client role. Routes and the header menu read it.                                                                                                                                                                                  |
 | `hasDomainUserRole`     | The backend's `user` client role in the session domain, on its client or on the base client. Gates what a `user`-role endpoint serves: the Status filter's non-public statuses, and the Actions menu's and the message cog's selection print and export, report, tag actions and tag manager, the tag picker's Manage link, and the User and Comments filters. |
 | `hasRolesFor(domainId)` | Does the user hold **any** client role on that domain? Deliberately no realm-wide fast path. Decides which domains count as editable and whether the switcher draws a pencil or an eye.                                                                                                                                                                        |
+| `holdsAnyIn(id, roles)` | Holds one of the roles as a client role on the **named** domain or on the base client. `user` is the backend's role here, not signed in alone. Decides whether a desk change can stay on the page.                                                                                                                                                             |
 | `adminIn(domainId)`     | Administers a **named other** domain (the `admin` or `sysadmin` client role on that domain; no realm role, and no role on the base client, which the backend applies to the header's domain only). Used where an action moves work to a desk the user is not sitting at.                                                                                       |
 | `canManageUsers`        | A verbatim `manage-users` client-role check on Keycloak's own `realm-management` client — no realm fallback, no session-domain fallback. Gates the admin Users section.                                                                                                                                                                                        |
 
@@ -139,9 +140,15 @@ A page **addressed inside one desk** says so on its route, `data: { onDeskChange
 reload goes there instead — read off the deepest activated route, a child's declaration winning over its
 parent's, so nothing in `core/` knows which pages those are. The publication detail addresses use it to
 leave for their section's front page, an address whose record belongs to the desk being left meaning
-nothing under the desk just chosen. A caller may pass `{ keepAddress: true }` to override any
-declaration, which is how the foreign-domain refusal's "switch to the owning desk" stays on the page it
-is offering to unlock.
+nothing under the desk just chosen.
+
+A page whose route asks for a role (`rolesRequired`, at any level) that the user does not hold in the domain
+just chosen (`AuthFacade.holdsAnyIn`) is left for `/messages`, the new domain's message list. Reloading it
+could only end in the role guard's _Access denied_, for a domain the switcher itself offered. A guest keeps
+the address and is asked to sign in there.
+
+A caller may pass `{ keepAddress: true }` to override both, which is how the foreign-domain refusal's
+"switch to the owning desk" stays on the page it is offering to unlock.
 
 Domain names are localized by the backend, so the catalogue is re-fetched on a language change —
 inside `untracked()`, for the reason given in

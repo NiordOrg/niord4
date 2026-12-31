@@ -26,6 +26,8 @@ interface ScenarioInputs {
   readonly isEditor: boolean;
   readonly canEditSeries: boolean;
   readonly hasSeries?: boolean;
+  /** The message series of the session domain; one by default. */
+  readonly domainSeries?: readonly string[];
   /** The backend's `user` role in the session domain; defaults to isLoggedIn. */
   readonly domainUserRole?: boolean;
   /** The message's kind, when the backend names it. */
@@ -83,7 +85,10 @@ function setup(inputs: ScenarioInputs, optsOrTags: SetupOptions | MessageTag[] =
         editor: inputs.isEditor,
         domainUserRole: inputs.domainUserRole,
       }),
-      provideFakeDomainFacade({ canEditSeries: inputs.canEditSeries }),
+      provideFakeDomainFacade({
+        canEditSeries: inputs.canEditSeries,
+        messageSeriesIds: inputs.domainSeries ?? ['series-1'],
+      }),
       { provide: MessageTagActionsService, useValue: tagActions },
       { provide: MessagePrintService, useValue: { printMessage: vi.fn(() => of(undefined)) } },
       { provide: MessageCopyDialogService, useValue: copyDialog },
@@ -163,7 +168,7 @@ describe('MessageDetailsMenu permission visibility', () => {
     expect(ls).toContain('menu.action.tag.add');
   });
 
-  it('editor on a non-domain series: no Edit / Copy but still Print + Add to tag', () => {
+  it('editor on a message of another domain: Copy, which starts a message here, but no Edit', () => {
     const { comp } = setup({
       isLoggedIn: true,
       isEditor: true,
@@ -171,12 +176,22 @@ describe('MessageDetailsMenu permission visibility', () => {
     });
     const ls = labels(comp);
     expect(ls).not.toContain('menu.action.edit');
-    expect(ls).not.toContain('menu.action.copy');
+    expect(ls).toContain('menu.action.copy');
     expect(ls).toContain('messages.detailsMenu.print');
     expect(ls).toContain('menu.action.tag.add');
   });
 
-  it('editor with no messageSeries on the message: no Edit / Copy', () => {
+  it('editor in a domain without message series: no Copy, which could not be saved there', () => {
+    const { comp } = setup({
+      isLoggedIn: true,
+      isEditor: true,
+      canEditSeries: false,
+      domainSeries: [],
+    });
+    expect(labels(comp)).not.toContain('menu.action.copy');
+  });
+
+  it('editor with no messageSeries on the message: no Edit', () => {
     const { comp } = setup({
       isLoggedIn: true,
       isEditor: true,
@@ -318,6 +333,25 @@ describe('MessageDetailsMenu lazy tag fetch', () => {
     expect(removeParent).toBeDefined();
     expect(removeParent?.command).toBeUndefined();
     expect(removeParent?.items?.map((c) => c.label)).toEqual(['Alpha', 'Beta']);
+  });
+
+  it('offers no removal from a public tag of another domain', async () => {
+    const { fixture, comp, httpMock } = setup({
+      isLoggedIn: true,
+      isEditor: true,
+      canEditSeries: true,
+    });
+    (comp as unknown as { onOpened: () => void }).onOpened();
+    fixture.detectChanges();
+    await settle();
+    flushTagFetch(httpMock, [
+      mkTag('t1', 'Alpha'),
+      { ...mkTag('t2', 'Beta'), type: 'PUBLIC', otherDomain: true },
+    ]);
+    await settle();
+
+    const removeParent = findItem(comp, 'menu.action.tag.remove_named');
+    expect(removeParent?.items?.map((c) => c.label)).toEqual(['Alpha']);
   });
 
   it('a Remove submenu child calls removeMessagesFromTag with its tag and reloads', async () => {

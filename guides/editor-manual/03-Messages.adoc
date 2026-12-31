@@ -73,6 +73,11 @@ marks the rows in the _Details_ view too; a selected row shows its selection col
 
 image::FollowUpOverdue.png[Rows Whose Follow-up Date Has Passed, 784]
 
+The table needs a screen at least as wide as a tablet held upright. On a narrower one, such as a
+phone, the page shows the <<details-view-mode,Details view>> in its place, and the menu of the views does not
+offer _Table_. Turn the phone on its side, or widen the window, and the table is back when there is
+room for it. The _Actions_ menu sorts the list on any screen (see <<message-list-sort-selection>>).
+
 [#grid-view-mode]
 ==== Grid View Mode
 
@@ -194,7 +199,8 @@ image::MessageFilterDomain.png[Domain Filter, 138]
 
 The _Domain_ filter searches the messages of another domain without changing your current domain.
 This is useful when, for example, you want to base a new Notice to Mariners on a copy of an
-existing Navigational Warning.
+existing Navigational Warning: an editor finds _Copy_ under the cog of the messages found there too,
+and the copy starts as a new message in your current domain.
 
 When you search another domain, only its public messages are found: those that are _Published_,
 _Cancelled_ or _Expired_.
@@ -490,7 +496,8 @@ image::PrintDialog.png[Print Dialog, 360]
 
 _Print..._ prints the messages the filter has found, as a PDF. One PDF holds at most 1,000 messages:
 when the filter has found more, the dialog says so, and the first 1,000 in the order of the list are
-printed. Narrow the search to print the rest. The print dialog, _Print 2 messages_ for two messages,
+printed. Narrow the search to print the rest. When the filter has found no message, _Print..._ is
+greyed out. The print dialog, _Print 2 messages_ for two messages,
 has these settings:
 
 * _Output language_: the language the messages are printed in.
@@ -839,8 +846,10 @@ At the bottom of the panel:
    message there and comment on it.
 ** _Copy_, for editors, starts a new message in the editor as a copy of this one, once you confirm
    with _Copy Message_ in the dialog _Copy Message?_. For a Notice to Mariners, the dialog also
-   offers _Include reference to copied message_. It is not offered for a cancellation warning, which
-   Niord writes itself.
+   offers _Include reference to copied message_. The copy belongs to your current domain, also when
+   the message belongs to another; choose its message series, and its type when the domain has
+   another kind of messages. _Copy_ is not offered for a cancellation warning, which Niord writes
+   itself.
 ** _Print_ prints this message, with the same dialog as the <<print-messages,Print Action>>. It is
    offered to everyone; without a role in the current domain you print with the _Standard_ report.
 ** _Add to tag…_ opens the tag picker for this message. _Add to_ followed by a tag's name adds the
@@ -880,7 +889,8 @@ A tag is one of three kinds:
 * A _private_ tag is yours: only you see it and use it.
 * A _domain_ tag belongs to a domain and is shared by everyone who works in that domain.
 * A _public_ tag is shared by every domain. A draft in it is seen in its own domain only: users of
-  other domains see it in the tag once it is published.
+  other domains see it in the tag once it is published. Every domain can filter by a public tag, but
+  only the domain it was made in can change it: its messages, its settings and its lock.
 
 A tag can have an expiry date; within an hour after it, Niord deletes the tag, but not its
 messages. A tag can also be _locked_: no messages can be added to a locked tag or removed from it.
@@ -902,7 +912,7 @@ messages it holds.
 
 When you add messages to tags, a tick shows that all the messages are in the tag, and a dash that
 some of them are. Ticking or unticking a tag adds the messages to it, or takes them out, at once.
-Locked tags are not listed then, since they cannot change. In the _Tag_ filter, ticking a tag
+Locked tags, and public tags made in another domain, are not listed then, since you cannot change them. In the _Tag_ filter, ticking a tag
 filters the list by it instead, and locked tags, marked with a lock, are listed too. _Manage tags…_
 at the bottom opens the tag manager, and _Done_ closes the picker.
 
@@ -932,8 +942,12 @@ others.
   changed once it is created.
 * _Copy tag_ adds a new row filled in from the tag, without its lock, for you to name and save.
 * _Delete tag_ (the bin) deletes the tag after you confirm. Its messages are not deleted.
-* _clear_, next to the number of messages, empties the tag without deleting it.
+* _clear_, next to the number of messages, empties the tag without deleting it. This cannot be undone,
+  so for a domain or public tag, which others use too, Niord asks you to confirm it first.
 
 A locked tag shows a lock instead of these actions. Click the lock, _Unlock tag_, to unlock the tag:
 you can do this with your own private tags, and an administrator with the domain and public tags as
 well. Your own private tag can also be deleted while it is locked.
+
+A public tag made in another domain is listed without the actions that change it; you can still copy
+it. To change it, switch to its domain.

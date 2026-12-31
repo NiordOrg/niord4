@@ -444,7 +444,8 @@ browser's question. Run it in Chromium and Firefox; WebKit cannot take the redir
 
 [`ui-apps/admin/e2e/phone.spec.ts`](../ui-apps/admin/e2e/phone.spec.ts) works the same way. At 390 and
 375 px it checks that the menus, drawers, editor buttons and the buttons of the mailing list report
-dialog lie on the screen, or in a box that scrolls sideways, and can be pressed; at 768 and 1,024 px
+dialog lie on the screen, or in a box that scrolls sideways, and can be pressed, and that the table of the
+messages gives way to the Details view; at 768 and 1,024 px
 that no message text is cut. Run it in the two engines a phone has, `--browser=chromium` and
 `--browser=webkit`: Firefox has no phone mode.
 

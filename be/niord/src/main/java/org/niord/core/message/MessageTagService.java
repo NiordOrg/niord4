@@ -22,6 +22,7 @@ import org.apache.commons.lang3.StringUtils;
 import org.niord.core.db.CriteriaHelper;
 import org.niord.core.domain.Domain;
 import org.niord.core.domain.DomainService;
+import org.niord.core.message.vo.MessageTagVo;
 import org.niord.core.message.vo.MessageTagVo.MessageTagType;
 import org.niord.core.service.BaseService;
 import org.niord.core.user.User;
@@ -201,6 +202,28 @@ public class MessageTagService extends BaseService {
      */
     public boolean belongsToAnotherDomain(MessageTag tag) {
         return belongsToAnotherDomain(tag, domainService.currentDomain());
+    }
+
+    /**
+     * Returns the tags as value objects, with each PUBLIC tag of another domain marked
+     * ({@link MessageTagVo#getOtherDomain()}), so that a client offers no change of it: the tag endpoints
+     * refuse one ({@link #belongsToAnotherDomain(MessageTag)}).
+     *
+     * @param tags the tags
+     * @return the value objects, in the same order
+     */
+    public List<MessageTagVo> toVos(List<MessageTag> tags) {
+        // Read once: every call of currentDomain() is a query
+        Domain domain = domainService.currentDomain();
+        return tags.stream()
+                .map(tag -> {
+                    MessageTagVo vo = tag.toVo();
+                    if (belongsToAnotherDomain(tag, domain)) {
+                        vo.setOtherDomain(true);
+                    }
+                    return vo;
+                })
+                .collect(Collectors.toList());
     }
 
     private static boolean belongsToAnotherDomain(MessageTag tag, Domain domain) {

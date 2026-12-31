@@ -132,6 +132,9 @@ message selection is emptied. If the editor holds changes you have not saved, th
 asks whether you want to leave the page, and the changes are lost if you go on, so save your work
 before you switch. If you choose to stay, you are still in the same domain, and your changes are kept.
 
+When you are on a page that asks for a role you do not hold in the domain you choose, such as an
+administration page, Niord opens that domain's list of messages instead.
+
 The browser remembers your choice, so Niord opens in the same domain the next time. A link to Niord
 that ends in `?domain=` followed by the id of a domain opens Niord in that domain.
 

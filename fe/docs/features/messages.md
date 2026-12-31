@@ -21,6 +21,11 @@ lazy-loaded. `''` redirects to `table`, and `**` falls back to `table`.
 | `/messages/map`      | Map      | Results drawn on an OpenLayers map; panning is a real spatial filter     |
 | `/messages/selected` | Selected | A projection of the current selection — no search runs here              |
 
+**Below `md` the table gives way to the Details view.** Its six columns do not fit, so
+`MessagesTableView` renders `MessagesDetailsView` in its place (the owner's ruling of 2026-12-31). The
+address stays `/messages/table`, so a link opens on any screen and turning the phone brings the table
+back. The narrow bar names the Details view there and does not offer Table.
+
 The shell route provides three things every child depends on, and the app would misbehave without
 them: `TAG_SELECTION_STORE` → `LastTagSelectionService`, `MessageTagActionsService`, and
 `MESSAGE_TAGS_DATA_SOURCE` → `TagsApiService` (the token's root default returns empty arrays, so
@@ -404,17 +409,21 @@ hundred messages and the menu of one of them at most is opened, and the full men
 a document listener, the items, the tag lookup and a complete tag picker) was about a quarter of the
 time a table took to build. The dialog uses `MessageDetailsMenu` directly.
 
-| Item                                           | Shown when                                                                      |
-| ---------------------------------------------- | ------------------------------------------------------------------------------- |
-| Edit                                           | `hasDomainUserRole` **and** the message's series is editable in that domain     |
-| Copy                                           | the Edit conditions **plus** the `editor` role; never on a cancellation warning |
-| Print                                          | always — including anonymous readers; the print endpoint serves a public PDF    |
-| Add to tag… / Add to _last tag_ / Remove from… | `hasDomainUserRole` (the `user` role in the session domain)                     |
+| Item                                           | Shown when                                                                                                                 |
+| ---------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------- |
+| Edit                                           | `hasDomainUserRole` **and** the message's series is editable in that domain                                                |
+| Copy                                           | the `editor` role **and** `hasDomainUserRole` in a session domain that has message series; never on a cancellation warning |
+| Print                                          | always — including anonymous readers; the print endpoint serves a public PDF                                               |
+| Add to tag… / Add to _last tag_ / Remove from… | `hasDomainUserRole` (the `user` role in the session domain)                                                                |
 
 Opening the editor is open to anyone with the `user` role in the session domain that owns the series: a
 plain user lands on a read-only working copy and can still comment. Mutation is gated inside the editor,
 not by hiding Edit — see [editor.md](editor.md). A user who is signed in without a role there is not
 offered Edit, since the backend refuses them the message for editing.
+
+Copy does not ask that the message belong to the session domain: a copy is a new message of the session
+domain, and `copy-message-template` clears the main type, type and series that domain does not have. This
+is how a Notice to Mariners is based on a Navigational Warning found with the Domain filter.
 
 A cancellation warning is known by its `kind`, which the backend sends with the list rows and the message
 window to the users of the current domain.
@@ -438,23 +447,23 @@ user switches domain, with no reload.
 reaches an endpoint that asks for that role (the selection's temporary tag, the tags, the mailing-list
 reports), so a signed-in account without it is not offered what would be refused with 403.
 
-| Item                                                          | Condition                                          |
-| ------------------------------------------------------------- | -------------------------------------------------- |
-| Print (current search)                                        | always                                             |
-| Print selection                                               | domain role **and** selection > 0                  |
-| Mailing-list report                                           | domain role                                        |
-| Send selection by mail                                        | `editor` **and** domain role **and** selection > 0 |
-| Add / Remove selection to/from tag                            | domain role **and** selection > 0                  |
-| Manage tags…                                                  | domain role                                        |
-| Select all                                                    | always                                             |
-| Clear selection                                               | selection > 0                                      |
-| Compare                                                       | exactly 2 selected                                 |
-| Export results                                                | domain role                                        |
-| Export selection                                              | domain role **and** selection > 0                  |
-| Import                                                        | `admin` or `sysadmin`                              |
-| Update status                                                 | `editor` **and** selection > 0                     |
-| Sort area messages                                            | `editor`                                           |
-| Sort by (Areas, ID, Event date, Publish date, Follow-up date) | always                                             |
+| Item                                                          | Condition                                                                           |
+| ------------------------------------------------------------- | ----------------------------------------------------------------------------------- |
+| Print (current search)                                        | always; greyed out when the search found nothing (`MessageListFacade.foundNothing`) |
+| Print selection                                               | domain role **and** selection > 0                                                   |
+| Mailing-list report                                           | domain role                                                                         |
+| Send selection by mail                                        | `editor` **and** domain role **and** selection > 0                                  |
+| Add / Remove selection to/from tag                            | domain role **and** selection > 0                                                   |
+| Manage tags…                                                  | domain role                                                                         |
+| Select all                                                    | always                                                                              |
+| Clear selection                                               | selection > 0                                                                       |
+| Compare                                                       | exactly 2 selected                                                                  |
+| Export results                                                | domain role                                                                         |
+| Export selection                                              | domain role **and** selection > 0                                                   |
+| Import                                                        | `admin` or `sysadmin`                                                               |
+| Update status                                                 | `editor` **and** selection > 0                                                      |
+| Sort area messages                                            | `editor`                                                                            |
+| Sort by (Areas, ID, Event date, Publish date, Follow-up date) | always                                                                              |
 
 Tag management is reached only from here — there is no standalone Tags toolbar button. The sort
 button on an area heading follows the same rule as Send selection by mail: `editor` **and** domain role,
@@ -467,6 +476,12 @@ A tag is `{ tagId, name, type: PRIVATE|DOMAIN|PUBLIC, expiryDate?, messageCount,
 is **backend-enforced and never filtered client-side**: private to its owner, domain to the matching
 session domain, public to everyone. A consequence to live with: a tag picked in one domain may not
 exist after switching.
+
+A public tag of **another domain** carries `otherDomain: true` in the answers of the three tag reads
+(`/tags/search`, `/tags/tag/{ids}`, `/tags/message/{uid}`). It can be read and filtered by, but the backend
+refuses any change of it with 403, so the picker's `add` mode and "Remove from…" leave it out, and the tag
+manager lists it with Duplicate only. The rule is the backend's
+(`MessageTagService.belongsToAnotherDomain`); the client reads the mark and never compares domains.
 
 **Tag picker** (`TagPicker`, an anchored popover) serves every tag surface in two modes:
 
@@ -504,7 +519,8 @@ navigating away is change-gated.
 - A tag's **name is its identity and is immutable on edit** (the field is disabled); Duplicate is how
   you get a differently named copy.
 - **Clear messages** empties a tag without deleting it, and is offered only for an unlocked tag with
-  messages. **Delete** removes the tag and is confirm-gated; deleting the stored last tag clears that
+  messages. It cannot be undone, so a shared (domain or public) tag is confirm-gated; a private one is
+  cleared at once. **Delete** removes the tag and is confirm-gated; deleting the stored last tag clears that
   memory.
 - A locked tag offers no edit or duplicate. **Unlock** is offered to `admin`/`sysadmin`, and to the
   owner of a private tag (the backend lists a private tag to its owner only), who may also **delete** it
@@ -522,7 +538,7 @@ navigating away is change-gated.
 - Sorting is server-side on name, type, created, expiry and message count. The table renders from a
   latched last-good result, so filtering or sorting never flashes the list empty.
 
-There is deliberately no confirmation before removing messages from a tag — re-adding undoes it.
+There is deliberately no confirmation before removing chosen messages from a tag — re-adding undoes it.
 
 **The list follows a tag it is filtered by.** After messages were added to or taken out of a tag that is
 in the Tag filter, `MessageTagActionsService.tagContentsChanged` refreshes the list, back to its first
