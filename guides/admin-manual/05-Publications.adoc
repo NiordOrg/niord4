@@ -810,10 +810,12 @@ image::PublicationAmendDialog.png[Amend Issue, 340]
 * *New edition* creates a new, open issue linked to this one, with the next edition number and
   this issue's name. If the series has a name suggestion pattern, the pattern names the new edition
   when it is published, unless this issue's name was typed by hand. In a series that selects the
-  messages published in the issue's interval, the new edition takes over this issue's content period:
-  the same period start, with this issue's cut-off as its planned cut-off. In any other series the
-  content period is empty, and the cut-off is set when you publish the new edition. This issue stays the current one on the public site until
-  then. _New edition_ is not offered on a series that opens its next issue by itself, nor on a
+  messages published in the issue's interval, and in a compilation, the new edition takes over this
+  issue's content period: the same period start, with this issue's cut-off as its planned cut-off.
+  In any other series the content period is empty, and the cut-off is set when you publish the new
+  edition. This issue stays the current one on the public site until then. If the new edition's
+  cut-off is not later than this issue's, the new edition becomes the current one at the moment you
+  publish it. _New edition_ is not offered on a series that opens its next issue by itself, nor on a
   one-off publication.
 * *Withdraw* takes the issue off the public list, with a reason. Its file and links stay, so the
   messages that cite it keep working. A withdrawn issue offers *Reinstate*, which puts it back on

@@ -614,9 +614,8 @@ public class AmendAndOverlapITTest extends ITTest {
         PublicationIssue second = lifecycle.newEdition(first, null, user());
         em.flush();
         Date earlier = new Date(PUT_BACK_CLOSE.getTime() - 3_600_000L);
-        publishService.publish(second.getId(), new IssuePublishService.PublishRequest(
-                IssuePublishService.PublishRequest.ALL_WARNINGS, user(), earlier));
-        em.flush();
+        publishAt(second, earlier);
+        assertTookOver(second, first);
 
         PublicationIssue third = lifecycle.newEdition(em.find(PublicationIssue.class, second.getId()), null, user());
         em.flush();
@@ -629,6 +628,52 @@ public class AmendAndOverlapITTest extends ITTest {
                 assertThrows(IssueLifecycleService.TransitionRefusedException.class,
                         () -> lifecycle.newEdition(em.find(PublicationIssue.class, first.getId()), null, user()));
         assertEquals("ISSUE_INTERVAL_OVERLAP", e.code());
+    }
+
+    /**
+     * An edition stamped before the issue it replaces takes that issue's place at the moment it is released.
+     *
+     * The replaced issue has the later cut-off, which must not end the edition's public period; and the issue that
+     * comes next ends the edition's period, not the replaced issue's a second time.
+     */
+    @Test
+    @Transactional
+    public void anEditionStampedBeforeTheIssueItReplacesBecomesTheCurrentOne() {
+        PublicationSeries s = series(TimeRelation.PUBLISHED_IN_INTERVAL);
+        PublicationIssue before = publishedIssue(s, new Date(PUT_BACK_FROM.getTime() - WEEK), PUT_BACK_FROM);
+        PublicationIssue first = publishedIssue(s, PUT_BACK_FROM, PUT_BACK_CLOSE);
+        Date beforeEnded = before.getPublicTo();
+        Date firstOpened = first.getPublicFrom();
+        assertEquals(PUT_BACK_CLOSE.getTime() - 1, beforeEnded.getTime());
+
+        PublicationIssue edition = lifecycle.newEdition(first, null, user());
+        em.flush();
+        publishAt(edition, new Date(PUT_BACK_CLOSE.getTime() - 3_600_000L));
+
+        assertTookOver(edition, first);
+        assertEquals(firstOpened, first.getPublicFrom());
+        assertEquals(beforeEnded, before.getPublicTo(), "the issue before the two is not touched");
+
+        Date replacedEnded = first.getPublicTo();
+        Date later = new Date(PUT_BACK_CLOSE.getTime() + WEEK);
+        PublicationIssue next = publishedIssue(s, PUT_BACK_CLOSE, later);
+        assertEquals(later.getTime() - 1, edition.getPublicTo().getTime(), "the next issue follows the edition");
+        assertEquals(replacedEnded, first.getPublicTo(), "and not the issue the edition replaced");
+        assertNull(next.getPublicTo());
+    }
+
+    private void publishAt(PublicationIssue issue, Date cutoff) {
+        publishService.publish(issue.getId(), new IssuePublishService.PublishRequest(
+                IssuePublishService.PublishRequest.ALL_WARNINGS, user(), cutoff));
+        em.flush();
+    }
+
+    /** The edition is current from its release and has no end; the replaced issue ends a millisecond before. */
+    private void assertTookOver(PublicationIssue edition, PublicationIssue replaced) {
+        assertEquals(IssueStatus.PUBLISHED, edition.getStatus());
+        assertNull(edition.getPublicTo(), "current until something follows it");
+        assertEquals(edition.getPublishedAt(), edition.getPublicFrom(), "current from its release");
+        assertEquals(edition.getPublishedAt().getTime() - 1, replaced.getPublicTo().getTime());
     }
 
     private void move(PublicationIssue issue, Date from, Date to) {

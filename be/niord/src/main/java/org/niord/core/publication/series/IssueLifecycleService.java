@@ -244,6 +244,22 @@ public class IssueLifecycleService extends BaseService {
     }
 
     /**
+     * The ids of the issues that stand for this issue's own period: itself and, where issues tile, the ones it
+     * replaces in turn. None of them is the issue before it or after it. In a series whose issues overlap, an
+     * edition follows the one it replaces, so there it is only the issue itself.
+     */
+    static Set<Integer> ofTheSamePeriod(PublicationIssue issue) {
+        if (issue.getId() == null) {
+            return Set.of(-1);
+        }
+        return tiles(issue.getSeries()) ? withTheIssuesItReplaces(issue) : Set.of(issue.getId());
+    }
+
+    static boolean tiles(PublicationSeries series) {
+        return series != null && series.getTimeRelation() != null && series.getTimeRelation().tiles();
+    }
+
+    /**
      * An issue that is put back may not share its period with a PUBLISHED one.
      *
      * While an issue is retired its period is free, and a replacement for it may

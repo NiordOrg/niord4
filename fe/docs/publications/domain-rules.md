@@ -517,10 +517,17 @@ at create would leave the download site with no current edition while the replac
 
 **It keeps the earlier issue's name**, per language, in a series without a cadence. A typed name is copied
 with its typed-by-hand mark. A name without the mark is copied and marked where the series has no name
-pattern and the name is not the series' own. With a pattern, the edition has the earlier name, unmarked, while
-it has no cut-off, and publishing names it from the pattern. The period stays empty and the cut-off is
-stamped at the publish. In a series with a cadence, which only an API call can reach, no name is carried
-over: that edition covers a period of its own.
+pattern and the name is not the series' own. With a pattern, an edition without a planned cut-off has the
+earlier name, unmarked, and publishing names it from the pattern; one with a planned cut-off is named from the
+pattern at once. In a series with a cadence no name is carried over: the pattern names the edition for the
+period it has.
+
+**Where issues tile, it takes over the earlier issue's period**, so it has a planned cut-off from the start (see
+[Default, and choosing](#default-and-choosing)). Published at a cut-off that is not after the earlier issue's,
+it becomes the current one at the moment of the release, and the earlier issue's window ends a millisecond
+before: the cut-offs cannot part the two. The next issue then ends the edition's window. A compilation's
+window is still the period it covers. In every other series the period stays empty and the cut-off is stamped
+at the publish.
 
 **One open successor at a time**: while an edition superseding the issue is OPEN, New edition answers with
 that edition rather than making another.
