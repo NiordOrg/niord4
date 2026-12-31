@@ -146,8 +146,6 @@ Background: [`niord-info-integration-plan.md`](niord-info-integration-plan.md).
   sideways by the scrollbar's width when the list arrives and grows past one screen. Not observed on the
   platforms checked so far. A gutter kept to the list views, not the whole page, would close it without
   touching the map.
-- **The Downloads page's tabs overflow on a phone.** At 390 px "Historical NtM and Publications" runs past
-  the right edge and is cut ("Historical NtM and Pub"); the strip neither wraps nor shows that it scrolls.
 - **The map view's panel of messages without a position is translucent.** Over the map its background lets
   the terrain and the place names show through behind the titles, and a title that wraps continues under the
   id chip rather than in line with the title's first line. An opaque background and a hanging indent close it.
