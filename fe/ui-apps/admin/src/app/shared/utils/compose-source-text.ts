@@ -8,7 +8,9 @@
  *   "and" word (only when there is more than one item);
  * - a source's date is rendered day + full month; the year is omitted per item and
  *   appended once at the end IFF every selected source has a date and they all share
- *   the same year; otherwise each dated item carries its own day + month + year.
+ *   the same year; otherwise each dated item carries its own day + month + year;
+ * - a source without a desc in a language is left out of that language's text, and a
+ *   language none of the sources has gets an empty text, without the year.
  *
  * The util stays translation-free: the caller supplies the localized "and" word and
  * the BCP-47 locale per language.
@@ -139,7 +141,7 @@ function composeForLanguage(
     }
   });
 
-  if (commonYear !== null) {
+  if (commonYear !== null && text !== '') {
     text += ` ${commonYear}`;
   }
   return text;

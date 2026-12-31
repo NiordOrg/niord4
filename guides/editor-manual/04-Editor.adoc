@@ -629,7 +629,7 @@ image::TextEditorToolTimeDialog.png[The Format Message Time dialog, 320]
 
 * *Message Part*: which part's event dates to use, when the message has several parts.
 * *Time Intervals*: tick the intervals to insert, or use _all_ and _none_. With none ticked, the
-  result is "Until further notice".
+  result is "Until further notice", in the language of the description.
 * *Include time zone*: whether the time zone is written after the times. Niord remembers your
   choice.
 * *Result*: a preview of what will be inserted.
@@ -785,7 +785,8 @@ image::MessageSourcesField.png[The Add message sources dialog, 400]
 
 *Filter* the list of sources and tick the ones to add. Each appears under *Selection*, where you
 give the *Date* of the information; the bin, *Remove*, takes it off again. *Add selection* writes the
-sources and their dates into the field, in every language.
+sources and their dates into the field, in every language, with that language's word for "and"
+before the last one.
 
 [#layout-editor-field]
 ==== Layout Field

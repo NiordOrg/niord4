@@ -49,7 +49,8 @@ export class TranslocoHttpLoader implements TranslocoLoader {
     // Three layers, merged key by key BEFORE Transloco stores the bundle, so nothing flashes:
     // the language's own bundle, the country's branding over it, and the sysadmin Dictionary
     // overrides on top. A language with no UI bundle of its own (a content language) takes the
-    // deployment default's bundle, else the first UI language's. Every bundle a build ships is
+    // deployment default's bundle, else the first UI language's, with every text the Dictionary
+    // has in the language itself over it. Every bundle a build ships is
     // staged complete, its gaps filled from English, so no English bundle lies underneath and
     // there is no runtime fallback language.
     // The loader never fails: Transloco's fallback strategy, which a failure reaches, throws
@@ -102,9 +103,14 @@ export class TranslocoHttpLoader implements TranslocoLoader {
 
   /** The branding and the Dictionary overrides; neither ever fails. */
   private layersAbove(lang: string, baseLanguage: string) {
+    const defaultLanguage = this.languages.defaultLanguage();
+    const overrides$ =
+      lang === baseLanguage
+        ? this.overrides.fetch(lang, defaultLanguage)
+        : this.overrides.fetchForContentLanguage(lang, defaultLanguage);
     return forkJoin({
       branding: this.branding.load(lang, baseLanguage),
-      overrides: this.overrides.fetch(lang, this.languages.defaultLanguage()).pipe(
+      overrides: overrides$.pipe(
         timeout(OVERRIDE_TIMEOUT_MS),
         catchError(() => of<Record<string, string>>({})),
       ),

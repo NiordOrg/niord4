@@ -61,6 +61,14 @@ texts changes that wording. Two rules keep this safe:
 The application shows the value of the language the user has chosen, or else that of the default
 language. When you save, delete or import entries, your own application takes the change at once.
 
+Messages can also be written in a language the application has no pages in. The editor's tools that
+write words into such a text, _Insert time_ and _Add sources…_, take them from the dictionaries: the
+value in that language is used whether Niord added it or you edited it, such as
+`msg.time.until_further_notice` in "message" and `term.and`, the word between two sources, in
+"template". Without a value in the language, the text gets the word of the default language, or of
+another language the application has pages in. After you change such a value, load the page again
+before you use the tool.
+
 [#extended-dictionaries]
 === Extended Dictionaries
 

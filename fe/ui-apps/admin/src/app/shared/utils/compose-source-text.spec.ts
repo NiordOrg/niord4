@@ -102,6 +102,16 @@ describe('composeSourceText', () => {
     expect(result['da']).toBe('');
   });
 
+  it('writes no year in a language that none of the dated sources has', () => {
+    const enOnly: SelectedSource = {
+      descs: [{ lang: 'en', abbreviation: 'ENO', name: 'English Only' }],
+      date: may2016,
+    };
+    const result = composeSourceText([enOnly], [EN, DA], UTC);
+    expect(result['en']).toBe('ENO 4 May 2016');
+    expect(result['da']).toBe('');
+  });
+
   it('drops the shared-year collapse when one source has no date', () => {
     const result = composeSourceText([{ ...ema, date: may2016 }, iho], [EN], UTC);
     // No common year: the dated item keeps its own year, the undated item has none.

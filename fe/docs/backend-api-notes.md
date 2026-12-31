@@ -718,8 +718,8 @@ Dictionary entries are the runtime override layer for UI text.
 - **`asAdded: true` on a translation** of `GET /dictionaries/dictionary/{name}/entries` means its value
   still equals what the backend's start-up added or adopted; the property is sent only when true and
   ignored on input. Such a translation does not override, and the key does not fall through to another
-  language (see [platform.md](platform.md) → _The loader merges two sources_). An older backend sends no
-  flag, which counts as false.
+  language (see [platform.md](platform.md) → _The loader merges three layers_). An older backend sends no
+  flag, which counts as false. In a language the build has no bundle for, the flag is not looked at.
 - **`GET /dictionaries/dictionary/{name}/key-users?key=`** (SYSADMIN, as delete is) answers who uses a
   key: `templates` (the script resource paths whose content names the key, sorted), `prefix` (the
   runtime-built prefix such as `msg.status.` the scan also used, when the key has one; absent otherwise), `readers` (ids of

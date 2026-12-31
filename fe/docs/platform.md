@@ -406,7 +406,8 @@ translation on screen. The branding file is best-effort: a 404 or a timeout leav
 set, so the footer shows only what the country branded — never a Dictionary row that happens to
 carry a footer key.
 
-- Only the **`web` and `message`** dictionaries reach the UI. They are fetched from the anonymous
+- Only the **`web` and `message`** dictionaries reach the UI (and `template` for a content-only
+  language, below). They are fetched from the anonymous
   `dictionaries/dictionary/{name}/entries` endpoints, so they resolve before login and before a
   domain exists.
 - Only a **non-empty** value in the requested language overrides; a blank must never blank out a
@@ -418,6 +419,14 @@ carry a footer key.
   shows. There is no fall-through to another language: an edited English row never replaces the
   app's own Danish. A missing flag counts as false, so against an older backend every non-empty row
   overrides as before; a row an administrator edited loses the flag and wins.
+- **A content-only language takes every value the Dictionary has in it, `asAdded` or not.** The rule
+  above protects the app's own newer text, and in a language without a bundle there is none: what lies
+  underneath is another language's bundle. So `fetchForContentLanguage` takes the language's own rows
+  first (an edited one before an added one), and reads the `template` dictionary beside the two, for the
+  words the message templates put into a text (`term.and`). Another language's row counts only as above.
+  This is what puts the phrases of Insert time and the "and" of Add sources in the language of the
+  text. The translation is kept for the session: `refreshActiveLanguage()` renews the active language
+  only, so an edited value of a content-only language shows after a reload.
 - The override fetch is capped at 5 s and every failure degrades to the compiled bundle alone. i18n
   can never break or hang the app.
 
