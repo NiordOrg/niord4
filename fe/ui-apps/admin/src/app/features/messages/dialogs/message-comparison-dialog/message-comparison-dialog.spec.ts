@@ -12,12 +12,15 @@ import { provideNiordIcons } from '../../../../shared/icons/niord-icons';
 import { provideTestTransloco } from '../../../../shared/testing/transloco-testing';
 import { MessageIdField } from '../../components/message-id-field/message-id-field';
 import type { Message } from '../../models/message.model';
+import { MessageDetailsDialogService } from '../../services/message-details-dialog.service';
 import { MessageComparisonDialog } from './message-comparison-dialog';
 import { MessageComparisonDialogService } from './message-comparison-dialog.service';
 
 const API_BASE = '/rest';
 
 const notifications = { error: vi.fn(), success: vi.fn(), info: vi.fn(), warn: vi.fn() };
+
+const detailsDialog = { open: vi.fn() };
 
 const fakeLanguage = {
   modelLanguages: [
@@ -51,11 +54,13 @@ interface Ctx {
 
 function setup(): Ctx {
   notifications.error.mockClear();
+  detailsDialog.open.mockClear();
   TestBed.configureTestingModule({
     providers: [
       { provide: APP_CONFIG, useValue: { apiBaseUrl: API_BASE, appName: 'Niord', helpUrls: {} } },
       { provide: LanguageService, useValue: fakeLanguage },
       { provide: NotificationService, useValue: notifications },
+      { provide: MessageDetailsDialogService, useValue: detailsDialog },
       provideHttpClient(),
       provideHttpClientTesting(),
       provideTestTransloco(),
@@ -138,6 +143,29 @@ describe('MessageComparisonDialog', () => {
     const snapshots = (component as unknown as { snapshots(): string[] }).snapshots();
     expect(snapshots.length).toBe(2);
     expect(q('app-json-diff-pane .font-mono')).not.toBeNull();
+  });
+
+  it("a reference's ID opens the message it points to, on either side, and the comparison stays", async () => {
+    const { service, http } = setup();
+    service.open('m1', 'm2');
+    await settle();
+    for (const [id, messageId] of [
+      ['m1', 'NM-1-26'],
+      ['m2', 'NM-2-26'],
+    ]) {
+      http
+        .expectOne(url(id))
+        .flush({ ...message(id, { en: id }), references: [{ messageId, type: 'REFERENCE' }] });
+    }
+    await settle();
+
+    qa('.reference-link').forEach((link) => (link as HTMLElement).click());
+
+    expect(detailsDialog.open.mock.calls).toEqual([
+      ['NM-1-26', ['NM-1-26']],
+      ['NM-2-26', ['NM-2-26']],
+    ]);
+    expect(service.visible()).toBe(true);
   });
 
   it('word-diffs the two rendered messages on the Changes tab', async () => {

@@ -28,8 +28,14 @@ class Host {
 
 interface Internals {
   usersSelection: { (): RecipientSelection; set: (v: RecipientSelection) => void };
+  contactsSelection: { (): RecipientSelection; set: (v: RecipientSelection) => void };
   usersDirty: () => boolean;
+  contactsDirty: () => boolean;
+  dirty: () => boolean;
+  savingUsers: () => boolean;
+  savingContacts: () => boolean;
   saveUsers: () => void;
+  saveContacts: () => void;
 }
 
 function setup() {
@@ -116,5 +122,131 @@ describe('MailingListRecipientsDrawer', () => {
     expect(internals.usersDirty()).toBe(false);
     expect(host.model()).toBeDefined();
     expect(host.savedCount).toBe(1);
+  });
+
+  describe('with another list opened after the first', () => {
+    const other: MailingList = { mailingListId: 'nw', active: true, descs: [] };
+    const usersUrl = (id: string) => `/rest/mailing-lists/mailing-list/${id}/users`;
+    const contactsUrl = (id: string) => `/rest/mailing-lists/mailing-list/${id}/contacts`;
+    const userPartition = (selected: string, available = `${selected}-spare`) => ({
+      selectedRecipients: [{ username: selected, email: `${selected}@example.com` }],
+      availableRecipients: [{ username: available, email: `${available}@example.com` }],
+    });
+    const contactPartition = (selected: string, available = `${selected}-spare`) => ({
+      selectedRecipients: [{ email: `${selected}@example.com` }],
+      availableRecipients: [{ email: `${available}@example.com` }],
+    });
+    const keys = (selection: RecipientSelection) => selection.selected.map((item) => item.key);
+    const addAll = (selection: RecipientSelection): RecipientSelection => ({
+      selected: [...selection.selected, ...selection.available],
+      available: [],
+    });
+
+    function show(
+      fixture: ReturnType<typeof setup>['fixture'],
+      model: MailingList | undefined,
+    ): void {
+      fixture.componentInstance.model.set(model);
+      fixture.detectChanges();
+    }
+
+    it('keeps and saves the recipients of the open list when the first answers late', () => {
+      const { fixture, httpTesting } = setup();
+      show(fixture, list);
+      const lateUsers = httpTesting.expectOne(usersUrl('nm'));
+      const lateContacts = httpTesting.expectOne(contactsUrl('nm'));
+      show(fixture, undefined);
+      show(fixture, other);
+      httpTesting.expectOne(usersUrl('nw')).flush(userPartition('bo'));
+      httpTesting.expectOne(contactsUrl('nw')).flush(contactPartition('port'));
+      // An ended read is cancelled; one that is still listened to gives its late answer.
+      if (!lateUsers.cancelled) lateUsers.flush(userPartition('ann'));
+      if (!lateContacts.cancelled) lateContacts.flush(contactPartition('ship'));
+
+      const internals = drawerOf(fixture);
+      expect(keys(internals.usersSelection())).toEqual(['bo']);
+      expect(keys(internals.contactsSelection())).toEqual(['port@example.com']);
+      expect(internals.dirty()).toBe(false);
+
+      internals.usersSelection.set(addAll(internals.usersSelection()));
+      internals.saveUsers();
+      const users = httpTesting.expectOne(usersUrl('nw'));
+      expect((users.request.body as { username: string }[]).map((u) => u.username)).toEqual([
+        'bo',
+        'bo-spare',
+      ]);
+      users.flush({});
+
+      internals.contactsSelection.set(addAll(internals.contactsSelection()));
+      internals.saveContacts();
+      const contacts = httpTesting.expectOne(contactsUrl('nw'));
+      expect((contacts.request.body as { email: string }[]).map((c) => c.email)).toEqual([
+        'port@example.com',
+        'port-spare@example.com',
+      ]);
+      contacts.flush({});
+    });
+
+    it('shows nobody, with nothing to save, until the second list has answered', () => {
+      const { fixture, httpTesting } = setup();
+      show(fixture, list);
+      httpTesting.expectOne(usersUrl('nm')).flush(userPartition('ann'));
+      httpTesting.expectOne(contactsUrl('nm')).flush(contactPartition('ship'));
+      show(fixture, undefined);
+      show(fixture, other);
+
+      const internals = drawerOf(fixture);
+      expect(internals.usersSelection()).toEqual({ selected: [], available: [] });
+      expect(internals.contactsSelection()).toEqual({ selected: [], available: [] });
+      expect(internals.dirty()).toBe(false);
+
+      httpTesting.expectOne(usersUrl('nw')).flush(userPartition('bo'));
+      httpTesting.expectOne(contactsUrl('nw')).flush(contactPartition('port'));
+    });
+
+    it('ends the reads when the drawer closes', () => {
+      const { fixture, httpTesting } = setup();
+      show(fixture, list);
+      const users = httpTesting.expectOne(usersUrl('nm'));
+      const contacts = httpTesting.expectOne(contactsUrl('nm'));
+      show(fixture, undefined);
+      expect(users.cancelled).toBe(true);
+      expect(contacts.cancelled).toBe(true);
+    });
+
+    it.each([
+      ['users', usersUrl, 'usersSelection', 'usersDirty', 'saveUsers', 'savingUsers'],
+      [
+        'contacts',
+        contactsUrl,
+        'contactsSelection',
+        'contactsDirty',
+        'saveContacts',
+        'savingContacts',
+      ],
+    ] as const)(
+      'a late answer to a save of the first list leaves the %s changed in the second unsaved',
+      (_side, url, selection, dirty, save, saving) => {
+        const { fixture, host, httpTesting } = setup();
+        show(fixture, list);
+        httpTesting.expectOne(usersUrl('nm')).flush(userPartition('ann'));
+        httpTesting.expectOne(contactsUrl('nm')).flush(contactPartition('ship'));
+        const internals = drawerOf(fixture);
+        internals[selection].set(addAll(internals[selection]()));
+        internals[save]();
+        const lateSave = httpTesting.expectOne(url('nm'));
+
+        show(fixture, undefined);
+        show(fixture, other);
+        httpTesting.expectOne(usersUrl('nw')).flush(userPartition('bo'));
+        httpTesting.expectOne(contactsUrl('nw')).flush(contactPartition('port'));
+        expect(internals[saving]()).toBe(false);
+        internals[selection].set(addAll(internals[selection]()));
+
+        lateSave.flush({});
+        expect(internals[dirty]()).toBe(true);
+        expect(host.savedCount).toBe(1);
+      },
+    );
   });
 });

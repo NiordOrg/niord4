@@ -101,7 +101,8 @@ provided per page, not globally.
 Imports (except publication categories, below) use the shared drop-zone dialog: one file,
 auto-uploaded on pick or drop, the backend's raw response shown in a read-only area, and the
 dialog deliberately stays open so the operator can read it. A refused file shows the backend's
-reason there, and a file whose extension is not accepted is not uploaded: the area names the
+reason there, or the limit for a file above it (`overUploadLimit`, `shared/api/upload-limit.ts`),
+and a file whose extension is not accepted is not uploaded: the area names the
 accepted ones. The list refetches whenever the dialog closes, by any path. **An upload
 answers with a job submission, not a result** — imports run as backend batch jobs, so imported
 rows are eventually consistent and may not be on screen when the dialog closes. A consumer
@@ -227,6 +228,8 @@ from. A flat, global catalogue; the endpoints ignore the domain header.
 - The active flag is the point of the section: the message editor's source picker offers active
   sources only (it filters client-side on the flag), so deactivating a source hides it from editors
   without touching historical references.
+- Edit opens the drawer when the source has loaded; a later Edit or New ends a read still in flight,
+  so a late answer never replaces the source in the drawer.
 - Export opens the all-language catalogue with a one-time `user` ticket; import starts the
   backend source-import job.
 
@@ -334,11 +337,13 @@ answer never replaces the list in the drawer.
 
 **Recipients.** The count on each row opens the recipients drawer, which is available to plain
 admins. Users and contacts are separate dual-list transfers, each with its own Save that is an
-**authoritative bulk replace** of that side's selection. Saving toasts and keeps the drawer open so
-both sides can be worked in one visit; an unsaved selection on either side guards the close. The
-bulk add-all and remove-all buttons are deliberately **filter-aware** — they move the currently
-filtered subset and show its count, never the whole list. Membership is keyed by `username` for
-users and by `email` for contacts.
+**authoritative bulk replace** of that side's selection. The drawer shows nobody until the
+recipients have loaded; closing it, or opening another list, ends the reads still in flight, so a
+late answer never puts one list's recipients in the drawer, or with Save in the list, of another.
+Saving toasts and keeps the drawer open so both sides can be worked in one visit; an unsaved
+selection on either side guards the close. The bulk add-all and remove-all buttons are deliberately
+**filter-aware** — they move the currently filtered subset and show its count, never the whole list.
+Membership is keyed by `username` for users and by `email` for contacts.
 
 ## Publications
 

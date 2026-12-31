@@ -41,7 +41,7 @@
 
     @if (truncated()) {
       <p class="m-0 text-xs text-fg-muted" role="status" data-testid="tags-truncated">
-        {{ 'messages.tags.truncated' | transloco: { limit: tagLimit } }}
+        {{ 'messages.tags.truncated' | transloco: { limit: tagLimit() } }}
       </p>
     }
 

@@ -172,6 +172,27 @@ describe('JsonImportDialog', () => {
     expect(document.body.textContent).not.toContain('The import runs as a background job.');
   });
 
+  it.each([
+    { from: 'the proxy', body: '<html><title>413 Request Entity Too Large</title></html>' },
+    {
+      from: 'the server',
+      body: JSON.stringify({ status: 413, detail: 'Maximum upload size exceeded' }),
+    },
+  ])('a file over the limit, refused by $from, is told the limit', async ({ body }) => {
+    const { fixture, host, httpTesting } = await setup();
+    loadEnglish();
+    host.dialog().open();
+    await fixture.whenStable();
+
+    selectFile(fixture);
+    httpTesting
+      .expectOne('/rest/sources/upload-sources')
+      .flush(body, { status: 413, statusText: 'Content Too Large' });
+    await fixture.whenStable();
+
+    expect(resultOf(fixture)).toBe('sources.json was not uploaded: a file can be at most 50 MB.');
+  });
+
   it('says that the import runs as a job before a file is chosen and once the job started', async () => {
     const { fixture, host, httpTesting } = await setup();
     host.dialog().open();

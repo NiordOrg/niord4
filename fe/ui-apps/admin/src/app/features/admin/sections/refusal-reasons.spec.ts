@@ -23,6 +23,7 @@ import { CategoriesAdminApiService } from '../services/api/categories-admin-api.
 import { ChartsAdminApiService } from '../services/api/charts-admin-api.service';
 import { DictionariesApiService } from '../services/api/dictionaries-api.service';
 import { DomainsAdminApiService } from '../services/api/domains-admin-api.service';
+import { FiringSchedulesApiService } from '../services/api/firing-schedules-api.service';
 import { MailingListsApiService } from '../services/api/mailing-lists-api.service';
 import { MessageReportsAdminApiService } from '../services/api/message-reports-admin-api.service';
 import { MessageSeriesAdminApiService } from '../services/api/message-series-admin-api.service';
@@ -61,6 +62,9 @@ import { ReportsFacade } from './sysadmin/reports/reports.facade';
 import { ScriptResourceEditor } from './sysadmin/script-resources/script-resource-editor';
 import { ScriptResourcesFacade } from './sysadmin/script-resources/script-resources.facade';
 import { ScriptResourcesPage } from './sysadmin/script-resources/script-resources-page';
+import { FiringScheduleEditor } from './sysadmin/schedules/firing-schedule-editor';
+import { FiringSchedulesFacade } from './sysadmin/schedules/firing-schedules.facade';
+import { FiringSchedulesPage } from './sysadmin/schedules/firing-schedules-page';
 import { SeriesEditor } from './sysadmin/series/series-editor';
 import { SeriesFacade } from './sysadmin/series/series.facade';
 
@@ -182,6 +186,7 @@ const CASES: readonly Case[] = [
     { type: { typeId: 'navtex' } },
     { write: 'createType', plainKey: 'createError' },
   ),
+  editor(FiringScheduleEditor, FiringSchedulesApiService, 'admin.schedules', { schedule: {} }),
   page(ChartsPage, ChartsAdminApiService, 'admin.charts', 'deleteChart', { chartNumber: '1' }),
   page(
     MailingListsPage,
@@ -216,6 +221,9 @@ const CASES: readonly Case[] = [
     { typeId: 'navtex' },
     'deleteType',
   ),
+  page(FiringSchedulesPage, FiringSchedulesApiService, 'admin.schedules', 'deleteSchedule', {
+    id: 1,
+  }),
   page(PrintReportsPage, MessageReportsAdminApiService, 'admin.reports', 'deleteReport', {
     reportId: 'standard',
   }),
@@ -235,6 +243,7 @@ function run(testCase: Case, error: HttpErrorResponse) {
     NiordIntegrationsFacade,
     PromulgationTypesFacade,
     ReportsFacade,
+    FiringSchedulesFacade,
     SeriesFacade,
   ].map((provide) => ({
     provide,
@@ -261,7 +270,12 @@ function run(testCase: Case, error: HttpErrorResponse) {
       { provide: NotificationService, useValue: notifications },
       {
         provide: DomainFacade,
-        useValue: { availableDomains: signal([]), mapDefaults: () => ({}) },
+        useValue: {
+          availableDomains: signal([]),
+          editableDomains: signal([]),
+          sessionDomain: signal(undefined),
+          mapDefaults: () => ({}),
+        },
       },
       { provide: DomainService, useValue: { refresh: vi.fn() } },
       {

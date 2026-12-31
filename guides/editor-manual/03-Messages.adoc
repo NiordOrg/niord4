@@ -613,7 +613,8 @@ image::ComparisonDialog.png[Message Comparison Dialog, 560]
 
 _Compare two messages_ is offered when you have selected exactly two messages. It opens the dialog
 _Compare messages_ on its _Side-by-side_ tab, which shows the two messages next to each other, each
-the way the details panel shows it.
+the way the details panel shows it. Click the ID of a message that one of them refers to, and that
+message opens on top of the comparison.
 
 _Message 1_ and _Message 2_ name the two messages. When the dialog opens from your selection, they
 show the messages' database IDs, the long codes of letters and digits that Niord gives every
@@ -661,7 +662,7 @@ image::ImportDialog.png[Message Import Dialog, 440]
 
 _Import..._ is offered to administrators only, because it can change many messages at once. It
 reads a zip archive made by the <<export-action,Export Action>>. Click _Choose file_, or drop the
-archive on the dialog, and choose how to import it. The archive can hold at most 20,000 files and folders, take at
+archive on the dialog, and choose how to import it. The archive must be smaller than 50 MB, hold at most 20,000 files and folders, take at
 most 200 MB when it is unpacked, and have a "messages.json" (the list of its messages) of at most 50 MB. Niord refuses
 a larger one and says which limit it is above: export fewer messages at a time then.
 

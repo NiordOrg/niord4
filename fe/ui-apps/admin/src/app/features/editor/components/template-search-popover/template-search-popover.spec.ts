@@ -12,6 +12,7 @@ import { LanguageService } from '../../../../core/main-shell/services/language.s
 import { provideTestTransloco } from '../../../../shared/testing/transloco-testing';
 import type { SystemCategory } from '../../../messages/models/template.model';
 import { CategoriesApiService } from '../../../messages/services/api/categories-api.service';
+import { MessageDetailsDialogService } from '../../../messages/services/message-details-dialog.service';
 import { TemplateSearchPopover } from './template-search-popover';
 
 const TEMPLATES: SystemCategory[] = [
@@ -42,12 +43,14 @@ async function setup(
       removeEventListener: () => undefined,
     }));
   }
+  const detailsDialog = { open: vi.fn() };
   TestBed.configureTestingModule({
     providers: [
       { provide: APP_CONFIG, useValue: { apiBaseUrl: '/rest', appName: 'Niord', helpUrls: {} } },
       provideHttpClient(),
       provideHttpClientTesting(),
       provideTestTransloco(),
+      { provide: MessageDetailsDialogService, useValue: detailsDialog },
       { provide: DomainFacade, useValue: { sessionDomain: () => ({ domainId: 'dma-nw' }) } },
       { provide: LanguageService, useValue: { selectedLanguage: () => 'en' } },
       {
@@ -67,7 +70,7 @@ async function setup(
   const popover = fixture.debugElement.query(By.directive(TemplateSearchPopover))
     .componentInstance as TemplateSearchPopover;
 
-  return { fixture, host: fixture.componentInstance, anchor, popover };
+  return { fixture, host: fixture.componentInstance, anchor, popover, detailsDialog };
 }
 
 const combobox = () => document.querySelector<HTMLInputElement>('[role="combobox"]');
@@ -260,6 +263,26 @@ describe('TemplateSearchPopover', () => {
       expect(buttonNamed('editor.template.useThis')).toBeUndefined();
       expect(document.activeElement).toBe(combobox());
     });
+  });
+
+  it('the ID of a message the example refers to closes the popover and opens that message', async () => {
+    const example = { ...TEMPLATES[0], messageId: 'ex-1' } as SystemCategory;
+    const ctx = await setup({ searchTemplates: () => of([example]) });
+    ctx.popover.toggle(ctx.anchor);
+    await ctx.fixture.whenStable();
+    ctx.popover['onHover'](example);
+    TestBed.tick();
+    TestBed.inject(HttpTestingController)
+      .expectOne((r) => r.url === '/rest/messages/message/ex-1')
+      .flush({ id: 'ex-1', references: [{ messageId: 'NM-7-26', type: 'REFERENCE' }] });
+    await ctx.fixture.whenStable();
+
+    document.querySelector<HTMLElement>('.reference-link')!.click();
+    await ctx.fixture.whenStable();
+
+    expect(ctx.detailsDialog.open).toHaveBeenCalledExactlyOnceWith('NM-7-26', ['NM-7-26']);
+    expect(combobox()).toBeNull();
+    expect(ctx.host.picked()).toBeUndefined();
   });
 
   it('a click on a wide screen picks the row directly', async () => {

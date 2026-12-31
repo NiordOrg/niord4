@@ -127,6 +127,7 @@
             [message]="example.value()!"
             [showPromulgation]="true"
             [language]="lang()"
+            (referenceClicked)="openReference($event)"
           />
         } @else {
           <p class="p-2 text-sm text-fg-subtle">

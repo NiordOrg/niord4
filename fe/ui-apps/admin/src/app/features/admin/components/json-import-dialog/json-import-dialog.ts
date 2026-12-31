@@ -5,6 +5,7 @@ import { TranslocoPipe, TranslocoService } from '@jsverse/transloco';
 
 import { startedJob } from '../../../../shared/api/import-answer';
 import { refusalReason } from '../../../../shared/api/refusal-reason';
+import { overUploadLimit } from '../../../../shared/api/upload-limit';
 import { Dialog } from '../../../../shared/components/dialog/dialog';
 
 /**
@@ -139,7 +140,7 @@ export class JsonImportDialog {
       },
       error: (error: HttpErrorResponse) => {
         this.uploading.set(false);
-        this.show(this.failureText(error));
+        this.show(this.failureText(file.name, error));
       },
     });
   }
@@ -149,8 +150,11 @@ export class JsonImportDialog {
     this.started.set(started);
   }
 
-  /** The backend's reason where it refused the file, else the status alone. */
-  private failureText(error: HttpErrorResponse): string {
+  /** The limit for a file above it, the backend's reason where it refused the file, else the status alone. */
+  private failureText(fileName: string, error: HttpErrorResponse): string {
+    if (overUploadLimit(error)) {
+      return this.transloco.translate('shared.fileUpload.tooLarge', { fileName });
+    }
     const detail = refusalReason(error);
     return detail === undefined
       ? this.transloco.translate('admin.import.error', {

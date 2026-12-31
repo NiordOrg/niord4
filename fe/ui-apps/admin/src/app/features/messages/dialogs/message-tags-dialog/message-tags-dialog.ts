@@ -5,6 +5,7 @@ import { disabled, form, FormField, required } from '@angular/forms/signals';
 import { TranslocoPipe, TranslocoService, translateSignal } from '@jsverse/transloco';
 import { debounceTime } from 'rxjs';
 
+import { LocaleFormatService } from '../../../../core/main-shell/services/locale-format.service';
 import { AuthFacade } from '../../../../core/auth/facades/auth.facade';
 import { APP_CONFIG } from '../../../../core/config/app-config.token';
 import { HelpAnchor } from '../../../../core/main-shell/help/help-anchor';
@@ -83,6 +84,7 @@ export class MessageTagsDialog {
   private readonly transloco = inject(TranslocoService);
   private readonly lastTag = inject(LastTagSelectionService);
   private readonly tagActions = inject(MessageTagActionsService);
+  private readonly format = inject(LocaleFormatService);
   private readonly dateFormatter = inject(MessageDateFormatterService);
 
   protected readonly newRowId = NEW_ROW_ID;
@@ -190,7 +192,7 @@ export class MessageTagsDialog {
     computed(() => (this.tagsResource.hasValue() ? this.tagsResource.value() : EMPTY_TAGS)),
   );
 
-  protected readonly tagLimit = TAG_SEARCH_LIMIT;
+  protected readonly tagLimit = computed(() => this.format.formatNumber(TAG_SEARCH_LIMIT));
   /** Whether the backend may have cut the list: it answered as many tags as it gives at most. */
   protected readonly truncated = computed(() => this.tags().length >= TAG_SEARCH_LIMIT);
 

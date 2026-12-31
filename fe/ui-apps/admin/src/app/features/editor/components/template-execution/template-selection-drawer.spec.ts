@@ -14,6 +14,7 @@ import { Drawer } from '../../../../shared/components/drawer/drawer';
 import { provideTestTransloco } from '../../../../shared/testing/transloco-testing';
 import type { SystemCategory } from '../../../messages/models/template.model';
 import { CategoriesApiService } from '../../../messages/services/api/categories-api.service';
+import { MessageDetailsDialogService } from '../../../messages/services/message-details-dialog.service';
 import { TemplateSelectionDrawer } from './template-selection-drawer';
 
 interface DrawerHandle {
@@ -50,6 +51,7 @@ function setup(
   getRoots: (options?: { domainId?: string }) => Observable<unknown[]> = () => of([]),
 ) {
   const domain = signal({ domainId: 'd' });
+  const detailsDialog = { open: vi.fn() };
   TestBed.configureTestingModule({
     providers: [
       provideTestTransloco(),
@@ -65,11 +67,17 @@ function setup(
         },
       },
       { provide: DomainFacade, useValue: { sessionDomain: domain } },
+      { provide: MessageDetailsDialogService, useValue: detailsDialog },
       { provide: LanguageService, useValue: { selectedLanguage: signal('en') } },
     ],
   });
   const fixture = TestBed.createComponent(TemplateSelectionDrawer);
-  return { fixture, domain, handle: fixture.componentInstance as unknown as DrawerHandle };
+  return {
+    fixture,
+    domain,
+    detailsDialog,
+    handle: fixture.componentInstance as unknown as DrawerHandle,
+  };
 }
 
 describe('TemplateSelectionDrawer', () => {
@@ -109,6 +117,25 @@ describe('TemplateSelectionDrawer', () => {
     // Without lang the backend returns all languages → a partially-translated example renders mixed.
     expect(req.request.params.get('lang')).toBe('en');
     req.flush({ id: 'ex-1', descs: [] });
+  });
+
+  it('the ID of a message the example refers to opens that message, and the drawer stays', async () => {
+    const { fixture, handle, detailsDialog } = setup();
+    const closed = vi.fn();
+    fixture.componentInstance.closed.subscribe(closed);
+    fixture.componentRef.setInput('visible', true);
+    fixture.detectChanges();
+    handle.hovered.set({ ...templateLevel, messageId: 'ex-1' });
+    fixture.detectChanges();
+    TestBed.inject(HttpTestingController)
+      .expectOne((r) => r.url === '/rest/messages/message/ex-1')
+      .flush({ id: 'ex-1', references: [{ messageId: 'NM-7-26', type: 'REFERENCE' }] });
+    await fixture.whenStable();
+
+    document.querySelector<HTMLElement>('.reference-link')!.click();
+
+    expect(detailsDialog.open).toHaveBeenCalledExactlyOnceWith('NM-7-26', ['NM-7-26']);
+    expect(closed).not.toHaveBeenCalled();
   });
 
   it('a failed read of the template list says so in the list pane, and Retry reads the list again', () => {

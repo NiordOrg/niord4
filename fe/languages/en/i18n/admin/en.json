@@ -1377,7 +1377,9 @@
       "toast": {
         "deleted": "Firing schedule deleted",
         "saveError": "Error saving firing schedule",
+        "saveRefused": "The firing schedule was not saved: {{detail}}",
         "deleteError": "Error deleting firing schedule",
+        "deleteRefused": "The firing schedule was not deleted: {{detail}}",
         "exercisesStarted": "Firing exercises updated",
         "exercisesError": "Error updating firing exercises"
       },

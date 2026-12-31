@@ -48,7 +48,12 @@ import type {
 } from '../../../messages/models/template.model';
 import type { ParamChange } from './template-param-field';
 import { TemplateParamField } from './template-param-field';
-import { type PositionRow, positionRowsOf, samePlace } from './template-position-rows.util';
+import {
+  carryPositionValues,
+  type PositionRow,
+  positionRowsOf,
+  samePlace,
+} from './template-position-rows.util';
 import { forceAllDayBounds } from '../../util/event-date-bounds.util';
 
 const NW_TYPES: readonly MessageType[] = MESSAGE_TYPES_BY_MAIN_TYPE.NW;
@@ -429,7 +434,7 @@ export class TemplateExecuteFields {
 
   /**
    * Rebuild each template's `positions` from its part geometry ({@link positionRowsOf}), keeping what
-   * was typed for a position. Returns the same list and records where nothing changed, so a change
+   * was typed for a position with that position ({@link carryPositionValues}). Returns the same list and records where nothing changed, so a change
    * elsewhere in the message does not count as a change of the values.
    */
   private updatePositions(): void {
@@ -441,7 +446,7 @@ export class TemplateExecuteFields {
         return rows.length === existing.length &&
           rows.every((row, i) => samePlace(row, existing[i]))
           ? record
-          : { ...record, positions: rows.map((row, i) => ({ ...existing[i], ...row })) };
+          : { ...record, positions: carryPositionValues(rows, existing) };
       });
       return next.every((record, i) => record === list[i]) ? list : next;
     });

@@ -142,7 +142,8 @@ To the right of the fields, the _Live preview_ shows the message as it will be p
 to readers, and it changes as you type. The language buttons above it (such as _EN_) choose which
 language version it shows. Click a part of the preview, such as its references or its details, to
 open the matching field on the left. The ID of a message it refers to is a link, as it is wherever
-Niord shows a message to you: click the ID to read that message.
+Niord shows a message to you, except on the _Changes_ and _Data_ tabs of a
+<<compare-messages,comparison>>: click the ID to read that message.
 
 image::EditorLivePreview.png[The live preview with the message's status above it, 279]
 

@@ -56,7 +56,8 @@ function geometriesEqual(a: Geometry | null, b: Geometry | null): boolean {
   return coordinatesEqual(a.coordinates, (b as Exclude<Geometry, GeometryCollection>).coordinates);
 }
 
-function coordinatesEqual(a: unknown, b: unknown): boolean {
+/** Nested coordinates that are the same within {@link COORD_EPSILON}. */
+export function coordinatesEqual(a: unknown, b: unknown): boolean {
   if (typeof a === 'number' && typeof b === 'number') {
     return Math.abs(a - b) <= COORD_EPSILON;
   }

@@ -244,6 +244,12 @@ describe('MessageImportDialog — the link to the batch job', () => {
         'Not imported: The file archive.zip cannot be read: the archive holds more than 20000 files',
     },
     {
+      name: 'a file over the limit is told the limit',
+      status: 413,
+      body: '<html><title>413 Request Entity Too Large</title></html>',
+      shown: 'archive.zip was not uploaded: a file can be at most 50 MB.',
+    },
+    {
       name: 'a server fault shows its status',
       status: 500,
       body: '',

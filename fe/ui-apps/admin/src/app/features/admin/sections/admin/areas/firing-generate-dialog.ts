@@ -15,7 +15,7 @@ import { AreasAdminApiService } from '../../../services/api/areas-admin-api.serv
  * has a firing schedule (the Areas cog gates it).
  *
  * The tag is picked with the shared single-tag field, which searches the tags by name as the user
- * types, so every tag of the domain can be reached (the tags endpoint returns at most 100 rows per
+ * types, so every tag of the domain can be reached (the tags endpoint returns at most 1,000 rows per
  * request). The field is bound to the tags API itself, not to `provideMessageTagsDataSource()`,
  * so locked tags stay on offer: the generator adds the messages to a locked tag as to any other.
  */

@@ -5,6 +5,7 @@ import { TranslocoPipe, TranslocoService } from '@jsverse/transloco';
 import type { Subscription } from 'rxjs';
 
 import { JOB_STARTED } from '../../../../../shared/api/import-answer';
+import { overUploadLimit } from '../../../../../shared/api/upload-limit';
 import { Dialog } from '../../../../../shared/components/dialog/dialog';
 import { ProgressBar } from '../../../../../shared/components/progress-bar/progress-bar';
 import {
@@ -263,8 +264,15 @@ export class DictionaryImportDialog {
     });
   }
 
-  /** The keyed sentence, and for a 4xx the backend's reason as it sends it. */
+  /** The limit for a file above it; else the keyed sentence, and for a 4xx the backend's reason as it sends it. */
   private failure(error: unknown): ImportFailure {
+    if (overUploadLimit(error)) {
+      const fileName = this.file()?.name ?? '';
+      return {
+        message: this.transloco.translate('shared.fileUpload.tooLarge', { fileName }),
+        reason: undefined,
+      };
+    }
     const status = error instanceof HttpErrorResponse ? error.status : 0;
     return {
       message: this.transloco.translate('admin.import.error', {

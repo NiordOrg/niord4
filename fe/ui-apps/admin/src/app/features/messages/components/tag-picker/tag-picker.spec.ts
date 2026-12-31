@@ -1,9 +1,11 @@
 import { Component, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { By } from '@angular/platform-browser';
+import { TranslocoService } from '@jsverse/transloco';
 import { describe, expect, it, vi } from 'vitest';
 import { Subject, of } from 'rxjs';
 
+import en from '../../../../../../../../languages/en/i18n/admin/en.json';
 import { TAG_SELECTION_STORE } from '../../../../core/domain/services/tag-selection-store.token';
 import type { MessageTag } from '../../../../shared/models/message-tag.model';
 import { provideFakeAuthFacade } from '../../../../shared/testing/fake-auth';
@@ -460,6 +462,7 @@ describe('TagPicker — more tags than one answer holds', () => {
 
   async function openFilter(count: number) {
     const env = setup({ mode: 'filter', searchResult: manyTags(count) });
+    TestBed.inject(TranslocoService).setTranslation(en, 'en');
     env.picker.open(env.anchor);
     await settle();
     env.fixture.detectChanges();
@@ -474,7 +477,7 @@ describe('TagPicker — more tags than one answer holds', () => {
 
   it('says so when the list is cut', async () => {
     const { anchor, picker } = await openFilter(TAG_SEARCH_LIMIT);
-    expect(notice()?.textContent?.trim()).toBe('messages.tags.truncated');
+    expect(notice()?.textContent).toContain('Only the first 1,000 tags are listed;');
     picker.close();
     anchor.remove();
   });
