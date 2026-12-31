@@ -312,6 +312,16 @@ public class CategoryTest {
         assertTrue(baseTemplate().hasChanged(other));
     }
 
+    /** A sort order the template leaves out is no change; 0 is an order given. */
+    @Test
+    public void hasChanged_comparesOnlyASortOrderTheTemplateGives() {
+        assertFalse(baseTemplate().hasChanged(templateWithoutSortOrder()));
+
+        Category first = templateWithoutSortOrder();
+        first.setSiblingSortOrder(0.0);
+        assertTrue(baseTemplate().hasChanged(first));
+    }
+
     /** 13d. A differing mrn is detected as a change. */
     @Test
     public void hasChanged_detectsMrnChange() {
@@ -415,9 +425,15 @@ public class CategoryTest {
 
     /** Builds a fully-populated template category used as the hasChanged baseline. */
     private static Category baseTemplate() {
+        Category category = templateWithoutSortOrder();
+        category.setSiblingSortOrder(1.0);
+        return category;
+    }
+
+    /** The same category as an import file without a sort order gives it. */
+    private static Category templateWithoutSortOrder() {
         Category category = new Category();
         category.setType(CategoryType.CATEGORY);
-        category.setSiblingSortOrder(1.0);
         category.setMrn("urn:base");
         category.setActive(true);
         category.setEditorFields(new ArrayList<>(List.of("a", "b")));

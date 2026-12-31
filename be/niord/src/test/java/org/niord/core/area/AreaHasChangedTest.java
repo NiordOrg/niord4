@@ -39,10 +39,16 @@ public class AreaHasChangedTest {
 
     /** A fully-populated reference area; each test mutates one field on the template. */
     private Area base() {
+        Area a = baseWithoutSortOrder();
+        a.setSiblingSortOrder(1.0);
+        return a;
+    }
+
+    /** The same area as an import file without a sort order gives it */
+    private Area baseWithoutSortOrder() {
         Area a = AreaTestFactory.area(1, "da", "Danmark");
         a.setMrn("urn:mrn:dma:area:dk");
         a.setType(AreaType.COUNTRY);
-        a.setSiblingSortOrder(1.0);
         a.setActive(true);
         a.setGeometry(AreaTestFactory.point(56.0, 10.0));
         a.setMessageSorting(AreaMessageSorting.CW);
@@ -63,6 +69,16 @@ public class AreaHasChangedTest {
         Area template = base();
         template.setSiblingSortOrder(2.0);
         assertTrue(base().hasChanged(template));
+    }
+
+    /** 0 is an order given, and one left out is no change */
+    @Test
+    public void onlyASortOrderTheTemplateGivesIsCompared() {
+        assertFalse(base().hasChanged(baseWithoutSortOrder()));
+
+        Area first = baseWithoutSortOrder();
+        first.setSiblingSortOrder(0.0);
+        assertTrue(base().hasChanged(first));
     }
 
     @Test

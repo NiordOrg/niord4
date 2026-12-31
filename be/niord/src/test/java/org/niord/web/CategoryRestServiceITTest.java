@@ -545,12 +545,13 @@ class CategoryRestServiceITTest extends ITTest {
     }
 
     /**
-     * A category made without a sort order gets 0, so new siblings share one. The tree shows them in the order they were
-     * made, also after one of them has been saved again (which moves its row in the database), and a move is made in
-     * the order the tree shows: the last one cannot move down, and the first one moves down one place.
+     * Sibling categories can share a sort order: a client may give one twice, and rows from before a new entry was
+     * placed last have 0. The tree shows such siblings in the order they were made, also after one of them has been
+     * saved again (which moves its row in the database), and a move is made in the order the tree shows: the last one
+     * cannot move down, and the first one moves down one place.
      */
     @Test
-    void newSiblingsMoveOnePlaceInTheOrderTheTreeShows() {
+    void siblingsThatShareASortOrderMoveOnePlaceInTheOrderTheTreeShows() {
         int parent = createCategoryAsAdmin("IT-REST-TieParent");
         int a = createCategoryAsAdmin("IT-REST-TieA", parent);
         int b = createCategoryAsAdmin("IT-REST-TieB", parent);

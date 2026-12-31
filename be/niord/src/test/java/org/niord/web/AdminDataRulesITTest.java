@@ -244,6 +244,96 @@ class AdminDataRulesITTest extends ImportRoundTripSupport {
         assertEquals(List.of(a, b), stored.subList(0, 2), "the added area is last");
     }
 
+    /**
+     * A new entry with two sub-entries, in a file that gives no sort order, is met once for each of them: it stays
+     * last. The file imported again moves nothing, also not what was moved by hand since, and an order the file gives
+     * is still written.
+     */
+    @Test
+    void anImportedEntryWithoutASortOrderKeepsItsPlace() {
+        for (Tree tree : Tree.values()) {
+            String u = "IT-impkeep-" + unique();
+            int parent = create(tree, u, null, "siblingSortOrder", 5.5);
+            int a = create(tree, u + "-a", parent, "siblingSortOrder", 0.0);
+            int b = create(tree, u + "-b", parent, "siblingSortOrder", 1.0);
+            Map<String, Object> added = entry(tree, u + "-new", entry(tree, u + "-new1"), entry(tree, u + "-new2"));
+            List<Object> file = list(entry(tree, u, added));
+
+            importTree(tree, file);
+            int entry = idOf(tree, u + "-new");
+            List<Integer> below = List.of(idOf(tree, u + "-new1"), idOf(tree, u + "-new2"));
+            assertEquals(List.of(a, b, entry), children(tree, parent), tree + ": the added entry is last");
+            assertEquals(below, children(tree, entry), tree + ": its sub-entries are in the file's order");
+
+            importTree(tree, file);
+            assertEquals(List.of(a, b, entry), children(tree, parent), tree + ": and still after a second import");
+            assertEquals(below, children(tree, entry), tree + ": and so are its sub-entries");
+            assertEquals(5.5, sortOrder(tree, parent), tree + ": the entry above them has kept its place");
+
+            arrow(tree, entry, true);
+            assertEquals(List.of(a, entry, b), children(tree, parent), tree + ": moved by hand");
+            importTree(tree, file);
+            assertEquals(List.of(a, entry, b), children(tree, parent), tree + ": and left there by the import");
+
+            added.put("siblingSortOrder", -1.0);
+            importTree(tree, file);
+            assertEquals(List.of(entry, a, b), children(tree, parent), tree + ": an order the file gives is written");
+        }
+    }
+
+    /** New entries at the top of the file, one of them with two sub-entries, stand in the file's order */
+    @Test
+    void importedRootsWithoutASortOrderStandInTheOrderOfTheFile() {
+        for (Tree tree : Tree.values()) {
+            String u = "IT-improots-" + unique();
+            List<Object> file = list(
+                    entry(tree, u + "-A", entry(tree, u + "-A1")),
+                    entry(tree, u + "-B", entry(tree, u + "-B1")),
+                    entry(tree, u + "-C", entry(tree, u + "-C1"), entry(tree, u + "-C2")));
+            for (int time = 1; time <= 2; time++) {
+                importTree(tree, file);
+                List<Integer> added = List.of(idOf(tree, u + "-A"), idOf(tree, u + "-B"), idOf(tree, u + "-C"));
+                if (time == 1) {
+                    added.forEach(id -> cleanups.add(() -> delete("sysadmin", tree.path + "/" + id)));
+                }
+                List<Integer> roots = ints("SELECT id FROM public." + tree.table
+                        + " WHERE parent_id IS NULL ORDER BY \"siblingSortOrder\", id");
+                assertEquals(added, roots.subList(roots.size() - 3, roots.size()),
+                        tree + ": the last roots, in the file's order, after import " + time);
+            }
+        }
+    }
+
+    /** An entry of an import file, with its sub-entries and no sort order */
+    @SafeVarargs
+    private static Map<String, Object> entry(Tree tree, String name, Map<String, Object>... children) {
+        Map<String, Object> entry = body(name, null);
+        if (tree == Tree.CATEGORY) {
+            entry.put("type", "CATEGORY");
+        }
+        entry.put("children", list((Object[]) children));
+        return entry;
+    }
+
+    private void importTree(Tree tree, List<Object> file) {
+        JobEnd end = tree == Tree.AREA
+                ? importRows("admin", "/rest/areas/upload-areas", "area-import", file)
+                : importRows("sysadmin", "/rest/categories/upload-categories", "category-import", file);
+        assertEquals("COMPLETED", end.status(), end.log());
+    }
+
+    private int idOf(Tree tree, String name) {
+        List<Integer> ids = ints("SELECT entity_id FROM public." + tree.table.replaceFirst("\"$", "Desc\"")
+                + " WHERE name = ?1", name);
+        assertEquals(1, ids.size(), tree + ": one entry has the name " + name);
+        return ids.getFirst();
+    }
+
+    private double sortOrder(Tree tree, int id) {
+        return ((Number) column("SELECT \"siblingSortOrder\" FROM public." + tree.table + " WHERE id = ?1", id)
+                .getFirst()).doubleValue();
+    }
+
     // ------------------------------------------------------------------------------------------- //
     // A template has no sub-categories
     // ------------------------------------------------------------------------------------------- //

@@ -267,7 +267,7 @@ public class AreaService extends TreeBaseService<Area> {
 
     /**
      * Updates the area data from the area template, but not the parent-child hierarchy of the area. A new MRN that
-     * another area has is refused (409).
+     * another area has is refused (409). An area template without a sort order leaves the area in its place.
      *
      * @param original the original area to update
      * @param area the template area to update the original with
@@ -283,7 +283,9 @@ public class AreaService extends TreeBaseService<Area> {
         original.setMrn(area.getMrn());
         original.setType(area.getType());
         original.setActive(area.isActive());
-        original.setSiblingSortOrder(area.getSiblingSortOrder());
+        if (area.isSiblingSortOrderGiven()) {
+            original.setSiblingSortOrder(area.getSiblingSortOrder());
+        }
         original.copyDescsAndRemoveBlanks(area.getDescs());
         original.setGeometry(area.getGeometry());
         original.setMessageSorting(area.getMessageSorting());

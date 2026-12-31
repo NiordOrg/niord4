@@ -318,7 +318,7 @@ public class CategoryService extends TreeBaseService<Category> {
     /**
      * Updates the category data from the category template, but not the parent-child hierarchy of the category. A
      * category with sub-categories is not made a template (400), and a new MRN that another category has is refused
-     * (409).
+     * (409). A category template without a sort order leaves the category in its place.
      *
      * @param original the original category to update
      * @param category the template category to update the original with
@@ -340,7 +340,9 @@ public class CategoryService extends TreeBaseService<Category> {
         original.setType(category.getType());
         original.setMrn(category.getMrn());
         original.setActive(category.isActive());
-        original.setSiblingSortOrder(category.getSiblingSortOrder());
+        if (category.isSiblingSortOrderGiven()) {
+            original.setSiblingSortOrder(category.getSiblingSortOrder());
+        }
         original.copyDescsAndRemoveBlanks(category.getDescs());
         original.getEditorFields().clear();
         original.getEditorFields().addAll(category.getEditorFields());

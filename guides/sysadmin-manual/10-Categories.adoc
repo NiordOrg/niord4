@@ -238,7 +238,12 @@ The file is a JSON list of the root categories, each with its sub-categories in 
 
 An import is merged into the existing tree. Niord looks for an existing category with the MRN of an imported
 category, whatever its capital letters (an exact match first), or, when it finds none, with one of its names under
-the same parent.
+the same parent. A category that is found is updated, and any other category is added.
+
+The _siblingSortOrder_ of a category is its place among its siblings, the lowest first. When the file gives it, the
+category gets that place. When the file leaves it out, an added category comes last among its siblings, so the
+categories a file adds stand in the order of the file, and a category that is found keeps the place it has, also one
+it was moved to by hand.
 
 Example:
 [source,json]

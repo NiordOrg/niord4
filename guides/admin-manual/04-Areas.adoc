@@ -262,8 +262,12 @@ the same MRN, whatever its capital letters (an exact match first); otherwise a s
 with the existing area under the same parent that has the same name in one of the languages. An
 area at the top level of the file without a matching MRN
 is matched by name with any area of the tree, not only a root area, so give a root area an MRN, or
-a name no other area has. A matched area is updated, and any other area is added: at its
-`siblingSortOrder`, or last among its siblings when the file gives none.
+a name no other area has. A matched area is updated, and any other area is added.
+
+The `siblingSortOrder` of an area is its place among its siblings, the lowest first. When the file
+gives it, the area gets that place. When the file leaves it out, an added area comes last among its
+siblings, so the areas a file adds stand in the order of the file, and a matched area keeps the place
+it has, also one it was moved to by hand.
 
 For example:
 

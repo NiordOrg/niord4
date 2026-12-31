@@ -323,9 +323,8 @@ public class CategoryRestService extends AbstractBatchableRestService {
         if (!Objects.equals(categoryId, categoryVo.getId())) {
             throw new NiordWebException(400);
         }
-        // A body without a sibling order keeps the stored one: the editor sends none, and new Category(vo) would turn
-        // the missing value into 0, moving the category first among its siblings. Here, not in
-        // CategoryService.updateCategoryData, which the imports share and whose behaviour stays as it is
+        // A body without a sibling order keeps the stored one: the editor sends none.
+        // CategoryService.updateCategoryData keeps it as well, for the imports
         if (categoryVo.getSiblingSortOrder() == null) {
             Category stored = categoryService.getCategoryDetails(categoryId);
             if (stored != null) {

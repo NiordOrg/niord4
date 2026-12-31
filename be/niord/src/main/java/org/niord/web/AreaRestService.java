@@ -249,9 +249,8 @@ public class AreaRestService extends AbstractBatchableRestService {
         if (!Objects.equals(areaId, areaVo.getId())) {
             throw new NiordWebException(400);
         }
-        // A body without a sibling order keeps the stored one: the editor sends none, and new Area(vo) would turn
-        // the missing value into 0, moving the area first among its siblings. Here, not in AreaService.updateAreaData,
-        // which the imports share and whose behaviour stays as it is
+        // A body without a sibling order keeps the stored one: the editor sends none. AreaService.updateAreaData keeps
+        // it as well, for the imports
         if (areaVo.getSiblingSortOrder() == null) {
             Area stored = areaService.getAreaDetails(areaId);
             if (stored != null) {

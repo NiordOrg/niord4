@@ -75,6 +75,20 @@ class AreaRestServiceITTest extends ITTest {
         return id;
     }
 
+    private int createAreaAsAdmin(String name, int parentId, double siblingSortOrder) {
+        int id = given().auth().oauth2(accessToken())
+                .contentType(ContentType.JSON)
+                .body(Map.of(
+                        "descs", List.of(Map.of("lang", "en", "name", name)),
+                        "parent", Map.of("id", parentId),
+                        "siblingSortOrder", siblingSortOrder))
+                .when().post("/rest/areas/area/")
+                .then().statusCode(200)
+                .extract().path("id");
+        createdAreaIds.add(id);
+        return id;
+    }
+
     private int createAreaAsAdmin(String name, int parentId) {
         int id = given().auth().oauth2(accessToken())
                 .contentType(ContentType.JSON)
@@ -429,16 +443,17 @@ class AreaRestServiceITTest extends ITTest {
     }
 
     /**
-     * A area made without a sort order gets 0, so new siblings share one. The tree shows them in the order they were
-     * made, also after one of them has been saved again (which moves its row in the database), and a move is made in
-     * the order the tree shows: the last one cannot move down, and the first one moves down one place.
+     * Sibling areas can share a sort order: a client may give one twice, and rows from before a new entry was
+     * placed last have 0. The tree shows such siblings in the order they were made, also after one of them has been
+     * saved again (which moves its row in the database), and a move is made in the order the tree shows: the last one
+     * cannot move down, and the first one moves down one place.
      */
     @Test
-    void newSiblingsMoveOnePlaceInTheOrderTheTreeShows() {
+    void siblingsThatShareASortOrderMoveOnePlaceInTheOrderTheTreeShows() {
         int parent = createAreaAsAdmin("IT-REST-TieParent");
-        int a = createAreaAsAdmin("IT-REST-TieA", parent);
-        int b = createAreaAsAdmin("IT-REST-TieB", parent);
-        int c = createAreaAsAdmin("IT-REST-TieC", parent);
+        int a = createAreaAsAdmin("IT-REST-TieA", parent, 0.0);
+        int b = createAreaAsAdmin("IT-REST-TieB", parent, 0.0);
+        int c = createAreaAsAdmin("IT-REST-TieC", parent, 0.0);
         renameAreaWithoutOrderAsAdmin(a, "IT-REST-TieA-Renamed");
 
         assertEquals(List.of(a, b, c), childrenInTheTreeOf(parent), "the siblings in the order they were made");

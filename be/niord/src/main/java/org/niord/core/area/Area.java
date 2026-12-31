@@ -190,14 +190,15 @@ public class Area extends TreeBaseEntity<Area> implements ILocalizable<AreaDesc>
     /**
      * Checks if the values of the area has changed.
      * Only checks relevant values, not e.g. database id, created date, parent and child areas, etc.
-     * Hence we do not use equals()
+     * Hence we do not use equals(). A sort order the template does not give is no change
      *
      * @param template the template to compare with
      * @return if the area has changed
      */
     @Transient
     public boolean hasChanged(Area template) {
-        return !Objects.equals(siblingSortOrder, template.getSiblingSortOrder()) ||
+        return (template.isSiblingSortOrderGiven()
+                        && !Objects.equals(siblingSortOrder, template.getSiblingSortOrder())) ||
                 !Objects.equals(mrn, template.getMrn()) ||
                 !Objects.equals(type, template.getType()) ||
                 !Objects.equals(active, template.isActive()) ||

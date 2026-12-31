@@ -229,7 +229,7 @@ public class Category extends TreeBaseEntity<Category> implements ILocalizable<C
     /**
      * Checks if the values of the category has changed.
      * Only checks relevant values, not e.g. database id, created date, etc.
-     * Hence we do not use equals()
+     * Hence we do not use equals(). A sort order the template does not give is no change
      *
      * @param template the template to compare with
      * @return if the category has changed
@@ -237,7 +237,8 @@ public class Category extends TreeBaseEntity<Category> implements ILocalizable<C
     @Transient
     public boolean hasChanged(Category template) {
         return !Objects.equals(type, template.getType()) ||
-                !Objects.equals(siblingSortOrder, template.getSiblingSortOrder()) ||
+                (template.isSiblingSortOrderGiven()
+                        && !Objects.equals(siblingSortOrder, template.getSiblingSortOrder())) ||
                 !Objects.equals(mrn, template.getMrn()) ||
                 !Objects.equals(active, template.isActive()) ||
                 !Objects.equals(editorFields, template.getEditorFields()) ||
