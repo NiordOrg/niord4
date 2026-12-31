@@ -121,9 +121,10 @@ needed.
 It is a Spring property, read at the start. On the chart, add it to the value `app.javaOpts`, beside
 the options it holds, for example `-Dspring.mvc.async.request-timeout=3m`; elsewhere the environment
 variable `SPRING_MVC_ASYNC_REQUEST_TIMEOUT` sets it too. Give the unit: a bare number is
-milliseconds. A proxy in front of Niord must wait as long. The chart's waits 300 seconds for an
-answer (`proxy_read_timeout` in its nginx configuration, which no chart value sets), so on the chart
-a time above five minutes does not help a print.
+milliseconds, and zero or a negative time means no limit at all, which is not advised. A proxy in
+front of Niord must wait as long. The chart's waits 300 seconds for an answer (`proxy_read_timeout`
+in its nginx configuration, which no chart value sets), so on the chart a time above five minutes
+does not help a print.
 
 ## If the sysadmin pages are out of reach
 

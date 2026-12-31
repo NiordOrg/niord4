@@ -432,10 +432,10 @@ sent, and never with map thumbnails. A signed-in or ticketed caller takes no per
 streamed as it is rendered; it may take five minutes in all (`spring.mvc.async.request-timeout`, a
 default of niord-base), and one not begun by then is answered **503**.
 
-The public site opens both PDFs in a new tab, so its container answers the 503 of a busy backend with a page of the site's own (`ui-apps/info/public/pdf-busy.html`), still a 503 with
-`Retry-After: 10`, which says in the language the PDF was asked in (the bundle's `PDF_BUSY`) that
-documents are being prepared for other readers and to try again in a moment. Any other failure of
-the two — a 400, 403, 404 or 500, or a backend that does not answer — gets the site's
+The public site opens both PDFs in a new tab, so its container answers the 503 of a busy backend with
+a page of the site's own (`ui-apps/info/public/pdf-busy.html`), still a 503 with `Retry-After: 10`,
+which says in the language the PDF was asked in (the bundle's `PDF_BUSY`) that documents are being
+prepared for other readers and to try again in a moment. Any other failure of the two — a 400, 403, 404 or 500, or a backend that does not answer — gets the site's
 `pdf-failed.html` with the failure's status, which says the document failed to load
 (`DOCUMENT_LOAD_FAILED`). The administration app fetches its prints rather than navigating to them,
 and says in a toast when one fails (`MessagePrintService`).
