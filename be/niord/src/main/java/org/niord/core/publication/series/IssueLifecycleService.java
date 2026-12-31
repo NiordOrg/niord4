@@ -234,7 +234,7 @@ public class IssueLifecycleService extends BaseService {
     }
 
     /** The ids of the issue itself, the issue it supersedes, the one that superseded, and so on; empty for null. */
-    private static Set<Integer> withTheIssuesItReplaces(PublicationIssue issue) {
+    static Set<Integer> withTheIssuesItReplaces(PublicationIssue issue) {
         Set<Integer> ids = new HashSet<>();
         PublicationIssue edition = issue;
         while (edition != null && ids.add(edition.getId())) {

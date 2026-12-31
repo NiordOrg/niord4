@@ -362,9 +362,9 @@ image::PublicationSeriesFrequency.png[Series Settings: Frequency & Naming, 502]
 | Numbering
 | How the issues are numbered: _Not numbered_, _Week/year (ISO week)_, _Year and edition_,
   _Month/year_ or _Running edition number_. With _Running edition number_, Niord gives each new
-  issue the number after the previous issue's; the count never starts again. To begin at another
-  number than 1, change the _Edition_ of the first issue before you publish it. With any other
-  choice, a new issue is edition 1.
+  issue the number after the previous issue's; the count never starts again, and the number of a
+  withdrawn last issue is not used again. To begin at another number than 1, change the _Edition_ of
+  the first issue before you publish it. With any other choice, a new issue is edition 1.
 
 | New issue is created
 | Shown, not chosen. A series with a frequency opens its next issue itself as soon as the current
@@ -523,8 +523,9 @@ such as _nominal_ for a moment taken from the series' schedule, or _chosen_ for 
 edition, when it is not the first. _Would be selected_ says how many messages the period would
 hold (_Not counted_ when it cannot be counted, for example for a series that is not generated from
 criteria or a period with no end yet), and _Chained from_ names
-the issue whose cut-off the period follows on from (a series' first issue has none). Warnings tell you what to know before you
-create it, for example that the period does not start where the previous issue closed, or, for a
+the issue whose cut-off the period follows on from (a series' first issue has none). That is never a
+withdrawn issue: the new one follows the latest issue that is not withdrawn.
+Warnings tell you what to know before you create it, for example that the period does not start where the previous issue closed, or, for a
 series that lists what is in force at the cut-off, that the period has no start, or, for a series
 of uploads, links or references, that only the cut-off is kept and not the start. Click _Create
 issue_ to create it.
@@ -594,9 +595,9 @@ that is not public, such as a draft, is counted but not listed.
 
 Click _Edit_ to change the issue's _Edition_ (usually 1; raise it when the same period goes out
 more than once), its _Period start_ and its _Planned cut-off_. A running edition number is counted by
-Niord, but an issue you create afterwards for a missing period gets the number the next issue already
-has, so correct it. If Niord refuses a change, for example because another issue covers the period,
-the editor stays open with what you typed, so you can correct it. The issue's name is changed with
+Niord, but an issue you create afterwards for a missing period before a later issue gets a number that
+is already used, so correct it. If Niord refuses a change, for example because another issue covers
+the period, the editor stays open with what you typed, so you can correct it. The issue's name is changed with
 _Tailor issue_ (see <<publication-tailor>>), together with its file name and numbering. Moving the
 start changes which messages fall in the period; moving the planned cut-off changes the name the
 series suggests and what the planned view shows. What actually goes out is decided by the cut-off

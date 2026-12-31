@@ -191,13 +191,11 @@ public class IssueShape extends BaseService {
                 && series.getTimeRelation().tiles();
 
         // The instant the period hangs off: the bound the caller supplied, else
-        // the close of the newest issue that has one, else the series' declared
-        // first start. An issue still being worked on has no close, and chaining
-        // off it would open the next period at an instant that does not exist yet.
+        // the close of the previous issue, else the series' declared first start.
         Date anchor = issue.getIntervalFrom();
         PublicationIssue chained = anchor == null
-                ? newestDated(siblings.get())
-                : closingAt(siblings.get(), anchor);
+                ? previousIssue(siblings.get())
+                : issueClosingAt(siblings.get(), anchor);
         if (anchor == null) {
             anchor = chained != null ? chained.effectiveCutoff()
                     : series == null ? null : series.getFirstIssueStartsAt();
@@ -438,7 +436,9 @@ public class IssueShape extends BaseService {
      * edition box would make the next period's first issue its 2027th edition.
      *
      * It counts from the issue before this one by cut-off, whatever became of that
-     * issue: a withdrawn one was published under its number. Where there is no such
+     * issue: a withdrawn one was published under its number. For the same reason an
+     * issue that takes over the period of a withdrawn one at the end of the series
+     * is numbered after it as well. Where there is no such
      * issue, or its edition is not a number, it goes on from the highest number in
      * the series, and starts at one where there is none.
      *
@@ -458,10 +458,12 @@ public class IssueShape extends BaseService {
         }
         PublicationIssue previous = cutoff == null
                 ? newestDated(siblings.get()) : newestDatedBefore(siblings.get(), cutoff);
+        boolean last = cutoff != null && siblings.get().stream().noneMatch(i ->
+                i.getStatus() != IssueStatus.RETIRED && closesFrom(i, cutoff));
         // An issue and its new edition can close at the same instant, and the later number is the one to go on from.
-        Integer counted = previous == null ? null : siblings.get().stream()
-                .filter(i -> i.effectiveCutoff() != null
-                        && i.effectiveCutoff().getTime() == previous.effectiveCutoff().getTime())
+        // The last issue of a series also goes on from the withdrawn ones that closed where it does, or later.
+        Integer counted = siblings.get().stream()
+                .filter(i -> closesWith(i, previous) || last && closesFrom(i, cutoff))
                 .map(IssueShape::editionOf)
                 .filter(Objects::nonNull)
                 .max(Integer::compare)
@@ -474,6 +476,15 @@ public class IssueShape extends BaseService {
                     .orElse(null);
         }
         return counted == null ? FIRST_EDITION : counted + 1;
+    }
+
+    private static boolean closesWith(PublicationIssue issue, PublicationIssue other) {
+        return other != null && issue.effectiveCutoff() != null
+                && issue.effectiveCutoff().getTime() == other.effectiveCutoff().getTime();
+    }
+
+    private static boolean closesFrom(PublicationIssue issue, Date instant) {
+        return issue.effectiveCutoff() != null && !issue.effectiveCutoff().before(instant);
     }
 
     /** The edition as a number, where somebody wrote one. Free text otherwise. */
@@ -603,13 +614,23 @@ public class IssueShape extends BaseService {
      */
     private static Date spanStart(PublicationIssue issue, PublicationSeries series,
                                   Supplier<List<PublicationIssue>> siblings) {
+        return spanStart(series, issue.getIntervalFrom(), issue.effectiveCutoff(), siblings);
+    }
+
+    /** The same for a period no issue has yet, so a draft is numbered as the issue created from it will be. */
+    Date spanStart(PublicationSeries series, Date from, Date close) {
+        return spanStart(series, from, close, once(() -> siblings(series, null)));
+    }
+
+    private static Date spanStart(PublicationSeries series, Date from, Date close,
+                                  Supplier<List<PublicationIssue>> siblings) {
         if (series == null || series.getCadence() != SeriesCadence.WEEKLY) {
             return null;
         }
         if (series.getTimeRelation() != null && series.getTimeRelation().tiles()) {
-            return issue.getIntervalFrom();
+            return from;
         }
-        PublicationIssue predecessor = newestDatedBefore(siblings.get(), issue.effectiveCutoff());
+        PublicationIssue predecessor = newestDatedBefore(siblings.get(), close);
         return predecessor == null ? null : predecessor.effectiveCutoff();
     }
 
@@ -636,21 +657,56 @@ public class IssueShape extends BaseService {
         return null;
     }
 
-    /** The newest sibling that has a close to chain off, or null. */
+    /**
+     * The issue a new one follows, or null at the head of the chain.
+     *
+     * The newest by cut-off that STANDS. A withdrawn issue does not: its period is free again, as it is for the
+     * missing rows of the list and for the checklist of a release, and an issue that started at its cut-off would
+     * leave the messages before it in no issue. An issue in preparation counts by its planned cut-off, and one
+     * without any cut-off does not, because a period cannot start at an instant that does not exist yet.
+     *
+     * The draft asks this too, so the form and the issue it creates follow the same issue.
+     *
+     * @param newestFirst the series' issues, newest close first
+     */
+    static PublicationIssue previousIssue(List<PublicationIssue> newestFirst) {
+        return previousIssue(newestFirst, null);
+    }
+
+    /** The same among the issues that closed no later than an instant; null is no limit. */
+    static PublicationIssue previousIssue(List<PublicationIssue> newestFirst, Date latest) {
+        return newestFirst.stream()
+                .filter(i -> i.getStatus() != IssueStatus.RETIRED && i.effectiveCutoff() != null
+                        && (latest == null || !i.effectiveCutoff().after(latest)))
+                .findFirst()
+                .map(i -> issueClosingAt(newestFirst, i.effectiveCutoff()))
+                .orElse(null);
+    }
+
+    /**
+     * The issue that stands and closed exactly at this instant, or null.
+     *
+     * An issue and its new edition can close at the same instant. A released one goes before one in preparation,
+     * and of two released ones the edition goes before the issue it replaces, directly or in turn.
+     */
+    static PublicationIssue issueClosingAt(List<PublicationIssue> issues, Date instant) {
+        List<PublicationIssue> closing = issues.stream()
+                .filter(i -> i.getStatus() != IssueStatus.RETIRED && i.effectiveCutoff() != null
+                        && i.effectiveCutoff().getTime() == instant.getTime())
+                .toList();
+        List<PublicationIssue> released = closing.stream()
+                .filter(i -> i.getStatus() == IssueStatus.PUBLISHED).toList();
+        List<PublicationIssue> candidates = released.isEmpty() ? closing : released;
+        return candidates.stream()
+                .filter(i -> candidates.stream().noneMatch(other -> other != i
+                        && IssueLifecycleService.withTheIssuesItReplaces(other).contains(i.getId())))
+                .findFirst().orElse(null);
+    }
+
+    /** The newest sibling that has a close, or null: a withdrawn issue's number was used too. */
     private static PublicationIssue newestDated(List<PublicationIssue> siblings) {
         for (PublicationIssue sibling : siblings) {
             if (sibling.effectiveCutoff() != null) {
-                return sibling;
-            }
-        }
-        return null;
-    }
-
-    /** The sibling whose period closed exactly at this instant, if any. */
-    private static PublicationIssue closingAt(List<PublicationIssue> siblings, Date instant) {
-        for (PublicationIssue sibling : siblings) {
-            Date close = sibling.effectiveCutoff();
-            if (close != null && close.getTime() == instant.getTime()) {
                 return sibling;
             }
         }

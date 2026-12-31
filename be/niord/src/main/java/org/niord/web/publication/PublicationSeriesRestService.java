@@ -1232,7 +1232,7 @@ public class PublicationSeriesRestService extends AbstractBatchableRestService {
      *    after this", and it is the only form that needs no dates at all.
      *  - `intervalFrom` / `intervalTo` -- the caller already has the period: the
      *    gap row hands its own bounds back to ask what would land in them.
-     *  - neither -- the newest issue plus one cadence period, and at the head of
+     *  - neither -- the newest issue that is not withdrawn plus one cadence period, and at the head of
      *    the chain the series' own declared first start.
      *
      * WRITES NOTHING, which is what makes it safe to call while somebody drags a

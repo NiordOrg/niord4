@@ -71,6 +71,9 @@ public class IssueDraftITTest extends ITTest {
     @Autowired
     IssuePublishService publishService;
 
+    @Autowired
+    IssueDeleteService deleteService;
+
     @PersistenceContext
     EntityManager em;
 
@@ -792,6 +795,209 @@ public class IssueDraftITTest extends ITTest {
         assertNull(sources.from(), "an in-force issue has no start");
         assertEquals(IntervalBoundSource.NOMINAL, sources.to());
         assertEquals(draft.getIntervalToSource(), sources.to().name());
+    }
+
+    // ================================================ a withdrawn issue is no predecessor
+
+    /** The end of July, late in the evening: when somebody releases an edition "as of now". */
+    private static final Date AS_OF_NOW =
+            Date.from(ZonedDateTime.of(2026, 7, 29, 23, 18, 0, 0, ZONE).toInstant());
+
+    private PublicationIssue publishedEdition(PublicationIssue of, Date stamp) {
+        PublicationIssue edition = lifecycle.newEdition(of, null, user());
+        em.flush();
+        publishService.publish(edition.getId(),
+                new IssuePublishService.PublishRequest(
+                        IssuePublishService.PublishRequest.ALL_WARNINGS, user(), stamp));
+        em.flush();
+        return em.find(PublicationIssue.class, edition.getId());
+    }
+
+    private void withdraw(PublicationIssue issue) {
+        lifecycle.retire(issue, user(), "the wrong document went out");
+        em.flush();
+    }
+
+    /** Two issues with one cut-off are read in the order of their ids, which says nothing about either. */
+    private void name(PublicationIssue first, String firstId, PublicationIssue second, String secondId) {
+        String unique = TestIds.series();
+        unique = unique.substring(Math.max(0, unique.length() - 20));
+        first.setPublicId(firstId + unique);
+        second.setPublicId(secondId + unique);
+        em.flush();
+    }
+
+    /**
+     * An edition released late and withdrawn, and another released at the planned cut-off in its place.
+     *
+     * The withdrawn one has the latest cut-off of the series. An issue that started there would leave every message
+     * between the two cut-offs in no issue at all.
+     */
+    @Test
+    @Transactional
+    public void aNewIssueFollowsTheEditionThatStandsAndNotTheWithdrawnOne() {
+        PublicationSeries s = series(TimeRelation.PUBLISHED_IN_INTERVAL, "EfS uge ${week}, ${year}");
+        Date planned = wednesday(2026, 7, 1);
+        PublicationIssue replaced = publishedIssue(s, wednesday(2026, 6, 24), planned);
+        PublicationIssue withdrawn = publishedEdition(replaced, AS_OF_NOW);
+        withdraw(withdrawn);
+        PublicationIssue standing = publishedEdition(replaced, planned);
+
+        for (List<String> ids : List.of(List.of("a", "b"), List.of("d", "c"))) {
+            name(replaced, ids.get(0), standing, ids.get(1));
+
+            IssueDraftVo draft = drafts.draft(s, null, null, null, new Date(), "da");
+            assertEquals(planned, draft.getIntervalFrom(), "the start");
+            assertEquals("STAMPED", draft.getIntervalFromSource());
+            assertEquals(wednesday(2026, 7, 8), draft.getIntervalTo(), "the end");
+            assertEquals(standing.getPublicId(), draft.getChainedFromPublicId(),
+                    "the edition that stands is the previous issue, not the one it replaced");
+            assertEquals("EfS uge 27, 2026", draft.getChainedFromName());
+        }
+
+        // Asked for by name, the withdrawn edition is passed over as well
+        IssueDraftVo after = drafts.draft(s, withdrawn.getPublicId(), null, null, new Date());
+        assertEquals(planned, after.getIntervalFrom());
+        assertEquals(standing.getPublicId(), after.getChainedFromPublicId());
+
+        // And a start typed where it closed is a typed start
+        IssueDraftVo typed = drafts.draft(s, null, AS_OF_NOW, null, new Date());
+        assertNull(typed.getChainedFromPublicId());
+        assertEquals("MANUAL", typed.getIntervalFromSource());
+        assertTrue(warns(typed, IssueDraftService.NOT_CHAINED), "warnings: " + typed.getWarnings());
+        assertEquals(IntervalBoundSource.MANUAL, drafts.boundSourcesFor(s, AS_OF_NOW, null).from(),
+                "the created issue says the same of its start as the form did");
+    }
+
+    /** Withdrawn and not replaced, an issue leaves its period to the next one, which follows the issue before it. */
+    @Test
+    @Transactional
+    public void aNewIssueTakesThePeriodOfAWithdrawnOne() {
+        PublicationSeries s = series(TimeRelation.PUBLISHED_IN_INTERVAL, "EfS uge ${week}, ${year}");
+        PublicationIssue first = publishedIssue(s, wednesday(2026, 6, 24), wednesday(2026, 7, 1));
+        withdraw(publishedIssue(s, wednesday(2026, 7, 1), wednesday(2026, 7, 8)));
+
+        IssueDraftVo draft = drafts.draft(s, null, null, null, new Date());
+        assertEquals(wednesday(2026, 7, 1), draft.getIntervalFrom());
+        assertEquals(wednesday(2026, 7, 8), draft.getIntervalTo());
+        assertEquals(first.getPublicId(), draft.getChainedFromPublicId());
+
+        withdraw(first);
+        IssueDraftVo head = drafts.draft(s, null, null, null, new Date());
+        assertEquals(s.getFirstIssueStartsAt(), head.getIntervalFrom(), "with none left the series starts over");
+        assertEquals("NOMINAL", head.getIntervalFromSource());
+        assertNull(head.getChainedFromPublicId());
+        assertEquals("NOMINAL", drafts.draft(s, null, wednesday(2026, 7, 1), null, new Date()).getIntervalFromSource(),
+                "the second missing week, drawn from the declared start, is the schedule's and not typed");
+    }
+
+    /**
+     * With a running edition number, a withdrawn issue leaves its period to the next one but keeps its number.
+     *
+     * It went out under that number, so the issue that takes its period over gets a number nothing has carried, in
+     * the form and on the created issue. The number goes on from there.
+     */
+    @Test
+    @Transactional
+    public void aRunningNumberIsNotTakenOverFromAWithdrawnIssue() {
+        PublicationSeries s = series(TimeRelation.PUBLISHED_IN_INTERVAL, "Nr. ${edition}");
+        s.setNumberingScheme(NumberingScheme.EDITION_SEQUENCE);
+        PublicationIssue standing = publishedIssue(s, wednesday(2026, 6, 24), wednesday(2026, 7, 1));
+        standing.setEdition("5");
+        em.flush();
+        PublicationIssue withdrawn = publishedIssue(s, wednesday(2026, 7, 1), wednesday(2026, 7, 8));
+        assertEquals("6", withdrawn.getEdition());
+        PublicationIssue alsoWithdrawn = publishedIssue(s, wednesday(2026, 7, 8), wednesday(2026, 7, 15));
+        assertEquals("7", alsoWithdrawn.getEdition());
+        withdraw(alsoWithdrawn);
+
+        // The last one is withdrawn: its period, and the number after it
+        IssueDraftVo last = drafts.draft(s, null, null, null, new Date());
+        assertEquals(wednesday(2026, 7, 15), last.getIntervalTo());
+        assertEquals("8", last.getEdition());
+
+        // The last two are: the first of the two periods, and still the number after both
+        withdraw(withdrawn);
+        IssueDraftVo draft = drafts.draft(s, null, null, null, new Date());
+        assertEquals(wednesday(2026, 7, 8), draft.getIntervalTo(), "the period of the first withdrawn issue");
+        assertEquals("8", draft.getEdition());
+        assertEquals("Nr. 8", nameOf(draft, "da"));
+
+        PublicationIssue created = lifecycle.create(s, draft.getIntervalFrom(), IntervalBoundSource.STAMPED,
+                draft.getIntervalTo(), user());
+        em.flush();
+        assertEquals("8", created.getEdition(), "the create stores what the form proposed");
+        assertEquals("Nr. 8", created.getDescs().get(0).getName());
+
+        IssueDraftVo next = drafts.draft(s, null, null, null, new Date());
+        assertEquals(wednesday(2026, 7, 15), next.getIntervalTo());
+        assertEquals("9", next.getEdition(), "and the one after it goes on from there");
+
+        // A period an issue that stands comes after is counted from the issue before it, as ever
+        created.setIntervalTo(wednesday(2026, 7, 22));
+        em.flush();
+        assertEquals("6", drafts.draft(s, null, wednesday(2026, 7, 1), wednesday(2026, 7, 8), new Date()).getEdition());
+    }
+
+    /**
+     * An in-force publication has no start to propose, but its cut-off is measured from the previous issue: by the
+     * form, and by the create when it is given no cut-off. Both leave a withdrawn issue out, and give one name.
+     */
+    @Test
+    @Transactional
+    public void anInForceIssueIsPlannedFromTheIssueThatStands() {
+        PublicationSeries s = series(TimeRelation.IN_FORCE_AT_CUTOFF, "Aktive uge ${week}, ${year}");
+        PublicationIssue standing = publishedIssue(s, null, wednesday(2026, 7, 1));
+        withdraw(publishedIssue(s, null, wednesday(2026, 7, 8)));
+
+        IssueDraftVo draft = drafts.draft(s, null, null, null, new Date());
+        assertEquals(wednesday(2026, 7, 8), draft.getIntervalTo());
+        assertEquals(standing.getPublicId(), draft.getChainedFromPublicId());
+        assertEquals(IntervalBoundSource.NOMINAL, drafts.boundSourcesFor(s, null, draft.getIntervalTo()).to());
+
+        // A week further on, chosen by hand
+        IssueDraftVo later = drafts.draft(s, null, null, wednesday(2026, 7, 15), new Date());
+
+        PublicationIssue created = lifecycle.create(s, null, null, user());
+        em.flush();
+        assertEquals(draft.getIntervalTo(), created.getIntervalTo(), "the create plans what the form proposed");
+        assertEquals(nameOf(draft, "da"), created.getDescs().get(0).getName());
+
+        deleteService.delete(created, user(), "made to compare it with the form");
+        em.flush();
+        PublicationIssue createdLater = lifecycle.create(s, null, null, wednesday(2026, 7, 15),
+                IntervalBoundSource.MANUAL, user());
+        assertEquals(nameOf(later, "da"), createdLater.getDescs().get(0).getName(),
+                "the form and the issue it creates carry one name");
+    }
+
+    /**
+     * An issue in preparation is still the one the next follows: its planned cut-off is where its period will end.
+     * A new edition in preparation for a released issue's own period does not take that issue's place before it is
+     * released.
+     */
+    @Test
+    @Transactional
+    public void anIssueInPreparationIsFollowedAndAnEditionInPreparationIsNot() {
+        PublicationSeries s = series(TimeRelation.PUBLISHED_IN_INTERVAL, "EfS uge ${week}, ${year}");
+        Date planned = wednesday(2026, 7, 1);
+        PublicationIssue released = publishedIssue(s, wednesday(2026, 6, 24), planned);
+        PublicationIssue edition = lifecycle.newEdition(released, null, user());
+        em.flush();
+
+        for (List<String> ids : List.of(List.of("a", "b"), List.of("d", "c"))) {
+            name(released, ids.get(0), edition, ids.get(1));
+            IssueDraftVo draft = drafts.draft(s, null, null, null, new Date());
+            assertEquals(planned, draft.getIntervalFrom());
+            assertEquals(released.getPublicId(), draft.getChainedFromPublicId());
+        }
+
+        PublicationIssue open = lifecycle.create(s, planned, IntervalBoundSource.STAMPED, user());
+        em.flush();
+        IssueDraftVo draft = drafts.draft(s, null, null, null, new Date());
+        assertEquals(wednesday(2026, 7, 8), draft.getIntervalFrom(), "the open issue's planned cut-off");
+        assertEquals("NOMINAL", draft.getIntervalFromSource());
+        assertEquals(open.getPublicId(), draft.getChainedFromPublicId());
     }
 
     // ======================================================== persists nothing

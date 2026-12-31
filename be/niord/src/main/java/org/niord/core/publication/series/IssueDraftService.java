@@ -150,22 +150,22 @@ public class IssueDraftService extends BaseService {
 
         if (afterPublicId != null && !afterPublicId.isBlank()) {
             predecessor = named(issues, afterPublicId, series);
-            from = predecessor.effectiveCutoff();
-            fromSource = chainedSource(predecessor);
+            if (predecessor.getStatus() == IssueStatus.RETIRED) {
+                // Withdrawn, so its period is free again and is the one that comes next
+                predecessor = IssueShape.previousIssue(issues, predecessor.effectiveCutoff());
+            }
+            from = predecessor == null ? series.getFirstIssueStartsAt() : predecessor.effectiveCutoff();
+            fromSource = predecessor == null ? IntervalBoundSource.NOMINAL : chainedSource(predecessor);
         } else if (explicitFrom != null) {
             from = explicitFrom;
             // A typed bound that lands exactly on an issue's close IS a chained
             // bound -- that is what the gap row's live preview passes back -- so it
             // inherits that issue's provenance rather than being marked MANUAL and
             // losing the marker the row it came from was showing.
-            predecessor = closingAt(issues, from);
+            predecessor = IssueShape.issueClosingAt(issues, from);
             fromSource = typedStartSource(series, issues, predecessor, from);
         } else {
-            // The newest issue whose period has a CLOSE. An issue still being
-            // worked on has none -- nothing stamped it and no nominal bound was
-            // written -- and chaining off it would open the next period at an
-            // instant that does not exist yet.
-            predecessor = newestDated(issues);
+            predecessor = IssueShape.previousIssue(issues);
             from = predecessor == null ? series.getFirstIssueStartsAt() : predecessor.effectiveCutoff();
             fromSource = predecessor == null
                     // The head of the chain: S-4 requires every interval-based
@@ -223,9 +223,9 @@ public class IssueDraftService extends BaseService {
         // WHERE THE PERIOD COVERED BEGAN, which is not the same question as where
         // this issue's own window opens. A tiling issue answers both with one
         // bound. An in-force one has no window at all, and the period it covers
-        // still runs from wherever the previous issue closed -- so the draft reads
-        // the same anchor the shaping does, or the create form would offer "uge
-        // 37" and the issue it creates would come back called "uge 36+37".
+        // still runs from wherever the issue before it closed -- so the draft asks
+        // the shaping itself, or the create form would offer "uge 37" and the
+        // issue it creates would come back called "uge 36+37".
         //
         // Weekly only, on BOTH answers and for the reason the shaping states: the
         // multi-period test counts weeks, so a year-long window -- or a yearly
@@ -233,9 +233,7 @@ public class IssueDraftService extends BaseService {
         // fifty-two of them. The form would then propose a week range, numbered
         // from a week in the January the period opened in, and the issue it
         // creates is not numbered that way.
-        Date spanStart = series.getCadence() != SeriesCadence.WEEKLY ? null
-                : tiles ? from
-                        : predecessor == null ? null : predecessor.effectiveCutoff();
+        Date spanStart = shape.spanStart(series, from, to);
         // The series decides which year ${year} means, exactly as it does for the
         // issue this form creates. Left to the naming code's week-based default,
         // the draft for an annual period closing 31 December 2025 suggested "2026"
@@ -312,8 +310,8 @@ public class IssueDraftService extends BaseService {
      *   an in-force publication); MANUAL otherwise.
      *
      * A start that is not given (an in-force publication has none) anchors the
-     * close where the draft anchors it: the newest issue that has a close, else the
-     * declared first start.
+     * close where the draft anchors it: the previous issue's close
+     * ({@link IssueShape#previousIssue}), else the declared first start.
      *
      * A missing period is no exception. The system worked its bounds out from the chain and the cadence, and
      * RECOVERED is what a bound read back out of the archive is; an issue filled in here was never in it.
@@ -322,7 +320,8 @@ public class IssueDraftService extends BaseService {
         List<PublicationIssue> issues = issuesNewestFirst(series);
         boolean tiles = series.getTimeRelation() != null && series.getTimeRelation().tiles();
 
-        PublicationIssue predecessor = from != null ? closingAt(issues, from) : newestDated(issues);
+        PublicationIssue predecessor = from != null
+                ? IssueShape.issueClosingAt(issues, from) : IssueShape.previousIssue(issues);
 
         IntervalBoundSource fromSource = from == null ? null
                 : typedStartSource(series, issues, predecessor, from);
@@ -522,11 +521,15 @@ public class IssueDraftService extends BaseService {
                 : IntervalBoundSource.MANUAL;
     }
 
-    /** Whether the schedule, followed from the newest issue closed before the start, reaches the start. */
+    /**
+     * Whether the schedule reaches the start, followed from the newest issue that stands and closed before it, else
+     * from the declared first start: the anchors the missing periods are drawn from.
+     */
     private static boolean opensOnTheCadence(PublicationSeries series, List<PublicationIssue> issues, Date from) {
-        Date slot = issues.stream().map(PublicationIssue::effectiveCutoff)
+        Date slot = issues.stream().filter(i -> i.getStatus() != IssueStatus.RETIRED)
+                .map(PublicationIssue::effectiveCutoff)
                 .filter(close -> close != null && close.before(from))
-                .findFirst().orElse(null);
+                .findFirst().orElse(series.getFirstIssueStartsAt());
         while (slot != null && slot.before(from)) {
             slot = CutoffSchedule.nextAfter(series, slot);
         }
@@ -580,26 +583,6 @@ public class IssueDraftService extends BaseService {
         throw new IssueLifecycleService.TransitionRefusedException("ISSUE_NOT_FOUND",
                 "no issue '" + publicId + "' in series '" + series.getSeriesId() + "'; a draft chains "
                         + "off an issue of the series it belongs to");
-    }
-
-    /** The newest issue that has a close to chain off. Null where none has one. */
-    private static PublicationIssue newestDated(List<PublicationIssue> newestFirst) {
-        for (PublicationIssue i : newestFirst) {
-            if (i.effectiveCutoff() != null) {
-                return i;
-            }
-        }
-        return null;
-    }
-
-    /** The issue whose period closed exactly at this instant, if any. */
-    private static PublicationIssue closingAt(List<PublicationIssue> issues, Date instant) {
-        for (PublicationIssue i : issues) {
-            if (sameInstant(i.effectiveCutoff(), instant)) {
-                return i;
-            }
-        }
-        return null;
     }
 
     private static boolean sameInstant(Date a, Date b) {

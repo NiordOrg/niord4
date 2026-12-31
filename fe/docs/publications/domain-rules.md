@@ -460,6 +460,11 @@ the criteria would select over it and warns; the create request carries the boun
 approved. Both bounds travel together because a period is one decision — creating the issue and then
 correcting its end is two writes with an issue standing between them whose period nobody agreed to.
 
+The neighbour is the newest issue by cut-off that is **not withdrawn**. A withdrawn issue's period is free
+again, so the new issue takes it over instead of starting at its cut-off. An issue replaced by a new edition
+gives way to that edition once the edition is released, and an issue in preparation counts by its planned
+cut-off.
+
 A missing period in the archive is clickable: retro-create prefills from the neighbouring cut-offs with a
 live preview. Its bounds say where they came from like any other issue's: the neighbour's stamp, the
 schedule, or the hand that typed them. `RECOVERED` is only for a bound read back out of the archive.
@@ -717,9 +722,11 @@ by hand or opened by a publish (`IssueShape.nextEdition`; the draft proposes the
 
 - `1`, for every numbering scheme but the running edition number.
 - With the running edition number (`EDITION_SEQUENCE`), the number of the issue before it by cut-off plus one,
-  never restarting. A withdrawn issue counts; a deleted one gives its number back. Where the issue before it
-  has no numeric edition, it is the highest number in the series plus one, or `1`. An issue created afterwards
-  for a missing period therefore gets the number its successor already has, and the admin corrects it.
+  never restarting. A withdrawn issue counts, also when the new issue takes its period over: with number 6
+  withdrawn at the end of the series, the issue that covers its period is number 7. A deleted issue gives its
+  number back. Where none of these has a numeric edition, it is the highest number in the series plus one, or
+  `1`. An issue created afterwards for a missing period with a later issue that stands is counted from the
+  issue before it alone, so it gets a number that is already used, and the admin corrects it.
 - _New edition_ takes the superseded issue's number plus one, in every scheme.
 
 An older or imported issue that records no edition records none, and the server expands `${edition}` from the

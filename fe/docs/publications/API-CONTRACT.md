@@ -745,7 +745,9 @@ A full row in `data[]`, discriminated by `pseudo`. It has **no entity** and ther
 
 An unsaved `SystemPublicationIssueVo` — the same idiom as `new-publication-template` returning an unsaved `SystemPublicationVo` (`PublicationRestService.java:255-270`) — plus `wouldMatchCount`, `chainedFromPublicId`, and `warnings[]`.
 
-S12 serves three UIs from one endpoint. Given `afterPublicId` it chains `intervalFrom` from that issue's stamped cut-off; given an explicit interval it validates and re-derives the numbering; given neither it uses the newest issue plus the nominal cadence.
+S12 serves three UIs from one endpoint. Given `afterPublicId` it chains `intervalFrom` from that issue's stamped cut-off; given an explicit interval it validates and re-derives the numbering; given neither it uses the previous issue plus the nominal cadence.
+
+**The previous issue** is the newest by cut-off that is not withdrawn; an issue in preparation counts by its planned cut-off. A `RETIRED` issue is never chained from: not for the proposed start, not in `chainedFromPublicId` and `chainedFromName`, and a given `intervalFrom` that equals its cut-off is `MANUAL`, or `NOMINAL` where the schedule leads there. An `afterPublicId` that names a withdrawn issue chains from the newest one that stands and closed no later. Where an issue and its new edition have one cut-off, the released one goes before the one in preparation, and the released edition before the issue it replaces. With no such issue the period starts at `series.firstIssueStartsAt`. **I7** without bounds follows the same issue.
 
 > **The name suggestion derives from the ISO week of the *cut-off* — the interval END — never the interval start.** On the canonical Wed→Wed interval, deriving from the start returns "Uge 26+27, 2026" where production says "EfS uge 27". The prototype's `suggestName()` does exactly that and must not be copied.
 
@@ -2226,6 +2228,7 @@ a release with one uploaded file, every language there has a `fileName`.
 | **2 · New edition, the period** | Where issues tile (`PUBLISHED_IN_INTERVAL` and `COMPILED_FROM_SOURCE`), the edition gets the superseded issue's `intervalFrom`, and its cut-off as `intervalTo`, with their sources; an `intervalFrom` in the body still wins. Before, both were empty. An `IN_FORCE_AT_CUTOFF` edition still has neither. |
 | **3 · `ISSUE_INTERVAL_OVERLAP`** | An edition may start inside the period of the issue it supersedes, and of the ones that issue superseded in turn. Every other published issue still refuses it, and every other issue is still refused by those. |
 | **4 · I16, the public window of an edition** | Where issues tile and the edition's cut-off is not after the superseded issue's, the hand-over is the moment of the release: `publicFrom = publishedAt` on the edition, and `publicTo = publishedAt - 1 ms` on the superseded issue. A superseded issue whose window has ended, or was given an end by hand, keeps it. A window set by hand on the edition is kept, and a compilation's window is still the period it covers. The next issue's release ends the edition's window, not the superseded issue's. |
+| **5 · S12 and I7, the issue a new one follows** | A withdrawn issue is never the one a new issue is chained from (§3.15). Before, the issue with the latest cut-off was, whatever its status. The numbers and the suggested name of the draft are those **I7** gives an issue with the same bounds, also in a weekly `IN_FORCE_AT_CUTOFF` series. Under `EDITION_SEQUENCE` the last issue of the series is numbered after the withdrawn issues whose periods are free again, so none of their numbers is given twice. |
 
 **What does not change.** No endpoint, no path, no tier, no field, no code, no stored data.
 
