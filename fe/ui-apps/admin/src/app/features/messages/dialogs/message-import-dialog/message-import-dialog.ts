@@ -9,6 +9,7 @@ import { AuthFacade } from '../../../../core/auth/facades/auth.facade';
 import { DomainFacade } from '../../../../core/domain/facades/domain.facade';
 import { startedJob } from '../../../../shared/api/import-answer';
 import { refusalReason } from '../../../../shared/api/refusal-reason';
+import { overUploadLimit } from '../../../../shared/api/upload-limit';
 import { Dialog } from '../../../../shared/components/dialog/dialog';
 import { HelpAnchor } from '../../../../core/main-shell/help/help-anchor';
 import { Select } from '../../../../shared/forms/select/select';
@@ -158,15 +159,21 @@ export class MessageImportDialog {
         },
         error: (error: HttpErrorResponse) => {
           this.uploading.set(false);
-          const detail = refusalReason(error);
-          this.resultText.set(
-            detail === undefined
-              ? this.transloco.translate('messages.import.error', { status: error.status ?? 0 })
-              : this.transloco.translate('messages.import.refused', { detail }),
-          );
+          this.resultText.set(this.failureText(file.name, error));
           this.jobStarted.set(false);
         },
       });
+  }
+
+  /** The limit for a file above it, the backend's reason where it refused the archive, else the status. */
+  private failureText(fileName: string, error: HttpErrorResponse): string {
+    if (overUploadLimit(error)) {
+      return this.transloco.translate('shared.fileUpload.tooLarge', { fileName });
+    }
+    const detail = refusalReason(error);
+    return detail === undefined
+      ? this.transloco.translate('messages.import.error', { status: error.status ?? 0 })
+      : this.transloco.translate('messages.import.refused', { detail });
   }
 
   protected close(): void {

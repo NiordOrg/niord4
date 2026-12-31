@@ -764,6 +764,12 @@ describe('TemplateExecutionView running a template again', () => {
     expect(handle.values()[0].positions).toEqual([{ name: 'South', ...row(11) }]);
   });
 
+  it('a position keeps its value when the position editor gave it back with noise in the decimals', () => {
+    const { handle } = runAgain(message([10 + 1e-13, 11 + 1e-13]));
+
+    expect(handle.values()[0].positions).toMatchObject([{ name: 'North' }, { name: 'South' }]);
+  });
+
   it('a position moved in the editor has no value, and the page says so', async () => {
     const { fixture, handle } = runAgain(message([10, 12]));
     await fixture.whenStable();

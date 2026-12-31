@@ -449,7 +449,8 @@ autocomplete a target, and a per-language description. All of them mutate immuta
 methods and none of them adjust.
 
 A reference's ID opens the message it points to in the details dialog the editor shell hosts, on the
-Status tab, in the read-only Edit tab and in the live preview. In the live preview the rest of the
+Status tab, in the read-only Edit tab, in the live preview and in the example message of the template
+drawer and the template popover (which closes first). In the live preview the rest of the
 references region opens the References row, as the other regions open theirs.
 
 ---
@@ -793,7 +794,9 @@ template's part geometry (one entry per non-buffer, non-`affected` feature, so a
 parameter can repeat over it). Each derived position carries its geometry in the **nested
 coordinates** shape the template scripts iterate, built by `serializeReadableCoordinates` in
 `components/template-execution/template-position-rows.util.ts` — never raw GeoJSON; the wire shape is
-in [backend API notes](../backend-api-notes.md) → _Templates_.
+in [backend API notes](../backend-api-notes.md) → _Templates_. When the positions change on the page, what was typed
+for a position follows it by place (`carryPositionValues`, same file): a deleted position takes its values
+with it, and a moved one keeps them while the number of positions is the same.
 
 Execute is held back while a `mandatory` parameter is empty (`missingMandatory` in
 `template-execution-view.ts`; the header names the labels, and the button's `aria-describedby`

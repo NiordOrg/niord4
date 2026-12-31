@@ -217,7 +217,7 @@ describe('MessagePrintDialog: a list longer than one PDF holds', () => {
     await fixture.whenStable();
 
     expect(notice()).toBe(
-      'The PDF will hold the first 1000 of the 2500 messages. Narrow the search, or select fewer messages, to print the rest.',
+      'The PDF will hold the first 1,000 of the 2,500 messages. Narrow the search, or select fewer messages, to print the rest.',
     );
   });
 

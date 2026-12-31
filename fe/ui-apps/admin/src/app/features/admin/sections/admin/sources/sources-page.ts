@@ -1,5 +1,6 @@
 import { Component, computed, inject, signal, viewChild } from '@angular/core';
 import { TranslocoPipe, TranslocoService, translateSignal } from '@jsverse/transloco';
+import type { Subscription } from 'rxjs';
 
 import { AuthFacade } from '../../../../../core/auth/facades/auth.facade';
 import { Menu } from '../../../../../shared/components/menu/menu';
@@ -95,6 +96,8 @@ export class SourcesPage {
   protected readonly pager = createClientPager(this.filtered, ADMIN_PAGE_SIZE);
 
   protected readonly editorModel = signal<SourceEditorModel | undefined>(undefined);
+  /** The details read in flight; a later New or edit ends it, so a late answer opens nothing. */
+  private pendingDetails: Subscription | undefined;
 
   private readonly exportLabel = translateSignal('admin.sources.menu.export');
   private readonly importLabel = translateSignal('admin.sources.menu.import');
@@ -113,6 +116,7 @@ export class SourcesPage {
   }
 
   protected addSource(): void {
+    this.pendingDetails?.unsubscribe();
     this.editorModel.set({ mode: 'add', source: { active: true, descs: [] } });
   }
 
@@ -120,7 +124,8 @@ export class SourcesPage {
     if (source.id === undefined) {
       return;
     }
-    this.api.getSource(source.id).subscribe({
+    this.pendingDetails?.unsubscribe();
+    this.pendingDetails = this.api.getSource(source.id).subscribe({
       next: (details) => this.editorModel.set({ mode: 'edit', source: details }),
       error: () => this.notifications.error('admin.sources.toast.loadError'),
     });

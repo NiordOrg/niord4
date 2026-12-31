@@ -19,6 +19,7 @@ import {
   FiringSchedule,
   FiringSchedulesApiService,
 } from '../../../services/api/firing-schedules-api.service';
+import { notifyRefusal } from '../../../utils/notify-refusal';
 
 export interface FiringScheduleEditorModel {
   readonly mode: 'add' | 'edit';
@@ -223,9 +224,14 @@ export class FiringScheduleEditor {
     this.saving.set(true);
     request.subscribe({
       next: () => this.saved.emit(),
-      error: () => {
+      error: (error: unknown) => {
         this.saving.set(false);
-        this.notifications.error('admin.schedules.toast.saveError');
+        notifyRefusal(
+          this.notifications,
+          error,
+          'admin.schedules.toast.saveRefused',
+          'admin.schedules.toast.saveError',
+        );
       },
     });
   }

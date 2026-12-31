@@ -94,6 +94,7 @@
                   [message]="msg1"
                   [language]="previewLang()"
                   [showPromulgation]="true"
+                  (referenceClicked)="openReference($event)"
                 />
               }
             </div>
@@ -109,6 +110,7 @@
                   [message]="msg2"
                   [language]="previewLang()"
                   [showPromulgation]="true"
+                  (referenceClicked)="openReference($event)"
                 />
               }
             </div>

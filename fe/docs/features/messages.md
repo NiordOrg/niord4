@@ -647,7 +647,8 @@ cancellation warning; a list row does not carry the numbering, so the note state
 
 **Compare** (exactly two selected, no login required) opens a two-message surface: two id pickers
 (deleted messages selectable) feeding two independent loads, rendered side by side through the same
-details renderer at a chosen content language, as an HTML word diff, or as a structured data diff.
+details renderer at a chosen content language, as an HTML word diff, or as a structured data diff. Side
+by side, a reference's ID opens the message it points to in the details drawer, over the comparison.
 
 **Mailing-list reports** (domain role) lists the public scheduled reports; Execute renders the report HTML
 inside a sandboxed iframe — never `[innerHTML]` — and "open in new window" uses a `user`-role ticket.

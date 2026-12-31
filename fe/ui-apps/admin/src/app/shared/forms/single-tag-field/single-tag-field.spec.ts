@@ -1,8 +1,10 @@
 import { WritableSignal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
+import { TranslocoService } from '@jsverse/transloco';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { of } from 'rxjs';
 
+import en from '../../../../../../../languages/en/i18n/admin/en.json';
 import { SingleTagField } from './single-tag-field';
 import { MESSAGE_TAGS_DATA_SOURCE } from '../message-tags-field/message-tags-data.token';
 import type { MessageTagsSearchParams } from '../message-tags-field/message-tags-data.token';
@@ -170,9 +172,12 @@ describe('SingleTagField', () => {
   describe('more tags than one answer holds', () => {
     const notice = () => document.querySelector('[data-testid="tags-truncated"]');
 
-    async function openWith(count: number) {
+    async function openWith(count: number, english = false) {
       const searchResult = Array.from({ length: count }, (_, i) => mkTag(`t${i}`, `Tag ${i}`));
       const { fixture } = setup({ searchResult });
+      if (english) {
+        TestBed.inject(TranslocoService).setTranslation(en, 'en');
+      }
       (fixture.nativeElement as HTMLElement).querySelector('button')!.click();
       await vi.waitFor(() => {
         fixture.detectChanges();
@@ -181,8 +186,8 @@ describe('SingleTagField', () => {
     }
 
     it('says so when the list is cut', async () => {
-      await openWith(1000);
-      expect(notice()?.textContent?.trim()).toBe('messages.tags.truncated');
+      await openWith(1000, true);
+      expect(notice()?.textContent).toContain('Only the first 1,000 tags are listed;');
     });
 
     it('says nothing when the list is whole', async () => {

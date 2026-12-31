@@ -37,7 +37,8 @@ facts once for each position (the name of each buoy, for example), and _Template
 asks for everything once. Point at a template, or move to it with the arrow keys, and the
 _Example_ beside the list shows the example message a system administrator has linked to the
 template ("No example available." when it has none); until you do, it says "Hover a template to
-preview its example."
+preview its example." Click the ID of a message the example refers to, and the search closes and
+that message opens.
 
 Click a template, or press Enter, to start: the _Execute templates_ page opens on a new message of
 that type (<<template-execution-dialog>>). In a narrow window the example takes the place of the
@@ -92,7 +93,9 @@ top are *Cancel*, the title _Execute templates_ with its help link, and *Execute
    marks a parameter you must fill in. A light's character and a radio call sign are checked as
    you type. Parameters that belong together are framed together, and a parameter asked for once
    for each position appears once for each position, numbered like the positions; it appears when
-   the template has its first position.
+   the template has its first position. What you type for a position stays with it: when you delete
+   another position, the values follow their own positions, and the deleted one's go with it. A
+   position you move keeps its values, unless you also add or delete one in the same edit.
 ** Some templates ask for groups of facts of their own, such as a work vessel (its name, call
    sign and contact) or the markings of a hazard.
 ** A template that asks for nothing says "This template has no parameters."
@@ -128,7 +131,8 @@ image::TemplateSelectionDrawer.png[The Select templates panel with the Light gro
   show that group only.
 * In the middle, the search box and the templates, each with a tick box and marked _Per position_
   or _Template-level_ as on the start screen.
-* *Example*, on the right: point at a template to see its example message.
+* *Example*, on the right: point at a template to see its example message. Click the ID of
+  a message it refers to, and that message opens on top of the panel.
 
 Tick the templates you want, and click *Use templates*; below the list, Niord counts the templates
 ticked. A template you have ticked stays ticked when you search or choose another group, also while

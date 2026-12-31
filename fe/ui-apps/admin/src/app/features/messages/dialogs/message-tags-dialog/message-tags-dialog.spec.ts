@@ -1,9 +1,11 @@
 import { TestBed } from '@angular/core/testing';
 import { HttpErrorResponse, provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
+import { TranslocoService } from '@jsverse/transloco';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { of, throwError } from 'rxjs';
 
+import en from '../../../../../../../../languages/en/i18n/admin/en.json';
 import { NotificationService } from '../../../../core/notifications/notification.service';
 import { ConfirmService } from '../../../../shared/services/confirm.service';
 import { LastTagSelectionService } from '../../services/last-tag-selection.service';
@@ -552,8 +554,9 @@ describe('MessageTagsDialog — more tags than one answer holds', () => {
 
   it('says so when the list is cut', async () => {
     const env = setup();
+    TestBed.inject(TranslocoService).setTranslation(en, 'en');
     await openWith(env, manyTags(TAG_SEARCH_LIMIT));
-    expect(notice()?.textContent?.trim()).toBe('messages.tags.truncated');
+    expect(notice()?.textContent).toContain('Only the first 1,000 tags are listed;');
     env.httpMock.match(() => true);
   });
 

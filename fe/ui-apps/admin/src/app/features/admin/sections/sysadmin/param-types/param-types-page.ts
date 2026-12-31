@@ -1,5 +1,6 @@
 import { Component, computed, inject, signal, viewChild } from '@angular/core';
 import { TranslocoPipe, TranslocoService, translateSignal } from '@jsverse/transloco';
+import type { Subscription } from 'rxjs';
 import type { MenuItem } from '../../../../../shared/models/menu-item.model';
 import { Icon } from '../../../../../shared/icons/icon';
 import { Menu } from '../../../../../shared/components/menu/menu';
@@ -70,6 +71,8 @@ export class ParamTypesPage {
 
   protected readonly search = signal('');
   protected readonly editorModel = signal<ParamTypeEditorModel | undefined>(undefined);
+  /** The details read in flight; a later New, edit or copy ends it, so a late answer opens nothing. */
+  private pendingDetails: Subscription | undefined;
 
   protected readonly filtered = computed(() => {
     const term = this.search().trim().toLowerCase();
@@ -126,6 +129,7 @@ export class ParamTypesPage {
   }
 
   protected addParamType(kind: Exclude<ParamTypeKind, 'STANDARD'>): void {
+    this.pendingDetails?.unsubscribe();
     this.editorModel.set({
       mode: 'add',
       paramType: { type: kind, values: [], templateParams: [] },
@@ -136,10 +140,7 @@ export class ParamTypesPage {
     if (paramType.type === 'STANDARD' || paramType.id === undefined) {
       return;
     }
-    this.api.getDetails(paramType.id).subscribe({
-      next: (detail) => this.editorModel.set({ mode: 'edit', paramType: detail }),
-      error: () => this.notifications.error('admin.paramTypes.toast.loadError'),
-    });
+    this.openEditor(paramType.id, (detail) => ({ mode: 'edit', paramType: detail }));
   }
 
   /** Copy = load detail, strip id + name, open in add mode. */
@@ -147,12 +148,16 @@ export class ParamTypesPage {
     if (paramType.type === 'STANDARD' || paramType.id === undefined) {
       return;
     }
-    this.api.getDetails(paramType.id).subscribe({
-      next: (detail) =>
-        this.editorModel.set({
-          mode: 'add',
-          paramType: { ...detail, id: undefined, name: undefined },
-        }),
+    this.openEditor(paramType.id, (detail) => ({
+      mode: 'add',
+      paramType: { ...detail, id: undefined, name: undefined },
+    }));
+  }
+
+  private openEditor(id: number, toModel: (detail: ParamType) => ParamTypeEditorModel): void {
+    this.pendingDetails?.unsubscribe();
+    this.pendingDetails = this.api.getDetails(id).subscribe({
+      next: (detail) => this.editorModel.set(toModel(detail)),
       error: () => this.notifications.error('admin.paramTypes.toast.loadError'),
     });
   }

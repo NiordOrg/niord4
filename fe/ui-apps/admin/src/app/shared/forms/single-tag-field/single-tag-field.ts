@@ -22,6 +22,7 @@ import { TagScopeSelect } from '../../components/tag-scope-select/tag-scope-sele
 import { TAG_TYPE_ICONS } from '../../models/tag-type-icons';
 import type { MessageTag, MessageTagType } from '../../models/message-tag.model';
 import { latchWhileSettled } from '../../utils/latch-while-settled';
+import { LocaleFormatService } from '../../../core/main-shell/services/locale-format.service';
 import {
   MESSAGE_TAGS_DATA_SOURCE,
   TAG_SEARCH_LIMIT,
@@ -47,6 +48,7 @@ const EMPTY_TAGS: readonly MessageTag[] = [];
 })
 export class SingleTagField implements FormValueControl<string | null> {
   private readonly dataSource = inject(MESSAGE_TAGS_DATA_SOURCE);
+  private readonly format = inject(LocaleFormatService);
 
   /** Pre-translated placeholder + accessible name (the consumer translates). */
   readonly placeholder = input('');
@@ -107,7 +109,7 @@ export class SingleTagField implements FormValueControl<string | null> {
     ),
     computed(() => (this.tagsResource.hasValue() ? this.tagsResource.value() : EMPTY_TAGS)),
   );
-  protected readonly tagLimit = TAG_SEARCH_LIMIT;
+  protected readonly tagLimit = computed(() => this.format.formatNumber(TAG_SEARCH_LIMIT));
   /** The answer is as long as an answer gets, so there may be more tags than the list shows. */
   protected readonly truncated = computed(() => this.tags().length >= TAG_SEARCH_LIMIT);
   protected readonly showSpinner = computed(

@@ -223,6 +223,7 @@ admin page.
   of the exercise messages. The call answers when the run has finished, with the number of schedules,
   areas and cancellations it could not do: a clean run toasts success, any failure a warning with
   their sum. The row is disabled while the request runs.
+- A refused save or delete toasts the backend's reason.
 
 ---
 
@@ -324,8 +325,9 @@ fetch), a nested parameter's `paramId` (a string, scoped to the composite), and 
 `type` (another parameter type referenced by _name_).
 
 **Copy** clears both the id and the name, so the clone must be renamed and saves as a new record.
-**Edit** re-fetches the full detail — the list payload may omit values and nested parameters. The
-list is fetched all-language. Its **Model language** picker selects the displayed LIST values and
+**Edit** re-fetches the full detail — the list payload may omit values and nested parameters. A later
+New, Edit or Copy ends a read still in flight, so a late answer never replaces the type in the
+drawer. The list is fetched all-language. Its **Model language** picker selects the displayed LIST values and
 COMPOSITE parameter names client-side, with default-language fallback for missing text. Type names
 remain plain identifiers, and the filter still matches those names. List-value and nested-parameter
 tables share the page's selection without modifying the edited record. The nested parameter editor
@@ -386,7 +388,7 @@ a warning and never blocks Save: what uses a script may be set up before the scr
   failed preview or import shows the import error; for a 4xx it adds the backend's reason under it as
   the backend sends it (a problem document's `detail`, or a plain-text body), which is the same
   exception to the refusal rule; a 5xx, a network failure or an HTML error page shows the sentence
-  alone. A failed import leaves the ticks and Import open, so the sysadmin presses Import again
+  alone, and a file above the upload limit the sentence that names the limit. A failed import leaves the ticks and Import open, so the sysadmin presses Import again
   without picking the file again; only an answer that starts a job (`Started batch job '…'`) locks the
   ticks and shows the job link and the background note. An answer that started no job (`Error
 executing batch job …`) is shown as an error, with the answer as its reason and no job link.
@@ -785,7 +787,7 @@ dialog stays open so the operator can read it. Script resources and Dictionaries
 dialog with the same picker, which previews first and uploads only when the operator presses Import
 with what they ticked (see their sections above). **A file whose extension is not accepted is
 not uploaded, and the result area names the accepted ones;** a refused file shows the backend's
-reason there. The link to the job's page and the background note are shown only when the answer says
+reason there, or the limit for a file above it (`overUploadLimit`, `shared/api/upload-limit.ts`). The link to the job's page and the background note are shown only when the answer says
 that a job started; the Batch page itself passes no link, since the jobs of a set appear on it.
 Imports are queued as backend jobs, so the list is eventually consistent —
 imported rows may not be visible when the dialog closes, even though every consumer refetches on

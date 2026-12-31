@@ -16,6 +16,7 @@ import { FormsModule } from '@angular/forms';
 import { TranslocoPipe } from '@jsverse/transloco';
 import { of, switchMap, timer } from 'rxjs';
 
+import { LocaleFormatService } from '../../../../core/main-shell/services/locale-format.service';
 import { AuthFacade } from '../../../../core/auth/facades/auth.facade';
 import { TAG_SELECTION_STORE } from '../../../../core/domain/services/tag-selection-store.token';
 import type { MessageTag, MessageTagType } from '../../../../shared/models/message-tag.model';
@@ -87,6 +88,7 @@ export class TagPicker {
   private readonly managerDialog = inject(MessageTagsDialogService);
   private readonly auth = inject(AuthFacade);
   private readonly destroyRef = inject(DestroyRef);
+  private readonly format = inject(LocaleFormatService);
 
   readonly mode = input.required<TagPickerMode>();
   /** Filter mode: the currently applied tag ids — selection state lives with the consumer. */
@@ -182,7 +184,7 @@ export class TagPicker {
     );
   });
 
-  protected readonly tagLimit = TAG_SEARCH_LIMIT;
+  protected readonly tagLimit = computed(() => this.format.formatNumber(TAG_SEARCH_LIMIT));
   /** Whether the backend may have cut the list: it answered as many tags as it gives at most. */
   protected readonly truncated = computed(
     () => !this.membershipOnly() && this.latchedTags().length >= TAG_SEARCH_LIMIT,

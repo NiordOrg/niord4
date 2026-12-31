@@ -22,6 +22,7 @@ import {
 import { AdminSectionPage } from '../../../shell/admin-section-page';
 import { createClientPager } from '../../../utils/client-pager';
 import { ADMIN_PAGE_SIZE } from '../../../utils/kit-constants';
+import { notifyRefusal } from '../../../utils/notify-refusal';
 import { FiringScheduleEditor, FiringScheduleEditorModel } from './firing-schedule-editor';
 import { FiringSchedulesFacade } from './firing-schedules.facade';
 
@@ -141,7 +142,13 @@ export class FiringSchedulesPage {
             this.notifications.success('admin.schedules.toast.deleted');
             this.facade.refresh();
           },
-          error: () => this.notifications.error('admin.schedules.toast.deleteError'),
+          error: (error: unknown) =>
+            notifyRefusal(
+              this.notifications,
+              error,
+              'admin.schedules.toast.deleteRefused',
+              'admin.schedules.toast.deleteError',
+            ),
         });
       },
     });

@@ -114,7 +114,8 @@ downward from a stable position instead of recentering as its content changes; a
 panel passes a smaller offset (`top="1rem"`). Block scroll, focus trap with auto-capture and
 restore. `[dismissableMask]` is off by default. An optional `[describedBy]` takes the id of a body
 element the panel's `aria-describedby` points at, for a warning a screen reader should announce
-when the dialog opens.
+when the dialog opens. The browser's Back or Forward closes an open dialog without asking, and
+`(closed)` fires as for any other close.
 
 ### Confirmations
 

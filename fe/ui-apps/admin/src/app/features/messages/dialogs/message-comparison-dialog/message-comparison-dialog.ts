@@ -27,6 +27,7 @@ import {
   AppTabPanels,
   AppTabs,
 } from '../../../../shared/components/tabs/tabs';
+import { MessageDetailsDialogService } from '../../services/message-details-dialog.service';
 import { MessageDetailsRenderer } from '../../components/message-details-renderer/message-details-renderer';
 import { MessageIdField } from '../../components/message-id-field/message-id-field';
 import type { Message } from '../../models/message.model';
@@ -68,6 +69,7 @@ export class MessageComparisonDialog {
   private readonly apiBaseUrl = inject(APP_CONFIG).apiBaseUrl;
   private readonly language = inject(LanguageService);
   private readonly notifications = inject(NotificationService);
+  private readonly detailsDialog = inject(MessageDetailsDialogService);
   private readonly injector = inject(Injector);
 
   // The two side-by-side rendered panes (always mounted — the tabs render eagerly). Their innerHTML
@@ -174,5 +176,10 @@ export class MessageComparisonDialog {
     return id
       ? { url: `${this.apiBaseUrl}/messages/message/${encodeURIComponent(id)}` }
       : undefined;
+  }
+
+  /** A reference's ID was clicked: the message opens over the comparison, which stays as it was. */
+  protected openReference(id: string): void {
+    this.detailsDialog.open(id, [id]);
   }
 }

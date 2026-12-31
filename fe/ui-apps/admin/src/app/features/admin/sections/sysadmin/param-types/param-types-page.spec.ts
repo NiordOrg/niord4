@@ -22,10 +22,12 @@ interface PageInternals {
   editParamType: (paramType: ParamType) => void;
   copyParamType: (paramType: ParamType) => void;
   cogItems: () => { label?: string; command?: () => void }[];
+  addParamType: (kind: 'LIST' | 'COMPOSITE') => void;
 }
 
 const STANDARD: ParamType = { id: 1, type: 'STANDARD', name: 'text' };
 const LIST: ParamType = { id: 2, type: 'LIST', name: 'sea_state', values: [] };
+const OTHER: ParamType = { id: 3, type: 'LIST', name: 'wind', values: [] };
 
 function setup(rows: readonly ParamType[] = [STANDARD, LIST]) {
   const openTicketed = vi.fn(() => Promise.resolve());
@@ -66,6 +68,48 @@ function setup(rows: readonly ParamType[] = [STANDARD, LIST]) {
 }
 
 describe('ParamTypesPage', () => {
+  describe('an answer that arrives after the editor was asked for something else', () => {
+    const detailsUrl = (id: number) => `/rest/templates/parameter-type/${id}`;
+
+    for (const first of ['editParamType', 'copyParamType'] as const) {
+      it(`${first} on one type, then New: the new type stays`, () => {
+        const { page, httpTesting } = setup([LIST]);
+
+        page[first](LIST);
+        const late = httpTesting.expectOne((r) => r.url === detailsUrl(2));
+        page.addParamType('COMPOSITE');
+        const opened = page.editorModel();
+        if (!late.cancelled) {
+          late.flush(LIST);
+        }
+
+        expect(opened).toMatchObject({ mode: 'add', paramType: { type: 'COMPOSITE' } });
+        expect(page.editorModel()).toBe(opened);
+      });
+
+      for (const [then, shown] of [
+        ['editParamType', { mode: 'edit', paramType: { id: 3, name: 'wind' } }],
+        ['copyParamType', { mode: 'add', paramType: { id: undefined, name: undefined } }],
+      ] as const) {
+        it(`${first} on one type, then ${then} on another: the type clicked last is the only one shown`, () => {
+          const { page, httpTesting } = setup([LIST, OTHER]);
+
+          page[first](LIST);
+          const late = httpTesting.expectOne((r) => r.url === detailsUrl(2));
+          page[then](OTHER);
+          const last = httpTesting.expectOne((r) => r.url === detailsUrl(3));
+          if (!late.cancelled) {
+            late.flush(LIST);
+          }
+          expect(page.editorModel()).toBeUndefined();
+
+          last.flush(OTHER);
+          expect(page.editorModel()).toMatchObject(shown);
+        });
+      }
+    }
+  });
+
   it('Export opens the parameter types with a ticket of the sysadmin role', () => {
     const { page, openTicketed } = setup();
 

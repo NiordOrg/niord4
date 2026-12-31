@@ -24,6 +24,7 @@ import { MessageDetailsRenderer } from '../../../messages/components/message-det
 import type { Message } from '../../../messages/models/message.model';
 import type { CategoryRef } from '../../../messages/models/messages-filter-params.model';
 import type { SystemCategory } from '../../../messages/models/template.model';
+import { MessageDetailsDialogService } from '../../../messages/services/message-details-dialog.service';
 import { CategoriesApiService } from '../../../messages/services/api/categories-api.service';
 import { categoryName, fetchHydratedTemplates, isPerPosition } from './template-search.util';
 
@@ -56,6 +57,7 @@ export class TemplateSelectionDrawer {
   private readonly language = inject(LanguageService);
   private readonly apiBaseUrl = inject(APP_CONFIG).apiBaseUrl;
   private readonly destroyRef = inject(DestroyRef);
+  private readonly detailsDialog = inject(MessageDetailsDialogService);
 
   /** Parent-owned visibility. */
   readonly visible = input<boolean>(false);
@@ -239,6 +241,11 @@ export class TemplateSelectionDrawer {
     // The checked ones the search or category hides, then the shown ones in the order of the list.
     const hidden = [...checked.values()].filter((cat) => !shownIds.has(cat.id));
     this.confirmed.emit([...hidden, ...shown]);
+  }
+
+  /** A reference's ID was clicked: the message opens over the drawer, which stays as it was. */
+  protected openReference(id: string): void {
+    this.detailsDialog.open(id, [id]);
   }
 }
 

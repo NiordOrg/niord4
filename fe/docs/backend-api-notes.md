@@ -247,7 +247,7 @@ ticket, since it takes that role:
 **`publication=` refusals.** A publication that cannot be resolved to a message set answers **400 with
 an error code starting `PUBLICATION`**. That refusal is about one filter chip, not about the list:
 reported as a list failure it reads as "search is broken", and swallowed it reads as "this publication
-is empty", which is worse because it looks like an answer. `publicationFilterErrorDetail`
+is empty", which is worse because it looks like an answer. `publicationFilterError`
 (`ui-apps/admin/src/app/features/messages/services/publication-filter-error.ts`) matches the code **prefix** rather
 than an enumeration, so a new refusal code keeps explaining itself.
 
