@@ -25,9 +25,11 @@ image::PublicSiteFilterBar.png[The filter bar, 365]
 
 [#area-buttons]
 Some sites have a second row of buttons in the filter bar, one for each sea area. Click an area to
-see only its messages; click it again to see them all. You can choose several areas at once. On a
-site that covers more than one region, the row starts with a button for each region, and the site
-remembers the region you chose. The Niord base product has no area row of its own: it shows one
+see only its messages; click it again to see them all. You can choose several areas at once. The
+areas you have chosen stay chosen when you change the language or the kinds of message, as long as
+the new list has messages in them; an area without any is no longer chosen, and its button is gone.
+On a site that covers more than one region, the row starts with a button for each region, and the
+site remembers the region you chose. The Niord base product has no area row of its own: it shows one
 only while you browse a publication (see <<browse-publication>>).
 
 [#active-now]
@@ -164,6 +166,8 @@ At the bottom of the window:
   the message is not in that list, for example when you followed a reference to it.
 * _back_ appears when you have followed a reference to another message, and takes you back to the
   message you came from.
+* A small turning circle after the buttons shows that the message you asked for is on its way. Until
+  it is there, the window keeps showing the message before it.
 * The printer button makes a document of the one message the window shows (see <<printing>>).
 * _Close_ closes the window. The cross in the top right corner and the kbd:[Esc] key do the same.
 

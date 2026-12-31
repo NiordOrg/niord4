@@ -1,4 +1,4 @@
-import { Component, inject } from '@angular/core';
+import { Component, computed, inject } from '@angular/core';
 import { TranslocoPipe } from '@jsverse/transloco';
 import { MessageMapComponent } from '../message-map/message-map.component';
 import { Icon } from '../../../../shared/icons/icon';
@@ -40,6 +40,10 @@ import { MessagesStore } from '../../messages.store';
           <p class="rounded bg-surface-0 px-3 py-1.5 text-fg-muted shadow-niord-md">
             {{ 'MSGS_NONE' | transloco }}
           </p>
+        } @else if (allCancelled()) {
+          <p class="rounded bg-surface-0 px-3 py-1.5 text-fg-muted shadow-niord-md">
+            {{ 'MSGS_ALL_CANCELLED' | transloco }}
+          </p>
         }
       </div>
 
@@ -65,4 +69,17 @@ import { MessagesStore } from '../../messages.store';
 })
 export class MessageMapViewComponent {
   protected readonly store = inject(MessagesStore);
+
+  /**
+   * There are messages, and the chart draws none of them: it leaves the cancelled ones out (see
+   * the chart's `allMessages`), which the list views show. Said only of a list that is here.
+   */
+  protected readonly allCancelled = computed(() => {
+    const messages = this.store.messages();
+    return (
+      !this.store.loading() &&
+      messages.length > 0 &&
+      messages.every((message) => message.status === 'CANCELLED')
+    );
+  });
 }

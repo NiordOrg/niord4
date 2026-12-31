@@ -4,7 +4,7 @@
 
 A harbour, a marina or a sailing club can show the messages on its own web site with the _teaser_:
 a small map of the current warnings and notices, with a banner that invites the reader to click it.
-A click opens the public site's Map view in a new tab.
+A click opens the public site's Map view in a new tab, in the language the teaser is in.
 
 .The teaser on another web site
 image::PublicSiteTeaser.png[The teaser on another web site, 400]

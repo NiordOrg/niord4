@@ -2,6 +2,7 @@ import { TestBed } from '@angular/core/testing';
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { provideRouter, Router } from '@angular/router';
+import { LanguageService } from '../../core/services/language.service';
 import { MessagesStore } from './messages.store';
 import { provideTestNiordConfig, provideTranslocoSpy } from '../../testing/test-config';
 import { settle } from '../../testing/settle';
@@ -155,18 +156,93 @@ describe('MessagesStore', () => {
     expect(store.messages()).toHaveLength(2);
   });
 
-  it('forgets the ticked sub-areas when a new list arrives', async () => {
+  /** The one read of the list that is on its way. */
+  const listRead = () => httpTesting.expectOne((r) => r.url.includes('/rest/public/v1/messages'));
+
+  // The reader asked for another kind of message in the areas they chose, not for all areas.
+  it('keeps the ticked sub-areas the new list still has when the kind of message changes', async () => {
     setUp();
     await load();
     store.toggleSubArea(SOUND);
+    store.toggleSubArea(BELT);
     await settle();
-    expect(store.subAreaSelection().size).toBe(1);
+    expect([...store.subAreaSelection()]).toEqual([11, 22]);
 
     store.setMainTypes({ NW: true, NM: false });
     await settle();
-    httpTesting.expectOne((r) => r.url.includes('/rest/public/v1/messages')).flush(MESSAGES);
+    // Nothing of the Belt is in this list, so its button is gone and its tick with it.
+    listRead().flush([MESSAGES[0], { id: 'msg-3', mainType: 'NW', areas: [SOUND] }]);
+    await settle();
+    expect([...store.subAreaSelection()]).toEqual([11]);
+    expect(store.subAreas().map((area) => area.id)).toEqual([11]);
+    expect(store.messages().map((message) => message.id)).toEqual(['msg-1', 'msg-3']);
+  });
+
+  it('lets go of ticked sub-areas the new list has none of', async () => {
+    setUp();
+    await load();
+    store.toggleSubArea(SOUND);
+    store.setMainTypes({ NW: false, NM: true });
+    await settle();
+    listRead().flush([MESSAGES[1]]);
     await settle();
     expect(store.subAreaSelection().size).toBe(0);
+    expect(store.messages().map((message) => message.id)).toEqual(['msg-2']);
+  });
+
+  it('keeps the ticked sub-areas when the language changes', async () => {
+    setUp();
+    await load();
+    store.toggleSubArea(SOUND);
+    TestBed.inject(LanguageService).setLanguage('zz');
+    await settle();
+    expect([...store.subAreaSelection()]).toEqual([11]);
+    listRead().flush(MESSAGES);
+    await settle();
+    expect([...store.subAreaSelection()]).toEqual([11]);
+    expect(store.messages().map((message) => message.id)).toEqual(['msg-1']);
+    localStorage.removeItem('niord-info.language');
+  });
+
+  // The rows and the area buttons stay up while the next list is read, and can be pressed.
+  it('keeps a sub-area ticked while the next list was on its way', async () => {
+    setUp();
+    await load();
+    expect(store.messages()).toHaveLength(2);
+    store.setMainTypes({ NW: true, NM: false });
+    await settle();
+    const late = listRead();
+    store.toggleSubArea(SOUND);
+    await settle();
+    expect(store.messages().map((message) => message.id)).toEqual(['msg-1']);
+
+    late.flush([MESSAGES[0], { id: 'msg-3', mainType: 'NW', areas: [BELT] }]);
+    await settle();
+    expect([...store.subAreaSelection()]).toEqual([11]);
+    expect(store.messages().map((message) => message.id)).toEqual(['msg-1']);
+  });
+
+  // A read that failed brought no list, so it says nothing about which areas there are.
+  it('keeps the ticked sub-areas through a read that failed', async () => {
+    setUp();
+    await load();
+    store.toggleSubArea(SOUND);
+    store.setMainTypes({ NW: true, NM: false });
+    await settle();
+    listRead().flush('no', { status: 500, statusText: 'Server Error' });
+    await settle();
+    expect(store.messages()).toEqual([]);
+    expect([...store.subAreaSelection()]).toEqual([11]);
+
+    // Nor does the next one before it has answered, when there are still no rows on screen.
+    store.setMainTypes({ NW: true, NM: true });
+    await settle();
+    expect(store.messages()).toEqual([]);
+    expect([...store.subAreaSelection()]).toEqual([11]);
+    listRead().flush(MESSAGES);
+    await settle();
+    expect([...store.subAreaSelection()]).toEqual([11]);
+    expect(store.messages().map((message) => message.id)).toEqual(['msg-1']);
   });
 
   // The chip narrows the list that is already here; it does not bring a new one.

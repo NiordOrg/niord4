@@ -18,13 +18,16 @@ public at this moment. When there are none, it says _No publications to show_.
 .Downloads: current publications
 image::PublicSiteDownloadsActive.png[Downloads: current publications, 800]
 
-Each publication has one or two links:
+A publication usually has one or two links:
 
 * _Download_ opens the publication in a new tab: its document, usually a PDF, which you can read,
   save or print there, or, for a publication another body publishes, that body's web page. On a
   test site, a PDF says on every page that it is test data (see <<test-site>>).
 * _Browse_ is there for a publication made of messages, such as a weekly edition of the Notices to
   Mariners. It shows the messages of that edition on the site itself (see <<browse-publication>>).
+
+A publication that is only a reference, one the authority's messages refer to but that has no document
+on the site, stands in the list by its title, without a link.
 
 [#historical-publications]
 === Older publications
@@ -44,6 +47,11 @@ image::PublicSiteDownloadsHistorical.png[Downloads: older publications, 800]
 
 The pressed year button shows which year the list is for. The dates are days in the time zone of
 the authority, so a year runs from 1 January to 31 December there.
+
+The page's address holds the tab and the period you chose, so you can reload the page or send its
+address to someone. When you open a publication with _Browse_ and then press your browser's Back
+button, you return to the same tab and period. _Downloads_ in the menu bar opens the page on
+_Active NtM and Publications_ again.
 
 A publication that collects a whole period, such as a yearly accumulated edition of the Notices to
 Mariners, is found here only, under the year it covers: the 2025 edition is listed when you press
@@ -79,4 +87,4 @@ so it is listed in _Details_ and _List_ only; an expired one is drawn (see <<map
 
 _Details_, _List_ and _Map_ in the menu bar keep the publication, so you can see its messages in
 each of the three views. _Downloads_ leaves it; to see the publication again, click _Browse_ there
-once more.
+once more. Your browser's Back button takes you back to the list you clicked _Browse_ in.

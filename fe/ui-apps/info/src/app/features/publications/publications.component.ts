@@ -1,5 +1,7 @@
-import { Component, computed, inject, linkedSignal, ResourceStatus, signal } from '@angular/core';
+import { Component, computed, inject, linkedSignal, ResourceStatus } from '@angular/core';
+import { toSignal } from '@angular/core/rxjs-interop';
 import { httpResource } from '@angular/common/http';
+import { ActivatedRoute, Router } from '@angular/router';
 import { TranslocoPipe } from '@jsverse/transloco';
 import { PublicationListComponent } from './components/publication-list/publication-list.component';
 import { PublicationService } from '../../core/services/publication.service';
@@ -16,6 +18,11 @@ import { AppTab, AppTabList, AppTabPanel, AppTabs } from '../../shared/component
 import { Icon } from '../../shared/icons/icon';
 import { settledValue } from '../../shared/utils/settled-value';
 import { endOfZonedDayMs, startOfZonedDayMs } from '../../shared/utils/zoned-date';
+
+/** A day an address names, or '' for one that is no day of the calendar. */
+function addressDay(value: string | null): string {
+  return value && startOfZonedDayMs(value, 'UTC') !== undefined ? value : '';
+}
 
 @Component({
   selector: 'app-publications',
@@ -82,7 +89,7 @@ import { endOfZonedDayMs, startOfZonedDayMs } from '../../shared/utils/zoned-dat
                   type="date"
                   class="text-input w-40"
                   [value]="startDate()"
-                  (change)="startDate.set(dateValue($event))"
+                  (change)="setDateRange(dateValue($event), endDate())"
                 />
               </span>
 
@@ -96,7 +103,7 @@ import { endOfZonedDayMs, startOfZonedDayMs } from '../../shared/utils/zoned-dat
                   class="text-input w-40"
                   [min]="startDate()"
                   [value]="endDate()"
-                  (change)="endDate.set(dateValue($event))"
+                  (change)="setDateRange(startDate(), dateValue($event))"
                 />
               </span>
 
@@ -141,10 +148,24 @@ export class PublicationsComponent {
   private readonly timeZone = inject(AppConfigService).timeZone;
   private readonly dateFormat = inject(DateFormatService);
 
-  readonly activeTab = signal('active');
+  private readonly router = inject(Router);
+  private readonly route = inject(ActivatedRoute);
+  private readonly query = toSignal(this.route.queryParamMap, { requireSync: true });
+
+  // The tab and the period, as the address names them: `?tab=historical&from=…&to=…`. This page
+  // is gone while the reader browses a publication, so what they chose is kept in the address,
+  // where Back finds it. Each signal is set at once by the reader's choice, which `remember` then
+  // writes, and is read again when the address itself moves.
+  private readonly addressTab = computed(() =>
+    this.query().get('tab') === 'historical' ? 'historical' : 'active',
+  );
+  private readonly addressFrom = computed(() => addressDay(this.query().get('from')));
+  private readonly addressTo = computed(() => addressDay(this.query().get('to')));
+
+  readonly activeTab = linkedSignal<string>(() => this.addressTab());
   /** Both hold what a native date input produces: '' or 'YYYY-MM-DD'. */
-  readonly startDate = signal('');
-  readonly endDate = signal('');
+  readonly startDate = linkedSignal(() => this.addressFrom());
+  readonly endDate = linkedSignal(() => this.addressTo());
 
   readonly ranges: { name: string; start: string; end: string }[];
 
@@ -280,7 +301,9 @@ export class PublicationsComponent {
 
   /** The tab set holds no value until aria has resolved one, which the two tabs always do. */
   selectTab(value: string | undefined): void {
-    if (value) this.activeTab.set(value);
+    if (!value || value === this.activeTab()) return;
+    this.activeTab.set(value);
+    this.remember();
   }
 
   /** A date input reports '' when it is cleared and 'YYYY-MM-DD' otherwise. */
@@ -296,5 +319,24 @@ export class PublicationsComponent {
   setDateRange(start: string, end: string): void {
     this.startDate.set(start);
     this.endDate.set(end);
+    this.remember();
+  }
+
+  /**
+   * Writes the tab and the period into the address, in place of what it said: choosing them is no
+   * step of its own for Back, and moves nothing on the page. What the page opens on is left out.
+   */
+  private remember(): void {
+    void this.router.navigate([], {
+      relativeTo: this.route,
+      queryParams: {
+        tab: this.activeTab() === 'active' ? null : this.activeTab(),
+        from: this.startDate() || null,
+        to: this.endDate() || null,
+      },
+      queryParamsHandling: 'merge',
+      replaceUrl: true,
+      scroll: 'manual',
+    });
   }
 }

@@ -186,13 +186,32 @@ describe('MessageDetailsDialogComponent', () => {
     expect(spinner()).toBeNull();
     // The busy state is the message body's own, so it describes what arrived in it.
     expect(busy().querySelector('app-message-detail-card')).not.toBeNull();
+  });
 
-    // Stepping keeps the message on screen until the next one lands; nothing flashes.
+  // Stepping keeps the message on screen until the next one lands, so on a slow line only a sign
+  // of its own tells the reader that the step was taken.
+  it('shows a small sign of waiting beside the steps while the next message is read', async () => {
+    setUp();
+    await settle();
+    const body = () => el().querySelector('[aria-busy]')!;
+    const signs = () => [...el().querySelectorAll('app-icon[name="lucideLoaderCircle"]')];
+    expectRead('msg-1').flush({ id: 'msg-1', mainType: 'NW' });
+    await settle();
+    expect(signs()).toHaveLength(0);
+
     component.selectNext();
     await settle();
-    expect(busy().getAttribute('aria-busy')).toBe('false');
+    expect(component.msg()?.id).toBe('msg-1');
+    expect(body().getAttribute('aria-busy')).toBe('true');
+    expect(signs()).toHaveLength(1);
+    // Beside the buttons and not in the body, where it would move the text being read.
+    expect(body().contains(signs()[0])).toBe(false);
+    expect(signs()[0].closest('[aria-hidden="true"]')).not.toBeNull();
+
     expectRead('msg-2').flush({ id: 'msg-2', mainType: 'NW' });
     await settle();
+    expect(body().getAttribute('aria-busy')).toBe('false');
+    expect(signs()).toHaveLength(0);
   });
 
   it('steps to the next message and back to the previous one', async () => {
