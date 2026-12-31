@@ -39,7 +39,9 @@ interface MembershipRow {
             <tr>
               <th class="w-20">{{ 'admin.users.membership.column.member' | transloco }}</th>
               <th>{{ 'admin.users.membership.column.name' | transloco }}</th>
-              <th>{{ 'admin.users.membership.column.description' | transloco }}</th>
+              <th class="max-md:hidden">
+                {{ 'admin.users.membership.column.description' | transloco }}
+              </th>
               <th class="w-28">
                 <span class="sr-only">{{
                   'admin.users.membership.column.actions' | transloco
@@ -64,8 +66,12 @@ interface MembershipRow {
                     role="img"
                   ></span>
                 </td>
-                <td>{{ row.list.name }}</td>
-                <td class="text-fg-muted">{{ row.list.description }}</td>
+                <td class="wrap-anywhere">
+                  {{ row.list.name }}
+                  <!-- On a phone the description stands here, so the button stays on the screen. -->
+                  <div class="text-fg-muted md:hidden">{{ row.list.description }}</div>
+                </td>
+                <td class="text-fg-muted max-md:hidden">{{ row.list.description }}</td>
                 <td class="text-right whitespace-nowrap">
                   <button
                     type="button"

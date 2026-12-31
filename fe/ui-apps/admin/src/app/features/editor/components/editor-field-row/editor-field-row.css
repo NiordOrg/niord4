@@ -99,3 +99,10 @@
 .ed-row-editor {
   padding: 6px 6px 16px 142px;
 }
+
+/* On a phone the opened field stands under its label and takes the whole row. */
+@media (width < 48rem) {
+  .ed-row-editor {
+    padding-inline: 0;
+  }
+}

@@ -8,7 +8,6 @@ import type { NamedFilter } from '../models/named-filter.model';
 import { MessagesFacade } from '../services/messages-facade.service';
 import { NamedFiltersFacade } from '../services/named-filters.facade';
 import { MessagesFilterDropdown } from './messages-filter-dropdown';
-import { ConfirmService } from '../../../shared/services/confirm.service';
 import { provideTestTransloco } from '../../../shared/testing/transloco-testing';
 
 interface NamedFilterMenuItem extends MenuItem {
@@ -56,8 +55,6 @@ function setup(opts: {
       { provide: AuthFacade, useValue: auth },
       { provide: NamedFiltersFacade, useValue: namedFiltersFacade },
       { provide: MessagesFacade, useValue: messages },
-      // The component mounts the root-bound <app-confirm>, which injects ConfirmService.
-      ConfirmService,
     ],
   });
 

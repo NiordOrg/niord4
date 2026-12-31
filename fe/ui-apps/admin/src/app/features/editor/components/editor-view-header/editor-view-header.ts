@@ -20,6 +20,7 @@ import { EditorFacade } from '../../services/editor-facade';
  * the edit / status / history / comments views so the chrome stays identical between them. Save
  * lives HERE (not on the edit form) because the save-gate spans the whole editor: unsaved edits
  * survive tab switches, so the user must be able to save the working copy from any tab.
+ * On a phone the row wraps: back, reload and the title, then the save state, then the buttons.
  * View-owned trailing actions (the edit form's narrow-Preview button) project into the
  * `[headerActions]` slot after the Save button.
  *
@@ -33,7 +34,7 @@ import { EditorFacade } from '../../services/editor-facade';
   providers: [ConfirmService],
   template: `
     <header
-      class="flex items-center gap-3 border-b border-surface-200 px-4 py-2 dark:border-surface-700"
+      class="flex items-center gap-3 border-b border-surface-200 px-4 py-2 max-md:flex-wrap max-md:gap-y-1 dark:border-surface-700"
     >
       <button type="button" class="btn-tertiary" (click)="back()">
         <app-icon name="lucideArrowLeft" />
@@ -52,7 +53,7 @@ import { EditorFacade } from '../../services/editor-facade';
         </button>
       }
 
-      <div class="flex min-w-0 flex-1 items-center gap-2">
+      <div class="flex min-w-0 flex-1 items-center gap-2 max-md:min-w-40">
         <span class="truncate font-semibold">
           {{ title() || ('editor.header.untitled' | transloco) }}
         </span>
@@ -67,7 +68,7 @@ import { EditorFacade } from '../../services/editor-facade';
            stored message back to its loaded value clears the unsaved state. -->
       @if (facade.editable()) {
         <span
-          class="flex items-center gap-1.5 text-sm"
+          class="flex items-center gap-1.5 text-sm max-md:w-full"
           [class.text-warning]="facade.hasUnsavedChanges()"
           [class.text-fg-subtle]="!facade.hasUnsavedChanges()"
         >

@@ -2,5 +2,10 @@
   <div class="mb-1 font-medium">{{ subjectText() }}</div>
 }
 @if (details()) {
-  <div class="message-details-html" [innerHTML]="details() | safeMessageHtml"></div>
+  <!-- Wide content scrolls sideways in this box. `shrink-0`: a grid card cuts its text off at the
+       card's height, and would otherwise shrink this box and let it scroll up and down instead. -->
+  <div
+    class="message-details-html shrink-0 overflow-x-auto"
+    [innerHTML]="details() | safeMessageHtml"
+  ></div>
 }

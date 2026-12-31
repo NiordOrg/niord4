@@ -1,5 +1,7 @@
 @if (editing()) {
-  <div class="flex flex-col gap-2">
+  <!-- `data-editing`: on a phone the table row (schedule-view.html) puts the open editor on a line of
+       its own under the name. -->
+  <div class="flex flex-col gap-2" data-editing>
     @for (interval of draft(); track $index) {
       @if (interval.locked && interval.original) {
         <!-- A period from an earlier day: kept as stored, edited on the day it starts. -->
@@ -15,7 +17,7 @@
           role="group"
           [attr.aria-describedby]="inError ? errorIdPrefix + '-' + $index : null"
         >
-          <div class="flex items-center justify-end gap-2">
+          <div class="flex items-center justify-end gap-2 max-md:flex-wrap">
             <app-time-field
               class="w-28"
               [value]="interval.from"
@@ -46,7 +48,7 @@
         </div>
       }
     }
-    <div class="flex items-center justify-end gap-2">
+    <div class="flex items-center justify-end gap-2 max-md:flex-wrap">
       <button type="button" class="btn-secondary" (click)="addInterval()">
         <app-icon name="lucidePlus" class="mr-1 text-xs" />
         {{ 'schedule.editor.add' | transloco }}

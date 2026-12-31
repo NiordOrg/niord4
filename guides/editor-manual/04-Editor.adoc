@@ -133,7 +133,8 @@ first.
 |===
 
 On the _Edit_ tab, when the browser window is 1080 pixels wide or narrower, the header also has a
-*Preview* button, which opens the live preview in a panel from the right.
+*Preview* button, which opens the live preview in a panel from the right. On a phone the state of the
+message and the buttons stand on lines of their own below the title.
 
 [#editor-live-preview]
 ==== Live Preview and Status

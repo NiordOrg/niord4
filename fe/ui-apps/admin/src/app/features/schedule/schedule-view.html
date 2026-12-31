@@ -154,6 +154,7 @@
                   </tr>
                 }
                 <tr
+                  class="max-md:has-[[data-editing]]:grid max-md:has-[[data-editing]]:grid-cols-[minmax(0,1fr)]"
                   (mouseenter)="hoveredAreaId.set(row.fap.area.id)"
                   (mouseleave)="hoveredAreaId.set(undefined)"
                 >
@@ -191,7 +192,7 @@
           />
         </app-ol-map>
         <app-ol-layer-switcher
-          class="absolute bottom-2 left-2 z-10"
+          class="absolute bottom-2 left-2 z-10 max-md:bottom-10"
           [title]="'messages.map.layerSwitcher.title' | transloco"
         />
       </div>

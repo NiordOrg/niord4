@@ -68,7 +68,7 @@ import { captureMapThumbnail } from '../../util/map-thumbnail.util';
               </app-ol-map>
             </div>
             <app-ol-layer-switcher
-              class="pointer-events-auto absolute bottom-2 left-2 z-10"
+              class="pointer-events-auto absolute bottom-2 left-2 z-10 max-md:bottom-10"
               [title]="'messages.map.layerSwitcher.title' | transloco"
             />
           </div>

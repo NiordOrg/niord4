@@ -261,7 +261,7 @@ export type GeometryEditType = 'features' | 'feature' | 'message';
           }
         </app-card>
         <app-ol-layer-switcher
-          class="pointer-events-auto mt-auto shrink-0"
+          class="pointer-events-auto mt-auto shrink-0 max-md:mb-8 max-md:self-start"
           [title]="'messages.map.layerSwitcher.title' | transloco"
         />
       </div>

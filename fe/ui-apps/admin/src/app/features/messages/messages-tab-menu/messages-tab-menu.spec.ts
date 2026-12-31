@@ -1,9 +1,11 @@
+import { OverlayContainer } from '@angular/cdk/overlay';
 import { TestBed } from '@angular/core/testing';
 import { Component, signal } from '@angular/core';
 import { provideRouter, Router } from '@angular/router';
 import { describe, expect, it } from 'vitest';
 
 import { LocaleFormatService } from '../../../core/main-shell/services/locale-format.service';
+import { ConfirmService } from '../../../shared/services/confirm.service';
 import { MessagesActionMenu } from '../messages-action-menu/messages-action-menu';
 import { MessagesFilterDropdown } from '../messages-filter-dropdown/messages-filter-dropdown';
 import { MessageSelectionService } from '../services/message-selection.service';
@@ -45,6 +47,7 @@ function setup(count: number, formatter: (n: number) => string = (n) => String(n
       // the URL via the Router.events stream.
       provideRouter([{ path: '**', children: [] }]),
       provideTestTransloco(),
+      ConfirmService,
       { provide: MessageSelectionService, useValue: selection },
       { provide: LocaleFormatService, useValue: localeFormat },
     ],
@@ -174,6 +177,29 @@ describe('MessagesTabMenu — mobile burger', () => {
     expect(component.burgerOpen()).toBe(true);
     document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
     expect(component.burgerOpen()).toBe(false);
+  });
+
+  it('stays open for a click in a menu or a window opened from it', () => {
+    const { component } = setup(0);
+    component.toggleBurger();
+    // A menu entry leaves the document while its click is still on the way up.
+    const entry = document.createElement('button');
+    entry.addEventListener('click', () => entry.remove());
+    TestBed.inject(OverlayContainer).getContainerElement().append(entry);
+    entry.click();
+    expect(component.burgerOpen()).toBe(true);
+  });
+
+  it('keeps the menus, and with them their open windows, when the panel closes', () => {
+    const { component, fixture } = setup(0);
+    const menus = () => fixture.nativeElement.querySelectorAll('app-messages-action-menu').length;
+    expect(menus()).toBe(1);
+    component.toggleBurger();
+    fixture.detectChanges();
+    expect(menus()).toBe(2);
+    component.closeBurger();
+    fixture.detectChanges();
+    expect(menus()).toBe(2);
   });
 
   it('Escape key is a no-op when the burger is already closed', () => {

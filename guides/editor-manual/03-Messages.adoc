@@ -25,6 +25,10 @@ Under the header, a bar holds the five views in the middle, _Table_, _Grid_, _De
 _Selection_, and at its right the _Filter_ menu and the _Actions_ menu. The panels of the filters
 you use appear above the list.
 
+On a phone the views and the two menus stand behind a menu button at the left of the bar, beside the
+name of the view you are in. It opens a list of the views, with the _Filter_ and _Actions_ menus below them. The list stays
+open while you use the two menus; tap outside it to close it.
+
 The address of the page in the browser holds your filter. You can bookmark it, or copy it and send
 it to someone, and switching between the views keeps the filter.
 
@@ -912,7 +916,7 @@ others.
 
 * _New Tag_ adds a row at the top of the list. Type the _Tag Name_, choose who shares it (private,
   domain or public), set an _Expiry Date_ if the tag should be deleted by itself, tick _Locked_ if
-  its messages should not change, and click the tick to save it.
+  its messages should not change, and click the tick or press Enter to save it.
 * _Edit tag_ (the pencil) changes the tag's sharing, expiry date and lock. A tag's name cannot be
   changed once it is created.
 * _Copy tag_ adds a new row filled in from the tag, without its lock, for you to name and save.

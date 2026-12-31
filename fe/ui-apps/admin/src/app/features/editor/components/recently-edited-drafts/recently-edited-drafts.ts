@@ -36,20 +36,26 @@ import { MessageEditShortcutService } from '../../../messages/services/message-e
         <table class="niord-table">
           <tbody>
             @for (draft of drafts(); track draft.id) {
-              <tr class="row-interactive">
+              <!-- On a phone the title stands whole under the badge: titles begin with the same
+                   area, and cut off beside the badge they all read alike. -->
+              <tr
+                class="row-interactive max-md:grid max-md:grid-cols-[minmax(0,1fr)_auto] max-md:border-b max-md:border-surface-200 max-md:last:border-b-0 max-md:*:border-b-0"
+              >
                 <td class="w-px whitespace-nowrap">
                   <app-message-id-badge [message]="draft" />
                 </td>
-                <td class="max-w-0">
+                <td class="max-w-0 max-md:row-start-2 max-md:max-w-none max-md:pt-0">
                   <button
                     type="button"
-                    class="block w-full truncate text-left hover:underline"
+                    class="block w-full truncate text-left hover:underline max-md:whitespace-normal"
                     (click)="openDetails(draft.id)"
                   >
                     {{ titleOf(draft) || ('messages.common.untitled' | transloco) }}
                   </button>
                 </td>
-                <td class="w-px whitespace-nowrap">
+                <td
+                  class="w-px whitespace-nowrap max-md:row-span-2 max-md:w-auto max-md:self-center"
+                >
                   <button
                     type="button"
                     class="icon-button text-xs"

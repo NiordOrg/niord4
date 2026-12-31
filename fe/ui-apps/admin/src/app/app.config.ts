@@ -97,7 +97,7 @@ export const appConfig: ApplicationConfig = {
     // tab; the dialog hides it when the token is absent.
     { provide: AREA_GEOMETRY_SOURCE, useExisting: MessagesAreaGeometrySource },
     // Root ConfirmService for root-provided consumers (e.g. NamedFiltersFacade);
-    // the root <app-confirm> (mounted in messages-filter-dropdown) renders it.
+    // the root <app-confirm> (mounted in messages-tab-menu) renders it.
     // Components that re-provide their own ConfirmService mount their own <app-confirm>.
     ConfirmService,
     {

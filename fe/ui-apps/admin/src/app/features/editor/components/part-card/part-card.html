@@ -93,7 +93,7 @@
               </app-ol-map>
               <!-- Bottom-left: the top edge is taken by the edit buttons, the middle by the empty-geometry hint. -->
               <app-ol-layer-switcher
-                class="absolute bottom-2 left-2 z-10"
+                class="absolute bottom-2 left-2 z-10 max-md:bottom-10"
                 [title]="'messages.map.layerSwitcher.title' | transloco"
               />
               @if (coordinateLineCount() === 0) {
@@ -104,7 +104,9 @@
                 </span>
               }
               @if (facade.editableNow()) {
-                <div class="absolute top-2 right-2 z-10 flex gap-2">
+                <div
+                  class="absolute top-2 right-2 z-10 flex max-w-[calc(100%-1rem)] flex-wrap justify-end gap-2"
+                >
                   <button
                     type="button"
                     class="btn-secondary shadow"
