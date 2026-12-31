@@ -252,7 +252,7 @@ public class IssueArchiveStreamITTest extends ITTest {
     }
 
     /**
-     * A document whose name carries a comma comes back, on both writers.
+     * A document whose name carries a comma comes back.
      *
      * "EfS uge 27, 2026.pdf" is an ordinary name and nothing refuses it. The
      * published name is carried into the archived file's own name, and the column
@@ -262,10 +262,9 @@ public class IssueArchiveStreamITTest extends ITTest {
      * archived correctly and was sitting on disk. Nothing said why: the refusal is
      * deliberately the same for every cause.
      *
-     * Two entries are read, because two writers compose the column: the hand
-     * replacement archives the released bytes, and an amend archives what the issue
-     * has. The first release archives nothing: the uploaded document stays where it
-     * is, and a copy would offer a replaced document that never was.
+     * The hand replacement archives the released bytes. The first release and the
+     * amend archive nothing: both leave the uploaded document where it is, and a
+     * copy would offer a replaced document that never was.
      */
     @Test
     @Transactional
@@ -316,12 +315,13 @@ public class IssueArchiveStreamITTest extends ITTest {
                 "one archived file was listed as more than one, so the column was split inside a name");
         assertEquals(named, archive.getFiles().get(0).getFileName());
 
-        IssueArchiveService.ArchivedFile fromAmend =
-                archives.resolve(published, amendOf(published, "never rendered").getId(), "da");
-        assertEquals(named, fromAmend.fileName(),
-                "the archived document is offered under a name the comma was cut out of");
+        IssueAuditEntry amendment = amendOf(published, "never rendered");
+        assertRefused("an amend keeps an uploaded document, so it replaced none",
+                () -> archives.resolve(published, amendment.getId(), "da"));
+        PublicationIssueDesc live = published.getDescs().get(0);
+        assertEquals(named, live.getFileName(), "the amend renamed the uploaded document");
         assertEquals(PdfFixtures.withHeader("the corrected edition"),
-                RepoRows.readText(store, fromAmend.file().path()));
+                RepoRows.readText(store, live.getFilePath()));
     }
 
     /**
