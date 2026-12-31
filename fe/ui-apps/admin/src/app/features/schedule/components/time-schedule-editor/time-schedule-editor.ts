@@ -1,4 +1,13 @@
-import { Component, computed, effect, inject, input, signal, untracked } from '@angular/core';
+import {
+  Component,
+  computed,
+  DestroyRef,
+  effect,
+  inject,
+  input,
+  signal,
+  untracked,
+} from '@angular/core';
 import { TranslocoPipe, translateSignal } from '@jsverse/transloco';
 
 import { Icon } from '../../../../shared/icons/icon';
@@ -15,6 +24,7 @@ import {
 import type { FiringAreaPeriods, FiringPeriod } from '../../models/firing-area-periods.model';
 import { ScheduleApiService } from '../../services/api/schedule-api.service';
 import { FiringPeriodFormatter } from '../../services/firing-period-formatter';
+import { type OpenPeriodRow, OpenPeriodRows } from '../../services/open-period-rows';
 
 /**
  * A draft interval while editing — the time-only pickers bind to Date values. A row seeded from a
@@ -68,6 +78,11 @@ let nextEditorId = 0;
  * deletes a period of the day that the save leaves out only when it is one of those, so a period
  * another tab added after this one loaded the day is kept.
  *
+ * **New search results.** While the row is open, a new result of the day (the name filter was typed
+ * in) changes nothing in it; its periods are shown once the row is closed without a save. The page
+ * closes the open rows itself, after its question, before it shows another day or other areas:
+ * the editor enters itself in {@link OpenPeriodRows} while it is open.
+ *
  * **Order.** A row that does not end after it starts is flagged inline and Save is held back; this
  * includes a period stored backwards by the editor before that check existed, which is flagged the
  * moment its day is opened. The backend refuses such a period too. Such a stored row's line names
@@ -95,9 +110,12 @@ export class TimeScheduleEditor {
   private readonly formatter = inject(FiringPeriodFormatter);
   private readonly domain = inject(DomainService);
   private readonly discardConfirm = inject(DiscardConfirmService);
+  private readonly openRows = inject(OpenPeriodRows);
 
   readonly firingAreaPeriods = input.required<FiringAreaPeriods>();
   readonly date = input.required<Date>();
+  /** The row still shows the periods of the day before `date`: it cannot be opened yet. */
+  readonly dayLoading = input(false);
 
   protected readonly editing = signal(false);
   protected readonly saving = signal(false);
@@ -112,6 +130,10 @@ export class TimeScheduleEditor {
       .map((p) => p.id)
       .filter((id): id is number => typeof id === 'number'),
   );
+  /** The periods of a search result that came while the row was open. */
+  private newerPeriods: readonly FiringPeriod[] | undefined;
+  /** This editor's entry among the page's open rows, while it is open. */
+  private openRow: OpenPeriodRow | undefined;
   protected readonly draft = signal<readonly DraftInterval[]>([]);
   /** The rows the edit opened with. */
   private readonly seededDraft = signal<readonly DraftInterval[]>([]);
@@ -169,15 +191,19 @@ export class TimeScheduleEditor {
   protected readonly errorIdPrefix = `firing-period-error-${nextEditorId++}`;
 
   constructor() {
-    // When the row's source object changes (a new search result), exit edit and
-    // show the fresh server periods.
+    // When the row's source object changes (a new search result), show the fresh server
+    // periods; an open row keeps what was typed and takes them when it is closed.
     effect(() => {
       const fap = this.firingAreaPeriods();
       untracked(() => {
-        this.closeEditor();
-        this.periods.set(fap.firingPeriods);
+        if (this.editing()) {
+          this.newerPeriods = fap.firingPeriods;
+        } else {
+          this.periods.set(fap.firingPeriods);
+        }
       });
     });
+    inject(DestroyRef).onDestroy(() => this.leaveOpenRows());
   }
 
   protected formatPeriod(period: FiringPeriod): string {
@@ -191,7 +217,7 @@ export class TimeScheduleEditor {
 
   protected startEdit(): void {
     const zone = this.timeZone();
-    if (!zone) return;
+    if (!zone || this.dayLoading()) return;
     const dayStart = wallClockToInstant(this.date(), 0, 0, 0, zone).getTime();
     const seed = this.periods().map((p): DraftInterval => {
       const row: DraftInterval = {
@@ -205,6 +231,17 @@ export class TimeScheduleEditor {
     this.draft.set(rows);
     this.seededDraft.set(rows);
     this.editing.set(true);
+    this.openRow = {
+      areaId: this.firingAreaPeriods().area.id,
+      changed: () => this.draftChanged(),
+      close: () => this.closeEditor(),
+    };
+    this.openRows.add(this.openRow);
+  }
+
+  private leaveOpenRows(): void {
+    if (this.openRow) this.openRows.remove(this.openRow);
+    this.openRow = undefined;
   }
 
   protected addInterval(): void {
@@ -239,6 +276,9 @@ export class TimeScheduleEditor {
   }
 
   private closeEditor(): void {
+    this.leaveOpenRows();
+    if (this.newerPeriods) this.periods.set(this.newerPeriods);
+    this.newerPeriods = undefined;
     this.editing.set(false);
     this.draft.set([]);
     this.seededDraft.set([]);
@@ -262,11 +302,16 @@ export class TimeScheduleEditor {
       // a period another tab added after this one loaded.
       loadedPeriodIds: this.loadedPeriodIds(),
     };
+    const edit = this.seededDraft();
     this.saving.set(true);
     this.api.updateFiringAreaPeriods(payload, date.valueOf()).subscribe({
       next: (saved) => {
-        this.periods.set(saved.firingPeriods);
         this.saving.set(false);
+        // The row was given up while the save ran, and the page is on another day.
+        if (date.valueOf() !== this.date().valueOf()) return;
+        this.newerPeriods = saved.firingPeriods;
+        // Given up and opened again meanwhile: what is typed there now is not what was saved.
+        if (this.editing() && this.seededDraft() !== edit) return;
         this.closeEditor();
       },
       error: () => {

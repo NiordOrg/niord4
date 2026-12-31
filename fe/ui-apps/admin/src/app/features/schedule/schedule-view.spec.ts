@@ -57,6 +57,7 @@ class StubLayerSwitcher {
 class StubTimeScheduleEditor {
   readonly firingAreaPeriods = input<unknown>();
   readonly date = input<Date>();
+  readonly dayLoading = input(false);
 }
 @Component({ selector: 'app-confirm', template: `` })
 class StubConfirm {}
@@ -86,8 +87,9 @@ interface FacadeStub {
   error: ReturnType<typeof signal<boolean>>;
   rows: ReturnType<typeof signal<readonly ScheduleRow[]>>;
   firingAreas: ReturnType<typeof signal<readonly AreaRef[]>>;
+  dayLoading: ReturnType<typeof signal<boolean>>;
   offsetDate: ReturnType<typeof vi.fn>;
-  setDate: ReturnType<typeof vi.fn>;
+  selectDay: ReturnType<typeof vi.fn>;
   retry: ReturnType<typeof vi.fn>;
 }
 
@@ -100,8 +102,9 @@ function makeFacade(): FacadeStub {
     error: signal(false),
     rows: signal<readonly ScheduleRow[]>([]),
     firingAreas: signal<readonly AreaRef[]>([]),
+    dayLoading: signal(false),
     offsetDate: vi.fn(),
-    setDate: vi.fn(),
+    selectDay: vi.fn(),
     retry: vi.fn(),
   };
 }
@@ -324,10 +327,10 @@ describe('ScheduleView', () => {
       .componentInstance as StubDatePicker;
     const day = new Date(2026, 0, 2, 12);
     picker.valueChange.emit(day);
-    expect(facade.setDate).toHaveBeenCalledWith(day);
+    expect(facade.selectDay).toHaveBeenCalledWith(day);
     // The `$event &&` guard swallows a cleared date.
     picker.valueChange.emit(undefined);
-    expect(facade.setDate).toHaveBeenCalledTimes(1);
+    expect(facade.selectDay).toHaveBeenCalledTimes(1);
   });
 
   it('the tree-picker selection and the chip removal both flow through the facade', () => {

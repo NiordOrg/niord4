@@ -12,6 +12,7 @@ import { provideTestSessionZone, wallClockIn } from '../../../../shared/testing/
 import type { FiringAreaPeriods, FiringPeriod } from '../../models/firing-area-periods.model';
 import { ScheduleApiService } from '../../services/api/schedule-api.service';
 import { FiringPeriodFormatter } from '../../services/firing-period-formatter';
+import { OpenPeriodRows } from '../../services/open-period-rows';
 import { TimeScheduleEditor } from './time-schedule-editor';
 
 interface Internals {
@@ -59,6 +60,7 @@ function setup(
     providers: [
       provideTestTransloco(),
       provideTestSessionZone(timeZone ?? undefined),
+      OpenPeriodRows,
       { provide: ScheduleApiService, useValue: { updateFiringAreaPeriods: update } },
       { provide: NotificationService, useValue: { success: vi.fn(), error: vi.fn() } },
       { provide: DiscardConfirmService, useValue: discard },
@@ -737,6 +739,30 @@ describe('TimeScheduleEditor', () => {
     expect(update).toHaveBeenCalledTimes(1);
     expect(comp.editing()).toBe(false);
     expect(discard.confirmDiscard).not.toHaveBeenCalled();
+  });
+
+  it('a new search result changes nothing in an open row, and is shown once the row is closed', async () => {
+    const stored = { fromDate: '2026-06-15T07:00:00.000Z', toDate: '2026-06-15T09:00:00.000Z' };
+    const { fixture, comp, update } = setup([{ id: 5, ...stored }]);
+    comp.startEdit();
+    comp.setTo(0, entered(11, 0));
+
+    const fresh: FiringAreaPeriods = {
+      area: AREA,
+      firingPeriods: [
+        { id: 5, ...stored },
+        { id: 6, ...stored },
+      ],
+    };
+    fixture.componentRef.setInput('firingAreaPeriods', fresh);
+    fixture.detectChanges();
+    expect(comp.editing()).toBe(true);
+    expect(shownClock(comp.draft()[0].to)).toBe('11:00');
+
+    await comp.cancel();
+    expect(comp.editing()).toBe(false);
+    expect(comp.periods().map((p) => p.id)).toEqual([5, 6]);
+    expect(update).not.toHaveBeenCalled();
   });
 
   it('refuses to edit or save with no session domain zone', () => {
