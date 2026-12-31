@@ -33,11 +33,13 @@ import {
 let noteSeq = 0;
 
 /**
- * A path as the server looks it up: whatever its case, and without the one leading slash that a
- * stored path may have and the catalog's paths never do.
+ * A path as the server looks it up: whatever its case, and a template's without one leading slash,
+ * which FreeMarker drops. A script's path is looked up as it is written, so a slash before it is
+ * not found.
  */
 function lookupPath(path: string): string {
-  return path.replace(/^\//, '').toLowerCase();
+  const lower = path.toLowerCase();
+  return lower.endsWith('.ftl') ? lower.replace(/^\//, '') : lower;
 }
 
 /**

@@ -112,9 +112,10 @@ and three capability flags — **Publish** (promulgate by default), **AtoNs** an
   `DATE ASC`, `DATE DESC`) sent verbatim. Blank persists as null; a stored value outside the six
   renders blank rather than being forced to a default.
 - The time-zone options (`timeZoneOptions`, shared with the scheduled mailing-list trigger) are `UTC`,
-  which browsers leave out of their own list, and `Intl.supportedValuesOf('timeZone')`, with a
-  persisted-but-missing zone (an alias or a deprecated id) prepended so it still displays and survives
-  an untouched save.
+  which Chromium leaves out of its own list, and `Intl.supportedValuesOf('timeZone')`, each zone once
+  and under its present name: Chromium lists some zones under a former one, which the `RENAMED_ZONES`
+  table replaces. A persisted zone the list lacks (an alias, a former name or a deprecated id) is
+  prepended, so it still displays and survives an untouched save.
 - `inKeycloak` and `firingSchedule` are backend-derived and read-only — the form never sends them. A
   firing schedule is attached from the Firing Schedules section, not here.
 - Save reduces the pickers to minimal references — `{id}` for areas and categories, `{seriesId}` for
