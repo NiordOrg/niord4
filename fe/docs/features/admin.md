@@ -87,6 +87,11 @@ setting (1,998, since the value is stored as JSON with its two quotes in the col
 is cut: a longer text stays in the field, the line turns red and says by how much, and Save waits
 until it fits. The backend answers a longer value that still arrives with 400 naming the limit.
 
+**A required name.** Where Save, or OK, asks for the name in one language (the default one for areas,
+sources and template categories; the first of the configured list for mailing lists and template
+parameters), `<app-required-name-hint>` under the name inputs names that language while only another
+one is filled.
+
 **Per-language text** follows the configured language list in either of two shapes, and the
 difference is load-bearing. Sources and Mailing lists pad the record's descs to every configured language in
 configured-list order through `padAndOrderDescs`
@@ -271,8 +276,8 @@ on the client; the realm holds operators, not end users, so one fetch is fine.
   toolbar (the URL and realm come from the live Keycloak adapter, with `niord` as a last-resort
   realm fallback).
 - The password field is **write-only**: blank means unchanged and stays off the wire. The three
-  required-action checkboxes (update profile, update password, verify email) are sent **on create
-  only**; they cannot be re-applied through this form. A password sent together with
+  required-action checkboxes (update profile, update password, verify email) are shown and sent **on
+  create only**; they cannot be re-applied through this form. A password sent together with
   `UPDATE_PASSWORD` is set as a temporary one, so Keycloak asks for a new one at the first sign-in.
   A password sent without actions, as on every edit, is temporary too while the account still has
   `UPDATE_PASSWORD` pending, so the user is still asked; a request that names actions decides by those.
@@ -293,7 +298,9 @@ on the client; the realm holds operators, not end users, so one fetch is fine.
   server-side, so switching domain changes which groups and memberships are visible. Only active
   groups can be joined; groups the user already belongs to are pruned from the available tree, but
   a joined parent's still-unjoined children surface in its place. Re-parenting groups is not
-  possible here. A join or leave that is not carried out is never shown as done: the backend
+  possible here. Leaving a group asks first when the open user is the one signed in, by username, since
+  it can take away the right to join again; anybody else leaves at once. A join or leave that is not
+  carried out is never shown as done: the backend
   answers 403 (the group or the user is above the caller's own roles, or Keycloak refused), 404 (no
   such user or group) or 502 (Keycloak failed or could not be reached) with a sentence, which the
   error toast shows.

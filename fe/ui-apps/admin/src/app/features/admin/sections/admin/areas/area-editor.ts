@@ -15,6 +15,7 @@ import type { Geometry } from 'geojson';
 import { APP_CONFIG } from '../../../../../core/config/app-config.token';
 import { EditorFieldsGrid } from '../../../components/editor-fields-grid/editor-fields-grid';
 import { LocalizedTextInput } from '../../../components/localized-text-input/localized-text-input';
+import { RequiredNameHint } from '../../../components/required-name-hint/required-name-hint';
 import { EDITOR_FIELD_CANDIDATES } from '../../../utils/editor-field-candidates';
 import { DomainFacade } from '../../../../../core/domain/facades/domain.facade';
 import { LanguageService } from '../../../../../core/main-shell/services/language.service';
@@ -93,6 +94,7 @@ const EMPTY: AreaFormModel = {
   imports: [
     FormField,
     LocalizedTextInput,
+    RequiredNameHint,
     EditorFieldsGrid,
     Icon,
     Dialog,
@@ -131,6 +133,7 @@ export class AreaEditor {
 
   /** Configured model languages (N-language) for the per-language name inputs. */
   protected readonly languages = this.language.modelLanguages;
+  protected readonly defaultLanguage = this.language.defaultLanguage;
 
   private readonly formModel = signal<AreaFormModel>(EMPTY);
   protected readonly form = form(this.formModel, (path) => {
@@ -152,6 +155,9 @@ export class AreaEditor {
 
   /** The per-language names (dynamic keys aren't addressable as Signal-Forms fields — managed here). */
   protected readonly names = computed(() => this.formModel().names);
+  protected readonly nameEntries = computed(() =>
+    Object.entries(this.names()).map(([lang, name]) => ({ lang, name })),
+  );
 
   /** The chosen additional editor fields (kept outside the Signal-Forms model — a set toggle). */
   protected readonly editorFields = signal<readonly string[]>([]);

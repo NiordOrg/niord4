@@ -252,7 +252,7 @@
     "steps": "Users tab: click the pencil 'Edit user' on the 'editor' user; nothing is saved",
     "crop": "the 'Edit User' side drawer on its 'User details' tab, in a window 580 px tall",
     "needsData": "the local realm user 'editor'",
-    "note": "First Name and Last Name are separate fields. The password placeholder reads 'Leave blank to keep the current password'. Required actions: Update Profile, Update Password, Verify Email. One of the 12 old images opened."
+    "note": "First Name and Last Name are separate fields. The password placeholder reads 'Leave blank to keep the current password'. To be taken again: the required actions are no longer shown for a user who exists. One of the 12 old images opened."
   },
   {
     "manual": "admin-manual", "chapterFile": "07-Users.adoc", "line": 102, "file": "UserGroupsPanel.png",

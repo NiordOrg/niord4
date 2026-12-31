@@ -41,7 +41,8 @@ image::SourcesEditPage.png[The Edit Source drawer, 324]
 | Name
 | The name of the source, with a field for each language the deployment writes its messages in
   (the flag before each field shows which). The name in the deployment's default language, a
-  setting of the system administrator (English unless it is changed), is required.
+  setting of the system administrator (English unless it is changed), is required. While only another
+  language is filled, a line below the fields says which language still needs a name.
 
 | Abbreviation
 | The official abbreviation of the source, in each language. It is optional.

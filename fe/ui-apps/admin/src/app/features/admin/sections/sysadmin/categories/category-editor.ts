@@ -29,6 +29,7 @@ import {
   CategoriesAdminApiService,
 } from '../../../services/api/categories-admin-api.service';
 import { LocalizedTextInput } from '../../../components/localized-text-input/localized-text-input';
+import { RequiredNameHint } from '../../../components/required-name-hint/required-name-hint';
 import { EDITOR_FIELD_CANDIDATES } from '../../../utils/editor-field-candidates';
 import { RefusalNoticeService } from '../../../services/refusal-notice.service';
 import { CategoryTemplateResultDialog } from './category-template-result-dialog';
@@ -87,6 +88,7 @@ const EMPTY: CategoryFormModel = {
   imports: [
     FormField,
     LocalizedTextInput,
+    RequiredNameHint,
     EditorFieldsGrid,
     DomainMultiselectField,
     TemplateParamsField,
@@ -123,6 +125,7 @@ export class CategoryEditor {
   protected readonly stdTemplateFieldCandidates = STD_TEMPLATE_FIELDS;
   protected readonly categoryTypes = CATEGORY_TYPES;
   protected readonly languages = this.language.modelLanguages;
+  protected readonly defaultLanguage = this.language.defaultLanguage;
 
   private readonly formModel = signal<CategoryFormModel>(EMPTY);
   protected readonly form = form(this.formModel);
@@ -135,6 +138,9 @@ export class CategoryEditor {
   protected readonly scriptResourcePaths = signal<readonly string[]>([]);
 
   protected readonly names = computed(() => this.formModel().names);
+  protected readonly nameEntries = computed(() =>
+    Object.entries(this.names()).map(([lang, name]) => ({ lang, name })),
+  );
   protected readonly isTemplate = computed(() => this.formModel().type === 'TEMPLATE');
   /** Read-only parent name shown in add-mode only (reparent is drag-and-drop only). */
   protected readonly parentName = computed<string>(

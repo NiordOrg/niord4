@@ -16,6 +16,7 @@ import { NotificationService } from '../../../../../core/notifications/notificat
 import { Drawer } from '../../../../../shared/components/drawer/drawer';
 import { Icon } from '../../../../../shared/icons/icon';
 import { LocalizedTextInput } from '../../../components/localized-text-input/localized-text-input';
+import { RequiredNameHint } from '../../../components/required-name-hint/required-name-hint';
 import { padAndOrderDescs } from '../../../utils/localized-descs';
 import { MailingListsApiService } from '../../../services/api/mailing-lists-api.service';
 import { RefusalNoticeService } from '../../../services/refusal-notice.service';
@@ -55,6 +56,7 @@ interface MailingListFormModel {
     FormField,
     Icon,
     LocalizedTextInput,
+    RequiredNameHint,
     TriggerCard,
     TriggerTestDialog,
     TranslocoPipe,

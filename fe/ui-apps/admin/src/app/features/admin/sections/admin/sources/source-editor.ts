@@ -19,6 +19,7 @@ import {
   lengthError,
 } from '../../../../../shared/forms/length-counter/length-counter';
 import { LocalizedTextInput } from '../../../components/localized-text-input/localized-text-input';
+import { RequiredNameHint } from '../../../components/required-name-hint/required-name-hint';
 import {
   Source,
   SourceDesc,
@@ -52,7 +53,7 @@ interface SourceFormModel {
  */
 @Component({
   selector: 'app-source-editor',
-  imports: [Drawer, FormField, LengthCounter, LocalizedTextInput, TranslocoPipe],
+  imports: [Drawer, FormField, LengthCounter, LocalizedTextInput, RequiredNameHint, TranslocoPipe],
   templateUrl: './source-editor.html',
   host: { class: 'contents' },
 })
@@ -69,6 +70,7 @@ export class SourceEditor {
   readonly closed = output<void>();
 
   protected readonly saving = signal(false);
+  protected readonly defaultLanguage = this.languageSettings.defaultLanguage;
 
   private readonly formModel = signal<SourceFormModel>({ active: true, descs: [] });
   protected readonly form = form(this.formModel, (path) => {
