@@ -334,6 +334,27 @@ class AdminDataRulesITTest extends ImportRoundTripSupport {
         assertEquals(List.of("alpha", "Bravo"), templates(u, "en", 2), "the first two of the alphabet");
     }
 
+    /**
+     * A name is compared word by word, so the names that start with the same word stand together: "Fyr slukket" before
+     * "Fyrskib". Capital letters part no such group.
+     */
+    @Test
+    void theTemplatesThatStartWithTheSameWordStandTogether() {
+        String u = "ITword" + unique() + " ";
+        List<String> danish = List.of("Fyrskib udlagt", "Fyr uregelmæssig", "fyr slukket", "Fyr", "Fyr etableret");
+        List<String> english = List.of("Lighted buoy adrift", "Light unlit", "light extinguished", "Light",
+                "Light buoy unlit");
+        for (int i = 0; i < danish.size(); i++) {
+            create(Tree.CATEGORY, "unused", null, "type", "TEMPLATE", "descs", list(
+                    map("lang", "da", "name", u + danish.get(i)), map("lang", "en", "name", u + english.get(i))));
+        }
+
+        assertEquals(List.of("Fyr", "Fyr etableret", "fyr slukket", "Fyr uregelmæssig", "Fyrskib udlagt"),
+                templates(u, "da", 100));
+        assertEquals(List.of("Light", "Light buoy unlit", "light extinguished", "Light unlit", "Lighted buoy adrift"),
+                templates(u, "en", 100));
+    }
+
     private List<String> templates(String prefix, String lang, int limit) {
         List<Map<String, Object>> found = as("editor").queryParam("type", "TEMPLATE").queryParam("lang", lang)
                 .queryParam("name", prefix).queryParam("limit", limit)

@@ -155,6 +155,8 @@ class UploadRefusalsImportRoundTripITTest extends ImportRoundTripSupport {
         Upload domains = UPLOADS.stream().filter(u -> u.job().equals("domain-import")).findFirst().orElseThrow();
         List<Upload> failing = new ArrayList<>(UPLOADS.subList(0, 3));
         failing.add(domains);
+        // Its check reads the entries before the job does, and leaves such a value to the job
+        failing.add(UPLOADS.stream().filter(u -> u.job().equals("category-import")).findFirst().orElseThrow());
         Map<String, String> outcome = new LinkedHashMap<>();
         Map<String, String> expected = new LinkedHashMap<>();
         for (Upload u : failing) {

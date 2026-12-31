@@ -228,11 +228,24 @@ public class CategoryService extends TreeBaseService<Category> {
                     : category.getDescs().isEmpty() ? null : category.getDescs().getFirst();
             names.put(category.getId(), desc == null ? "" : StringUtils.defaultString(desc.getName()));
         }
-        Comparator<Category> byName = Comparator.comparing(c -> names.get(c.getId()),
-                Collator.getInstance(Locale.forLanguageTag(language)));
         return categories.stream()
-                .sorted(byName.thenComparing(Category::getId))
+                .sorted(Comparator.comparing((Category c) -> names.get(c.getId()), byWord(language))
+                        .thenComparing(Category::getId))
                 .toList();
+    }
+
+    /**
+     * The alphabetical order of a language, word by word: the collator alone reads over the spaces, and would put
+     * "Fyrskib" between "Fyr etableret" and "Fyr slukket". The words are compared by their letters only; capitals and
+     * accents decide between names whose letters are the same.
+     */
+    private static Comparator<String> byWord(String language) {
+        Collator full = Collator.getInstance(Locale.forLanguageTag(language));
+        Collator letters = (Collator) full.clone();
+        letters.setStrength(Collator.PRIMARY);
+        Comparator<String> byLetters = (a, b) ->
+                Arrays.compare(StringUtils.split(a), StringUtils.split(b), letters::compare);
+        return byLetters.thenComparing(full::compare);
     }
 
     /**
@@ -452,6 +465,22 @@ public class CategoryService extends TreeBaseService<Category> {
             refuseTemplateAsParent(requireByPrimaryKey(Category.class, parentId));
         }
         return moveEntity(Category.class, categoryId, parentId);
+    }
+
+    /**
+     * Whether the import of a category file would make a stored category that has sub-categories a template, which
+     * {@link #updateCategoryData(Category, Category)} refuses. Nothing is changed.
+     *
+     * @param entry a category of the file with its whole chain of parents
+     * @return whether the entry is a template and the category it matches is not, and has sub-categories
+     */
+    @Transactional
+    public boolean importMakesParentTemplate(Category entry) {
+        if (entry.getType() != CategoryType.TEMPLATE) {
+            return false;
+        }
+        Category stored = importCategory(entry, false, false, BootstrapRun.Scope.NONE, a -> { }, true);
+        return stored != null && stored.getType() != CategoryType.TEMPLATE && !stored.getChildren().isEmpty();
     }
 
     /** Refuses a template as the parent of a category: a template is run, and holds no categories */

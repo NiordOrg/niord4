@@ -284,4 +284,9 @@ Example:
 ]
 ----
 
+A template cannot have sub-categories, so Niord refuses a file that holds a template with sub-categories, or that
+would make a category that has sub-categories a template. The upload result names the category, and nothing is
+imported. A Niord from before this rule may have such a template, and its export then holds it: move the
+sub-categories to another parent, or change the type of the template to _Category_, and export again.
+
 The import runs as the _category-import_ batch job, which you follow on the <<batch-jobs,Batch Jobs>> page.

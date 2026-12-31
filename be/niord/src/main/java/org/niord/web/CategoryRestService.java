@@ -17,9 +17,11 @@ package org.niord.web;
 
 import org.niord.core.NiordApp;
 
+import java.io.InputStream;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.stream.Collectors;
 
@@ -36,6 +38,7 @@ import org.niord.core.user.Roles;
 import org.niord.core.user.UserService;
 import org.niord.model.DataFilter;
 import org.niord.model.IJsonSerializable;
+import org.niord.model.message.CategoryDescVo;
 import org.slf4j.Logger;
 import org.springframework.http.MediaType;
 import org.springframework.web.bind.annotation.DeleteMapping;
@@ -48,6 +51,9 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.multipart.MultipartHttpServletRequest;
+import tools.jackson.databind.DatabindException;
+import tools.jackson.databind.MappingIterator;
+import tools.jackson.databind.json.JsonMapper;
 
 import jakarta.annotation.security.PermitAll;
 import jakarta.annotation.security.RolesAllowed;
@@ -374,6 +380,57 @@ public class CategoryRestService extends AbstractBatchableRestService {
     @RolesAllowed(Roles.SYSADMIN)
     public String importCategories(MultipartHttpServletRequest request) throws Exception {
         return executeBatchJobFromUploadedFile(request, "category-import");
+    }
+
+    /**
+     * {@inheritDoc}
+     *
+     * @throws NiordWebException 400 when the file holds a template with sub-categories, or would make a stored
+     *                           category that has sub-categories a template
+     */
+    @Override
+    protected void checkBatchJob(String batchJobName, String fileName, InputStream inputStream,
+                                 Map<String, Object> params) {
+        // One root at a time
+        try (MappingIterator<SystemCategoryVo> roots = JsonMapper.builderWithJackson2Defaults().build()
+                .readerFor(SystemCategoryVo.class).readValues(inputStream)) {
+            while (roots.hasNextValue()) {
+                refuseTemplateWithSubCategories(fileName, roots.nextValue(), null);
+            }
+        } catch (DatabindException e) {
+            // A value of the wrong kind is the job's to report
+            log.debug("The file {} holds a value the category import cannot read", fileName, e);
+        }
+    }
+
+    /** Refuses a file when the entry or one below it is a template with sub-categories, in the file or once imported */
+    private void refuseTemplateWithSubCategories(String fileName, SystemCategoryVo entry, SystemCategoryVo parent) {
+        if (entry == null) {
+            return;
+        }
+        List<SystemCategoryVo> children = entry.getChildren() == null ? List.of() : entry.getChildren();
+        entry.setParent(parent);
+        if (entry.getType() == CategoryType.TEMPLATE) {
+            if (!children.isEmpty()) {
+                throw new NiordWebException("The file " + fileName + " holds the template " + nameOf(entry)
+                        + " with sub-categories, and a template cannot have any, so nothing is imported", 400);
+            }
+            if (categoryService.importMakesParentTemplate(new Category(entry, DataFilter.get().fields("parent")))) {
+                throw new NiordWebException("The file " + fileName + " makes the category " + nameOf(entry)
+                        + " a template. That category has sub-categories in this Niord, and a template cannot have any, so"
+                        + " nothing is imported", 400);
+            }
+        }
+        children.forEach(child -> refuseTemplateWithSubCategories(fileName, child, entry));
+    }
+
+    /** The English name of a file's category in quotes, else its first */
+    private static String nameOf(SystemCategoryVo entry) {
+        List<CategoryDescVo> descs = entry.getDescs() == null ? List.of() : entry.getDescs();
+        return "'" + descs.stream().filter(d -> "en".equals(d.getLang())).findFirst()
+                .or(() -> descs.stream().findFirst())
+                .map(CategoryDescVo::getName)
+                .orElse("no name") + "'";
     }
 
     /**

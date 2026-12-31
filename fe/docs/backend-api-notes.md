@@ -807,7 +807,8 @@ text fields named here; any other is left out, and the server's log says so.
 
 Every import but the message archive's (a zip) takes a `.json` file that holds a list of objects. A file of another
 name, one that is not JSON, and one that holds something else are refused with 400 and a `detail` before a job starts, and
-so is a promulgation type file that names a service the backend does not have.
+so are a promulgation type file that names a service the backend does not have, and a category file that holds a
+template with sub-categories or would make a stored category that has some a template.
 
 Upload **progress is not available**: Angular's fetch HTTP backend throws `NG02824` on
 `reportUploadProgress`, and switching the whole app to the XHR backend for a percentage is not worth it
