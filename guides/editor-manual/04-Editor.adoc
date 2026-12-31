@@ -242,8 +242,8 @@ Your changes are kept when you switch between the four tabs. If you leave the ed
 another message in it, while there are unsaved changes, Niord asks whether to leave without
 saving. A new message, a copy or the result of a template that you have not saved yet counts, even
 when you have not changed a field. Closing the browser tab asks too. If you go on to another message
-while a save is still running, Niord tells you when the first message is saved, and what you write in
-the other one stays.
+while a save is still running, Niord tells you when the first message is saved, naming it by its ID,
+or by its title while it has none, and what you write in the other one stays.
 
 If two editors change the same message at the same time, the one who saves last wins: the
 earlier save is overwritten without a warning. Agree with your colleagues who works on a message,
@@ -411,6 +411,7 @@ administrators keep the categories in a tree (see
 link:../sysadmin-manual/manual.html#categories[Categories]). Type to search, or click the magnifier
 to pick from the tree. Both offer the active categories of the current domain, in the same way as the
 <<areas-editor-field,areas>>, and a category the message already has stays until you remove it.
+A category can show fields that the message does not normally have; they appear when you choose it.
 
 Some categories are _message templates_. When the message has one, *Run template…* opens the
 template with the message filled in, so you can let the template write the message again; see
@@ -699,7 +700,9 @@ ticked, it cannot be unticked.
 Messages made from a template usually get their promulgation texts from the template. Read them,
 and correct them where needed, before the message is published. For a message written by hand,
 *Generate* writes a first proposal of a channel's text from the message, which you then correct;
-*Generate All* does so for every ticked channel. Niord asks before it replaces a text.
+*Generate All* does so for every ticked channel. Niord asks before it replaces a text. When the
+message has no text in the channel's language, there is nothing to write from: Niord says so, and a
+text the channel already has stays.
 
 The channels of the base product:
 
@@ -911,7 +914,8 @@ by hand must also be free: when a published, expired or cancelled message of ano
 same ID, Niord says so and the status is not changed. A number or an ID that Niord gives itself is
 never refused for this. If Niord refuses a status change for any other reason, a message gives the
 reason. If you go on to another message while a status change is still running, Niord tells you how it
-went, and the message you opened stays as it is, with what you write in it.
+went and names the message it is about, and the message you opened stays as it is, with what you write
+in it.
 
 What else happens when the status changes:
 

@@ -9,10 +9,6 @@ import type { AreaRef } from '../../models/messages-filter-params.model';
 import { AreasApiService } from '../../services/api/areas-api.service';
 import { TreeEntityField } from '../tree-entity-field.base';
 
-function areaLabel(area: AreaRef): string {
-  return area.descs?.[0]?.name ?? `area-${area.id}`;
-}
-
 @Component({
   selector: 'app-areas-field',
   templateUrl: './areas-field.html',
@@ -21,7 +17,7 @@ function areaLabel(area: AreaRef): string {
 export class AreasField extends TreeEntityField<AreaRef> {
   private readonly api = inject(AreasApiService);
 
-  override readonly optionLabel = areaLabel;
+  override readonly optionLabel = (area: AreaRef): string => this.nameOf(area) ?? `area-${area.id}`;
   override readonly optionSuffix = parentBreadcrumb;
   override readonly magnifier: EntityMultiselectMagnifier = {
     icon: 'lucideSearch',

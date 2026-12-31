@@ -13,6 +13,7 @@ import { LanguageService } from '../../../../core/main-shell/services/language.s
 import { NotificationService } from '../../../../core/notifications/notification.service';
 import { LastMessagesViewService } from '../../../messages/services/last-messages-view.service';
 import { MessageDescService } from '../../services/message-desc.service';
+import { MessageNoticeService } from '../../services/message-notice.service';
 import { EditorFacade } from '../../services/editor-facade';
 
 /**
@@ -113,6 +114,7 @@ export class EditorViewHeader {
   private readonly discardConfirm = inject(DiscardConfirmService);
   private readonly transloco = inject(TranslocoService);
   private readonly notify = inject(NotificationService);
+  private readonly notices = inject(MessageNoticeService);
   protected readonly facade = inject(EditorFacade);
 
   /** Reload targets the server-side message — hidden for never-saved copy/template drafts. */
@@ -171,9 +173,11 @@ export class EditorViewHeader {
   }
 
   private doSave(): void {
+    const saving = this.facade.message();
+    const stillShown = this.facade.watchShown();
     this.facade.save().subscribe({
       next: ({ message, open }) => {
-        this.notify.success('editor.save.success');
+        this.notices.tell('success', message, open, 'editor.save.success');
         if (!open) {
           return; // another message is open by now: it stays, with its edits
         }
@@ -190,9 +194,9 @@ export class EditorViewHeader {
         const refused = error instanceof HttpErrorResponse && error.status === 400;
         const detail = refused ? problemDetail(error) : undefined;
         if (detail === undefined) {
-          this.notify.error('editor.save.error');
+          this.notices.tell('error', saving, stillShown(), 'editor.save.error');
         } else {
-          this.notify.error('editor.save.refused', { detail });
+          this.notices.tell('error', saving, stillShown(), 'editor.save.refused', { detail });
         }
       },
     });

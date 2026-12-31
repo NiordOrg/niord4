@@ -80,7 +80,7 @@ const draft: Message = { id: 'm', status: 'DRAFT', mainType: 'NW' };
 const firing: CategoryRef = { id: 3, descs: [{ lang: 'en', name: 'Firing exercises' }] };
 
 describe('CategoriesFieldRow', () => {
-  it('a category selection marks dirty only — no adjust round-trip', () => {
+  it('a category selection marks dirty and asks for the fields the category shows', () => {
     const { facade, api, handle } = setup();
     facade.applyLoaded(draft);
     api.adjustEditableMessage.mockClear();
@@ -90,7 +90,7 @@ describe('CategoriesFieldRow', () => {
     const categories = facade.message()?.categories;
     expect(categories?.[0]?.id).toBe(3);
     expect(facade.dirty()).toBe(true);
-    expect(api.adjustEditableMessage).not.toHaveBeenCalled();
+    expect(api.adjustEditableMessage).toHaveBeenCalledTimes(1);
   });
 
   it('the viewer lists the selected category names', () => {

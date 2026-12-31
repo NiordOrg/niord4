@@ -7,6 +7,7 @@ import type {
   TemplateListValue,
   TemplateParam,
 } from '../../../messages/models/template.model';
+import { NumberEntry } from './number-entry';
 import { RemoteValidatedInput } from './remote-validated-input';
 
 /** One parameter's committed value (the composite renderer forwards its children's). */
@@ -32,12 +33,13 @@ function listLabel(value: TemplateListValue, lang: string): string {
  * the nested params, one level; each writes its own `paramId` into the shared value record).
  *
  * The component is stateless — it reads the current value from the shared `values` record and emits
- * `(paramChange)` on commit; the owning execute tab holds the record. Scalars commit on blur
- * (`change`) so a partial numeric entry never round-trips through a reformat.
+ * `(paramChange)` on commit; the owning execute tab holds the record. A text and a number are
+ * reported while they are typed, so the preview and Execute follow; {@link NumberEntry} keeps a
+ * half-typed number from being rewritten.
  */
 @Component({
   selector: 'app-template-param-field',
-  imports: [Select, DateTimeField, RemoteValidatedInput],
+  imports: [Select, DateTimeField, NumberEntry, RemoteValidatedInput],
   template: `
     @if (kind() === 'COMPOSITE') {
       <fieldset
@@ -98,8 +100,8 @@ function listLabel(value: TemplateListValue, lang: string): string {
                   type="number"
                   step="any"
                   class="text-input"
-                  [value]="numberValue()"
-                  (change)="emitNumber($any($event.target).value)"
+                  [appNumberEntry]="current()"
+                  (numberChange)="emit($event)"
                   [attr.aria-label]="label()"
                   [attr.aria-required]="required() || null"
                 />
@@ -130,7 +132,7 @@ function listLabel(value: TemplateListValue, lang: string): string {
                   type="text"
                   class="text-input"
                   [value]="textValue()"
-                  (change)="emit($any($event.target).value || undefined)"
+                  (input)="emit($any($event.target).value || undefined)"
                   [attr.aria-label]="label()"
                   [attr.aria-required]="required() || null"
                 />
@@ -185,11 +187,6 @@ export class TemplateParamField {
     return typeof value === 'string' ? value : '';
   }
 
-  protected numberValue(): string {
-    const value = this.current();
-    return typeof value === 'number' ? String(value) : typeof value === 'string' ? value : '';
-  }
-
   protected dateValue(): Date | null {
     const value = this.current();
     if (typeof value === 'number') return new Date(value);
@@ -198,10 +195,6 @@ export class TemplateParamField {
 
   protected emit(value: unknown): void {
     this.paramChange.emit({ paramId: this.param().paramId, value });
-  }
-
-  protected emitNumber(raw: string): void {
-    this.emit(raw === '' ? undefined : Number(raw));
   }
 
   protected emitDate(date: Date | null): void {

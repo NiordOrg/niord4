@@ -147,7 +147,7 @@ Two monotonic counters protect the working copy:
 
 `save()` bumps neither: it remembers `loadToken` as it was and reports `open: false`, leaving the working
 copy alone, when the editor went on to another message while the save ran. The header then tells that
-the message was saved and stays where it is. The one exception is the same message open again with
+the message was saved, naming it, and stays where it is. The one exception is the same message open again with
 nothing typed in it, which takes the answer.
 
 `loadSeq` is a separate public counter bumped on every genuine load; the edit view repopulates its
@@ -317,12 +317,17 @@ refreshes the auto-generated title, the short id and the field-visibility map wh
 | -------------------------------------- | ------------------------------------ |
 | Type selected                          | immediate, `inclPromulgations: true` |
 | Series selected                        | immediate                            |
-| Areas changed                          | immediate                            |
+| Areas or categories changed            | immediate                            |
+| A template's result taken over         | immediate                            |
 | Part add / remove / move / type change | immediate                            |
 | Number, vicinity, subject keystrokes   | debounced 500 ms, flushed on blur    |
 
-It must **not** fire on: part body/details edits, categories, charts, geometry, references,
-attachments, promulgation field edits, or publication text. Routing those through mutators that
+A category decides which optional fields are shown (`editorFields`), and a template's result carries
+its category but the field map of the message before it, so both ask. An adjust that supersedes one
+still on its way with `inclPromulgations` takes that option over, or a type's channels would be lost
+with the dropped answer.
+
+It must **not** fire on: part body/details edits, charts, geometry, references, attachments, promulgation field edits, or publication text. Routing those through mutators that
 never adjust is what keeps the cadence structural rather than a convention.
 
 The merge (`applyAdjustment`) is selective, never a blind replace: titles are copied per language
@@ -392,7 +397,8 @@ concurrency, so two editors saving the same message overwrite each other.
 rendered only for the right status _and_ the service re-checks before firing — and reloads the
 canonical message on success. When the editor went on to another message while the change ran, the
 answer is only told (`EditorFacade.watchShown`, the rule `save()` uses): no reload, no copy page, and a
-409 uses the text that does not speak of a reload.
+409 uses the text that does not speak of a reload. `MessageNoticeService` puts the message's ID, or its
+title while it has none, in front of such a notice (`editor.aboutMessage`), for a save as well.
 
 ```
 DRAFT ──▶ VERIFIED ──▶ PUBLISHED ──▶ CANCELLED
@@ -539,8 +545,12 @@ type change discards unsaved per-channel edits.
 - **Generate** posts the whole message and merges the single returned promulgation back into the
   matching entry **by `typeId`**: present fields overwrite recursively, arrays wholesale, absent
   fields survive, the serialization discriminator and `type.typeId` always survive, and sibling
-  channels keep their unsaved edits. Generate-all confirms once and regenerates every enabled
-  channel.
+  channels keep their unsaved edits. Generate-all regenerates every enabled channel. Both ask first
+  only when there is a text to replace (Generate-all once for all of them).
+- An answer without a text (the message has none in the channel's language) leaves the text that is
+  there, and a notice says so (`editor.promulgation.generateNoText`). Which field is the text is known
+  for the base product's services only (`util/promulgation-text.util.ts`); a service a country adds is
+  always asked about and gets no such notice.
 - Endpoint roots differ by operation and are easy to get wrong: generate and the type lookup sit
   under the **plural** `/promulgations/…` root (`/promulgations/generate/{typeId}`,
   `/promulgations/promulgation-type/{typeId}`), while reformat sits under the **singular** root with
@@ -790,7 +800,9 @@ hand-picked area; the explicit compute button is the override.
 There is **no preview endpoint**. The live preview calls the same `PUT /templates/execute` as the
 final Execute and gets a whole re-rendered message back, debounced 500 ms with supersede-cancellation
 and an immediate Refresh control as a fallback. The last good render is kept on error, so a failing
-keystroke never blanks the pane. The working copy is local to the view until Execute, so no preview
+keystroke never blanks the pane. A text or a number counts while it is typed, not only when its field is
+left; `NumberEntry` does not write to a number field between the first key and the moment it is left, so
+that a half-typed "1.0" or "-" is not rewritten. The working copy is local to the view until Execute, so no preview
 round-trip dirties the shared editor state.
 
 The execute payload is `{ ...workingCopy, categories: [...nonTemplateCategories, ...templates] }`

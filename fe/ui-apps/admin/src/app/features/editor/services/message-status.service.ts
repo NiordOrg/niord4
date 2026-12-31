@@ -12,6 +12,7 @@ import { MessagesApiService } from '../../messages/services/api/messages-api.ser
 import { canPublish } from '../util/message-publish-validation.util';
 import { codedRefusal } from '../util/status-refusal.util';
 import { EditorFacade } from './editor-facade';
+import { MessageNoticeService } from './message-notice.service';
 
 // Reference types whose PUBLISHED holders are offered for cascade-cancel when publishing.
 const CASCADE_REFERENCE_TYPES: readonly ReferenceType[] = [
@@ -27,8 +28,8 @@ const CASCADE_REFERENCE_TYPES: readonly ReferenceType[] = [
  * Route-scoped (provided in the editor route) so it can read the shared `EditorFacade`. Each
  * transition double-enforces the status guard (here AND in the panel's button gates) and reloads
  * the canonical message on success and on a refusal (409). An answer that comes after the editor
- * went on to another message is told, and leaves the open message alone. One change runs at a time
- * (`busy`).
+ * went on to another message is told with the name of its message, and leaves the open one alone.
+ * One change runs at a time (`busy`).
  * Keeps the status page/panel thin.
  */
 @Injectable()
@@ -36,6 +37,7 @@ export class MessageStatusService {
   private readonly facade = inject(EditorFacade);
   private readonly api = inject(MessagesApiService);
   private readonly notify = inject(NotificationService);
+  private readonly notices = inject(MessageNoticeService);
   private readonly router = inject(Router);
   private readonly transloco = inject(TranslocoService);
   private readonly copyDialog = inject(MessageCopyDialogService);
@@ -80,7 +82,7 @@ export class MessageStatusService {
       return;
     }
     this.transition(
-      message.id,
+      message,
       'VERIFIED',
       'editor.status.toast.verified',
       'editor.status.error.verifyFailed',
@@ -102,7 +104,7 @@ export class MessageStatusService {
       return;
     }
     this.transition(
-      message.id,
+      message,
       'DRAFT',
       'editor.status.toast.revertedToDraft',
       'editor.status.error.revertFailed',
@@ -123,7 +125,7 @@ export class MessageStatusService {
     }
     const options = cancelReferenced ? { cancelReferencedMessages: true } : undefined;
     this.transition(
-      message.id,
+      message,
       'PUBLISHED',
       'editor.status.toast.published',
       'editor.status.error.publishFailed',
@@ -141,7 +143,7 @@ export class MessageStatusService {
       return;
     }
     this.transition(
-      message.id,
+      message,
       'DELETED',
       'editor.status.toast.deleted',
       'editor.status.error.deleteFailed',
@@ -170,7 +172,7 @@ export class MessageStatusService {
           // NM-only: re-enter the copy flow to draft the cancellation message (allow-listed past the
           // unsaved-changes guard). Otherwise just reload the now-cancelled message.
           if (!stillShown()) {
-            this.notify.success('editor.status.toast.cancelled');
+            this.notices.tell('success', message, false, 'editor.status.toast.cancelled');
           } else if (createCancellation && message.mainType === 'NM') {
             this.facade.bypassGuardOnce();
             void this.router.navigate(['/editor/copy', message.id, 'CANCELLATION']);
@@ -180,7 +182,7 @@ export class MessageStatusService {
           }
         },
         error: (error: unknown) =>
-          this.notifyFailure(error, 'editor.status.error.cancelFailed', stillShown()),
+          this.notifyFailure(message, error, 'editor.status.error.cancelFailed', stillShown()),
       });
   }
 
@@ -217,7 +219,7 @@ export class MessageStatusService {
   }
 
   private transition(
-    id: string,
+    message: Message,
     status: MessageStatus,
     successKey: string,
     errorKey: string,
@@ -229,16 +231,17 @@ export class MessageStatusService {
     this._busy.set(true);
     const stillShown = this.facade.watchShown();
     this.api
-      .updateMessageStatus(id, status, options)
+      .updateMessageStatus(message.id, status, options)
       .pipe(finalize(() => this._busy.set(false)))
       .subscribe({
         next: () => {
-          if (stillShown()) {
+          const shown = stillShown();
+          if (shown) {
             this.facade.reload();
           }
-          this.notify.success(successKey);
+          this.notices.tell('success', message, shown, successKey);
         },
-        error: (error: unknown) => this.notifyFailure(error, errorKey, stillShown()),
+        error: (error: unknown) => this.notifyFailure(message, error, errorKey, stillShown()),
       });
   }
 
@@ -248,18 +251,21 @@ export class MessageStatusService {
    * operation's own key. A 409 may mean that the message is no longer what the panel shows (another
    * officer changed it meanwhile), and nothing was changed: reload it as well. Nothing is lost:
    * every status action is disabled while the editor holds unsaved changes. When the message is no
-   * longer the one shown, nothing is reloaded and the text does not say so.
+   * longer the one shown, nothing is reloaded, and the text names the message instead of saying so.
    */
-  private notifyFailure(error: unknown, errorKey: string, shown: boolean): void {
+  private notifyFailure(message: Message, error: unknown, errorKey: string, shown: boolean): void {
     const reload = shown && error instanceof HttpErrorResponse && error.status === 409;
     if (reload) {
       this.facade.reload();
     }
     const detail = codedRefusal(error, this.transloco) ?? refusalReason(error);
     if (detail === undefined) {
-      this.notify.error(errorKey);
+      this.notices.tell('error', message, shown, errorKey);
     } else {
-      this.notify.error(
+      this.notices.tell(
+        'error',
+        message,
+        shown,
         reload ? 'editor.status.error.refusedReloaded' : 'editor.status.error.refused',
         { detail },
       );

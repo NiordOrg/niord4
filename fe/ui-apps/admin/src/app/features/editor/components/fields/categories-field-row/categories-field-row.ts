@@ -16,7 +16,7 @@ import { EditorFieldRow } from '../../editor-field-row/editor-field-row';
  * The always-shown `categories` field row.
  *
  * The CATEGORIES picker (reused `CategoriesField`, domain-scoped, multiple) is structural — its
- * selection flows through `facade.setCategories` (mark dirty only, no adjust). The
+ * selection flows through `facade.setCategories` (mark dirty + adjust: a category shows fields). The
  * category-template **execution** launcher is the "Run template…" button (shown when the domain
  * exposes executable templates), which seeds a clone of the working message into the execution view
  * and enters the

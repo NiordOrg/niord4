@@ -106,7 +106,8 @@ With more than one template, each template writes one part of the message, in th
 cards; drag a card by its handle, or use its up and down arrows, to change the order.
 
 The _Live preview_ on the right shows the message as the templates write it, and is written again
-each time you change something. Above it, Niord says what it is doing: "Updating preview…",
+each time you change something, also while you are still typing in a field. Above it, Niord says
+what it is doing: "Updating preview…",
 "Preview updated." or, when the templates could not run, "Preview failed" with the reason, or "Preview failed — retry."
 when Niord has none to give; the last good preview stays. *Refresh preview* writes it again at once. In a window up to 1080 pixels wide, the
 preview opens in a panel from *Preview* at the top of the page.
