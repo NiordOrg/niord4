@@ -164,7 +164,8 @@ button too, but Niord refuses the change ("Could not revert to draft").
 The buttons are disabled while the message has unsaved changes: as soon as you change it, until it
 is saved or reloaded. If you change a field back to what it was, they are enabled again, as *Save*
 is disabled again. A message that has never been saved, or the result of a template that you have
-not saved yet, keeps them disabled until it is saved. The statuses are described in
+not saved yet, keeps them disabled until it is saved. They are also disabled while a status change is
+still running, of this message or of one you have just left. The statuses are described in
 <<status-editor-page>>.
 
 image::EditorStatusFlow.png[The status steps of a verified message, 274]
@@ -243,7 +244,8 @@ another message in it, while there are unsaved changes, Niord asks whether to le
 saving. A new message, a copy or the result of a template that you have not saved yet counts, even
 when you have not changed a field. Closing the browser tab asks too. If you go on to another message
 while a save is still running, Niord tells you when the first message is saved, naming it by its ID,
-or by its title while it has none, and what you write in the other one stays.
+or by its title while it has none, and what you write in the other one stays. While Niord fetches the
+message you open, the page shows a progress bar and no message.
 
 If two editors change the same message at the same time, the one who saves last wins: the
 earlier save is overwritten without a warning. Agree with your colleagues who works on a message,
@@ -830,7 +832,7 @@ with it now, and the _Publications_ panel shows the publications the message is 
 (<<message-publications-panel>>). The buttons are shown to editors only. Like the buttons above
 the live preview, they are disabled while the message has unsaved changes, until it is saved or
 reloaded; changing a field back to what it was enables them again (see
-<<editor-status-flow,Live Preview and Status>>).
+<<editor-status-flow,Live Preview and Status>>). They are disabled too while a status change is running.
 
 [#message-statuses]
 ==== Statuses
@@ -914,7 +916,8 @@ or publish — missing: Title", and the status is not changed. An ID you gave
 by hand must also be free: when a published, expired or cancelled message of another series has the
 same ID, Niord says so and the status is not changed. A number or an ID that Niord gives itself is
 never refused for this. If Niord refuses a status change for any other reason, a message gives the
-reason. If you go on to another message while a status change is still running, Niord tells you how it
+reason. While the status of the open message is being changed, its fields cannot be edited. If you go on
+to another message while a status change is still running, Niord tells you how it
 went and names the message it is about, and the message you opened stays as it is, with what you write
 in it.
 

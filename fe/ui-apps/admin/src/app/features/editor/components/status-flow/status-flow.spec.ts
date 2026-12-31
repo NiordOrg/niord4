@@ -22,6 +22,8 @@ interface SetupOptions {
   readonly dirty?: boolean;
   /** The facade's `hasUnsavedChanges`: an edit not undone, or a message never saved. */
   readonly unsaved?: boolean;
+  /** The status service's `busy`: a status change is on its way, of this message or another. */
+  readonly busy?: boolean;
 }
 
 async function setup(opts: SetupOptions = {}) {
@@ -39,6 +41,7 @@ async function setup(opts: SetupOptions = {}) {
   };
 
   const statusService = {
+    busy: signal(opts.busy ?? false),
     validateForPublish: vi.fn(() => true),
     referencedMessages: vi.fn((): Observable<Message[]> => of([] as Message[])),
     verify: vi.fn(),
@@ -181,6 +184,22 @@ describe('StatusFlow — actions', () => {
 
   it('Publish and the step-back are disabled while the editor has unsaved changes', async () => {
     const { fixture } = await setup({ status: 'VERIFIED', dirty: true, unsaved: true });
+    expect(button(fixture, 'publish_short')!.disabled).toBe(true);
+    expect((fixture.nativeElement.querySelector('ol button') as HTMLButtonElement).disabled).toBe(
+      true,
+    );
+  });
+
+  it('Verify, Publish and the step-back are disabled while a status change runs', async () => {
+    const draft = await setup({ status: 'DRAFT', busy: true });
+    const verify = button(draft.fixture, 'verify_short')!;
+    expect(verify.disabled).toBe(true);
+    draft.statusService.busy.set(false);
+    await draft.fixture.whenStable();
+    expect(verify.disabled).toBe(false);
+
+    TestBed.resetTestingModule();
+    const { fixture } = await setup({ status: 'VERIFIED', busy: true });
     expect(button(fixture, 'publish_short')!.disabled).toBe(true);
     expect((fixture.nativeElement.querySelector('ol button') as HTMLButtonElement).disabled).toBe(
       true,

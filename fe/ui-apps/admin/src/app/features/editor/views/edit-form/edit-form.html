@@ -53,16 +53,16 @@
     </div>
   } @else {
     <div class="flex min-h-0 flex-1">
-      <!-- Form pane. Inert while a save is in flight: the save sends the message as it stood at
-           the click and then repopulates the form from the server's copy, so anything typed in
-           the round trip would be overwritten without a word. Inert blocks typing, clicks and
+      <!-- Form pane. Inert while an answer is on its way that repopulates the form (a save, a status
+           change and the reload after it, a load): the save sends the message as it stood at the
+           click, and anything typed in the round trip would be overwritten without a word. Inert blocks typing, clicks and
            focus in every field, part card and promulgation editor at once, and leaves the header
            (Save, the chip) and the preview alone. -->
       <div
         class="min-w-0 flex-1 p-4"
         data-testid="edit-form-pane"
-        [attr.inert]="facade.saving() ? '' : null"
-        [attr.aria-busy]="facade.saving() ? 'true' : null"
+        [attr.inert]="locked() ? '' : null"
+        [attr.aria-busy]="locked() ? 'true' : null"
       >
         <div class="flex flex-col">
           <app-section-panel heading="editor.section.preamble">

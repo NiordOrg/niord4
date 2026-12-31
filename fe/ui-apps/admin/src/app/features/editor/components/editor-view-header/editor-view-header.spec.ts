@@ -39,6 +39,7 @@ class StubFacade {
   // drive `userTouchedState` to mean "has a genuine edit" and `unstoredState` for a born-dirty load.
   hasUnsavedChanges = () => this.userTouchedState() || this.unstoredState();
   saving = () => this.savingState();
+  readonly loadStatus = signal('loaded');
   validateForSave = vi.fn(() => ({ ok: true }));
   save = vi.fn(() =>
     of<{ message: Partial<Message>; open: boolean }>({ message: { id: 'm-1' }, open: true }),
@@ -174,6 +175,21 @@ describe('EditorViewHeader', () => {
     facade.userTouchedState.set(true);
     await fixture.whenStable();
     expect(saveButton().disabled).toBe(false);
+  });
+
+  it('Save is disabled while a load is on its way that replaces what is held', async () => {
+    const { fixture, facade } = setup();
+    facade.unstoredState.set(true);
+    facade.loadStatus.set('loading');
+    await fixture.whenStable();
+    const save = (fixture.nativeElement as HTMLElement).querySelector<HTMLButtonElement>(
+      '.btn-primary',
+    )!;
+    expect(save.disabled).toBe(true);
+
+    facade.loadStatus.set('loaded');
+    await fixture.whenStable();
+    expect(save.disabled).toBe(false);
   });
 
   it('a copy or template result never saved can be saved at once and reads unsaved, though untouched', async () => {

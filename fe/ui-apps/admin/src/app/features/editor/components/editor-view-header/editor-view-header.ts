@@ -85,12 +85,7 @@ import { EditorFacade } from '../../services/editor-facade';
         </button>
       }
       @if (facade.editableNow()) {
-        <button
-          type="button"
-          class="btn-primary"
-          [disabled]="!facade.hasUnsavedChanges() || facade.saving()"
-          (click)="save()"
-        >
+        <button type="button" class="btn-primary" [disabled]="saveDisabled()" (click)="save()">
           @if (facade.saving()) {
             <app-icon name="lucideLoaderCircle" [spin]="true" />
           } @else {
@@ -119,6 +114,14 @@ export class EditorViewHeader {
 
   /** Reload targets the server-side message — hidden for never-saved copy/template drafts. */
   protected readonly created = computed<boolean>(() => !!this.facade.message()?.created);
+
+  /** Nothing to save, a save on its way, or a load on its way that replaces what is held. */
+  protected readonly saveDisabled = computed<boolean>(
+    () =>
+      !this.facade.hasUnsavedChanges() ||
+      this.facade.saving() ||
+      this.facade.loadStatus() === 'loading',
+  );
 
   protected readonly title = computed<string>(() => {
     const message = this.facade.message();

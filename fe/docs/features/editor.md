@@ -142,11 +142,19 @@ Two monotonic counters protect the working copy:
 
 - `loadToken` is bumped before every async load/copy/create/reload; a response applies only if its
   token is still latest, so navigating to a sibling message mid-fetch cannot clobber the newer one.
+  A load of something else also drops the held message at once: the page shows the progress bar, not
+  the old message under the new address, and going back to the old one reads it again, which makes the
+  first load's answer stale. The one message that stays is an unstored one going back into the editor
+  from the template page (`createMessage` with a template of the same id): it is in no database, so it
+  is held, with the form locked, until its successor is there. A return to the held message does
+  **not** bump the counter, unless a load is still on its way: every switch of tab is such a return,
+  and a save or status change on its way would be taken for one of a message left since.
 - `adjustSeq` is bumped on every fired adjust **and** every load, so a superseded or racing adjust
   response is dropped. A load also cancels any pending debounced adjust.
 
 `save()` bumps neither: it remembers `loadToken` as it was and reports `open: false`, leaving the working
-copy alone, when the editor went on to another message while the save ran. The header then tells that
+copy alone, when the editor went on to another message while the save ran (`watchShown`, which compares
+the message's id as well as the token). The header then tells that
 the message was saved, naming it, and stays where it is. The one exception is the same message open again with
 nothing typed in it, which takes the answer.
 
@@ -379,7 +387,9 @@ renderer child component.
   stays put.
 - While a save is in flight the edit form's pane is `inert` and `aria-busy`: the save sends the
   message as it stood at the click and then repopulates the form from the server's copy, so an edit
-  made in the round trip would be overwritten without a word. The header and the preview stay live;
+  made in the round trip would be overwritten without a word. The same lock (`EditForm.locked`) holds
+  during a status change of the open message and during a reload, whose answers repopulate the form
+  too. The header and the preview stay live;
   a field that had focus loses it for the round trip.
 - Save lives on the shared editor header, not on the edit form, because the save gate spans the
   whole editor: unsaved edits survive tab switches, so the user must be able to save from any tab.
@@ -426,9 +436,11 @@ DRAFT ──▶ VERIFIED ──▶ PUBLISHED ──▶ CANCELLED
   panel shows its status as it is now (`editor.status.error.refusedReloaded`); any other refusal
   (`editor.status.error.refused`) keeps the message as it is. Any other failure keeps the action's
   own toast and the message as it is.
-- **One status change at a time:** while a change is on its way to the backend, every status action
-  is disabled (`MessageStatusService.busy`) and a change asked for then is ignored, so a second
-  confirm cannot send it again.
+- **One status change at a time:** while a change is on its way to the backend, of the open message or
+  of one left since, every status action is disabled on the Status page and above the live preview
+  (`MessageStatusService.busy`). A change confirmed then, in a dialog that was open before, is not sent
+  and a toast says so, so a second confirm cannot send a change again and the first change's notice
+  cannot pass for the success of another.
 - **Scheduled publishing:** a `VERIFIED` message carrying `publishDateFrom` shows no Publish button
   at all — the panel prints the scheduled date instead and the backend scheduler releases it. Any
   new publish affordance must respect that split, or a scheduled message gets published twice.

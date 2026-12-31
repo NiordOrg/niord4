@@ -4282,6 +4282,7 @@
         "cancelFailed": "Cancellation failed",
         "revertFailed": "Could not revert to draft",
         "lookupFailed": "Could not look up referenced messages",
+        "busy": "The status was not changed: Niord is still working on another change. Try again in a moment.",
         "refused": "Not changed: {{detail}}",
         "refusedReloaded": "Not changed: {{detail}} The message has been reloaded."
       },

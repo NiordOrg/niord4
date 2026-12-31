@@ -58,6 +58,8 @@ const draft: Message = {
 };
 
 function setup(opts: { admin?: boolean; loadError?: number } = {}) {
+  /** The status service's `changingOpenMessage`. */
+  const changingStatus = signal(false);
   // Force the narrow breakpoint so the inline live-preview pane is not mounted (drawer stays closed).
   vi.stubGlobal(
     'matchMedia',
@@ -122,7 +124,14 @@ function setup(opts: { admin?: boolean; loadError?: number } = {}) {
       },
       { provide: MessageDetailsDialogService, useValue: { open: vi.fn(), close: vi.fn() } },
       // The preview's projected status-flow injects the route-scoped status service.
-      { provide: MessageStatusService, useValue: { validateForPublish: vi.fn(() => true) } },
+      {
+        provide: MessageStatusService,
+        useValue: {
+          busy: changingStatus,
+          changingOpenMessage: changingStatus,
+          validateForPublish: vi.fn(() => true),
+        },
+      },
       { provide: Router, useValue: router },
       { provide: Location, useValue: { back: vi.fn() } },
       { provide: ActivatedRoute, useValue: route },
@@ -134,7 +143,15 @@ function setup(opts: { admin?: boolean; loadError?: number } = {}) {
   fixture.detectChanges();
   TestBed.tick();
   const view = fixture.componentInstance as unknown as EditFormHandle;
-  return { view, fixture, api, notify, router, facade: TestBed.inject(EditorFacade) };
+  return {
+    view,
+    fixture,
+    api,
+    notify,
+    router,
+    changingStatus,
+    facade: TestBed.inject(EditorFacade),
+  };
 }
 
 describe('EditForm', () => {
@@ -304,6 +321,52 @@ describe('EditForm', () => {
     TestBed.tick();
     fixture.detectChanges();
     expect(host.querySelector('app-publication-field')).not.toBeNull();
+  });
+
+  it('shows the progress bar, and no field of the message open before, while another is read', () => {
+    const { fixture, facade, api } = setup();
+    const host = fixture.nativeElement as HTMLElement;
+    const answer = new Subject<Message>();
+    api.editableDetails.mockReturnValueOnce(answer);
+    facade.loadExisting('m-2');
+    fixture.detectChanges();
+    expect(host.querySelector('app-section-panel')).toBeNull();
+    expect(host.querySelector('app-status-flow')).toBeNull();
+    expect(host.querySelector('app-progress-bar')).not.toBeNull();
+
+    answer.next({ ...draft, id: 'm-2', shortId: 'NW-002' });
+    TestBed.tick();
+    fixture.detectChanges();
+    expect(host.querySelector('app-section-panel')).not.toBeNull();
+    expect(facade.message()?.shortId).toBe('NW-002');
+    expect(facade.hasUnsavedChanges()).toBe(false);
+  });
+
+  it('the form pane is inert during a status change and the reload after it', () => {
+    const { fixture, facade, api, changingStatus } = setup();
+    const pane = () =>
+      (fixture.nativeElement as HTMLElement).querySelector('[data-testid="edit-form-pane"]')!;
+    expect(pane().hasAttribute('inert')).toBe(false);
+
+    changingStatus.set(true);
+    fixture.detectChanges();
+    expect(pane().hasAttribute('inert')).toBe(true);
+    expect(pane().getAttribute('aria-busy')).toBe('true');
+
+    // The service starts the reload before it stops being busy.
+    const answer = new Subject<Message>();
+    api.editableDetails.mockReturnValueOnce(answer);
+    facade.reload();
+    changingStatus.set(false);
+    fixture.detectChanges();
+    expect(pane().hasAttribute('inert')).toBe(true);
+
+    answer.next({ ...draft, status: 'VERIFIED' });
+    answer.complete();
+    TestBed.tick();
+    fixture.detectChanges();
+    expect(facade.message()?.status).toBe('VERIFIED');
+    expect(pane().hasAttribute('inert')).toBe(false);
   });
 
   describe('while a save is in flight', () => {
