@@ -284,6 +284,7 @@ npm run layout:info      # the layout in Chromium, against the last build: every
                          # filter chips (a browsed issue's too), forced colours, link styles, printed
                          # link addresses, scroll regions that follow their content, the chart's
                          # controls clear of the panel of messages without a position, the
+                         # layer switcher clear of credits that wrap on a phone, the
                          # test-data watermark under every control and taking no click; every page
                          # under the image's CSP over plain HTTP, map tiles included — run after
                          # build:info (a manual check on the base build; the Example country job

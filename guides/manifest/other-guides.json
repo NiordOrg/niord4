@@ -450,6 +450,6 @@
     "steps": "Set the viewport to 390x844; open /messages/details/message/<uid of the NW used in PublicSiteMessageDialog.png>",
     "crop": "viewport",
     "needsData": "the NW used for PublicSiteMessageDialog.png",
-    "note": "Phone width."
+    "note": "Phone width. To be taken again: the box with the names of the map's layers now stands above the credits at the bottom of the map instead of over them."
   }
 ]

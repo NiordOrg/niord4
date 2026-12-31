@@ -94,7 +94,9 @@ const MAP_COPYRIGHT = 'MAP_COPYRIGHT';
          map itself that its messages are test data. -->
     <app-test-data-watermark />
 
-    <app-ol-layer-switcher title="" class="absolute bottom-2 left-2 z-10" />
+    <!-- On a phone a site owner's credits wrap to as many as three lines along the bottom of the
+         chart, and the switcher stands above them. -->
+    <app-ol-layer-switcher title="" class="absolute bottom-2 left-2 z-10 max-md:bottom-14" />
 
     <!-- The panel leaves every control of the chart uncovered, so none is hidden or takes focus
          out of sight. On a phone it starts clear of the zoom buttons in the top-left corner, as

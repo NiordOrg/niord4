@@ -515,7 +515,8 @@ Five repo-level checks sit outside both suites:
   buttons, layer switcher and credit links left uncovered by the panel of messages without a
   position at four sizes, the credit links underlined, the teaser's banner at 4.5:1 over the chart,
   a focus ring on every stop of the print sheet, a dialog's long words wrapped at 320 px under the
-  WCAG text spacing, focus given to the message's row, or the main content, when a dialog
+  WCAG text spacing, the layer switcher in a message's dialog clear of the zoom buttons and of a site
+  owner's credits that wrap on a phone, focus given to the message's row, or the main content, when a dialog
   opened by its address closes, and, on a mocked test deployment (`mode` and `nonProduction` in
   the settings fixture), the test-data watermark of the map view and the teaser lying over the
   map's box at 320 × 568 and 1280 × 900, of the map in a message's dialog at 320 × 568 and

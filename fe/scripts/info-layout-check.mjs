@@ -15,7 +15,7 @@
  * depends on the width of the screen and on the language: a row of labels that fits in Danish
  * wraps in Kalaallisut. jsdom lays nothing out, so no unit test can see any of it. This script
  * opens the built artefact in Chromium, answers every /rest call from the fixture below, and
- * asserts eighteen things:
+ * asserts nineteen things:
  *
  *   1. At 320, 640, 1024 and 1920 px, in every language the build offers, every control of the
  *      menu bar — the four links and each language flag — lies inside the viewport and is the
@@ -73,6 +73,9 @@
  *      the body's edge.
  *  18. A message's dialog opened by its own address and closed with Escape gives focus to the
  *      message's row in the list, or to the main content when no list holds the message.
+ *  19. At 320, 375 and 390 px, with a site owner's credits beside OpenStreetMap's, the credits of
+ *      the map in a message's dialog fill more than one line, and the layer switcher covers
+ *      neither a line of them nor a zoom button.
  *
  * The deployment is production, but for 5: /rest/settings/web answers its mode with the backend's
  * `nonProduction` beside it. The languages are the build's own: /rest/settings/web answers
@@ -431,6 +434,20 @@ function json(body, status = 200) {
 let executionMode = 'production';
 const nonProduction = () => !['', 'production'].includes(executionMode.trim().toLowerCase());
 
+/**
+ * A site owner's credits, which a country's branding words and the base product has none of. One
+ * text carries both of an owner's links, because the build decides whether it names an address for
+ * the accessibility statement. They stand in for a country's own, so every build is asked the same.
+ */
+const OWNER_CREDITS = {
+  MAP_ACCESSIBILITY: '<a href="{{url}}">Accessibility</a>.',
+  MAP_COPYRIGHT:
+    '<a href="https://example.invalid/statement">Accessibility statement</a>. ' +
+    '&copy; <a href="https://example.invalid/">Hydrographic Office</a>.',
+};
+/** Whether the language and branding files are answered with those credits in them. */
+let ownerCredits = false;
+
 /** The fixture root each MRN a build asked for was answered with, in the order asked. */
 const rootsByMrn = new Map();
 
@@ -517,6 +534,10 @@ function serve(route) {
   const file = path.join(dist, isRoute ? 'index.html' : decodeURIComponent(url.pathname));
   if (!file.startsWith(dist) || !fs.existsSync(file) || fs.statSync(file).isDirectory()) {
     return route.fulfill({ status: 404, headers, body: 'not found' });
+  }
+  if (ownerCredits && /^\/assets\/(i18n|branding)\/[^/]+\.json$/.test(url.pathname)) {
+    const words = JSON.parse(fs.readFileSync(file, 'utf8'));
+    return route.fulfill({ ...json({ ...words, ...OWNER_CREDITS }), headers });
   }
   return route.fulfill({
     status: 200,
@@ -842,6 +863,42 @@ const TEASER_CONTROLS = '#teaser-banner, .ol-attribution a';
 const DIALOG_MAP = 'app-message-details-dialog app-message-map';
 const DIALOG_MAP_CONTROLS =
   '.ol-zoom-in, .ol-zoom-out, .ol-layer-switcher input, .ol-attribution a';
+
+/**
+ * What the layer switcher covers of the map in a message's dialog: a zoom button, or a line of the
+ * credits. Boxes are compared rather than the middle of a link, because the switcher hides the
+ * start of a line first. The map is small there, so credits on one line would prove nothing.
+ */
+function layerSwitcherOverlaps(page) {
+  return page.evaluate((host) => {
+    const map = document.querySelector(host);
+    const switcher = map?.querySelector('.ol-layer-switcher');
+    const credits = map?.querySelector('.ol-attribution ul');
+    if (!switcher?.checkVisibility()) return ['the map shows no layer switcher'];
+    if (!credits?.checkVisibility()) return ['the map shows no credits'];
+    const range = document.createRange();
+    range.selectNodeContents(credits);
+    const lines = [...range.getClientRects()].filter((rect) => rect.width > 0);
+    const tops = lines.map((rect) => rect.top);
+    const problems = [];
+    if (Math.max(...tops) - Math.min(...tops) < 8) {
+      problems.push('the credits fill one line, so the check proves nothing');
+    }
+    const box = switcher.getBoundingClientRect();
+    const covers = (rect) =>
+      box.left < rect.right &&
+      rect.left < box.right &&
+      box.top < rect.bottom &&
+      rect.top < box.bottom;
+    if (lines.some(covers)) problems.push('the layer switcher covers the credits');
+    for (const button of map.querySelectorAll('.ol-zoom button')) {
+      if (covers(button.getBoundingClientRect())) {
+        problems.push(`the layer switcher covers "${button.title}"`);
+      }
+    }
+    return problems;
+  }, DIALOG_MAP);
+}
 
 /** Opens the teaser on its own, as a frame on another page shows it. */
 async function openTeaser(page) {
@@ -1775,6 +1832,20 @@ if (invokedDirectly) {
       'focus after a dialog opened by its address, its message in no list',
       await linkedDialogFocusProblems(page, UNLISTED_MESSAGE),
     );
+
+    // 19. In a message's dialog on a phone the layer switcher stands clear of credits that wrap.
+    ownerCredits = true;
+    for (const width of [320, 375, 390]) {
+      await page.setViewportSize({ width, height: 844 });
+      await page.goto(`${ORIGIN}/messages/details/message/${MAPPED_MESSAGE.id}`);
+      await page.waitForSelector(`${DIALOG_MAP} .ol-attribution a[href]`);
+      await settle(page);
+      record(
+        `the layer switcher of a message's dialog map at ${width} px`,
+        await layerSwitcherOverlaps(page),
+      );
+    }
+    ownerCredits = false;
 
     // 13. The panel of messages without a position leaves every control of the chart uncovered —
     //     on a phone, at 400 % zoom, where the chart is barely taller than the panel's cap, and
