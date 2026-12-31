@@ -320,6 +320,42 @@ public class IssuePreviewAndFileITTest extends ITTest {
         assertEquals(FileSource.UPLOADED, desc.getFileSource());
     }
 
+    /**
+     * An amendment keeps an uploaded document and generates the others again, so its history names the generated ones
+     * alone as replaced, and no copy of the kept one is stored. FAILS where the upload is archived with the rest.
+     */
+    @Test
+    @Transactional
+    public void anAmendRecordsOnlyTheGeneratedDocumentAsReplaced() {
+        PublicationIssue issue = anIssueInTwoLanguages();
+        namePerLanguage(issue.getSeries());
+        em.flush();
+        publishService.publish(issue.getId(), new IssuePublishService.PublishRequest(
+                IssuePublishService.PublishRequest.ALL_WARNINGS, null, new Date(1_700_000_000_000L)));
+        em.flush();
+        files.upload(issue, "da", "doc-da.pdf", "by hand".getBytes(StandardCharsets.UTF_8), user());
+        em.flush();
+        String archive = IssueArchiveService.archiveFolderFor(issue.getPublicId());
+        assertEquals(1, store.listTree(archive + "/da").size(), "the upload itself archived what it replaced");
+
+        for (int amendment = 1; amendment <= 2; amendment++) {
+            StubIssueRenderService.renders("amended " + amendment);
+            IssuePublishService.AmendResult amended = publishService.amend(issue.getId(),
+                    new IssuePublishService.AmendRequest(IssuePublishService.PublishRequest.ALL_WARNINGS, user(),
+                            "a correction"));
+            em.flush();
+
+            assertEquals(1, amended.archivePaths().size(),
+                    "the kept document is recorded as replaced: " + amended.archivePaths());
+            assertTrue(amended.archivePaths().get(0).startsWith(archive + "/en/"), amended.archivePaths().get(0));
+            assertEquals(1, store.listTree(archive + "/da").size(), "a copy of the kept document was archived");
+            assertEquals(amendment, store.listTree(archive + "/en").size(), "the replaced document is archived");
+            assertEquals("by hand", RepoRows.readText(store, issue.getRepoPath() + "/doc-da.pdf"),
+                    "the uploaded document was not kept");
+            assertEquals("amended " + amendment, RepoRows.readText(store, issue.getRepoPath() + "/doc-en.pdf"));
+        }
+    }
+
     /** Clearing a published file would leave a dead link where a citation points. */
     @BindsRule({"D-5"})
     @Test

@@ -833,9 +833,9 @@ public class IssuePublishService extends BaseService {
     private List<String> archiveExistingFiles(PublicationIssue issue, Date stamp) {
         List<String> archived = new ArrayList<>();
         for (PublicationIssueDesc desc : issue.getDescs()) {
-            // A first release leaves an uploaded document where it is and writes nothing over it. An archived
-            // copy would make the history offer a replaced document on an issue that has only ever had one.
-            if (issue.getStatus() == IssueStatus.OPEN && desc.isFileSourceSticky()) {
+            // A release and an amendment both leave an uploaded document where it is and write nothing over it. An
+            // archived copy would make the history offer as replaced a document that was kept.
+            if (desc.isFileSourceSticky()) {
                 continue;
             }
             String target = archives.archive(issue, desc, stamp.getTime());
@@ -993,6 +993,10 @@ public class IssuePublishService extends BaseService {
             fileNames.add(fileName);
         }
 
+        // Headed as the release at that same instant heads the document. The issue itself is numbered by its
+        // planned cut-off until it is stamped, and that week, year and name can be others.
+        PublicationIssue asReleased = shape.asReleasedAt(issue, series, nameStamp);
+
         // The requests, built HERE -- the value objects read entities, so they are
         // made on the thread that holds the persistence context. The renders that
         // follow touch nothing but what the requests carry.
@@ -1000,7 +1004,7 @@ public class IssuePublishService extends BaseService {
         List<PublicationIssueDesc> rendered = new ArrayList<>();
         for (PublicationIssueDesc desc : issue.getDescs()) {
             rendered.add(desc);
-            requests.add(renderRequest(issue, series, ordered, members, desc.getLang(),
+            requests.add(renderRequest(issue, asReleased, series, ordered, members, desc.getLang(),
                     renderGroups(ordered, sourceByUid, sourceIssueIds, desc.getLang()), separatePageIds));
         }
 
@@ -1138,7 +1142,7 @@ public class IssuePublishService extends BaseService {
                 continue; // an uploaded replacement is not regenerated over
             }
             rendered.add(desc);
-            requests.add(renderRequest(issue, series, ordered, members, desc.getLang(),
+            requests.add(renderRequest(issue, issue, series, ordered, members, desc.getLang(),
                     renderGroups(ordered, sourceByUid, sourceIssueIds, desc.getLang()), separatePageIds));
         }
 
@@ -1216,8 +1220,13 @@ public class IssuePublishService extends BaseService {
      * configured language from the same rows and reading them per language was
      * paying for the same issue twice. The value objects are still built per
      * language: the descs are filtered by it.
+     *
+     * @param issue    whose report and report parameters are used
+     * @param numbered whose numbers and name head the document: the issue itself once it is stamped, and for a
+     *                 preview its copy as a release would leave it, which holds no report and no parameters
      */
-    private IssueRenderService.RenderRequest renderRequest(PublicationIssue issue, PublicationSeries series,
+    private IssueRenderService.RenderRequest renderRequest(PublicationIssue issue, PublicationIssue numbered,
+                                                           PublicationSeries series,
                                                            List<IssueOrdering.Orderable> ordered,
                                                            Map<String, Message> members, String lang,
                                                            List<IssueRenderService.RenderGroup> groups,
@@ -1273,8 +1282,8 @@ public class IssuePublishService extends BaseService {
         // unattended one, where the container's zone would answer instead. The
         // renderer applies it to the rendering, not only as a template value.
         params.put("timeZone", series.cutoffZone().getId());
-        params.put("week", PrintedNumbering.printedWeek(issue));
-        params.put("weekTo", PrintedNumbering.printedWeekTo(issue));
+        params.put("week", PrintedNumbering.printedWeek(numbered));
+        params.put("weekTo", PrintedNumbering.printedWeekTo(numbered));
         // The issue's weeks as the series' name pattern writes them in this language,
         // in the name the series suggests for the issue ("36" under
         // "Uge ${week}, ${year}", "36 og 37" under "Uge ${week} og ${weekTo}", "36+37"
@@ -1284,11 +1293,11 @@ public class IssuePublishService extends BaseService {
         // their heading and page header (IssueNaming.weeksText). Reserved by S-23 as
         // the four above are, and put over a parameter of the same name that a row
         // stored before the rule still holds.
-        params.put("weeks", PrintedNumbering.printedWeeks(issue, lang));
-        params.put("year", PrintedNumbering.printedYear(issue));
-        params.put("edition", issue.getEdition());
-        params.put("yearNumber", issue.getYear());
-        params.put("weekNumber", issue.getWeek());
+        params.put("weeks", PrintedNumbering.printedWeeks(numbered, lang));
+        params.put("year", PrintedNumbering.printedYear(numbered));
+        params.put("edition", numbered.getEdition());
+        params.put("yearNumber", numbered.getYear());
+        params.put("weekNumber", numbered.getWeek());
 
         // The sort the messages were ordered by, not the series' own value, which is
         // empty where the series leaves the order to its domain.
@@ -1302,7 +1311,7 @@ public class IssuePublishService extends BaseService {
                 series.getPageOrientation() == null ? null : series.getPageOrientation().name(),
                 series.getMapThumbnails(),
                 areaHeadings,
-                captionFor(issue, series, lang),
+                captionFor(numbered, series, lang),
                 params,
                 groups,
                 separatePageIds);

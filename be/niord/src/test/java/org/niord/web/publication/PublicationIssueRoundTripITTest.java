@@ -19,8 +19,10 @@ package org.niord.web.publication;
 import io.restassured.response.Response;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.niord.core.NiordApp;
 import org.niord.core.publication.TestIds;
 import org.niord.core.publication.series.StubIssueRenderService;
+import org.springframework.beans.factory.annotation.Autowired;
 
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
@@ -52,6 +54,9 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * and by an administrator of another domain, and a save from a stale copy is refused.
  */
 class PublicationIssueRoundTripITTest extends PublicationHttpFixture {
+
+    @Autowired
+    NiordApp app;
 
     private static final String SERIES = "/rest/publication-series";
     private static final String ISSUES = "/rest/publication-issues";
@@ -224,6 +229,31 @@ class PublicationIssueRoundTripITTest extends PublicationHttpFixture {
                 "OVERRIDE_REMOVED", "PREVIEW_GENERATED", "PUBLISHED", "AMENDED", "RETIRED", "REACTIVATED")) {
             assertTrue(trail.contains(step), "the trail holds " + step + ": " + trail);
         }
+    }
+
+    /** The checklist names the overlapping issue in the language asked for, and in the default one where none is. */
+    @Test
+    void theChecklistNamesTheOverlappingIssueInTheLanguageOfTheRequest() {
+        String first = createIssue(activeWeekly(), SEP_1, SEP_30);
+        object(as("admin").body(Map.of("names", Map.of("da", "EfS september", "en", "NtM September"),
+                "version", version(first))).put(ISSUES + "/issue/" + first));
+        String next = (String) publish(first, SEP_30).get("successorId");
+        curate(next, "include", List.of(NM_001), "Printed again on purpose");
+
+        assertEquals("EfS september", overlappingIssue(next, "?lang=da"), "in Danish");
+        assertEquals("NtM September", overlappingIssue(next, "?lang=en"), "in English");
+        String byDefault = "da".equals(app.getDefaultLanguage()) ? "EfS september" : "NtM September";
+        assertEquals(byDefault, overlappingIssue(next, ""), "in the default language");
+        assertEquals(byDefault, overlappingIssue(next, "?lang=xx"), "in the default language, for one unknown");
+    }
+
+    private Object overlappingIssue(String publicId, String query) {
+        Map<String, Object> rail = object(as("admin").get(ISSUES + "/issue/" + publicId + "/publish-checklist"
+                + query));
+        Map<String, Object> row = listOf(rail, "rows").stream()
+                .filter(r -> "OVERLAPPING_ISSUE".equals(r.get("code"))).findFirst().orElseThrow();
+        assertEquals("OVERLAPPING_ISSUE.shared", row.get("detailCode"), "the shared message was not noticed");
+        return ((Map<?, ?>) row.get("detailParams")).get("issue");
     }
 
     @Test

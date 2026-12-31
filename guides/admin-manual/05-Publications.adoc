@@ -741,7 +741,9 @@ Publishing an issue:
 . starts the issue's public period at the cut-off, also when that is a planned cut-off some days
   back, and ends the public period of the issue it follows at the same moment (a
   compilation's public period is set differently, see <<publication-compilations>>);
-. opens the next issue of a series with a frequency, unless a later issue is already there.
+. opens the next issue of a series with a frequency, unless a later issue is already there or another
+  issue of the series is still open. If the series then has no open issue, create the next one yourself
+  (see <<publication-new-issue>>).
 
 [#publication-after-publish]
 === After Publishing: Amend, New Edition, Withdraw and Delete
