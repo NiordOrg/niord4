@@ -106,6 +106,9 @@ export class UsersTab {
   }
 
   protected editUser(user: User): void {
+    // While the list is read again its rows are those from before the last save, and saving one of
+    // them would undo it.
+    if (this.facade.usersLoading()) return;
     // The search row carries the full record — no details fetch;
     // the editor deep-copies via the form and loads groups/memberships itself.
     this.editorModel.set({ mode: 'edit', user });

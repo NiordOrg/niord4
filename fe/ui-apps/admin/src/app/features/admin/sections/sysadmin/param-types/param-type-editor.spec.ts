@@ -167,6 +167,10 @@ describe('ParamTypeEditor', () => {
       host.model.set(model);
       fixture.detectChanges();
     };
-    expectLateSaveKeepsToItsEntry({ editor, httpTesting, show }, addList);
+    expectLateSaveKeepsToItsEntry(
+      { editor, httpTesting, show },
+      { ...addList, paramType: { type: 'LIST', name: 'Colours', values: [] } },
+      'Colours',
+    );
   });
 });

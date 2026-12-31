@@ -284,7 +284,9 @@ Where the form has no field to point at (a delete, an import, an upload, a save 
 record), the reason is the server's `detail` inside a translated frame that says what did not
 happen: "The chart was not deleted: {{detail}}". `refusalReason` (`shared/api/refusal-reason.ts`)
 reads it off any 4xx but a 401, and `notifyRefusal` (`features/admin/utils/notify-refusal.ts`)
-toasts it, or the plain error text when there is none. A failure never shows the plain text alone
+toasts it, or the plain error text when there is none. An editor uses `RefusalNoticeService`
+(`features/admin/services/refusal-notice.service.ts`) instead, which also names the entry when the
+answer comes after the editor has gone on to another one. A failure never shows the plain text alone
 when the answer carries a reason.
 
 ## Icons

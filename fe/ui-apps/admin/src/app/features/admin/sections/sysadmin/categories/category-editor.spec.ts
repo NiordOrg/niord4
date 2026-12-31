@@ -183,7 +183,16 @@ describe('CategoryEditor Test', () => {
     const { editor, httpTesting, open } = setup();
     expectLateSaveKeepsToItsEntry(
       { editor, httpTesting, show: open },
-      { mode: 'edit', category: { id: 1, active: true, type: 'CATEGORY', descs: [] } },
+      {
+        mode: 'edit',
+        category: {
+          id: 1,
+          active: true,
+          type: 'CATEGORY',
+          descs: [{ lang: 'en', name: 'Lights' }],
+        },
+      },
+      'Lights',
     );
   });
 });

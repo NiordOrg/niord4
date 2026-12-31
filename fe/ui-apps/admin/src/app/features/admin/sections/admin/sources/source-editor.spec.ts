@@ -259,7 +259,15 @@ describe('SourceEditor', () => {
     };
     expectLateSaveKeepsToItsEntry(
       { editor, httpTesting, show },
-      { mode: 'edit', source: { id: 1, active: true, descs: [] } },
+      {
+        mode: 'edit',
+        source: {
+          id: 1,
+          active: true,
+          descs: [{ lang: 'en', name: 'Harbour Office', abbreviation: '' }],
+        },
+      },
+      'Harbour Office',
     );
   });
 });

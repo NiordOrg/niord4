@@ -12,14 +12,13 @@ import { disabled, form, FormField, min, required, validate } from '@angular/for
 import { TranslocoPipe } from '@jsverse/transloco';
 
 import { DomainFacade } from '../../../../../core/domain/facades/domain.facade';
-import { NotificationService } from '../../../../../core/notifications/notification.service';
 import { Drawer } from '../../../../../shared/components/drawer/drawer';
 import { Select } from '../../../../../shared/forms/select/select';
 import {
   FiringSchedule,
   FiringSchedulesApiService,
 } from '../../../services/api/firing-schedules-api.service';
-import { notifyRefusal } from '../../../utils/notify-refusal';
+import { RefusalNoticeService } from '../../../services/refusal-notice.service';
 
 export interface FiringScheduleEditorModel {
   readonly mode: 'add' | 'edit';
@@ -61,7 +60,7 @@ interface ScheduleFormModel {
 export class FiringScheduleEditor {
   private readonly api = inject(FiringSchedulesApiService);
   private readonly domains = inject(DomainFacade);
-  private readonly notifications = inject(NotificationService);
+  private readonly refusals = inject(RefusalNoticeService);
 
   /** `undefined` = closed; the page owns visibility. */
   readonly model = input.required<FiringScheduleEditorModel | undefined>();
@@ -77,6 +76,10 @@ export class FiringScheduleEditor {
       .editableDomains()
       .map((domain) => ({ label: domain.name ?? domain.domainId, value: domain.domainId })),
   );
+
+  private domainName(domainId: string): string {
+    return this.domainOptions().find((option) => option.value === domainId)?.label ?? domainId;
+  }
 
   private readonly formModel = signal<ScheduleFormModel>({
     sourceDomainId: '',
@@ -231,11 +234,11 @@ export class FiringScheduleEditor {
       error: (error: unknown) => {
         // Another entry opened since has a save of its own.
         if (this.model() === model) this.saving.set(false);
-        notifyRefusal(
-          this.notifications,
+        this.refusals.tell(
           error,
           'admin.schedules.toast.saveRefused',
           'admin.schedules.toast.saveError',
+          this.model() === model ? undefined : this.domainName(value.sourceDomainId),
         );
       },
     });

@@ -404,6 +404,7 @@ describe('FiringScheduleEditor (scheduled days)', () => {
     expectLateSaveKeepsToItsEntry(
       { editor, httpTesting, show },
       { mode: 'add', schedule: { domain: { domainId: 'niord-da' }, active: false } },
+      'Ankerland',
     );
   });
 });

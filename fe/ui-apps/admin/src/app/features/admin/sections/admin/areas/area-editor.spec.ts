@@ -164,7 +164,8 @@ describe('AreaEditor', () => {
     const { editor, httpTesting, open } = setup();
     expectLateSaveKeepsToItsEntry(
       { editor, httpTesting, show: open },
-      { mode: 'edit', area: { id: 1, active: true, descs: [] } },
+      { mode: 'edit', area: { id: 1, active: true, descs: [{ lang: 'en', name: 'Kattegat' }] } },
+      'Kattegat',
     );
   });
 });

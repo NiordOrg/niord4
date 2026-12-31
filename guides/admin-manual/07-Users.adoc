@@ -81,7 +81,8 @@ image::UserDetailsPanel.png[The User details tab of the Edit User drawer, 512]
 |===
 
 *Save* saves the user and closes the drawer; it can be clicked once you have changed something and
-the user has a username and a valid e-mail address. *Cancel* closes the drawer without saving.
+the user has a username and a valid e-mail address. *Cancel* closes the drawer without saving. The
+pencils of the list are dimmed for the moment it takes to read the list again after a save.
 
 When Keycloak refuses the user, nothing is saved. The drawer stays open, and Niord says why: the
 username or the e-mail address is already in use (it says which), or Keycloak does not accept a
@@ -148,8 +149,8 @@ column is coloured when the user is one of the list's recipients and grey when n
 image::UserMailingListsPanel.png[The Mailing lists tab of the Edit User drawer, 512]
 
 *Join* makes the user a recipient of the list, and *Leave* takes the user off it. The change takes
-effect at once, without *Save*. The mailing lists themselves are described in
-<<mailing-lists>>.
+effect at once, without *Save*. When a change fails, the dot stays as it was, and Niord says so, with
+the reason when there is one. The mailing lists themselves are described in <<mailing-lists>>.
 
 [#deleting-a-user]
 ==== Deleting a User

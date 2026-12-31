@@ -25,7 +25,7 @@ import {
   SourcesApiService,
 } from '../../../../messages/services/api/sources-api.service';
 import { padAndOrderDescs } from '../../../utils/localized-descs';
-import { notifyRefusal } from '../../../utils/notify-refusal';
+import { RefusalNoticeService } from '../../../services/refusal-notice.service';
 
 export interface SourceEditorModel {
   readonly mode: 'add' | 'edit';
@@ -60,6 +60,7 @@ export class SourceEditor {
   private readonly languageSettings = inject(LanguageService);
   private readonly api = inject(SourcesApiService);
   private readonly notifications = inject(NotificationService);
+  private readonly refusals = inject(RefusalNoticeService);
 
   /** `undefined` = closed; the page owns visibility. */
   readonly model = input.required<SourceEditorModel | undefined>();
@@ -153,11 +154,11 @@ export class SourceEditor {
       error: (error: unknown) => {
         // Another entry opened since has a save of its own.
         if (this.model() === model) this.saving.set(false);
-        notifyRefusal(
-          this.notifications,
+        this.refusals.tell(
           error,
           'admin.sources.toast.saveRefused',
           'admin.sources.toast.saveError',
+          this.model() === model ? undefined : source.descs[0]?.name,
         );
       },
     });

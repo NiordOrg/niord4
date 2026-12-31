@@ -449,6 +449,7 @@ describe('DomainEditor', () => {
     expectLateSaveKeepsToItsEntry(
       { editor, httpTesting, show },
       { mode: 'edit', domain: EXISTING },
+      EXISTING.domainId,
     );
   });
 });

@@ -43,7 +43,9 @@ contacts.
 
 The changes of a tab are saved with its own button, *Save User Selection* or *Save Contact
 Selection*. The drawer stays open after a save, so you can go on with the other tab; *Close* closes
-it, and Niord asks first when a tab has changes you have not saved.
+it, and Niord asks first when a tab has changes you have not saved. When somebody has deleted one of
+the chosen users or contacts in the meantime, the others are saved, and Niord names the one that no
+longer exists.
 
 A user's or a contact's lists can also be changed from the other side, on the *Mailing lists* tab
 of the user or the contact (<<managing-user-mailing-lists>>).

@@ -479,7 +479,8 @@ publication points at.
 checkbox from the print dialog and bakes the value in. `params` seeds the default values of the
 report parameters the print dialog offers.
 
-Malformed JSON in either editor shows an inline parse error and **blocks Save**. **Test print** is by
+Malformed JSON in either editor, or JSON that is no object, shows an inline error and **blocks Save**
+(empty is allowed). **Test print** is by
 contrast always enabled: the message tag is optional (it only narrows which messages the test PDF
 renders) and in-progress malformed JSON is tolerated, so the action can never throw. The tag is a
 message-tag id, and locked tags are excluded from the picker. Only the report list expands a

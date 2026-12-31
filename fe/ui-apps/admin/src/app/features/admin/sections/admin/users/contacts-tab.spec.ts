@@ -189,4 +189,59 @@ describe('ContactsTab', () => {
     searchFor(httpTesting, undefined).flush({ data: [], size: 0, total: 0 });
     expect(tab.editorModel()).toBeUndefined();
   });
+
+  it('Edit contact waits, after a save, until the list has been read again', () => {
+    const { fixture, httpTesting } = setup();
+    const contactsTab = fixture.debugElement.query(By.directive(ContactsTab));
+    const tab = contactsTab.componentInstance as unknown as {
+      editorModel: WritableSignal<ContactEditorModel | undefined>;
+      search: () => void;
+    };
+    const editor = contactsTab.query(By.directive(ContactEditor)).componentInstance as unknown as {
+      form: ContactEditor['form'];
+      save: () => void;
+    };
+    const row = { id: 7, email: 'a@example.org', name: 'Ann' };
+    const edit = () =>
+      (fixture.nativeElement as HTMLElement).querySelector<HTMLButtonElement>(
+        'button[aria-label="admin.users.contacts.editContact"]',
+      )!;
+    const opened = () =>
+      httpTesting.expectOne('/rest/mailing-lists/search?contactEmail=a@example.org').flush([]);
+    tab.search();
+    // While a search runs that follows no save, the rows can still be opened.
+    fixture.detectChanges();
+    searchFor(httpTesting, undefined).flush({ data: [row], size: 1, total: 1 });
+    fixture.detectChanges();
+
+    edit().click();
+    fixture.detectChanges();
+    opened();
+    editor.form.name().value.set('Anne');
+    editor.save();
+    httpTesting.expectOne('/rest/contacts/contact/7').flush({});
+    fixture.detectChanges();
+    expect(edit().getAttribute('aria-disabled')).toBe('true');
+    edit().click();
+    expect(tab.editorModel()).toBeUndefined();
+
+    // The rows stay when the list cannot be read, and are still those from before the save.
+    searchFor(httpTesting, undefined).flush('down', { status: 502, statusText: 'Bad Gateway' });
+    fixture.detectChanges();
+    edit().click();
+    expect(tab.editorModel()).toBeUndefined();
+
+    tab.search();
+    searchFor(httpTesting, undefined).flush({
+      data: [{ ...row, name: 'Anne' }],
+      size: 1,
+      total: 1,
+    });
+    fixture.detectChanges();
+    expect(edit().hasAttribute('aria-disabled')).toBe(false);
+    edit().click();
+    fixture.detectChanges();
+    opened();
+    expect(tab.editorModel()?.contact.name).toBe('Anne');
+  });
 });
