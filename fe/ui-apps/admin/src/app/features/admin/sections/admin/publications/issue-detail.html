@@ -214,26 +214,35 @@
       A removal refused over citations says only that something points at the
       issue; these are the messages, so the reader can go and change them rather
       than go and look for them. The list is capped server-side, so the count
-      closes it rather than the rows running out.
+      closes it rather than the rows running out. It names only what the reader
+      may read, so there can be a count and no row.
     -->
-    @if (facade.citingMessages().length > 0) {
+    @if (facade.citingCount() > 0) {
       <div class="mb-3 -mt-1 text-sm" data-testid="issue-citing-messages">
-        <ul class="flex flex-wrap items-baseline gap-x-3 gap-y-1">
-          @for (message of facade.citingMessages(); track message.uid ?? message.messageId) {
-            <li class="text-xs">
-              <app-message-ref
-                [messageUid]="message.uid"
-                [messageId]="message.messageId"
-                [title]="message.title"
-              />
-            </li>
+        @if (facade.citingMessages().length > 0) {
+          <ul class="flex flex-wrap items-baseline gap-x-3 gap-y-1">
+            @for (message of facade.citingMessages(); track message.uid ?? message.messageId) {
+              <li class="text-xs">
+                <app-message-ref
+                  [messageUid]="message.uid"
+                  [messageId]="message.messageId"
+                  [title]="message.title"
+                />
+              </li>
+            }
+          </ul>
+          @if (facade.citationsBounded()) {
+            <p class="mt-1 text-xs text-fg-subtle">
+              {{
+                'admin.publications.issue.citedMore'
+                  | transloco: { count: facade.citingCount() - facade.citingMessages().length }
+              }}
+            </p>
           }
-        </ul>
-        @if (facade.citationsBounded()) {
-          <p class="mt-1 text-xs text-fg-subtle">
+        } @else {
+          <p class="text-xs text-fg-subtle">
             {{
-              'admin.publications.issue.citedMore'
-                | transloco: { count: facade.citingCount() - facade.citingMessages().length }
+              'admin.publications.issue.citedUnnamed' | transloco: { count: facade.citingCount() }
             }}
           </p>
         }

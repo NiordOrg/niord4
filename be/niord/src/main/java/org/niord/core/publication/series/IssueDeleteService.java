@@ -80,7 +80,8 @@ import java.util.stream.Stream;
  * renders as a dead reference in a notice nobody is going to think to re-check.
  * So the citing messages are looked up and NAMED: "some messages cite this" sends
  * an admin to search the estate by hand, and the names are what turn the refusal
- * into a next step.
+ * into a next step. A message is named to an admin who may read it; the others
+ * are counted.
  *
  * THE TRAIL OUTLIVES THE ROW, and that is the only reason the deletion is
  * recordable at all. The issue's own entries go with it -- they hang off a
@@ -138,7 +139,7 @@ public class IssueDeleteService extends BaseService {
             this.citingCount = citingCount;
         }
 
-        /** The first few, in the order the estate holds them. */
+        /** The first few the caller may read, in the order the estate holds them. Can be empty. */
         public List<PublicationResolver.CitingMessage> citingMessages() {
             return citingMessages;
         }
@@ -269,7 +270,8 @@ public class IssueDeleteService extends BaseService {
      *
      * Named up to a bound and then counted, because an issue cited by three
      * hundred messages produces a sentence nobody reads and a response nobody
-     * renders -- while the first few plus the total is enough to act on.
+     * renders -- while the first few plus the total is enough to act on. A caller
+     * who may read none of them gets the count alone.
      */
     private static String citedMessage(PublicationIssue issue, PublicationResolver.Citations cited) {
         StringBuilder names = new StringBuilder();
@@ -280,11 +282,11 @@ public class IssueDeleteService extends BaseService {
             // numbers with nothing to say which was which.
             names.append(names.isEmpty() ? "" : ", ").append(m.label());
         }
-        String more = cited.total() > cited.sample().size()
-                ? " and " + (cited.total() - cited.sample().size()) + " more"
-                : "";
-        return "'" + issue.getPublicId() + "' is cited by " + cited.total() + " message(s): "
-                + names + more + ". Deleting it would leave every one of those citations "
+        long unnamed = cited.total() - cited.sample().size();
+        String more = !names.isEmpty() && unnamed > 0 ? " and " + unnamed + " more" : "";
+        return "'" + issue.getPublicId() + "' is cited by " + cited.total() + " message(s)"
+                + (names.isEmpty() ? "" : ": ") + names + more
+                + ". Deleting it would leave every one of those citations "
                 + "pointing at a publication that no longer exists.";
     }
 

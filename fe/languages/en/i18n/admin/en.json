@@ -2454,7 +2454,8 @@
         "delete": "Delete issue…",
         "deleteTitle": "Delete issue",
         "deleteMessage": "{{name}} is deleted, together with its history and everything else recorded against it. This cannot be undone. The series keeps a one-line record of the deletion. If any message still cites this issue, the deletion is refused and the citing messages are named.",
-        "citedMore": "and {{count}} more"
+        "citedMore": "and {{count}} more",
+        "citedUnnamed": "Citing messages you cannot read from this domain: {{count}}"
       },
       "miss": {
         "BEFORE_INTERVAL": "Published before the period started",

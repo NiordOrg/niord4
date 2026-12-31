@@ -123,7 +123,8 @@ public class PublicationExceptionAdvice {
         // there are. The sentence carries the same names, but a dialog has to be
         // able to render each one as a row somebody can open -- and a client
         // parsing them back out of the message would break the first time the
-        // wording improved. The count is the true total; the list is bounded.
+        // wording improved. The count is the true total; the list is bounded, and
+        // holds only messages the caller may read.
         if (e instanceof IssueDeleteService.IssueCitedException cited) {
             List<Map<String, Object>> messages = new ArrayList<>();
             for (PublicationResolver.CitingMessage m : cited.citingMessages()) {

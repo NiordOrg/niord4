@@ -699,7 +699,8 @@ export interface CitingMessage {
  *
  * The list is CAPPED server-side and the count is the real answer — a withdrawn
  * weekly issue can be cited by hundreds, and a panel reading `messages.length`
- * would report twenty of them as the whole obstacle.
+ * would report twenty of them as the whole obstacle. The list also holds only
+ * messages the reader may read, so it can be empty while the count is not.
  */
 export interface IssueCitations {
   readonly messages: readonly CitingMessage[];
@@ -710,9 +711,8 @@ export interface IssueCitations {
  * The messages a removal was refused over, or `undefined` for any other failure.
  *
  * `undefined` rather than an empty list, so a caller can tell "this refusal was
- * not about citations" from "it was, and the server named none" — the second
- * would be a server bug worth showing as one rather than rendering as a blank
- * space under a sentence promising a list.
+ * not about citations" from "it was, and the server named none" — the second is
+ * a refusal over messages the reader may not read, and its count is still shown.
  */
 export function issueCitationsOf(response: unknown): IssueCitations | undefined {
   const decoded = decodePublicationError(response);

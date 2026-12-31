@@ -2012,7 +2012,7 @@ describe('OneOffDetail', () => {
    * BOTH ENDS, IN ONE CALL, through the period's own endpoint.
    *
    * The period is one decision — from when, until when — and the version it is
-   * written against is the SERIES', the one revision a one-off carries.
+   * written against is the SERIES', the only one this call carries.
    */
   it('sets both ends of the period through the public-window endpoint', async () => {
     const { fixture, httpTesting } = await setup();

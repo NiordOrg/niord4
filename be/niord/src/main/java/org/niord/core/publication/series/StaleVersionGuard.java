@@ -203,10 +203,10 @@ public final class StaleVersionGuard {
      * Move a SERIES' revision on because something ABOUT the publication changed
      * that is not stored ON the series row.
      *
-     * A one-off is a series and its single issue edited through one form, and ONE
-     * REVISION COVERS BOTH ROWS: every write is composed against the series'
-     * counter, whichever of the two rows it lands on. The public period lives on
-     * the ISSUE, so writing it leaves that counter exactly where it was -- and two
+     * A one-off is a series and its single issue edited on one page. A save of the
+     * form carries the series' revision and the issue's; the request that sets the
+     * public period carries the SERIES' alone. The period lives on the ISSUE, so
+     * writing it leaves the series' counter exactly where it was -- and two
      * admins who both loaded the publication at revision 7 would both pass the
      * comparison at revision 7, the second one's period silently replacing the
      * first's with nothing said to either of them. That is the failure this whole

@@ -118,13 +118,13 @@ public class IssuePublicWindowService extends BaseService {
         // AND THE SERIES' REVISION MOVES WITH IT.
         //
         // The period is written on the ISSUE, but the surface that sets it is the
-        // one-off form, where one revision covers both rows: the caller composes
-        // every write against the SERIES' counter and the check is made against
-        // it. Writing only the issue would leave that counter where it was, so two
-        // admins who both loaded the publication at revision 7 would both pass the
-        // check at revision 7 and the second one's period would silently replace
-        // the first's -- on the one action that decides whether a document is on
-        // the public site.
+        // one-off page, and that request carries the SERIES' revision alone, which
+        // is what the check is made against (a save of the form carries the
+        // series' and the issue's). Writing only the issue would leave that
+        // counter where it was, so two admins who both loaded the publication at
+        // revision 7 would both pass the check at revision 7 and the second one's
+        // period would silently replace the first's -- on the one action that
+        // decides whether a document is on the public site.
         //
         // Flushed first because the increment is a targeted UPDATE: a series
         // persisted earlier in this same transaction and not yet written matches no

@@ -146,13 +146,11 @@ describe('OneOffApiService', () => {
   });
 
   /**
-   * ONE revision for both rows, and it is the series'.
+   * The series' revision rides inside the series.
    *
-   * A one-off is a series and its single issue edited through one form: they are
-   * only ever written together, from here, so there is no second token for the
-   * issue — it would be a second thing to get wrong with nothing to gain. It
-   * rides inside the series rather than beside it, which is why nothing in this
-   * service has a parameter for it.
+   * A save carries two: this one, and the issue's as `issueVersion` in the body.
+   * Both are part of the request, which is why `update` has no parameter for
+   * either.
    */
   it('update carries the series’ own revision, in the series', () => {
     const body = request({ series: series({ version: 5 }) });
@@ -180,7 +178,7 @@ describe('OneOffApiService', () => {
     service.setPublicWindow('fyrliste', 1_700_000_000_000, 1_766_000_000_000, 5).subscribe();
     const req = httpTesting.expectOne(`${API_BASE}/one-off-publications/fyrliste/public-window`);
     expect(req.request.method).toBe('PUT');
-    // The series' revision, the one revision a one-off is written against.
+    // The series' revision, the only one this call is checked against.
     expect(req.request.body).toEqual({
       publicFrom: 1_700_000_000_000,
       publicTo: 1_766_000_000_000,

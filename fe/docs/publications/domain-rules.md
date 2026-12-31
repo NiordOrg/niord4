@@ -615,10 +615,11 @@ retired first. An edition may be put back beside the issues it supersedes.
 | `PUBLISHED` | **Never.** Retire first; publishing stays one-way.                                                                                                                                                                                                    |
 | `RETIRED`   | Only when no message cites it. A refusal names the citing messages (`ISSUE_CITED`).                                                                                                                                                                   |
 
-A soft-deleted message counts as citing — it can be restored. No reason is asked for. The issue's own
-audit trail goes with it and the series keeps **one** `DELETED` entry naming who deleted which issue and
-what it was. **There is no tombstone status**: a hidden "deleted" state every query must remember to
-exclude is the same class of silent trap as a client-side cache.
+A refusal names the citing messages the caller may read and counts them all. A soft-deleted message counts
+as citing — it can be restored. No reason is asked for. The issue's own audit trail goes with it and the
+series keeps **one** `DELETED` entry naming who deleted which issue and what it was. **There is no
+tombstone status**: a hidden "deleted" state every query must remember to exclude is the same class of
+silent trap as a client-side cache.
 
 ### Copy
 

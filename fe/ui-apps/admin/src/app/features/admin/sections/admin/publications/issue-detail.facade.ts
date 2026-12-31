@@ -1068,7 +1068,7 @@ export class IssueDetailFacade {
     this.actionError() === ISSUE_CITED ? this.citations() : undefined,
   );
 
-  /** The messages a refused removal named — a sample, capped server-side. */
+  /** The messages a refused removal named: those the reader may read, capped server-side. */
   readonly citingMessages = computed(() => this.activeCitations()?.messages ?? []);
 
   /** How many cite it in all. Read this rather than the list's own length. */

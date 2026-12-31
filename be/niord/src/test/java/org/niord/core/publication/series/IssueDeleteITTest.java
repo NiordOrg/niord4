@@ -18,14 +18,19 @@ package org.niord.core.publication.series;
 
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
+import org.niord.core.domain.Domain;
 import org.niord.core.message.Message;
+import org.niord.core.message.MessageSeries;
 import org.niord.core.publication.PublicationCategory;
 import org.niord.core.publication.TestIds;
 import org.niord.core.publication.series.criteria.IssueCriteriaVo;
 import org.niord.core.publication.series.criteria.MessageSeriesCriterionVo;
 import org.niord.core.publication.series.resolve.TimeRelation;
 import org.niord.core.publication.vo.MessagePublication;
+import org.niord.core.user.Roles;
+import org.niord.core.user.TicketService;
 import org.niord.core.user.User;
 import org.niord.model.message.MainType;
 import org.niord.model.message.Status;
@@ -38,6 +43,7 @@ import org.niord.test.RepoRows;
 import org.niord.core.publication.Publication;
 import org.niord.core.publication.series.legacy.LegacyIssueTranslation;
 import org.niord.core.publication.PublicationDesc;
+import org.niord.core.publication.PublicationResolver;
 import org.niord.core.publication.vo.PublicationMainType;
 import org.niord.core.publication.vo.PublicationStatus;
 import org.niord.model.publication.PublicationType;
@@ -100,6 +106,9 @@ public class IssueDeleteITTest extends ITTest {
     @Autowired
     org.niord.core.repo.RepoStore store;
 
+    @Autowired
+    TicketService ticketService;
+
     @PersistenceContext
     EntityManager em;
 
@@ -108,6 +117,33 @@ public class IssueDeleteITTest extends ITTest {
     private static final long CUTOFF = 1_700_000_000_000L;
 
     // ------------------------------------------------------------------ fixtures
+
+    @AfterEach
+    void nobodyIsSignedIn() {
+        ticketService.removeTicketForCurrentThread();
+    }
+
+    /** A message series of the test's own, held by no domain yet. */
+    private MessageSeries messageSeries() {
+        MessageSeries ms = new MessageSeries();
+        ms.setSeriesId(TestIds.id("ms-"));
+        ms.setMainType(MainType.NM);
+        em.persist(ms);
+        return ms;
+    }
+
+    /** Acts as an administrator of a domain that holds the message series, or that does not. */
+    private void actAsAnAdminOf(MessageSeries messageSeries, boolean theMessagesDomain) {
+        Domain domain = em.createQuery("SELECT d FROM Domain d WHERE d.domainId = :id", Domain.class)
+                .setParameter("id", theMessagesDomain ? "niord-nm" : "niord-nw").getSingleResult();
+        if (theMessagesDomain) {
+            domain.getMessageSeries().add(messageSeries);
+        }
+        User admin = new User();
+        admin.setUsername("it-delete-admin");
+        assertTrue(ticketService.resolveTicketForCurrentThread(
+                ticketService.createTicket(domain, admin, Roles.USER, Roles.ADMIN)));
+    }
 
     private PublicationSeries series() {
         PublicationCategory c = new PublicationCategory();
@@ -522,6 +558,9 @@ public class IssueDeleteITTest extends ITTest {
 
         Message draft = unnumberedMessage();
         citeInternally(draft, published.getPublicId());
+        MessageSeries draftSeries = messageSeries();
+        draft.setMessageSeries(draftSeries);
+        actAsAnAdminOf(draftSeries, true);
 
         PublicationIssue retired = lifecycle.retire(published, actor, "withdrawn after an errata");
         em.flush();
@@ -540,6 +579,63 @@ public class IssueDeleteITTest extends ITTest {
                         + "message blocking the deletion");
         assertTrue(e.getMessage().contains("A notice awaiting its number"),
                 "the sentence named the message by nothing a reader recognises: " + e.getMessage());
+    }
+
+    /**
+     * The refusal counts every citing message and names the ones the caller may read: a published message to
+     * everyone, another domain's draft to that domain alone. The drafts come first and are more than a refusal
+     * names, so a bound that was applied before the reading rule would leave no room for the published message.
+     */
+    @Test
+    @Transactional
+    public void theCitationRefusalNamesAMessageOnlyToACallerWhoMayReadIt() {
+        PublicationSeries s = series();
+        User actor = user();
+        PublicationIssue open = lifecycle.create(s, new Date(OPENS), IntervalBoundSource.STAMPED, actor);
+        em.flush();
+        MessageSeries elsewhere = messageSeries();
+        List<Message> drafts = new ArrayList<>();
+        for (int n = 0; n < IssueDeleteService.NAMED_CITATIONS + 1; n++) {
+            Message draft = unnumberedMessage();
+            draft.setMessageSeries(elsewhere);
+            cite(draft, open.getPublicId());
+            drafts.add(draft);
+        }
+        em.flush();
+
+        actAsAnAdminOf(elsewhere, false);
+        IssueDeleteService.IssueCitedException none = refusal(open, actor);
+        assertEquals(List.of(), none.citingMessages());
+        assertEquals(drafts.size(), none.citingCount(), "the count is of every citing message");
+        assertTrue(none.getMessage().startsWith("'" + open.getPublicId() + "' is cited by " + drafts.size()
+                + " message(s). "), none.getMessage());
+
+        Message published = message(TestIds.id("NM-PUB-"));
+        cite(published, open.getPublicId());
+        em.flush();
+
+        IssueDeleteService.IssueCitedException some = refusal(open, actor);
+        assertEquals(List.of(published.getUid()), uidsOf(some));
+        assertEquals(drafts.size() + 1, some.citingCount());
+        assertTrue(some.getMessage().contains(
+                        "message(s): " + published.getShortId() + " and " + drafts.size() + " more. "),
+                some.getMessage());
+        assertFalse(some.getMessage().contains("A notice awaiting its number"), some.getMessage());
+
+        actAsAnAdminOf(elsewhere, true);
+        IssueDeleteService.IssueCitedException own = refusal(open, actor);
+        assertEquals(drafts.subList(0, IssueDeleteService.NAMED_CITATIONS).stream().map(Message::getUid).toList(),
+                uidsOf(own), "the first ones, in the order they were made");
+        assertEquals(drafts.size() + 1, own.citingCount());
+    }
+
+    private IssueDeleteService.IssueCitedException refusal(PublicationIssue issue, User actor) {
+        return assertThrows(IssueDeleteService.IssueCitedException.class,
+                () -> deletion.delete(issue, actor, "housekeeping", "da"));
+    }
+
+    private static List<String> uidsOf(IssueDeleteService.IssueCitedException refusal) {
+        return refusal.citingMessages().stream().map(PublicationResolver.CitingMessage::uid).toList();
     }
 
     /**

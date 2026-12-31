@@ -60,6 +60,7 @@ the history stays readable — which is only safe if a reader knows the amendmen
 | [Amendments — 2026-12-31 (what a release does)](#amendments--2026-12-31-what-a-release-does-and-one-file-for-every-language) | `languageSpecific = false`: one file is enough, and every language answers with its address · the checklist's **`release`** (names, whether a next issue opens) · an audit entry's **`message`** · `RECOVERED` only for a bound read from the archive · **`requiredFileName`** on `FILE_NAME_IMMUTABLE` · **I15** takes `lang` · an amendment archives no uploaded document · a preview is numbered as the release at its instant |
 | [Amendments — 2026-12-31 (the documents of a publication)](#amendments--2026-12-31-the-documents-of-a-publication) | a release gives every language the one file · languages that share a file have one document (I24, I25) · **`servedBy`** / **`fileHeldBy`**, and the one-off's **`documents`** · open issues follow the languages of S9, the import and the one-off `PUT` · **409 `FILES_DIFFER_BY_LANGUAGE`** and **409 `DOCUMENT_STILL_SERVED`** · the one-off `PUT` compares **`issueVersion`** |
 | [Amendments — 2026-12-31 (a one-off's name and status)](#amendments--2026-12-31-a-one-offs-name-and-status) | the one-off `PUT` gives its names to the issue, whatever its status · **I18** and **I19** on a one-off's issue move `series.version` |
+| [Amendments — 2026-12-31 (the messages a refused delete names)](#amendments--2026-12-31-the-messages-a-refused-delete-names) | `ISSUE_CITED`: `citingMessages` holds only messages the caller may read, `citingCount` counts them all |
 | [Amendments — 2026-12-31 (the planned cut-off and new editions)](#amendments--2026-12-31-the-planned-cut-off-and-new-editions) | the planned cut-off is the series' next scheduled time, on every surface that names one · a new edition gets the period of the issue it replaces, and `ISSUE_INTERVAL_OVERLAP` lets exactly that pair through |
 | [Amendments — 2026-12-30 (publication texts)](#amendments--2026-12-30-what-the-publication-pages-say) | `OneOffVo.publishedAt` (read-only) · the draft warning **`NO_PERIOD_START`** for a series that selects no messages · a preview's history entry names the person |
 | [Amendments — 2026-11-13 (the error hunt's fix stage)](#amendments--2026-11-13-the-error-hunts-fix-stage) | **400 `FILE_NAME_TAKEN`** on I24 and the RETIRED issue's in-place upload · I21's optional `{ at }` and **400 `INVALID_INSTANT`** · I6's `MISSED` membership · I30 `publishedSinceRelease` · **400 `LINK_INVALID`** · a repeated New edition answers with the open successor · a database race answers `STALE_VERSION` · C-4 at activation and in the series import |
@@ -2240,3 +2241,11 @@ a release with one uploaded file, every language there has a `fileName`.
 | **2 · I18 and I19 on a one-off's issue** | Withdrawing and reactivating move **`series.version`** as well as the issue's version, as the public period does, whether they are made on the issue or by the one-off `PUT`. A one-off `PUT` or a public period composed before is answered `409 STALE_VERSION`. An issue of any other series moves only its own version. |
 
 **What does not change.** No endpoint, no path, no tier, no field, no code. A write without `version` is not checked.
+
+## Amendments — 2026-12-31 (the messages a refused delete names)
+
+| Item | Amendment |
+|---|---|
+| **1 · `ISSUE_CITED` on I32** | `citingMessages` holds the first 20 citing messages **the caller may read**: a public message, or one whose message series belongs to the caller's current domain. `citingCount` stays the exact total of citing messages, so the list can be empty while the count is not. The `message` sentence names the same messages and counts the rest. |
+
+**What does not change.** No endpoint, no path, no tier, no field, no code. When a delete is refused is the same.

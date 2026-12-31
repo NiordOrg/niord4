@@ -875,7 +875,8 @@ before it current again: that one's public period has ended, so the series has n
 you publish another or reinstate the withdrawn one.
 * *Delete issue…* removes an open or withdrawn issue for good, with its history. A published issue
   must be withdrawn first, and an issue that a message still cites cannot be deleted: Niord names
-  the citing messages instead. The series keeps a one-line record of the deletion.
+  the citing messages instead. Messages of another domain that are not public, such as drafts, are
+  only counted. The series keeps a one-line record of the deletion.
 
 [#publication-compilations]
 === Compilations

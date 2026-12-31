@@ -19,6 +19,7 @@ package org.niord.core.publication;
 import org.springframework.stereotype.Service;
 import org.niord.core.domain.Domain;
 import org.niord.core.message.MemberSetDesignation;
+import org.niord.core.message.MessageVisibility;
 import org.niord.core.message.PublicationMemberSetSource;
 import org.niord.core.publication.series.IssueEditions;
 import org.niord.core.publication.series.IssueLifecycleService.TransitionRefusedException;
@@ -81,6 +82,9 @@ public class PublicationResolver extends BaseService implements PublicationMembe
 
     @Inject
     MessageNaming naming;
+
+    @Inject
+    MessageVisibility messageVisibility;
 
     @Inject
     IssueMemberListService memberList;
@@ -374,7 +378,7 @@ public class PublicationResolver extends BaseService implements PublicationMembe
     /**
      * The messages citing a publication: a bounded sample, and the true total.
      *
-     * @param sample the first few, for naming in a refusal
+     * @param sample the first few the caller may read, for naming in a refusal; empty when that is none of them
      * @param total  how many there are altogether, which is what a sentence counts
      */
     public record Citations(List<CitingMessage> sample, long total) {
@@ -405,6 +409,10 @@ public class PublicationResolver extends BaseService implements PublicationMembe
      * unescaped underscore is a LIKE wildcard, which would match a DIFFERENT
      * publication's citations and refuse a delete that should have gone through.
      *
+     * A message is named to a caller who may read it ({@link MessageVisibility});
+     * the others are counted and nothing else. The bound is applied to the readable
+     * ones, so hidden messages never push a readable one out of the list.
+     *
      * @param limit how many to name; the count is exact regardless
      * @param lang  the language the named rows are titled in; blank falls through
      *              to the first description that carries a title
@@ -419,25 +427,23 @@ public class PublicationResolver extends BaseService implements PublicationMembe
         // it is guarding would go through.
         String pattern = "%" + PublicationUtils.citationMarker(TextUtils.escapeLike(publicationId)) + "%";
 
-        Long total = em.createQuery(
-                        "SELECT COUNT(DISTINCT m.id) FROM Message m JOIN m.descs d "
-                                + "WHERE d.publication LIKE :p ESCAPE '!' "
-                                + "OR d.internalPublication LIKE :p ESCAPE '!'", Long.class)
-                .setParameter("p", pattern)
-                .getSingleResult();
-
-        if (total == null || total == 0) {
-            return new Citations(List.of(), 0);
-        }
-
-        List<Object[]> rows = em.createQuery(
+        List<Object[]> citing = em.createQuery(
                         "SELECT DISTINCT m.id, m.shortId, m.uid FROM Message m JOIN m.descs d "
                                 + "WHERE d.publication LIKE :p ESCAPE '!' "
                                 + "OR d.internalPublication LIKE :p ESCAPE '!' "
                                 + "ORDER BY m.id", Object[].class)
                 .setParameter("p", pattern)
-                .setMaxResults(Math.max(1, limit))
                 .getResultList();
+        if (citing.isEmpty()) {
+            return new Citations(List.of(), 0);
+        }
+
+        Set<String> readable = messageVisibility.readableUids(
+                citing.stream().map(row -> (String) row[2]).toList());
+        List<Object[]> rows = citing.stream()
+                .filter(row -> readable.contains((String) row[2]))
+                .limit(Math.max(1, limit))
+                .toList();
 
         // The titles for the whole bounded sample in one query. A message that has
         // not been assigned its number yet has NO short id, and this is what names
@@ -458,7 +464,7 @@ public class PublicationResolver extends BaseService implements PublicationMembe
                     shortId == null || shortId.isBlank() ? null : shortId, uid,
                     names.getOrDefault(uid, MessageNaming.Name.NONE).title()));
         }
-        return new Citations(List.copyOf(sample), total);
+        return new Citations(List.copyOf(sample), citing.size());
     }
 
     /**

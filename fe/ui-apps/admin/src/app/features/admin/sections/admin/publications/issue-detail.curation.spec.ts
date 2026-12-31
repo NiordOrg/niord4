@@ -1077,6 +1077,20 @@ describe('IssueDetail — removing an issue', () => {
     ).toContain('admin.publications.issue.citedMore');
   });
 
+  /** The server names only the messages the reader may read, which can be none of them. */
+  it('counts the citing messages when the server named none', async () => {
+    const { fixture } = setup({ status: 'RETIRED' }, { curatable: false });
+    facade.lastActionError.set('ISSUE_CITED');
+    facade.citingMessages.set([]);
+    facade.citingCount.set(2);
+    facade.citationsBounded.set(true);
+    await fixture.whenStable();
+
+    const block = root(fixture).querySelector('[data-testid="issue-citing-messages"]');
+    expect(block?.textContent?.trim()).toBe('admin.publications.issue.citedUnnamed');
+    expect(block?.querySelector('ul')).toBeNull();
+  });
+
   /**
    * The server's sentence is English and names a message by its internal id. It is
    * shown only for a refusal this page has no sentence for.
