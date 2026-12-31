@@ -76,6 +76,8 @@ const facade = {
   viewedAt: signal(undefined),
   viewedFrom: signal(undefined),
   setPreviewPeriod: vi.fn(),
+  readSettled: signal(true),
+  answersThisPeriod: signal(true),
   periodProblem: signal(undefined),
   setViewInstant: vi.fn(),
   attachSeries: vi.fn(),
@@ -282,6 +284,21 @@ describe('the entry point onto the tailoring drawer', () => {
 
     (facade.edit.mock.calls[0][1] as () => void)();
     expect(detail.overridesOpen()).toBe(false);
+  });
+
+  /** Closed while its save ran and opened again, the drawer holds what is typed in it since. */
+  it('leaves a drawer opened since its save standing when the answer comes', () => {
+    const { fixture, detail } = setup({ status: 'OPEN' });
+    detail.openOverrides();
+    fixture.detectChanges();
+    detail.saveOverrides({ weekLabel: '36+37' });
+    detail.overridesOpen.set(false);
+    fixture.detectChanges();
+    detail.openOverrides();
+    fixture.detectChanges();
+
+    (facade.edit.mock.calls[0][1] as () => void)();
+    expect(detail.overridesOpen()).toBe(true);
   });
 });
 

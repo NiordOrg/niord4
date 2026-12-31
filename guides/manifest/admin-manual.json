@@ -560,7 +560,7 @@
     "steps": "NM domain, 'Weekly NtM P&T' (the in-force series): 'Open the issue'",
     "crop": "viewport",
     "needsData": "an open weekly issue with members and at least one message published after the planned cut-off",
-    "note": "The issue opens on the series route with ?issue=<publicId> (publications-page.ts:548). The issue's History card is left out (hide): with one entry it reads '1 entries' (admin.publications.issue.historyCount has no singular), a slip of the application's English; PublicationIssueHistory.png shows the card. To be taken again: the lines under 'Publish…' on the Checklist card read differently."
+    "note": "The issue opens on the series route with ?issue=<publicId> (publications-page.ts:548). To be taken again: the lines under 'Publish…' on the Checklist card read differently, and the issue's History card, left out of the picture so far, is shown."
   },
   {
     "manual": "admin-manual", "chapterFile": "05-Publications.adoc", "line": 515, "file": "PublicationIssueLeftOut.png",

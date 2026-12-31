@@ -185,6 +185,7 @@ publishes nothing until you activate it (see <<publication-series-lifecycle>>).
 
 To start from an existing series, open it and choose _Copy series_ in its cog menu: the drawer
 opens as a new series with every setting of the original filled in, and a new _Series ID_ to give.
+When the copy is saved, its own page opens.
 
 [#publication-series-basics]
 ==== Basics
@@ -709,7 +710,8 @@ A check that does not concern the issue, such as a report for a series of upload
 it is not shown, and it is not counted in the number of checks passed or in the verdict. That is
 why two issues can show a different number of checks passed.
 
-To publish, click _Publish…_. The dialog asks for the cut-off:
+To publish, click _Publish…_. An issue goes out as it was last saved, so if its editor holds changes
+you have not saved, Niord first asks whether to leave them. The dialog asks for the cut-off:
 
 image::PublicationPublishDialog.png[Publish, 400]
 
