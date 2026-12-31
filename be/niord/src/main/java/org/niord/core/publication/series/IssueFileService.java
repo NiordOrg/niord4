@@ -23,7 +23,9 @@ import org.niord.core.service.BaseService;
 import org.niord.core.user.User;
 import org.niord.core.util.WebUtils;
 
+import org.niord.core.repo.RepoPaths;
 import org.niord.core.repo.RepoStore;
+import org.niord.core.repo.TestDataPdfStamp;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.time.Instant;
@@ -58,6 +60,9 @@ public class IssueFileService extends BaseService {
 
     /** An upload under a name whose file a released issue still keeps (see {@link #upload}). */
     public static final String FILE_NAME_TAKEN = "FILE_NAME_TAKEN";
+
+    /** An upload whose content is not a PDF, whatever its name says (see {@link #upload}). */
+    public static final String FILE_NOT_PDF = "FILE_NOT_PDF";
 
     /** A published document is replaced under its own name alone. Carries that name, so a client can say it. */
     public static class FileNameImmutableException extends IssueLifecycleService.TransitionRefusedException {
@@ -111,6 +116,12 @@ public class IssueFileService extends BaseService {
      * Where the publication is one file for every language there is one document to replace, so an upload in a
      * language without a file goes to the language that holds it: a second file would give the languages different
      * documents, and move a released address with nothing archived.
+     *
+     * The document is a PDF: every door that serves one says so, and a reader is offered nothing else. The content is
+     * asked rather than the name, which says nothing about the bytes.
+     *
+     * The last document given is the one served, so an upload also takes away the link its language has
+     * ({@link #clearReplacedLinks}).
      */
     @Transactional
     public PublicationIssueDesc upload(PublicationIssue issue, String uploadedFor, String fileName,
@@ -124,6 +135,12 @@ public class IssueFileService extends BaseService {
         boolean retiredSameName = issue.getStatus() == IssueStatus.RETIRED && replacing
                 && fileName.equals(desc.getFileName());
         boolean inPlace = replacing && (published || retiredSameName);
+
+        if (!TestDataPdfStamp.hasPdfHeader(bytes)) {
+            throw new IssueLifecycleService.TransitionRefusedException(FILE_NOT_PDF,
+                    "the " + lang + " document '" + fileName + "' is not a PDF. A publication's document is a "
+                            + "PDF file: save it as one and upload that.");
+        }
 
         // EVERY REFUSAL HAPPENS BEFORE A BYTE IS WRITTEN.
         //
@@ -220,6 +237,8 @@ public class IssueFileService extends BaseService {
         desc.setFileSource(FileSource.UPLOADED);
         desc.setFileSourceSticky(true);
 
+        clearReplacedLinks(issue, desc, target, actor);
+
         // A hand replacement of a released document is its own action. Reading
         // "FILE_UPLOADED" against a published issue tells nobody whether a
         // document appeared or a cited one was overwritten, and those are
@@ -233,6 +252,32 @@ public class IssueFileService extends BaseService {
         em.merge(desc);
         bumpIssueRevision(issue);
         return desc;
+    }
+
+    /**
+     * The links the uploaded file replaces, cleared, each with its entry in the history.
+     *
+     * A link is served before a file, so one left in place would hide the file that was given after it. Where the
+     * publication is one file for every language the file is the document of all of them, and so it replaces the link
+     * of each. A link to the very file that was written stays: a carried-over issue holds its own file's address as
+     * its link, and replacing the file in place changes nothing about that.
+     */
+    private void clearReplacedLinks(PublicationIssue issue, PublicationIssueDesc uploaded, String target, User actor) {
+        for (PublicationIssueDesc desc : issue.getDescs()) {
+            String link = desc.getLink();
+            if (link == null || link.isBlank() || IssuePublicationMapping.documentHolder(desc) != uploaded
+                    || namesFile(link, target)) {
+                continue;
+            }
+            desc.setLink(null);
+            audit.linkEvent(issue, actor, AuditAction.LINK_CLEARED, desc.getLang(), link);
+        }
+    }
+
+    /** Whether the link is the repository's address of the file at the path, in any spelling a link is stored in. */
+    private static boolean namesFile(String link, String path) {
+        return RepoPaths.fileLinkPaths(link).stream()
+                .anyMatch(written -> RepoPaths.candidates(written).contains(path));
     }
 
     /**
@@ -279,6 +324,10 @@ public class IssueFileService extends BaseService {
      * repository link where a cited document was, while a link that is cleared
      * leaves nothing at all, which is the honest state for a publication whose
      * external host took the document down.
+     *
+     * A link is served before a file, so a link saved on a language that has one
+     * takes its place, as the last document given. The file is kept: it is the
+     * language's document again once the link is cleared.
      *
      * Blank is normalised to null. An empty string is not an address, and a desc
      * holding one reports itself as a LINK publication that resolves nowhere.

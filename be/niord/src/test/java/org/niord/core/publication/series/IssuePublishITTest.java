@@ -38,6 +38,7 @@ import org.niord.model.message.ReferenceType;
 import org.niord.model.message.Status;
 import org.niord.model.message.Type;
 import org.niord.test.ITTest;
+import org.niord.test.PdfFixtures;
 import org.niord.test.Tx;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.transaction.annotation.Transactional;
@@ -853,7 +854,7 @@ public class IssuePublishITTest extends ITTest {
         s.setReportId(null);
         PublicationIssue i = issue(s, null);
         em.flush();
-        files.upload(i, "da", "tables.pdf", new byte[]{1, 2, 3}, null);
+        files.upload(i, "da", "tables.pdf", PdfFixtures.bytesWithHeader("tables"), null);
 
         publishService.publish(i.getId(),
                 new IssuePublishService.PublishRequest(IssuePublishService.PublishRequest.ALL_WARNINGS, null, null));
@@ -1130,7 +1131,7 @@ public class IssuePublishITTest extends ITTest {
      */
     @Test
     public void theAuditVocabularyIsClosedAndSpecific() {
-        assertEquals(33, AuditAction.values().length, "the audit vocabulary changed size");
+        assertEquals(34, AuditAction.values().length, "the audit vocabulary changed size");
         assertTrue(List.of(AuditAction.values()).containsAll(
                         List.of(AuditAction.LINK_SET, AuditAction.LINK_CLEARED,
                                 AuditAction.INTERVAL_CHANGED, AuditAction.NAME_CHANGED,
@@ -1149,6 +1150,9 @@ public class IssuePublishITTest extends ITTest {
                                 // team's screens and appears on another's, and the
                                 // question afterwards is always who and why.
                                 AuditAction.OWNER_TRANSFERRED,
+                                // An edit of a one-off's own settings, which names
+                                // the settings it changed in the detail.
+                                AuditAction.SETTINGS_CHANGED,
                                 // The three per-edition overrides, each its own
                                 // action because each is a separate surprise to
                                 // whoever opens the history. The printed numbering

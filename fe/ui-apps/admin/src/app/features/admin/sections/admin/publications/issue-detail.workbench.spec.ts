@@ -2120,6 +2120,29 @@ describe('IssueDetail — releasing', () => {
   it.each([
     ['a series of uploads', 'UPLOADED_FILE', [uploadedDesc('da')], 'uploaded'],
     ['a series of uploads still waiting for its file', 'UPLOADED_FILE', [da], 'uploaded'],
+    // A link is served before a file, so an uploads series given links has them for its document.
+    [
+      'a series of uploads whose document is a link',
+      'UPLOADED_FILE',
+      [
+        { ...uploadedDesc('da'), link: 'https://x.dk/a' },
+        { ...uploadedDesc('en'), link: 'https://x.dk/b' },
+      ],
+      'link',
+    ],
+    [
+      'a series of uploads with a link in one language',
+      'UPLOADED_FILE',
+      [uploadedDesc('da'), { ...uploadedDesc('en'), link: 'https://x.dk/b' }],
+      'uploadedAndLink',
+    ],
+    // A carried-over issue holds the address of its own file as its link.
+    [
+      'a series of uploads whose link is its own file',
+      'UPLOADED_FILE',
+      [{ ...uploadedDesc('da'), link: '/rest/repo/file/publications/1/a.pdf' }],
+      'uploaded',
+    ],
     ['a series of links', 'EXTERNAL_LINK', [{ ...da, link: 'https://x.dk/a' }], 'link'],
     ['a generated series', 'GENERATED_FROM_QUERY', [da], 'generated'],
     // A link does not stop the release from generating the document.

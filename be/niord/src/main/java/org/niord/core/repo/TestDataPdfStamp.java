@@ -180,7 +180,17 @@ public class TestDataPdfStamp {
         if (fileTypes.getContentType(Paths.get(file.name())) != null) {
             return false;
         }
-        byte[] bytes = store.readAll(file);
+        return hasPdfHeader(store.readAll(file));
+    }
+
+    /**
+     * Returns whether the bytes are a PDF by their content: the first {@value #PDF_HEADER_WINDOW} of them hold
+     * {@code %PDF-}, where a PDF reader looks for the header. What follows the header is not read.
+     *
+     * @param bytes the content of a file
+     * @return whether it starts as a PDF does
+     */
+    public static boolean hasPdfHeader(byte[] bytes) {
         int end = Math.min(bytes.length, PDF_HEADER_WINDOW) - PDF_HEADER.length;
         for (int i = 0; i <= end; i++) {
             if (Arrays.equals(bytes, i, i + PDF_HEADER.length, PDF_HEADER, 0, PDF_HEADER.length)) {

@@ -124,8 +124,10 @@ public class WithdrawnBeforeCutoffITTest extends ITTest {
         // The sticky regime never applied the alive clause; the status half is part of it.
         ResolvedCriteria sticky = new ResolvedCriteria(
                 TimeRelation.PUBLISHED_IN_INTERVAL, Set.of(series.getSeriesId()), Set.of(), false);
-        assertEquals(3, resolver.resolve(sticky, window, null, null).members().size(),
-                "aliveAtCutoff = false must ignore the withdrawal instant too");
+        MemberResolutionService.Resolution all = resolver.resolve(sticky, window, null, null);
+        assertEquals(3, all.members().size(), "aliveAtCutoff = false must ignore the withdrawal instant too");
+        assertEquals(Set.of(cancelledAfter.getUid(), undated.getUid()), withdrawnWarning(all),
+                "the early cancel is a member, and it was no surprise at the cut-off, so nothing asks about it");
 
         // The single-message reader reads the same instant off the loaded entity.
         em.clear();
@@ -138,6 +140,42 @@ public class WithdrawnBeforeCutoffITTest extends ITTest {
                 .setParameter("uid", undated.getUid()).getSingleResult();
         assertNull(MemberResolutionService.allFactsOf(reloadedUndated).withdrawnAt(),
                 "no history row, no instant");
+    }
+
+    /**
+     * A series that prints a notice whether or not it still stands is not asked about one that was over by its
+     * cut-off: cancelled or expired by then, on the cut-off itself, or past its own validity end. With no other
+     * withdrawn member there is no warning at all.
+     */
+    @Test
+    @Transactional
+    public void aSeriesThatDoesNotAskForLivenessIsNotWarnedAboutWhatWasOverByTheCutoff() {
+        Date cutoff = new Date(1_788_343_200_000L); // 2 Sep 2026 12:00 CEST
+        Date published = new Date(cutoff.getTime() - 5 * DAY);
+        Date validityEnd = new Date(cutoff.getTime() + 21 * DAY);
+        Interval window = new Interval(new Date(cutoff.getTime() - 7 * DAY), cutoff);
+        MessageSeries series = series("sticky-" + UUID.randomUUID());
+        ResolvedCriteria sticky = new ResolvedCriteria(
+                TimeRelation.PUBLISHED_IN_INTERVAL, Set.of(series.getSeriesId()), Set.of(), false);
+
+        Message before = cancelled(series, published, validityEnd);
+        history(before, Status.CANCELLED, new Date(cutoff.getTime() - DAY));
+        Message onTheCutoff = cancelled(series, published, null);
+        history(onTheCutoff, Status.EXPIRED, cutoff);
+        // No history dates it, and its own validity end does.
+        Message ended = cancelled(series, published, new Date(cutoff.getTime() - DAY));
+        em.flush();
+
+        MemberResolutionService.Resolution r = resolver.resolve(sticky, window, null, null);
+
+        assertEquals(Set.of(before.getUid(), onTheCutoff.getUid(), ended.getUid()), r.members());
+        assertEquals(Set.of(), withdrawnWarning(r), "all three were over by the cut-off");
+    }
+
+    /** The uids the cancelled-after-the-cut-off warning names, empty when it was not raised */
+    private static Set<String> withdrawnWarning(MemberResolutionService.Resolution r) {
+        return r.warning(ResolutionWarningCode.CANCELLED_BUT_DATE_ALIVE)
+                .map(w -> Set.copyOf(w.messageUids())).orElse(Set.of());
     }
 
     /**

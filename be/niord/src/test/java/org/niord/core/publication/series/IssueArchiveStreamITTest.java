@@ -33,6 +33,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import org.niord.test.RepoRows;
 import org.niord.core.repo.RepoPaths;
+import org.niord.test.PdfFixtures;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Date;
@@ -279,7 +280,7 @@ public class IssueArchiveStreamITTest extends ITTest {
         // comma comes from; the sticky flag then keeps the release from writing a
         // pattern-derived name over it.
         fileService.upload(issue, "da", named,
-                "the uploaded edition".getBytes(StandardCharsets.UTF_8), user());
+                PdfFixtures.bytesWithHeader("the uploaded edition"), user());
         em.flush();
 
         publishService.publish(issue.getId(),
@@ -298,14 +299,15 @@ public class IssueArchiveStreamITTest extends ITTest {
 
         // The post-publish correction path, which archives the released bytes.
         fileService.upload(published, "da", named,
-                "the corrected edition".getBytes(StandardCharsets.UTF_8), user());
+                PdfFixtures.bytesWithHeader("the corrected edition"), user());
         em.flush();
 
         IssueAuditEntry replacement = entryOf(published, AuditAction.FILE_REPLACED_MANUALLY);
         IssueArchiveService.ArchivedFile superseded =
                 archives.resolve(published, replacement.getId(), "da");
         assertEquals(named, superseded.fileName());
-        assertEquals("the uploaded edition", RepoRows.readText(store, superseded.file().path()),
+        assertEquals(PdfFixtures.withHeader("the uploaded edition"),
+                RepoRows.readText(store, superseded.file().path()),
                 "the replacement's archive does not hold the bytes it replaced");
 
         IssueArchiveVo archive = replacement.toVo().getArchive();
@@ -318,7 +320,8 @@ public class IssueArchiveStreamITTest extends ITTest {
                 archives.resolve(published, amendOf(published, "never rendered").getId(), "da");
         assertEquals(named, fromAmend.fileName(),
                 "the archived document is offered under a name the comma was cut out of");
-        assertEquals("the corrected edition", RepoRows.readText(store, fromAmend.file().path()));
+        assertEquals(PdfFixtures.withHeader("the corrected edition"),
+                RepoRows.readText(store, fromAmend.file().path()));
     }
 
     /**

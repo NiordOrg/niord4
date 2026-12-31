@@ -26,6 +26,7 @@ import org.niord.core.publication.series.vo.IssuePreviewVo;
 import org.niord.core.publication.vo.MessagePublication;
 import org.niord.core.user.User;
 import org.niord.test.ITTest;
+import org.niord.test.PdfFixtures;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -40,6 +41,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
@@ -273,7 +275,7 @@ public class IssuePreviewAndFileITTest extends ITTest {
     public void uploadingOntoAPublishedIssueArchivesWhatItReplaces() throws Exception {
         PublicationIssue issue = anIssue();
 
-        files.upload(issue, "da", "first.pdf", "original".getBytes(StandardCharsets.UTF_8), user());
+        files.upload(issue, "da", "first.pdf", PdfFixtures.bytesWithHeader("original"), user());
         em.flush();
 
         publishService.publish(issue.getId(),
@@ -289,7 +291,7 @@ public class IssuePreviewAndFileITTest extends ITTest {
 
         // The correction. Legal on a published issue by design.
         User corrector = user();
-        files.upload(published, "da", "first.pdf", "corrected".getBytes(StandardCharsets.UTF_8), corrector);
+        files.upload(published, "da", "first.pdf", PdfFixtures.bytesWithHeader("corrected"), corrector);
         em.flush();
 
         // The issue itself says its file is not the one that was published.
@@ -299,11 +301,12 @@ public class IssuePreviewAndFileITTest extends ITTest {
         String archiveDir = IssueArchiveService.archiveFolderFor(published.getPublicId()) + "/da";
         List<org.niord.core.repo.RepoFileInfo> archived = store.listTree(archiveDir);
         assertFalse(archived.isEmpty(), "the replaced bytes were not archived");
-        assertEquals("original", RepoRows.readText(store, archived.get(0).path()),
+        assertEquals(PdfFixtures.withHeader("original"), RepoRows.readText(store, archived.get(0).path()),
                 "the archive does not hold the bytes that were replaced");
 
         String live = published.getRepoPath() + "/first.pdf";
-        assertEquals("corrected", RepoRows.readText(store, live), "the correction was not written");
+        assertEquals(PdfFixtures.withHeader("corrected"), RepoRows.readText(store, live),
+                "the correction was not written");
     }
 
     /** The sticky flag stops the next publish regenerating over a hand correction. */
@@ -311,7 +314,7 @@ public class IssuePreviewAndFileITTest extends ITTest {
     @Transactional
     public void anUploadedFileIsStickySoPublishDoesNotOverwriteIt() {
         PublicationIssue issue = anIssue();
-        files.upload(issue, "da", "hand.pdf", "by hand".getBytes(StandardCharsets.UTF_8), user());
+        files.upload(issue, "da", "hand.pdf", PdfFixtures.bytesWithHeader("by hand"), user());
         em.flush();
 
         PublicationIssueDesc desc = issue.getDescs().get(0);
@@ -333,7 +336,7 @@ public class IssuePreviewAndFileITTest extends ITTest {
         publishService.publish(issue.getId(), new IssuePublishService.PublishRequest(
                 IssuePublishService.PublishRequest.ALL_WARNINGS, null, new Date(1_700_000_000_000L)));
         em.flush();
-        files.upload(issue, "da", "doc-da.pdf", "by hand".getBytes(StandardCharsets.UTF_8), user());
+        files.upload(issue, "da", "doc-da.pdf", PdfFixtures.bytesWithHeader("by hand"), user());
         em.flush();
         String archive = IssueArchiveService.archiveFolderFor(issue.getPublicId());
         assertEquals(1, store.listTree(archive + "/da").size(), "the upload itself archived what it replaced");
@@ -350,7 +353,8 @@ public class IssuePreviewAndFileITTest extends ITTest {
             assertTrue(amended.archivePaths().get(0).startsWith(archive + "/en/"), amended.archivePaths().get(0));
             assertEquals(1, store.listTree(archive + "/da").size(), "a copy of the kept document was archived");
             assertEquals(amendment, store.listTree(archive + "/en").size(), "the replaced document is archived");
-            assertEquals("by hand", RepoRows.readText(store, issue.getRepoPath() + "/doc-da.pdf"),
+            assertEquals(PdfFixtures.withHeader("by hand"),
+                    RepoRows.readText(store, issue.getRepoPath() + "/doc-da.pdf"),
                     "the uploaded document was not kept");
             assertEquals("amended " + amendment, RepoRows.readText(store, issue.getRepoPath() + "/doc-en.pdf"));
         }
@@ -362,7 +366,7 @@ public class IssuePreviewAndFileITTest extends ITTest {
     @Transactional
     public void aPublishedFileCannotBeCleared() {
         PublicationIssue issue = anIssue();
-        files.upload(issue, "da", "first.pdf", "original".getBytes(StandardCharsets.UTF_8), user());
+        files.upload(issue, "da", "first.pdf", PdfFixtures.bytesWithHeader("original"), user());
         em.flush();
 
         // While OPEN, clearing is fine.
@@ -372,7 +376,7 @@ public class IssuePreviewAndFileITTest extends ITTest {
         assertFalse(issue.getDescs().get(0).isFileSourceSticky(),
                 "clearing left the sticky flag set, so the language would never regenerate");
 
-        files.upload(issue, "da", "first.pdf", "original".getBytes(StandardCharsets.UTF_8), user());
+        files.upload(issue, "da", "first.pdf", PdfFixtures.bytesWithHeader("original"), user());
         em.flush();
         publishService.publish(issue.getId(),
                 new IssuePublishService.PublishRequest(IssuePublishService.PublishRequest.ALL_WARNINGS, null, new Date(1_700_000_000_000L)));
@@ -448,7 +452,7 @@ public class IssuePreviewAndFileITTest extends ITTest {
     @Transactional
     public void apublishedIssueMayHaveItsLinkCorrected() {
         PublicationIssue issue = anIssue();
-        files.upload(issue, "da", "first.pdf", "original".getBytes(StandardCharsets.UTF_8), user());
+        files.upload(issue, "da", "first.pdf", PdfFixtures.bytesWithHeader("original"), user());
         em.flush();
         publishService.publish(issue.getId(),
                 new IssuePublishService.PublishRequest(IssuePublishService.PublishRequest.ALL_WARNINGS, null, new Date(1_700_000_000_000L)));
@@ -468,7 +472,7 @@ public class IssuePreviewAndFileITTest extends ITTest {
         PublicationIssue issue = anIssue();
         IssueLifecycleService.TransitionRefusedException e =
                 assertThrows(IssueLifecycleService.TransitionRefusedException.class,
-                        () -> files.upload(issue, "de", "x.pdf", "x".getBytes(StandardCharsets.UTF_8), user()));
+                        () -> files.upload(issue, "de", "x.pdf", PdfFixtures.bytesWithHeader("x"), user()));
         assertEquals("NO_SUCH_LANGUAGE", e.code());
     }
     /**
@@ -488,18 +492,18 @@ public class IssuePreviewAndFileITTest extends ITTest {
     public void twoLanguagesMayNotShareAFileName() {
         PublicationIssue issue = anIssueInTwoLanguages();
 
-        files.upload(issue, "da", "shared.pdf", "dansk".getBytes(StandardCharsets.UTF_8), user());
+        files.upload(issue, "da", "shared.pdf", PdfFixtures.bytesWithHeader("dansk"), user());
 
         IssueLifecycleService.TransitionRefusedException e =
                 assertThrows(IssueLifecycleService.TransitionRefusedException.class,
                         () -> files.upload(issue, "en", "shared.pdf",
-                                "english".getBytes(StandardCharsets.UTF_8), user()));
+                                PdfFixtures.bytesWithHeader("english"), user()));
         assertEquals("FILE_NAME_NOT_DISTINCT", e.code());
 
         // A distinct name is fine, which is what makes the refusal about the
         // collision rather than about uploading twice.
         assertNotNull(files.upload(issue, "en", "distinct.pdf",
-                "english".getBytes(StandardCharsets.UTF_8), user()));
+                PdfFixtures.bytesWithHeader("english"), user()));
     }
 
     /**
@@ -520,10 +524,10 @@ public class IssuePreviewAndFileITTest extends ITTest {
         s.setTimeRelation(null);
         s.setAliveAtCutoff(null);
 
-        files.upload(issue, "en", "draft.pdf", "draft".getBytes(StandardCharsets.UTF_8), user());
+        files.upload(issue, "en", "draft.pdf", PdfFixtures.bytesWithHeader("draft"), user());
         files.clear(issue, "da", user());
         assertTrue(issue.getDescs().stream().allMatch(d -> d.getFilePath() == null), "the one file is cleared");
-        files.upload(issue, "en", "tables.pdf", "original".getBytes(StandardCharsets.UTF_8), user());
+        files.upload(issue, "en", "tables.pdf", PdfFixtures.bytesWithHeader("original"), user());
         issue.setIntervalFrom(null);
         issue.setIntervalFromSource(null);
         em.flush();
@@ -535,11 +539,11 @@ public class IssuePreviewAndFileITTest extends ITTest {
         String address = "/rest/repo/file/" + published.getRepoPath() + "/tables.pdf";
         IssueFileService.FileNameImmutableException refused = assertThrows(
                 IssueFileService.FileNameImmutableException.class,
-                () -> files.upload(published, "da", "other.pdf", "x".getBytes(StandardCharsets.UTF_8), user()));
+                () -> files.upload(published, "da", "other.pdf", PdfFixtures.bytesWithHeader("x"), user()));
         assertEquals("tables.pdf", refused.requiredFileName());
 
         PublicationIssueDesc replaced = files.upload(published, "da", "tables.pdf",
-                "corrected".getBytes(StandardCharsets.UTF_8), user());
+                PdfFixtures.bytesWithHeader("corrected"), user());
         em.flush();
 
         assertEquals("en", replaced.getLang(), "the language that holds the file");
@@ -557,9 +561,9 @@ public class IssuePreviewAndFileITTest extends ITTest {
     public void alanguageMayReuseItsOwnFileName() {
         PublicationIssue issue = anIssueInTwoLanguages();
 
-        files.upload(issue, "da", "same.pdf", "first".getBytes(StandardCharsets.UTF_8), user());
+        files.upload(issue, "da", "same.pdf", PdfFixtures.bytesWithHeader("first"), user());
         assertNotNull(files.upload(issue, "da", "same.pdf",
-                "replacement".getBytes(StandardCharsets.UTF_8), user()),
+                PdfFixtures.bytesWithHeader("replacement"), user()),
                 "replacing a language's own file is a replacement, not a collision");
     }
 
@@ -578,17 +582,17 @@ public class IssuePreviewAndFileITTest extends ITTest {
     public void arefusedUploadLeavesTheOtherLanguagesBytesUntouched() throws Exception {
         PublicationIssue issue = anIssueInTwoLanguages();
 
-        files.upload(issue, "da", "shared.pdf", "dansk".getBytes(StandardCharsets.UTF_8), user());
+        files.upload(issue, "da", "shared.pdf", PdfFixtures.bytesWithHeader("dansk"), user());
         em.flush();
 
         String written = issue.getRepoPath() + "/shared.pdf";
-        assertEquals("dansk", RepoRows.readText(store, written));
+        assertEquals(PdfFixtures.withHeader("dansk"), RepoRows.readText(store, written));
 
         assertThrows(IssueLifecycleService.TransitionRefusedException.class,
                 () -> files.upload(issue, "en", "shared.pdf",
-                        "english".getBytes(StandardCharsets.UTF_8), user()));
+                        PdfFixtures.bytesWithHeader("english"), user()));
 
-        assertEquals("dansk", RepoRows.readText(store, written),
+        assertEquals(PdfFixtures.withHeader("dansk"), RepoRows.readText(store, written),
                 "the refused upload had already overwritten the Danish document. The guard has to "
                         + "run before the write, because nothing rolls a file back.");
     }
@@ -606,7 +610,7 @@ public class IssuePreviewAndFileITTest extends ITTest {
     @Transactional
     public void apublishedIssuesReplacementKeepsItsPath() throws Exception {
         PublicationIssue issue = anIssue();
-        files.upload(issue, "da", "first.pdf", "original".getBytes(StandardCharsets.UTF_8), user());
+        files.upload(issue, "da", "first.pdf", PdfFixtures.bytesWithHeader("original"), user());
         em.flush();
         publishService.publish(issue.getId(),
                 new IssuePublishService.PublishRequest(
@@ -621,12 +625,12 @@ public class IssuePreviewAndFileITTest extends ITTest {
         String nameBefore = da.getFileName();
 
         files.upload(published, "da", "first.pdf",
-                "corrected".getBytes(StandardCharsets.UTF_8), user());
+                PdfFixtures.bytesWithHeader("corrected"), user());
         em.flush();
 
         assertEquals(pathBefore, da.getFilePath(), "the published address moved");
         assertEquals(nameBefore, da.getFileName(), "the published file name moved");
-        assertEquals("corrected",
+        assertEquals(PdfFixtures.withHeader("corrected"),
                 RepoRows.readText(store, da.getFilePath()),
                 "the correction was written somewhere other than the cited path");
     }
@@ -642,7 +646,7 @@ public class IssuePreviewAndFileITTest extends ITTest {
     @Transactional
     public void apublishedIssueRefusesAReplacementUnderANewName() {
         PublicationIssue issue = anIssue();
-        files.upload(issue, "da", "first.pdf", "original".getBytes(StandardCharsets.UTF_8), user());
+        files.upload(issue, "da", "first.pdf", PdfFixtures.bytesWithHeader("original"), user());
         em.flush();
         publishService.publish(issue.getId(),
                 new IssuePublishService.PublishRequest(
@@ -654,7 +658,7 @@ public class IssuePreviewAndFileITTest extends ITTest {
         IssueLifecycleService.TransitionRefusedException e =
                 assertThrows(IssueLifecycleService.TransitionRefusedException.class,
                         () -> files.upload(published, "da", "renamed.pdf",
-                                "corrected".getBytes(StandardCharsets.UTF_8), user()));
+                                PdfFixtures.bytesWithHeader("corrected"), user()));
         assertEquals("FILE_NAME_IMMUTABLE", e.code());
     }
 
@@ -670,7 +674,7 @@ public class IssuePreviewAndFileITTest extends ITTest {
     @Transactional
     public void replacingAPublishedFileIsAuditedAsAReplacement() {
         PublicationIssue issue = anIssue();
-        files.upload(issue, "da", "first.pdf", "original".getBytes(StandardCharsets.UTF_8), user());
+        files.upload(issue, "da", "first.pdf", PdfFixtures.bytesWithHeader("original"), user());
         em.flush();
         publishService.publish(issue.getId(),
                 new IssuePublishService.PublishRequest(
@@ -680,7 +684,7 @@ public class IssuePreviewAndFileITTest extends ITTest {
 
         PublicationIssue published = em.find(PublicationIssue.class, issue.getId());
         files.upload(published, "da", "first.pdf",
-                "corrected".getBytes(StandardCharsets.UTF_8), user());
+                PdfFixtures.bytesWithHeader("corrected"), user());
         em.flush();
 
         // The trail comes back newest first, so the entry the upload just wrote is
@@ -724,7 +728,7 @@ public class IssuePreviewAndFileITTest extends ITTest {
     @Transactional
     public void aFileUploadRecordsItsLanguageFileNameSizeAndHash() throws Exception {
         PublicationIssue issue = anIssue();
-        byte[] bytes = "the first document".getBytes(StandardCharsets.UTF_8);
+        byte[] bytes = PdfFixtures.bytesWithHeader("the first document");
         files.upload(issue, "da", "first.pdf", bytes, user());
         em.flush();
 
@@ -742,7 +746,7 @@ public class IssuePreviewAndFileITTest extends ITTest {
     @Transactional
     public void aReplacementRecordsTheSourceItReplaced() throws Exception {
         PublicationIssue issue = anIssue();
-        files.upload(issue, "da", "first.pdf", "original".getBytes(StandardCharsets.UTF_8), user());
+        files.upload(issue, "da", "first.pdf", PdfFixtures.bytesWithHeader("original"), user());
         em.flush();
         publishService.publish(issue.getId(),
                 new IssuePublishService.PublishRequest(
@@ -751,7 +755,7 @@ public class IssuePreviewAndFileITTest extends ITTest {
         em.flush();
 
         PublicationIssue published = em.find(PublicationIssue.class, issue.getId());
-        byte[] corrected = "the corrected document".getBytes(StandardCharsets.UTF_8);
+        byte[] corrected = PdfFixtures.bytesWithHeader("the corrected document");
         files.upload(published, "da", "first.pdf", corrected, user());
         em.flush();
 
@@ -769,7 +773,7 @@ public class IssuePreviewAndFileITTest extends ITTest {
     @Transactional
     public void aClearRecordsTheFileItCleared() {
         PublicationIssue issue = anIssue();
-        files.upload(issue, "da", "first.pdf", "original".getBytes(StandardCharsets.UTF_8), user());
+        files.upload(issue, "da", "first.pdf", PdfFixtures.bytesWithHeader("original"), user());
         em.flush();
         files.clear(issue, "da", user());
         em.flush();
@@ -799,6 +803,101 @@ public class IssuePreviewAndFileITTest extends ITTest {
         Map<String, Object> cleared = newestDetail(issue, AuditAction.LINK_CLEARED);
         assertFalse(cleared.containsKey("messageUid"), "the language is stored as a message id: " + cleared);
         assertEquals("da", cleared.get("lang"), "the language: " + cleared);
+    }
+
+    // ================================================ a document is a PDF
+
+    /** What is uploaded is a PDF by its first bytes, whatever it is called; anything else is refused and not stored */
+    @Test
+    @Transactional
+    public void anUploadThatIsNoPdfIsRefusedAndChangesNothing() throws Exception {
+        PublicationIssue issue = anIssue();
+        for (String content : List.of("", "PK\u0003\u0004 a Word document", "<html>an error page</html>")) {
+            var refusal = assertThrows(IssueLifecycleService.TransitionRefusedException.class,
+                    () -> files.upload(issue, "da", "first.pdf", content.getBytes(StandardCharsets.UTF_8), user()));
+            assertEquals("FILE_NOT_PDF", refusal.code());
+        }
+        assertNull(issue.getDescs().get(0).getFilePath());
+        assertFalse(store.hasAny(issue.getRepoPath()), "nothing was stored");
+
+        byte[] original = PdfFixtures.pdf("Original", 1);
+        files.upload(issue, "da", "first.pdf", original, user());
+        em.flush();
+        publishService.publish(issue.getId(), new IssuePublishService.PublishRequest(
+                IssuePublishService.PublishRequest.ALL_WARNINGS, null, new Date(1_700_000_000_000L)));
+        em.flush();
+
+        var refusal = assertThrows(IssueLifecycleService.TransitionRefusedException.class,
+                () -> files.upload(issue, "da", "first.pdf", "corrected".getBytes(StandardCharsets.UTF_8), user()));
+        assertEquals("FILE_NOT_PDF", refusal.code());
+        assertArrayEquals(original, store.readAll(store.stat(issue.getRepoPath() + "/first.pdf").orElseThrow()),
+                "the published document is untouched");
+    }
+
+    // ============================================ the last document given is the one served
+
+    /** A file uploaded after a link replaces the link, and a link saved after a file is served instead of the file */
+    @Test
+    @Transactional
+    public void theLastDocumentGivenIsTheOneServed() {
+        PublicationIssue issue = anIssue();
+        PublicationIssueDesc da = issue.getDescs().get(0);
+        String address = "/rest/repo/file/" + issue.getRepoPath() + "/first.pdf";
+
+        files.setLink(issue, "da", "https://example.test/a.pdf", user());
+        files.upload(issue, "da", "first.pdf", PdfFixtures.pdf("Uploaded", 1), user());
+        em.flush();
+        assertEquals(address, IssuePublicationMapping.linkOf(da), "the file came last");
+        assertNull(da.getLink());
+        assertEquals("https://example.test/a.pdf", newestDetail(issue, AuditAction.LINK_CLEARED).get("link"),
+                "the history says which link the file replaced");
+
+        files.setLink(issue, "da", "https://example.test/b.pdf", user());
+        em.flush();
+        assertEquals("https://example.test/b.pdf", IssuePublicationMapping.linkOf(da), "the link came last");
+    }
+
+    /** One file for every language replaces the links of all of them, or some would go on answering with a link */
+    @Test
+    @Transactional
+    public void oneFileForEveryLanguageReplacesEveryLanguagesLink() {
+        PublicationIssue issue = anIssueInTwoLanguages();
+        PublicationSeries s = issue.getSeries();
+        s.setContentMode(ContentMode.UPLOADED_FILE);
+        s.setLanguageSpecific(false);
+        s.setReportId(null);
+        s.setTimeRelation(null);
+        s.setAliveAtCutoff(null);
+        files.setLink(issue, "da", "https://example.test/da.pdf", user());
+        files.setLink(issue, "en", "https://example.test/en.pdf", user());
+
+        files.upload(issue, "en", "tables.pdf", PdfFixtures.pdf("Tables", 1), user());
+        em.flush();
+
+        for (PublicationIssueDesc desc : issue.getDescs()) {
+            assertEquals("/rest/repo/file/" + issue.getRepoPath() + "/tables.pdf",
+                    IssuePublicationMapping.linkOf(desc), "the document in " + desc.getLang());
+        }
+    }
+
+    /** A carried-over issue holds its own file's address as its link: replacing the file in place leaves it alone */
+    @Test
+    @Transactional
+    public void aLinkToTheVeryFileBeingReplacedStays() {
+        PublicationIssue issue = anIssue();
+        files.upload(issue, "da", "first.pdf", PdfFixtures.pdf("Original", 1), user());
+        String own = "/rest/repo/file/" + issue.getRepoPath() + "/first.pdf";
+        files.setLink(issue, "da", own, user());
+        em.flush();
+        publishService.publish(issue.getId(), new IssuePublishService.PublishRequest(
+                IssuePublishService.PublishRequest.ALL_WARNINGS, null, new Date(1_700_000_000_000L)));
+        em.flush();
+
+        files.upload(issue, "da", "first.pdf", PdfFixtures.pdf("Corrected", 1), user());
+        em.flush();
+
+        assertEquals(own, issue.getDescs().get(0).getLink());
+        assertFalse(audit.forIssue(issue).stream().anyMatch(a -> a.getAction() == AuditAction.LINK_CLEARED));
     }
 
     // ============================================== the languages of one release

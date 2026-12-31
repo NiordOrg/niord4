@@ -707,12 +707,11 @@ public class PublishChecklistService extends BaseService {
      * carry no cut-off, which the resolution service swallows so the screen still
      * renders -- and the row says so rather than claiming the period is covered.
      *
-     * A WINDOW WITH NO SOURCE ISSUE AT ALL PASSES, with a count of zero. The row
-     * answers "is anything open or uncovered BETWEEN the sources", and between no
-     * sources there is nothing; a period before the source series began, or after
-     * its last issue, is not a gap by the same rule that leaves the tail after
-     * the last week out. What says the compilation is empty is MEMBERS_RESOLVED,
-     * which reads zero beside it.
+     * A WINDOW BEFORE THE SOURCE SERIES BEGAN PASSES, with a count of zero: a
+     * period no source issue was ever due for is not a gap. What says the
+     * compilation is empty is MEMBERS_RESOLVED, which reads zero beside it. Once
+     * the source has published, every whole period that has passed with nothing
+     * published is uncovered, after its last issue as between two.
      */
     private static CheckRow sourceIssuesRow(CompilationResolver.Survey survey,
                                             PublicationSeries series) {

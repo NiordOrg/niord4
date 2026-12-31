@@ -16,9 +16,9 @@
 package org.niord.web.sweep;
 
 import io.restassured.path.json.JsonPath;
+import org.niord.test.PdfFixtures;
 
 import javax.sql.DataSource;
-import java.nio.charset.StandardCharsets;
 import java.sql.Connection;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
@@ -179,7 +179,7 @@ class PublicationIssuesSweepGroup implements SweepGroup {
         createSeries(ctx, documentBody(), DOMAIN);
         ctx.putRow(UPLOADED, UPLOADED);
         String filed = createIssue(ctx, "admin", UPLOADED, null, null, FILED, DOMAIN);
-        ctx.ok("admin", upload(filed, "da", FILED + "-da.pdf", FILED.getBytes(StandardCharsets.UTF_8),
+        ctx.ok("admin", upload(filed, "da", FILED + "-da.pdf", PdfFixtures.bytesWithHeader(FILED),
                 version(ctx, filed)));
         ctx.putRow(FILED, filed);
 
@@ -1480,12 +1480,12 @@ class PublicationIssuesSweepGroup implements SweepGroup {
     private void documentCases(SweepCases cases) {
         cases.add("uploadFile", SweepCase
                 .of((ctx, row) -> upload(issueOf(ctx, row, FILED), "da", ctx.name("refused") + ".pdf",
-                        "refused".getBytes(StandardCharsets.UTF_8), -1))
+                        PdfFixtures.bytesWithHeader("refused"), -1))
                 .sweep((ctx, as) -> {
                     String publicId = fresh(ctx, UPLOADED, State.OPEN);
                     try {
                         String fileName = ctx.name("uploaded-" + ctx.unique()) + "-da.pdf";
-                        byte[] bytes = (fileName + " bytes").getBytes(StandardCharsets.UTF_8);
+                        byte[] bytes = PdfFixtures.bytesWithHeader(fileName);
                         SweepResponse answer = ctx.ok(as, upload(publicId, "da", fileName, bytes,
                                 version(ctx, publicId)));
                         if (!answer.is2xx()) {
@@ -1497,7 +1497,8 @@ class PublicationIssuesSweepGroup implements SweepGroup {
                         String path = read.json().getString("repoPath") + "/" + fileName;
                         SweepResponse document = ctx.ok("admin", SweepRequest.get("/rest/repo/file/{*file}")
                                 .var("file", path));
-                        ctx.checkEquals(fileName + " bytes", document.text(), "the stored document's bytes", document);
+                        ctx.checkEquals(PdfFixtures.withHeader(fileName), document.text(),
+                                "the stored document's bytes", document);
                         checkUnreleasedDocument(ctx, path);
                         ctx.check(actions(ctx.ok("admin", audit(publicId))).contains("FILE_UPLOADED"),
                                 "the trail records the upload", read);
@@ -1511,7 +1512,9 @@ class PublicationIssuesSweepGroup implements SweepGroup {
                             .note("unknown-id probe"), Cell.status(404, "ISSUE_NOT_FOUND"));
                     ctx.call(as.name(), upload(filed, "xx", ctx.name("refused") + ".pdf", new byte[]{1}, null)
                             .note("a language the series does not have"), Cell.status(400, "NO_SUCH_LANGUAGE"));
-                    ctx.call(as.name(), upload(filed, "en", FILED + "-da.pdf", new byte[]{1}, null)
+                    ctx.call(as.name(), upload(filed, "da", ctx.name("refused") + ".pdf", new byte[]{1}, null)
+                            .note("a file that is no PDF"), Cell.status(400, "FILE_NOT_PDF"));
+                    ctx.call(as.name(), upload(filed, "en", FILED + "-da.pdf", PdfFixtures.bytesWithHeader("en"), null)
                             .note("the other language's file name"), Cell.status(409, "FILE_NAME_NOT_DISTINCT"));
                     ctx.call(as.name(), SweepRequest.post(ISSUES + "/issue/{publicId}/file/{lang}")
                             .var("publicId", filed).var("lang", "da")
@@ -1527,7 +1530,7 @@ class PublicationIssuesSweepGroup implements SweepGroup {
                     String publicId = fresh(ctx, UPLOADED, State.OPEN);
                     try {
                         String fileName = ctx.name("cleared-" + ctx.unique()) + "-da.pdf";
-                        ctx.ok("admin", upload(publicId, "da", fileName, fileName.getBytes(StandardCharsets.UTF_8),
+                        ctx.ok("admin", upload(publicId, "da", fileName, PdfFixtures.bytesWithHeader(fileName),
                                 version(ctx, publicId)));
                         SweepResponse answer = ctx.ok(as, SweepRequest.delete(ISSUES + "/issue/{publicId}/file/{lang}")
                                 .var("publicId", publicId).var("lang", "da").query("version", version(ctx, publicId)));

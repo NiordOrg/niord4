@@ -623,6 +623,8 @@ preliminary notices, is not stopped; the messages it leaves out are named under 
 * For a series of uploaded files, _Upload file…_ adds the file, and _Clear file_ removes it
   again. If the series has one document for every language, one file is enough: there is one
   _Upload file…_, and a new file replaces it for every language.
+* The file must be a PDF. Niord looks at the content and not at the name, and refuses anything else, also
+  when it replaces the document of a published issue.
 * A file must be smaller than 50 MB; a larger one is refused.
 * The document of a published issue can only be replaced by a file with the same name, because
   messages cite it by its address. If the name differs, the refusal names the one to use.
@@ -630,6 +632,9 @@ preliminary notices, is not stopped; the messages it leaves out are named under 
   the issue is published, the file opens only for users of the series' own domain who are logged in;
   to everybody else it does not exist yet.
 * For a series of links, type the address in _Link_ and click _Save link_.
+* The last document you give is the one readers get. A link saved on a language that has a file takes the
+  file's place; empty the box and save again to go back to the file. A file uploaded where there is a link
+  removes the link.
 
 [#publication-curation]
 === Adding and Excluding Messages by Hand
@@ -694,7 +699,9 @@ others. The checks:
 | The issue's messages could be worked out, and there are no more than 1,000 of them.
 
 | No message cancelled after the cut-off is still counted
-| A message cancelled after the cut-off that is still dated as in force at it.
+| A message that was cancelled or expired after the cut-off, or at a time Niord does not know, and is
+  still in the issue. A message that was over by the cut-off is not warned about: a series with _Only
+  messages still in force at the cut-off_ leaves it out, and any other series is meant to hold it.
 
 | Every manual include or exclude still applies
 | A decision made by hand that no longer concerns any message.
@@ -703,7 +710,8 @@ others. The checks:
 | What the document and the citations need.
 
 | Every period of the source series has a published issue
-| For a compilation: a source period with nothing published, or a source issue still open.
+| For a compilation: a source period that has passed with nothing published, also after the last
+  source issue, or a source issue still open.
 |===
 
 A check that does not concern the issue, such as a report for a series of uploads, is left out:
@@ -724,7 +732,7 @@ example, takes the week from the cut-off, so the name can change with the choice
 text at the top says what will happen: how many messages go out (for a series that selects
 messages), when the cut-off is stamped, whether the next issue opens and what it is called,
 and where the document comes from: it is generated, an uploaded file is used, or it is the link
-you entered. An issue can have both an uploaded file in one language and a generated one in
+you entered. An issue can have an uploaded file in one language and a generated one, or a link, in
 another. If the checklist has warnings, they are listed and you acknowledge each before _Publish_
 can be pressed.
 
@@ -857,9 +865,10 @@ Fill in:
 * _Category_ and _Can be cited from messages in_, as for a series. The _Owner domain_ is the
   current domain.
 * Under _Advanced_, if needed: the _Identifier_ (derived from the name when left empty; it cannot
-  be changed later), the _Sort order_, _A separate file per language_, the _File name pattern_ and
-  whether and how messages can cite the publication (_Selectable as a reference in messages_,
-  _Reference format_).
+  be changed later), the _Sort order_ (which of two publications of the same moment comes first on
+  the public list: the lowest number, and those without a number last), _A separate file per
+  language_, the _File name pattern_ and whether and how messages can cite the publication
+  (_Selectable as a reference in messages_, _Reference format_).
 
 _Check rules_ checks the publication without saving it, as for a series. Click _Create as draft_.
 Every type is created as a draft, which is not on the public site. The file of an uploaded
@@ -871,7 +880,7 @@ image::PublicationOneOffPage.png[A One-off Publication, 800]
 * *Document* shows the file or the link, with _Upload file…_ or _Replace file…_, and the
   citation a message will show. A publication with a separate file per language has a row for each
   language, in the order the languages are set up in, and each row has a button of its own for the
-  file of that language. The _Edit_ drawer has the same buttons. A file must
+  file of that language. The _Edit_ drawer has the same buttons. A file must be a PDF and
   be smaller than 50 MB, and once the publication is published, its file can only be replaced by one
   with the same name. Until the publication is published, its file opens only for users of the
   publication's own domain who are logged in; the copied address works for others from then on.
@@ -887,7 +896,8 @@ image::PublicationOneOffPage.png[A One-off Publication, 800]
   on the site until somebody ends the period.
 +
 image::PublicationPublicPeriodDialog.png[Public Period, 380]
-* *History* records what was done to the publication.
+* *History* records what was done to the publication. A change made with _Edit_ is _Settings changed_,
+  with the names of the settings that were changed, or _Link set_ and _Link cleared_ for a link.
 * _Edit_ opens the same drawer as on creation, and the cog menu _Publication actions_ offers _Move
   to domain…_.
 

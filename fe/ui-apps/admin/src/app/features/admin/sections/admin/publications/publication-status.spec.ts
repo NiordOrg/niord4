@@ -32,6 +32,7 @@ import {
   publishedChecklist,
   MISS_KEY_PREFIX,
   SERIES_STATUSES,
+  SETTING_KEYS,
   seriesBadgeClass,
   seriesStatusKey,
   TIME_RELATION_KEY_PREFIX,
@@ -88,6 +89,7 @@ describe('publication status labels', () => {
     ],
     // No UNKNOWN entry: an action outside the vocabulary renders its own code,
     // because "unknown" would delete the one fact the trail line carried.
+    ['changed setting', Object.values(SETTING_KEYS)],
     ['audit action', AUDIT_ACTIONS.map((action) => ACTION_KEY_PREFIX + action)],
     // Why a candidate was dropped. The omissions panel renders one of these per
     // row, so a code with no label reads as a key path beside a message id.

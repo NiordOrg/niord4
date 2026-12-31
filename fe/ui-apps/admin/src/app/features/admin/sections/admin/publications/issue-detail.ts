@@ -71,6 +71,7 @@ import {
   type SourceIssueRef,
 } from '../../../services/api/publication-series-api.service';
 import { PublicationAmendDialog } from './amend-dialog';
+import { isExternalLink } from './external-link';
 import { fileHolder } from './file-holder';
 import { PublicationIncludeDialog, type IncludeRequest } from './include-dialog';
 import {
@@ -197,11 +198,6 @@ const IMPORT_ACTOR_KEY = `${ACTOR_KEY_PREFIX}IMPORT`;
  */
 function auditEntryKey(entry: { readonly id?: number; readonly created?: number }): string {
   return `${entry.id ?? ''}:${entry.created ?? ''}`;
-}
-
-/** Whether a stored link points outside the application's own repository. */
-function isExternalLink(link: string | undefined): boolean {
-  return !!link?.trim() && !link.includes('/repo/');
 }
 
 /**
@@ -2528,10 +2524,13 @@ export class IssueDetail {
         name: desc?.name,
         fileName: desc?.fileName,
         // One file for every language is served in all of them, and only the
-        // language it was uploaded in carries its name.
-        shownAs:
-          desc?.fileName ??
-          descs.find((d) => d.href !== undefined && d.href === desc?.href && d.fileName)?.fileName,
+        // language it was uploaded in carries its name. A link is served before a
+        // file, so where there is one the row shows it and not the file behind it.
+        shownAs: isExternalLink(desc?.link)
+          ? desc.link
+          : (desc?.fileName ??
+            descs.find((d) => d.href !== undefined && d.href === desc?.href && d.fileName)
+              ?.fileName),
         href: desc?.href === undefined ? undefined : this.apiUrls.absoluteApiUrl(desc.href),
         ticketed: opensWithTicket(issue?.status, desc?.href),
         link: desc?.link,

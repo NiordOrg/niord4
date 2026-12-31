@@ -111,6 +111,7 @@
           <label cardActions class="btn-secondary px-3 text-sm xl:h-7 xl:text-xs">
             <input
               type="file"
+              accept="application/pdf,.pdf"
               class="sr-only"
               [disabled]="facade.working()"
               (change)="onFileChosen(primaryLang(), $event)"
@@ -179,7 +180,7 @@
                       data-testid="one-off-document-open"
                       (click)="openUnreleased(row.href)"
                     >
-                      {{ row.fileName ?? row.href }}
+                      {{ row.shownAs ?? row.href }}
                     </button>
                   } @else {
                     <a
@@ -187,10 +188,10 @@
                       [href]="row.href"
                       target="_blank"
                       rel="noopener"
-                      >{{ row.fileName ?? row.href }}</a
+                      >{{ row.shownAs ?? row.href }}</a
                     >
                   }
-                  @if (uploadedAt(); as at) {
+                  @if (row.isFile && uploadedAt(); as at) {
                     <!-- The one item that takes a line of its own on a narrow
                          screen, and the last one, so the copy action stays
                          beside the name it copies. -->
@@ -216,6 +217,7 @@
                   >
                     <input
                       type="file"
+                      accept="application/pdf,.pdf"
                       class="sr-only"
                       [attr.aria-labelledby]="
                         'one-off-file-language-' + row.lang + ' one-off-file-action-' + row.lang
@@ -490,6 +492,20 @@
                 <span class="block text-xs text-fg-muted">
                   {{ 'admin.publications.issue.ownerMoved' | transloco: move }}
                 </span>
+              }
+              <!-- Which settings an edit changed, by the names the form gives them. -->
+              @if (changedSettingsOf(entry); as settings) {
+                @if (settings.length > 0) {
+                  <span class="block text-xs text-fg-muted" data-testid="one-off-entry-settings">
+                    @for (setting of settings; track $index; let last = $last) {
+                      <span
+                        >{{ setting.key ? (setting.key | transloco) : setting.field
+                        }}{{ setting.lang ? ' (' + setting.lang.toUpperCase() + ')' : ''
+                        }}{{ last ? '' : ', ' }}</span
+                      >
+                    }
+                  </span>
+                }
               }
               <!--
                 The reason somebody recorded. An import records an identifier

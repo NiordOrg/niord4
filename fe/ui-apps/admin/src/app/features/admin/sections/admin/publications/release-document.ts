@@ -1,3 +1,4 @@
+import { isExternalLink } from './external-link';
 import type {
   PublicationIssue,
   PublicationSeries,
@@ -7,9 +8,15 @@ import type {
  * Where the document of a release comes from.
  *
  * `uploadedAndGenerated` is one issue with both: a release keeps the languages
- * somebody uploaded a file for and generates the others.
+ * somebody uploaded a file for and generates the others. `uploadedAndLink` is a
+ * series of uploads where some languages were given a link instead.
  */
-export type ReleaseDocument = 'generated' | 'uploaded' | 'uploadedAndGenerated' | 'link';
+export type ReleaseDocument =
+  | 'generated'
+  | 'uploaded'
+  | 'uploadedAndGenerated'
+  | 'uploadedAndLink'
+  | 'link';
 
 /**
  * Where a release or an amend of this issue takes its document from, or
@@ -17,9 +24,9 @@ export type ReleaseDocument = 'generated' | 'uploaded' | 'uploadedAndGenerated' 
  *
  * The server generates a document where the issue or its series names a report,
  * for every language whose file was not uploaded. A link does not stop it, so a
- * link is the document only on a series of links, and not on an issue of one that
- * was given a report of its own. A series of uploads is never generated for,
- * whatever report it names.
+ * link is the document on a series of links, and not on an issue of one that was
+ * given a report of its own. A series of uploads is never generated for, whatever
+ * report it names, and there a link is served before the file.
  */
 export function releaseDocument(
   issue: PublicationIssue | undefined,
@@ -27,7 +34,12 @@ export function releaseDocument(
 ): ReleaseDocument | undefined {
   const mode = series?.contentMode ?? 'GENERATED_FROM_QUERY';
   if (mode === 'UPLOADED_FILE') {
-    return 'uploaded';
+    const documents = issue?.descs ?? [];
+    const linked = documents.filter((desc) => isExternalLink(desc.link)).length;
+    if (linked === 0) {
+      return 'uploaded';
+    }
+    return linked === documents.length ? 'link' : 'uploadedAndLink';
   }
   if (mode !== 'GENERATED_FROM_QUERY' && !issue?.reportId && !series?.reportId) {
     return mode === 'EXTERNAL_LINK' ? 'link' : undefined;

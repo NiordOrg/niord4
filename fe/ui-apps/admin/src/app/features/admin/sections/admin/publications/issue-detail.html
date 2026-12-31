@@ -2270,6 +2270,7 @@
                         >
                           <input
                             type="file"
+                            accept="application/pdf,.pdf"
                             class="sr-only"
                             [disabled]="facade.working() || !writable()"
                             (change)="onFileChosen(row.lang, $event)"

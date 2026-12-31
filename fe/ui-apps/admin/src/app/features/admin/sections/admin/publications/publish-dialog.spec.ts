@@ -277,6 +277,17 @@ describe('PublishDialog', () => {
     expect(q('[data-testid="publish-document"]')).toBeNull();
   });
 
+  /** The rail names messages and issues in it, and those names are read in the screen's language. */
+  it('asks for the checklist of the chosen cut-off in the language of the screen', async () => {
+    const fixture = await setup();
+    await pickPlanned(fixture);
+
+    const asked = railRequests();
+    expect(asked).toHaveLength(1);
+    expect(asked[0].request.params.get('lang')).toBe('en');
+    asked[0].flush({ rows: [], canPublish: true, blockingCodes: [], memberCount: 1 });
+  });
+
   /**
    * No count for a series that selects no messages, unless somebody added one by
    * hand. Nor does the sentence speak of one at the other cut-off.

@@ -862,6 +862,50 @@ describe('OneOffDetail', () => {
    * history panel, and the one person who needs it is matching it against a
    * record elsewhere.
    */
+  /** An edit says which settings it changed, by the names the form gives them. */
+  it('names the settings an edit changed', async () => {
+    const { element } = await setup({
+      audit: [
+        {
+          id: 3,
+          action: 'SETTINGS_CHANGED',
+          actorKind: 'USER',
+          actorLabel: 'R. Jensen',
+          created: Date.UTC(2026, 7, 30, 9, 0),
+          detail: {
+            changes: [
+              { field: 'name', lang: 'en', before: 'Old', after: 'New' },
+              { field: 'sortOrder', after: 7 },
+              { field: 'laterSetting' },
+            ],
+          },
+        },
+      ],
+    });
+
+    expect(element.textContent).toContain('admin.publications.action.SETTINGS_CHANGED');
+    const line = element.querySelector('[data-testid="one-off-entry-settings"]')!;
+    expect(line.textContent.replace(/\s+/g, ' ').trim()).toBe(
+      'admin.publications.oneOff.name (EN), admin.publications.oneOff.sortOrder, laterSetting',
+    );
+  });
+
+  /** The link is what the public site serves then, so the card shows it and not the file behind it. */
+  it('shows the link where one is served instead of the uploaded file', async () => {
+    const link = 'https://example.org/ntdw.pdf';
+    const { element } = await setup({
+      issue: {
+        ...ISSUE,
+        descs: [{ ...ISSUE.descs![0], link, href: link }],
+      } as PublicationIssue,
+    });
+
+    const anchor = element.querySelector(`a[href="${link}"]`)!;
+    expect(anchor.textContent.trim()).toBe(link);
+    expect(element.textContent).not.toContain('ntdw-feb-2017.pdf');
+    expect(element.textContent).not.toContain('admin.publications.oneOff.detail.uploadedAt');
+  });
+
   it('keeps an import’s identifier out of the visible line', async () => {
     const { element } = await setup({
       audit: [

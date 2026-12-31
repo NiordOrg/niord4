@@ -136,6 +136,7 @@
                 <label class="btn-secondary cursor-pointer text-xs">
                   <input
                     type="file"
+                    accept="application/pdf,.pdf"
                     class="sr-only"
                     [disabled]="uploading() || !writable()"
                     (change)="onFileChosen(row.lang, $event)"

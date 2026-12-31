@@ -714,7 +714,7 @@
     "steps": "NM Annex domain, Publications: click 'Navigation through Danish Waters' in the One-offs table",
     "crop": "viewport",
     "needsData": "an Uploaded PDF one-off with a file, published to the public site",
-    "note": ""
+    "note": "To be taken again: every language row of the Document card has its own Replace file button, and an edit is in the History as Settings changed."
   },
   {
     "manual": "admin-manual", "chapterFile": "05-Publications.adoc", "line": 770, "file": "PublicationPublicPeriodDialog.png",
