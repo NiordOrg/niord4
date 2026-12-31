@@ -217,7 +217,8 @@ The workhorse read, and the one that lies most quietly.
 - **Callers without an identity get plain-word free text.** For a request with no token and no ticket,
   `query=` is matched as literal words (no wildcards, regular expressions, phrases or `AND`/`OR`/`NOT`)
   and cut to 256 characters, and `username`, `userType` and `comments` are ignored. A ticketed request
-  (a print) keeps all three and the full query syntax, because the ticket names the user.
+  (a print) keeps all three and the full query syntax, because the ticket names the user. Text that does
+  not parse as a query (`A/1 2026`, an unclosed quote) is matched as literal words for them too, not refused.
 - The URL contract for filters — key order, repeated keys, which slices are emitted when — is owned by
   `messages-filter-params.serializer.ts` alone. See [features/messages.md](features/messages.md).
 

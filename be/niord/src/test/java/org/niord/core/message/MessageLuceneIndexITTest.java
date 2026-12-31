@@ -379,6 +379,62 @@ class MessageLuceneIndexITTest extends ITTest {
     }
 
     // ------------------------------------------------------------------------------------------- //
+    // Text that does not parse as a query is searched as plain words; text that parses keeps its syntax
+    // ------------------------------------------------------------------------------------------- //
+
+    @Test
+    void textThatDoesNotParseIsSearchedAsPlainWords() throws Exception {
+        String token = uniqueToken();
+        Message m = createCommitted("dma-nw", Type.COASTAL_WARNING,
+                "title " + token, "subject", "details");
+        Message other = createCommitted("dma-nw", Type.COASTAL_WARNING,
+                "title " + uniqueToken(), "subject", "details");
+
+        messageLuceneIndex.recreateIndex();
+
+        for (String text : List.of(
+                "zzx/1 " + token,               // a slash opens a regular expression
+                "\"zzx/1 " + token + "\"",
+                "zzx/[1/ " + token,             // a regular expression that is not one
+                token + ":",                    // a colon ends a field name
+                "\"zzx: " + token + "\"",       // a field name inside a phrase
+                "(" + token,
+                "[" + token + " zzx]",          // a bracket opens a range
+                "{" + token,
+                "\"" + token,
+                token + "\"",
+                token + "!",
+                token + " AND",
+                "AND " + token,
+                token + "~1.5",
+                token + "\\")) {
+            List<Long> ids = search(text);
+            assertTrue(ids.contains(m.getId().longValue()), "the word must be found in the text: " + text);
+            assertFalse(ids.contains(other.getId().longValue()), "only the words typed may match: " + text);
+        }
+        assertTrue(search("/").isEmpty(), "a text without any word matches nothing");
+    }
+
+    @Test
+    void textThatParsesKeepsItsOperators() throws Exception {
+        String token = uniqueToken();
+        String unwanted = uniqueToken();
+        Message m = createCommitted("dma-nw", Type.COASTAL_WARNING,
+                "title " + token, "subject", "details");
+        Message both = createCommitted("dma-nw", Type.COASTAL_WARNING,
+                "title " + token + " " + unwanted, "subject", "details");
+
+        messageLuceneIndex.recreateIndex();
+
+        assertEquals(List.of(m.getId().longValue()), search("+" + token + " -" + unwanted),
+                "a minus still leaves out the messages that contain the word");
+        assertEquals(List.of(both.getId().longValue()), search(token + " and " + unwanted),
+                "'and' still asks for both words");
+        assertTrue(search("\"" + unwanted + " " + token + "\"").isEmpty(),
+                "a phrase that parses still asks for its order, and does not fall back to plain words");
+    }
+
+    // ------------------------------------------------------------------------------------------- //
     // Case-insensitive matching (StandardAnalyzer lowercases)
     // ------------------------------------------------------------------------------------------- //
 

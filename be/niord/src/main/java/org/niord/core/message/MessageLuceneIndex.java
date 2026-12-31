@@ -957,7 +957,10 @@ public class MessageLuceneIndex extends BaseService {
     }
 
     /**
-     * Performs a search in the index and returns the ids of matching messages
+     * Performs a search in the index and returns the ids of matching messages.
+     * <p>
+     * Text that does not parse as query syntax is searched as plain words, as if {@code literal} were set: a person
+     * types a message ID with a slash ("A/1 2026"), or a bracket or quote that is not closed, and means the words.
      *
      * @param freeTextSearch the search string
      * @param language the language to search
@@ -967,27 +970,15 @@ public class MessageLuceneIndex extends BaseService {
      *                range, boost, phrase and boolean syntax is then matched as text, so no query
      *                can force a scan of the whole term dictionary
      * @return the matching ids
+     * @throws ParseException when the text cannot be searched as plain words either: it holds too many words
      */
     public List<Long> searchIndex(String freeTextSearch, String language, int maxHits, boolean literal)
             throws IOException, ParseException {
 
         Query query;
         if (StringUtils.isNotBlank(freeTextSearch)) {
-            // Normalize query text. A literal query is lower-cased (the analyzer lower-cases the index
-            // anyway) so AND/OR/NOT are words, and escaped so every other operator is a character.
-            freeTextSearch = literal
-                    ? QueryParser.escape(LuceneUtils.normalize(freeTextSearch).toLowerCase(Locale.ROOT))
-                    : LuceneUtils.normalizeQuery(freeTextSearch);
             String field = searchField(language);
-
-            // Create a query parser with "or" operator as the default
-            QueryParser parser = new ComplexPhraseQueryParser(
-                    field,
-                    getAnalyzer());
-            parser.setDefaultOperator(QueryParser.OR_OPERATOR);
-            parser.setAllowLeadingWildcard(!literal); // NB: Expensive!
-            query = parser.parse(freeTextSearch);
-
+            query = literal ? parsePlainWords(freeTextSearch, field) : parseQuery(freeTextSearch, field);
         } else {
             query = new MatchAllDocsQuery();
         }
@@ -1002,6 +993,35 @@ public class MessageLuceneIndex extends BaseService {
             ids.add(Long.valueOf(d.get(LUCENE_ID_FIELD)));
         }
         return ids;
+    }
+
+    /** Parses the text as query syntax, or, when it is not, as plain words */
+    private Query parseQuery(String text, String field) throws ParseException {
+        try {
+            return queryParser(field, true).parse(LuceneUtils.normalizeQuery(text));
+        } catch (ParseException | RuntimeException e) {
+            // Besides its ParseException the parser throws unchecked ones, for a regular expression that is not one
+            // (IllegalArgumentException) and for a phrase it cannot read (a plain RuntimeException)
+            log.debug("Free text searched as plain words, since it is no query: " + e.getMessage());
+            return parsePlainWords(text, field);
+        }
+    }
+
+    /**
+     * Parses the text as a list of plain words. It is lower-cased (the analyzer lower-cases the index anyway) so
+     * AND/OR/NOT are words, and escaped so every other operator is a character.
+     */
+    private Query parsePlainWords(String text, String field) throws ParseException {
+        return queryParser(field, false)
+                .parse(QueryParser.escape(LuceneUtils.normalize(text).toLowerCase(Locale.ROOT)));
+    }
+
+    /** Creates a query parser with "or" operator as the default */
+    private QueryParser queryParser(String field, boolean allowLeadingWildcard) {
+        QueryParser parser = new ComplexPhraseQueryParser(field, getAnalyzer());
+        parser.setDefaultOperator(QueryParser.OR_OPERATOR);
+        parser.setAllowLeadingWildcard(allowLeadingWildcard); // NB: Expensive!
+        return parser;
     }
 
     /**

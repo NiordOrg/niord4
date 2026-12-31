@@ -834,6 +834,35 @@ class MessageSearchRestServiceITTest extends ITTest {
                 .body("data.id", hasItem(published.getUid()));
     }
 
+    @Test
+    void anIdWithASlashIsFoundSignedInAndNot() throws Exception {
+        String shortId = "A/1 " + uniqueToken();
+        Message published = createPublished("dma-nw", Type.COASTAL_WARNING, "Lighthouse");
+        // Publishing numbers the message in its series' own form, which has no slash here
+        Tx.requiringNew().run(() -> em.createQuery("update Message m set m.shortId = :shortId where m.id = :id")
+                .setParameter("shortId", shortId)
+                .setParameter("id", published.getId())
+                .executeUpdate());
+        rebuildLuceneIndex();
+
+        for (String text : List.of(shortId, "\"" + shortId + "\"", "(" + shortId, shortId + ":", "\"" + shortId)) {
+            given()
+                    .queryParam("query", text)
+                    .queryParam("maxSize", 500)
+                    .when().get("/rest/messages/search")
+                    .then().statusCode(200)
+                    .body("data.id", hasItem(published.getUid()));
+
+            given().auth().oauth2(accessToken("user"))
+                    .header("NiordDomain", "niord-nw")
+                    .queryParam("query", text)
+                    .queryParam("maxSize", 500)
+                    .when().get("/rest/messages/search")
+                    .then().statusCode(200)
+                    .body("data.id", hasItem(published.getUid()));
+        }
+    }
+
     // ------------------------------------------------------------------------------------------- //
     // /search — the author and comment filters are internal: dropped for a caller who is
     // not staff, kept for a user of the domain and for the role-less ticket the admin print and export use
