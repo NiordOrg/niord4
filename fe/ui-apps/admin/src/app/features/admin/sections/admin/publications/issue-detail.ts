@@ -1204,6 +1204,12 @@ export class IssueDetail {
     return code === undefined ? undefined : this.refusalKey(code, followed);
   });
 
+  /** And for the tailoring drawer, which prints the sentence alone. */
+  protected readonly overridesErrorKey = computed(() => {
+    const code = this.facade.lastActionError();
+    return code === undefined ? undefined : this.refusalKey(code, false);
+  });
+
   /** @param followed whether something is printed after the sentence that says only that it failed. */
   private refusalKey(code: string, followed: boolean): string {
     return publicationErrorKey(

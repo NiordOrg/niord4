@@ -2441,7 +2441,7 @@
       [issue]="issue"
       [series]="series()"
       [saving]="facade.working()"
-      [errorKey]="dialogErrorKey()"
+      [errorKey]="overridesErrorKey()"
       (closed)="overridesOpen.set(false)"
       (hidden)="overridesMounted.set(false)"
       (save)="saveOverrides($event)"

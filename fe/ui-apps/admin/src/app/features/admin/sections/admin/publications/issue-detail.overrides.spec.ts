@@ -300,6 +300,21 @@ describe('the entry point onto the tailoring drawer', () => {
     (facade.edit.mock.calls[0][1] as () => void)();
     expect(detail.overridesOpen()).toBe(true);
   });
+
+  /** The drawer prints the sentence alone, so it may not be the one that ends in a colon. */
+  it('says a refusal without a sentence of its own in a whole one', () => {
+    const { fixture, detail } = setup({ status: 'OPEN' });
+    detail.openOverrides();
+    const refused = facade as unknown as Record<string, { set: (value?: string) => void }>;
+    refused['lastActionError'].set('SOMETHING_NEW');
+    refused['lastActionMessage'].set('a sentence of the server');
+    fixture.detectChanges();
+
+    const alert = document.querySelector('.niord-drawer-panel [role="alert"]');
+    refused['lastActionError'].set(undefined);
+    refused['lastActionMessage'].set(undefined);
+    expect(alert?.textContent?.trim()).toBe('admin.publications.issue.actionFailedPlain');
+  });
 });
 
 describe('the marks on the issue screen', () => {
