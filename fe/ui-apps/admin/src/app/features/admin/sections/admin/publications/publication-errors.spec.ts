@@ -279,6 +279,8 @@ describe('publicationErrorKey', () => {
       'FILE_NAME_IMMUTABLE',
       // An upload to a released issue under a name whose file the issue keeps.
       'FILE_NAME_TAKEN',
+      // An upload whose content is no PDF, whatever it is called.
+      'FILE_NOT_PDF',
       'REPORT_NOT_FOUND',
       // Judged against what a request adds or changes, so an issue that already
       // stores one of the four injected names can still be edited elsewhere.

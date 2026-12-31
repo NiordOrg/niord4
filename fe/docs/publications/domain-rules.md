@@ -113,7 +113,7 @@ catalogued in [`DATA-MODEL.md`](DATA-MODEL.md).
 
 **A cadence opens its own next issue.** Having a frequency _is_ the statement that the successor opens
 itself when the current issue is published, whatever the time relation — an in-force successor is created
-with no period start and its end one cadence period after the stamp. Having no cadence is the statement
+with no period start and its end at the schedule's next time after the stamp (below, _The planned cut-off_). Having no cadence is the statement
 that each issue is made by hand. The editor states the answer rather than offering a control the server
 would refuse, and a stored value that contradicts the cadence heals on the next save.
 
@@ -149,6 +149,20 @@ publication and editable in series settings. It is a **default, never a rule**: 
 cannot end in the future without claiming to contain messages nobody has published.
 
 Next issue starts exactly at the previous stamped cut-off — chaining, on tiling series.
+
+**The planned cut-off** of the next issue is the series' next scheduled time (nominal weekday, day of the
+month, month and time, in the owner domain's zone) after the cut-off just stamped. If that would make the
+period shorter than half a normal one, it is the scheduled time after it. A series whose schedule is not
+complete keeps the cut-off plus one period. So a week published ten hours late does not move the weeks
+after it, and a yearly edition published two days early is followed by one that closes a year later, not two
+days later. The successor, the draft, an issue made by hand, the missing and upcoming rows and the expected
+public period all take it from one function, `CutoffSchedule.nextAfter`. The first edition of an in-force
+series still closes at its declared start.
+
+**A new edition is for the period of the issue it replaces**, on a series whose issues tile: it is created
+with that issue's period start and, as its planned cut-off, that issue's cut-off. The overlap check leaves
+out exactly the issue the edition replaces, and the ones that issue replaced in turn; every other published
+issue still refuses it. An in-force edition has no period to take over.
 
 ### Nominal vs stamped, and two provenance vocabularies
 
@@ -191,6 +205,10 @@ cut-off (unavailable while it lies in the future) and now. There is no free "ano
 cut-off from the dialog edits the _plan itself_, through the issue's own edit path, so a cut-off changed
 here and one changed in the edit panel are the same act with the same numbers.
 
+The server releases the issue **as it is stored**, so the dialog never opens over an edit panel. _Publish…_
+asks about unsaved changes, closes the panel, and opens the dialog once the numbers on the page are those of
+the stored period again.
+
 ---
 
 ## Membership
@@ -228,7 +246,9 @@ When the flag is on, liveness takes **both** halves:
   validity end _after_ it is date-alive and status-dead. It is **out**.
 
 Cancelled _after_ the cut-off, or with no history row to date the cancel, the message stays a member and
-the acknowledgeable `CANCELLED_BUT_DATE_ALIVE` warning names it. Nothing about `withdrawnAt` is frozen:
+the acknowledgeable `CANCELLED_BUT_DATE_ALIVE` warning names it. With the flag **off**, a message that was
+over by the cut-off is a member by the series' own rule and is not warned about; one withdrawn after the
+cut-off, or at an unknown time, is. Nothing about `withdrawnAt` is frozen:
 history rows are immutable, so the fact is re-derivable.
 
 _Diagnostic habit:_ before calling a cancelled-but-included member a bug, compare the message's cancel
@@ -370,7 +390,9 @@ it.
 **On the release rail**, a fifteenth row asks whether every source period inside this issue's period has a
 published issue. It is a warning, not a block, and it is acknowledgeable — releasing the year in early
 January before the last week is out is a real decision, not a mistake — and it names the open weeks and the
-uncovered stretches.
+uncovered stretches. The time after the source's last issue is uncovered once a whole period of the source has
+passed in it, as long as the source series is active: a week nobody published is missing whether or not a later
+one came out. A period that has not ended yet is not.
 
 **The estate.** The accumulated annual is converted to this regime **by the import itself**, keeping its
 identifier, its category and the issues already carried in with their uploaded documents. Its earlier years
@@ -432,7 +454,7 @@ correcting its end is two writes with an issue standing between them whose perio
 
 A missing period in the archive is clickable: retro-create prefills from the neighbouring cut-offs with a
 live preview. Its bounds say where they came from like any other issue's: the neighbour's stamp, the
-cadence, or the hand that typed them. `RECOVERED` is only for a bound read back out of the archive.
+schedule, or the hand that typed them. `RECOVERED` is only for a bound read back out of the archive.
 
 ### Publish
 
@@ -499,10 +521,17 @@ at create would leave the download site with no current edition while the replac
 
 **It keeps the earlier issue's name**, per language, in a series without a cadence. A typed name is copied
 with its typed-by-hand mark. A name without the mark is copied and marked where the series has no name
-pattern and the name is not the series' own. With a pattern, the edition has the earlier name, unmarked, while
-it has no cut-off, and publishing names it from the pattern. The period stays empty and the cut-off is
-stamped at the publish. In a series with a cadence, which only an API call can reach, no name is carried
-over: that edition covers a period of its own.
+pattern and the name is not the series' own. With a pattern, an edition without a planned cut-off has the
+earlier name, unmarked, and publishing names it from the pattern; one with a planned cut-off is named from the
+pattern at once. In a series with a cadence no name is carried over: the pattern names the edition for the
+period it has.
+
+**Where issues tile, it takes over the earlier issue's period**, so it has a planned cut-off from the start (see
+[Default, and choosing](#default-and-choosing)). Published at a cut-off that is not after the earlier issue's,
+it becomes the current one at the moment of the release, and the earlier issue's window ends a millisecond
+before: the cut-offs cannot part the two. The next issue then ends the edition's window. A compilation's
+window is still the period it covers. In every other series the period stays empty and the cut-off is stamped
+at the publish.
 
 **One open successor at a time**: while an edition superseding the issue is OPEN, New edition answers with
 that edition rather than making another.

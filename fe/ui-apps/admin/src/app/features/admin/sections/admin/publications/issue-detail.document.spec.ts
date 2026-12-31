@@ -148,6 +148,8 @@ const facade = {
   // edit panel. The panel pushes it on every change, closed panel included --
   // an undefined push is what puts the screen back on the period on file.
   setPreviewPeriod: vi.fn(),
+  readSettled: signal(true),
+  answersThisPeriod: signal(true),
   // Why the typed period cannot be read, when it cannot: no request goes out in
   // either state, so the panel is what has to say so.
   periodProblem: signal<PeriodProblem | undefined>(undefined),

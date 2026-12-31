@@ -270,7 +270,7 @@
     "steps": "Open /messages/details; turn Notices to Mariners off; click Print, catching the address it opens (/rest/message-reports/report.pdf?lang=en&report=public&mainType=NW&messageSeries=...): a PDF in a tab of its own is a download in headless Chromium; fetch it and draw its first page (openPdfFirstPage)",
     "crop": "the first page from its top to the last grey rule between two messages in the page's upper half (pdfBody): it leaves out the footer, and stops short of the copy's firing-exercise warnings (EK D 396 and EK D 395, right after Local Warning-218-26), which the server writes again every hour from its schedule with the real day's dates and day of publication",
     "needsData": "the 'public' report in FmReport (present in niord_test) and published NWs",
-    "note": "Rendered by the backend, not the browser. The print button in a message window opens the one-message PDF; the text names it, no own shot. The header's \"Generated\" stamp is redrawn with the rig's fixed instant (support/pdf.ts), so the header is in the picture, as the text says the list states when it was made. The footer (the copy's report template: a Danish authority's postal address, phone, fax and mailbox) is cut away, and the guard reads e-mail addresses inside the crop only; the base product's own footer is a logo only. Warnings, not notices: the first page of the notices gives two mailboxes outside example.org (NM-245-25, NM-088-26)."
+    "note": "Rendered by the backend, not the browser. The print button in a message window opens the one-message PDF; the text names it, no own shot. The header's \"Generated\" stamp is redrawn with the rig's fixed instant (support/pdf.ts), so the header is in the picture, as the text says the list states when it was made. The footer (the copy's report template: a Danish authority's postal address, phone, fax and mailbox) is cut away, and the guard reads e-mail addresses inside the crop only; the base product's own footer is a logo only. Warnings, not notices: the first page of the notices gives two mailboxes outside example.org (NM-245-25, NM-088-26). To be taken again: the PDF is set in Liberation Sans, not in the PDF reader's Helvetica."
   },
   {
     "manual": "public-site",
@@ -450,6 +450,6 @@
     "steps": "Set the viewport to 390x844; open /messages/details/message/<uid of the NW used in PublicSiteMessageDialog.png>",
     "crop": "viewport",
     "needsData": "the NW used for PublicSiteMessageDialog.png",
-    "note": "Phone width. To be taken again: the box with the names of the map's layers now stands above the credits at the bottom of the map instead of over them."
+    "note": "Phone width. To be taken again: the box with the names of the map's layers now stands above the credits at the bottom of the map instead of over them, and the message is placed clear of both."
   }
 ]

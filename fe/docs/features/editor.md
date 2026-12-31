@@ -63,6 +63,19 @@ consumed, so it can never leak into a later genuine prompt. A `beforeunload` han
 covers tab close. A half-typed comment counts as unsaved for `editorExitGuard`, `unsavedChangesGuard`
 and `beforeunload` (see [Comments](#comments)).
 
+A file that is still uploading ends with the edit form, so the same guards look at
+`EditorFacade.uploading` (see [Attachments and thumbnail](#attachments-and-thumbnail)). A move that
+keeps the message (another tab, Start with a stored message) waits until the upload has ended and then
+goes on; a move that replaces the message or leaves the editor asks first, with a text about the upload,
+also when nothing else is unsaved. `beforeunload` holds the page as well. The look-up of a message ID typed
+in the References field is registered the same way and holds the same moves; while only that runs, the
+question is about the message ID (`EditorFacade.uploadLeaveQuestion`).
+
+While the only thing unsaved is a save of the open message that is still running
+(`EditorFacade.onlySaveRunning`: nothing typed since it was sent, no upload, no half-typed comment), the
+question of the guards and of Clear says that the message is still being saved
+(`editor.header.saveLeaveConfirm`), because the save goes on after _Yes_.
+
 Going to the Start screen (the browser's Back included) with edits on a stored message passes
 silently: opening the same message again dedupes onto the working copy, edits intact. A message the
 database does not hold (no `created`: a copy, a new message, a template's result) cannot be reached
@@ -142,13 +155,25 @@ Two monotonic counters protect the working copy:
 
 - `loadToken` is bumped before every async load/copy/create/reload; a response applies only if its
   token is still latest, so navigating to a sibling message mid-fetch cannot clobber the newer one.
+  A load of something else also drops the held message at once: the page shows the progress bar, not
+  the old message under the new address, and going back to the old one reads it again, which makes the
+  first load's answer stale. The one message that stays is an unstored one going back into the editor
+  from the template page (`createMessage` with a template of the same id): it is in no database, so it
+  is held, with the form locked, until its successor is there. A return to the held message does
+  **not** bump the counter, unless a load is still on its way: every switch of tab is such a return,
+  and a save or status change on its way would be taken for one of a message left since.
 - `adjustSeq` is bumped on every fired adjust **and** every load, so a superseded or racing adjust
   response is dropped. A load also cancels any pending debounced adjust.
 
 `save()` bumps neither: it remembers `loadToken` as it was and reports `open: false`, leaving the working
-copy alone, when the editor went on to another message while the save ran. The header then tells that
-the message was saved, naming it, and stays where it is. The one exception is the same message open again with
-nothing typed in it, which takes the answer.
+copy alone, when the editor went on to another message while the save ran (`watchShown`, which compares
+the message's id as well as the token). The header then tells that
+the message was saved, naming it, and stays where it is.
+
+`loadExisting` of a message whose own save still runs waits for that save's answer before it reads
+(`runningSaves`, by message id). A read made earlier could bring the message as it was before the save, and
+the next save would overwrite the first without a word. A save that fails ends the wait too. The header's
+Reload is disabled while a save runs, for the same reason.
 
 `loadSeq` is a separate public counter bumped on every genuine load; the edit view repopulates its
 form on that alone, never on the per-field patches it makes itself (which would loop).
@@ -213,14 +238,17 @@ every load **and** every adjust. The frontend consumes it read-only.
 for keys the map omits and pins the order of the "Manage optional fields" menu
 (`components/manage-optional-fields/`):
 
-- `showField(id) = map says shown || the user opted in this session`. Opt-ins are session state and
-  reset on load; opting in does not flip the backend map.
+- `showField(id) = map says shown || the user opted in this session`. Opt-ins are session state keyed on
+  the loaded message's id: they last over a save and a reload and go when the message is left. Opting in
+  does not flip the backend map.
 - Always-shown core rows (`type`, `id`, `title`, `areas`, `categories`, `publish_date`) are never
   opt-in-able and are excluded from that menu even when the map carries them present-but-false.
 - `note` is excluded too: NOTE is a message-**part type** chosen from the part-type switcher, not a
   standalone row, so an opt-in would reveal nothing.
-- References and Charts are _sticky-visible_: they render whenever the message already carries
-  references or charts, whatever the map says.
+- References, Charts, Attachments and Layout are _sticky-visible_: they render whenever the message
+  already carries references, charts, files or a layout setting (`separatePage`, `thumbnailPath`), whatever
+  the map says. Attachments and Layout look at the loaded baseline as well, so that the row does not vanish
+  while its last file is removed or its box unticked.
 - The map spells the event-dates gate `time`; call sites spell it `event_dates`. Both spellings are
   accepted everywhere and collapse to one canonical key.
 - Four fields are **part-indexed** (`event_dates`, `positions`, `subject`, `description`): their
@@ -299,14 +327,15 @@ after it: a flag, the label, the date and the calendar days to it ("in 43 days",
 - `followUpDate` is epoch milliseconds as loaded and an ISO string once the form has written it
   back, whatever the model's type says; the badge reads both.
 
-### Languages in the closed rows
+### Languages in the rows
 
 A closed row shows its text in the interface language and falls back to the message's first language
 (`MessageDescService.descForLangOrDefault`). A language that has a title but no source or vicinity
 is common, so Source and Areas fall back to the first language that has that text
 (`textForLangOrDefault`). An area or a category that was just picked holds the one language it was
-searched in, so after a switch its name is read from the search-by-id endpoint for the row's text
-alone (`util/entity-names.util.ts`); the message keeps what the picker gave it.
+searched in, so after a switch the picker (`TreeEntityField`) reads its name from the search-by-id
+endpoint, for its own labels and for the closed row, which asks the picker (`namesOf`). The message
+keeps what the picker gave it.
 
 ### The adjust round-trip
 
@@ -379,8 +408,24 @@ renderer child component.
   stays put.
 - While a save is in flight the edit form's pane is `inert` and `aria-busy`: the save sends the
   message as it stood at the click and then repopulates the form from the server's copy, so an edit
-  made in the round trip would be overwritten without a word. The header and the preview stay live;
+  made in the round trip would be overwritten without a word. The same lock (`EditForm.locked`) holds
+  during a status change of the open message and during a reload, whose answers repopulate the form
+  too. The header and the preview stay live;
   a field that had focus loses it for the round trip.
+- **A channel without a text is not stored.** The backend keeps only a promulgation that holds something to
+  send, so a channel ticked without a text comes back unticked. `save()` compares what it sent with what
+  came back and reports `channelsWithoutText`; the header names them in a second notice
+  (`editor.save.channelsWithoutText`).
+- **A save that fails because the session has ended** (a 401, or a token that could not be renewed, which
+  is no HTTP answer: `EditorFacade.sessionEnded`) gets a notice of its own that stays until it is closed.
+  The page is a guest's from then on and offers no Save, also after a login in another tab, and a login in
+  the page itself loads it anew. So the notice says to copy the changes over in another tab.
+- **Save waits for an upload.** A save gives the message a new edit folder, and a file that arrives in
+  the old one is lost, or makes the backend refuse every later save. Pressed while a file uploads, Save
+  validates and asks as always, then waits (`EditorFacade.uploadsEnded`), validates again and sends the
+  message as it stands then; the form stays open meanwhile. A failed upload has its own toast and does
+  not hold the rest back. Nothing is saved when the message was left or reloaded during the wait. Clear
+  and Reload ask first while a file uploads.
 - Save lives on the shared editor header, not on the edit form, because the save gate spans the
   whole editor: unsaved edits survive tab switches, so the user must be able to save from any tab.
 - `created` ("saved at least once") also gates the Status / Comments / History tabs, the Reload
@@ -409,7 +454,12 @@ DRAFT ──▶ VERIFIED ──▶ PUBLISHED ──▶ CANCELLED
 - **Verify and Publish share one validation gate** (`canPublish`): a type, a message series, an ID
   where the series is numbered by hand (or the number its ID is made from), at least one non-empty
   title in some language, and every `MANDATORY`-requirement promulgation set to promulgate. The
-  failure toast lists exactly what is missing.
+  failure toast lists exactly what is missing; of a channel that lacks its text too it says so
+  (`promulgationsWithoutText`), since ticking it alone would not survive the save.
+- **A navigational warning without an area** is verified and published like any other, but a public site
+  that lists by region does not list it. The confirms of both actions, on the Status page and above the live
+  preview, warn about it (`isWarningWithoutArea`, `editor.status.noAreaWarning`); nothing is refused. The
+  bulk dialog of the messages area does not warn.
 - **Un-verify** (`VERIFIED → DRAFT`) is exposed only by the preview stepper's clickable Draft node;
   the Status panel has no such button.
 - **Cascade-cancel:** publishing offers to also cancel the `PUBLISHED` messages this one references
@@ -426,9 +476,11 @@ DRAFT ──▶ VERIFIED ──▶ PUBLISHED ──▶ CANCELLED
   panel shows its status as it is now (`editor.status.error.refusedReloaded`); any other refusal
   (`editor.status.error.refused`) keeps the message as it is. Any other failure keeps the action's
   own toast and the message as it is.
-- **One status change at a time:** while a change is on its way to the backend, every status action
-  is disabled (`MessageStatusService.busy`) and a change asked for then is ignored, so a second
-  confirm cannot send it again.
+- **One status change at a time:** while a change is on its way to the backend, of the open message or
+  of one left since, every status action is disabled on the Status page and above the live preview
+  (`MessageStatusService.busy`). A change confirmed then, in a dialog that was open before, is not sent
+  and a toast says so, so a second confirm cannot send a change again and the first change's notice
+  cannot pass for the success of another.
 - **Scheduled publishing:** a `VERIFIED` message carrying `publishDateFrom` shows no Publish button
   at all — the panel prints the scheduled date instead and the backend scheduler releases it. Any
   new publish affordance must respect that split, or a scheduled message gets published twice.
@@ -437,7 +489,8 @@ DRAFT ──▶ VERIFIED ──▶ PUBLISHED ──▶ CANCELLED
 - **Copy** is the one action with no status precondition; it is gated on `isEditor` alone.
 - Every status action is disabled while the editor has unsaved changes (`hasUnsavedChanges`): save
   or discard first. An edit changed back enables them again; a message never saved keeps them
-  disabled until its first save.
+  disabled until its first save. They are disabled while a file uploads too, because the reload after a
+  change gives the message a new edit folder.
 - The Status page also carries the rendered message with its own **content-language** switcher
   (independent of the UI language) and the publication-membership panel.
 
@@ -460,6 +513,17 @@ cancel → create-cancellation re-entry.
 References themselves are structural rows on the working copy: add, delete, drag-reorder, retype,
 autocomplete a target, and a per-language description. All of them mutate immutably through facade
 methods and none of them adjust.
+
+A reference's target is always the whole id of a message the search found: picked, or typed in full in
+any letter case and stored as the message spells it. A part of an id is never written to the working
+copy, whose row then has a blank `messageId`, which the backend drops at a save; the box keeps the
+typed text and says so once it is left. The search orders its short-id matches by length, the newest
+first among equally long ones, so a whole id is among the answers however many longer ones contain it.
+
+Until the search has answered, a typed whole id is not in the working copy. The look-up starts at once
+when the box is left, and the field registers it with `EditorFacade.trackUploads`, so Save, a change of
+tab and the status buttons wait for it as for an upload; the header's chip names files only. A save
+that drops a row with such a text says which in a toast (`editor.field.references.leftOut`).
 
 A reference's ID opens the message it points to in the details dialog the editor shell hosts, on the
 Status tab, in the read-only Edit tab, in the live preview and in the example message of the template
@@ -502,7 +566,7 @@ aligning one paragraph in a cell overrides the cell's stored alignment for that 
 | Insert publications | Edit mode when the caret sits inside a `publication=<id>` span (prefilled by id), else insert. The chosen publication's own format decides whether a `parameters` field appears (its template carries a `${parameters}` placeholder); a `link` field appears for a LINK-type publication. Both actions post `update-message-publications` (omitting `lang` updates every language) and the server-rendered per-language HTML is upserted into the working copy — never regenerated client-side.                                                                                                       |
 | Image picker        | Lists the message's own **image** attachments only (`type` starting `image/`) — the only shape that renders as an inline `<img>` — and inserts the repository file URL.                                                                                                                                                                                                                                                                                                                                                                                                                               |
 | Link                | Plain link insert/edit over the current selection.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
-| Add sources         | Offers `active` sources only (the catalogue endpoint returns all with a flag, so the filter is client-side). Each selection may carry a date, resolved and printed in the **session domain's** zone; with no domain, Add refuses. The composed text is produced per configured language, joined with that language's `term.and`; a language none of the chosen sources has gets no text, and no year.                                                                                                                                                                                                 |
+| Add sources         | Offers `active` sources only (the catalogue endpoint returns all with a flag, so the filter is client-side). Each selection may carry a date, resolved and printed in the **session domain's** zone; with no domain, Add refuses. The composed text is produced per configured language, joined with that language's `term.and`; a source with neither an abbreviation nor a name in a language is written as the default language has it, else as the first language that does, and is left out only when no language has either.                                                                    |
 
 ### Attachments and thumbnail
 
@@ -515,6 +579,14 @@ File surfaces are facade-driven, not form controls.
   the proxy in front of the backend, with an HTML page and no reason, or by the backend itself where no
   proxy does, with Spring's fixed sentence that leaves the limit out. Both have a text of their own
   that names the limit (`shared.fileUpload.tooLarge`); it follows the two settings by hand.
+- Both fields tell the facade while an upload of theirs runs (`EditorFacade.trackUploads`), a snapshot on
+  its way included. Save, a change of tab, the status buttons and "Run template…" wait for it, and the
+  header's chip says that a file uploads. A new surface that uploads into the edit folder must register
+  the same way.
+- Every load gives the message a new edit folder, so each uploader belongs to one folder: opening another
+  message, or loading this one again, ends its upload and drops the files still waiting. An answer for a
+  former folder is not added (`addAttachments`, `setThumbnail`). A row whose upload runs stays on the
+  page until it has ended, also when the field is taken away meanwhile.
 - The attachments table reorders by a grip on each row: dragged (CDK drag-drop on the `<tbody>`), or
   moved one place by the up and down arrow keys on the grip, which keeps the focus. Both go through
   `moveAttachment(from, to)`, which refuses out-of-range and no-op moves and marks touched.
@@ -883,6 +955,11 @@ deliberately not on `EditorFacade`, which many specs construct bare.
   (`editorExitGuard`), a navigation that replaces the working copy (`unsavedChangesGuard`) and a
   reload or tab close (the shell's `beforeunload`) ask first, as for unsaved message edits; the
   shell's teardown drops it. The reply and edit editors of existing comments are not kept.
+- A comment is sent once: its button is locked until the answer. For the compose card the lock is on
+  `EditorCommentsStore`, per message, so a return to the tab before the answer does not offer the same
+  comment again; a comment card locks its own Save and its Edit and Reply. The fields stay open
+  meanwhile, and a success empties or closes the editor only if it still holds what was sent, so text
+  typed in between is kept. A failed reply or edit stays open with its text.
 
 ### History
 

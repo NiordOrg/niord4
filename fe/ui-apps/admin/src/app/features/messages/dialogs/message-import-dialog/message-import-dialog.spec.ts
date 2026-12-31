@@ -2,6 +2,7 @@ import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { signal, WritableSignal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
+import { By } from '@angular/platform-browser';
 import { provideRouter } from '@angular/router';
 import { TranslocoService } from '@jsverse/transloco';
 import { of } from 'rxjs';
@@ -9,14 +10,18 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import en from '../../../../../../../../languages/en/i18n/admin/en.json';
 import { APP_CONFIG } from '../../../../core/config/app-config.token';
+import { NotificationService } from '../../../../core/notifications/notification.service';
 import { DomainFacade } from '../../../../core/domain/facades/domain.facade';
 import { provideFakeAuthFacade, type FakeAuthOptions } from '../../../../shared/testing/fake-auth';
 import { provideTestTransloco } from '../../../../shared/testing/transloco-testing';
 import { TagsApiService } from '../../services/api/tags-api.service';
+import { SingleTagField } from '../../../../shared/forms/single-tag-field/single-tag-field';
 import { MessageImportDialog } from './message-import-dialog';
 
 const API_BASE_URL = '/rest';
 const IMPORT_URL = `${API_BASE_URL}/message-io/import`;
+
+const STARTED = "Started batch job 'msg-archive-import' with file archive.zip";
 
 /** Surface the protected/private members the tests drive without `any`. */
 interface DialogAccess {
@@ -30,6 +35,10 @@ interface DialogAccess {
   createBaseData: WritableSignal<boolean>;
   assignDefaultSeries: WritableSignal<boolean>;
   upload(): void;
+  close(): void;
+  uploading(): boolean;
+  resultText(): string | undefined;
+  jobStarted(): boolean;
   acceptsFile(name: string): boolean;
 }
 
@@ -105,20 +114,46 @@ describe('MessageImportDialog — file acceptance', () => {
     expect(comp.selectedFile()?.name).toBe('msgs.zip');
   });
 
-  it('ignores a non-zip file chosen via the file input', () => {
-    const { comp } = setup();
-    comp.onFileSelected(fileChangeEvent(mkFile('msgs.txt')));
-    expect(comp.selectedFile()).toBeNull();
-  });
-
-  it('stores a dropped .zip file but ignores a dropped non-zip', () => {
+  it('stores a dropped .zip file', () => {
     const { comp } = setup();
     comp.onDrop(dropEvent(mkFile('drop.zip')));
     expect(comp.selectedFile()?.name).toBe('drop.zip');
+  });
 
-    comp.onDrop(dropEvent(mkFile('drop.tar')));
-    // The non-zip drop is ignored, leaving the prior selection intact.
-    expect(comp.selectedFile()?.name).toBe('drop.zip');
+  it.each([
+    {
+      way: 'chosen',
+      give: (comp: DialogAccess, file: File) => comp.onFileSelected(fileChangeEvent(file)),
+    },
+    { way: 'dropped', give: (comp: DialogAccess, file: File) => comp.onDrop(dropEvent(file)) },
+  ])('says that a $way file of another type is not uploaded, and drops the one before', (row) => {
+    const { comp, http } = setup();
+    TestBed.inject(TranslocoService).setTranslation(en, 'en');
+    comp.open();
+    row.give(comp, mkFile('archive.zip'));
+    comp.upload();
+    http.expectOne(IMPORT_URL).flush(STARTED);
+    expect(comp.jobStarted()).toBe(true);
+
+    row.give(comp, mkFile('notes.txt'));
+    expect(comp.selectedFile()).toBeNull();
+    expect(comp.jobStarted()).toBe(false);
+    expect(comp.resultText()).toBe(
+      'The file notes.txt was not uploaded: choose a file of the type .zip.',
+    );
+  });
+
+  it('drops the result of the file before when another archive is chosen', () => {
+    const { comp, http } = setup();
+    comp.open();
+    comp.onFileSelected(fileChangeEvent(mkFile('one.zip')));
+    comp.upload();
+    http.expectOne(IMPORT_URL).flush(STARTED);
+
+    comp.onFileSelected(fileChangeEvent(mkFile('two.zip')));
+    expect(comp.selectedFile()?.name).toBe('two.zip');
+    expect(comp.resultText()).toBeUndefined();
+    expect(comp.jobStarted()).toBe(false);
   });
 });
 
@@ -194,6 +229,14 @@ describe('MessageImportDialog — upload FormData assembly', () => {
     http.verify();
   });
 
+  it('picks a tag it may add messages to: the backend refuses a public tag of another domain', () => {
+    const { fixture, comp } = setup();
+    comp.open();
+    fixture.detectChanges();
+    const field = fixture.debugElement.query(By.directive(SingleTagField));
+    expect((field.componentInstance as SingleTagField).changesTag()).toBe(true);
+  });
+
   it('does not post when no file has been selected', () => {
     const { comp, http } = setup(['NW-001']);
     comp.open();
@@ -211,8 +254,6 @@ describe('MessageImportDialog — upload FormData assembly', () => {
     http.verify();
   });
 });
-
-const STARTED = "Started batch job 'msg-archive-import' with file archive.zip";
 
 describe('MessageImportDialog — the link to the batch job', () => {
   it.each([
@@ -268,5 +309,58 @@ describe('MessageImportDialog — the link to the batch job', () => {
     const doc = (fixture.nativeElement as HTMLElement).ownerDocument;
     expect(doc.querySelector<HTMLTextAreaElement>('textarea[readonly]')?.value).toBe(shown);
     expect(doc.querySelector('a[href="/sysadmin/batch/msg-archive-import"]')).toBeNull();
+  });
+});
+
+describe('MessageImportDialog — an upload that takes a while', () => {
+  it('uploads the archive once, however fast Import is pressed again', () => {
+    const { comp, http } = setup();
+    comp.open();
+    comp.onFileSelected(fileChangeEvent(mkFile('archive.zip')));
+    comp.upload();
+    comp.upload();
+    http.expectOne(IMPORT_URL).flush(STARTED);
+    http.verify();
+  });
+
+  function reopened() {
+    const env = setup();
+    const notifyError = vi.spyOn(TestBed.inject(NotificationService), 'error');
+    env.comp.open();
+    env.comp.onFileSelected(fileChangeEvent(mkFile('first.zip')));
+    env.comp.upload();
+    const first = env.http.expectOne(IMPORT_URL);
+    env.comp.close();
+    env.comp.open();
+    env.comp.onFileSelected(fileChangeEvent(mkFile('second.zip')));
+    env.comp.upload();
+    const second = env.http.expectOne(IMPORT_URL);
+    return { ...env, first, second, notifyError };
+  }
+
+  it('keeps the answer to an earlier upload out of the dialog opened since', () => {
+    const { comp, first, second, notifyError } = reopened();
+    first.flush(STARTED);
+    expect(comp.resultText()).toBeUndefined();
+    expect(comp.jobStarted()).toBe(false);
+    expect(comp.uploading()).toBe(true);
+    expect(notifyError).not.toHaveBeenCalled();
+
+    second.flush('the second answer');
+    expect(comp.resultText()).toBe('the second answer');
+    expect(comp.uploading()).toBe(false);
+  });
+
+  it('tells a late refusal as a notice, since its dialog is gone', () => {
+    const { comp, first, notifyError } = reopened();
+    first.flush(JSON.stringify({ detail: 'first.zip is not an archive' }), {
+      status: 400,
+      statusText: 'x',
+    });
+    expect(notifyError).toHaveBeenCalledExactlyOnceWith('messages.import.refused', {
+      detail: 'first.zip is not an archive',
+    });
+    expect(comp.resultText()).toBeUndefined();
+    expect(comp.uploading()).toBe(true);
   });
 });

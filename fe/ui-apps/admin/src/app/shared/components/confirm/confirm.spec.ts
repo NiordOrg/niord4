@@ -82,6 +82,17 @@ describe('Confirm', () => {
     expect(q('.confirm-details')).toBeNull();
   });
 
+  it('renders a warning under the message, which describes the dialog too', async () => {
+    const { fixture, svc } = await setup();
+    svc.confirmNeutral({ message: 'Sure?', warning: 'Mind the gap', accept: vi.fn() });
+    await fixture.whenStable();
+    const warning = q('.confirm-panel .message-warn')!;
+    expect(warning.textContent).toContain('Mind the gap');
+    expect(q('.confirm-panel')!.getAttribute('aria-describedby')).toBe(
+      `${q('.confirm-body')!.id} ${warning.id}`,
+    );
+  });
+
   it('reject dismisses without running accept; neutral uses a primary accept', async () => {
     const { fixture, svc } = await setup();
     const accept = vi.fn();

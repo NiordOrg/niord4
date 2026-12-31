@@ -15,6 +15,7 @@ import type { Geometry } from 'geojson';
 import { APP_CONFIG } from '../../../../../core/config/app-config.token';
 import { EditorFieldsGrid } from '../../../components/editor-fields-grid/editor-fields-grid';
 import { LocalizedTextInput } from '../../../components/localized-text-input/localized-text-input';
+import { RequiredNameHint } from '../../../components/required-name-hint/required-name-hint';
 import { EDITOR_FIELD_CANDIDATES } from '../../../utils/editor-field-candidates';
 import { DomainFacade } from '../../../../../core/domain/facades/domain.facade';
 import { LanguageService } from '../../../../../core/main-shell/services/language.service';
@@ -43,7 +44,7 @@ import {
   AreasAdminApiService,
   type MessageSortingType,
 } from '../../../services/api/areas-admin-api.service';
-import { notifyRefusal } from '../../../utils/notify-refusal';
+import { RefusalNoticeService } from '../../../services/refusal-notice.service';
 
 export interface AreaEditorModel {
   readonly mode: 'add' | 'edit';
@@ -93,6 +94,7 @@ const EMPTY: AreaFormModel = {
   imports: [
     FormField,
     LocalizedTextInput,
+    RequiredNameHint,
     EditorFieldsGrid,
     Icon,
     Dialog,
@@ -111,6 +113,7 @@ const EMPTY: AreaFormModel = {
 export class AreaEditor {
   private readonly api = inject(AreasAdminApiService);
   private readonly notifications = inject(NotificationService);
+  private readonly refusals = inject(RefusalNoticeService);
   private readonly config = inject(APP_CONFIG);
   private readonly domain = inject(DomainFacade);
   private readonly language = inject(LanguageService);
@@ -130,6 +133,7 @@ export class AreaEditor {
 
   /** Configured model languages (N-language) for the per-language name inputs. */
   protected readonly languages = this.language.modelLanguages;
+  protected readonly defaultLanguage = this.language.defaultLanguage;
 
   private readonly formModel = signal<AreaFormModel>(EMPTY);
   protected readonly form = form(this.formModel, (path) => {
@@ -151,6 +155,9 @@ export class AreaEditor {
 
   /** The per-language names (dynamic keys aren't addressable as Signal-Forms fields — managed here). */
   protected readonly names = computed(() => this.formModel().names);
+  protected readonly nameEntries = computed(() =>
+    Object.entries(this.names()).map(([lang, name]) => ({ lang, name })),
+  );
 
   /** The chosen additional editor fields (kept outside the Signal-Forms model — a set toggle). */
   protected readonly editorFields = signal<readonly string[]>([]);
@@ -328,11 +335,11 @@ export class AreaEditor {
       error: (error: unknown) => {
         // Another entry opened since has a save of its own.
         if (this.model() === model) this.saving.set(false);
-        notifyRefusal(
-          this.notifications,
+        this.refusals.tell(
           error,
           'admin.areas.toast.saveRefused',
           'admin.areas.toast.saveError',
+          this.model() === model ? undefined : descs[0]?.name,
         );
       },
     });

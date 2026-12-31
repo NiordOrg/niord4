@@ -1857,6 +1857,7 @@
       "codeCheckEvidence": [
         "currentUser() in MessageTagService.findTagsByMessageId",
         "currentDomain() in MessageTagService.findTagsByMessageId",
+        "currentDomain() in MessageTagService.toVos",
         "not followed: Domain, DomainService, MessageTag, User, UserService"
       ],
       "params": ["messageUid", "locked"],
@@ -1887,7 +1888,8 @@
         "isCallerInRole(USER) in MessageTagRestService.mayViewDomainTags",
         "currentUser() in MessageTagService.searchMessageTags",
         "currentDomain() in MessageTagService.searchMessageTags",
-        "not followed: CriteriaHelper, Domain, DomainService, MessageTagSearchParams, User, UserService"
+        "currentDomain() in MessageTagService.toVos",
+        "not followed: CriteriaHelper, Domain, DomainService, MessageTag, MessageTagSearchParams, User, UserService"
       ],
       "params": ["name", "locked", "type", "sortBy", "sortOrder", "limit"],
       "rules": ["domain"],
@@ -1938,6 +1940,7 @@
         "isCallerInRole(USER) in MessageTagRestService.mayViewDomainTags",
         "currentDomain() in MessageTagService.findTags",
         "currentUser() in MessageTagService.findTags",
+        "currentDomain() in MessageTagService.toVos",
         "not followed: Domain, DomainService, MessageTag, User, UserService"
       ],
       "params": ["tagIds"],

@@ -80,6 +80,8 @@ public final class PublicationErrorCatalogue {
         // the issue's lifetime, so the same request never succeeds; another name
         // does.
         put(IssueFileService.FILE_NAME_TAKEN, 400);
+        // 400: the uploaded bytes are not a PDF, and no state of the issue makes them one.
+        put(IssueFileService.FILE_NOT_PDF, 400);
         put("NO_SUCH_LANGUAGE", 400);
         // 400: a link that is not an http or https address or a repository path.
         // The value is in the request, so only a different link succeeds.

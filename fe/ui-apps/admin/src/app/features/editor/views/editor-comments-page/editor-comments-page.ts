@@ -1,4 +1,4 @@
-import { Component, computed, effect, inject, signal, untracked } from '@angular/core';
+import { Component, effect, inject, untracked } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { ActivatedRoute } from '@angular/router';
 import { TranslocoPipe } from '@jsverse/transloco';
@@ -25,7 +25,8 @@ import { EditorFacade } from '../../services/editor-facade';
  * language change (the route-provided store owns that fetch, so the tab badge is correct before this
  * page is ever opened); a thread change resets the compose draft. The compose draft itself is kept
  * on that store too, so a tab switch does not lose a half-typed comment, and the leave guards and
- * the reload prompt ask about it.
+ * the reload prompt ask about it. Whether that draft is being sent is kept there as well: a return to
+ * the tab before the answer must not offer the same comment again.
  */
 @Component({
   selector: 'app-editor-comments-page',
@@ -87,7 +88,7 @@ import { EditorFacade } from '../../services/editor-facade';
                 [comment]="comment"
                 [canEdit]="canEdit(comment)"
                 (acknowledge)="acknowledge(comment)"
-                (save)="save($event)"
+                (save)="save($event.comment, $event.answered)"
               />
             } @empty {
               <p class="text-center text-sm text-fg-muted">
@@ -98,9 +99,10 @@ import { EditorFacade } from '../../services/editor-facade';
 
           <app-card [header]="'editor.comments.add' | transloco">
             <app-comment-editor
-              [comment]="composeSeed()"
+              [comment]="commentsStore.composeSeed()"
               [newComment]="true"
               [draft]="commentsStore.composeDraft()"
+              [sending]="commentsStore.composeSending()"
               (draftChange)="commentsStore.setComposeDraft($event)"
               (save)="saveCompose($event)"
             />
@@ -127,37 +129,14 @@ export class EditorCommentsPage {
     initialValue: this.route.snapshot.paramMap,
   });
 
-  // Which thread the compose draft belongs to — a memoized PRIMITIVE so message writes that
-  // replace the object for unrelated reasons never look like a thread change and wipe the draft.
-  // Gated on `created`: a never-saved draft has no thread.
-  private readonly commentMessageId = computed<string | undefined>(() => {
-    const message = this.facade.message();
-    return message?.created ? message.id : undefined;
-  });
-
   // The thread lives on the route-provided store so the tab badge is correct on every tab, not
   // only once this page has been visited. This page is one of two readers.
   protected readonly comments = this.commentsStore.comments;
-
-  // A fresh, id-less comment bound to the persistent "Add comment" editor. Reset to a NEW object
-  // only when the compose draft is actually consumed (posted) or the THREAD changes (another
-  // message id) — the editor repopulates on an input-reference change, from the store's kept draft
-  // if there is one. Deliberately NOT reset on every refetch: acknowledging or replying to another
-  // comment reloads the thread, and that must not wipe a half-typed compose draft. The typed text
-  // itself lives on the store (`composeDraft`), which outlives this page.
-  protected readonly composeSeed = signal<MessageComment>({ comment: '' });
 
   constructor() {
     effect(() => {
       const id = this.params().get('id') ?? undefined;
       untracked(() => this.facade.loadExisting(id));
-    });
-
-    // Clear the compose draft only when the thread itself changes (a different message id), so a
-    // draft typed against one message can never be posted to another.
-    effect(() => {
-      this.commentMessageId();
-      untracked(() => this.composeSeed.set({ comment: '' }));
     });
   }
 
@@ -167,12 +146,21 @@ export class EditorCommentsPage {
     return !comment.id || !!comment.ownComment || this.facade.isAdmin();
   }
 
-  /** The bottom "Add comment" card posted: clear ITS draft on success, then save/reload. */
+  /**
+   * The bottom "Add comment" card's comment: sent once, and only its own post clears its draft (a
+   * reply or edit saved from a comment card must not wipe an unrelated one).
+   */
   protected saveCompose(comment: MessageComment): void {
-    this.save(comment, { resetCompose: true });
+    const messageId = this.facade.message()?.id;
+    if (!messageId || this.commentsStore.composeSending()) {
+      return;
+    }
+    this.commentsStore.beginComposeSend(messageId);
+    this.save(comment, (saved) => this.commentsStore.endComposeSend(messageId, comment, saved));
   }
 
-  protected save(comment: MessageComment, options?: { resetCompose?: boolean }): void {
+  /** Store a comment on the open message; `answered` tells its editor how it went. */
+  protected save(comment: MessageComment, answered?: (saved: boolean) => void): void {
     const messageId = this.facade.message()?.id;
     if (!messageId) {
       return;
@@ -183,19 +171,16 @@ export class EditorCommentsPage {
       : this.api.createComment(messageId, comment, { language });
     request$.subscribe({
       next: () => {
-        // Another message is open by now: its thread and the comment typed for it stay as they are.
-        if (this.facade.message()?.id !== messageId) {
-          return;
+        answered?.(true);
+        // Another message is open by now: its thread stays as it is.
+        if (this.facade.message()?.id === messageId) {
+          this.commentsStore.reload();
         }
-        // Only the compose card's own post clears the compose draft — a reply/edit saved from a
-        // comment card must not wipe an unrelated draft in the bottom editor.
-        if (options?.resetCompose) {
-          this.commentsStore.clearComposeDraft();
-          this.composeSeed.set({ comment: '' });
-        }
-        this.commentsStore.reload();
       },
-      error: () => this.notify.error('editor.comments.saveError'),
+      error: () => {
+        answered?.(false);
+        this.notify.error('editor.comments.saveError');
+      },
     });
   }
 

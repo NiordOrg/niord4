@@ -138,7 +138,9 @@ public class Category extends TreeBaseEntity<Category> implements ILocalizable<C
         if (category instanceof SystemCategoryVo sysCategory) {
 
             this.type = sysCategory.getType();
-            this.siblingSortOrder = sysCategory.getSiblingSortOrder() == null ? 0 : sysCategory.getSiblingSortOrder();
+            if (sysCategory.getSiblingSortOrder() != null) {
+                setSiblingSortOrder(sysCategory.getSiblingSortOrder());
+            }
             if (compFilter.includeChildren() && sysCategory.getChildren() != null) {
                 sysCategory.getChildren().stream()
                         .map(a -> new Category(a, filter))

@@ -56,6 +56,7 @@ import {
   seriesFieldLabel,
   seriesRuleText,
 } from './publication-errors';
+import { UnansweredSaves } from './unanswered-saves';
 import {
   availabilityNeedsDomain,
   buildSeriesPayload,
@@ -981,10 +982,14 @@ export class PublicationSeriesEditor {
   private rulesRead: Subscription | undefined;
   private seriesRead: Subscription | undefined;
 
+  /** The host may destroy this editor once its drawer is off screen, but not over a save under way. */
+  protected readonly saves = new UnansweredSaves(() => this.hidden.emit());
+
   constructor() {
     effect((onCleanup) => {
       const model = this.model();
       if (model) {
+        this.saves.drawerOpened();
         // untracked: rebuild only when the drawer (re)opens, not per keystroke.
         untracked(() => this.rebuild(model));
         // An answer about this series never reaches the one opened after it.
@@ -1285,10 +1290,13 @@ export class PublicationSeriesEditor {
         : this.api.updateSeries(series.seriesId, series);
 
     this.saving.set(true);
-    request.subscribe({
+    this.saves.track(request).subscribe({
       next: (saved) => {
         this.notifications.success('admin.publications.series.toast.saved');
         this.saved.emit({ opened: model, series: saved });
+        if (this.model() !== model) {
+          this.bringUpToDate(saved);
+        }
       },
       error: (response: unknown) => {
         // Told whichever series is open by now; the rest is about the one refused.
@@ -1318,6 +1326,20 @@ export class PublicationSeriesEditor {
         }
       },
     });
+  }
+
+  /**
+   * The series just saved, where it was opened again before the answer: it was opened on the old values.
+   *
+   * Not over anything typed since. That save is then refused as out of date, which the refusal explains.
+   */
+  private bringUpToDate(saved: PublicationSeries): void {
+    const open = this.model();
+    if (open?.mode === 'edit' && open.series.seriesId === saved.seriesId && !this.changed()) {
+      const tab = this.activeTab();
+      this.rebuild({ mode: 'edit', series: saved });
+      this.activeTab.set(tab);
+    }
   }
 
   /**

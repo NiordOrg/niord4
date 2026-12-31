@@ -2,6 +2,7 @@ import { httpResource } from '@angular/common/http';
 import {
   DOCUMENT,
   Component,
+  Injector,
   computed,
   effect,
   inject,
@@ -16,7 +17,7 @@ import { RouterLink } from '@angular/router';
 import { takeUntilDestroyed, toObservable } from '@angular/core/rxjs-interop';
 import { form, FormField } from '@angular/forms/signals';
 import { TranslocoPipe, TranslocoService, translateSignal } from '@jsverse/transloco';
-import { distinctUntilChanged, map, of, switchMap, timer } from 'rxjs';
+import { distinctUntilChanged, filter, firstValueFrom, map, of, switchMap, timer } from 'rxjs';
 
 import { TicketedDownloadService } from '../../../../../core/auth/services/ticketed-download.service';
 import { ApiUrlResolver } from '../../../../../core/config/absolute-api-url';
@@ -40,6 +41,7 @@ import type { MessageStatus } from '../../../../../shared/models/message-status.
 import { messageStatusToStateClass } from '../../../../../shared/pipes/status-class.pipe';
 import { ConfirmService } from '../../../../../shared/services/confirm.service';
 import { DiscardConfirmService } from '../../../../../shared/services/discard-confirm.service';
+import { nowTick } from '../../../../../shared/utils/now-tick';
 import { withEpochDates } from '../../../../../shared/utils/epoch-dates';
 import {
   KNOWN_MAIN_TYPES,
@@ -69,6 +71,7 @@ import {
   type SourceIssueRef,
 } from '../../../services/api/publication-series-api.service';
 import { PublicationAmendDialog } from './amend-dialog';
+import { isExternalLink } from './external-link';
 import { fileHolder } from './file-holder';
 import { PublicationIncludeDialog, type IncludeRequest } from './include-dialog';
 import {
@@ -96,6 +99,7 @@ import {
 import {
   ISSUE_NOT_OPEN,
   NOT_IN_DOMAIN,
+  isServerCode,
   publicationErrorCode,
   publicationErrorKey,
 } from './publication-errors';
@@ -121,9 +125,16 @@ import {
   publishedChecklist,
   type PublishedCheck,
 } from './publication-status';
+import { publicationVisibility } from './publication-visibility';
 import { PublishDialog } from './publish-dialog';
 import { PublicationReasonDialog } from './reason-dialog';
-import { generatesAny, nameFor, releaseDocument, releaseDocumentKey } from './release-document';
+import {
+  generatesAny,
+  nameFor,
+  releaseDocument,
+  releaseDocumentKey,
+  servedDocument,
+} from './release-document';
 import { SeriesCriteriaEditor } from './series-criteria-editor';
 import { ownerVerdict, seriesWritable } from './series-rules';
 import { opensWithTicket } from './unreleased-document';
@@ -142,7 +153,10 @@ const DEFAULT_EDITION = '1';
 const EDITION_MAX_LENGTH = 64;
 
 /** What a refusal this page has no sentence for is shown as. */
+/** Ends in a colon: for the places where the code or the server's sentence follows. */
 const ACTION_FAILED_KEY = 'admin.publications.issue.actionFailed';
+/** The same as a sentence of its own, for the places where nothing does. */
+const ACTION_FAILED_PLAIN_KEY = 'admin.publications.issue.actionFailedPlain';
 
 /**
  * The checklist vocabulary, re-published from where it is defined.
@@ -192,11 +206,6 @@ function auditEntryKey(entry: { readonly id?: number; readonly created?: number 
   return `${entry.id ?? ''}:${entry.created ?? ''}`;
 }
 
-/** Whether a stored link points outside the application's own repository. */
-function isExternalLink(link: string | undefined): boolean {
-  return !!link?.trim() && !link.includes('/repo/');
-}
-
 /**
  * Where a language's document came from, as a translation key.
  *
@@ -204,8 +213,11 @@ function isExternalLink(link: string | undefined): boolean {
  * `undefined` where nothing records the origin, as for a document carried over
  * from the previous system: the row then claims none.
  */
-function documentOriginKey(desc: PublicationIssueDesc | undefined): string | undefined {
-  if (isExternalLink(desc?.link)) {
+function documentOriginKey(
+  desc: PublicationIssueDesc | undefined,
+  linked: boolean,
+): string | undefined {
+  if (linked) {
     return 'admin.publications.issue.externalLink';
   }
   switch (desc?.fileSource) {
@@ -311,6 +323,7 @@ export class IssueDetail {
   private readonly domains = inject(DomainFacade);
   private readonly downloads = inject(TicketedDownloadService);
   private readonly apiUrls = inject(ApiUrlResolver);
+  private readonly injector = inject(Injector);
   // Injected for the two addresses this screen reads for itself, both of them
   // names of records the facade does not hold: what the series a compilation
   // names is called, and what the successor a release just opened is called.
@@ -843,6 +856,12 @@ export class IssueDetail {
       : 'admin.publications.issue.memberCount';
   }
 
+  protected historyCountKey(count: number): string {
+    return count === 1
+      ? 'admin.publications.issue.historyCountOne'
+      : 'admin.publications.issue.historyCount';
+  }
+
   /**
    * Whether publishing this issue opens the next one by itself.
    *
@@ -959,11 +978,38 @@ export class IssueDetail {
     if (!code || this.facade.unacknowledgedWarnings().length > 0) {
       return undefined;
     }
-    return this.refusalKey(code);
+    return this.refusalKey(code, false);
   });
 
-  protected openPublish(): void {
+  /**
+   * Ask for the release, over the issue as it is stored.
+   *
+   * The server releases what was last saved. With the edit panel open the page shows the messages, the
+   * warnings and the names for what is typed there instead, and a dialog opened on those would state a
+   * release that is not the one about to be made. So the panel goes first, asking about what it holds, and
+   * the dialog waits until the page has read the stored period again.
+   */
+  protected async openPublish(): Promise<void> {
     if (!this.publishable()) {
+      return;
+    }
+    if (this.editing()) {
+      if (this.editDirty() && !(await this.discardConfirm.confirmDiscard())) {
+        return;
+      }
+      this.closeEditing();
+      // Said here as well as by the stream that follows the panel, which runs only on the next flush.
+      this.facade.setPreviewPeriod(undefined);
+    }
+    if (!this.facade.answersThisPeriod()) {
+      await firstValueFrom(
+        toObservable(this.facade.readSettled, { injector: this.injector }).pipe(filter(Boolean)),
+        { defaultValue: false },
+      );
+    }
+    // Asked again after the waits: the stored period can be one that may not go out, its read can have
+    // failed, and the panel can have been opened again.
+    if (!this.facade.answersThisPeriod() || !this.publishable() || this.editing()) {
       return;
     }
     // A refusal from the previous attempt would otherwise be sitting inside the
@@ -1048,6 +1094,8 @@ export class IssueDetail {
   protected submitPublish(request: PublishRequest): void {
     this.facade.publish(request, (result: PublishResult) => {
       this.publishDialogOpen.set(false);
+      // Opened over a release that took its time: there is nothing left to save it to.
+      this.closeEditing();
       this.publishOutcome.set({ successorId: result.successorId });
       this.notifications.success('admin.publications.toast.published');
     });
@@ -1148,13 +1196,30 @@ export class IssueDetail {
    */
   protected readonly actionErrorKey = computed(() => {
     const code = this.facade.lastActionError();
-    return code === undefined ? undefined : this.refusalKey(code);
+    return code === undefined ? undefined : this.refusalKey(code, isServerCode(code));
   });
 
-  private refusalKey(code: string): string {
+  /** Whether the code is one somebody can look up, and so worth printing after the sentence. */
+  protected readonly isServerCode = isServerCode;
+
+  /** The same refusal for a dialog, where the server's own sentence may follow but the code does not. */
+  protected readonly dialogErrorKey = computed(() => {
+    const code = this.facade.lastActionError();
+    const followed = this.actionErrorDetail() !== undefined;
+    return code === undefined ? undefined : this.refusalKey(code, followed);
+  });
+
+  /** And for the tailoring drawer, which prints the sentence alone. */
+  protected readonly overridesErrorKey = computed(() => {
+    const code = this.facade.lastActionError();
+    return code === undefined ? undefined : this.refusalKey(code, false);
+  });
+
+  /** @param followed whether something is printed after the sentence that says only that it failed. */
+  private refusalKey(code: string, followed: boolean): string {
     return publicationErrorKey(
       { error: { ...this.facade.lastActionDetails(), code } },
-      ACTION_FAILED_KEY,
+      followed ? ACTION_FAILED_KEY : ACTION_FAILED_PLAIN_KEY,
     );
   }
 
@@ -1166,7 +1231,9 @@ export class IssueDetail {
    */
   protected readonly actionErrorDetail = computed(() => {
     const code = this.facade.lastActionError();
-    const known = this.actionErrorKey() !== ACTION_FAILED_KEY && code !== NOT_IN_DOMAIN;
+    const known =
+      code === undefined ||
+      (code !== NOT_IN_DOMAIN && this.refusalKey(code, true) !== ACTION_FAILED_KEY);
     const message = this.facade.lastActionMessage();
     return known ? undefined : message;
   });
@@ -1706,7 +1773,7 @@ export class IssueDetail {
     if (!code || this.facade.unacknowledgedWarnings().length > 0) {
       return undefined;
     }
-    return this.refusalKey(code);
+    return this.refusalKey(code, false);
   });
 
   protected openAmend(): void {
@@ -1872,7 +1939,10 @@ export class IssueDetail {
    * interval re-resolves the member list -- so it is a deliberate act rather
    * than a form sitting open on a screen people come to in order to read.
    */
-  protected readonly editing = signal(false);
+  private readonly panelOpen = signal(false);
+
+  /** And only while there is something to edit: somebody else can publish the issue under an open panel. */
+  protected readonly editing = computed(() => this.panelOpen() && this.issueOpen());
 
   /**
    * The period every number on the screen answers for, while one is being typed.
@@ -2197,7 +2267,7 @@ export class IssueDetail {
 
   private openEditing(): void {
     this.resetDrafts();
-    this.editing.set(true);
+    this.panelOpen.set(true);
   }
 
   /**
@@ -2215,7 +2285,7 @@ export class IssueDetail {
   }
 
   private closeEditing(): void {
-    this.editing.set(false);
+    this.panelOpen.set(false);
     this.resetDrafts();
   }
 
@@ -2377,10 +2447,14 @@ export class IssueDetail {
    */
   protected readonly overridesMounted = signal(false);
 
+  /** Tells the opening a save was pressed in from one made since. */
+  private overridesOpening = 0;
+
   protected openOverrides(): void {
     if (!this.canTailor()) {
       return;
     }
+    this.overridesOpening++;
     // A refusal from the previous attempt would otherwise be sitting inside the
     // drawer, describing a save nobody has asked for yet.
     this.facade.clearError();
@@ -2392,8 +2466,12 @@ export class IssueDetail {
     if (!this.canTailor()) {
       return;
     }
+    const opening = this.overridesOpening;
     this.facade.edit(patch, () => {
-      this.overridesOpen.set(false);
+      // One opened since stays, with what is typed in it.
+      if (opening === this.overridesOpening) {
+        this.overridesOpen.set(false);
+      }
       this.notifications.success('admin.publications.toast.overridesSaved');
     });
   }
@@ -2449,21 +2527,25 @@ export class IssueDetail {
       this.language.modelLanguages.find((lang) => descs.some((d) => d.lang === lang.value))?.value;
     return this.language.modelLanguages.map((lang) => {
       const desc = descs.find((d) => d.lang === lang.value);
+      const linked = isExternalLink(desc?.link, descs);
       return {
         lang: lang.value,
         flagPath: lang.flagPath,
         name: desc?.name,
         fileName: desc?.fileName,
         // One file for every language is served in all of them, and only the
-        // language it was uploaded in carries its name.
-        shownAs:
-          desc?.fileName ??
-          descs.find((d) => d.href !== undefined && d.href === desc?.href && d.fileName)?.fileName,
+        // language it was uploaded in carries its name. A link is served before a
+        // file, so where there is one the row shows it and not the file behind it.
+        shownAs: linked
+          ? desc?.link
+          : (desc?.fileName ??
+            descs.find((d) => d.href !== undefined && d.href === desc?.href && d.fileName)
+              ?.fileName),
         href: desc?.href === undefined ? undefined : this.apiUrls.absoluteApiUrl(desc.href),
         ticketed: opensWithTicket(issue?.status, desc?.href),
-        link: desc?.link,
+        link: linked ? desc?.link : undefined,
         uploaded: desc?.fileSource === 'UPLOADED',
-        originKey: documentOriginKey(desc),
+        originKey: documentOriginKey(desc, linked),
         sticky: desc?.fileSourceSticky === true,
         // A desc that does not exist cannot receive a file: the server refuses,
         // because the series is not configured for that language.
@@ -2526,13 +2608,15 @@ export class IssueDetail {
     () => (this.series()?.contentMode ?? 'GENERATED_FROM_QUERY') === 'GENERATED_FROM_QUERY',
   );
 
-  /** Where a release or an amend of this issue takes its document from. */
+  /** What a release or an amend of this issue makes its document from. */
   protected readonly releaseDocument = computed(() =>
     releaseDocument(this.facade.issue(), this.series()),
   );
-  protected readonly releaseDocumentKey = computed(() =>
-    releaseDocumentKey(this.releaseDocument()),
+  /** Which document readers are given: a link is served before what the release makes. */
+  protected readonly servedDocument = computed(() =>
+    servedDocument(this.facade.issue(), this.series()),
   );
+  protected readonly releaseDocumentKey = computed(() => releaseDocumentKey(this.servedDocument()));
 
   /**
    * A series whose document is uploaded by hand puts that card first, open.
@@ -2571,20 +2655,18 @@ export class IssueDetail {
   private readonly linkDrafts = signal<Readonly<Record<string, string>>>({});
 
   /**
-   * The link box's value — never the repository address of a generated file.
+   * The link box's value — never the address of the issue's own file.
    *
-   * The box sets an EXTERNAL link, and a repository path typed back into it
-   * would store the app's own file location as if somebody else were hosting the
-   * document. The resolved address lives on the row above and is copied from
-   * there.
+   * That address typed back into the box would store the file's own location as
+   * if somebody else were hosting the document. It lives on the row above and is
+   * copied from there.
    */
   protected linkDraft(lang: string): string {
     const drafts = this.linkDrafts();
     if (lang in drafts) {
       return drafts[lang];
     }
-    const stored = this.documentRows().find((r) => r.lang === lang)?.link ?? '';
-    return isExternalLink(stored) ? stored : '';
+    return this.documentRows().find((r) => r.lang === lang)?.link ?? '';
   }
 
   protected onLinkInput(lang: string, value: string): void {
@@ -2826,6 +2908,33 @@ export class IssueDetail {
   protected publishedApart(issue: PublicationIssue): boolean {
     return publishedApartFromCutoff(issue);
   }
+
+  private readonly now = nowTick();
+
+  /**
+   * The public period while nothing has ended it, and nothing otherwise.
+   *
+   * The rule the series list and the one-offs read theirs by. A start printed alone reads as a period of one
+   * day.
+   */
+  protected readonly publicSince = computed(() => {
+    const issue = this.facade.issue();
+    const now = this.now();
+    if (!issue) {
+      return undefined;
+    }
+    const line = publicationVisibility(
+      {
+        issueStatus: issue.status,
+        publicFrom: issue.publicFrom,
+        publicTo: issue.publicTo,
+        publishedAt: issue.publishedAt,
+        now,
+      },
+      (value) => this.date(value),
+    );
+    return line.state === 'SINCE' ? line : undefined;
+  });
 
   protected publicFrom(issue: PublicationIssue): string {
     return issue.publicFrom ? this.localeFormat.formatDate(issue.publicFrom) : '—';

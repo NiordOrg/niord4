@@ -16,9 +16,10 @@ import { NotificationService } from '../../../../../core/notifications/notificat
 import { Drawer } from '../../../../../shared/components/drawer/drawer';
 import { Icon } from '../../../../../shared/icons/icon';
 import { LocalizedTextInput } from '../../../components/localized-text-input/localized-text-input';
+import { RequiredNameHint } from '../../../components/required-name-hint/required-name-hint';
 import { padAndOrderDescs } from '../../../utils/localized-descs';
 import { MailingListsApiService } from '../../../services/api/mailing-lists-api.service';
-import { notifyRefusal } from '../../../utils/notify-refusal';
+import { RefusalNoticeService } from '../../../services/refusal-notice.service';
 import { TriggerCard } from './trigger-card';
 import { TriggerTestDialog, type TriggerTestModel } from './trigger-test-dialog';
 import {
@@ -55,6 +56,7 @@ interface MailingListFormModel {
     FormField,
     Icon,
     LocalizedTextInput,
+    RequiredNameHint,
     TriggerCard,
     TriggerTestDialog,
     TranslocoPipe,
@@ -66,6 +68,7 @@ export class MailingListEditor {
   private readonly languageSettings = inject(LanguageService);
   private readonly api = inject(MailingListsApiService);
   private readonly notifications = inject(NotificationService);
+  private readonly refusals = inject(RefusalNoticeService);
 
   /** `undefined` = closed; the page owns visibility. */
   readonly model = input.required<MailingListEditorModel | undefined>();
@@ -264,11 +267,11 @@ export class MailingListEditor {
       error: (error: unknown) => {
         // Another entry opened since has a save of its own.
         if (this.model() === model) this.saving.set(false);
-        notifyRefusal(
-          this.notifications,
+        this.refusals.tell(
           error,
           'admin.mailingLists.toast.saveRefused',
           'admin.mailingLists.toast.saveError',
+          this.model() === model ? undefined : mailingList.mailingListId,
         );
       },
     });

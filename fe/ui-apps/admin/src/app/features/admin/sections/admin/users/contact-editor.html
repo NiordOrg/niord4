@@ -57,6 +57,7 @@
               <app-mailing-list-membership-panel
                 [lists]="facade.mailingLists()"
                 [memberIds]="memberIds()"
+                [busyIds]="busyLists()"
                 (toggled)="onMembershipToggle($event)"
               />
             </div>

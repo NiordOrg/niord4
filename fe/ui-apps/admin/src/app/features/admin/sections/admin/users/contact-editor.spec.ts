@@ -145,6 +145,29 @@ describe('ContactEditor', () => {
     expect(editor.memberIds()).toEqual(new Set(['list-a']));
   });
 
+  it('a double click on a mailing list is one change, and one that fails says why', () => {
+    const { fixture, host, httpTesting, errors } = setup();
+    host.model.set({ mode: 'edit', contact: PERSISTED });
+    fixture.detectChanges();
+    httpTesting.expectOne('/rest/mailing-lists/search?contactEmail=a@x.dk').flush([]);
+    const editor = editorOf(fixture);
+    const url = '/rest/mailing-lists/mailing-list/list-a/update-status';
+    const join = { list: { mailingListId: 'list-a' }, recipient: true };
+
+    editor.onMembershipToggle(join);
+    editor.onMembershipToggle(join);
+    const detail = 'Somebody saved this at the same time; reload it and save again';
+    httpTesting
+      .expectOne(url)
+      .flush({ status: 409, detail }, { status: 409, statusText: 'Conflict' });
+    editor.onMembershipToggle(join);
+    httpTesting.expectOne(url).flush('down', { status: 502, statusText: 'Bad Gateway' });
+    expect(errors).toEqual([
+      { key: 'admin.users.toast.membershipRefused', params: { detail } },
+      { key: 'admin.users.contacts.toast.saveError', params: undefined },
+    ]);
+  });
+
   it('a failed save keeps the drawer open and re-saveable', () => {
     const { fixture, host, httpTesting, errors } = setup();
     host.model.set({ mode: 'add', contact: { email: '' } });

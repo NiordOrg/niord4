@@ -1,6 +1,9 @@
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
+import { CUSTOM_ELEMENTS_SCHEMA, type Type } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
+import { FormField } from '@angular/forms/signals';
+import { TranslocoPipe } from '@jsverse/transloco';
 import { afterEach, describe, expect, it } from 'vitest';
 
 import { APP_CONFIG } from '../../../../../core/config/app-config.token';
@@ -9,17 +12,24 @@ import { NotificationService } from '../../../../../core/notifications/notificat
 import { provideTestTransloco } from '../../../../../shared/testing/transloco-testing';
 import { expectLateSaveKeepsToItsEntry } from '../../../../../shared/testing/late-save-testing';
 import type { AdminCategory } from '../../../services/api/categories-admin-api.service';
+import { LocalizedTextInput } from '../../../components/localized-text-input/localized-text-input';
+import { RequiredNameHint } from '../../../components/required-name-hint/required-name-hint';
 import { CategoryEditor, type CategoryEditorModel } from './category-editor';
 
 interface EditorInternals {
   setName: (lang: string, value: string) => void;
   setMessageId: (value: string | null) => void;
   save: () => void;
+  saveDisabled: () => boolean;
   test: () => void;
   testing: () => boolean;
 }
 
-function setup() {
+/**
+ * The template is left out, since the save path is under test and the template renders heavy parts;
+ * `rendered` keeps it, with only the named imports made real.
+ */
+function setup(rendered?: { imports: Type<unknown>[]; languages: string[] }) {
   const errors: unknown[][] = [];
   TestBed.configureTestingModule({
     providers: [
@@ -29,7 +39,10 @@ function setup() {
       provideTestTransloco(),
       {
         provide: LanguageService,
-        useValue: { modelLanguages: [{ value: 'en', label: 'English' }], defaultLanguage: 'en' },
+        useValue: {
+          modelLanguages: (rendered?.languages ?? ['en']).map((value) => ({ value, label: value })),
+          defaultLanguage: 'en',
+        },
       },
       {
         provide: NotificationService,
@@ -40,8 +53,11 @@ function setup() {
       },
     ],
   });
-  // The save path is under test, not the template (the template-authoring fields and the Test dialog).
-  TestBed.overrideComponent(CategoryEditor, { set: { template: '' } });
+  TestBed.overrideComponent(CategoryEditor, {
+    set: rendered
+      ? { imports: rendered.imports, schemas: [CUSTOM_ELEMENTS_SCHEMA] }
+      : { template: '' },
+  });
   const fixture = TestBed.createComponent(CategoryEditor);
   const dirty: boolean[] = [];
   fixture.componentInstance.dirtyChange.subscribe((value) => dirty.push(value));
@@ -51,6 +67,8 @@ function setup() {
   };
   return {
     open,
+    element: fixture.nativeElement as HTMLElement,
+    changes: () => fixture.detectChanges(),
     dirty,
     errors,
     editor: fixture.componentInstance as unknown as EditorInternals,
@@ -70,6 +88,25 @@ const STORED: AdminCategory = {
 
 describe('CategoryEditor', () => {
   afterEach(() => TestBed.inject(HttpTestingController).verify());
+
+  it('says that the default language needs a name while only another language has one', () => {
+    const { open, editor, element, changes } = setup({
+      imports: [FormField, LocalizedTextInput, RequiredNameHint, TranslocoPipe],
+      languages: ['da', 'en'],
+    });
+    open({ mode: 'add', category: { active: true, type: 'CATEGORY', descs: [] } });
+    expect(element.textContent).not.toContain('admin.hint.nameNeeded');
+
+    editor.setName('da', 'Navn');
+    changes();
+    expect(editor.saveDisabled()).toBe(true);
+    expect(element.textContent).toContain('admin.hint.nameNeeded');
+
+    editor.setName('en', 'Name');
+    changes();
+    expect(editor.saveDisabled()).toBe(false);
+    expect(element.textContent).not.toContain('admin.hint.nameNeeded');
+  });
 
   it('an edit sends no siblingSortOrder, although the record read carries one', () => {
     const { open, editor, httpTesting } = setup();
@@ -183,7 +220,16 @@ describe('CategoryEditor Test', () => {
     const { editor, httpTesting, open } = setup();
     expectLateSaveKeepsToItsEntry(
       { editor, httpTesting, show: open },
-      { mode: 'edit', category: { id: 1, active: true, type: 'CATEGORY', descs: [] } },
+      {
+        mode: 'edit',
+        category: {
+          id: 1,
+          active: true,
+          type: 'CATEGORY',
+          descs: [{ lang: 'en', name: 'Lights' }],
+        },
+      },
+      'Lights',
     );
   });
 });

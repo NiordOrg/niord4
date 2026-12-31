@@ -48,6 +48,7 @@ import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.multipart.MultipartHttpServletRequest;
 
+import org.niord.core.web.ExportFile;
 import org.niord.core.web.NiordWebException;
 import tools.jackson.core.type.TypeReference;
 
@@ -93,6 +94,7 @@ public class ScriptResourceRestService extends AbstractBatchableRestService {
     /** Returns all script resources */
     @GetMapping(value = "/all", produces = "application/json;charset=UTF-8")
     @PermitAll
+    @ExportFile("script-resources.json")
     public List<ScriptResourceVo> getScriptResources(
             @RequestParam(name = "type", required = false) ScriptResource.Type type) {
 

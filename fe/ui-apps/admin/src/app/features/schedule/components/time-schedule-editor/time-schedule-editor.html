@@ -23,6 +23,7 @@
               [value]="interval.from"
               (valueChange)="setFrom($index, $event)"
               [ariaLabel]="'schedule.editor.from' | transloco"
+              [disabled]="locked()"
             />
             <span aria-hidden="true">–</span>
             <app-time-field
@@ -30,11 +31,13 @@
               [value]="interval.to"
               (valueChange)="setTo($index, $event)"
               [ariaLabel]="'schedule.editor.to' | transloco"
+              [disabled]="locked()"
             />
             <button
               type="button"
               class="icon-button text-xs hover:text-danger"
               [attr.aria-label]="'common.remove' | transloco"
+              [disabled]="locked()"
               (click)="removeInterval($index)"
             >
               <app-icon name="lucideTrash2" />
@@ -49,11 +52,11 @@
       }
     }
     <div class="flex items-center justify-end gap-2 max-md:flex-wrap">
-      <button type="button" class="btn-secondary" (click)="addInterval()">
+      <button type="button" class="btn-secondary" [disabled]="locked()" (click)="addInterval()">
         <app-icon name="lucidePlus" class="mr-1 text-xs" />
         {{ 'schedule.editor.add' | transloco }}
       </button>
-      <button type="button" class="btn-secondary" (click)="clearIntervals()">
+      <button type="button" class="btn-secondary" [disabled]="locked()" (click)="clearIntervals()">
         <app-icon name="lucideTrash2" class="mr-1 text-xs" />
         {{ 'common.clear' | transloco }}
       </button>

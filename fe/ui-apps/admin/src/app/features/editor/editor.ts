@@ -26,7 +26,8 @@ import { EditorFacade } from './services/editor-facade';
  *
  * The save-gate spans the whole editor: unsaved edits survive tab switches, so the tab-close
  * `beforeunload` prompt is bound HERE (not on the edit form) to cover every tab. A half-typed comment
- * (kept on the route's `EditorCommentsStore`) asks too, and is dropped with the working state.
+ * (kept on the route's `EditorCommentsStore`) asks too, and is dropped with the working state; so does a
+ * file that is still uploading.
  *
  * Hosts the shared message-details dialog so the drafts widget can open a read-only preview
  * (seeded with the drafts list for prev/next) from inside the editor, and the print dialog that
@@ -96,7 +97,11 @@ export class EditorShell implements OnDestroy {
   }
 
   protected onBeforeUnload(event: BeforeUnloadEvent): void {
-    if (this.facade.hasUnsavedChanges() || this.commentsStore.hasComposeDraft()) {
+    if (
+      this.facade.hasUnsavedChanges() ||
+      this.facade.uploading() ||
+      this.commentsStore.hasComposeDraft()
+    ) {
       event.preventDefault();
     }
   }

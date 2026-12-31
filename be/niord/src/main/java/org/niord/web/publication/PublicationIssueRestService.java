@@ -890,8 +890,9 @@ public class PublicationIssueRestService {
      * service never hands the rail to a reader without the role; every caller this
      * gate admits holds it.
      *
-     * `lang` names the language the member rows are TITLED in and nothing else,
-     * exactly as on the member list. Every other part is language-independent.
+     * `lang` names the language the member rows are TITLED in, exactly as on the
+     * member list, and the one the other parts name a message or an issue in. It
+     * decides nothing else.
      *
      * `at` and `from` are the WINDOW the whole screen is answered over, epoch
      * milliseconds, and they are the caller's only choice here. An open issue
@@ -1149,13 +1150,17 @@ public class PublicationIssueRestService {
      * computed for NOW while the dialog is offering to publish at a past instant
      * describes a release nobody is about to make. The dialog sends the instant it
      * is showing, and the same instant reaches the publish; absent means now.
+     *
+     * `lang` is the language another issue is named in, where a row names one. Absent, or where that issue has
+     * no name in it, the default language is used.
      */
     @GetMapping(value = "/issue/{publicId}/publish-checklist", produces = MediaType.APPLICATION_JSON_VALUE)
     @RolesAllowed(Roles.ADMIN)
     public PublishChecklistVo publishChecklist(@PathVariable("publicId") String publicId,
                                                @RequestParam(name = "allowFuture", required = false)
                                                boolean allowFuture,
-                                               @RequestParam(name = "cutoff", required = false) Long cutoff) {
+                                               @RequestParam(name = "cutoff", required = false) Long cutoff,
+                                               @RequestParam(name = "lang", required = false) String lang) {
         PublicationIssue issue = required(publicId);
         Date proposed = cutoff == null ? new Date() : new Date(cutoff);
         // The VO rather than a map built here key by key. The workbench returns the
@@ -1163,7 +1168,7 @@ public class PublicationIssueRestService {
         // time a field is added to only one of them -- with the endpoint answering
         // one field short and nothing failing to say so. The JSON is unchanged,
         // nulls included; see PublishCheckRowVo for why it does not suppress them.
-        return PublishChecklistVo.of(checklist.compute(issue, proposed, allowFuture),
+        return PublishChecklistVo.of(checklist.compute(issue, proposed, allowFuture, lang),
                 succession.outlook(issue, proposed));
     }
 

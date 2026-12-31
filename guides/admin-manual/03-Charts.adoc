@@ -105,7 +105,7 @@ The cog, _Chart actions_, beside *New Chart* holds the export and the import:
 
 image::ChartsActionMenu.png[The Chart actions menu, 130]
 
-* *Export…* opens every chart, as JSON, in a new browser tab, where you can save it as a file.
+* *Export…* downloads every chart as a JSON file, `charts.json`.
 * *Import…* opens _Upload Charts File_. Choose a JSON file, or drop it on the dialog. The file is
   imported by a batch job, the _chart-import_, which runs in the background: _Upload Result_ shows
   the answer to the upload, or why the file was refused. A system administrator also gets the link

@@ -139,6 +139,18 @@ describe('CategoriesFieldRow', () => {
     expect(router.navigate).toHaveBeenCalledWith(['/editor/execute-template']);
   });
 
+  it('"Run template…" waits while a file uploads: the page would run on a copy without it', () => {
+    const { fixture, facade, fields } = setup({ templates: true });
+    facade.applyLoaded(draft);
+    fields.expand('categories');
+    vi.spyOn(facade, 'uploading').mockReturnValue(true);
+    fixture.detectChanges();
+    const run = [
+      ...(fixture.nativeElement as HTMLElement).querySelectorAll<HTMLButtonElement>('button'),
+    ].find((button) => button.textContent?.includes('editor.template.run'));
+    expect(run?.disabled).toBe(true);
+  });
+
   it('looks up the name of a just picked category, which holds one language, after a switch', async () => {
     const { fixture, facade, handle, language } = setup();
     const http = TestBed.inject(HttpTestingController);
@@ -158,5 +170,29 @@ describe('CategoriesFieldRow', () => {
     fixture.detectChanges();
     expect(text()).toContain('Lystønde');
     expect(text()).not.toContain('Light buoy');
+  });
+
+  it('the open row follows a switch of language with the same single look-up', async () => {
+    const { fixture, facade, fields, handle, language } = setup();
+    const http = TestBed.inject(HttpTestingController);
+    const chosen = () =>
+      (fixture.nativeElement as HTMLElement).querySelector('app-categories-field')?.textContent;
+    const picked: CategoryRef = { id: 8, descs: [{ lang: 'en', name: 'Light buoy' }] };
+    facade.applyLoaded(draft);
+    handle.onCategoriesChange([picked]);
+    fields.expand('categories');
+    fixture.detectChanges();
+    expect(chosen()).toContain('Light buoy');
+
+    language.selectedLanguage.set('da');
+    fixture.detectChanges();
+    http
+      .expectOne('/rest/categories/search/8?lang=da')
+      .flush([{ id: 8, descs: [{ lang: 'da', name: 'Lystønde' }] }]);
+    await fixture.whenStable();
+    fixture.detectChanges();
+    expect(chosen()).toContain('Lystønde');
+    expect(chosen()).not.toContain('Light buoy');
+    expect(facade.message()?.categories).toEqual([picked]);
   });
 });

@@ -135,53 +135,21 @@ public final class GapSynthesis {
      *                  than derived here because it is a publication rule about
      *                  the series, and this class deliberately knows about
      *                  instants and patterns rather than about series settings
-     * @param cadence the series' cadence. Every period is stepped from its own
-     *                start in the zone, so each row closes at the series' cut-off
-     *                clock across a clock change (GapDetection.stepOf)
-     * @param zone the series' cut-off zone, which the periods are counted and
-     *             the suggestions named in
+     * @param step the close of the period that opens at an instant, later than that
+     *             instant. The caller's, because where a period closes is the
+     *             series' schedule and this class does not read series settings
+     * @param zone the series' cut-off zone, which the suggestions are named in
      * @param patterns the naming patterns per language; may be empty
      */
     public static List<Row> synthesize(GapDetection.Gate gate,
                                        String seriesId,
                                        List<Issue> issues,
-                                       String cadence,
+                                       UnaryOperator<Date> step,
                                        ZoneId zone,
                                        IssueNaming.YearBasis yearBasis,
                                        Map<String, Patterns> patterns,
                                        Date firstIssueStartsAt,
                                        Date now) {
-        return synthesize(gate, seriesId, issues, GapDetection.stepOf(cadence, zone), zone, yearBasis, patterns,
-                firstIssueStartsAt, now);
-    }
-
-    /**
-     * The same, every period the given fixed length rather than stepped in the
-     * zone. Right only where the length is fixed (UTC, or no clock change in the
-     * stretch); a series' rows are made by the overload that takes the cadence.
-     */
-    public static List<Row> synthesize(GapDetection.Gate gate,
-                                       String seriesId,
-                                       List<Issue> issues,
-                                       long periodMillis,
-                                       ZoneId zone,
-                                       IssueNaming.YearBasis yearBasis,
-                                       Map<String, Patterns> patterns,
-                                       Date firstIssueStartsAt,
-                                       Date now) {
-        return synthesize(gate, seriesId, issues, GapDetection.fixedStep(periodMillis), zone, yearBasis, patterns,
-                firstIssueStartsAt, now);
-    }
-
-    private static List<Row> synthesize(GapDetection.Gate gate,
-                                        String seriesId,
-                                        List<Issue> issues,
-                                        UnaryOperator<Date> step,
-                                        ZoneId zone,
-                                        IssueNaming.YearBasis yearBasis,
-                                        Map<String, Patterns> patterns,
-                                        Date firstIssueStartsAt,
-                                        Date now) {
         List<Row> out = new ArrayList<>();
         if (gate == null || !gate.enabled() || step == null || issues == null) {
             return out;
@@ -342,9 +310,6 @@ public final class GapSynthesis {
                                 Map<String, Patterns> patterns, Date now) {
         Date from = anchor;
         while (true) {
-            // Each period from its own start, in the zone: a day or a week that
-            // holds a clock change keeps the series' cut-off clock, and so do the
-            // ones after it.
             Date to = step.apply(from);
             boolean passed = to.getTime() <= now.getTime();
             out.add(row(passed ? RowKind.MISSING : RowKind.UPCOMING, seriesId, from, to,

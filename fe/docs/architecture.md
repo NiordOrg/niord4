@@ -26,7 +26,7 @@ foundation, and a second library would fork the styling, accessibility and trans
 Singletons the whole application depends on: `auth/` (Keycloak session, roles, guards, one-time
 download tickets), `config/` (`APP_CONFIG` and the runtime settings overlay), `domain/` (the
 tenant the user works in, its capabilities and time zone), `i18n/` (translation loading and the
-runtime dictionary overrides), `interceptors/` (auth token, domain header), `guards/` (old
+runtime dictionary overrides), `interceptors/` (auth token, domain header, query encoding), `guards/` (old
 bookmark redirect), `main-shell/` (header, footer, menus, help anchors, title strategy, language
 and locale services), `notifications/` (the toast store) and `version/` (deploy-skew banner).
 
@@ -181,7 +181,8 @@ opens and cleared on `(hidden)`, so the editor is destroyed rather than merely e
 (`admin/sections/admin/publications/publications-page.ts` and `one-off-detail.ts` are the
 examples). Either way the drawer's two close events differ and the rule depends on the
 distinction: `closed` clears the model and starts the slide-out animation, `hidden` fires once the
-animation has finished.
+animation has finished. An editor that saves for itself passes `hidden` on only when its save is
+answered: destroyed before that, it could not tell the page to read again.
 
 Two things this does not forbid: a facade keeping its own rows visible while its own re-read of
 the same thing is in flight (replaced when the answer lands, dropped if the read fails), and a

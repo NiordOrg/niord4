@@ -505,6 +505,7 @@ describe('ChartEditor', () => {
     expectLateSaveKeepsToItsEntry(
       { editor, httpTesting, show },
       { mode: 'edit', chart: { chartNumber: '101', active: true } },
+      '101',
     );
   });
 });

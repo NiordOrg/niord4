@@ -74,11 +74,14 @@ import { ContentLang } from '../../../../shared/directives/content-lang';
               scope="row"
               class="w-full border-b border-[var(--niord-divider)] px-3 py-2 text-left align-middle font-normal text-fg group-last:border-b-0 sm:w-auto"
             >
-              <!-- The title alone carries the content's language; the links are the page's. -->
-              <span [appContentLang]="pub.descs?.[0]?.lang">
-                <app-icon name="lucideBook" class="mr-1 align-middle" />
-                {{ pub.descs?.[0]?.title }}
-              </span>
+              <!-- The title alone carries the content's language; the edition and the links are the page's. -->
+              <span [appContentLang]="pub.descs?.[0]?.lang"
+                ><app-icon name="lucideBook" class="mr-1 align-middle" />
+                {{ pub.descs?.[0]?.title }}</span
+              >
+              @if (pub.edition; as edition) {
+                <span>, {{ 'PUBLICATION_EDITION' | transloco: { edition } }}</span>
+              }
               @if (pub.descs?.[0]?.link || pub.type === messageReportType) {
                 <div class="mt-2 flex flex-wrap gap-x-5 gap-y-3 sm:hidden">
                   <ng-container

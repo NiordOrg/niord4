@@ -733,10 +733,10 @@ public class IssueDraftITTest extends ITTest {
         Date moved = new Date(first.getTime() + 24 * 3600_000L);
 
         IssueDraftService.BoundSources movedStart =
-                drafts.boundSourcesFor(s, moved, new Date(moved.getTime() + WEEK));
+                drafts.boundSourcesFor(s, moved, new Date(first.getTime() + WEEK));
         assertEquals(IntervalBoundSource.MANUAL, movedStart.from(), "a start nothing closed at was typed");
         assertEquals(IntervalBoundSource.NOMINAL, movedStart.to(),
-                "the cadence close from the start that was given is still the nominal one");
+                "the scheduled Wednesday noon is the nominal close, also after a start a day late");
 
         IssueDraftService.BoundSources movedClose =
                 drafts.boundSourcesFor(s, first, new Date(first.getTime() + WEEK + 3600_000L));

@@ -77,7 +77,7 @@ export class MessagePrintDialog {
             this.totalMessageNo() === 1
               ? 'messages.print.dialog.headerOne'
               : 'messages.print.dialog.header',
-          params: { totalMessageNo: this.totalMessageNo() },
+          params: { totalMessageNo: this.format.formatNumber(this.totalMessageNo()) },
         };
   });
 

@@ -83,7 +83,7 @@ class FiringExerciseRunLockITTest extends ITTest {
     /** How long the spy holds a run in the exercise's creation, waiting for the other run */
     private static final int HOLD_SECONDS = 3;
 
-    private static final FiringRunResult CLEAN = new FiringRunResult(0, 0, 0);
+    private static final FiringRunResult CLEAN = new FiringRunResult(0, 0, 0, 0);
 
     @MockitoSpyBean
     PromulgationManager promulgationManager;
@@ -201,7 +201,7 @@ class FiringExerciseRunLockITTest extends ITTest {
 
         FiringRunResult result = service.updateFiringExercises(Set.of(f.schedule()));
 
-        assertEquals(new FiringRunResult(1, 0, 0), result, "the skipped schedule is counted");
+        assertEquals(new FiringRunResult(1, 0, 0, 0), result, "the skipped schedule is counted");
         assertTrue(exercises(f, Status.PUBLISHED).isEmpty(), "and nothing of it is issued");
     }
 
@@ -213,7 +213,7 @@ class FiringExerciseRunLockITTest extends ITTest {
 
         FiringRunResult result = service.updateFiringExercises(Set.of(f.schedule()));
 
-        assertEquals(new FiringRunResult(0, 1, 0), result, "the area whose exercise was not created is counted");
+        assertEquals(new FiringRunResult(0, 1, 0, 0), result, "the area whose exercise was not created is counted");
         assertEquals(1, result.failures());
         assertTrue(exercises(f, Status.PUBLISHED).isEmpty(), "and no exercise is issued");
     }
@@ -233,7 +233,7 @@ class FiringExerciseRunLockITTest extends ITTest {
 
         FiringRunResult result = service.updateFiringExercises(Set.of(f.schedule()));
 
-        assertEquals(new FiringRunResult(0, 0, 1), result, "the exercise that was not cancelled is counted");
+        assertEquals(new FiringRunResult(0, 0, 1, 0), result, "the exercise that was not cancelled is counted");
         assertEquals(Status.PUBLISHED, fixtures.statusOf(uid), "and stays in force until the next run");
     }
 
@@ -277,7 +277,7 @@ class FiringExerciseRunLockITTest extends ITTest {
 
         FiringRunResult result = service.updateFiringExercises(Set.of(schedule));
 
-        assertEquals(new FiringRunResult(0, 1, 0), result,
+        assertEquals(new FiringRunResult(0, 1, 0, 0), result,
                 "the area whose template cannot be copied is counted, not the schedule");
         assertEquals(1, fixtures.firingExercises(d.targetSeries(), good, Status.PUBLISHED).size(),
                 "the schedule's other area gets its exercise");
@@ -344,7 +344,8 @@ class FiringExerciseRunLockITTest extends ITTest {
         given().auth().oauth2(accessToken("editor")).header("NiordDomain", f.d().sourceDomain())
                 .when().put("/rest/firing-schedules/update-firing-exercises")
                 .then().statusCode(200)
-                .body("size()", equalTo(3))
+                .body("size()", equalTo(4))
+                .body("periodsWithoutMessage", equalTo(0))
                 .body("failedSchedules", equalTo(0))
                 .body("failedAreas", equalTo(1))
                 .body("failedCancellations", equalTo(0));

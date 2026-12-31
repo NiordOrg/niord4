@@ -142,7 +142,12 @@ const RENDERERS: Record<string, (identity: IdentityName) => Promise<string[]>> =
       },
       {
         provide: MessageListFacade,
-        useValue: { messages: () => [], total: () => 2, indexIncomplete: () => false },
+        useValue: {
+          messages: () => [],
+          total: () => 2,
+          foundNothing: () => false,
+          indexIncomplete: () => false,
+        },
       },
       {
         provide: MessageTagActionsService,

@@ -42,6 +42,7 @@ import org.niord.model.message.MessagePartType;
 import org.niord.model.message.Status;
 import org.niord.model.message.Type;
 import org.niord.test.ITTest;
+import org.niord.test.KeycloakTestTokens;
 
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -1387,5 +1388,28 @@ class MessageSearchRestServiceITTest extends ITTest {
                 .when().get("/rest/messages/search-message-ids")
                 .then().statusCode(200)
                 .body("$", empty());
+    }
+
+    // ------------------------------------------------------------------------------------------- //
+    // A long free text: the text is in the address, which shares the server's limit for a request's
+    // header with the access token and the page's address (the referer)
+    // ------------------------------------------------------------------------------------------- //
+
+    @Test
+    void aLongTextFilterOfASignedInPersonIsAnswered() {
+        // 540 words make an address of some 6 KB, which goes over 8 KB with the token and the referer; 1,000
+        // words, below the 1,024 the search takes, make one of some 12 KB. A browser's referer is at most 4,096 characters
+        String referer = "https://niord.example.org/messages?query=" + "x".repeat(4000);
+        for (int words : new int[] {540, 1000}) {
+            String text = "afmærkning sejlads farvandet lystønde ".repeat(words / 4).trim();
+            int status = given().auth().oauth2(KeycloakTestTokens.editorAccessToken())
+                    .header("NiordDomain", "niord-nw")
+                    .header("Referer", referer)
+                    .queryParam("query", text)
+                    .queryParam("maxSize", 10)
+                    .when().get("/rest/messages/search")
+                    .statusCode();
+            assertEquals(200, status, "a text filter of " + words + " words");
+        }
     }
 }

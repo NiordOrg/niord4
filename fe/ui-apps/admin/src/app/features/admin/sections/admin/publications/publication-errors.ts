@@ -92,10 +92,25 @@ export const SERIES_NOT_FOUND = 'SERIES_NOT_FOUND';
 /**
  * A file over the upload limit.
  *
- * The one code here the server never sends: the file is refused in front of it, as a bare 413 with a page of
+ * A code the server never sends: the file is refused in front of it, as a bare 413 with a page of
  * HTML, so the status is all there is to recognise it by.
  */
 export const FILE_TOO_LARGE = 'FILE_TOO_LARGE';
+
+/** An upload whose answer named no code: a line cut on the way, or a proxy that gave up waiting. */
+export const UPLOAD_FAILED = 'UPLOAD_FAILED';
+
+/** Any other write whose answer named no code. */
+export const NO_CODE = 'UNKNOWN';
+
+/**
+ * Whether a refused write's code is one the server sent, and so one worth quoting to somebody.
+ *
+ * The others are made up here to pick a sentence by, and nobody can look them up.
+ */
+export function isServerCode(code: string): boolean {
+  return ![NO_CODE, FILE_TOO_LARGE, UPLOAD_FAILED].includes(code);
+}
 
 /**
  * The code to keep for a refused write: the server's own where it sent one, and otherwise what the status
@@ -108,7 +123,7 @@ export function refusalCode(response: unknown): string {
     return code;
   }
   const status = statusOf(response);
-  return status === 403 ? 'FORBIDDEN' : status === 413 ? FILE_TOO_LARGE : 'UNKNOWN';
+  return status === 403 ? 'FORBIDDEN' : status === 413 ? FILE_TOO_LARGE : NO_CODE;
 }
 
 /**
@@ -201,11 +216,14 @@ const CODE_KEYS: Readonly<Record<string, string>> = {
   // the refusal names the file name it wants.
   FILE_NAME_IMMUTABLE: 'admin.publications.error.fileNameImmutable',
   [FILE_TOO_LARGE]: 'admin.publications.error.fileTooLarge',
+  [UPLOAD_FAILED]: 'admin.publications.oneOff.detail.uploadFailed',
   // An upload to an issue that is no longer open, under a name whose file the
   // issue still keeps at an address citations may point at. That file stays for
   // the issue's lifetime, so the same upload never succeeds and the sentence
   // says the one thing that does: another name.
   FILE_NAME_TAKEN: 'admin.publications.error.fileNameTaken',
+  // The content is asked and not the name, so renaming the file does not help.
+  FILE_NOT_PDF: 'admin.publications.error.fileNotPdf',
   REPORT_NOT_FOUND: 'admin.publications.error.reportNotFound',
   // A report parameter answering something the numbering already decides. The
   // drawer refuses the four reserved keys in place, so this arrives only from a

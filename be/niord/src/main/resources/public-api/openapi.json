@@ -290,7 +290,7 @@
         ],
         "operationId": "searchPublications",
         "summary": "Returns the publications",
-        "description": "Lists the publications in the categories the system makes public: published issues of publication series and the other publications in use. Without from and to, the answer holds the publications that are current now. With both, those that were current at some time in the period; with only one, the period has no limit on the other side. Ordered by category priority, lowest first, then with the newest first.",
+        "description": "Lists the publications in the categories the system makes public: published issues of publication series and the other publications in use. Without from and to, the answer holds the publications that are current now. With both, those that were current at some time in the period; with only one, the period has no limit on the other side. Ordered by category priority, lowest first, then with the newest first. Publications of the same moment always come in the same order: by the sort order set in the system, lowest first and those without one last, then by name.",
         "parameters": [
           {
             "$ref": "#/components/parameters/lang"
@@ -1551,6 +1551,11 @@
             "items": {
               "$ref": "#/components/schemas/PublicationDesc"
             }
+          },
+          "edition": {
+            "type": "string",
+            "description": "The edition of an issue of a publication series: usually a number, but it can be any text. Sent only when another edition of the issue has the same title, so that a client can tell the two apart; otherwise it is left out.",
+            "example": "2"
           }
         }
       },

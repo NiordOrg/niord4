@@ -1,4 +1,5 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { Location } from '@angular/common';
 import { Component, NO_ERRORS_SCHEMA } from '@angular/core';
 import { provideRouter, Router } from '@angular/router';
 import { TranslocoService } from '@jsverse/transloco';
@@ -310,5 +311,48 @@ describe('MainMenuComponent — while a publication is browsed', () => {
     expect((await menuAt('/publications?publicationId=p-1')).map((link) => link.href)).toEqual(
       MENU.map(([path]) => path),
     );
+  });
+});
+
+// A link names a language in the address. Once the reader has chosen another on the switcher the
+// address must not go on naming the first, or a reload would undo the choice.
+describe('MainMenuComponent — a language chosen on a page whose address names one', () => {
+  @Component({ template: '' })
+  class Page {}
+
+  afterEach(() => localStorage.removeItem('niord-info.language'));
+
+  async function chooseAt(url: string) {
+    await TestBed.configureTestingModule({
+      imports: [MainMenuComponent, getTranslocoTestingModule()],
+      providers: [provideTestNiordConfig(), provideRouter([{ path: '**', component: Page }])],
+      schemas: [NO_ERRORS_SCHEMA],
+    }).compileComponents();
+    const fixture = TestBed.createComponent(MainMenuComponent);
+    const router = TestBed.inject(Router);
+    await router.navigateByUrl(url);
+    const navigate = vi.spyOn(router, 'navigate');
+    fixture.detectChanges();
+    (fixture.nativeElement as HTMLElement)
+      .querySelectorAll<HTMLButtonElement>('nav button')[1]
+      .click();
+    await fixture.whenStable();
+    return { fixture, navigate, path: TestBed.inject(Location).path(true) };
+  }
+
+  it('takes the language out of the address and keeps the rest of it', async () => {
+    const { fixture, navigate, path } = await chooseAt(
+      '/messages/table?lang=en&publicationId=p-1&language=en#top',
+    );
+    expect(fixture.componentInstance.currentLang()).toBe('zz');
+    expect(path).toBe('/messages/table?publicationId=p-1#top');
+    // In place: no step of its own for Back, and the page stays where it is scrolled to.
+    expect(navigate.mock.lastCall?.[1]).toMatchObject({ replaceUrl: true, scroll: 'manual' });
+  });
+
+  it('leaves an address that names no language alone', async () => {
+    const { navigate, path } = await chooseAt('/messages/table?publicationId=p-1');
+    expect(navigate).not.toHaveBeenCalled();
+    expect(path).toBe('/messages/table?publicationId=p-1');
   });
 });

@@ -376,7 +376,7 @@
     "steps": "Fetch report.pdf (domain niord-nw, status PUBLISHED, lang en, report standard); render page 1 of the PDF",
     "crop": "page 1 of the PDF, its content",
     "needsData": "Published NW messages",
-    "note": "Not a browser capture: the PDF's first page is drawn with PDF.js. The copy's NM report was refused: its template prints the date the Danish way ('11. November 2026'); the base product's Standard report is shown instead."
+    "note": "Not a browser capture: the PDF's first page is drawn with PDF.js. The copy's NM report was refused: its template prints the date the Danish way ('11. November 2026'); the base product's Standard report is shown instead. To be taken again: the PDF is set in Liberation Sans, not in the PDF reader's Helvetica."
   },
   {
     "manual": "sysadmin-manual", "chapterFile": "11-PrintReports.adoc", "line": 80, "file": "PrintReportEditPage.png", "caption": "Print Report Editor Page", "inline": false,

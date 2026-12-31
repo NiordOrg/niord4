@@ -243,8 +243,18 @@ export class MessageTagsDialog {
     () => JSON.stringify(this.formModel()) !== this.baselineJson(),
   );
 
+  /** The draft whose save is under way. It is the row's own: a row opened since can be saved meanwhile. */
+  private readonly savingDraft = signal<DraftState | null>(null);
+  private readonly saving = computed(
+    () => this.savingDraft() !== null && this.savingDraft() === this.draft(),
+  );
+
   protected readonly saveDisabled = computed(
-    () => !this.changed() || this.form().invalid() || this.formModel().name.trim().length === 0,
+    () =>
+      this.saving() ||
+      !this.changed() ||
+      this.form().invalid() ||
+      this.formModel().name.trim().length === 0,
   );
 
   /** The inline editor's `type` value — drives the segmented control's active state. */
@@ -358,14 +368,21 @@ export class MessageTagsDialog {
       draft.mode === 'edit' && draft.tagId
         ? this.api.updateMessageTag({ ...payload, tagId: draft.tagId })
         : this.api.createMessageTag(payload);
+    this.savingDraft.set(draft);
+    const ended = () => this.savingDraft.update((current) => (current === draft ? null : current));
     op$.subscribe({
       next: () => {
-        this.draft.set(null);
+        ended();
+        // Only the row that was saved is closed, not one opened while the answer was on its way.
+        if (this.draft() === draft) {
+          this.draft.set(null);
+        }
         this.tagsResource.reload();
       },
       // A refusal (a 4xx with a problem detail, e.g. a type change the backend does not allow)
       // names its reason; the row stays open so the user can put it right or cancel.
       error: (err: unknown) => {
+        ended();
         const detail =
           err instanceof HttpErrorResponse && err.status >= 400 && err.status < 500
             ? problemDetail(err)
@@ -399,7 +416,21 @@ export class MessageTagsDialog {
     });
   }
 
+  /** Empties the tag. There is no way back, so a tag that others use too asks first. */
   protected clearTagMessages(tag: MessageTag): void {
+    if (this.isOwn(tag)) {
+      this.clearMessages(tag);
+      return;
+    }
+    this.confirm.confirmDestructive({
+      message: this.transloco.translate('messages.tags.dialog.clearConfirm.message', {
+        name: tag.name,
+      }),
+      accept: () => this.clearMessages(tag),
+    });
+  }
+
+  private clearMessages(tag: MessageTag): void {
     this.api.clearMessageTagMessages(tag.tagId).subscribe({
       next: () => {
         this.tagActions.tagContentsChanged([tag.tagId]);

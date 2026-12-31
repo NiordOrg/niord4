@@ -1,13 +1,22 @@
 import { HttpErrorResponse } from '@angular/common/http';
 import { computed, inject, signal } from '@angular/core';
 import { TranslocoService } from '@jsverse/transloco';
-import type { Observable, Subscription } from 'rxjs';
+import {
+  catchError,
+  concatMap,
+  EMPTY,
+  type Observable,
+  Subject,
+  type Subscription,
+  tap,
+} from 'rxjs';
 
 import { NotificationService } from '../../../core/notifications/notification.service';
 import { problemDetail } from '../../../shared/api/problem-detail';
 import type { EntityTreeMove } from '../../../shared/components/entity-tree/entity-tree';
 import type { HierarchicalEntity } from '../../../shared/components/entity-tree/hierarchical-entity.model';
 import { ConfirmService } from '../../../shared/services/confirm.service';
+import { notifyRefusal } from '../utils/notify-refusal';
 
 /** An inline-editor model with an add/edit mode (drives move-sibling enablement). */
 export interface EditorModelWithMode {
@@ -39,6 +48,33 @@ export abstract class HierarchicalAdminPage<
   protected readonly editorDirty = signal(false);
   /** The detail read in flight; ended by whatever else takes the editor (`cancelLoad`). */
   private pendingLoad: Subscription | undefined;
+
+  /**
+   * The moves up and down asked for, sent one after another: of two that cross, the server refuses
+   * the later one.
+   */
+  private readonly siblingMoves = new Subject<{ readonly id: number; readonly moveUp: boolean }>();
+
+  constructor() {
+    this.siblingMoves
+      .pipe(
+        concatMap(({ id, moveUp }) =>
+          this.changeSort(id, moveUp).pipe(
+            tap(() => this.refresh()),
+            catchError((error: unknown) => {
+              notifyRefusal(
+                this.notifications,
+                error,
+                `${this.keyPrefix}.toast.moveRefused`,
+                `${this.keyPrefix}.toast.moveError`,
+              );
+              return EMPTY;
+            }),
+          ),
+        ),
+      )
+      .subscribe();
+  }
 
   readonly hasSelection = computed(() => this.selectedNode() !== undefined);
   /** Highlights the selected node in the tree (reactive, so nested rows repaint too). */
@@ -106,10 +142,7 @@ export abstract class HierarchicalAdminPage<
   protected moveSibling(moveUp: boolean): void {
     const id = this.selectedNode()?.id;
     if (typeof id !== 'number') return;
-    this.changeSort(id, moveUp).subscribe({
-      next: () => this.refresh(),
-      error: () => this.notifications.error(`${this.keyPrefix}.toast.moveError`),
-    });
+    this.siblingMoves.next({ id, moveUp });
   }
 
   protected deleteSelected(): void {
@@ -141,6 +174,40 @@ export abstract class HierarchicalAdminPage<
   }
 
   protected onNodeMoved(move: EntityTreeMove): void {
+    // A move that changes the entry in the editor closes it, so typed text would be lost. The editor
+    // of any other entry stays open, and nothing is asked.
+    if (this.changesOpenEntry(move)) {
+      this.guardUnsaved(() => this.confirmMove(move));
+    } else {
+      this.confirmMove(move);
+    }
+  }
+
+  /**
+   * Whether the move makes what the editor has read stale. The moved entry and those below it were
+   * read with their old parents. An inactive entry that is the new parent, or stands above it, is made
+   * active by the server; a save of the old flag would make it, and all below it, inactive again.
+   */
+  private changesOpenEntry({ movedId, targetParentId }: EntityTreeMove): boolean {
+    const open = this.selectedNode();
+    if (open === undefined) return false;
+    if (this.isWithin(open.id, movedId)) return true;
+    return (
+      open.active === false &&
+      this.editorModel()?.mode !== 'add' &&
+      targetParentId !== null &&
+      this.isWithin(targetParentId, open.id)
+    );
+  }
+
+  /** Whether the entry `id` is the entry `rootId`, or stands below it. */
+  private isWithin(id: number | string, rootId: number | string): boolean {
+    if (String(id) === String(rootId)) return true;
+    const below = (this.findNode(rootId)?.children ?? []) as readonly TNode[];
+    return this.findNode(id, below) !== undefined;
+  }
+
+  private confirmMove(move: EntityTreeMove): void {
     const movedName = this.findNodeName(move.movedId) ?? '';
     const targetName =
       move.targetParentId === null
@@ -154,12 +221,10 @@ export abstract class HierarchicalAdminPage<
       }),
       accept: () => {
         const parentId = move.targetParentId === null ? null : Number(move.targetParentId);
-        const selected = this.selectedNode();
         this.moveEntity(Number(move.movedId), parentId).subscribe({
           next: () => {
-            // An entry selected since stays, with its edits; the moved one was read with its old parent.
-            const now = this.selectedNode();
-            if (now === selected || now?.id === Number(move.movedId)) this.clearSelection();
+            // Asked again: another entry can have been selected since, and stays, with its edits.
+            if (this.changesOpenEntry(move)) this.clearSelection();
             this.refresh();
           },
           error: (error: unknown) =>
@@ -233,14 +298,15 @@ export abstract class HierarchicalAdminPage<
   }
 
   protected findNodeName(id: number | string): string | undefined {
-    const walk = (nodes: readonly TNode[]): TNode | undefined => {
-      for (const node of nodes) {
-        if (node.id === id) return node;
-        const found = node.children ? walk(node.children as readonly TNode[]) : undefined;
-        if (found) return found;
-      }
-      return undefined;
-    };
-    return walk(this.nodes())?.descs?.[0]?.name;
+    return this.findNode(id)?.descs?.[0]?.name;
+  }
+
+  private findNode(id: number | string, nodes: readonly TNode[] = this.nodes()): TNode | undefined {
+    for (const node of nodes) {
+      if (node.id === id) return node;
+      const found = node.children && this.findNode(id, node.children as readonly TNode[]);
+      if (found) return found;
+    }
+    return undefined;
   }
 }

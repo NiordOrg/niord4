@@ -95,7 +95,17 @@ describe('ScheduleApiService', () => {
       (r) => r.url === `${API_BASE}/firing-schedules/update-firing-exercises`,
     );
     expect(req.request.method).toBe('PUT');
-    req.flush({ failedSchedules: 1, failedAreas: 2, failedCancellations: 3 });
-    expect(received).toEqual({ failedSchedules: 1, failedAreas: 2, failedCancellations: 3 });
+    req.flush({
+      failedSchedules: 1,
+      failedAreas: 2,
+      failedCancellations: 3,
+      periodsWithoutMessage: 0,
+    });
+    expect(received).toEqual({
+      failedSchedules: 1,
+      failedAreas: 2,
+      failedCancellations: 3,
+      periodsWithoutMessage: 0,
+    });
   });
 });

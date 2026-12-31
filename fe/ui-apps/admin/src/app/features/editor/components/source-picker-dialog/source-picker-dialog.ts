@@ -297,7 +297,12 @@ export class SourcePickerDialog {
             and: this.transloco.translate('term.and', {}, language.value),
           }));
 
-          this.sourcesAdded.emit(composeSourceText(composeSources, composeLanguages, { timeZone }));
+          this.sourcesAdded.emit(
+            composeSourceText(composeSources, composeLanguages, {
+              timeZone,
+              defaultLanguage: this.languageService.defaultLanguage,
+            }),
+          );
           this.adding.set(false);
           this.visible.set(false);
         },

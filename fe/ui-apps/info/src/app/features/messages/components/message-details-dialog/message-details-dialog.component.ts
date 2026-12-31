@@ -68,8 +68,8 @@ export interface MessageDetailsDialogData {
 
       <!-- The first read of a dialog leaves nothing to show until it lands; the body the message
            is shown in says it is on its way rather than standing empty. The spinner is
-           decoration: the busy state is what a screen reader is told. -->
-      <div [attr.aria-busy]="loading()">
+           decoration: the busy state is what a screen reader is told, of a later read too. -->
+      <div [attr.aria-busy]="reading()">
         @if (loading()) {
           <p class="flex justify-center py-5 text-fg-muted" aria-hidden="true">
             <app-icon name="lucideLoaderCircle" size="1.5em" class="motion-safe:animate-spin" />
@@ -141,6 +141,14 @@ export interface MessageDetailsDialogData {
             >
               <app-icon name="lucidePrinter" />
             </button>
+          }
+
+          <!-- The next message is on its way while the one before it stays up. Last in the row,
+               so no button moves when it comes and goes. -->
+          @if (reading() && !loading()) {
+            <span class="inline-flex text-fg-muted" aria-hidden="true">
+              <app-icon name="lucideLoaderCircle" size="1.5em" class="motion-safe:animate-spin" />
+            </span>
           }
         </div>
 
@@ -225,8 +233,11 @@ export class MessageDetailsDialogComponent {
     return status === 'error' || (status === 'resolved' && !this.resource.value());
   });
 
-  /** The first read is on its way, and there is no message on screen yet to keep. */
-  readonly loading = computed(() => this.resource.isLoading() && !this.msg());
+  /** A read is on its way, whether or not a message is on screen meanwhile. */
+  protected readonly reading = computed(() => this.resource.isLoading());
+
+  /** The read on its way has no message on screen to keep. */
+  readonly loading = computed(() => this.reading() && !this.msg());
 
   /** An attachment shown above the text takes the map's place, as it has always done. */
   readonly showMap = computed(
@@ -310,10 +321,13 @@ export class MessageDetailsDialogComponent {
   }
 
   /**
-   * The backend renders the sheet. `noopener` is what an `<a rel="noopener">` would buy: the
+   * The sheet is of the message on screen, which is not the one asked for while a step is still
+   * being read. The backend renders it. `noopener` is what an `<a rel="noopener">` would buy: the
    * tab the PDF lands in gets no handle on this one.
    */
   printMessage(): void {
-    window.open(messagePdfUrl(this.currentMessageId(), this.language()), '_blank', 'noopener');
+    const message = this.msg();
+    if (!message) return;
+    window.open(messagePdfUrl(message.id, this.language()), '_blank', 'noopener');
   }
 }

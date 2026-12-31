@@ -1,4 +1,4 @@
-import { Component, computed, inject } from '@angular/core';
+import { Component, computed, inject, viewChild } from '@angular/core';
 import { Router } from '@angular/router';
 import { TranslocoPipe } from '@jsverse/transloco';
 
@@ -9,7 +9,6 @@ import type { CategoryRef } from '../../../../messages/models/messages-filter-pa
 import { EditorFacade } from '../../../services/editor-facade';
 import { EditorFieldsService } from '../../../services/editor-fields.service';
 import { TemplateExecutionSeedStore } from '../../../services/template-execution-seed-store';
-import { entityNamesInLanguage } from '../../../util/entity-names.util';
 import { EditorFieldRow } from '../../editor-field-row/editor-field-row';
 
 /**
@@ -48,6 +47,7 @@ import { EditorFieldRow } from '../../editor-field-row/editor-field-row';
           <button
             type="button"
             class="link-button is-subtle inline-flex items-center gap-1 self-start text-xs"
+            [disabled]="facade.uploading()"
             (click)="runTemplate()"
           >
             <app-icon name="lucidePlay" />
@@ -78,15 +78,18 @@ export class CategoriesFieldRow {
     () => this.domain.sessionDomain()?.domainId ?? null,
   );
 
-  protected readonly categoryNames = entityNamesInLanguage('/categories/search', () =>
-    this.categories(),
-  );
+  /** The picker is there while the row is closed too, and knows the names in each language. */
+  private readonly picker = viewChild.required(CategoriesField);
+  protected readonly categoryNames = computed(() => this.picker().namesOf(this.categories()));
 
   protected onCategoriesChange(categories: readonly CategoryRef[]): void {
     this.facade.setCategories(categories);
   }
 
-  /** Seed a clone of the working message and enter the execution view (Cancel returns here). */
+  /**
+   * Seed a clone of the working message and enter the execution view (Cancel returns here). Disabled
+   * while a file uploads: the clone, which the result is made from, would not have it.
+   */
   protected runTemplate(): void {
     const message = this.facade.message();
     if (!message) {

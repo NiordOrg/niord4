@@ -17,7 +17,6 @@
 package org.niord.core.publication.series;
 
 import org.springframework.stereotype.Service;
-import org.niord.core.publication.series.resolve.GapDetection;
 import org.niord.core.publication.series.resolve.IssueNaming;
 import org.niord.core.publication.series.resolve.TimeRelation;
 import org.niord.core.service.BaseService;
@@ -181,8 +180,8 @@ public class IssueShape extends BaseService {
     /**
      * Where the period closes, and how firm that bound is.
      *
-     * The arithmetic is the draft's, to the millisecond, because a gap row, the
-     * form it opens and the issue that form creates are three renderings of one
+     * The close is {@link CutoffSchedule}'s, as the draft's is, because a gap row,
+     * the form it opens and the issue that form creates are three renderings of one
      * interval. A caller that already decided the close -- a retro-creation
      * recovering a known period -- keeps it; this only fills a bound nobody set.
      */
@@ -215,18 +214,10 @@ public class IssueShape extends BaseService {
         }
 
         if (issue.getIntervalTo() == null && series != null && anchor != null) {
-            long period = GapDetection.periodMillisOf(
-                    series.getCadence() == null ? null : series.getCadence().name(),
-                    series.cutoffZone(), anchor);
-            Date close = null;
-            if (!tiles && chained == null) {
-                // The first edition of an in-force publication closes AT its
-                // declared boundary: that instant is the validity date the edition
-                // describes, not a period before it.
-                close = anchor;
-            } else if (period > 0) {
-                close = new Date(anchor.getTime() + period);
-            }
+            // The first edition of an in-force publication closes AT its declared
+            // boundary: that instant is the validity date the edition describes,
+            // not a period before it.
+            Date close = !tiles && chained == null ? anchor : CutoffSchedule.nextAfter(series, anchor);
             // A publication with no cadence has no nominal close to propose, and
             // inventing one would put a cut-off on the row that nothing decided.
             if (close != null) {
@@ -454,7 +445,14 @@ public class IssueShape extends BaseService {
         }
         PublicationIssue previous = cutoff == null
                 ? newestDated(siblings.get()) : newestDatedBefore(siblings.get(), cutoff);
-        Integer counted = previous == null ? null : editionOf(previous);
+        // An issue and its new edition can close at the same instant, and the later number is the one to go on from.
+        Integer counted = previous == null ? null : siblings.get().stream()
+                .filter(i -> i.effectiveCutoff() != null
+                        && i.effectiveCutoff().getTime() == previous.effectiveCutoff().getTime())
+                .map(IssueShape::editionOf)
+                .filter(Objects::nonNull)
+                .max(Integer::compare)
+                .orElse(null);
         if (counted == null) {
             counted = siblings.get().stream()
                     .map(IssueShape::editionOf)
@@ -483,8 +481,8 @@ public class IssueShape extends BaseService {
      *
      * Such an edition is the same document again: there is no period of its own for a
      * name to render, and without this it was called what the series is called. A
-     * series WITH a frequency is left alone, because there the edition covers a
-     * period of its own and the earlier period's name would be wrong on it.
+     * series WITH a frequency is left alone: its issues are named for their period,
+     * and the name follows the period the edition ends up with.
      *
      * PER LANGUAGE, and two kinds of name are carried over. One an admin typed is
      * copied with its mark. One without a mark is copied where the series has no name

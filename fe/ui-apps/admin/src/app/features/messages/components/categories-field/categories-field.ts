@@ -17,6 +17,7 @@ import { TreeEntityField } from '../tree-entity-field.base';
 export class CategoriesField extends TreeEntityField<CategoryRef> {
   private readonly api = inject(CategoriesApiService);
 
+  protected readonly searchPath = '/categories/search';
   override readonly optionLabel = (category: CategoryRef): string =>
     this.nameOf(category) ?? `category-${category.id}`;
   override readonly optionSuffix = parentBreadcrumb;

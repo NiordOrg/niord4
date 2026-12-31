@@ -124,13 +124,17 @@ public class FiringExerciseService extends BaseService implements SettingValueCh
     /**
      * What one run left undone: the schedules whose run failed, the firing areas whose new exercise could not be
      * created (with the cancellation of the exercise it replaces), and the exercises that could not be cancelled.
-     * Each is tried again by the next run, within the hour. A run where every count is 0 did everything.
+     * Each is tried again by the next run, within the hour. A run where every failed count is 0 did everything.
      *
      * @param failedSchedules     the schedules skipped for this run, as their reads or a step outside an area failed
      * @param failedAreas         the firing areas whose exercise was not created or replaced
      * @param failedCancellations the exercises that should have been cancelled and were not
+     * @param periodsWithoutMessage the firing periods ahead whose area has no published firing area message, so that
+     *                            no exercise is made for them. Not a failure: the run did what it could, and only
+     *                            a person can write the message
      */
-    public record FiringRunResult(int failedSchedules, int failedAreas, int failedCancellations) {
+    public record FiringRunResult(int failedSchedules, int failedAreas, int failedCancellations,
+                                  int periodsWithoutMessage) {
 
         /** The number of changes that failed in the run */
         public int failures() {
@@ -138,14 +142,15 @@ public class FiringExerciseService extends BaseService implements SettingValueCh
         }
     }
 
-    /** The failures counted while a run goes on */
+    /** What a run counts while it goes on */
     private static final class RunCounts {
         int failedSchedules;
         int failedAreas;
         int failedCancellations;
+        int periodsWithoutMessage;
 
         FiringRunResult result() {
-            return new FiringRunResult(failedSchedules, failedAreas, failedCancellations);
+            return new FiringRunResult(failedSchedules, failedAreas, failedCancellations, periodsWithoutMessage);
         }
     }
 
@@ -196,11 +201,12 @@ public class FiringExerciseService extends BaseService implements SettingValueCh
      * transaction is exempt from an idle-in-transaction timeout of the database ({@link #lockSchedule}), so the lock
      * lasts the whole run.
      * <p>
-     * What failed is counted in the answer, and named in one WARN line when anything did; each failure is also
+     * The periods of an area without a published firing area message get no exercise; the answer counts them. What
+     * failed is counted in the answer too, and named in one WARN line when anything did; each failure is also
      * logged where it happened.
      *
      * @param scheduleIds the schedules to run, or {@code null} for every active schedule
-     * @return what the run left undone
+     * @return what the run left undone, and the periods it could make no exercise for
      */
     @Transactional(propagation = Propagation.NOT_SUPPORTED)
     public FiringRunResult updateFiringExercises(Set<Integer> scheduleIds) {
@@ -300,8 +306,10 @@ public class FiringExerciseService extends BaseService implements SettingValueCh
                 .getResultList();
         List<RunPeriod> firingPeriods = runPeriods(storedPeriods, schedule.targetTimeZone(), today);
 
-        // Create (un-persisted) firing exercise messages from the firing area templates and the firing periods
         Date now = new Date();
+        counts.periodsWithoutMessage += periodsWithoutMessage(firingAreaMessages, firingPeriods, now);
+
+        // Create (un-persisted) firing exercise messages from the firing area templates and the firing periods
         GeneratedExercises generated = generateFiringExerciseMessages(
                 schedule,
                 firingAreaMessages,
@@ -498,6 +506,20 @@ public class FiringExerciseService extends BaseService implements SettingValueCh
                     + String.join(", ", readAsEndingTheNextDay));
         }
         return result;
+    }
+
+    /**
+     * Counts the periods not ended by {@code now} whose area is on none of the firing area messages: no exercise is
+     * made for them, which only the answer of the run tells
+     */
+    private static int periodsWithoutMessage(List<Message> firingAreaMessages, List<RunPeriod> firingPeriods, Date now) {
+        Set<Integer> areaIds = firingAreaMessages.stream()
+                .flatMap(m -> m.getAreas().stream())
+                .map(BaseEntity::getId)
+                .collect(Collectors.toSet());
+        return (int) firingPeriods.stream()
+                .filter(fp -> fp.to().after(now) && !areaIds.contains(fp.areaId()))
+                .count();
     }
 
     /**

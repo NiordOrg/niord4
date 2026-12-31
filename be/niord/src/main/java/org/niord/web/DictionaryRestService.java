@@ -48,6 +48,7 @@ import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.multipart.MultipartHttpServletRequest;
 
 import org.springframework.transaction.annotation.Transactional;
+import org.niord.core.web.ExportFile;
 import org.niord.core.web.NiordWebException;
 import tools.jackson.core.type.TypeReference;
 
@@ -163,6 +164,7 @@ public class DictionaryRestService extends AbstractBatchableRestService {
      */
     @GetMapping(value = "/dictionary/{names}.json", produces = "application/json;charset=UTF-8")
     @PermitAll // Sysadmin role enforced programmatically
+    @ExportFile("{names}.json")
     public List<ExportedDictionaryVo> exportDictionary(@PathVariable("names") String names) {
 
         // The role of the signed-in user, or of the ticket a link carries

@@ -8,18 +8,17 @@ import {
   signal,
   untracked,
 } from '@angular/core';
-import { form, FormField, min, required, validate } from '@angular/forms/signals';
+import { disabled, form, FormField, min, required, validate } from '@angular/forms/signals';
 import { TranslocoPipe } from '@jsverse/transloco';
 
 import { DomainFacade } from '../../../../../core/domain/facades/domain.facade';
-import { NotificationService } from '../../../../../core/notifications/notification.service';
 import { Drawer } from '../../../../../shared/components/drawer/drawer';
 import { Select } from '../../../../../shared/forms/select/select';
 import {
   FiringSchedule,
   FiringSchedulesApiService,
 } from '../../../services/api/firing-schedules-api.service';
-import { notifyRefusal } from '../../../utils/notify-refusal';
+import { RefusalNoticeService } from '../../../services/refusal-notice.service';
 
 export interface FiringScheduleEditorModel {
   readonly mode: 'add' | 'edit';
@@ -49,7 +48,8 @@ interface ScheduleFormModel {
  * checkbox. The target-series option list is dependent: it repopulates from the
  * selected TARGET domain's `messageSeries`, clearing the current series when the
  * target domain changes, and auto-selecting the sole series when the target
- * domain has exactly one. A failed save keeps the drawer open with values intact.
+ * domain has exactly one. The fields are
+ * locked while a save runs. A failed save keeps the drawer open with values intact.
  */
 @Component({
   selector: 'app-firing-schedule-editor',
@@ -60,7 +60,7 @@ interface ScheduleFormModel {
 export class FiringScheduleEditor {
   private readonly api = inject(FiringSchedulesApiService);
   private readonly domains = inject(DomainFacade);
-  private readonly notifications = inject(NotificationService);
+  private readonly refusals = inject(RefusalNoticeService);
 
   /** `undefined` = closed; the page owns visibility. */
   readonly model = input.required<FiringScheduleEditorModel | undefined>();
@@ -77,6 +77,10 @@ export class FiringScheduleEditor {
       .map((domain) => ({ label: domain.name ?? domain.domainId, value: domain.domainId })),
   );
 
+  private domainName(domainId: string): string {
+    return this.domainOptions().find((option) => option.value === domainId)?.label ?? domainId;
+  }
+
   private readonly formModel = signal<ScheduleFormModel>({
     sourceDomainId: '',
     targetDomainId: '',
@@ -85,6 +89,8 @@ export class FiringScheduleEditor {
     active: false,
   });
   protected readonly form = form(this.formModel, (path) => {
+    // Nothing is typed while the save runs: its answer closes the drawer.
+    disabled(path, { when: () => this.saving() });
     required(path.sourceDomainId);
     required(path.targetDomainId);
     required(path.targetSeriesId);
@@ -228,11 +234,11 @@ export class FiringScheduleEditor {
       error: (error: unknown) => {
         // Another entry opened since has a save of its own.
         if (this.model() === model) this.saving.set(false);
-        notifyRefusal(
-          this.notifications,
+        this.refusals.tell(
           error,
           'admin.schedules.toast.saveRefused',
           'admin.schedules.toast.saveError',
+          this.model() === model ? undefined : this.domainName(value.sourceDomainId),
         );
       },
     });

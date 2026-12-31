@@ -272,18 +272,61 @@ export class MessagesStore {
 
   // ---- the groupings the three views render --------------------------------------------------
 
-  /** Message id → the area heading printed above it. */
+  /** The list on screen is the answer to the current filter. */
+  private readonly arrived = computed(() => {
+    const status = this.listResource.status();
+    return status === 'resolved' || status === 'local';
+  });
+
+  /** Message id → the heading printed above it: its area's, or the general messages'. */
   readonly areaHeadings = computed(() => computeAreaHeadings(this.inForce()));
 
   /**
-   * Which sub-areas are ticked. Held here rather than on the areas themselves — those come off
-   * the wire — and re-seeded to "none" whenever a new list arrives or its language changes, so a
-   * tick never outlives the list it was made on. Active-now brings no new list, it narrows the
-   * one that is here, so the ticks stay when it is pressed.
+   * The sub-areas the whole list falls in, before active-now narrows it: the ones that can have
+   * a button in the filter bar.
    */
-  private readonly selectedSubAreaIds = linkedSignal<Message[], ReadonlySet<number>>({
-    source: this.ordered,
-    computation: () => new Set<number>(),
+  private readonly listedSubAreas = computed<ReadonlyMap<number, Area>>(() => {
+    const listed = new Map<number, Area>();
+    for (const { area } of computeAreaHeadings(this.ordered()).values()) {
+      if (area?.parent) listed.set(area.id, area);
+    }
+    return listed;
+  });
+
+  /**
+   * Which sub-areas are ticked. Held here rather than on the areas themselves — those come off
+   * the wire. A new list — another kind of message, another language, one that arrives after the
+   * tick was made — keeps the ticks it still has the area of; the others go, because a tick
+   * without a button cannot be taken away. Only a list that has arrived says which areas there
+   * are: a read on its way, or one that failed, takes no tick.
+   *
+   * Another region starts with no tick, even one its list has the area of too: a message in two
+   * regions stands in both lists, and the ticks of the old region would leave only such messages
+   * of the new one. The first region to be known, when the root areas arrive, is no such move. A
+   * publication is a scope of its own, so entering or leaving one starts with no tick as well.
+   */
+  private readonly selectedSubAreaIds = linkedSignal<
+    {
+      readonly publicationId: string | undefined;
+      readonly regionId: number | undefined;
+      readonly arrived: boolean;
+      readonly listed: ReadonlyMap<number, Area>;
+    },
+    ReadonlySet<number>
+  >({
+    source: () => ({
+      publicationId: this.publicationId(),
+      regionId: this.selectedRootArea()?.id,
+      arrived: this.arrived(),
+      listed: this.listedSubAreas(),
+    }),
+    computation: (now, previous) => {
+      if (!previous || previous.source.publicationId !== now.publicationId) return new Set();
+      const regionBefore = previous.source.regionId;
+      if (regionBefore !== undefined && regionBefore !== now.regionId) return new Set();
+      if (!now.arrived) return previous.value;
+      return new Set([...previous.value].filter((id) => now.listed.has(id)));
+    },
   });
 
   /**
@@ -292,12 +335,10 @@ export class MessagesStore {
    */
   readonly subAreas = computed<Area[]>(() => {
     const ticked = this.selectedSubAreaIds();
-    const withRows = new Set([...this.areaHeadings().values()].map((area) => area.id));
-    const offered = new Map<number, Area>();
-    for (const area of computeAreaHeadings(this.ordered()).values()) {
-      if (area.parent && (withRows.has(area.id) || ticked.has(area.id))) offered.set(area.id, area);
-    }
-    return [...offered.values()];
+    const withRows = new Set([...this.areaHeadings().values()].map(({ area }) => area?.id));
+    return [...this.listedSubAreas().values()].filter(
+      ({ id }) => withRows.has(id) || ticked.has(id),
+    );
   });
 
   readonly subAreaSelection: Signal<ReadonlySet<number>> = this.selectedSubAreaIds;
@@ -313,14 +354,7 @@ export class MessagesStore {
    * on the current filter counts: while the next one is on its way the previous rows stay up,
    * and a failure is a line of its own.
    */
-  readonly empty = computed(() => {
-    const status = this.listResource.status();
-    return (
-      (status === 'resolved' || status === 'local') &&
-      !this.failed() &&
-      this.messages().length === 0
-    );
-  });
+  readonly empty = computed(() => this.arrived() && !this.failed() && this.messages().length === 0);
 
   /** The navigation list the details dialog steps through. */
   readonly messageIds = computed<string[]>(() => this.messages().map((message) => message.id));
@@ -406,8 +440,7 @@ export class MessagesStore {
    * resource must have **settled on the current filter**, because the rows stay on screen while
    * the next read is in flight and rows from the previous area are not this filter's scope.
    */
-  readonly canPrintList = computed<boolean>(() => {
-    const status = this.listResource.status();
-    return (status === 'resolved' || status === 'local') && this.printedSeriesIds().length > 0;
-  });
+  readonly canPrintList = computed<boolean>(
+    () => this.arrived() && this.printedSeriesIds().length > 0,
+  );
 }

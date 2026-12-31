@@ -1,5 +1,14 @@
 import { CdkDrag, CdkDragHandle, type CdkDragDrop, CdkDropList } from '@angular/cdk/drag-drop';
-import { afterNextRender, Component, computed, ElementRef, inject, Injector } from '@angular/core';
+import {
+  afterNextRender,
+  Component,
+  computed,
+  DestroyRef,
+  ElementRef,
+  inject,
+  Injector,
+  viewChild,
+} from '@angular/core';
 import { TranslocoPipe } from '@jsverse/transloco';
 
 import { LanguageService } from '../../../../../core/main-shell/services/language.service';
@@ -69,7 +78,8 @@ function isAttachmentVo(value: unknown): value is MessageAttachment {
  * The message-level `attachments` field row. Facade-driven — never form controls: the shared uploader
  * posts to the message's CURRENT edit-repo path (re-read via {@link uploadUrl} so a post-save
  * revision bump re-points it automatically) and its parsed VO list is appended through
- * `facade.addAttachments`; the uploader sends files one at a time, so files picked together are
+ * `facade.addAttachments`; the facade is told while an upload runs, so that a save waits for it. The
+ * uploader sends files one at a time, so files picked together are
  * appended in pick order. Rows reorder by dragging their grip, or with the up and down arrow keys
  * on it, through `facade.moveAttachment`. Per attachment the table edits the per-language
  * captions, the inline Display mode (image/video only), and the CSS-unit width/height (only once a
@@ -105,6 +115,14 @@ export class AttachmentsField {
 
   protected readonly displayOptions = DISPLAY_OPTIONS;
 
+  private readonly uploader = viewChild(FileUpload);
+
+  /** One uploader per edit folder: it is made anew for another message and after every load. */
+  protected readonly editFolder = computed<string>(() => {
+    const message = this.facade.message();
+    return `${message?.id}:${message?.editRepoPath}`;
+  });
+
   protected readonly attachments = computed<readonly MessageAttachment[]>(
     () => this.facade.message()?.attachments ?? [],
   );
@@ -127,6 +145,14 @@ export class AttachmentsField {
     const message = this.facade.message();
     return message ? this.api.attachmentUploadRepoPath(message) : '';
   });
+
+  constructor() {
+    const ended = this.facade.trackUploads(
+      'attachments',
+      computed(() => this.uploader()?.uploading() ?? false),
+    );
+    inject(DestroyRef).onDestroy(ended);
+  }
 
   /** Whether an attachment can be shown inline (image/video) — gates the Display + size cells. */
   protected canDisplay(attachment: MessageAttachment): boolean {

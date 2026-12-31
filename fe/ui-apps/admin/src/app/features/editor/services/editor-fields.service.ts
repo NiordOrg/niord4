@@ -194,13 +194,13 @@ export class EditorFieldsService {
   readonly editMode = this._editMode.asReadonly();
 
   // Session opt-ins: fields the user has revealed via "+ Add optional field" that the per-message
-  // `editorFields` map hides. Unioned with the map by `showField`. Session-scoped: linked to the
-  // loaded-baseline identity, so every fresh load (and save-reload) resets to an empty set while an
-  // adjust round-trip leaves opt-ins intact (adjust never touches the baseline). A user opt-in
-  // survives a server-driven hide.
-  private readonly _optIns = linkedSignal<unknown, ReadonlySet<string>>({
-    source: () => this.facade.loadedBaseline(),
-    computation: () => new Set<string>(),
+  // `editorFields` map hides. Unioned with the map by `showField`. Keyed on the loaded message's id, as
+  // the open rows are: they last over a save, a reload and an adjust of the message, and go when it is
+  // left. A user opt-in survives a server-driven hide.
+  private readonly _optIns = linkedSignal<string | undefined, ReadonlySet<string>>({
+    source: () => this.facade.loadedBaseline()?.id,
+    computation: (id, previous) =>
+      previous !== undefined && id === previous.source ? previous.value : new Set<string>(),
   });
 
   // The label elements participating in roving-tabindex keyboard navigation, and the one that
@@ -216,6 +216,11 @@ export class EditorFieldsService {
     effect(() => {
       const partCount = this.facade.message()?.parts?.length ?? 1;
       untracked(() => this.ensurePartArrayLengths(partCount));
+    });
+    // A linked signal looks at its source only when it is read. Read here, it sees that a message was
+    // left also while no row is on the page, so opening the message again starts without its opt-ins.
+    effect(() => {
+      this._optIns();
     });
   }
 
@@ -239,6 +244,28 @@ export class EditorFieldsService {
   readonly showChartsField = computed<boolean>(
     () => this.showField('charts') || (this.facade.message()?.charts?.length ?? 0) > 0,
   );
+
+  /** Attachments stay visible whenever the message holds a file (sticky-visible, see `holds`). */
+  readonly showAttachmentsField = computed<boolean>(
+    () => this.showField('attachments') || this.holds((message) => !!message.attachments?.length),
+  );
+
+  /** Layout stays visible whenever one of its settings is set (sticky-visible, see `holds`). */
+  readonly showLayoutField = computed<boolean>(
+    () =>
+      this.showField('layout') ||
+      this.holds((message) => !!message.separatePage || !!message.thumbnailPath),
+  );
+
+  /**
+   * Whether the message, as it is now or as it was loaded, holds something. As it was loaded too, so
+   * that a row does not vanish under the pointer when its last file is removed or its box unticked.
+   */
+  private holds(test: (message: Message) => boolean): boolean {
+    return [this.facade.message(), this.facade.loadedBaseline()].some(
+      (message) => !!message && test(message),
+    );
+  }
 
   /**
    * The "Manage optional fields" list: the NON-DEFAULT optional fields, in field-layout order — the

@@ -1,16 +1,17 @@
-import { provideHttpClient } from '@angular/common/http';
+import { provideHttpClient, withInterceptors } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
 import { afterEach, describe, expect, it } from 'vitest';
 
 import { APP_CONFIG } from '../../../../core/config/app-config.token';
+import { strictQueryInterceptor } from '../../../../core/interceptors/strict-query.interceptor';
 import { DictionariesApiService } from './dictionaries-api.service';
 
 function setup() {
   TestBed.configureTestingModule({
     providers: [
       { provide: APP_CONFIG, useValue: { apiBaseUrl: '/rest', appName: 'Niord', helpUrls: {} } },
-      provideHttpClient(),
+      provideHttpClient(withInterceptors([strictQueryInterceptor])),
       provideHttpClientTesting(),
     ],
   });

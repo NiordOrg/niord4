@@ -43,6 +43,19 @@ const DOMAIN = {
 };
 const AREA = { id: 1, active: true, descs: [{ lang: 'en', name: 'Northern Waters' }] };
 
+/** An area with the names of the areas around it, and a period: what makes a row of the table wide. */
+const NARROWER_AREA = {
+  id: 3,
+  active: true,
+  descs: [{ lang: 'en', name: 'Longsoundharbourapproaches' }],
+  parent: AREA,
+};
+const PERIOD = {
+  allDay: false,
+  fromDate: '2026-01-02T10:30:00Z',
+  toDate: '2026-11-28T22:45:00Z',
+};
+
 const POSITION_ROW =
   '<tr><td class="pos-index">1)</td><td class="pos-col">55° 41.123\'N</td><td class="pos-col">012° 36.456\'E</td>' +
   '<td>yellow pillar buoy with a cross-shaped top mark and a yellow light</td></tr>';
@@ -73,15 +86,18 @@ const message = (n: number, status = 'DRAFT') => ({
   ...(status === 'DRAFT' ? {} : { shortId: `NW-00${n}-26` }),
   created: '2026-01-02T10:00:00Z',
   updated: '2026-01-02T10:00:00Z',
-  areas: [AREA],
+  areas: [status === 'DRAFT' ? AREA : NARROWER_AREA],
   descs: [
-    { lang: 'en', title: `Northern Waters. The Long Sound. Harbour number ${n}. Marking changed.` },
+    {
+      lang: 'en',
+      title: `Northern Waters. The Long Sound. Harbour number ${n}. Marking changed.${status === 'DRAFT' ? '' : ' Navigationalmarkworks.'}`,
+    },
   ],
   parts: [
     {
       type: 'DETAILS',
       indexNo: 0,
-      eventDates: [{ allDay: false, fromDate: '2026-01-02T10:30:00Z' }],
+      eventDates: [status === 'DRAFT' ? { ...PERIOD, toDate: undefined } : PERIOD],
       geometry: POINT,
       descs: [{ lang: 'en', subject: 'Marking changed.', details: DETAILS }],
     },
@@ -323,6 +339,29 @@ for (const viewport of [
       await expectPressable(menuItem(page, 'Select all'));
     });
 
+    test('the address of the table shows the messages in full, each with its menu', async ({
+      page,
+    }) => {
+      await start(page, '/messages/table');
+      const row = page.locator('app-messages-table-view app-message-details-row').first();
+      await expect(row.getByText('Harbour number 1')).toBeVisible();
+      await expectPressable(row.getByRole('button', { name: 'Message actions' }));
+      await expect(page.getByRole('columnheader', { name: 'Title' })).toHaveCount(0);
+      await foldOut(page).tap();
+      const views = page.locator('app-messages-tab-menu').getByRole('link');
+      await expect(views.filter({ visible: true })).toHaveText([
+        /Grid/,
+        /Details/,
+        /Map/,
+        /Selection/,
+      ]);
+
+      // Room for the table: it is back at the same address.
+      await page.setViewportSize({ width: 1024, height: 768 });
+      await expect(page.getByRole('columnheader', { name: 'Title' })).toBeVisible();
+      expect(new URL(page.url()).pathname).toBe('/messages/table');
+    });
+
     test('a message can be read to the end of its lines, in the list and in its window', async ({
       page,
     }) => {
@@ -439,6 +478,13 @@ for (const viewport of [
       await expectWithinReach(tools.locator('button, select, label'));
       await expectPressable(tools.getByRole('button', { name: /wrap/i }));
 
+      // In a table the toolbar has three selectors more, for the table, the cell and the row.
+      await description.locator('.ProseMirror td').first().tap();
+      const selectors = tools.locator('select');
+      await expect(selectors).toHaveCount(4);
+      await expectWithinReach(tools.locator('button, select, label'));
+      for (const selector of await selectors.all()) await expectPressable(selector);
+
       const promulgation = await openRow(page, 'Promulgation');
       const tabs = promulgation.getByRole('tab');
       await expect(tabs).toHaveCount(3);
@@ -550,6 +596,33 @@ for (const viewport of [
         await expectPressable(map.locator('.ol-zoom-in'), map.locator('.ol-zoom-out'));
         await page.goto(`/messages/details?messageId=${message(4).id}`);
       }
+    });
+  });
+}
+
+// A phone on its side, a tablet held upright, and the width where the columns get their full room.
+for (const viewport of [
+  { width: 844, height: 390 },
+  { width: 768, height: 1024 },
+  { width: 1024, height: 768 },
+]) {
+  test.describe(`the table of the messages ${viewport.width} pixels wide`, () => {
+    test.use({ viewport, isMobile: true, hasTouch: true });
+
+    test('shows every column, the cog and the star among them', async ({ page }) => {
+      await start(page, '/messages/table');
+      const table = page.locator('app-messages-table-view table');
+      const row = table.getByRole('row').filter({ hasText: 'NW-001-26' });
+      await expect(row).toBeVisible();
+      await expectWithinReach(table.locator('th, th *, td, td *:not(input)'));
+      await expectOnScreenAtOnce(
+        row.getByRole('button', { name: 'Message actions' }),
+        row.locator('app-message-selection-toggle label'),
+      );
+      await row.locator('app-message-selection-toggle label').tap();
+      await expect(row.getByRole('checkbox')).toBeChecked();
+      await row.getByRole('button', { name: 'Message actions' }).tap();
+      await expectPressable(page.getByRole('menuitem').first());
     });
   });
 }

@@ -212,6 +212,29 @@ describe('PublicationsField', () => {
     ).toBe('Danish Only');
   });
 
+  /** Two editions of one issue can carry the same name, and the edition is what tells the rows apart. */
+  it('shows the edition beside the name where the row carries one', async () => {
+    const ctx = setup();
+    TestBed.inject(TranslocoService).setTranslation(
+      { 'messages.filter.publication.edition': 'edition {{edition}}' },
+      'en',
+    );
+    ctx.fixture.componentInstance.nameOnly.set(true);
+    await ctx.fixture.whenStable();
+    const descs = [{ lang: 'en', title: 'Firing areas 2026' }];
+    await openWith(ctx, [
+      { publicationId: 'i2', edition: '2', descs },
+      { publicationId: 'i1', edition: '1', descs },
+      { publicationId: 'i0', descs: [{ lang: 'en', title: 'Firing areas 2025' }] },
+    ]);
+
+    expect(optionRows().map((row) => row.textContent?.trim())).toEqual([
+      'Firing areas 2026, edition 2',
+      'Firing areas 2026, edition 1',
+      'Firing areas 2025',
+    ]);
+  });
+
   it('falls back to the id only when nothing carries a title', () => {
     const { field } = setup();
     expect(field.labelOf({ publicationId: 'a4d3-uuid', descs: [{ lang: 'en' }] })).toBe(

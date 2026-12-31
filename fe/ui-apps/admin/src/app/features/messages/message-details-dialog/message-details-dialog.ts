@@ -23,13 +23,11 @@ import { OlLayerSwitcher } from '@niord/map/ol-layer-switcher';
 import { OlMap } from '@niord/map/ol-map';
 import { MapShellService } from '@niord/map/map-shell.service';
 import { MessageDetailsMenu } from '../message-details-menu/message-details-menu';
-import {
-  MessageDetailsRenderer,
-  type ForeignLanguage,
-} from '../components/message-details-renderer/message-details-renderer';
+import { MessageDetailsRenderer } from '../components/message-details-renderer/message-details-renderer';
 import { OlMessageDetailsLayer } from '../components/map-layers/ol-message-details-layer';
 import { OlMessageLabelsLayer } from '../components/map-layers/ol-message-labels-layer';
 import { MessageTagsDialogService } from '../dialogs/message-tags-dialog/message-tags-dialog.service';
+import type { ForeignLanguage } from '../services/message-description.service';
 import { MessageSelectionService } from '../services/message-selection.service';
 import {
   MessageDetailsDialogService,

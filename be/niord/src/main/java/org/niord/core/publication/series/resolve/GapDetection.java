@@ -274,11 +274,13 @@ public final class GapDetection {
         for (int k = 0; k < bounds.size() - 2; k++) {
             long from = bounds.get(k).getTime();
             long to = bounds.get(k + 1).getTime();
-            // A cut-off belongs to the period it closes: strictly after the slot
-            // opens, at or before it closes -- the same half-open reading as
-            // membership at a shared cut-off.
+            // A cut-off belongs to the period whose close it is nearest to, as every
+            // count of periods here is rounded: a release runs some minutes past the
+            // time it was planned for, and is still that period's release.
+            int slot = k;
             boolean withdrawnHere = withdrawnCutoffs.stream()
-                    .anyMatch(c -> c != null && c.getTime() > from && c.getTime() <= to);
+                    .filter(c -> c != null && c.after(previousCutoff) && c.before(nextCutoff))
+                    .anyMatch(c -> Math.max(0, periods(previousCutoff, c, step).size() - 2) == slot);
             if (withdrawnHere) {
                 out.add(new Gap(new Date(from), new Date(to), out.size()));
             }

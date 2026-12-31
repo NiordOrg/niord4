@@ -20,7 +20,6 @@ import org.springframework.stereotype.Service;
 import jakarta.inject.Inject;
 import org.niord.core.publication.series.criteria.CriteriaResolver;
 import org.niord.core.publication.series.criteria.IssueCriteriaVo;
-import org.niord.core.publication.series.resolve.GapDetection;
 import org.niord.core.publication.series.resolve.Interval;
 import org.niord.core.publication.series.resolve.IssueNaming;
 import org.niord.core.publication.series.resolve.ResolvedCriteria;
@@ -176,8 +175,8 @@ public class IssueDraftService extends BaseService {
                     : chainedSource(predecessor);
         }
 
-        // WHERE IT CLOSES. Explicit wins; otherwise one cadence period from the
-        // anchor, which is the same arithmetic the gap rows are tiled with -- so a
+        // WHERE IT CLOSES. Explicit wins; otherwise the series' next scheduled time
+        // after the anchor, which is what the gap rows are tiled with -- so a
         // gap row and the draft it opens describe the same interval to the
         // millisecond, and therefore carry the same name.
         Date to;
@@ -306,10 +305,10 @@ public class IssueDraftService extends BaseService {
      *
      * - the start: the source of the issue that closed exactly there, as the draft
      *   chains; NOMINAL on the series' declared first start, and on a period that
-     *   opens a whole number of cadence periods after an issue closed, which is how
-     *   the second and later missing periods in a row are drawn; MANUAL otherwise;
+     *   opens where the schedule leads after an issue closed, which is how the
+     *   second and later missing periods in a row are drawn; MANUAL otherwise;
      * - the close: NOMINAL where it is the close the draft proposes from that
-     *   start (one cadence period on, or the start itself for the first edition of
+     *   start (the next scheduled time, or the start itself for the first edition of
      *   an in-force publication); MANUAL otherwise.
      *
      * A start that is not given (an in-force publication has none) anchors the
@@ -523,15 +522,13 @@ public class IssueDraftService extends BaseService {
                 : IntervalBoundSource.MANUAL;
     }
 
-    /** Whether a whole number of cadence periods lies between the newest issue closed before the start and the start. */
+    /** Whether the schedule, followed from the newest issue closed before the start, reaches the start. */
     private static boolean opensOnTheCadence(PublicationSeries series, List<PublicationIssue> issues, Date from) {
         Date slot = issues.stream().map(PublicationIssue::effectiveCutoff)
                 .filter(close -> close != null && close.before(from))
                 .findFirst().orElse(null);
-        String cadence = series.getCadence() == null ? null : series.getCadence().name();
         while (slot != null && slot.before(from)) {
-            long period = GapDetection.periodMillisOf(cadence, series.cutoffZone(), slot);
-            slot = period > 0 ? new Date(slot.getTime() + period) : null;
+            slot = CutoffSchedule.nextAfter(series, slot);
         }
         return sameInstant(slot, from);
     }
@@ -546,8 +543,8 @@ public class IssueDraftService extends BaseService {
     /**
      * The close the draft proposes from an anchor, or null where there is none.
      *
-     * One cadence period on, in the series' zone, which is the same arithmetic the
-     * gap rows are tiled with. The first edition of an in-force publication closes
+     * The series' next scheduled time ({@link CutoffSchedule}), which the gap rows
+     * are tiled with too. The first edition of an in-force publication closes
      * AT its declared start: that instant is the validity boundary the edition
      * describes, not a period before it. A publication with no cadence has no
      * nominal close.
@@ -562,9 +559,7 @@ public class IssueDraftService extends BaseService {
         if (!tiles && predecessor == null) {
             return anchor;
         }
-        String cadence = series.getCadence() == null ? null : series.getCadence().name();
-        long period = GapDetection.periodMillisOf(cadence, series.cutoffZone(), anchor);
-        return period > 0 ? new Date(anchor.getTime() + period) : null;
+        return CutoffSchedule.nextAfter(series, anchor);
     }
 
     /** The issues of one series, newest effective cut-off first, as the list orders them. */

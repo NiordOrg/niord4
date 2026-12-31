@@ -73,6 +73,11 @@ marks the rows in the _Details_ view too; a selected row shows its selection col
 
 image::FollowUpOverdue.png[Rows Whose Follow-up Date Has Passed, 784]
 
+The table needs a screen at least as wide as a tablet held upright. On a narrower one, such as a
+phone, the page shows the <<details-view-mode,Details view>> in its place, and the menu of the views does not
+offer _Table_. Turn the phone on its side, or widen the window, and the table is back when there is
+room for it. The _Actions_ menu sorts the list on any screen (see <<message-list-sort-selection>>).
+
 [#grid-view-mode]
 ==== Grid View Mode
 
@@ -128,7 +133,8 @@ load, for example _Load 200 - 400 of 813 messages_:
 
 image::LoadMore.png[Load More Messages, 774]
 
-If loading fails, click _Retry_ to try the same part again without losing what is already shown.
+If loading fails, an error with a _Retry_ button takes the button's place. Click _Retry_ to try the same part
+again without losing what is already shown.
 
 [#opening-a-message]
 ==== Opening a Message
@@ -193,7 +199,8 @@ image::MessageFilterDomain.png[Domain Filter, 138]
 
 The _Domain_ filter searches the messages of another domain without changing your current domain.
 This is useful when, for example, you want to base a new Notice to Mariners on a copy of an
-existing Navigational Warning.
+existing Navigational Warning: an editor finds _Copy_ under the cog of the messages found there too,
+and the copy starts as a new message in your current domain.
 
 When you search another domain, only its public messages are found: those that are _Published_,
 _Cancelled_ or _Expired_.
@@ -244,6 +251,15 @@ You can type any character. Text that does not follow the syntax is searched as 
 with at least one of the words are found, also when you typed the text in quotation marks. This is the
 case for a message ID with a slash, such as `A/1 2026`, for a word with a colon after it, as in
 `Harbour: light`, and for a bracket or quotation mark that is not closed.
+
+When the text is exactly the ID of a message, and nothing else, that message is listed first, before the
+messages that match best, unless you have chosen how to sort the list.
+
+Words joined by a colon or a full stop without a space, such as `harbour:light` or `harbour.light`, are
+searched as one word. Type a space after the colon or the full stop to search for each of the words.
+
+When Niord refuses a search, for example because the text holds too many words, the error above the list
+gives the reason. The reason comes from the server and is in English.
 
 A system administrator can switch the text search to the database's own search (the setting
 _disableLucene_). The text filter then finds the messages that contain all the words you type, also
@@ -486,7 +502,8 @@ image::PrintDialog.png[Print Dialog, 360]
 
 _Print..._ prints the messages the filter has found, as a PDF. One PDF holds at most 1,000 messages:
 when the filter has found more, the dialog says so, and the first 1,000 in the order of the list are
-printed. Narrow the search to print the rest. The print dialog, _Print 2 messages_ for two messages,
+printed. Narrow the search to print the rest. When the filter has found no message, _Print..._ is
+greyed out. The print dialog, _Print 2 messages_ for two messages,
 has these settings:
 
 * _Output language_: the language the messages are printed in.
@@ -669,7 +686,8 @@ image::ImportDialog.png[Message Import Dialog, 440]
 
 _Import..._ is offered to administrators only, because it can change many messages at once. It
 reads a zip archive made by the <<export-action,Export Action>>. Click _Choose file_, or drop the
-archive on the dialog, and choose how to import it. The archive must be smaller than 50 MB, hold at most 20,000 files and folders, take at
+archive on the dialog, and choose how to import it. A file of another type is not taken, and _Result_
+says so. The archive must be smaller than 50 MB, hold at most 20,000 files and folders, take at
 most 200 MB when it is unpacked, and have a "messages.json" (the list of its messages) of at most 50 MB. Niord refuses
 a larger one and says which limit it is above: export fewer messages at a time then.
 
@@ -687,13 +705,17 @@ not have: _Ignore non-existing areas, categories and charts_, or _Create non-exi
 categories and charts_.
 
 |Message series|_If valid, preserve associated message series_ keeps a message's series when it
-belongs to the current domain; _Always assign the default series below_ puts every message in the
+belongs to a domain where you are an administrator, also when that is not the current domain. A message whose
+series does not gets the _Default message series_. _Always assign the default series below_ puts every message in the
 _Default message series_.
 
 |Tag|When you pick a tag, every imported message is added to it, beside the messages the tag already holds.
-You can pick your own private tags, the tags of the domain you work in, and the public tags. An import into
-a public tag that was made in another domain is refused.
+You can pick your own private tags, the tags of the domain you work in, and the public tags that were made
+in it. A public tag made in another domain is not listed, since only that domain can change it.
 |===
+
+The person who imports the messages is their creator, and the <<history-editor-page,history>> of each
+imported message names that person.
 
 Categories are managed by system administrators, so _Create non-existing areas, categories and charts_
 creates a category only when a system administrator imports the archive. For anyone else, a category that
@@ -735,7 +757,8 @@ a minute when the date has passed, and that publication sets off the mailing lis
 Click _Import_ to start. The import runs as a batch job in the background: the dialog shows the
 answer under _Result_. When the job has started, a system administrator also gets a _View batch job_
 link there, which opens the job on the batch job page of _Sysadmin_. When Niord refuses the archive,
-_Result_ gives the reason, for example the limit it is above, and no job is started. The list of messages is not updated by itself; search
+_Result_ gives the reason, for example the limit it is above, and no job is started. If you have closed the
+dialog by then, a notice gives the reason. The list of messages is not updated by itself; search
 again when the job has finished.
 
 [#update-selection-status-action]
@@ -760,7 +783,9 @@ Verified_. Click _Update_ and confirm to change the statuses.
 
 The statuses change together or not at all. If one of the changes is refused, for example because
 another editor changed that message after you opened the dialog, no status is changed, a message
-gives the reason, and the dialog stays open. When messages lack what verifying and publishing need
+gives the reason, and the dialog stays open. When a message's status had changed, the dialog and the
+_Selection_ view then show the status it has now, and you choose again for that message; a message whose
+status can no longer change leaves the dialog. When messages lack what verifying and publishing need
 (<<message-statuses>>), such as a title or, in a series numbered by hand, an ID, each of them is
 marked in the list with its reason.
 
@@ -831,8 +856,10 @@ At the bottom of the panel:
    message there and comment on it.
 ** _Copy_, for editors, starts a new message in the editor as a copy of this one, once you confirm
    with _Copy Message_ in the dialog _Copy Message?_. For a Notice to Mariners, the dialog also
-   offers _Include reference to copied message_. It is not offered for a cancellation warning, which
-   Niord writes itself.
+   offers _Include reference to copied message_. The copy belongs to your current domain, also when
+   the message belongs to another; choose its message series, and its type when the domain has
+   another kind of messages. _Copy_ is not offered for a cancellation warning, which Niord writes
+   itself.
 ** _Print_ prints this message, with the same dialog as the <<print-messages,Print Action>>. It is
    offered to everyone; without a role in the current domain you print with the _Standard_ report.
 ** _Add to tag…_ opens the tag picker for this message. _Add to_ followed by a tag's name adds the
@@ -872,7 +899,8 @@ A tag is one of three kinds:
 * A _private_ tag is yours: only you see it and use it.
 * A _domain_ tag belongs to a domain and is shared by everyone who works in that domain.
 * A _public_ tag is shared by every domain. A draft in it is seen in its own domain only: users of
-  other domains see it in the tag once it is published.
+  other domains see it in the tag once it is published. Every domain can filter by a public tag, but
+  only the domain it was made in can change it: its messages, its settings and its lock.
 
 A tag can have an expiry date; within an hour after it, Niord deletes the tag, but not its
 messages. A tag can also be _locked_: no messages can be added to a locked tag or removed from it.
@@ -894,9 +922,9 @@ messages it holds.
 
 When you add messages to tags, a tick shows that all the messages are in the tag, and a dash that
 some of them are. Ticking or unticking a tag adds the messages to it, or takes them out, at once.
-Locked tags are not listed then, since they cannot change. In the _Tag_ filter, ticking a tag
-filters the list by it instead, and locked tags, marked with a lock, are listed too. _Manage tags…_
-at the bottom opens the tag manager, and _Done_ closes the picker.
+Locked tags, and public tags made in another domain, are not listed then, since you cannot change
+them. In the _Tag_ filter, ticking a tag filters the list by it instead, and locked tags, marked with
+a lock, are listed too. _Manage tags…_ at the bottom opens the tag manager, and _Done_ closes the picker.
 
 The picker lists at most 1,000 tags, in the order of their names. When there may be more, a line
 above the tags says so; type part of a name in _Search tags_ to find the others. The list you pick a
@@ -924,8 +952,12 @@ others.
   changed once it is created.
 * _Copy tag_ adds a new row filled in from the tag, without its lock, for you to name and save.
 * _Delete tag_ (the bin) deletes the tag after you confirm. Its messages are not deleted.
-* _clear_, next to the number of messages, empties the tag without deleting it.
+* _clear_, next to the number of messages, empties the tag without deleting it. This cannot be undone,
+  so for a domain or public tag, which others use too, Niord asks you to confirm it first.
 
 A locked tag shows a lock instead of these actions. Click the lock, _Unlock tag_, to unlock the tag:
 you can do this with your own private tags, and an administrator with the domain and public tags as
 well. Your own private tag can also be deleted while it is locked.
+
+A public tag made in another domain is listed without the actions that change it; you can still copy
+it. To change it, switch to its domain.

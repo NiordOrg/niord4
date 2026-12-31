@@ -25,7 +25,7 @@ import { MAIN_TYPES, type MainType } from '../../../../../shared/models/main-typ
 import type { MessageType } from '../../../../messages/models/message.model';
 import { ScriptResourcesField } from '../../../components/script-resources-field/script-resources-field';
 import { PromulgationAdminApiService } from '../../../services/api/promulgation-admin-api.service';
-import { notifyRefusal } from '../../../utils/notify-refusal';
+import { RefusalNoticeService } from '../../../services/refusal-notice.service';
 import {
   PROMULGATION_ADMIN_PLUGINS,
   type PromulgationAdminPluginInputs,
@@ -98,6 +98,7 @@ export class PromulgationTypeEditor {
   private readonly api = inject(PromulgationAdminApiService);
   private readonly domainFacade = inject(DomainFacade);
   private readonly notifications = inject(NotificationService);
+  private readonly refusals = inject(RefusalNoticeService);
   private readonly transloco = inject(TranslocoService);
   private readonly language = inject(LanguageService);
 
@@ -288,11 +289,11 @@ export class PromulgationTypeEditor {
       error: (error: unknown) => {
         // Another entry opened since has a save of its own.
         if (this.model() === model) this.saving.set(false);
-        notifyRefusal(
-          this.notifications,
+        this.refusals.tell(
           error,
           'admin.promulgation.toast.saveRefused',
           add ? 'admin.promulgation.toast.createError' : 'admin.promulgation.toast.updateError',
+          this.model() === model ? undefined : payload.typeId,
         );
       },
     });

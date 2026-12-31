@@ -71,7 +71,10 @@
       "exercisesPartlyFailed": "Firing exercises updated, but {{count}} changes failed. They are tried again within the hour.",
       "exercisesPartlyFailedOne": "Firing exercises updated, but 1 change failed. It is tried again within the hour.",
       "exercisesError": "Error updating firing exercises",
-      "periodsError": "Error updating firing periods"
+      "periodsWithoutMessage": "Firing exercises updated, but {{count}} firing periods are in areas without a published firing area message. No firing exercise message is made for them.",
+      "periodsWithoutMessageOne": "Firing exercises updated, but 1 firing period is in an area without a published firing area message. No firing exercise message is made for it.",
+      "periodsError": "Error updating firing periods",
+      "periodsRefused": "The firing periods were not saved: {{detail}}"
     }
   },
   "main": {
@@ -260,6 +263,9 @@
   },
   "admin": {
     "modelLanguage": "Model language",
+    "hint": {
+      "nameNeeded": "The name is also needed in {{language}}."
+    },
     "charts": {
       "intro": "Add, modify and manage nautical charts.",
       "filterPlaceholder": "Filter charts",
@@ -513,7 +519,8 @@
     },
     "shell": {
       "overview": "Overview",
-      "batchBadgeTooltip": "{{count}} running batch jobs"
+      "batchBadgeTooltip": "{{count}} running batch jobs",
+      "aboutEntry": "About '{{entry}}': {{notice}}"
     },
     "import": {
       "fileLabel": "File",
@@ -816,6 +823,13 @@
         "searchIndex": "Search Index",
         "excludeFromMessageIndex": "Exclude messages from free-text search index"
       },
+      "hint": {
+        "seriesId": "Use only A-Z, a-z, 0-9, dot (.), underscore (_) and hyphen (-). The ID cannot be changed later."
+      },
+      "error": {
+        "seriesId": "The ID holds a character that is not allowed."
+      },
+      "invalidId": "This ID holds a character that is not allowed, and it cannot be changed. Copy the series to give it a new ID.",
       "token": {
         "year": "Year",
         "year2Digits": "Year (2 digits)",
@@ -1209,7 +1223,8 @@
         "domainsPlaceholder": "All domains",
         "properties": "Read-only Properties (JSON)",
         "params": "Default Parameters (JSON)",
-        "jsonError": "Invalid JSON"
+        "jsonError": "Invalid JSON",
+        "jsonNoObject": "The JSON must be an object, in curly brackets"
       },
       "test": {
         "legend": "Test Report",
@@ -1928,6 +1943,10 @@
         "header": "Delete user?",
         "message": "Delete user \"{{username}}\" in Keycloak?"
       },
+      "confirmLeaveOwn": {
+        "header": "Leave your own group?",
+        "message": "You are about to take yourself out of \"{{group}}\". You lose the rights the group gives you, and you may need another administrator to put you back."
+      },
       "toast": {
         "added": "User added",
         "updated": "User updated",
@@ -1936,6 +1955,7 @@
         "deleteError": "User operation failed",
         "groupsError": "The user's groups could not be loaded",
         "membershipError": "The mailing-list memberships could not be loaded",
+        "membershipRefused": "The membership was not changed: {{detail}}",
         "joinedGroup": "User joined group",
         "leftGroup": "User left group",
         "groupError": "User operation failed",
@@ -2156,6 +2176,7 @@
         "close": "Close",
         "savedUsers": "User recipients saved",
         "savedContacts": "Contact recipients saved",
+        "savedWithout": "Saved without these recipients, who no longer exist: {{recipients}}",
         "saveError": "Error saving recipients",
         "loadError": "Error loading recipients"
       },
@@ -2320,6 +2341,7 @@
         "retire": "Withdraw",
         "reactivate": "Reinstate",
         "actionFailed": "That did not go through:",
+        "actionFailedPlain": "That did not go through.",
         "members": "Messages in this issue",
         "noMembers": "No messages are in this issue.",
         "viewSwitchLabel": "Which moment this issue is shown at",
@@ -2335,6 +2357,7 @@
         "exclude": "Exclude",
         "history": "History",
         "historyCount": "{{count}} entries",
+        "historyCountOne": "{{count}} entry",
         "noHistory": "Nothing has happened to this issue yet.",
         "document": "Document",
         "noDocument": "No document",
@@ -2839,7 +2862,8 @@
         "REPORT_CHANGED": "Report changed",
         "VISIBILITY_CAPPED": "Public window closed by a later issue",
         "VISIBILITY_WINDOW_CHANGED": "Public window changed by hand",
-        "OWNER_TRANSFERRED": "Moved to another domain"
+        "OWNER_TRANSFERRED": "Moved to another domain",
+        "SETTINGS_CHANGED": "Settings changed"
       },
       "menu": {
         "export": "Export series definitions",
@@ -3021,6 +3045,9 @@
           "generated": "The document is generated.",
           "uploaded": "The uploaded document is used.",
           "uploadedAndGenerated": "The uploaded document is used where there is one, and the other languages are generated.",
+          "uploadedAndLink": "The link you entered is used where there is one, and the uploaded document for the other languages.",
+          "generatedAndLink": "The link you entered is used where there is one, and the other languages are generated.",
+          "uploadedGeneratedAndLink": "The link you entered is used where there is one, then the uploaded document, and the remaining languages are generated.",
           "link": "The document is the link you entered."
         }
       },
@@ -3179,6 +3206,7 @@
         "fileNameRequired": "The replacement must have the same file name as the published document: {{requiredFileName}}. Rename the file and upload it again.",
         "fileTooLarge": "The file is too large. It must be smaller than 50 MB.",
         "fileNameTaken": "A released document of this issue still uses that file name, and citations may point at it. Choose another name.",
+        "fileNotPdf": "The file is not a PDF. A publication’s document must be a PDF: save it as one and upload that.",
         "reportNotFound": "That report no longer exists. Pick another, or let the issue follow the series.",
         "reportParamReserved": "A parameter has a name whose value Niord sets: the week, end week, year or edition of the issue, or the messages, the page settings or another value of the document. Remove it from the parameters. The week, end week, year and edition are set under Numbering."
       },
@@ -3787,6 +3815,9 @@
         "deleteConfirm": {
           "message": "Delete tag \"{{name}}\"? This cannot be undone."
         },
+        "clearConfirm": {
+          "message": "Clear tag \"{{name}}\"? All its messages are taken out of it. This cannot be undone."
+        },
         "edit": {
           "nameLabel": "Tag Name",
           "expiryDateLabel": "Expiry Date",
@@ -3909,6 +3940,7 @@
       "publication": {
         "label": "Publication",
         "placeholder": "Search publications",
+        "edition": "edition {{edition}}",
         "more": "{{count}} more match — narrow the search to see them"
       },
       "promulgationType": {
@@ -4046,7 +4078,12 @@
       "unsaved": "Unsaved changes",
       "saved": "All changes saved",
       "preview": "Preview",
-      "reloadConfirm": "Discard unsaved changes and reload?"
+      "reloadConfirm": "Discard unsaved changes and reload?",
+      "uploading": "Uploading a file…",
+      "savesAfterUpload": "Saving when the file is uploaded…",
+      "uploadLeaveConfirm": "A file is still uploading. If you go on, it is not added to the message, and changes you have not saved are lost.",
+      "lookupLeaveConfirm": "The message ID you typed is still being looked up. If you go on, the reference is not added to the message, and changes you have not saved are lost.",
+      "saveLeaveConfirm": "The message is still being saved. If you go on, the save goes on too, and Niord tells you how it went; if it fails, your changes are lost. Go on?"
     },
     "tab": {
       "ariaLabel": "Editor views",
@@ -4079,6 +4116,8 @@
         "add": "Add reference",
         "remove": "Remove reference",
         "newRow": "New reference",
+        "unknownId": "Niord finds no message with this ID, so the reference is not saved.",
+        "leftOut": "Reference left out of the saved message, as Niord did not find its message: {{ids}}",
         "empty": "No references",
         "type": "Type",
         "messageIdPlaceholder": "Message ID",
@@ -4170,6 +4209,9 @@
       "success": "Message saved",
       "error": "Error saving message",
       "refused": "The message was not saved: {{detail}}",
+      "channelsWithoutText": "Not stored, because it has no text: {{channels}}",
+      "sessionEnded": "The message was not saved: your session has ended.",
+      "sessionEndedHelp": "To keep your changes, open Niord in another browser tab, log in there, and copy them over. They are lost if you log in or reload in this tab.",
       "revertsToDraft": "Saving reverts this message to Draft",
       "verifiedAccept": "Save",
       "verifiedReject": "Cancel"
@@ -4251,6 +4293,7 @@
         "prose": "Please confirm publication of this message.",
         "cascadeLabel": "Also cancel the referenced messages"
       },
+      "noAreaWarning": "This message has no area. It will be missing from public lists that are shown by region.",
       "cancelDialog": {
         "header": "Cancel message",
         "prose": "Please confirm cancellation of this message.",
@@ -4260,7 +4303,8 @@
       "field": {
         "type": "Type",
         "series": "Message Series",
-        "title": "Title"
+        "title": "Title",
+        "channelWithoutText": "{{channel}} (tick it and write its text)"
       },
       "toast": {
         "verified": "Message verified",
@@ -4282,6 +4326,7 @@
         "cancelFailed": "Cancellation failed",
         "revertFailed": "Could not revert to draft",
         "lookupFailed": "Could not look up referenced messages",
+        "busy": "The status was not changed: Niord is still working on another change. Try again in a moment.",
         "refused": "Not changed: {{detail}}",
         "refusedReloaded": "Not changed: {{detail}} The message has been reloaded."
       },

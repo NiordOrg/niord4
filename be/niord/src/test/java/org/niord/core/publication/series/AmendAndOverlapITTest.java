@@ -60,6 +60,9 @@ public class AmendAndOverlapITTest extends ITTest {
     IssueLifecycleService lifecycle;
 
     @Autowired
+    IssueEditService editService;
+
+    @Autowired
     IssuePublishService publishService;
 
     @Autowired
@@ -554,6 +557,198 @@ public class AmendAndOverlapITTest extends ITTest {
         PublicationIssue predecessor = em.find(PublicationIssue.class, first.getId());
         assertEquals(takeover.getTime() - 1, predecessor.getPublicTo().getTime(),
                 "the windows meet exactly: no gap, and never two current editions");
+    }
+
+    /**
+     * In a series that selects its messages by period, the new edition is for the period of the issue it replaces.
+     *
+     * With no period it listed every message the criteria had ever matched, and nothing could be published from it.
+     */
+    @Test
+    @Transactional
+    public void aNewEditionTakesThePeriodOfTheIssueItReplaces() {
+        for (SeriesCadence cadence : List.of(SeriesCadence.WEEKLY, SeriesCadence.NONE)) {
+            PublicationSeries s = series(TimeRelation.PUBLISHED_IN_INTERVAL);
+            s.setCadence(cadence);
+            PublicationIssue first = publishedIssue(s, PUT_BACK_FROM, PUT_BACK_CLOSE);
+
+            PublicationIssue edition = lifecycle.newEdition(first, null, user());
+            em.flush();
+
+            assertEquals(PUT_BACK_FROM, edition.getIntervalFrom(), cadence + ": the period start");
+            assertEquals(PUT_BACK_CLOSE, edition.getIntervalTo(), cadence + ": the planned cut-off");
+            assertEquals(IntervalBoundSource.STAMPED, edition.getIntervalFromSource());
+            assertEquals(IntervalBoundSource.STAMPED, edition.getIntervalToSource());
+            assertEquals(first.getWeek(), edition.getWeek(), "the week it is numbered by");
+        }
+    }
+
+    /** The period can be typed as well: only the replaced issue gives way, a neighbour or another new issue does not. */
+    @BindsRule({"I-8"})
+    @Test
+    @Transactional
+    public void onlyTheNewEditionMayBeMovedIntoTheReplacedIssuesPeriod() {
+        PublicationSeries s = series(TimeRelation.PUBLISHED_IN_INTERVAL);
+        PublicationIssue before = publishedIssue(s, new Date(PUT_BACK_FROM.getTime() - WEEK), PUT_BACK_FROM);
+        PublicationIssue first = publishedIssue(s, PUT_BACK_FROM, PUT_BACK_CLOSE);
+        PublicationIssue edition = lifecycle.newEdition(first, PUT_BACK_CLOSE, user());
+        em.flush();
+        assertEquals(PUT_BACK_CLOSE, edition.getIntervalFrom(), "a start that is given is kept");
+
+        move(edition, PUT_BACK_FROM, PUT_BACK_CLOSE);
+        assertEquals(PUT_BACK_FROM, edition.getIntervalFrom());
+        assertEquals(PUT_BACK_CLOSE, edition.getIntervalTo());
+
+        assertMoveRefused(edition, new Date(PUT_BACK_FROM.getTime() - WEEK / 2), before);
+        PublicationIssue unrelated = lifecycle.create(s, PUT_BACK_CLOSE, IntervalBoundSource.STAMPED, user());
+        em.flush();
+        assertMoveRefused(unrelated, PUT_BACK_FROM, first);
+    }
+
+    /** An edition of an edition is for the same period too, beside both the issues before it. */
+    @Test
+    @Transactional
+    public void aThirdEditionTakesThePeriodAsWell() {
+        PublicationSeries s = series(TimeRelation.PUBLISHED_IN_INTERVAL);
+        PublicationIssue first = publishedIssue(s, PUT_BACK_FROM, PUT_BACK_CLOSE);
+        PublicationIssue second = lifecycle.newEdition(first, null, user());
+        em.flush();
+        Date earlier = new Date(PUT_BACK_CLOSE.getTime() - 3_600_000L);
+        publishAt(second, earlier);
+        assertTookOver(second, first);
+
+        PublicationIssue third = lifecycle.newEdition(em.find(PublicationIssue.class, second.getId()), null, user());
+        em.flush();
+        assertEquals(PUT_BACK_FROM, third.getIntervalFrom());
+        assertEquals(earlier, third.getIntervalTo());
+        move(third, new Date(PUT_BACK_FROM.getTime() + 60_000L), PUT_BACK_CLOSE);
+
+        // The first issue has its new edition already, and that one covers the period now
+        IssueLifecycleService.TransitionRefusedException e =
+                assertThrows(IssueLifecycleService.TransitionRefusedException.class,
+                        () -> lifecycle.newEdition(em.find(PublicationIssue.class, first.getId()), null, user()));
+        assertEquals("ISSUE_INTERVAL_OVERLAP", e.code());
+    }
+
+    /**
+     * An edition stamped before the issue it replaces takes that issue's place at the moment it is released.
+     *
+     * The replaced issue has the later cut-off, which must not end the edition's public period; and the issue that
+     * comes next ends the edition's period, not the replaced issue's a second time.
+     */
+    @Test
+    @Transactional
+    public void anEditionStampedBeforeTheIssueItReplacesBecomesTheCurrentOne() {
+        PublicationSeries s = series(TimeRelation.PUBLISHED_IN_INTERVAL);
+        PublicationIssue before = publishedIssue(s, new Date(PUT_BACK_FROM.getTime() - WEEK), PUT_BACK_FROM);
+        PublicationIssue first = publishedIssue(s, PUT_BACK_FROM, PUT_BACK_CLOSE);
+        Date beforeEnded = before.getPublicTo();
+        Date firstOpened = first.getPublicFrom();
+        assertEquals(PUT_BACK_CLOSE.getTime() - 1, beforeEnded.getTime());
+
+        PublicationIssue edition = lifecycle.newEdition(first, null, user());
+        em.flush();
+        publishAt(edition, new Date(PUT_BACK_CLOSE.getTime() - 3_600_000L));
+
+        assertTookOver(edition, first);
+        assertEquals(firstOpened, first.getPublicFrom());
+        assertEquals(beforeEnded, before.getPublicTo(), "the issue before the two is not touched");
+
+        Date replacedEnded = first.getPublicTo();
+        Date later = new Date(PUT_BACK_CLOSE.getTime() + WEEK);
+        PublicationIssue next = publishedIssue(s, PUT_BACK_CLOSE, later);
+        assertEquals(later.getTime() - 1, edition.getPublicTo().getTime(), "the next issue follows the edition");
+        assertEquals(replacedEnded, first.getPublicTo(), "and not the issue the edition replaced");
+        assertNull(next.getPublicTo());
+    }
+
+    /** The edition goes out at the replaced issue's own cut-off, or later, and takes its place on the public site then. */
+    @Test
+    @Transactional
+    public void aNewEditionIsPublishedAtTheCutoffOfTheIssueItReplaces() {
+        PublicationSeries s = series(TimeRelation.PUBLISHED_IN_INTERVAL);
+        PublicationIssue before = publishedIssue(s, new Date(PUT_BACK_FROM.getTime() - WEEK), PUT_BACK_FROM);
+        PublicationIssue first = publishedIssue(s, PUT_BACK_FROM, PUT_BACK_CLOSE);
+        Date beforeEnded = before.getPublicTo();
+
+        PublicationIssue edition = lifecycle.newEdition(first, null, user());
+        em.flush();
+        publishAt(edition, PUT_BACK_CLOSE);
+        assertEquals(PUT_BACK_CLOSE, edition.getCutoffStampedAt());
+        assertTookOver(edition, first);
+        assertEquals(beforeEnded, before.getPublicTo(), "the issue before the two is not touched");
+        Date firstEnded = first.getPublicTo();
+
+        // An edition of the edition closes later than it, so the two cut-offs part their public periods
+        PublicationIssue third = lifecycle.newEdition(edition, null, user());
+        em.flush();
+        Date later = new Date(PUT_BACK_CLOSE.getTime() + 3_600_000L);
+        publishAt(third, later);
+        assertEquals(later, third.getPublicFrom());
+        assertNull(third.getPublicTo());
+        assertEquals(later.getTime() - 1, edition.getPublicTo().getTime());
+        assertEquals(firstEnded, first.getPublicTo());
+
+        // The next issue follows the third edition alone
+        Date nextClose = new Date(PUT_BACK_CLOSE.getTime() + WEEK);
+        PublicationIssue next = publishedIssue(s, later, nextClose);
+        assertEquals(nextClose.getTime() - 1, third.getPublicTo().getTime());
+        assertEquals(firstEnded, first.getPublicTo());
+        assertNull(next.getPublicTo());
+
+        // It is a successor, not of the same period, so an edition still may not reach past it
+        PublicationIssue fourth = lifecycle.newEdition(third, null, user());
+        em.flush();
+        IssueLifecycleService.TransitionRefusedException e =
+                assertThrows(IssueLifecycleService.TransitionRefusedException.class,
+                        () -> publishAt(fourth, nextClose));
+        assertEquals("CUTOFF_AFTER_SUCCESSOR", e.code());
+    }
+
+    /** With one cut-off for two issues, the next issue ends the public period of the edition and not of the first. */
+    @Test
+    @Transactional
+    public void theNextIssueEndsTheEditionThatSharesACutoff() {
+        PublicationSeries s = series(TimeRelation.PUBLISHED_IN_INTERVAL);
+        PublicationIssue first = publishedIssue(s, PUT_BACK_FROM, PUT_BACK_CLOSE);
+        PublicationIssue edition = lifecycle.newEdition(first, null, user());
+        em.flush();
+        publishAt(edition, PUT_BACK_CLOSE);
+        Date firstEnded = first.getPublicTo();
+
+        Date nextClose = new Date(PUT_BACK_CLOSE.getTime() + WEEK);
+        PublicationIssue next = publishedIssue(s, PUT_BACK_CLOSE, nextClose);
+        assertEquals(nextClose.getTime() - 1, edition.getPublicTo().getTime());
+        assertEquals(firstEnded, first.getPublicTo());
+        assertNull(next.getPublicTo());
+    }
+
+    private void publishAt(PublicationIssue issue, Date cutoff) {
+        publishService.publish(issue.getId(), new IssuePublishService.PublishRequest(
+                IssuePublishService.PublishRequest.ALL_WARNINGS, user(), cutoff));
+        em.flush();
+    }
+
+    /** The edition is current from its release and has no end; the replaced issue ends a millisecond before. */
+    private void assertTookOver(PublicationIssue edition, PublicationIssue replaced) {
+        assertEquals(IssueStatus.PUBLISHED, edition.getStatus());
+        assertNull(edition.getPublicTo(), "current until something follows it");
+        assertEquals(edition.getPublishedAt(), edition.getPublicFrom(), "current from its release");
+        assertEquals(edition.getPublishedAt().getTime() - 1, replaced.getPublicTo().getTime());
+    }
+
+    private void move(PublicationIssue issue, Date from, Date to) {
+        editService.update(issue, new IssueEditService.IssueEdit(null, from, to, null), user());
+        em.flush();
+    }
+
+    private void assertMoveRefused(PublicationIssue issue, Date from, PublicationIssue covering) {
+        IssueLifecycleService.TransitionRefusedException e =
+                assertThrows(IssueLifecycleService.TransitionRefusedException.class,
+                        () -> editService.update(issue, new IssueEditService.IssueEdit(null, from, null, null),
+                                user()));
+        assertEquals("ISSUE_INTERVAL_OVERLAP", e.code());
+        assertTrue(e.getMessage().contains(covering.getPublicId()), "the refusal names the covering issue");
     }
 
     /** The supersede is audited on the edition it replaces. */

@@ -294,6 +294,11 @@ describe('NiordIntegrationEditor', () => {
       host.model.set(model);
       fixture.detectChanges();
     };
-    expectLateSaveKeepsToItsEntry({ editor, httpTesting, show }, ADD_MODEL);
+    const url = 'https://niord.example.org';
+    expectLateSaveKeepsToItsEntry(
+      { editor, httpTesting, show },
+      { ...ADD_MODEL, integration: { ...ADD_MODEL.integration, url } },
+      url,
+    );
   });
 });

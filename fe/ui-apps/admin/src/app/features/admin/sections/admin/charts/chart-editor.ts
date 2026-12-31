@@ -34,7 +34,7 @@ import {
   type GeometryFeatureCollection,
 } from '../../../../../shared/models/geometry.model';
 import { Chart, ChartsAdminApiService } from '../../../services/api/charts-admin-api.service';
-import { notifyRefusal } from '../../../utils/notify-refusal';
+import { RefusalNoticeService } from '../../../services/refusal-notice.service';
 
 export interface ChartEditorModel {
   readonly mode: 'add' | 'edit';
@@ -102,6 +102,7 @@ interface ChartFormModel {
 export class ChartEditor {
   private readonly api = inject(ChartsAdminApiService);
   private readonly notifications = inject(NotificationService);
+  private readonly refusals = inject(RefusalNoticeService);
   private readonly config = inject(APP_CONFIG);
   private readonly domain = inject(DomainFacade);
 
@@ -300,11 +301,11 @@ export class ChartEditor {
       error: (error: unknown) => {
         // Another entry opened since has a save of its own.
         if (this.model() === model) this.saving.set(false);
-        notifyRefusal(
-          this.notifications,
+        this.refusals.tell(
           error,
           'admin.charts.toast.saveRefused',
           'admin.charts.toast.saveError',
+          this.model() === model ? undefined : chart.chartNumber,
         );
       },
     });

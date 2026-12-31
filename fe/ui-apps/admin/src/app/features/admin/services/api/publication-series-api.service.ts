@@ -1266,6 +1266,7 @@ export const ISSUE_AUDIT_ACTIONS = [
   'SERIES_ACTIVATED',
   'SERIES_RETIRED',
   'OWNER_TRANSFERRED',
+  'SETTINGS_CHANGED',
 ] as const;
 export type IssueAuditAction = (typeof ISSUE_AUDIT_ACTIONS)[number];
 
@@ -2495,15 +2496,21 @@ export class PublicationSeriesApiService {
    * choosing that moment was, until this parameter existed, shown warnings about
    * the one they had just declined. Omitted means now, as it does on the release
    * itself.
+   *
+   * `lang` is the language the messages and issues in the rows are named in.
    */
   publishChecklist(
     publicId: string,
     allowFuture = false,
     cutoff?: number,
+    lang?: string,
   ): Observable<PublishChecklist> {
     const params: Record<string, string | boolean> = { allowFuture };
     if (cutoff !== undefined) {
       params['cutoff'] = String(cutoff);
+    }
+    if (lang) {
+      params['lang'] = lang;
     }
     return this.http
       .get<PublishChecklist>(

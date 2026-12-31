@@ -29,8 +29,9 @@ import {
   CategoriesAdminApiService,
 } from '../../../services/api/categories-admin-api.service';
 import { LocalizedTextInput } from '../../../components/localized-text-input/localized-text-input';
+import { RequiredNameHint } from '../../../components/required-name-hint/required-name-hint';
 import { EDITOR_FIELD_CANDIDATES } from '../../../utils/editor-field-candidates';
-import { notifyRefusal } from '../../../utils/notify-refusal';
+import { RefusalNoticeService } from '../../../services/refusal-notice.service';
 import { CategoryTemplateResultDialog } from './category-template-result-dialog';
 
 export interface CategoryEditorModel {
@@ -87,6 +88,7 @@ const EMPTY: CategoryFormModel = {
   imports: [
     FormField,
     LocalizedTextInput,
+    RequiredNameHint,
     EditorFieldsGrid,
     DomainMultiselectField,
     TemplateParamsField,
@@ -101,6 +103,7 @@ const EMPTY: CategoryFormModel = {
 export class CategoryEditor {
   private readonly api = inject(CategoriesAdminApiService);
   private readonly notifications = inject(NotificationService);
+  private readonly refusals = inject(RefusalNoticeService);
   private readonly language = inject(LanguageService);
 
   /** `undefined` = nothing selected (empty pane); the page owns which category is being edited. */
@@ -122,6 +125,7 @@ export class CategoryEditor {
   protected readonly stdTemplateFieldCandidates = STD_TEMPLATE_FIELDS;
   protected readonly categoryTypes = CATEGORY_TYPES;
   protected readonly languages = this.language.modelLanguages;
+  protected readonly defaultLanguage = this.language.defaultLanguage;
 
   private readonly formModel = signal<CategoryFormModel>(EMPTY);
   protected readonly form = form(this.formModel);
@@ -134,6 +138,9 @@ export class CategoryEditor {
   protected readonly scriptResourcePaths = signal<readonly string[]>([]);
 
   protected readonly names = computed(() => this.formModel().names);
+  protected readonly nameEntries = computed(() =>
+    Object.entries(this.names()).map(([lang, name]) => ({ lang, name })),
+  );
   protected readonly isTemplate = computed(() => this.formModel().type === 'TEMPLATE');
   /** Read-only parent name shown in add-mode only (reparent is drag-and-drop only). */
   protected readonly parentName = computed<string>(
@@ -260,11 +267,11 @@ export class CategoryEditor {
       error: (error: unknown) => {
         // Another entry opened since has a save of its own.
         if (this.model() === model) this.saving.set(false);
-        notifyRefusal(
-          this.notifications,
+        this.refusals.tell(
           error,
           'admin.categories.toast.saveRefused',
           'admin.categories.toast.saveError',
+          this.model() === model ? undefined : category.descs?.[0]?.name,
         );
       },
     });

@@ -92,6 +92,9 @@ const PRIORITY_MAX = 2147483647;
 /** The width of a category's name and description columns: varchar(255). */
 const TEXT_MAX = 255;
 
+/** What the import reads, as the file input's `accept` names it. */
+const IMPORT_FILE_TYPE = '.json';
+
 /** The error kinds of the form's own rules, read to show their sentences. */
 const NAME_REQUIRED = 'nameRequired';
 const WHOLE_NUMBER = 'wholeNumber';
@@ -646,6 +649,14 @@ export class PublicationCategoriesTab {
     // Cleared either way, so the same file can be chosen again after a failure.
     input.value = '';
     if (!file) {
+      return;
+    }
+    // The file window offers these, but any file can be chosen in it.
+    if (!file.name.toLowerCase().endsWith(IMPORT_FILE_TYPE)) {
+      this.notifications.error('admin.import.wrongType', {
+        fileName: file.name,
+        types: IMPORT_FILE_TYPE,
+      });
       return;
     }
     this.importing.set(true);

@@ -10,6 +10,7 @@ import { Icon } from '../../../../shared/icons/icon';
 import type { Message, MessageStatus } from '../../../messages/models/message.model';
 import { EditorFacade } from '../../services/editor-facade';
 import { MessageStatusService } from '../../services/message-status.service';
+import { isWarningWithoutArea } from '../../util/message-publish-validation.util';
 import { PublishConfirmDialog } from '../publish-confirm-dialog/publish-confirm-dialog';
 import { LocaleDatePipe } from '../../../../shared/pipes/locale-date.pipe';
 
@@ -36,7 +37,8 @@ const SPINE: readonly MessageStatus[] = ['DRAFT', 'VERIFIED', 'PUBLISHED'];
  * (from Verified), and the un-verify step-back on the clickable Draft node while Verified. Delete,
  * Cancel and Copy live on the Status page, not here. The stepper is informational for everyone who
  * can open the editor; the action is gated on `isEditor` and disabled while the editor holds
- * unsaved changes (`hasUnsavedChanges`: an edit not undone, or a message never saved).
+ * unsaved changes (`hasUnsavedChanges`: an edit not undone, or a message never saved) and while a
+ * status change runs, of this message or of one left since (the status service's `busy`).
  * All transitions/validation route through the shared {@link MessageStatusService}.
  */
 @Component({
@@ -65,7 +67,7 @@ const SPINE: readonly MessageStatus[] = ['DRAFT', 'VERIFIED', 'PUBLISHED'];
                   class="flex items-center gap-1.5 rounded px-0.5 hover:opacity-100"
                   [class.opacity-55]="node.state === 'done'"
                   [class.opacity-40]="node.state === 'upcoming'"
-                  [disabled]="facade.hasUnsavedChanges()"
+                  [disabled]="actionsDisabled()"
                   [title]="'editor.status.action.revertToDraft' | transloco"
                   [attr.aria-label]="'editor.status.action.revertToDraft' | transloco"
                   (click)="confirmRevert()"
@@ -91,7 +93,7 @@ const SPINE: readonly MessageStatus[] = ['DRAFT', 'VERIFIED', 'PUBLISHED'];
               <button
                 type="button"
                 class="btn-primary ml-auto"
-                [disabled]="facade.hasUnsavedChanges()"
+                [disabled]="actionsDisabled()"
                 (click)="confirmVerify()"
               >
                 <app-icon name="lucideCheck" />
@@ -102,7 +104,7 @@ const SPINE: readonly MessageStatus[] = ['DRAFT', 'VERIFIED', 'PUBLISHED'];
               <button
                 type="button"
                 class="btn-primary ml-auto"
-                [disabled]="facade.hasUnsavedChanges()"
+                [disabled]="actionsDisabled()"
                 (click)="openPublish()"
               >
                 <app-icon name="lucideSend" />
@@ -157,6 +159,7 @@ const SPINE: readonly MessageStatus[] = ['DRAFT', 'VERIFIED', 'PUBLISHED'];
     <app-publish-confirm-dialog
       [(visible)]="publishVisible"
       [referencedMessages]="references()"
+      [withoutArea]="withoutArea()"
       (confirmed)="statusService.publish($event)"
     />
   `,
@@ -173,9 +176,21 @@ export class StatusFlow {
   protected readonly status = computed<MessageStatus | undefined>(
     () => this.facade.message()?.status,
   );
+  /**
+   * As on the Status page: every action waits while there are unsaved changes, a file uploads or a
+   * status change runs.
+   */
+  protected readonly actionsDisabled = computed<boolean>(
+    () => this.facade.hasUnsavedChanges() || this.facade.uploading() || this.statusService.busy(),
+  );
   protected readonly scheduled = computed<boolean>(() => !!this.facade.message()?.publishDateFrom);
   protected readonly publishDateFrom = computed<string | undefined>(
     () => this.facade.message()?.publishDateFrom,
+  );
+
+  /** Verifying and publishing warn about it, and refuse nothing. */
+  protected readonly withoutArea = computed<boolean>(() =>
+    isWarningWithoutArea(this.facade.message()),
   );
 
   protected readonly references = signal<readonly Message[]>([]);
@@ -236,6 +251,9 @@ export class StatusFlow {
     }
     this.confirm.confirmNeutral({
       message: this.transloco.translate('editor.status.confirm.verify'),
+      warning: this.withoutArea()
+        ? this.transloco.translate('editor.status.noAreaWarning')
+        : undefined,
       acceptLabel: this.transloco.translate('editor.status.verify_msg'),
       rejectLabel: this.transloco.translate('term.cancel'),
       accept: () => this.statusService.verify(),

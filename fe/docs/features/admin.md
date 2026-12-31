@@ -69,7 +69,15 @@ cannot wipe unsaved input. Save is gated on the serialized-baseline comparison o
 failed save keeps the drawer open with the values intact. `[dirty]` on `<app-drawer>` arms the
 discard prompt on every close path (button, ✕, Esc, backdrop). A drawer can be closed while its save
 runs and opened on another entry, so `saved` carries the model that was saved: the page closes the
-drawer only while that model is the open one, and loads the list again either way.
+drawer only while that model is the open one, and loads the list again either way. A save that fails
+then names its entry in the toast ("About '101': …"): the editors tell a failed save through
+`RefusalNoticeService` (`features/admin/services/`), with the entry's name when the entry is no longer
+the one shown. The saves of a user, a contact, a setting and the publications have texts of their own,
+which do not name it.
+
+A row opens as the list last read it. In Users and Contacts the pencil therefore waits, after a save,
+until the list has been read again: a row from before the save would, saved again, undo it. It stays
+enabled with `aria-disabled`, so that the closing drawer can give it the focus back.
 
 **Text limits.** A text input whose database column has a limit carries `<app-length-counter>`
 under it, "n of max characters": the category, series and one-off names and the category
@@ -78,6 +86,11 @@ series' short and NAVTEX formats (255), a dictionary value and long version (1,0
 setting (1,998, since the value is stored as JSON with its two quotes in the column's 2,000). Nothing
 is cut: a longer text stays in the field, the line turns red and says by how much, and Save waits
 until it fits. The backend answers a longer value that still arrives with 400 naming the limit.
+
+**A required name.** Where Save, or OK, asks for the name in one language (the default one for areas,
+sources and template categories; the first of the configured list for mailing lists and template
+parameters), `<app-required-name-hint>` under the name inputs names that language while only another
+one is filled.
 
 **Per-language text** follows the configured language list in either of two shapes, and the
 difference is load-bearing. Sources and Mailing lists pad the record's descs to every configured language in
@@ -201,9 +214,14 @@ Toolbar and tree:
   loaded parent drives the sorting inheritance above. Add is disabled while a node is selected but
   its detail has not arrived, so a new area can never be parented against a stale record.
 - **Move up / down** reorder siblings and are enabled only while editing an existing area with no
-  unsaved changes. Re-parenting is drag-only: dropping on a node moves the area under it, dropping
+  unsaved changes. Quick clicks are sent one after another, since the server refuses the later of two
+  that cross (409). Re-parenting is drag-only: dropping on a node moves the area under it, dropping
   on empty space moves it to the root, and a confirm names the target parent or the root. A drop on
-  one of the node's own descendants asks and sends nothing, and a toast says why.
+  one of the node's own descendants asks and sends nothing, and a toast says why. The move closes the
+  editor when it holds the moved area or one below it, which was read with its old parents, or an
+  inactive area that is the new parent or stands above it, which the server makes active: a save of
+  what was read before would undo either. Unsaved changes there are asked about first; the editor of
+  any other area stays open as it is.
 - Every mutation refetches the tree — the server is the authority on the resulting order.
 
 Cog actions:
@@ -258,8 +276,8 @@ on the client; the realm holds operators, not end users, so one fetch is fine.
   toolbar (the URL and realm come from the live Keycloak adapter, with `niord` as a last-resort
   realm fallback).
 - The password field is **write-only**: blank means unchanged and stays off the wire. The three
-  required-action checkboxes (update profile, update password, verify email) are sent **on create
-  only**; they cannot be re-applied through this form. A password sent together with
+  required-action checkboxes (update profile, update password, verify email) are shown and sent **on
+  create only**; they cannot be re-applied through this form. A password sent together with
   `UPDATE_PASSWORD` is set as a temporary one, so Keycloak asks for a new one at the first sign-in.
   A password sent without actions, as on every edit, is temporary too while the account still has
   `UPDATE_PASSWORD` pending, so the user is still asked; a request that names actions decides by those.
@@ -280,7 +298,9 @@ on the client; the realm holds operators, not end users, so one fetch is fine.
   server-side, so switching domain changes which groups and memberships are visible. Only active
   groups can be joined; groups the user already belongs to are pruned from the available tree, but
   a joined parent's still-unjoined children surface in its place. Re-parenting groups is not
-  possible here. A join or leave that is not carried out is never shown as done: the backend
+  possible here. Leaving a group asks first when the open user is the one signed in, by username, since
+  it can take away the right to join again; anybody else leaves at once. A join or leave that is not
+  carried out is never shown as done: the backend
   answers 403 (the group or the user is above the caller's own roles, or Keycloak refused), 404 (no
   such user or group) or 502 (Keycloak failed or could not be reached) with a sentence, which the
   error toast shows.
@@ -289,7 +309,8 @@ on the client; the realm holds operators, not end users, so one fetch is fine.
   domain. Saving or deleting a user who holds more than the caller is refused (403) with a sentence,
   which the toast shows; the list does not mark such users beforehand.
 - The **Mailing lists** tab toggles membership by `username`; a successful toggle is quiet and
-  re-resolves the flags.
+  re-resolves the flags, and a failed one says so with the server's reason. While a join or leave runs,
+  a second click on the same list, or on any group, does nothing: the server would refuse it.
 
 ### Contacts
 
@@ -346,7 +367,9 @@ admins. Users and contacts are separate dual-list transfers, each with its own S
 **authoritative bulk replace** of that side's selection. The drawer shows nobody until the
 recipients have loaded; closing it, or opening another list, ends the reads still in flight, so a
 late answer never puts one list's recipients in the drawer, or with Save in the list, of another.
-A Save counts what it sent as saved: a change made while it runs stays an unsaved change.
+A Save shows what the server answers that it stored, and a change made while it runs stays an unsaved
+change. The server leaves out a user or contact deleted meanwhile, so the toast names whoever was sent
+and not stored.
 Saving toasts and keeps the drawer open so both sides can be worked in one visit; an unsaved
 selection on either side guards the close. The bulk add-all and remove-all buttons are deliberately
 **filter-aware** — they move the currently filtered subset and show its count, never the whole list.
@@ -404,7 +427,8 @@ field nothing in the product could extend.
   them rather than with a guess. A refused delete leaves the editor open.
 - Import does not use the shared drop dialog: it confirms first, naming what the file overwrites
   (every category the file names is rewritten field for field; one that exists only here is left
-  standing), then opens the picker. The upload runs as a batch job, so the toast reports acceptance,
+  standing), then opens the picker. A file that is not `.json` is not uploaded, with the shared
+  dialog's text. The upload runs as a batch job, so the toast reports acceptance,
   not completion.
 
 ## Where the code lives

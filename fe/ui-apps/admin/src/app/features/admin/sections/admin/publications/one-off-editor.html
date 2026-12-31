@@ -6,7 +6,7 @@
   [dirty]="changed()"
   initialFocus="first"
   (closed)="closed.emit()"
-  (hidden)="hidden.emit()"
+  (hidden)="saves.drawerHidden()"
 >
   @if (model()) {
     <form (submit)="$event.preventDefault(); save()" class="flex min-w-0 flex-col gap-5">
@@ -136,6 +136,7 @@
                 <label class="btn-secondary cursor-pointer text-xs">
                   <input
                     type="file"
+                    accept="application/pdf,.pdf"
                     class="sr-only"
                     [disabled]="uploading() || !writable()"
                     (change)="onFileChosen(row.lang, $event)"

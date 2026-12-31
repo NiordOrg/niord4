@@ -2,10 +2,12 @@ import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { Component, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
+import { TranslocoService } from '@jsverse/transloco';
 import { afterEach, describe, expect, it } from 'vitest';
 
 import { APP_CONFIG } from '../../../../../core/config/app-config.token';
 import { DomainFacade } from '../../../../../core/domain/facades/domain.facade';
+import { LanguageSettingsService } from '../../../../../core/i18n/language-settings.service';
 import { NotificationService } from '../../../../../core/notifications/notification.service';
 import { provideTestTransloco } from '../../../../../shared/testing/transloco-testing';
 import { expectLateSaveKeepsToItsEntry } from '../../../../../shared/testing/late-save-testing';
@@ -105,6 +107,35 @@ describe('MailingListEditor', () => {
 
     internals.form.descs[0].name().value.set('Navwarn');
     expect(internals.saveDisabled()).toBe(false); // id + first name present
+  });
+
+  it('says that the first language needs a name while only another language has one', () => {
+    const { fixture, host } = setup();
+    // The list asks for the first language of the configuration, whatever the default one is.
+    TestBed.inject(LanguageSettingsService).configure({
+      modelLanguages: ['da', 'en'],
+      defaultLanguage: 'en',
+    });
+    TestBed.inject(TranslocoService).setTranslation(
+      { 'admin.hint.nameNeeded': 'needed in {{language}}' },
+      'en',
+    );
+    host.model.set({ mode: 'add', mailingList: { mailingListId: 'nm', active: true, descs: [] } });
+    fixture.detectChanges();
+    const editor = editorOf(fixture);
+    const text = () => {
+      fixture.detectChanges();
+      return document.body.textContent;
+    };
+    expect(text()).not.toContain('needed in');
+
+    editor.form.descs[1].name().value.set('Navwarn');
+    expect(editor.saveDisabled()).toBe(true);
+    expect(text()).toContain('needed in DA');
+
+    editor.form.descs[0].name().value.set('Farvandsefterretninger');
+    expect(editor.saveDisabled()).toBe(false);
+    expect(text()).not.toContain('needed in');
   });
 
   it('add mode POSTs create; a successful save emits saved', () => {
@@ -363,6 +394,7 @@ describe('MailingListEditor', () => {
     expectLateSaveKeepsToItsEntry(
       { editor, httpTesting, show },
       { mode: 'edit', mailingList: { mailingListId: 'nm', active: true, descs: [] } },
+      'nm',
     );
   });
 });

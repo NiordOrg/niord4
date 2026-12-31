@@ -28,6 +28,12 @@ open it with the pencil next to a row, or with the button that adds a new record
 cross at the top of the drawer, closes it; when you have changed something, Niord asks before it
 throws your changes away. The _Areas_ section edits beside its tree instead.
 
+In most sections, when a save fails after you have closed its editor or opened another record, the message
+begins with the name of the record it is about, for example "About '101': The chart was not saved: …".
+
+When Niord refuses a save or another action, the message often gives a reason that comes from the
+server. Such a reason is in English, whatever language you have chosen for the pages.
+
 [#admin-page-access]
 === Who Can Use the Admin Area
 

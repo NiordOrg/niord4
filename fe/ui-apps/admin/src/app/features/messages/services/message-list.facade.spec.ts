@@ -155,6 +155,34 @@ describe('MessageListFacade', () => {
     expect(facade.loading()).toBe(false);
   });
 
+  it('has found nothing only once a search was answered without a message', () => {
+    const { facade, filter, shell, emitNext, emitError } = setup();
+    expect(facade.foundNothing()).toBe(false);
+    filter.requestParams.set('a=1');
+    TestBed.tick();
+    flushDebounce();
+    expect(facade.foundNothing()).toBe(false);
+    emitNext({ data: [], total: 0 });
+    expect(facade.foundNothing()).toBe(true);
+
+    filter.requestParams.set('a=2');
+    TestBed.tick();
+    flushDebounce();
+    expect(facade.foundNothing()).toBe(false);
+    emitError(new Error('down'));
+    expect(facade.foundNothing()).toBe(false);
+
+    facade.retry();
+    emitNext({ data: [{ id: 'a' } as Message], total: 1 });
+    expect(facade.foundNothing()).toBe(false);
+
+    // A switch to the map clears the list, whose next search is still to come.
+    shell.isMap.set(true);
+    TestBed.tick();
+    expect(facade.total()).toBe(0);
+    expect(facade.foundNothing()).toBe(false);
+  });
+
   it('gates: no search fires when requiresSearch is false', () => {
     const { filter, api } = setup({ requiresSearch: false });
 
@@ -525,6 +553,29 @@ describe('MessageListFacade', () => {
     expect(api.searchMessages).toHaveBeenCalledTimes(4);
     expect(api.searchMessages).toHaveBeenLastCalledWith('q=x', 2, 200, expect.anything());
     expect(facade.page()).toBe(2);
+  });
+
+  it('tells a failed further page from a failed first page', () => {
+    const { facade, filter, emitNext, emitError } = setup();
+    flushDebounce();
+    emitNext({ data: makeMessages(['m1']), total: 3, page: 0, size: 1 } as MessageSearchResult);
+    expect(facade.moreFailed()).toBe(false);
+
+    facade.loadMore();
+    emitError(new Error('boom'));
+    expect(facade.moreFailed()).toBe(true);
+
+    facade.retry();
+    expect(facade.moreFailed()).toBe(false);
+    emitError(new Error('boom'));
+    expect(facade.moreFailed()).toBe(true);
+
+    filter.requestParams.set('status=DRAFT');
+    TestBed.tick();
+    flushDebounce();
+    emitError(new Error('boom'));
+    expect(facade.error()).not.toBeNull();
+    expect(facade.moreFailed()).toBe(false);
   });
 
   it('does not fire loadMore after a failed page-0 search (error gate applies universally)', () => {

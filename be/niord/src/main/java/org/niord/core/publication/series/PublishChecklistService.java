@@ -17,6 +17,7 @@
 package org.niord.core.publication.series;
 
 import jakarta.inject.Inject;
+import org.niord.core.NiordApp;
 import org.niord.core.publication.series.resolve.ResolutionWarningCode;
 import org.niord.core.publication.series.resolve.ResolutionWarningVo;
 import org.niord.core.publication.series.resolve.TimeRelation;
@@ -243,6 +244,9 @@ public class PublishChecklistService extends BaseService {
     @Inject
     PublicationSeriesService seriesService;
 
+    @Inject
+    NiordApp app;
+
     private static final DateTimeFormatter CHECKLIST_STAMP =
             DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm");
 
@@ -268,8 +272,23 @@ public class PublishChecklistService extends BaseService {
                 + " (" + zone.getId() + ")";
     }
 
-    /** What a person calls the issue: its name in the first language that has one, and its id where none does. */
-    private static String nameOrId(PublicationIssue issue) {
+    /**
+     * What a person calls the issue: its name in the reader's language, else in the default language, else in the
+     * first configured language that has one, and its id where none does. The language rows have no order of their
+     * own, so the first row with a name would be one chosen by chance.
+     */
+    private String nameOrId(PublicationIssue issue, String lang) {
+        Set<String> languages = new LinkedHashSet<>();
+        languages.add(lang);
+        languages.add(app.getDefaultLanguage());
+        languages.addAll(List.of(app.getLanguages()));
+        for (String language : languages) {
+            PublicationIssueDesc desc = language == null ? null : issue.getDesc(language);
+            if (desc != null && desc.getName() != null && !desc.getName().isBlank()) {
+                return desc.getName();
+            }
+        }
+        // A language the system is no longer configured for
         String name = IssueListService.nameOf(issue, null);
         return name == null ? issue.getPublicId() : name;
     }
@@ -308,11 +327,18 @@ public class PublishChecklistService extends BaseService {
      * The rail for a proposed cut-off, taking its own resolve.
      *
      * The publish path and the dialog both call it: they name an instant and
-     * nothing else about the issue is already in hand.
+     * nothing else about the issue is already in hand. The publish has no reader
+     * waiting for a sentence, so it names another issue in the default language.
      */
     @Transactional
     public Checklist compute(PublicationIssue issue, Date proposedCutoff, boolean allowFuture) {
-        return compute(issue, allowFuture, resolutions.forIssue(issue, proposedCutoff));
+        return compute(issue, proposedCutoff, allowFuture, null);
+    }
+
+    /** The same, naming another issue in the reader's language; null for the default one. */
+    @Transactional
+    public Checklist compute(PublicationIssue issue, Date proposedCutoff, boolean allowFuture, String lang) {
+        return compute(issue, allowFuture, resolutions.forIssue(issue, proposedCutoff), lang);
     }
 
     /**
@@ -327,10 +353,11 @@ public class PublishChecklistService extends BaseService {
      *
      * @param pre the resolution this rail is answered from; its instant IS the
      *            proposed cut-off
+     * @param lang the language another issue is named in, or null for the default one
      */
     @Transactional
     public Checklist compute(PublicationIssue issue, boolean allowFuture,
-                             IssueResolutionService.IssueResolution pre) {
+                             IssueResolutionService.IssueResolution pre, String lang) {
         Date proposedCutoff = pre.at();
         PublicationSeries series = issue.getSeries();
         List<CheckRow> rows = new ArrayList<>();
@@ -631,9 +658,9 @@ public class PublishChecklistService extends BaseService {
                         ? row("OVERLAPPING_ISSUE", Severity.WARN, overlap.isEmpty(),
                                 overlap.map(w -> detail("OVERLAPPING_ISSUE.shared",
                                                 w.count() + " member(s) also belong to '"
-                                                        + nameOrId(predecessor) + "'",
+                                                        + nameOrId(predecessor, lang) + "'",
                                                 "count", w.count(),
-                                                "issue", nameOrId(predecessor)))
+                                                "issue", nameOrId(predecessor, lang)))
                                         .orElseGet(() -> detail("OVERLAPPING_ISSUE.tile",
                                                 "issues of this series tile")))
                         : notApplicable("OVERLAPPING_ISSUE", Severity.WARN,
@@ -680,12 +707,11 @@ public class PublishChecklistService extends BaseService {
      * carry no cut-off, which the resolution service swallows so the screen still
      * renders -- and the row says so rather than claiming the period is covered.
      *
-     * A WINDOW WITH NO SOURCE ISSUE AT ALL PASSES, with a count of zero. The row
-     * answers "is anything open or uncovered BETWEEN the sources", and between no
-     * sources there is nothing; a period before the source series began, or after
-     * its last issue, is not a gap by the same rule that leaves the tail after
-     * the last week out. What says the compilation is empty is MEMBERS_RESOLVED,
-     * which reads zero beside it.
+     * A WINDOW BEFORE THE SOURCE SERIES BEGAN PASSES, with a count of zero: a
+     * period no source issue was ever due for is not a gap. What says the
+     * compilation is empty is MEMBERS_RESOLVED, which reads zero beside it. Once
+     * the source has published, every whole period that has passed with nothing
+     * published is uncovered, after its last issue as between two.
      */
     private static CheckRow sourceIssuesRow(CompilationResolver.Survey survey,
                                             PublicationSeries series) {
@@ -850,6 +876,9 @@ public class PublishChecklistService extends BaseService {
      *
      * An issue with no lower bound has no place but the one being proposed, so it
      * pivots there. Its issues do not tile, so there is no chain to misread.
+     *
+     * WHERE ISSUES TILE, THE ISSUE A NEW EDITION REPLACES IS NOT ITS NEIGHBOUR.
+     * The edition is for the same period, so its neighbours are the replaced one's.
      */
     private PublicationIssue neighbour(PublicationIssue issue, PublicationSeries series,
                                        Date proposedCutoff, boolean before) {
@@ -859,11 +888,11 @@ public class PublishChecklistService extends BaseService {
         String comparison = before ? "<=" : ">";
         List<PublicationIssue> found = em.createQuery(
                         "SELECT i FROM PublicationIssue i WHERE i.series = :s AND i.status IN :st "
-                                + "AND i.id <> :self AND i.cutoffStampedAt " + comparison + " :pivot "
+                                + "AND i.id NOT IN :own AND i.cutoffStampedAt " + comparison + " :pivot "
                                 + "ORDER BY i.cutoffStampedAt " + order, PublicationIssue.class)
                 .setParameter("s", series)
                 .setParameter("st", IssuePublishService.COVERING_STATUSES)
-                .setParameter("self", issue.getId() == null ? -1 : issue.getId())
+                .setParameter("own", IssueLifecycleService.ofTheSamePeriod(issue))
                 .setParameter("pivot", pivot)
                 .setMaxResults(1)
                 .getResultList();

@@ -1,7 +1,10 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
-import { NO_ERRORS_SCHEMA } from '@angular/core';
+import { Location } from '@angular/common';
+import { Component, NO_ERRORS_SCHEMA } from '@angular/core';
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
+import { provideRouter, Router } from '@angular/router';
+import { RouterTestingHarness } from '@angular/router/testing';
 import { PublicationsComponent } from './publications.component';
 import { provideTestNiordConfig, getTranslocoTestingModule } from '../../testing/test-config';
 import { settle } from '../../testing/settle';
@@ -21,6 +24,7 @@ describe('PublicationsComponent', () => {
         provideTestNiordConfig(timeZone ? { timeZone } : undefined),
         provideHttpClient(),
         provideHttpClientTesting(),
+        provideRouter([]),
       ],
       schemas: [NO_ERRORS_SCHEMA],
     }).compileComponents();
@@ -475,5 +479,119 @@ describe('PublicationsComponent', () => {
       expect(empties()).toEqual(['', '']);
       expect(notices()).toEqual(['Failed to load publications', '']);
     });
+  });
+});
+
+// The tab and the period stand in the address, so Back from a publication the reader browsed finds
+// them there, as a reload and a shared address do.
+describe('PublicationsComponent — the tab and the period in the address', () => {
+  @Component({ template: '' })
+  class Browsed {}
+
+  const YEAR_2024 = '/publications?tab=historical&from=2024-01-01&to=2024-12-31';
+  let httpTesting: HttpTestingController;
+  let harness: RouterTestingHarness;
+  let page: PublicationsComponent;
+
+  async function open(url: string) {
+    TestBed.configureTestingModule({
+      imports: [getTranslocoTestingModule()],
+      providers: [
+        provideTestNiordConfig(),
+        provideHttpClient(),
+        provideHttpClientTesting(),
+        provideRouter([
+          { path: 'publications', component: PublicationsComponent },
+          { path: 'messages/details', component: Browsed },
+        ]),
+      ],
+    });
+    TestBed.inject(Router).setUpLocationChangeListener();
+    httpTesting = TestBed.inject(HttpTestingController);
+    harness = await RouterTestingHarness.create();
+    page = await harness.navigateByUrl(url, PublicationsComponent);
+    await answer();
+  }
+
+  /** Answers every read on its way with an empty list, and says which periods were asked for. */
+  async function answer(): Promise<(string | null)[]> {
+    await settle();
+    const requests = httpTesting.match((r) => r.url === '/rest/public/v1/publications');
+    requests.forEach((request) => request.flush([]));
+    await settle();
+    // The address is written by a navigation, which ends a task later.
+    await new Promise((resolve) => setTimeout(resolve));
+    await settle();
+    return requests.map((request) => request.request.params.get('from'));
+  }
+
+  const path = () => TestBed.inject(Location).path();
+  const tabs = () => [...harness.routeNativeElement!.querySelectorAll<HTMLElement>('[role="tab"]')];
+  const selected = () => tabs().map((tab) => tab.getAttribute('aria-selected'));
+
+  afterEach(() => httpTesting.verify());
+
+  it('opens on the current publications when the address names nothing', async () => {
+    await open('/publications');
+    expect(selected()).toEqual(['true', 'false']);
+    expect([page.startDate(), page.endDate()]).toEqual(['', '']);
+    expect(path()).toBe('/publications');
+  });
+
+  it('writes the tab and the period into the address, in place', async () => {
+    await open('/publications?lang=en');
+    const navigate = vi.spyOn(TestBed.inject(Router), 'navigate');
+    page.selectTab('historical');
+    await answer();
+    expect(path()).toBe('/publications?lang=en&tab=historical');
+
+    page.setDateRange('2024-01-01', '2024-12-31');
+    await answer();
+    expect(path()).toBe('/publications?lang=en&tab=historical&from=2024-01-01&to=2024-12-31');
+    for (const [, extras] of navigate.mock.calls) {
+      expect(extras).toMatchObject({ replaceUrl: true, scroll: 'manual' });
+    }
+
+    page.setDateRange('', '');
+    page.selectTab('active');
+    await answer();
+    expect(path()).toBe('/publications?lang=en');
+  });
+
+  it('returns to the tab and the year when the reader comes Back from a publication', async () => {
+    await open('/publications');
+    page.selectTab('historical');
+    page.setDateRange('2024-01-01', '2024-12-31');
+    await answer();
+
+    await harness.navigateByUrl('/messages/details?publicationId=p-1', Browsed);
+    TestBed.inject(Location).back();
+    await vi.waitFor(() => expect(TestBed.inject(Router).url).toBe(YEAR_2024));
+    const asked = await answer();
+
+    expect(path()).toBe(YEAR_2024);
+    expect(selected()).toEqual(['false', 'true']);
+    const dates =
+      harness.routeNativeElement!.querySelectorAll<HTMLInputElement>('input[type="date"]');
+    expect([...dates].map((input) => input.value)).toEqual(['2024-01-01', '2024-12-31']);
+    // 1 January 2024 in the deployment's zone: the year's own list is read again.
+    expect(asked).toContain('1704063600000');
+  });
+
+  it('goes back to the start when Downloads is pressed in the menu', async () => {
+    await open(YEAR_2024);
+    expect(selected()).toEqual(['false', 'true']);
+    await harness.navigateByUrl('/publications', PublicationsComponent);
+    await answer();
+    expect(selected()).toEqual(['true', 'false']);
+    expect([page.startDate(), page.endDate()]).toEqual(['', '']);
+  });
+
+  // An address is anybody's to write, and a day that does not exist is no bound: without one the
+  // read would ask for every publication there is.
+  it('passes over a tab and a day the address cannot mean', async () => {
+    await open('/publications?tab=other&from=2024-13-40&to=yesterday');
+    expect(selected()).toEqual(['true', 'false']);
+    expect([page.startDate(), page.endDate()]).toEqual(['', '']);
   });
 });

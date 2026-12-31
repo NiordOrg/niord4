@@ -5,7 +5,10 @@ import { LanguageFlag } from '../../../../shared/components/language-flag/langua
 import { Icon } from '../../../../shared/icons/icon';
 import { partTypeLabelKey } from '../../../../shared/utils/part-type-label-key';
 import { Message, MessagePart } from '../../models/message.model';
-import { MessageDescriptionService } from '../../services/message-description.service';
+import {
+  MessageDescriptionService,
+  type ForeignLanguage,
+} from '../../services/message-description.service';
 import { MessageIdBadge } from '../message-id-badge/message-id-badge';
 import { MessagePart as MessagePartComponent } from '../message-part/message-part';
 import { MessageAttachment } from '../message-attachment/message-attachment';
@@ -15,16 +18,6 @@ import { MessageCharts } from '../message-charts/message-charts';
 import { MessagePublication } from '../message-publication/message-publication';
 import { MessageSource } from '../message-source/message-source';
 import { PromulgationList } from '../../promulgation/promulgation-list/promulgation-list';
-
-/** A language a message is shown in instead of the one asked for, as its flag is drawn. */
-export interface ForeignLanguage {
-  /** The language code, e.g. `da`. */
-  readonly lang: string;
-  /** The flag the build ships for the language; absent when it ships none. */
-  readonly flagPath?: string;
-  /** The language's own name, the flag's accessible name. */
-  readonly name: string;
-}
 
 /**
  * Whether HTML shows nothing: no character, and no element that is seen without one. The text is

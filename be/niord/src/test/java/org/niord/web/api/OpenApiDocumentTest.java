@@ -20,6 +20,7 @@ import com.fasterxml.jackson.annotation.JsonTypeInfo;
 import org.eclipse.microprofile.openapi.annotations.media.Schema;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
+import org.niord.core.publication.series.vo.PublicPublicationVo;
 import org.niord.model.geojson.CrsVo;
 import org.niord.model.geojson.FeatureCollectionVo;
 import org.niord.model.geojson.FeatureVo;
@@ -56,7 +57,6 @@ import org.niord.model.publication.PublicationCategoryDescVo;
 import org.niord.model.publication.PublicationCategoryVo;
 import org.niord.model.publication.PublicationDescVo;
 import org.niord.model.publication.PublicationType;
-import org.niord.model.publication.PublicationVo;
 import org.springframework.core.MethodIntrospector;
 import org.springframework.core.ResolvableType;
 import org.springframework.core.annotation.AnnotatedElementUtils;
@@ -162,7 +162,7 @@ public class OpenApiDocumentTest {
             Map.entry("Polygon", PolygonVo.class),
             Map.entry("MultiPolygon", MultiPolygonVo.class),
             Map.entry("GeometryCollection", GeometryCollectionVo.class),
-            Map.entry("Publication", PublicationVo.class),
+            Map.entry("Publication", PublicPublicationVo.class),
             Map.entry("PublicationDesc", PublicationDescVo.class),
             Map.entry("PublicationCategory", PublicationCategoryVo.class),
             Map.entry("PublicationCategoryDesc", PublicationCategoryDescVo.class)));

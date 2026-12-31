@@ -553,6 +553,88 @@ class FiringScheduleServiceGapITTest extends ITTest {
     }
 
     // ------------------------------------------------------------------------------------------- //
+    // The same period is stored once for an area
+    // ------------------------------------------------------------------------------------------- //
+
+    /** The save of a day whose editor loaded the given periods */
+    private FiringAreaPeriodsVo saveLoaded(Area area, List<Integer> loadedIds, FiringPeriodVo... periods) {
+        FiringAreaPeriodsVo update = new FiringAreaPeriodsVo();
+        update.setArea(new org.niord.core.area.vo.SystemAreaVo());
+        update.getArea().setId(area.getId());
+        update.setFiringPeriods(new ArrayList<>(List.of(periods)));
+        update.setLoadedPeriodIds(loadedIds);
+        return service.updateFiringAreaPeriodsForDate(update, SAVED_DAY, "en");
+    }
+
+    @Test
+    @Transactional
+    void aPeriodIdenticalToOneOfTheAreaIsRefusedAndChangesNothing() {
+        Area area = newFiringArea("IT FA repeated " + System.nanoTime());
+        Integer first = service.addFiringPeriod(newPeriod(area, hour(1), hour(2))).getId();
+        Integer second = service.addFiringPeriod(newPeriod(area, hour(3), hour(4))).getId();
+        List<List<Object>> before = stored(area);
+        FiringPeriodVo firstVo = periodVo(first, hour(1), hour(2), null);
+        FiringPeriodVo secondVo = periodVo(second, hour(3), hour(4), null);
+
+        List<org.junit.jupiter.api.function.Executable> refused = List.of(
+                // A new one beside the stored one
+                () -> save(area, firstVo, secondVo, periodVo(null, hour(1), hour(2), null)),
+                // Two new ones
+                () -> save(area, firstVo, secondVo, periodVo(null, hour(5), hour(6), null),
+                        periodVo(null, hour(5), hour(6), null)),
+                // A stored one moved onto the other
+                () -> save(area, firstVo, periodVo(second, hour(1), hour(2), null)),
+                // One that another tab stored after this one loaded the day
+                () -> saveLoaded(area, List.of(first), firstVo, periodVo(null, hour(3), hour(4), null)));
+        for (org.junit.jupiter.api.function.Executable save : refused) {
+            NiordWebException ex = assertThrows(NiordWebException.class, save);
+            assertEquals(409, ex.getStatusCode().value());
+            assertTrue(ex.getReason().startsWith("The area already has the firing period "), ex.getReason());
+            assertEquals(before, stored(area), "nothing is changed");
+        }
+    }
+
+    @Test
+    @Transactional
+    void aPeriodThatOverlapsReplacesOrSwapsWithAnotherIsStored() {
+        Area area = newFiringArea("IT FA overlap " + System.nanoTime());
+        Area other = newFiringArea("IT FA same time " + System.nanoTime());
+        service.addFiringPeriod(newPeriod(other, hour(1), hour(2)));
+        Integer first = service.addFiringPeriod(newPeriod(area, hour(1), hour(2))).getId();
+        Integer second = service.addFiringPeriod(newPeriod(area, hour(3), hour(4))).getId();
+        em.flush();
+
+        // An overlap, and the time of another area's period
+        save(area, periodVo(first, hour(1), hour(2), null), periodVo(second, hour(3), hour(4), null),
+                periodVo(null, hour(1), hour(3), null));
+        assertEquals(3, stored(area).size());
+
+        // The line taken out and entered again: the old one is deleted in the same save
+        save(area, periodVo(null, hour(1), hour(2), null), periodVo(second, hour(3), hour(4), null));
+        List<List<Object>> replaced = stored(area);
+        assertEquals(2, replaced.size());
+        Integer entered = (Integer) replaced.get(0).get(0);
+
+        // Two periods that change places
+        save(area, periodVo(entered, hour(3), hour(4), null), periodVo(second, hour(1), hour(2), null));
+        assertEquals(List.of(second, entered), stored(area).stream().map(row -> row.get(0)).toList());
+    }
+
+    @Test
+    @Transactional
+    void aDayThatAlreadyHoldsAPeriodTwiceCanStillBeSaved() {
+        Area area = newFiringArea("IT FA twice " + System.nanoTime());
+        Integer one = service.addFiringPeriod(newPeriod(area, hour(1), hour(2))).getId();
+        Integer again = service.addFiringPeriod(newPeriod(area, hour(1), hour(2))).getId();
+        em.flush();
+
+        save(area, periodVo(one, hour(1), hour(2), null), periodVo(again, hour(1), hour(2), null),
+                periodVo(null, hour(5), hour(6), null));
+
+        assertEquals(3, stored(area).size(), "the stored repetition does not hold back another change");
+    }
+
+    // ------------------------------------------------------------------------------------------- //
     // generateFiringAreaMessages - message tag wiring
     // ------------------------------------------------------------------------------------------- //
 

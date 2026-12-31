@@ -1,5 +1,5 @@
 import { HttpErrorResponse } from '@angular/common/http';
-import { inject, Injectable, signal } from '@angular/core';
+import { computed, inject, Injectable, signal } from '@angular/core';
 import { Router } from '@angular/router';
 import { TranslocoService } from '@jsverse/transloco';
 import { finalize, Observable, of } from 'rxjs';
@@ -42,13 +42,22 @@ export class MessageStatusService {
   private readonly transloco = inject(TranslocoService);
   private readonly copyDialog = inject(MessageCopyDialogService);
 
-  private readonly _busy = signal(false);
+  /** The id of the message whose status change is on its way to the backend, or undefined. */
+  private readonly changing = signal<string | undefined>(undefined);
   /**
-   * True while a status change is on its way to the backend. The status panel disables its buttons
-   * meanwhile, and a status change asked for then is ignored, so a second confirm cannot send the
-   * change again.
+   * True while a status change is on its way to the backend, of the open message or of one left
+   * since. The status buttons, on the Status page and above the live preview, are disabled meanwhile,
+   * and a status change asked for then is not sent and says so, so a second confirm cannot send the
+   * change again and the notice of the first cannot pass for the success of another.
    */
-  readonly busy = this._busy.asReadonly();
+  readonly busy = computed<boolean>(() => this.changing() !== undefined);
+  /**
+   * Whether the change on its way is of the open message. Its answer reloads the message, so the edit
+   * form is locked until then; a message opened since stays open for editing.
+   */
+  readonly changingOpenMessage = computed<boolean>(
+    () => this.busy() && this.changing() === this.facade.message()?.id,
+  );
 
   /**
    * Run the publish/verify validation against the current message, toasting on failure. Callers use
@@ -159,14 +168,14 @@ export class MessageStatusService {
       this.notify.error('editor.status.error.onlyPublished');
       return;
     }
-    if (this._busy()) {
+    if (this.refusedForNow()) {
       return;
     }
-    this._busy.set(true);
+    this.changing.set(message.id);
     const stillShown = this.facade.watchShown();
     this.api
       .updateMessageStatus(message.id, 'CANCELLED')
-      .pipe(finalize(() => this._busy.set(false)))
+      .pipe(finalize(() => this.changing.set(undefined)))
       .subscribe({
         next: () => {
           // NM-only: re-enter the copy flow to draft the cancellation message (allow-listed past the
@@ -205,6 +214,19 @@ export class MessageStatusService {
     });
   }
 
+  /**
+   * Says that nothing was changed when a status change cannot be sent now: another one runs, or a
+   * file uploads, which the reload after the change would lose. The buttons are disabled then; a
+   * dialog that was opened before can still be confirmed.
+   */
+  private refusedForNow(): boolean {
+    if (!this.busy() && !this.facade.uploading()) {
+      return false;
+    }
+    this.notify.error('editor.status.error.busy');
+    return true;
+  }
+
   private passesPublishValidation(message: Message): boolean {
     const validation = canPublish(message);
     if (validation.ok) {
@@ -213,6 +235,9 @@ export class MessageStatusService {
     const fields = [
       ...validation.missingFieldKeys.map((key) => this.transloco.translate(key)),
       ...validation.missingPromulgations,
+      ...validation.promulgationsWithoutText.map((channel) =>
+        this.transloco.translate('editor.status.field.channelWithoutText', { channel }),
+      ),
     ].join(', ');
     this.notify.error('editor.status.error.missingFields', { fields });
     return false;
@@ -225,14 +250,14 @@ export class MessageStatusService {
     errorKey: string,
     options?: { cancelReferencedMessages?: boolean },
   ): void {
-    if (this._busy()) {
+    if (this.refusedForNow()) {
       return;
     }
-    this._busy.set(true);
+    this.changing.set(message.id);
     const stillShown = this.facade.watchShown();
     this.api
       .updateMessageStatus(message.id, status, options)
-      .pipe(finalize(() => this._busy.set(false)))
+      .pipe(finalize(() => this.changing.set(undefined)))
       .subscribe({
         next: () => {
           const shown = stillShown();
@@ -250,7 +275,8 @@ export class MessageStatusService {
    * reason has a code; any other failure keeps the
    * operation's own key. A 409 may mean that the message is no longer what the panel shows (another
    * officer changed it meanwhile), and nothing was changed: reload it as well. Nothing is lost:
-   * every status action is disabled while the editor holds unsaved changes. When the message is no
+   * every status action is disabled while the editor holds unsaved changes, and the edit form is
+   * locked while the change and the reload run. When the message is no
    * longer the one shown, nothing is reloaded, and the text names the message instead of saying so.
    */
   private notifyFailure(message: Message, error: unknown, errorKey: string, shown: boolean): void {

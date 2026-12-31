@@ -83,6 +83,18 @@ describe('MessagesApiService', () => {
       req.flush([]);
     });
 
+    it('leaves the searched text out of the answers only when told to', () => {
+      for (const [options, sent] of [
+        [undefined, 'true'],
+        [{ includeText: false }, 'false'],
+      ] as const) {
+        service.searchMessageIds('test', options).subscribe();
+        const req = httpMock.expectOne((r) => r.url === '/rest/messages/search-message-ids');
+        expect(req.request.params.get('includeText')).toBe(sent);
+        req.flush([]);
+      }
+    });
+
     it('should use explicit language when provided', () => {
       service.searchMessageIds('test', { language: 'da' }).subscribe();
 

@@ -54,6 +54,16 @@ export function definesShortFormat(series: SeriesNumbering): boolean {
   return sequenceType !== undefined && sequenceType !== 'NONE';
 }
 
+/**
+ * True when the ID holds only the characters a message series ID may have. The
+ * ID stands in web addresses, on the public site among them; the server refuses
+ * a new series with any other character. A series from before the rule keeps
+ * its ID and is marked.
+ */
+export function isAllowedSeriesId(seriesId: string): boolean {
+  return /^[A-Za-z0-9._-]+$/.test(seriesId);
+}
+
 /** The restrict-type candidates per main type — the shared ordered map (= payload order). */
 export const RESTRICT_TYPES = MESSAGE_TYPES_BY_MAIN_TYPE;
 

@@ -19,8 +19,11 @@ package org.niord.web.publication;
 import io.restassured.response.Response;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.niord.core.NiordApp;
 import org.niord.core.publication.TestIds;
 import org.niord.core.publication.series.StubIssueRenderService;
+import org.niord.test.PdfFixtures;
+import org.springframework.beans.factory.annotation.Autowired;
 
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
@@ -38,6 +41,7 @@ import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.niord.test.PdfFixtures.withHeader;
 
 /**
  * A publication issue through the fifteen writes of {@code PublicationIssueRestService}, over HTTP, with its members,
@@ -52,6 +56,9 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * and by an administrator of another domain, and a save from a stale copy is refused.
  */
 class PublicationIssueRoundTripITTest extends PublicationHttpFixture {
+
+    @Autowired
+    NiordApp app;
 
     private static final String SERIES = "/rest/publication-series";
     private static final String ISSUES = "/rest/publication-issues";
@@ -226,6 +233,31 @@ class PublicationIssueRoundTripITTest extends PublicationHttpFixture {
         }
     }
 
+    /** The checklist names the overlapping issue in the language asked for, and in the default one where none is. */
+    @Test
+    void theChecklistNamesTheOverlappingIssueInTheLanguageOfTheRequest() {
+        String first = createIssue(activeWeekly(), SEP_1, SEP_30);
+        object(as("admin").body(Map.of("names", Map.of("da", "EfS september", "en", "NtM September"),
+                "version", version(first))).put(ISSUES + "/issue/" + first));
+        String next = (String) publish(first, SEP_30).get("successorId");
+        curate(next, "include", List.of(NM_001), "Printed again on purpose");
+
+        assertEquals("EfS september", overlappingIssue(next, "?lang=da"), "in Danish");
+        assertEquals("NtM September", overlappingIssue(next, "?lang=en"), "in English");
+        String byDefault = "da".equals(app.getDefaultLanguage()) ? "EfS september" : "NtM September";
+        assertEquals(byDefault, overlappingIssue(next, ""), "in the default language");
+        assertEquals(byDefault, overlappingIssue(next, "?lang=xx"), "in the default language, for one unknown");
+    }
+
+    private Object overlappingIssue(String publicId, String query) {
+        Map<String, Object> rail = object(as("admin").get(ISSUES + "/issue/" + publicId + "/publish-checklist"
+                + query));
+        Map<String, Object> row = listOf(rail, "rows").stream()
+                .filter(r -> "OVERLAPPING_ISSUE".equals(r.get("code"))).findFirst().orElseThrow();
+        assertEquals("OVERLAPPING_ISSUE.shared", row.get("detailCode"), "the shared message was not noticed");
+        return ((Map<?, ?>) row.get("detailParams")).get("issue");
+    }
+
     @Test
     void aNewEditionSupersedesThePublishedOneAndAnOpenIssueIsDeletedWithItsRows() {
         String seriesId = activeWeekly();
@@ -300,8 +332,13 @@ class PublicationIssueRoundTripITTest extends PublicationHttpFixture {
 
         Map<String, Object> uploaded = upload(publicId, "da", "notice.pdf", "first", version(publicId));
         assertEquals("notice.pdf", descsByLang(uploaded).get("da").get("fileName"), "the uploaded file name");
-        assertEquals("first", documentForStaff(publicId, "da"), "the uploaded bytes are served to the domain's staff");
+        assertEquals(withHeader("first"), documentForStaff(publicId, "da"),
+                "the uploaded bytes are served to the domain's staff");
         upload(publicId, "en", "notice-en.pdf", "first en", version(publicId));
+        given().auth().oauth2(accessToken("admin")).header("NiordDomain", DOMAIN)
+                .multiPart("file", "notice.pdf", "a Word document".getBytes(StandardCharsets.UTF_8), "application/pdf")
+                .post(ISSUES + "/issue/" + publicId + "/file/da?version=" + version(publicId)).then()
+                .statusCode(400).body("code", org.hamcrest.Matchers.equalTo("FILE_NOT_PDF"));
         refusedWith(uploadCall(publicId, "en", "notice.pdf", "clash", version(publicId)), 409,
                 "FILE_NAME_NOT_DISTINCT", "two languages sharing one file name");
 
@@ -313,7 +350,7 @@ class PublicationIssueRoundTripITTest extends PublicationHttpFixture {
                 actions(publicId), "the trail of the uploads");
 
         publish(publicId, null);
-        assertEquals("second", document(publicId, "da"), "the published Danish document");
+        assertEquals(withHeader("second"), document(publicId, "da"), "the published Danish document");
         refusedWith(as("admin").delete(ISSUES + "/issue/" + publicId + "/file/da?version=" + version(publicId)), 409,
                 "ISSUE_NOT_OPEN", "clearing a published document");
         refusedWith(uploadCall(publicId, "da", "renamed.pdf", "third", version(publicId)), 400, "FILE_NAME_IMMUTABLE",
@@ -321,9 +358,11 @@ class PublicationIssueRoundTripITTest extends PublicationHttpFixture {
         uploadCall(publicId, "da", "renamed.pdf", "third", version(publicId)).then()
                 .body("requiredFileName", org.hamcrest.Matchers.equalTo("notice.pdf"));
         upload(publicId, "da", "notice.pdf", "third", version(publicId));
-        assertEquals("third", document(publicId, "da"), "the replacement is served at the same address");
+        assertEquals(withHeader("third"), document(publicId, "da"),
+                "the replacement is served at the same address");
         Map<String, Object> replaced = entry(publicId, "FILE_REPLACED_MANUALLY");
-        assertEquals("second", as("admin").get(ISSUES + "/issue/" + publicId + "/archive/" + replaced.get("id")
+        assertEquals(withHeader("second"), as("admin").get(ISSUES + "/issue/" + publicId + "/archive/"
+                + replaced.get("id")
                 + "/da").then().statusCode(200).extract().asString(), "the replaced generation is archived");
     }
 
@@ -339,11 +378,12 @@ class PublicationIssueRoundTripITTest extends PublicationHttpFixture {
                 "an upload composed against the revision before the first");
         refusedWith(uploadCall(publicId, "da", "notice.pdf", "refused", "seven"), 400, "INVALID_FILTER_VALUE",
                 "a revision that is not a number");
-        assertEquals("first", documentForStaff(publicId, "da"), "a refused upload leaves the document");
+        assertEquals(withHeader("first"), documentForStaff(publicId, "da"), "a refused upload leaves the document");
 
         // An empty revision is no revision, as an absent one: the upload is not compared
         object(uploadCall(publicId, "da", "notice.pdf", "second", ""));
-        assertEquals("second", documentForStaff(publicId, "da"), "the document of the upload without a revision");
+        assertEquals(withHeader("second"), documentForStaff(publicId, "da"),
+                "the document of the upload without a revision");
     }
 
     /**
@@ -363,7 +403,8 @@ class PublicationIssueRoundTripITTest extends PublicationHttpFixture {
 
         // The same upload as on a PUBLISHED issue (anUploadedDocumentIsStoredClearedAndReplacedInPlaceOnceItIsPublished)
         upload(publicId, "da", released, "overwritten", version(publicId));
-        assertEquals("overwritten", document(publicId, "da"), "the correction is served at the released address");
+        assertEquals(withHeader("overwritten"), document(publicId, "da"),
+                "the correction is served at the released address");
         assertEquals(released, descsByLang(editable(publicId)).get("da").get("fileName"), "the name is unchanged");
         assertEquals("FILE_REPLACED_MANUALLY", actions(publicId).getLast(), "recorded as a manual replacement");
         assertEquals(1, archivedEntries(publicId), "the released generation is archived");
@@ -373,7 +414,7 @@ class PublicationIssueRoundTripITTest extends PublicationHttpFixture {
 
         object(as("admin").put(ISSUES + "/issue/" + publicId + "/reactivate?version=" + version(publicId)));
         assertEquals("PUBLISHED", editable(publicId).get("status"), "reinstated");
-        assertEquals("overwritten", document(publicId, "da"), "and it serves the recorded correction");
+        assertEquals(withHeader("overwritten"), document(publicId, "da"), "and it serves the recorded correction");
     }
 
     /**
@@ -394,7 +435,7 @@ class PublicationIssueRoundTripITTest extends PublicationHttpFixture {
 
         upload(publicId, "da", "other.pdf", "moved", version(publicId));
         assertEquals("other.pdf", descsByLang(editable(publicId)).get("da").get("fileName"), "the new name");
-        assertEquals("moved", document(publicId, "da"), "the new address serves the new bytes");
+        assertEquals(withHeader("moved"), document(publicId, "da"), "the new address serves the new bytes");
         assertEquals("FILE_UPLOADED", actions(publicId).getLast(), "recorded as a new document");
         assertEquals("rendered", given().get("/rest/repo/file/" + releasedPath).then().statusCode(200).extract()
                 .asString(), "the released file still answers at its old address");
@@ -419,7 +460,7 @@ class PublicationIssueRoundTripITTest extends PublicationHttpFixture {
                 "an upload under the released name, after the address moved");
         assertEquals("rendered", given().get("/rest/repo/file/" + releasedPath).then().statusCode(200).extract()
                 .asString(), "the released file is untouched");
-        assertEquals("moved", document(publicId, "da"), "the moved address still serves its bytes");
+        assertEquals(withHeader("moved"), document(publicId, "da"), "the moved address still serves its bytes");
         assertEquals(List.of("CREATED", "PUBLISHED", "RETIRED", "FILE_UPLOADED"), actions(publicId),
                 "the refused upload left no trail entry");
         assertEquals(0, archivedEntries(publicId), "and archived nothing");
@@ -1040,9 +1081,10 @@ class PublicationIssueRoundTripITTest extends PublicationHttpFixture {
                 .orElseThrow(() -> new AssertionError("no " + action + " entry"));
     }
 
+    /** An upload of a PDF that says the content */
     private Response uploadCall(String publicId, String lang, String fileName, String content, Object version) {
         return given().auth().oauth2(accessToken("admin")).header("NiordDomain", DOMAIN)
-                .multiPart("file", fileName, content.getBytes(StandardCharsets.UTF_8), "application/pdf")
+                .multiPart("file", fileName, PdfFixtures.bytesWithHeader(content), "application/pdf")
                 .post(ISSUES + "/issue/" + publicId + "/file/" + lang + "?version=" + version);
     }
 

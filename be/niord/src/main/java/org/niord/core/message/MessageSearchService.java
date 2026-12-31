@@ -716,7 +716,10 @@ public class MessageSearchService extends BaseService {
             for (int i = 0; i < freeTextRelevanceOrder.size(); i++) {
                 relevanceRank.putIfAbsent(freeTextRelevanceOrder.get(i), i);
             }
-            msgIds.sort(Comparator.comparingInt(id -> relevanceRank.getOrDefault(id, Integer.MAX_VALUE)));
+            // A text that is exactly the short id of a message asks for that message: it goes before the best match
+            Set<Integer> named = findMessageIdsByShortId(param.getQuery());
+            msgIds.sort(Comparator.<Integer, Boolean>comparing(id -> !named.contains(id))
+                    .thenComparingInt(id -> relevanceRank.getOrDefault(id, Integer.MAX_VALUE)));
         }
 
         // Extract and return the paged sub-list. Long arithmetic: page and maxSize come from the
@@ -727,6 +730,19 @@ public class MessageSearchService extends BaseService {
         int startIndex = (int) Math.min(msgIds.size(), start);
         int endIndex = (int) Math.min(msgIds.size(), start + pageSize);
         return msgIds.subList(startIndex, endIndex);
+    }
+
+    /**
+     * Finds the messages whose short id is exactly the given text, whatever its case and the blanks around it.
+     * @param text the text of a free-text search
+     * @return the database IDs; several series can have given the same short id
+     */
+    private Set<Integer> findMessageIdsByShortId(String text) {
+        String shortId = text.trim();
+        return findMessageIds("Message.findIdsByMessageIds", Set.of(shortId.toLowerCase())).stream()
+                .filter(m -> shortId.equalsIgnoreCase(m.shortId()))
+                .map(MessageIds::id)
+                .collect(Collectors.toSet());
     }
 
     /**

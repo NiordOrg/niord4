@@ -67,6 +67,8 @@ export class ContactsTab {
   protected readonly error = signal(false);
   protected readonly editorModel = signal<ContactEditorModel | undefined>(undefined);
   protected readonly importOpen = signal(false);
+  /** The rows are those from before the last save, until a search has answered. */
+  protected readonly rowsOutdated = signal(false);
 
   protected readonly pageSize = ADMIN_PAGE_SIZE;
   protected readonly first = computed(() => (this.page() - 1) * ADMIN_PAGE_SIZE);
@@ -134,6 +136,7 @@ export class ContactsTab {
       next: (result) => {
         if (requestId !== this.searchRequestId) return;
         this.loading.set(false);
+        this.rowsOutdated.set(false);
         this.result.set(result);
         // A shrunken result set can strand the page past the end (filter change
         // or last-row delete) — clamp and re-search at the last valid page.
@@ -169,6 +172,8 @@ export class ContactsTab {
   }
 
   protected editContact(contact: Contact): void {
+    // A row from before the last save would, saved again, undo it.
+    if (this.rowsOutdated()) return;
     this.editorModel.set({ mode: 'edit', contact });
   }
 
@@ -194,6 +199,7 @@ export class ContactsTab {
   /** Closes the drawer of what was saved; one opened since stays, with what is typed in it. */
   protected onEditorSaved(saved: ContactEditorModel): void {
     this.editorModel.update((open) => (open === saved ? undefined : open));
+    this.rowsOutdated.set(true);
     this.search();
   }
 

@@ -82,7 +82,7 @@ public class PositionFormatterRoundingTest {
     @Test
     public void aggersundLight_carriesTheMinutesIntoTheDegrees_inEveryFormat() {
         Map<String, String> expected = new LinkedHashMap<>();
-        expected.put("SEC", "56° 59' 57\"N 009° 17' 38\"E");
+        expected.put("SEC", "56° 59' 58\"N 009° 17' 39\"E");
         expected.put("DEC_1", "57° 00.0'N 009° 17.6'E");
         expected.put("DEC_2", "56° 59.96'N 009° 17.65'E");
         expected.put("DEC_3", "56° 59.964'N 009° 17.646'E");
@@ -143,6 +143,31 @@ public class PositionFormatterRoundingTest {
         assertEquals("57° 00' 00.0\"N", PositionFormatter.format(Locale.ENGLISH, format, 56 + 59 / 60.0 + 59.96 / 3600));
         assertEquals("56° 59' 59.9\"N", PositionFormatter.format(Locale.ENGLISH, format, 56 + 59 / 60.0 + 59.94 / 3600));
         assertEquals("56° 31' 00.0\"N", PositionFormatter.format(Locale.ENGLISH, format, 56 + 30 / 60.0 + 59.97 / 3600));
+    }
+
+    @Test
+    public void wholeSeconds_areRoundedToTheNearest() {
+        // A whole minute is often not exact as a decimal degree: 55° 10' comes as 9 minutes and 59.99.. seconds
+        assertEquals("55° 10' 00\"N 015° 30' 00\"E",
+                PositionFormatter.format(PositionFormatter.LATLON_SEC, 55 + 10 / 60.0, 15 + 30 / 60.0));
+        assertEquals("55° 10' 00\"S 015° 12' 00\"W",
+                PositionFormatter.format(PositionFormatter.LATLON_SEC, -(55 + 10 / 60.0), -(15 + 12 / 60.0)));
+        assertEquals("55° 30' 15\"N 015° 30' 15\"E",
+                PositionFormatter.format(PositionFormatter.LATLON_SEC, 55 + 30.25 / 60, 15 + 30.25 / 60));
+        assertEquals("55° 30' 14\"N 015° 30' 45\"E",
+                PositionFormatter.format(PositionFormatter.LATLON_SEC, 55 + 30 / 60.0 + 14.4 / 3600,
+                        15 + 30 / 60.0 + 44.6 / 3600));
+        assertEquals("57° 00' 00\"N 180° 00' 00\"E",
+                PositionFormatter.format(PositionFormatter.LATLON_SEC, 56 + 59 / 60.0 + 59.6 / 3600, 179.99999));
+    }
+
+    @Test
+    public void everyWholeSecond_isPrintedAsItself() {
+        for (int seconds = 0; seconds < 3600; seconds++) {
+            String expected = String.format(Locale.ROOT, "15° %02d' %02d\"N", seconds / 60, seconds % 60);
+            assertEquals(expected, PositionFormatter.format(Locale.ENGLISH, PositionFormatter.LATLON_SEC.getLatFormat(),
+                    15 + seconds / 3600.0));
+        }
     }
 
     @Test
@@ -227,13 +252,11 @@ public class PositionFormatterRoundingTest {
 
     /**
      * Checks one printed latitude or longitude: its shape, the range of each number, the hemisphere, and that reading
-     * it back gives the value within half a unit of the last printed digit (or, for the floored seconds format,
-     * within one unit below it). Returns the problem, or null.
+     * it back gives the value within half a unit of the last printed digit. Returns the problem, or null.
      */
     private static String check(String formatName, boolean latitude, double value, String printed) {
         Matcher m;
         int decimals;
-        boolean floored = false;
         double seconds = 0;
         String hemisphere;
         if (formatName.equals("SEC")) {
@@ -242,7 +265,6 @@ public class PositionFormatterRoundingTest {
             seconds = Integer.parseInt(m.group(3));
             hemisphere = m.group(4);
             decimals = 0;
-            floored = true;
         } else if (formatName.startsWith("DEC")) {
             m = DEC.matcher(printed);
             if (!m.matches()) return "not of the form DD° MM.m'X";
@@ -282,16 +304,9 @@ public class PositionFormatterRoundingTest {
         double readBack = degrees + minutes / 60.0 + seconds / 3600.0;
         double abs = Math.abs(value);
         double epsilon = 1e-9;
-        if (floored) {
-            double unit = 1 / 3600.0;
-            if (readBack > abs + epsilon || abs - readBack >= unit + epsilon) {
-                return "reads back as " + readBack + ", not within one second below " + abs;
-            }
-        } else {
-            double halfUnit = 0.5 * Math.pow(10, -decimals) / 60.0;
-            if (Math.abs(readBack - abs) > halfUnit + epsilon) {
-                return "reads back as " + readBack + ", more than half a unit from " + abs;
-            }
+        double halfUnit = formatName.equals("SEC") ? 0.5 / 3600.0 : 0.5 * Math.pow(10, -decimals) / 60.0;
+        if (Math.abs(readBack - abs) > halfUnit + epsilon) {
+            return "reads back as " + readBack + ", more than half a unit from " + abs;
         }
         return null;
     }

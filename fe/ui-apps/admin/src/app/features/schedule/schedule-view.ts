@@ -8,10 +8,6 @@ import { APP_CONFIG } from '../../core/config/app-config.token';
 import { DomainFacade } from '../../core/domain/facades/domain.facade';
 import { LanguageService } from '../../core/main-shell/services/language.service';
 import { NotificationService } from '../../core/notifications/notification.service';
-import {
-  type FiringRunResult,
-  firingRunFailures,
-} from '../../shared/models/firing-run-result.model';
 import { ConfirmService } from '../../shared/services/confirm.service';
 import { DatePicker } from '../../shared/forms/date-picker/date-picker';
 import { Confirm } from '../../shared/components/confirm/confirm';
@@ -26,6 +22,7 @@ import { MapShellService } from '@niord/map/map-shell.service';
 import { OlLayerSwitcher } from '@niord/map/ol-layer-switcher';
 import { OlMap, type OlMapView } from '@niord/map/ol-map';
 import { TreePicker } from '../../shared/components/tree-picker/tree-picker';
+import { notifyFiringRun } from '../../shared/utils/notify-firing-run';
 import { noonOfLocalDay } from '../../shared/utils/zoned-date';
 // Sanctioned cross-feature reuse from the messages area/map kit:
 import { OlAreasLayer } from '../messages/components/map-layers/ol-areas-layer';
@@ -92,8 +89,8 @@ export class ScheduleView {
 
   /**
    * The schedule is shown in a domain that has one, and in another as long as a row holds something
-   * typed. The header takes the domain chosen there into the session before the browser asks about
-   * the reload: without the row there would be nothing to ask about, or to stay for.
+   * typed. The domains are read again while the page is open (after a change of language, say), and
+   * a domain that has lost its schedule by then does not take the typed row with it.
    */
   protected readonly scheduleShown = computed(
     () => this.firingScheduleDomain() || this.openRows.anyChanged(),
@@ -208,8 +205,8 @@ export class ScheduleView {
 
   /**
    * Confirm, then regenerate the firing-exercise messages from the active schedules. The run
-   * answers what it could not do: a clean run toasts success, a run with failures warns with their
-   * number. A press while a run of this page is in flight is ignored.
+   * answers what it could not do: a clean run toasts success, a run with failures, or with periods it
+   * can make no exercise for, warns with their number. A press while a run of this page is in flight is ignored.
    */
   protected updateExercises(): void {
     if (this.updatingExercises()) {
@@ -227,24 +224,11 @@ export class ScheduleView {
           .updateFiringExercises()
           .pipe(finalize(() => this.updatingExercises.set(false)))
           .subscribe({
-            next: (result) => this.reportRun(result),
+            next: (result) =>
+              notifyFiringRun(this.notifications, result, 'schedule.toast.exercisesUpdated'),
             error: () => this.notifications.error('schedule.toast.exercisesError'),
           });
       },
     });
-  }
-
-  private reportRun(result: FiringRunResult | null): void {
-    const count = firingRunFailures(result);
-    if (count === 0) {
-      this.notifications.success('schedule.toast.exercisesUpdated');
-    } else {
-      this.notifications.warn(
-        count === 1
-          ? 'schedule.toast.exercisesPartlyFailedOne'
-          : 'schedule.toast.exercisesPartlyFailed',
-        { count },
-      );
-    }
   }
 }

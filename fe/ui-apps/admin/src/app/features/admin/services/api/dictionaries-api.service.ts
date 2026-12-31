@@ -1,4 +1,4 @@
-import { HttpClient, HttpParameterCodec, HttpParams } from '@angular/common/http';
+import { HttpClient } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
 import { Observable, map } from 'rxjs';
 
@@ -180,17 +180,6 @@ interface DictionaryKeyUsersVo {
   paramTypes?: string[] | null;
 }
 
-/**
- * Query encoding without Angular's default exceptions: `HttpUrlEncodingCodec` leaves `+ ; = ? / @ : $ ,`
- * unescaped, and the backend reads a bare `+` as a space.
- */
-const STRICT_QUERY_CODEC: HttpParameterCodec = {
-  encodeKey: encodeURIComponent,
-  encodeValue: encodeURIComponent,
-  decodeKey: decodeURIComponent,
-  decodeValue: decodeURIComponent,
-};
-
 const keyUsersFromVo = (vo: DictionaryKeyUsersVo): DictionaryKeyUsers => ({
   templates: vo.templates ?? [],
   prefix: vo.prefix ?? undefined,
@@ -269,13 +258,13 @@ export class DictionariesApiService {
   /**
    * The script resources that name a key, the code that reads it and the parameter types whose list
    * holds it (SYSADMIN). The key goes as
-   * a query parameter encoded in full ({@link STRICT_QUERY_CODEC}), so any key character survives.
+   * a query parameter, which `strictQueryInterceptor` encodes in full, so any key character survives.
    */
   getKeyUsers(name: string, key: string): Observable<DictionaryKeyUsers> {
     return this.http
       .get<DictionaryKeyUsersVo>(
         `${this.apiBaseUrl}/dictionaries/dictionary/${encodeURIComponent(name)}/key-users`,
-        { params: new HttpParams({ encoder: STRICT_QUERY_CODEC }).set('key', key) },
+        { params: { key } },
       )
       .pipe(map(keyUsersFromVo));
   }

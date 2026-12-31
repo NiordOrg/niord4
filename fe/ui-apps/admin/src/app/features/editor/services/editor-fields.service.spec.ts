@@ -624,18 +624,35 @@ describe('EditorFieldsService', () => {
   });
 
   describe('opt-in session lifecycle', () => {
-    it('resets opt-ins on a fresh load (new loaded-baseline identity)', () => {
-      const base = fieldsMsg({ note: false });
+    it('keeps an added field over a save or a reload of the same message', () => {
+      const base = fieldsMsg({ source: false });
       const { service, facade } = setup({ message: base, baseline: base });
       TestBed.tick();
+      service.toggleOptIn('source');
 
-      service.toggleOptIn('note');
-      expect(service.showField('note')).toBe(true);
-
-      // A fresh load stamps a new baseline identity — the reset boundary.
-      facade.loadedBaseline.set(fieldsMsg({ note: false }));
+      facade.message.set(fieldsMsg({ source: false }));
+      facade.loadedBaseline.set(fieldsMsg({ source: false }));
       TestBed.tick();
-      expect(service.showField('note')).toBe(false);
+      expect(service.showField('source')).toBe(true);
+    });
+
+    it('drops an added field when the message is left, also when it is opened again', () => {
+      const base = fieldsMsg({ source: false });
+      const { service, facade } = setup({ message: base, baseline: base });
+      TestBed.tick();
+      service.toggleOptIn('source');
+
+      // Left: another message is open, or none. No row asks for the field meanwhile.
+      facade.loadedBaseline.set(undefined);
+      TestBed.tick();
+      facade.loadedBaseline.set(fieldsMsg({ source: false }));
+      TestBed.tick();
+      expect(service.showField('source')).toBe(false);
+
+      service.toggleOptIn('source');
+      facade.loadedBaseline.set({ ...base, id: 'm-2' });
+      TestBed.tick();
+      expect(service.showField('source')).toBe(false);
     });
 
     it('preserves an opt-in across an adjust that still hides the field', () => {

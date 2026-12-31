@@ -1,4 +1,4 @@
-import { Component, computed, inject, input } from '@angular/core';
+import { Component, computed, inject, input, viewChild } from '@angular/core';
 import { TranslocoPipe } from '@jsverse/transloco';
 import type { FieldTree } from '@angular/forms/signals';
 
@@ -15,7 +15,6 @@ import type { AreaRef } from '../../../../messages/models/messages-filter-params
 import { EditorFacade } from '../../../services/editor-facade';
 import { EditorFieldsService } from '../../../services/editor-fields.service';
 import { MessageDescService } from '../../../services/message-desc.service';
-import { entityNamesInLanguage } from '../../../util/entity-names.util';
 import { EditorFieldRow } from '../../editor-field-row/editor-field-row';
 
 /** Prune a picker `AreaRef` to the `MessageArea` shape the message carries (drops search-only fields). */
@@ -125,7 +124,9 @@ export class AreasVicinityField {
   );
 
   // The closed row is in the interface language: the areas' names and the message's own vicinity.
-  protected readonly areaSummary = entityNamesInLanguage('/areas/search', () => this.areaRefs());
+  // The picker is there while the row is closed too, and knows the names in each language.
+  private readonly picker = viewChild.required(AreasField);
+  protected readonly areaSummary = computed(() => this.picker().namesOf(this.areaRefs()));
 
   protected readonly primaryVicinity = computed<string>(() =>
     this.desc.textForLangOrDefault(

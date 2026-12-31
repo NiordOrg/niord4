@@ -41,10 +41,13 @@ image::SourcesEditPage.png[The Edit Source drawer, 324]
 | Name
 | The name of the source, with a field for each language the deployment writes its messages in
   (the flag before each field shows which). The name in the deployment's default language, a
-  setting of the system administrator (English unless it is changed), is required.
+  setting of the system administrator (English unless it is changed), is required. While only another
+  language is filled, a line below the fields says which language still needs a name.
 
 | Abbreviation
 | The official abbreviation of the source, in each language. It is optional.
+  *Add sources…* in the message editor writes the abbreviation, or the name when there is none. In a
+  language where the source has neither, it writes the abbreviation or name of the default language.
 |===
 
 *Save Source* saves the source and closes the drawer; it can be clicked once you have changed
@@ -72,7 +75,7 @@ Editors.
 
 The cog, _Source actions_, beside *New Source* holds the export and the import:
 
-* *Export...* opens every source, as JSON, in a new browser tab, where you can save it as a file.
+* *Export...* downloads every source as a JSON file, `sources.json`.
 * *Import...* opens _Upload Sources File_: choose a JSON file, or drop it on the dialog. The file
   is imported by the batch job _source-import_ in the background; _Upload Result_ shows the answer
   to the upload, or why the file was refused. A system administrator also gets the link *View batch

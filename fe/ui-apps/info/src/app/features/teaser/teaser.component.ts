@@ -43,6 +43,7 @@ import { initialMapView } from '../../shared/utils/root-area-view';
     <a
       class="relative block h-full w-full after:pointer-events-none after:absolute after:inset-0 after:z-50 focus-visible:after:outline-2 focus-visible:after:-outline-offset-2 focus-visible:after:outline-primary-500"
       [routerLink]="['/messages/map']"
+      [queryParams]="{ lang: language() }"
       target="_blank"
       rel="noopener"
       aria-labelledby="teaser-banner"
@@ -151,6 +152,12 @@ export class TeaserComponent {
    * link instead.
    */
   protected readonly mapCredits: readonly string[] = [];
+
+  /**
+   * The language the teaser is in, which its link names: the site opens in a tab of its own, and
+   * would otherwise start in the language remembered there or in the deployment's default.
+   */
+  protected readonly language = this.languageService.language;
 
   /** Whether the deployment is not production, whose messages the link then says are test data. */
   protected readonly nonProduction = this.appConfig.nonProduction;

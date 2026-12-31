@@ -14,6 +14,7 @@ import {
 } from '../../../messages/models/message.model';
 import { EditorFacade } from '../../services/editor-facade';
 import { MessageStatusService } from '../../services/message-status.service';
+import { isWarningWithoutArea } from '../../util/message-publish-validation.util';
 import { CancelConfirmDialog } from '../cancel-confirm-dialog/cancel-confirm-dialog';
 import { PublishConfirmDialog } from '../publish-confirm-dialog/publish-confirm-dialog';
 import { LocaleDatePipe } from '../../../../shared/pipes/locale-date.pipe';
@@ -124,6 +125,7 @@ import { LocaleDatePipe } from '../../../../shared/pipes/locale-date.pipe';
     <app-publish-confirm-dialog
       [(visible)]="publishVisible"
       [referencedMessages]="references()"
+      [withoutArea]="withoutArea()"
       (confirmed)="statusService.publish($event)"
     />
     <app-cancel-confirm-dialog
@@ -149,13 +151,18 @@ export class StatusActionPanel {
   protected readonly systemMessage = computed<boolean>(() =>
     isSystemMessage(this.facade.message()),
   );
-  /** Every action waits while the editor holds unsaved changes or a status change runs. */
+  /** Every action waits while the editor holds unsaved changes, a file uploads or a status change runs. */
   protected readonly actionsDisabled = computed<boolean>(
-    () => this.facade.hasUnsavedChanges() || this.statusService.busy(),
+    () => this.facade.hasUnsavedChanges() || this.facade.uploading() || this.statusService.busy(),
   );
   protected readonly scheduled = computed<boolean>(() => !!this.facade.message()?.publishDateFrom);
   protected readonly publishDateFrom = computed<string | undefined>(
     () => this.facade.message()?.publishDateFrom,
+  );
+
+  /** Verifying and publishing warn about it, and refuse nothing. */
+  protected readonly withoutArea = computed<boolean>(() =>
+    isWarningWithoutArea(this.facade.message()),
   );
 
   protected readonly references = signal<readonly Message[]>([]);
@@ -169,6 +176,9 @@ export class StatusActionPanel {
     }
     this.confirm.confirmNeutral({
       message: this.transloco.translate('editor.status.confirm.verify'),
+      warning: this.withoutArea()
+        ? this.transloco.translate('editor.status.noAreaWarning')
+        : undefined,
       acceptLabel: this.transloco.translate('editor.status.verify_msg'),
       rejectLabel: this.transloco.translate('term.cancel'),
       accept: () => this.statusService.verify(),

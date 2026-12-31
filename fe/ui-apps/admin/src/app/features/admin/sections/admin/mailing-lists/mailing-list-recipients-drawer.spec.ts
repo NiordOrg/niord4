@@ -2,7 +2,7 @@ import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { Component, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { APP_CONFIG } from '../../../../../core/config/app-config.token';
 import { NotificationService } from '../../../../../core/notifications/notification.service';
@@ -39,6 +39,7 @@ interface Internals {
 }
 
 function setup() {
+  const notifications = { success: vi.fn(), warn: vi.fn(), error: vi.fn() };
   TestBed.configureTestingModule({
     providers: [
       { provide: APP_CONFIG, useValue: { apiBaseUrl: '/rest', appName: 'Niord', helpUrls: {} } },
@@ -47,7 +48,7 @@ function setup() {
       provideTestTransloco(),
       {
         provide: NotificationService,
-        useValue: { success: () => undefined, error: () => undefined },
+        useValue: notifications,
       },
     ],
   });
@@ -57,6 +58,7 @@ function setup() {
     fixture,
     host: fixture.componentInstance,
     httpTesting: TestBed.inject(HttpTestingController),
+    notifications,
   };
 }
 
@@ -116,7 +118,10 @@ describe('MailingListRecipientsDrawer', () => {
     const req = httpTesting.expectOne('/rest/mailing-lists/mailing-list/nm/users');
     expect(req.request.method).toBe('PUT');
     expect((req.request.body as { username: string }[]).map((u) => u.username)).toEqual(['u1']);
-    req.flush({});
+    req.flush({
+      selectedRecipients: [{ username: 'u1', email: 'u1@x.dk', firstName: 'Ann' }],
+      availableRecipients: [],
+    });
 
     // Save cleared the dirty flag but the drawer is still open (model still set) — D2.
     expect(internals.usersDirty()).toBe(false);
@@ -145,6 +150,10 @@ describe('MailingListRecipientsDrawer', () => {
       });
       const internals = drawerOf(fixture);
       const item = (key: string) => ({ key, email: key, name: '' });
+      const stored = (chosen: string, ...others: string[]) => ({
+        selectedRecipients: [person(chosen)],
+        availableRecipients: others.map(person),
+      });
       const sent = (body: unknown) => (body as { email: string }[]).map((one) => one.email);
 
       internals[selection].set({ selected: [item('ann')], available: [item('bo')] });
@@ -153,14 +162,67 @@ describe('MailingListRecipientsDrawer', () => {
       expect(sent(first.request.body)).toEqual(['ann']);
       internals[selection].set({ selected: [item('ann'), item('bo')], available: [] });
 
-      first.flush({});
+      first.flush(stored('ann', 'bo'));
       expect(internals[dirty]()).toBe(true);
 
       internals[save]();
       const second = httpTesting.expectOne(url(side));
       expect(sent(second.request.body)).toEqual(['ann', 'bo']);
-      second.flush({});
+      second.flush({ selectedRecipients: ['ann', 'bo'].map(person), availableRecipients: [] });
       expect(internals[dirty]()).toBe(false);
+    },
+  );
+
+  it.each([
+    ['users', 'usersSelection', 'usersDirty', 'saveUsers', 'savedUsers'],
+    ['contacts', 'contactsSelection', 'contactsDirty', 'saveContacts', 'savedContacts'],
+  ] as const)(
+    'one of the %s that is gone when the selection is saved is named, and the drawer shows what was stored',
+    (side, selection, dirty, save, savedKey) => {
+      const { fixture, host, httpTesting, notifications } = setup();
+      host.model.set(list);
+      fixture.detectChanges();
+      const url = (s: string) => `/rest/mailing-lists/mailing-list/nm/${s}`;
+      const person = (id: string) => ({ id: id.length, username: id, email: id });
+      const partition = (selected: string[], available: string[]) => ({
+        selectedRecipients: selected.map(person),
+        availableRecipients: available.map(person),
+      });
+      for (const s of ['users', 'contacts']) {
+        httpTesting.expectOne(url(s)).flush(partition([], ['ann', 'gone', 'later']));
+      }
+      const internals = drawerOf(fixture);
+      const item = (key: string) => ({ key, email: key, name: '' });
+      const keys = (items: readonly { key: string }[]) => items.map((one) => one.key);
+
+      internals[selection].set({
+        selected: [item('ann'), item('gone')],
+        available: [item('later')],
+      });
+      internals[save]();
+      // Chosen while the save runs: still to be saved.
+      internals[selection].set({
+        selected: [item('ann'), item('gone'), item('later')],
+        available: [],
+      });
+      httpTesting.expectOne(url(side)).flush(partition(['ann'], ['later']));
+
+      expect(notifications.warn).toHaveBeenCalledExactlyOnceWith(
+        'admin.mailingLists.recipients.savedWithout',
+        { recipients: 'gone' },
+      );
+      expect(notifications.success).not.toHaveBeenCalled();
+      expect(keys(internals[selection]().selected)).toEqual(['ann', 'later']);
+      expect(keys(internals[selection]().available)).toEqual([]);
+      expect(internals[dirty]()).toBe(true);
+      expect(host.savedCount).toBe(1);
+
+      internals[save]();
+      httpTesting.expectOne(url(side)).flush(partition(['ann', 'later'], []));
+      expect(internals[dirty]()).toBe(false);
+      expect(notifications.success).toHaveBeenCalledExactlyOnceWith(
+        `admin.mailingLists.recipients.${savedKey}`,
+      );
     },
   );
 
@@ -215,7 +277,10 @@ describe('MailingListRecipientsDrawer', () => {
         'bo',
         'bo-spare',
       ]);
-      users.flush({});
+      users.flush({
+        selectedRecipients: ['bo', 'bo-spare'].map((username) => ({ username, email: username })),
+        availableRecipients: [],
+      });
 
       internals.contactsSelection.set(addAll(internals.contactsSelection()));
       internals.saveContacts();
@@ -224,7 +289,12 @@ describe('MailingListRecipientsDrawer', () => {
         'port@example.com',
         'port-spare@example.com',
       ]);
-      contacts.flush({});
+      contacts.flush({
+        selectedRecipients: ['port@example.com', 'port-spare@example.com'].map((email) => ({
+          email,
+        })),
+        availableRecipients: [],
+      });
     });
 
     it('shows nobody, with nothing to save, until the second list has answered', () => {
@@ -283,7 +353,13 @@ describe('MailingListRecipientsDrawer', () => {
         expect(internals[saving]()).toBe(false);
         internals[selection].set(addAll(internals[selection]()));
 
-        lateSave.flush({});
+        lateSave.flush({
+          selectedRecipients: ['ann', 'ann-spare', 'ship', 'ship-spare'].map((username) => ({
+            username,
+            email: `${username}@example.com`,
+          })),
+          availableRecipients: [],
+        });
         expect(internals[dirty]()).toBe(true);
         expect(host.savedCount).toBe(1);
       },

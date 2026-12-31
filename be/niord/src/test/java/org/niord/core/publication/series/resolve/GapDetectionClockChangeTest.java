@@ -152,16 +152,16 @@ class GapDetectionClockChangeTest {
     }
 
     /**
-     * The rows of a Copenhagen series as the issue list makes them: IssueListService.synthesize hands the
-     * synthesizer the series' cadence and cut-off zone, and the synthesizer steps each period from its own start.
-     * Before the repair it handed one length, measured around the NEWEST issue's cut-off, and every row was tiled with
-     * it.
+     * The rows of a Copenhagen series without a complete schedule as the issue list makes them: each period is
+     * stepped from its own start, one cadence period on in the series' zone. Before the repair the list handed over one
+     * length, measured around the NEWEST issue's cut-off, and every row was tiled with it.
      */
     private static List<GapSynthesis.Row> rowsAsTheIssueListMakesThem(TimeRelation relation, String cadence,
                                                                      List<GapSynthesis.Issue> issues,
                                                                      LocalDateTime now) {
         Gate gate = GapDetection.gate(relation, cadence, true, false);
-        return GapSynthesis.synthesize(gate, "series", issues, cadence, CPH, ISO, Map.of(), null, at(now, CPH));
+        return GapSynthesis.synthesize(gate, "series", issues, GapDetection.stepOf(cadence, CPH), CPH, ISO, Map.of(),
+                null, at(now, CPH));
     }
 
     private static List<String> spans(List<GapSynthesis.Row> rows) {

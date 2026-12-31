@@ -30,13 +30,14 @@ Resolve every such href and every copied link through `ApiUrlResolver.absoluteAp
 
 ### Headers, roles and diagnosing 401/403
 
-Two interceptors decorate requests whose URL falls inside `apiBaseUrl` or the WMS URL
+Three interceptors decorate requests whose URL falls inside `apiBaseUrl` or the WMS URL
 (`ui-apps/admin/src/app/core/interceptors/`):
 
 | Interceptor              | Adds                      | Notes                                                                                                                                                                                                                                        |
 | ------------------------ | ------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `authTokenInterceptor`   | `Authorization: Bearer …` | Only when authenticated; refreshes first. A 401 drops the session to guest locally — never a redirect. A background read neither refreshes nor drops the session ([platform.md → Token refresh and 401](platform.md#token-refresh-and-401)). |
 | `niordDomainInterceptor` | `NiordDomain: <domainId>` | Only when a session domain is set.                                                                                                                                                                                                           |
+| `strictQueryInterceptor` | —                         | Adds no header: writes the query values percent-encoded in full. Angular's own codec leaves a bare `;`, which a proxy may read as `&`, and the rest of the value is lost. Build parameters as usual, with no codec of your own.              |
 
 Which URLs count as the backend, and why the match is `urlMatchesPrefix` rather than `startsWith`,
 is in [platform.md](platform.md) → _Interceptor scoping_.
@@ -178,7 +179,9 @@ is the only home for the pattern: `openTicketed(url, role?)` appends `?ticket=`/
 new tab, and `openPublic(url)` is the explicit no-ticket mode for anonymous endpoints (adding a ticket
 there would misrepresent the endpoint's auth contract); the domains export is the one left. The exports
 of areas, charts, sources and categories ask for a `user` ticket, those of dictionaries and parameter
-types for a `sysadmin` one; without the role each answers 403. Both methods live in `ui-apps/admin/src/app/core/auth/services/`.
+types for a `sysadmin` one; without the role each answers 403. The answer of an export names its file in a
+`Content-Disposition: attachment` header (`areas.json`, `contacts.csv`), so the browser saves it; the backend sets it
+with `@ExportFile` on the handler, and a refusal carries none. Both methods live in `ui-apps/admin/src/app/core/auth/services/`.
 
 ---
 
@@ -283,6 +286,8 @@ are not wildcards) and `maxGroupCount` is kept within 1–50.
 - For a series that numbers its messages itself (`YEARLY`, `CONTINUOUS`) `number` and `shortId` in the body are
   ignored. For the others `shortId` is the editor's; giving a message that is public already one that a public
   message of another series has is a `400`.
+- A `PUT` that would take the `shortId`, or the title in every language, from a published message is a `400` with
+  the reason; one that lacks it already is saved.
 
 **Verify and Publish** (`PUT /messages/message/{id}/status`, `PUT /messages/update-statuses`) are refused with a
 `409` whose `refusals` list each message and its reasons, by code: `NO_TITLE`, `MANDATORY_PROMULGATION_OFF` (with
@@ -802,6 +807,11 @@ parts (see Export and mail), and the script-resource and dictionary imports carr
 `overwrite` text fields beside the file (see Dictionaries and Script resources). An import takes only the
 text fields named here; any other is left out, and the server's log says so.
 
+Every import but the message archive's (a zip) takes a `.json` file that holds a list of objects. A file of another
+name, one that is not JSON, and one that holds something else are refused with 400 and a `detail` before a job starts, and
+so are a promulgation type file that names a service the backend does not have, and a category file that holds a
+template with sub-categories or would make a stored category that has some a template.
+
 Upload **progress is not available**: Angular's fetch HTTP backend throws `NG02824` on
 `reportUploadProgress`, and switching the whole app to the XHR backend for a percentage is not worth it
 — the shared uploader shows an indeterminate bar (`ui-apps/admin/src/app/shared/components/file-upload/file-upload.ts`).
@@ -820,12 +830,14 @@ inactive schedule counts.
 domain with its periods for **one day**; `date` is epoch milliseconds, `area` repeats once per selected
 subtree and narrows the domain's areas, and `lang` drives the returned area descriptions. `PUT /firing-schedules/firing-area-periods?date=&lang=`
 saves one area's periods for that day; it answers 400 for an area outside the domain's, and 409, with
-nothing changed, when a period sent with an id is not (or no longer) a stored period of the area.
+nothing changed, when a period sent with an id is not (or no longer) a stored period of the area, or when a new
+or changed period has the same start and end as another of the area.
 `PUT /firing-schedules/update-firing-exercises` regenerates the firing-exercise messages of the session
 domain's schedule, or, for a system administrator in any domain, of every active schedule. It is the
 same job the server runs on an hourly schedule across every active firing schedule, so it is a re-run rather than a one-way action ([features/schedule.md](features/schedule.md)).
-It answers 200 when the run has finished, with `{ failedSchedules, failedAreas, failedCancellations }`
-(all 0 for a clean run); each schedule runs under a lock, so a call during another run of the same
+It answers 200 when the run has finished, with `{ failedSchedules, failedAreas, failedCancellations,
+periodsWithoutMessage }`. The first three are what the run could not do (all 0 for a clean run); the last counts the
+periods ahead in areas without a published firing area message, for which no exercise is made; each schedule runs under a lock, so a call during another run of the same
 schedule waits for it. The `/firing-schedule/*` CRUD on the same resource is configuration and belongs to the
 sysadmin area.
 

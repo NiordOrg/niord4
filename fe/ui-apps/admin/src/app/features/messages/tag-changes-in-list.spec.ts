@@ -74,6 +74,7 @@ function setup(tags: readonly MessageTag[]): Tools {
           setSearchDomain: vi.fn(),
           resolveById: () => undefined,
           canEditMessageSeries: () => signal(true),
+          domainMessageSeriesIds: signal(['s1']),
         },
       },
       {

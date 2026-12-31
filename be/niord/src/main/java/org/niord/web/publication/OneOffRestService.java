@@ -70,7 +70,9 @@ import org.niord.core.publication.vo.MessagePublication;
 
 import java.util.ArrayList;
 import java.util.Date;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 
 /**
  * One-off publications: the surface for something published once.
@@ -554,6 +556,10 @@ public class OneOffRestService {
         // writes anything, so the refusal leaves the one-off as it was.
         refuseInvalidLinks(storedIssue, request);
 
+        // What the history compares the save with, read before anything is written.
+        OneOffSettings settingsBefore = OneOffSettings.of(series);
+        Map<String, String> linksBefore = linksOf(storedIssue);
+
         // The status is NOT taken from the body: activation is a transition that
         // validates, and letting a save carry a status would route around it.
         SeriesStatus status = series.getStatus();
@@ -579,6 +585,7 @@ public class OneOffRestService {
             List<PublicationIssueDesc> dropped = dropLanguagesTheSeriesLeft(issue, saved.getLanguages());
             issueService.update(issue);
             auditDroppedDocuments(issue, dropped);
+            auditEdit(issue, settingsBefore.changesTo(OneOffSettings.of(saved)), linksBefore);
         }
 
         // Decided before the save, carried out after it, so that the refusals the
@@ -971,6 +978,40 @@ public class OneOffRestService {
                         null, null, null);
             } else if (desc.getLink() != null && !desc.getLink().isBlank()) {
                 audit.linkEvent(issue, actor, AuditAction.LINK_CLEARED, desc.getLang(), desc.getLink());
+            }
+        }
+    }
+
+    /** The issue's own links by language, without the languages that have none. */
+    private static Map<String, String> linksOf(PublicationIssue issue) {
+        Map<String, String> links = new HashMap<>();
+        if (issue != null) {
+            issue.getDescs().stream()
+                    .filter(d -> d.getLang() != null && d.getLink() != null && !d.getLink().isBlank())
+                    .forEach(d -> links.put(d.getLang(), d.getLink()));
+        }
+        return links;
+    }
+
+    /**
+     * The trail of one save: an entry for the settings it changed, and one for each link it set or cleared, as setting
+     * the link on its own writes. A save that changed nothing writes nothing. What a language drop took off has its
+     * own entries (auditDroppedDocuments).
+     */
+    private void auditEdit(PublicationIssue issue, List<Map<String, Object>> settings,
+                           Map<String, String> linksBefore) {
+        org.niord.core.user.User actor = userService.currentUser();
+        if (!settings.isEmpty()) {
+            audit.edited(issue, actor, AuditAction.SETTINGS_CHANGED, Map.of("changes", settings));
+        }
+        Map<String, String> linksAfter = linksOf(issue);
+        for (PublicationIssueDesc desc : issue.getDescs()) {
+            String before = linksBefore.get(desc.getLang());
+            String after = linksAfter.get(desc.getLang());
+            if (after != null && !after.equals(before)) {
+                audit.linkEvent(issue, actor, AuditAction.LINK_SET, desc.getLang(), after);
+            } else if (after == null && before != null) {
+                audit.linkEvent(issue, actor, AuditAction.LINK_CLEARED, desc.getLang(), before);
             }
         }
     }

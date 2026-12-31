@@ -67,10 +67,14 @@ describe('browsing a publication as a message list', () => {
   });
 
   /** The page on a browsed publication, its three reads answered. */
-  async function openBrowsed(url = BROWSE_URL, publication: object = NTM_38) {
+  async function openBrowsed(
+    url = BROWSE_URL,
+    publication: object = NTM_38,
+    messages: Message[] = WEEK_38,
+  ) {
     const harness = await RouterTestingHarness.create(url);
     await settle();
-    httpTesting.match(isMessagesRead).forEach((request) => request.flush(WEEK_38));
+    httpTesting.match(isMessagesRead).forEach((request) => request.flush(messages));
     httpTesting.expectOne((r) => r.url.includes('/rest/public/v1/area/')).flush(ANCHORLAND);
     httpTesting.expectOne(isPublicationRead).flush(publication);
     await settle();
@@ -133,6 +137,24 @@ describe('browsing a publication as a message list', () => {
     reads[0].flush([]);
     await settle();
     expect(chipLabels(harness)).toContain('Navigational Warnings');
+  });
+
+  // A publication is a scope of its own: areas chosen to read it say nothing about the current
+  // list, which a reader who closed it expects to see whole.
+  it('starts the current list with no sub-area ticked when the publication is left', async () => {
+    const sound: Area = { id: 11, parent: ANCHORLAND, descs: [{ lang: 'en', name: 'The Sound' }] };
+    const messages: Message[] = [{ ...WEEK_38[0], areas: [sound] }];
+    const harness = await openBrowsed(BROWSE_URL, NTM_38, messages);
+    const store = harness.routeDebugElement!.injector.get(MessagesStore);
+    store.toggleSubArea(sound);
+    expect(store.subAreaSelection().size).toBe(1);
+
+    await harness.navigateByUrl('/messages/details');
+    await settle();
+    httpTesting.expectOne(isMessagesRead).flush(messages);
+    await settle();
+    expect(store.subAreas()).toHaveLength(1);
+    expect(store.subAreaSelection().size).toBe(0);
   });
 
   it('names the publication it browses, with its document', async () => {

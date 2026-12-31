@@ -15,9 +15,11 @@
  */
 package org.niord.web;
 
+import io.restassured.response.Response;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.LinkedHashMap;
@@ -170,6 +172,73 @@ class CategoryImportRoundTripITTest extends ImportRoundTripSupport {
         assertEquals(2, listOf(getMap("sysadmin", "/rest/categories/category/" + id), "domains").size());
     }
 
+    /**
+     * A template cannot have sub-categories, so a file that holds a template with some is refused with 400 naming the
+     * template, at any depth, and no job starts. The job would fail in the middle of the file, with the entries before
+     * it stored.
+     */
+    @Test
+    void aFileWithATemplateThatHasSubCategoriesIsRefusedBeforeAJobStarts() {
+        String u = unique();
+        Map<String, Object> file = entry("IT-imp root " + u, "CATEGORY",
+                entry("IT-imp before " + u, "CATEGORY"),
+                entry("IT-imp template " + u, "TEMPLATE", entry("IT-imp below " + u, "CATEGORY")));
+
+        refused(List.of(file), "'IT-imp template " + u + "'");
+
+        assertEquals(0L, count("SELECT count(*) FROM public.\"CategoryDesc\" WHERE name LIKE ?1", "IT-imp % " + u),
+                "nothing of the file is stored");
+    }
+
+    /**
+     * A template of the file that is a stored category with sub-categories, found by its MRN or by its names and
+     * parents, would make that category a template: refused in the same way. One that is a stored category without
+     * sub-categories is imported.
+     */
+    @Test
+    void aFileThatMakesACategoryWithSubCategoriesATemplateIsRefusedBeforeAJobStarts() {
+        String u = unique();
+        String mrn = "urn:mrn:iho:it-imp-cat:" + u;
+        int root = category(map("type", "CATEGORY", "mrn", mrn), null, "IT-imp root " + u, 0.0);
+        cleanups.add(() -> delete("sysadmin", "/rest/categories/category/" + root));
+        int middle = category(map("type", "CATEGORY"), root, "IT-imp middle " + u, 0.0);
+        int leaf = category(map("type", "CATEGORY"), middle, "IT-imp leaf " + u, 0.0);
+
+        Map<String, Object> byMrn = entry("IT-imp another name " + u, "TEMPLATE");
+        byMrn.put("mrn", mrn);
+        refused(List.of(byMrn), "'IT-imp another name " + u + "'");
+        refused(List.of(entry("IT-imp root " + u, "CATEGORY", entry("IT-imp middle " + u, "TEMPLATE"))),
+                "'IT-imp middle " + u + "'");
+        assertEquals("CATEGORY", getMap("sysadmin", "/rest/categories/category/" + middle).get("type"));
+
+        Map<String, Object> rootEntry = entry("IT-imp root " + u, "CATEGORY",
+                entry("IT-imp middle " + u, "CATEGORY", entry("IT-imp leaf " + u, "TEMPLATE")));
+        rootEntry.put("mrn", mrn);
+        JobEnd job = importRows("sysadmin", "/rest/categories/upload-categories", "category-import", List.of(rootEntry));
+        assertEquals("COMPLETED", job.status(), job.log());
+        assertEquals("TEMPLATE", getMap("sysadmin", "/rest/categories/category/" + leaf).get("type"));
+    }
+
+    private static Map<String, Object> entry(String name, String type, Object... children) {
+        Map<String, Object> entry = map("type", type, "active", true, "descs", list(map("lang", "en", "name", name)));
+        if (children.length > 0) {
+            entry.put("children", list(children));
+        }
+        return entry;
+    }
+
+    /** The upload of the rows is answered 400 with a reason that names the category, and no job starts */
+    private void refused(List<Map<String, Object>> rows, String category) {
+        String fileName = "it-refused-" + unique() + ".json";
+        long jobs = jobsStarted("category-import");
+        Response answer = upload("sysadmin", "/rest/categories/upload-categories", fileName,
+                json(rows).getBytes(StandardCharsets.UTF_8), Map.of());
+        assertEquals(400, answer.statusCode(), answer.asString());
+        String detail = answer.jsonPath().getString("detail");
+        assertTrue(detail.contains(fileName) && detail.contains(category) && detail.contains("sub-categories"), detail);
+        assertEquals(jobs, jobsStarted("category-import"), "no job starts");
+    }
+
     /** Root R; under it T2 (sort 5, with a sub-category T2a) before T1 (sort 10, a template with everything) */
     private void tree(String u, String mrn) {
         int root = category(map("type", "CATEGORY", "mrn", mrn, "atonFilter", "aton.kv('seamark:type', 'light.*')"),
@@ -190,7 +259,7 @@ class CategoryImportRoundTripITTest extends ImportRoundTripSupport {
         Map<String, Object> withDomains = getMap("sysadmin", "/rest/categories/category/" + t1);
         withDomains.put("domains", list(map("domainId", "niord-nw"), map("domainId", "niord-nm")));
         put("sysadmin", "/rest/categories/category/" + t1, withDomains);
-        int t2 = category(map("type", "TEMPLATE", "templateParams", list(param("q1", "text", true, "Q", "Q da"),
+        int t2 = category(map("type", "CATEGORY", "templateParams", list(param("q1", "text", true, "Q", "Q da"),
                 param("q2", "date", false, "When", "Hvornår"))), root, "IT-imp T2 " + u, 5.0);
         category(map("type", "CATEGORY"), t2, "IT-imp T2a " + u, 0.0);
     }

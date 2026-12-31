@@ -81,7 +81,8 @@ a new one with the same categories.
 Importing asks first: the file rewrites every category it names, field for field (its order,
 whether it is shown on the public site, and every language's name and description), and every
 series that belongs to a rewritten category takes its new settings. A category that exists only in
-this installation is left alone. Click _Choose a file_ and pick the file. The import runs as the
+this installation is left alone. Click _Choose a file_ and pick the file; a file
+that is not of the type `.json` is not uploaded, and Niord says so. The import runs as the
 batch job _publication-category-import_, which system administrators can follow on the
 link:../sysadmin-manual/manual.html#batch-jobs[Batch Jobs] page.
 

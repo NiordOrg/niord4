@@ -18,9 +18,9 @@
     [suggestions]="suggestions()"
     [itemLabel]="messageIdLabel"
     [multiple]="false"
-    [allowFreeText]="allowFreeText()"
+    [allowFreeText]="allowTypedId()"
     [minLength]="minSearchLength()"
-    [text]="value() ?? ''"
+    [text]="boxText()"
     [placeholder]="placeholder() | transloco"
     [ariaLabel]="placeholder() | transloco"
     [fetchError]="fetchError()"
@@ -32,7 +32,7 @@
     (query)="onType($event)"
     (selectionChange)="onPanelSelect($event)"
     (clear)="onClear()"
-    (touched)="markTouched()"
+    (touched)="onLeave()"
   >
     <ng-template #option let-result>
       <div class="flex flex-col gap-0.5">
@@ -51,4 +51,7 @@
       </div>
     </ng-template>
   </app-autocomplete>
+  @if (noteKey(); as key) {
+    <p class="mt-1 text-xs text-danger" role="alert">{{ key | transloco }}</p>
+  }
 }

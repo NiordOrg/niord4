@@ -26,12 +26,20 @@ import {
   type IssueAuditEntry,
   type PublicationCategory,
 } from '../../../services/api/publication-series-api.service';
+import { isExternalLink } from './external-link';
 import { fileHolder } from './file-holder';
 import { OneOffDetailFacade } from './one-off-detail.facade';
 import { OneOffEditor, type OneOffEditorModel } from './one-off-editor';
 import { seriesRuleTexts } from './publication-errors';
 import { PublicationForeignDomain } from './publication-foreign-domain';
-import { AVAILABILITIES, auditActionKey, auditActorKey, ownerTransfer } from './publication-status';
+import {
+  AVAILABILITIES,
+  auditActionKey,
+  auditActorKey,
+  changedSettings,
+  type ChangedSetting,
+  ownerTransfer,
+} from './publication-status';
 import {
   oneOffStatus,
   oneOffStatusClass,
@@ -332,10 +340,15 @@ export class OneOffDetail {
     );
     return descs.map((desc) => {
       const href = desc.href ?? addresses.get(desc.lang);
+      const linked = isExternalLink(desc.link, descs);
       return {
         lang: desc.lang,
         fileName: desc.fileName,
         fileSource: desc.fileSource,
+        // A link is served before a file, so where there is one the row shows it
+        // and neither the name nor the date of the file behind it.
+        isFile: !linked,
+        shownAs: linked ? desc.link : desc.fileName,
         href: href === undefined ? undefined : this.apiUrls.absoluteApiUrl(href),
         ticketed: opensWithTicket(issue?.status, href),
         link: desc.link === undefined ? undefined : this.apiUrls.absoluteApiUrl(desc.link),
@@ -382,12 +395,11 @@ export class OneOffDetail {
   protected readonly linkRows = computed(() => this.documentRows().filter((row) => !!row.link));
 
   /**
-   * Which language a replacement file lands on.
+   * Which language the replacement of the one file for all languages lands on.
    *
-   * The language of the first file row. With one file for every language that is
-   * the one that holds the file: sent to another, the replacement would be a
-   * second document. One with a file per language is replaced a language at a
-   * time from the drawer, where each row has its own control.
+   * The one that holds the file: sent to another, the replacement would be a
+   * second document. With a file per language each row has its own control, for
+   * its own language.
    */
   protected readonly primaryLang = computed(() => this.fileRows()[0]?.lang);
 
@@ -675,6 +687,10 @@ export class OneOffDetail {
   protected ownerMove(entry: IssueAuditEntry): { from: string; to: string } | undefined {
     const move = ownerTransfer(entry);
     return move ? { from: this.domainName(move.from), to: this.domainName(move.to) } : undefined;
+  }
+
+  protected changedSettingsOf(entry: IssueAuditEntry): readonly ChangedSetting[] {
+    return changedSettings(entry);
   }
 
   private domainName(domainId: string): string {

@@ -40,7 +40,9 @@ import {
 import {
   ISSUE_BUSY,
   ISSUE_CITED,
+  NO_CODE,
   STALE_VERSION,
+  UPLOAD_FAILED,
   issueCitationsOf,
   unacknowledgedWarningsOf,
   type CitingMessage,
@@ -155,6 +157,10 @@ function sourceGroupKey(publicId: string): string {
 const NO_GROUPS: readonly MemberGroup[] = [];
 
 interface IssueDetailState {
+  /** Which read this state belongs to, as {@link IssueDetailFacade.requestKey} words it. */
+  readonly request?: string;
+  /** The period the answer held here was read over, which outlives a read that failed. */
+  readonly period?: string;
   readonly issue?: PublicationIssue;
   readonly members: readonly IssueMember[];
   /**
@@ -208,6 +214,11 @@ interface IssueDetailState {
   readonly viewedFrom?: number;
   readonly loading: boolean;
   readonly error: boolean;
+}
+
+/** One period as a value two reads can be compared by. An absent end is "now". */
+function periodKey(at: number | null | undefined, from: number | null | undefined): string {
+  return `${from ?? ''}/${at ?? ''}`;
 }
 
 const INITIAL: IssueDetailState = {
@@ -549,6 +560,22 @@ export class IssueDetailFacade {
    */
   private lastAnswer: IssueDetailState = INITIAL;
 
+  /** Whether the read the screen asks for now has been answered, or has failed. */
+  readonly readSettled = computed(() => {
+    const { loading, request } = this.state();
+    return request === this.requestKey() && !loading;
+  });
+
+  /**
+   * Whether the numbers on the screen are those of the period it asks about now.
+   *
+   * They are not for as long as a read is under way after the edit panel has closed, or when that read
+   * failed: the answer on screen is then the one for the period that was typed.
+   */
+  readonly answersThisPeriod = computed(
+    () => this.state().period === periodKey(this.readAt(), this.readFrom()),
+  );
+
   private readonly state = toSignal(
     toObservable(this.requestKey).pipe(
       distinctUntilChanged(),
@@ -571,7 +598,7 @@ export class IssueDetailFacade {
         if (unreadable) {
           // Nothing is asked and nothing is lost: the numbers stand as they were,
           // and the screen says why they are not moving.
-          return of({ ...held, loading: false, error: false });
+          return of({ ...held, request: key, loading: false, error: false });
         }
         // The language titles the member rows and nothing else — membership,
         // history, standing decisions and the rail are the same in every one.
@@ -609,6 +636,7 @@ export class IssueDetailFacade {
             }),
             map(
               (workbench): IssueDetailState => ({
+                period: periodKey(at, from),
                 issue: workbench.issue,
                 members: workbench.members,
                 late: workbench.afterPlannedCutoff ?? [],
@@ -669,6 +697,7 @@ export class IssueDetailFacade {
             // says the numbers are not current; the panel stays where it is.
             catchError(() => of({ ...held, loading: false, error: true })),
             startWith({ ...held, loading: true, error: false }),
+            map((state): IssueDetailState => ({ ...state, request: key })),
           );
       }),
     ),
@@ -1523,7 +1552,11 @@ export class IssueDetailFacade {
    * shows, none of them reconstructable from the request.
    */
   uploadFile(lang: string, file: File): void {
-    this.mutate((publicId) => this.api.uploadIssueFile(publicId, lang, file, this.heldVersion()));
+    this.mutate(
+      (publicId) => this.api.uploadIssueFile(publicId, lang, file, this.heldVersion()),
+      undefined,
+      UPLOAD_FAILED,
+    );
   }
 
   clearFile(lang: string): void {
@@ -1554,7 +1587,12 @@ export class IssueDetailFacade {
     }
   }
 
-  private mutate(call: (publicId: string) => Observable<unknown>, onDone?: () => void): void {
+  /** @param noCode the code to keep for a refusal that names none. */
+  private mutate(
+    call: (publicId: string) => Observable<unknown>,
+    onDone?: () => void,
+    noCode: string = NO_CODE,
+  ): void {
     const publicId = this.publicId();
     if (!publicId || this.working()) {
       return;
@@ -1574,7 +1612,8 @@ export class IssueDetailFacade {
         // The backend's own code where it sent one: it distinguishes a state
         // conflict an admin can resolve from a permission they simply lack, and
         // "something went wrong" hides which.
-        this.actionError.set(refusalCode(err));
+        const code = refusalCode(err);
+        this.actionError.set(code === NO_CODE ? noCode : code);
         this.actionDetails.set(publicationErrorParams(err));
         this.actionMessage.set(err?.error?.message);
         this.rereadIfBehind(err);

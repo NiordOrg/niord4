@@ -298,8 +298,8 @@ public class IssueListService {
      * TWO CASES, AND THEY ARE THE SAME INSTANT SEEN FROM EITHER SIDE.
      *
      * An unreleased issue of a cadenced series expects to open at its own planned
-     * cut-off -- the interval bound the shaping already gave it -- and to close one
-     * cadence period later. A series with no cadence has no period to add, so it
+     * cut-off -- the interval bound the shaping already gave it -- and to close at
+     * the next one the schedule names. A series with no cadence has no period to add, so it
      * gets neither: a one-off's window is a decision somebody makes, not one that
      * follows from a rhythm, and the one-off screens let it be prepared by hand.
      *
@@ -326,18 +326,18 @@ public class IssueListService {
         // Both rows this concerns are the two newest of the series, so they are on
         // page 0 together and a pager cannot separate them; a page deeper in the
         // archive has no unreleased row on it and nothing to forecast.
+        boolean compilation = IssuePublishService.compiles(series);
         List<PublicationIssue> dated = new ArrayList<>();
         for (PublicationIssue issue : issues) {
-            if (issue.effectiveCutoff() != null) {
+            // A new edition for the period of the issue it replaces is nobody's
+            // successor at its planned cut-off: that instant is where the replaced
+            // issue's own window opened.
+            if (issue.effectiveCutoff() != null && (compilation || !sharesTheReplacedCutoff(issue))) {
                 dated.add(issue);
             }
         }
         dated.sort(Comparator.comparing(PublicationIssue::effectiveCutoff)
                 .thenComparing(i -> i.getPublicId() == null ? "" : i.getPublicId()));
-
-        ZoneId zone = series.cutoffZone();
-        String cadence = series.getCadence() == null ? null : series.getCadence().name();
-        boolean compilation = IssuePublishService.compiles(series);
 
         for (int i = 0; i < dated.size(); i++) {
             PublicationIssue issue = dated.get(i);
@@ -362,13 +362,10 @@ public class IssueListService {
 
             if (issue.getStatus() == IssueStatus.OPEN) {
                 Date planned = issue.effectiveCutoff();
-                // Measured around the issue's OWN cut-off, because a month and a
-                // year are not fixed lengths and the period wanted is the one this
-                // edition sits in.
-                long period = GapDetection.periodMillisOf(cadence, zone, planned);
-                if (period > 0) {
+                Date following = CutoffSchedule.nextAfter(series, planned);
+                if (following != null) {
                     vo.setExpectedPublicFrom(planned);
-                    vo.setExpectedPublicTo(new Date(planned.getTime() + period));
+                    vo.setExpectedPublicTo(following);
                 }
                 continue;
             }
@@ -383,6 +380,12 @@ public class IssueListService {
                 vo.setExpectedPublicTo(successor.effectiveCutoff());
             }
         }
+    }
+
+    /** Whether this is an open new edition planned to close no later than the issue it replaces did. */
+    private static boolean sharesTheReplacedCutoff(PublicationIssue issue) {
+        Date replaced = issue.getSupersedes() == null ? null : issue.getSupersedes().effectiveCutoff();
+        return issue.getStatus() == IssueStatus.OPEN && replaced != null && !issue.effectiveCutoff().after(replaced);
     }
 
     /**
@@ -413,12 +416,12 @@ public class IssueListService {
         GapDetection.Gate gate = GapDetection.gate(series.getTimeRelation(), cadence,
                 series.getStatus() == SeriesStatus.ACTIVE, dormant, periodMillis);
 
-        // The rows themselves are stepped period by period in the zone, by the
-        // cadence, not tiled with the one length measured above: a week or a day
-        // that holds a clock change is an hour off its neighbours, so that length
-        // would move every row that is not the newest issue's own period.
+        // The rows themselves are stepped period by period along the series'
+        // schedule, not tiled with the one length measured above: that length would
+        // carry a late release into every row after it, and be an hour off in a week
+        // or a day that holds a clock change.
         return new Synthesis(gate, GapSynthesis.synthesize(gate, series.getSeriesId(),
-                ascending(issues), cadence, zone, IssueShape.yearBasisOf(series),
+                ascending(issues), from -> CutoffSchedule.nextAfter(series, from), zone, IssueShape.yearBasisOf(series),
                 patternsOf(series), series.getFirstIssueStartsAt(), now), zone, periodMillis);
     }
 

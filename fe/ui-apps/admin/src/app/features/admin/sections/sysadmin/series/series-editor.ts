@@ -35,12 +35,13 @@ import {
 } from '../../../models/admin-message-series.model';
 import { MessageSeriesAdminApiService } from '../../../services/api/message-series-admin-api.service';
 import { EDITOR_FIELD_CANDIDATES } from '../../../utils/editor-field-candidates';
-import { notifyRefusal } from '../../../utils/notify-refusal';
+import { RefusalNoticeService } from '../../../services/refusal-notice.service';
 import { NextNumberPopover } from './next-number-popover';
 import {
   buildSeriesPayload,
   currentYearIn,
   definesShortFormat,
+  isAllowedSeriesId,
   numberAssigned,
   RESTRICT_TYPES,
   type SeriesFormValue,
@@ -70,6 +71,9 @@ const NAVTEX_TOKENS: readonly { token: string; labelKey: string }[] = [
 
 /** The width of the short ID and NAVTEX format columns: varchar(255). */
 const FORMAT_MAX = 255;
+
+/** The kind of the error of an ID with a character it may not hold. */
+const SERIES_ID_CHARACTERS = 'seriesIdCharacters';
 
 type SeriesFormModel = { -readonly [K in keyof SeriesFormValue]: SeriesFormValue[K] };
 
@@ -117,6 +121,7 @@ export class SeriesEditor {
   private readonly api = inject(MessageSeriesAdminApiService);
   private readonly facade = inject(SeriesFacade);
   private readonly notifications = inject(NotificationService);
+  private readonly refusals = inject(RefusalNoticeService);
   private readonly transloco = inject(TranslocoService);
   private readonly language = inject(LanguageService);
   private readonly localeFormat = inject(LocaleFormatService);
@@ -146,6 +151,9 @@ export class SeriesEditor {
     required(path.seriesId);
     // seriesId is the immutable string PK (the PUT path id) — locked on edit.
     disabled(path.seriesId, { when: () => this.model()?.mode === 'edit' });
+    validate(path.seriesId, ({ value }) =>
+      value() === '' || isAllowedSeriesId(value()) ? null : { kind: SERIES_ID_CHARACTERS },
+    );
     // ERR7. Each format goes into a varchar(255) column; a longer one keeps Save
     // back and the counter under it says by how much. The short format only
     // while the series has one: under NONE it stays in the field but is not sent.
@@ -158,6 +166,20 @@ export class SeriesEditor {
   });
 
   protected readonly formatMax = FORMAT_MAX;
+
+  /** The new ID holds a character it may not have; the field says so. */
+  protected readonly seriesIdError = computed(() =>
+    this.form
+      .seriesId()
+      .errors()
+      .some((error) => error.kind === SERIES_ID_CHARACTERS),
+  );
+
+  /** The opened series is from before the rule, and its ID breaks it. */
+  protected readonly storedIdInvalid = computed(() => {
+    const model = this.model();
+    return model?.mode === 'edit' && !isAllowedSeriesId(model.series.seriesId);
+  });
 
   /**
    * Restrict-type checks per main type, kept OUTSIDE the form. Seeded once per
@@ -334,11 +356,11 @@ export class SeriesEditor {
       error: (error: unknown) => {
         // Another entry opened since has a save of its own.
         if (this.model() === model) this.saving.set(false);
-        notifyRefusal(
-          this.notifications,
+        this.refusals.tell(
           error,
           'admin.series.toast.saveRefused',
           'admin.series.toast.saveError',
+          this.model() === model ? undefined : series.seriesId,
         );
       },
     });

@@ -8,6 +8,7 @@ import {
   map,
   startWith,
   switchMap,
+  take,
 } from 'rxjs/operators';
 
 import { DomainFacade } from '../../core/domain/facades/domain.facade';
@@ -91,14 +92,20 @@ export class ScheduleFacade {
       ),
       switchMap((t) =>
         t.hasSchedule
-          ? this.api
-              .searchFiringAreaPeriods({
-                date: t.date,
-                query: t.query || undefined,
-                areaIds: t.areaIds,
-                language: t.lang,
-              })
+          ? this.openRows.saved$
+              // A save answered before the search is: the answer may be older than what was saved,
+              // so it is dropped and the search sent again. The first answer ends this.
               .pipe(
+                startWith(undefined),
+                switchMap(() =>
+                  this.api.searchFiringAreaPeriods({
+                    date: t.date,
+                    query: t.query || undefined,
+                    areaIds: t.areaIds,
+                    language: t.lang,
+                  }),
+                ),
+                take(1),
                 map((items) => ({ items, error: false })),
                 catchError(() => of({ items: [], error: true })),
                 map(

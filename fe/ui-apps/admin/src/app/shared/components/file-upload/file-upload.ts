@@ -1,5 +1,5 @@
 import { HttpClient, HttpErrorResponse } from '@angular/common/http';
-import { Component, inject, input, output, signal, WritableSignal } from '@angular/core';
+import { Component, computed, inject, input, output, signal, WritableSignal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { TranslocoPipe } from '@jsverse/transloco';
 import { catchError, concatMap, EMPTY, Observable, Subject, tap } from 'rxjs';
@@ -52,7 +52,8 @@ interface PendingUpload {
  * across picks made in a row. `(uploaded)` therefore fires in pick order, which the
  * attachments field relies on, since the backend keeps the list order it is sent.
  * Leaving the page (destroying the component) cancels the request in flight and drops
- * the files still waiting.
+ * the files still waiting, without a word: a host that must not lose a file reads
+ * {@link uploading} and holds what would destroy the component.
  *
  * The upload {@link url} is re-read when each file's request starts — callers may change
  * it between uploads (e.g. after a save bumps the edit-repo revision). Auth + domain headers
@@ -93,6 +94,11 @@ export class FileUpload {
 
   protected readonly dragOver = signal(false);
   protected readonly queue = signal<readonly UploadItem[]>([]);
+
+  /** A picked file is on its way or waits for its turn; a failed one no longer counts. */
+  readonly uploading = computed<boolean>(() =>
+    this.queue().some((item) => item.status() === 'uploading'),
+  );
 
   private nextId = 0;
   private readonly pending = new Subject<PendingUpload>();

@@ -127,6 +127,29 @@ describe('MessagesTabMenu — currentTab URL matching', () => {
 });
 
 describe('MessagesTabMenu — mobile burger', () => {
+  it('names the Details view for the Table address, which shows it there, and offers no Table', async () => {
+    const { component, fixture } = setup(0);
+    await TestBed.inject(Router).navigateByUrl('/messages/table');
+    component.toggleBurger();
+    fixture.detectChanges();
+
+    const [bar, panel] = Array.from(
+      (fixture.nativeElement as HTMLElement).querySelectorAll('.md\\:hidden'),
+    );
+    expect(bar.textContent).toContain('view_mode.details');
+    expect(bar.textContent).not.toContain('view_mode.table');
+    const links = Array.from(panel.querySelectorAll('a'));
+    expect(links.map((link) => link.textContent?.trim())).toEqual([
+      'view_mode.grid',
+      'view_mode.details',
+      'view_mode.map',
+      'view_mode.selection',
+    ]);
+    expect(links.filter((link) => link.classList.contains('font-semibold'))).toEqual([links[1]]);
+    // The wide bar keeps the table.
+    expect(fixture.nativeElement.querySelector('nav').textContent).toContain('view_mode.table');
+  });
+
   it('toggleBurger flips burgerOpen', () => {
     const { component } = setup(0);
     expect(component.burgerOpen()).toBe(false);

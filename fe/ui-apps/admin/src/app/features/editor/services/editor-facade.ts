@@ -1,7 +1,16 @@
 import { HttpErrorResponse } from '@angular/common/http';
-import { computed, inject, Injectable, type OnDestroy, signal } from '@angular/core';
+import {
+  computed,
+  effect,
+  inject,
+  Injectable,
+  Injector,
+  signal,
+  type Signal,
+  type OnDestroy,
+} from '@angular/core';
 import { Router } from '@angular/router';
-import { EMPTY, finalize, map, Observable, switchMap, tap } from 'rxjs';
+import { concat, defer, EMPTY, finalize, map, Observable, Subject, switchMap, tap } from 'rxjs';
 
 import { AuthFacade } from '../../../core/auth/facades/auth.facade';
 import { DomainFacade } from '../../../core/domain/facades/domain.facade';
@@ -38,6 +47,7 @@ import { forceAllDayBounds } from '../util/event-date-bounds.util';
 import { applyAdjustment } from '../util/message-adjust.util';
 import { messageContentSignature } from '../util/message-change.util';
 import { mergeGeneratedPromulgation } from '../util/promulgation-merge.util';
+import { channelsWithoutText } from '../util/promulgation-text.util';
 import {
   changePartType,
   ensureParts,
@@ -69,6 +79,8 @@ export interface SavedMessage {
   readonly message: Message;
   /** False when the editor went on to something else while the save ran. */
   readonly open: boolean;
+  /** The names of the channels that were ticked but not stored, because they have no text. */
+  readonly channelsWithoutText: readonly string[];
 }
 
 /** Trailing debounce (ms) for keystroke-driven adjust triggers (number / vicinity / subject). */
@@ -142,6 +154,7 @@ export class EditorFacade implements OnDestroy {
   private readonly areasApi = inject(AreasApiService);
   private readonly chartsApi = inject(ChartsApiService);
   private readonly geometry = inject(MessageGeometryService);
+  private readonly injector = inject(Injector);
 
   private readonly _message = signal<Message | undefined>(undefined);
   readonly message = this._message.asReadonly();
@@ -168,8 +181,19 @@ export class EditorFacade implements OnDestroy {
   // Double-submit lock for the save roundtrip.
   private readonly _saving = signal(false);
   readonly saving = this._saving.asReadonly();
+  /**
+   * A reload of the open message is on its way (after a status change, or asked for in the header).
+   * Its answer replaces the working copy, so the form is locked meanwhile, as during a save.
+   */
+  private readonly _reloading = signal(false);
+  readonly reloading = this._reloading.asReadonly();
   /** The newest save: an older one, still running for a message left since, does not end it. */
   private saveSeq = 0;
+  /** The message the newest save is of, and whether something was typed since it was sent. */
+  private readonly savingId = signal<string | undefined>(undefined);
+  private readonly touchedSinceSave = signal(false);
+  /** The saves on their way, by message id; each completes when its save has ended, well or not. */
+  private readonly runningSaves = new Map<string, Subject<never>>();
 
   /**
    * Content-based change flag: the working copy's EDITABLE content differs from the loaded baseline,
@@ -199,6 +223,18 @@ export class EditorFacade implements OnDestroy {
     () => (this._userTouched() && this.changed()) || this._unstoredLoad(),
   );
 
+  /**
+   * The only thing unsaved is a save of the open message that is still running: nothing was typed since it
+   * was sent, and no file uploads. Leaving then does not give the changes up, so the question says so.
+   */
+  readonly onlySaveRunning = computed<boolean>(
+    () =>
+      this._saving() &&
+      this.savingId() === this._message()?.id &&
+      !this.touchedSinceSave() &&
+      !this.uploading(),
+  );
+
   // Immutable snapshot of the message as last loaded from the server (set on every load path and
   // re-set on the post-save reload). The edited-dot compare in `EditorFieldsService` diffs the
   // working message against this baseline — so it must be a deep copy the working copy can't mutate.
@@ -213,6 +249,28 @@ export class EditorFacade implements OnDestroy {
   // NOT on the per-field `patchMessage` writes the form itself makes (which would loop).
   private readonly _loadSeq = signal(0);
   readonly loadSeq = this._loadSeq.asReadonly();
+
+  /** The fields that can upload a file, each with whether one of its uploads runs now. */
+  private readonly uploads = signal<ReadonlyMap<string, Signal<boolean>>>(new Map());
+
+  /**
+   * A file or a thumbnail of the open message is on its way to its edit folder. A save, a status change
+   * and a reload give the message a new edit folder, and a file that arrives in the old one is lost, so
+   * Save and a change of tab wait, the status buttons are disabled, and leaving asks first.
+   */
+  readonly uploading = computed<boolean>(() =>
+    [...this.uploads().values()].some((running) => running()),
+  );
+
+  /** Whether one of them is a file. The references wait the same way for a typed message ID, which is no upload. */
+  readonly uploadingFile = computed<boolean>(
+    () => this.uploadingIn('attachments') || this.uploadingIn('layout'),
+  );
+
+  /** What leaving asks while {@link uploading} holds: about the file, or about the message ID being looked up. */
+  readonly uploadLeaveQuestion = computed<string>(() =>
+    this.uploadingFile() ? 'editor.header.uploadLeaveConfirm' : 'editor.header.lookupLeaveConfirm',
+  );
 
   // The last load action, replayed by `retryLoad()` from the inline error panel.
   private retry: (() => void) | undefined;
@@ -241,6 +299,8 @@ export class EditorFacade implements OnDestroy {
 
   readonly isEditor = this.auth.hasRole('editor');
   readonly isAdmin = this.auth.hasRole('admin');
+  /** The session was lost while the application was open: the person is a guest until the next login. */
+  readonly sessionEnded = computed<boolean>(() => this.auth.authFallback() === 'expired');
 
   // A message is editable while DRAFT or VERIFIED, or always for an admin — unless Niord made it by
   // itself (a cancellation warning), which nobody edits: the backend refuses its save.
@@ -345,7 +405,11 @@ export class EditorFacade implements OnDestroy {
   /**
    * Path A — load an existing message for editing (pristine). Idempotent: if the working copy is
    * already the requested (saved) message it is kept, so switching to a sibling tab or returning
-   * after a save does not refetch and discard in-flight edits. A deep-link / different id fetches.
+   * after a save does not refetch and discard in-flight edits. A deep-link / different id fetches,
+   * and the message held until now is dropped at once: it is not shown, or edited, under the address
+   * of the one being read. While a save of the requested message still runs, the read waits for its
+   * answer: read before it, the message would lack what the save stores, and the next save would
+   * overwrite it.
    */
   loadExisting(id: string | undefined): void {
     if (!id) {
@@ -353,15 +417,19 @@ export class EditorFacade implements OnDestroy {
     }
     const current = this._message();
     if (current?.id === id && current.created) {
+      this.dropPendingLoad();
       this._loadStatus.set('loaded');
       return;
     }
     this.retry = () => this.loadExisting(id);
+    this.dropMessage();
     this._loadStatus.set('loading');
-    const token = ++this.loadToken;
+    const token = this.nextLoadToken();
+    const read = defer(() => (token === this.loadToken ? this.api.editableDetails(id) : EMPTY));
+    const save = this.runningSaves.get(id);
     // The backend answers an unknown id with 200 + null body, not an HTTP error — treat both as a
     // failed load so the inline error panel renders instead of hanging on the progress bar.
-    this.api.editableDetails(id).subscribe({
+    (save ? concat(save, read) : read).subscribe({
       next: (message) =>
         this.acceptLoad(token, () =>
           message ? this.applyLoaded(message) : this.failLoad('editor.load.error.load'),
@@ -380,7 +448,8 @@ export class EditorFacade implements OnDestroy {
   /**
    * Path B — copy an existing message into a new born-dirty draft, optionally carrying a
    * reference relationship to the original. An empty / unrecognised reference type degrades to a
-   * plain copy (the relationship param is simply omitted). Always a fresh copy on entry.
+   * plain copy (the relationship param is simply omitted). Always a fresh copy on entry; the message
+   * held until now, which may be the original, is dropped at once.
    */
   loadCopy(id: string | undefined, referenceType?: string): void {
     if (!id) {
@@ -388,8 +457,9 @@ export class EditorFacade implements OnDestroy {
     }
     const refType = this.validReferenceType(referenceType);
     this.retry = () => this.loadCopy(id, referenceType);
+    this.dropMessage();
     this._loadStatus.set('loading');
-    const token = ++this.loadToken;
+    const token = this.nextLoadToken();
     this.api.copyMessageTemplate(id, refType).subscribe({
       next: (message) =>
         this.acceptLoad(token, () =>
@@ -423,7 +493,9 @@ export class EditorFacade implements OnDestroy {
    * Paths C/D — seed a blank message for `mainType` from the server template, then (Path C) overlay
    * the supplied template's keys. The overlay runs AFTER the server template so the template wins
    * for mainType / parts / editorFields. Surfaces a refused or failed create as an inline error
-   * rather than aborting silently.
+   * rather than aborting silently. The message held until now is dropped at once, unless the template
+   * is that very message, going back into the editor (the template page's Cancel or Execute): it is in
+   * no database, so it is held, and asked about on the way out, until its successor is there.
    */
   createMessage(mainType: MainType, template?: Message): void {
     if (!this.canCreate(mainType)) {
@@ -432,8 +504,11 @@ export class EditorFacade implements OnDestroy {
       return;
     }
     this.retry = () => this.createMessage(mainType, template);
+    if (!template?.id || template.id !== this._message()?.id) {
+      this.dropMessage();
+    }
     this._loadStatus.set('loading');
-    const token = ++this.loadToken;
+    const token = this.nextLoadToken();
     this.api.newMessageTemplate(mainType).subscribe({
       next: (base) =>
         this.acceptLoad(token, () =>
@@ -455,6 +530,7 @@ export class EditorFacade implements OnDestroy {
 
   /** Re-entry hook for the deferred category-template execution (born dirty). */
   templateExecuted(message: Message): void {
+    this.dropPendingLoad();
     this.applyWritten(message);
   }
 
@@ -481,16 +557,20 @@ export class EditorFacade implements OnDestroy {
     if (!id) {
       return;
     }
-    const token = ++this.loadToken;
-    this.api.editableDetails(id).subscribe({
-      next: (message) =>
-        this.acceptLoad(token, () =>
-          message ? this.applyLoaded(message) : this.notify.error('editor.load.error.load'),
-        ),
-      // A failed post-mutation refresh leaves the (server-committed) prior state on screen rather
-      // than blanking the editor — surface a toast so the stale view is diagnosable.
-      error: () => this.acceptLoad(token, () => this.notify.error('editor.load.error.load')),
-    });
+    const token = this.nextLoadToken();
+    this._reloading.set(true);
+    this.api
+      .editableDetails(id)
+      .pipe(finalize(() => this.acceptLoad(token, () => this._reloading.set(false))))
+      .subscribe({
+        next: (message) =>
+          this.acceptLoad(token, () =>
+            message ? this.applyLoaded(message) : this.notify.error('editor.load.error.load'),
+          ),
+        // A failed post-mutation refresh leaves the (server-committed) prior state on screen rather
+        // than blanking the editor — surface a toast so the stale view is diagnosable.
+        error: () => this.acceptLoad(token, () => this.notify.error('editor.load.error.load')),
+      });
   }
 
   /**
@@ -525,6 +605,24 @@ export class EditorFacade implements OnDestroy {
   leaveToStart(): void {
     this.resetWorkingState();
     void this.router.navigate(['/editor']);
+  }
+
+  /** Start a load: every load before it, a reload included, is superseded. */
+  private nextLoadToken(): number {
+    this._reloading.set(false);
+    return ++this.loadToken;
+  }
+
+  /**
+   * The editor keeps, or was given, a message without reading it: a load still on its way is for
+   * something left since, and its answer must not replace that message. Only then is the token raised.
+   * It is not raised by every return to the held message (each switch of tab is one), because
+   * `watchShown` would take a save or a status change on its way for one of a message left since.
+   */
+  private dropPendingLoad(): void {
+    if (this._loadStatus() === 'loading') {
+      this.nextLoadToken();
+    }
   }
 
   /** Run a load-completion callback only if its load is still the latest (drops superseded races). */
@@ -577,7 +675,16 @@ export class EditorFacade implements OnDestroy {
    * on the cleared baseline.
    */
   resetWorkingState(): void {
-    this.loadToken++;
+    this.nextLoadToken();
+    this.dropMessage();
+    this._saving.set(false);
+    this._loadStatus.set('idle');
+    this.retry = undefined;
+    this.guardBypass = false;
+  }
+
+  /** Let go of the held message and its flags, and of the adjusts on their way for it. */
+  private dropMessage(): void {
     this.adjustSeq++;
     this.promulgationsAwaited = false;
     this.cancelDebouncedAdjust();
@@ -586,10 +693,6 @@ export class EditorFacade implements OnDestroy {
     this._dirty.set(false);
     this._unstoredLoad.set(false);
     this._userTouched.set(false);
-    this._saving.set(false);
-    this._loadStatus.set('idle');
-    this.retry = undefined;
-    this.guardBypass = false;
   }
 
   /** Programmatic dirty — trips the `dirty` latch without marking a user edit. */
@@ -600,6 +703,7 @@ export class EditorFacade implements OnDestroy {
   /** A genuine user edit — trips both the `dirty` latch and `userTouched`. */
   markUserTouched(): void {
     this._userTouched.set(true);
+    this.touchedSinceSave.set(true);
     this._dirty.set(true);
   }
 
@@ -1021,9 +1125,61 @@ export class EditorFacade implements OnDestroy {
   // dropped from the model so revision history stays intact. None of these adjust; none of them
   // affect server-derived fields.
 
-  /** Append freshly uploaded attachment VOs (the uploader's parsed response). Marks touched. */
-  addAttachments(attachments: readonly MessageAttachment[]): void {
+  /**
+   * A field that uploads files says so for as long as it is on the page; `running` tells whether an
+   * upload of it runs. Returns the call that ends it.
+   */
+  trackUploads(fieldId: string, running: Signal<boolean>): () => void {
+    this.uploads.update((uploads) => new Map(uploads).set(fieldId, running));
+    return () =>
+      this.uploads.update((uploads) => {
+        // A new instance of the field may have taken the place already.
+        if (uploads.get(fieldId) !== running) {
+          return uploads;
+        }
+        const next = new Map(uploads);
+        next.delete(fieldId);
+        return next;
+      });
+  }
+
+  /** Whether an upload of this field runs: its row stays until then, as it carries the upload. */
+  uploadingIn(fieldId: string): boolean {
+    return this.uploads().get(fieldId)?.() ?? false;
+  }
+
+  /** Resolves when no upload runs any more: each was added, failed, or ended with its field. */
+  uploadsEnded(): Promise<void> {
+    return new Promise((resolve) => {
+      const watch = effect(
+        () => {
+          if (!this.uploading()) {
+            watch.destroy();
+            resolve();
+          }
+        },
+        { injector: this.injector },
+      );
+    });
+  }
+
+  /**
+   * Whether an uploaded file lies in an edit folder the message no longer has. Every load gives the
+   * message a new one, and the backend refuses a save that names a file in another.
+   */
+  private inFormerEditFolder(message: Message, path: string | undefined): boolean {
+    return !!path && !!message.editRepoPath && !isCurrentRevisionPath(message, path);
+  }
+
+  /**
+   * Append freshly uploaded attachment VOs (the uploader's parsed response), except one that was
+   * uploaded to a former edit folder. Marks touched.
+   */
+  addAttachments(uploaded: readonly MessageAttachment[]): void {
     const message = this.editableTarget();
+    const attachments = message
+      ? uploaded.filter(({ path }) => !this.inFormerEditFolder(message, path))
+      : [];
     if (!message || attachments.length === 0) {
       return;
     }
@@ -1111,10 +1267,13 @@ export class EditorFacade implements OnDestroy {
     }
   }
 
-  /** Point the message at a freshly uploaded thumbnail (the map-image endpoint's response path). */
+  /**
+   * Point the message at a freshly uploaded thumbnail (the map-image endpoint's response path), unless
+   * it was uploaded to a former edit folder.
+   */
   setThumbnail(path: string): void {
     const message = this.editableTarget();
-    if (!message) {
+    if (!message || this.inFormerEditFolder(message, path)) {
       return;
     }
     this._message.set({ ...message, thumbnailPath: path });
@@ -1521,6 +1680,10 @@ export class EditorFacade implements OnDestroy {
     }
     const stillShown = this.watchShown();
     const saveSeq = ++this.saveSeq;
+    const ended = new Subject<never>();
+    this.runningSaves.set(message.id, ended);
+    this.savingId.set(message.id);
+    this.touchedSinceSave.set(false);
     this._saving.set(true);
     return this.api.saveMessage(message).pipe(
       switchMap((saved) => this.api.editableDetails(saved.id)),
@@ -1537,28 +1700,37 @@ export class EditorFacade implements OnDestroy {
         if (open) {
           this.applyLoaded(reloaded);
         }
-        return { message: reloaded, open };
+        return {
+          message: reloaded,
+          open,
+          channelsWithoutText: channelsWithoutText(message.promulgations, reloaded.promulgations),
+        };
       }),
       finalize(() => {
         if (saveSeq === this.saveSeq) {
           this._saving.set(false);
         }
+        if (this.runningSaves.get(message.id) === ended) {
+          this.runningSaves.delete(message.id);
+        }
+        ended.complete();
       }),
     );
   }
 
   /**
    * Taken before a request about the open message (a save, a status change) and asked when it is
-   * answered: whether the answer belongs in the editor. It does when nothing was loaded or left since,
-   * or when the same message is open again with nothing typed in it (it may have been read before the
-   * change was stored).
+   * answered: whether the answer belongs in the editor. It does when the same message is held and
+   * nothing was loaded or left since, or when it is open again with nothing typed in it (it may have
+   * been read before the change was stored).
    */
   watchShown(): () => boolean {
     const id = this._message()?.id;
     const loadToken = this.loadToken;
     return () =>
-      loadToken === this.loadToken ||
-      (this._message()?.id === id && this._loadStatus() === 'loaded' && !this.hasUnsavedChanges());
+      this._message()?.id === id &&
+      (loadToken === this.loadToken ||
+        (this._loadStatus() === 'loaded' && !this.hasUnsavedChanges()));
   }
 
   // ── Navigation guard allow-list ──────────────────────────────────────────────

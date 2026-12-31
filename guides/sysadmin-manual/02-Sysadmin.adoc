@@ -80,7 +80,8 @@ The sections of the area work alike, so this is said once here:
 * Each row has its actions at the right end: the pencil edits the row, the double square copies it
   (where the section offers a copy), and the bin deletes it. A delete asks first, and *Yes* deletes.
 * When Niord refuses a save or a delete, a message in most sections gives the reason, for example
-  what still uses the row, and nothing is changed.
+  what still uses the row, and nothing is changed. In most sections, when a save fails after you have
+  closed its drawer or opened another row, the message begins with the name of the row it is about.
 * Adding, copying and editing open a panel on the right of the page, the _editor drawer_, with the
   row's fields. Its save button, such as *Save Message Series*, stays disabled until you change
   something and the required fields are filled in; *Cancel* closes the drawer. A copy opens as a new
@@ -95,7 +96,8 @@ The sections of the area work alike, so this is said once here:
   In most sections the import starts as soon as the file is chosen and runs in the background as a
   batch job; the dialog shows the upload result, and a link, *View batch job*, to
   the job's page under <<batch-jobs,Batch Jobs>>. When the file is refused, the result gives the reason,
-  and no job is started. A file must be smaller than 50 MB. A file of another type is not uploaded, and the result names the type to choose. The Dictionaries and Script Resources sections
+  and no job is started: an import takes a `.json` file that holds a list of entries, in the format of the
+  section's export. A file must be smaller than 50 MB. The Dictionaries and Script Resources sections
   show what an import would change before anything is written. What an import does to rows that
   exist already differs from section to section, and each chapter says it.
 

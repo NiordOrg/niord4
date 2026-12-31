@@ -277,6 +277,17 @@ describe('PublishDialog', () => {
     expect(q('[data-testid="publish-document"]')).toBeNull();
   });
 
+  /** The rail names messages and issues in it, and those names are read in the screen's language. */
+  it('asks for the checklist of the chosen cut-off in the language of the screen', async () => {
+    const fixture = await setup();
+    await pickPlanned(fixture);
+
+    const asked = railRequests();
+    expect(asked).toHaveLength(1);
+    expect(asked[0].request.params.get('lang')).toBe('en');
+    asked[0].flush({ rows: [], canPublish: true, blockingCodes: [], memberCount: 1 });
+  });
+
   /**
    * No count for a series that selects no messages, unless somebody added one by
    * hand. Nor does the sentence speak of one at the other cut-off.
@@ -1337,13 +1348,18 @@ describe('the release summary wording', () => {
     }
   });
 
-  it.each(['generated', 'uploaded', 'uploadedAndGenerated', 'link'])(
-    'has a sentence for a document that is %s',
-    (origin) => {
-      const { document } = en.admin.publications.publish;
-      expect(document[origin as keyof typeof document]).toBeTruthy();
-    },
-  );
+  it.each([
+    'generated',
+    'uploaded',
+    'link',
+    'uploadedAndGenerated',
+    'uploadedAndLink',
+    'generatedAndLink',
+    'uploadedGeneratedAndLink',
+  ])('has a sentence for a document that is %s', (origin) => {
+    const { document } = en.admin.publications.publish;
+    expect(document[origin as keyof typeof document]).toBeTruthy();
+  });
 
   /**
    * The successor's name is a sentence of its own.

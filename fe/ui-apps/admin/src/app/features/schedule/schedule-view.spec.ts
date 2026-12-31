@@ -120,7 +120,12 @@ function setup(firingSchedule = true) {
   const scheduleApi = {
     updateFiringExercises: vi.fn(
       (): Observable<FiringRunResult> =>
-        of({ failedSchedules: 0, failedAreas: 0, failedCancellations: 0 }),
+        of({
+          failedSchedules: 0,
+          failedAreas: 0,
+          failedCancellations: 0,
+          periodsWithoutMessage: 0,
+        }),
     ),
   };
   const notifications = { success: vi.fn(), warn: vi.fn(), error: vi.fn() };
@@ -372,7 +377,7 @@ describe('ScheduleView', () => {
     // FIRING6: the run answers what failed; the success toast must not claim a clean run.
     const { fixture, scheduleApi, notifications } = setup(true);
     scheduleApi.updateFiringExercises = vi.fn(() =>
-      of({ failedSchedules: 1, failedAreas: 2, failedCancellations: 1 }),
+      of({ failedSchedules: 1, failedAreas: 2, failedCancellations: 1, periodsWithoutMessage: 0 }),
     );
     fixture.detectChanges();
 
@@ -388,7 +393,7 @@ describe('ScheduleView', () => {
   it('Update-Exercises warns with the singular text when one change failed', () => {
     const { fixture, scheduleApi, notifications } = setup(true);
     scheduleApi.updateFiringExercises = vi.fn(() =>
-      of({ failedSchedules: 0, failedAreas: 0, failedCancellations: 1 }),
+      of({ failedSchedules: 0, failedAreas: 0, failedCancellations: 1, periodsWithoutMessage: 0 }),
     );
     fixture.detectChanges();
 
@@ -397,6 +402,27 @@ describe('ScheduleView', () => {
     expect(notifications.warn).toHaveBeenCalledWith('schedule.toast.exercisesPartlyFailedOne', {
       count: 1,
     });
+    expect(notifications.success).not.toHaveBeenCalled();
+  });
+
+  it('Update-Exercises tells how many periods are in areas without a firing area message', () => {
+    const { fixture, scheduleApi, notifications } = setup(true);
+    scheduleApi.updateFiringExercises = vi.fn(() =>
+      of({
+        failedSchedules: 0,
+        failedAreas: 0,
+        failedCancellations: 0,
+        periodsWithoutMessage: 3,
+      }),
+    );
+    fixture.detectChanges();
+
+    (fixture.nativeElement.querySelector('.btn-secondary') as HTMLButtonElement).click();
+
+    expect(notifications.warn).toHaveBeenCalledExactlyOnceWith(
+      'schedule.toast.periodsWithoutMessage',
+      { count: 3 },
+    );
     expect(notifications.success).not.toHaveBeenCalled();
   });
 
@@ -430,7 +456,12 @@ describe('ScheduleView', () => {
     expect(confirm.confirmNeutral).toHaveBeenCalledTimes(1);
     expect(scheduleApi.updateFiringExercises).toHaveBeenCalledTimes(1);
 
-    answer.next({ failedSchedules: 0, failedAreas: 0, failedCancellations: 0 });
+    answer.next({
+      failedSchedules: 0,
+      failedAreas: 0,
+      failedCancellations: 0,
+      periodsWithoutMessage: 0,
+    });
     answer.complete();
     fixture.detectChanges();
     expect(button.disabled).toBe(false);

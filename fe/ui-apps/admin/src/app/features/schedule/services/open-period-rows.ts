@@ -1,4 +1,5 @@
 import { inject, Injectable, signal } from '@angular/core';
+import { Subject } from 'rxjs';
 
 import { DiscardConfirmService } from '../../../shared/services/discard-confirm.service';
 
@@ -23,6 +24,9 @@ export class OpenPeriodRows {
 
   private readonly rows = signal<readonly OpenPeriodRow[]>([]);
   private question: Promise<boolean> | undefined;
+  private readonly savedSubject = new Subject<void>();
+  /** A row's save was answered: a list that is still being read may lack what was saved. */
+  readonly saved$ = this.savedSubject.asObservable();
 
   add(row: OpenPeriodRow): void {
     this.rows.update((rows) => [...rows, row]);
@@ -30,6 +34,10 @@ export class OpenPeriodRows {
 
   remove(row: OpenPeriodRow): void {
     this.rows.update((rows) => rows.filter((r) => r !== row));
+  }
+
+  saved(): void {
+    this.savedSubject.next();
   }
 
   areaIds(): ReadonlySet<number> {

@@ -276,4 +276,13 @@ describe('SeriesPage', () => {
     const { fixture } = await setup([NW_YEARLY]);
     expectPageKeepsTheOpenEntry(fixture, SeriesEditor);
   });
+
+  it('marks a series whose ID holds a character that is not allowed, and no other', async () => {
+    const { fixture } = await setup([NW_YEARLY, { ...FA_CONTINUOUS, seriesId: 'dma fa' }]);
+    const rows = [...(fixture.nativeElement as HTMLElement).querySelectorAll('tbody tr')];
+    expect(rows.map((row) => row.textContent?.includes('admin.series.invalidId'))).toEqual([
+      false,
+      true,
+    ]);
+  });
 });

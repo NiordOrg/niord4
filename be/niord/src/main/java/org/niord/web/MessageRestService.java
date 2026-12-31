@@ -485,6 +485,7 @@ public class MessageRestService  {
         editMessage.setNumber(null);
         editMessage.setPublishDateFrom(null);
         editMessage.setPublishDateTo(null);
+        editMessage.setFollowUpDate(null);
         editMessage.setUnackComments(0);
         if (editMessage.getParts() != null) {
             editMessage.getParts()

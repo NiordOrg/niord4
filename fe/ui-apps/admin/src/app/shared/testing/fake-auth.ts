@@ -59,16 +59,19 @@ export function provideFakeAuthFacade(opts: FakeAuthOptions = {}): Provider {
 export interface FakeDomainOptions {
   /** Static result for `canEditMessageSeries(_)` regardless of the series id. */
   readonly canEditSeries?: boolean;
+  /** The message series of the session domain (`domainMessageSeriesIds`); none by default. */
+  readonly messageSeriesIds?: readonly string[];
 }
 
 /**
  * Returns a `Provider` that stubs `DomainFacade.canEditMessageSeries(_)` with
- * a fixed boolean (signal-wrapped to match the real signature). Specs that
+ * a fixed boolean (signal-wrapped to match the real signature), and the domain's message series. Specs that
  * need more granular per-series control can still build their own stub.
  */
 export function provideFakeDomainFacade(opts: FakeDomainOptions = {}): Provider {
   const result = signal(opts.canEditSeries ?? false);
-  const domain: Pick<DomainFacade, 'canEditMessageSeries'> = {
+  const domain: Pick<DomainFacade, 'canEditMessageSeries' | 'domainMessageSeriesIds'> = {
+    domainMessageSeriesIds: signal(opts.messageSeriesIds ?? []),
     canEditMessageSeries: (): Signal<boolean> => result,
   };
   return { provide: DomainFacade, useValue: domain };

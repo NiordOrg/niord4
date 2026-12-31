@@ -449,6 +449,7 @@ describe('PromulgationTypeEditor', () => {
     expectLateSaveKeepsToItsEntry(
       { editor, httpTesting, show },
       { mode: 'edit', type: SAVED_TYPE },
+      SAVED_TYPE.typeId,
     );
   });
 });

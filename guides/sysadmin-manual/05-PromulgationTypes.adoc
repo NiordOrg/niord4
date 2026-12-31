@@ -203,6 +203,8 @@ The action menu (the cog) has *Export...*, which downloads every promulgation ty
 and *Import...*, which uploads such a file and runs the _promulgation-type-import_ batch job (see
 <<sysadmin-lists,Working with the Sysadmin Lists>>).
 
+A file with a type whose service your Niord does not have is refused, and nothing of it is imported.
+
 The import adds the types Niord lacks. A type that exists already, by its type ID, is overwritten by
 the file: its name, active flag, requirement, priority, language, domains, restrict types and script
 resource paths become the file's. The settings of the services (NAVTEX transmitters, SafetyNET areas

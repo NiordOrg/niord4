@@ -21,17 +21,21 @@ import io.restassured.response.Response;
 import io.restassured.specification.RequestSpecification;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.niord.core.publication.Publication;
 import org.niord.core.publication.PublicationCategory;
 import org.niord.core.publication.TestIds;
 import org.niord.core.publication.series.StubIssueRenderService;
 import org.niord.core.publication.vo.PublicationMainType;
 import org.niord.core.publication.vo.PublicationStatus;
+import org.niord.core.repo.RepoStore;
 import org.niord.model.publication.PublicationType;
+import org.niord.test.PdfFixtures;
 import org.niord.test.Tx;
 
 import java.awt.image.BufferedImage;
 import java.io.ByteArrayOutputStream;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -53,8 +57,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * final address, and the repository answers a user of the domain that owns the series there, by sign-in or by ticket,
  * and everybody else as for a missing file. Released it is everybody's, and it stays so when the issue is retired.
  * <p>
- * The issue is a one-off of the domain {@code niord-nw} with an uploaded picture for each language: a picture has a
- * thumbnail and is served as it was stored, in every kind of deployment.
+ * The issue is a one-off of the domain {@code niord-nw} with an uploaded PDF for each language. Beside them lies a picture, as a
+ * folder from the earlier system can hold one: only a picture has a thumbnail of its own.
  */
 class UnreleasedDocumentITTest extends PublicationHttpFixture {
 
@@ -62,7 +66,11 @@ class UnreleasedDocumentITTest extends PublicationHttpFixture {
     private static final String FILE = "/rest/repo/file/";
     private static final String THUMB = "/rest/repo/thumb/";
     private static final String LIST = "/rest/repo/list/";
-    private static final String FILE_NAME = "chart-cover-en.png";
+    private static final String FILE_NAME = "chart-cover-en.pdf";
+    private static final String PICTURE_NAME = "chart-cover.png";
+
+    @Autowired
+    RepoStore store;
 
     private String seriesId;
 
@@ -72,15 +80,15 @@ class UnreleasedDocumentITTest extends PublicationHttpFixture {
 
     private String path;
 
-    private byte[] picture;
+    private String picture;
+
+    private byte[] document;
 
     @BeforeEach
     void anOpenIssueWithAnUploadedDocument() throws Exception {
         String categoryId = newCategory();
         StubIssueRenderService.reset();
-        ByteArrayOutputStream png = new ByteArrayOutputStream();
-        ImageIO.write(new BufferedImage(8, 8, BufferedImage.TYPE_INT_RGB), "png", png);
-        picture = png.toByteArray();
+        document = PdfFixtures.pdf("Chart cover", 1);
 
         Map<String, Object> series = new LinkedHashMap<>();
         series.put("categoryId", categoryId);
@@ -95,13 +103,17 @@ class UnreleasedDocumentITTest extends PublicationHttpFixture {
         publicId = (String) created.get("issuePublicId");
         for (String lang : List.of("da", "en")) {
             given().auth().oauth2(accessToken("admin")).header("NiordDomain", DOMAIN)
-                    .multiPart("file", "chart-cover-" + lang + ".png", picture, "image/png")
+                    .multiPart("file", "chart-cover-" + lang + ".pdf", document, "application/pdf")
                     .post(ISSUES + "/issue/" + publicId + "/file/" + lang + "?version=" + version())
                     .then().statusCode(200);
         }
         folder = (String) rows("SELECT i.\"repoPath\" FROM public.\"PublicationIssue\" i WHERE i.\"publicId\" = :id",
                 "id", publicId).getFirst()[0];
         path = folder + "/" + FILE_NAME;
+        picture = folder + "/" + PICTURE_NAME;
+        ByteArrayOutputStream png = new ByteArrayOutputStream();
+        ImageIO.write(new BufferedImage(8, 8, BufferedImage.TYPE_INT_RGB), "png", png);
+        Tx.requiringNew().run(() -> store.write(picture, png.toByteArray(), Instant.now()));
         cleanupSql.add("DELETE FROM public.\"RepoFile\" WHERE path LIKE '" + folder + "/%'");
     }
 
@@ -128,7 +140,7 @@ class UnreleasedDocumentITTest extends PublicationHttpFixture {
             assertEquals(200, response.statusCode());
             assertNotNull(response.header("Expires"), "a public file may be kept for a while");
         }
-        assertTrue(List.of(200, 302).contains(caller(null, null).get(THUMB + path).statusCode()),
+        assertTrue(List.of(200, 302).contains(caller(null, null).get(THUMB + picture).statusCode()),
                 "the thumbnail answers with the picture or with its icon");
         assertTrue(listed(caller(accessToken(), OTHER_DOMAIN)).contains(FILE_NAME));
     }
@@ -141,7 +153,7 @@ class UnreleasedDocumentITTest extends PublicationHttpFixture {
     void anUnreleasedDocumentIsAMissingFileOutsideItsDomain() {
         String etag = caller(accessToken("user"), DOMAIN).get(FILE + path).then().statusCode(200).extract()
                 .header("ETag");
-        Response missing = caller(null, null).get(FILE + folder + "/no-such-file.png");
+        Response missing = caller(null, null).get(FILE + folder + "/no-such-file.pdf");
         assertEquals(404, missing.statusCode());
 
         for (RequestSpecification caller : outsiders()) {
@@ -158,7 +170,7 @@ class UnreleasedDocumentITTest extends PublicationHttpFixture {
                     "a copy from before is not confirmed");
         }
         for (RequestSpecification caller : outsiders()) {
-            assertEquals(404, caller.get(THUMB + path).statusCode());
+            assertEquals(404, caller.get(THUMB + picture).statusCode());
         }
         // The listing asks for the editor role before it looks at the folder
         assertEquals(401, caller(null, null).get(LIST + folder).statusCode());
@@ -170,7 +182,7 @@ class UnreleasedDocumentITTest extends PublicationHttpFixture {
     void anUnreleasedDocumentIsGivenToAUserOfItsDomainAndKeptByNoCache() {
         Response file = caller(accessToken("user"), DOMAIN).get(FILE + path);
         assertEquals(200, file.statusCode());
-        assertArrayEquals(picture, file.asByteArray());
+        assertArrayEquals(document, file.asByteArray());
         assertEquals("no-store", file.header("Cache-Control"));
         assertNull(file.header("Expires"));
 
@@ -179,7 +191,7 @@ class UnreleasedDocumentITTest extends PublicationHttpFixture {
         assertEquals(304, unchanged.statusCode());
         assertEquals("no-store", unchanged.header("Cache-Control"));
 
-        assertEquals("no-store", caller(accessToken("user"), DOMAIN).get(THUMB + path).header("Cache-Control"));
+        assertEquals("no-store", caller(accessToken("user"), DOMAIN).get(THUMB + picture).header("Cache-Control"));
         assertTrue(listed(caller(accessToken("editor"), DOMAIN)).contains(FILE_NAME));
     }
 

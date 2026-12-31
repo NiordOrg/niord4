@@ -11,9 +11,36 @@ const REPLACING_URL = /^\/editor\/(edit|copy)(\/|$)/;
 /** The editor's Start screen: the bare `/editor`, with or without a query or fragment. */
 const START_URL = /^\/editor\/?(?:[?#;]|$)/;
 
+/** Whether a URL stays inside the editor shell, so that {@link editorExitGuard} does not run. */
+export const STAYS_IN_EDITOR = /^\/editor(?:[/?;#]|$)/;
+
+/**
+ * Ask before the message is left: about the upload or the look-up of a message ID that ends with it, its
+ * save that is still running, or its unsaved changes. `alsoHeld` says that the page left holds changes of
+ * its own; a half-typed comment is looked for here. Either is lost, whatever becomes of the save.
+ */
+function confirmLeave(facade: EditorFacade, alsoHeld = false): Promise<boolean> {
+  const discard = inject(DiscardConfirmService);
+  if (facade.uploading()) {
+    return discard.confirmDiscard(facade.uploadLeaveQuestion());
+  }
+  return facade.onlySaveRunning() && !alsoHeld && !inject(EditorCommentsStore).hasComposeDraft()
+    ? discard.confirmDiscard('editor.header.saveLeaveConfirm')
+    : discard.confirmDiscard();
+}
+
 /** The `:id` of an `/editor/edit/:id` URL, or undefined for copy / template / non-edit URLs. */
 function editUrlId(url: string): string | undefined {
   return /^\/editor\/edit\/([^/?;#]+)/.exec(url)?.[1];
+}
+
+/** Unsaved changes, a file on its way, or a half-typed comment: what leaving the message drops. */
+function holdsWork(facade: EditorFacade): boolean {
+  return (
+    facade.hasUnsavedChanges() ||
+    facade.uploading() ||
+    inject(EditorCommentsStore).hasComposeDraft()
+  );
 }
 
 /**
@@ -26,24 +53,24 @@ function editUrlId(url: string): string | undefined {
  * Forward asks again for work that is gone.
  *
  * Returns the prompt's answer, or undefined when the rule does not decide (the next URL is not
- * Start, nothing is unsaved, or the message is stored) and the calling guard goes on. Call it
+ * Start, nothing is unsaved, or the message is stored) and the calling guard goes on. `alsoHeld`:
+ * the page left holds changes of its own, which the prompt covers as well. Call it
  * inside the guard's injection context.
  */
 export function confirmStartWithUnstoredMessage(
   facade: EditorFacade,
   nextUrl: string,
+  alsoHeld = false,
 ): Promise<boolean> | undefined {
   if (!START_URL.test(nextUrl) || !facade.hasUnsavedChanges() || facade.message()?.created) {
     return undefined;
   }
-  return inject(DiscardConfirmService)
-    .confirmDiscard()
-    .then((discard) => {
-      if (discard) {
-        facade.resetWorkingState();
-      }
-      return discard;
-    });
+  return confirmLeave(facade, alsoHeld).then((discard) => {
+    if (discard) {
+      facade.resetWorkingState();
+    }
+    return discard;
+  });
 }
 
 /**
@@ -78,6 +105,13 @@ export function replacesWorkingCopy(facade: EditorFacade, nextUrl: string): bool
  * edit: it survives tab switches and the Start screen, and is dropped by a navigation that replaces
  * the working copy (the store keys it on the message id), so that one asks first.
  *
+ * A file that is still uploading ends with the edit form, and so does the look-up of a typed message ID.
+ * Another tab, the Start screen with a stored message and the template page keep the message, so going
+ * there waits until it has ended (the header says that a file uploads); a navigation that replaces the
+ * working copy asks, as for an edit.
+ *
+ * While the only thing unsaved is a save that is still running, the prompt says that instead.
+ *
  * Prompts through the app discard-confirm dialog (the router awaits the promise); only the
  * companion `beforeunload` tab-close prompt stays on the native mechanism, which is all the
  * browser permits there.
@@ -92,7 +126,7 @@ export const unsavedChangesGuard: CanDeactivateFn<unknown> = (
   if (facade.consumeGuardBypass()) {
     return true;
   }
-  if (!facade.hasUnsavedChanges() && !inject(EditorCommentsStore).hasComposeDraft()) {
+  if (!holdsWork(facade)) {
     return true;
   }
   const toStart = confirmStartWithUnstoredMessage(facade, nextState.url);
@@ -100,22 +134,21 @@ export const unsavedChangesGuard: CanDeactivateFn<unknown> = (
     return toStart;
   }
   if (!replacesWorkingCopy(facade, nextState.url)) {
-    return true;
+    return facade.uploading() && STAYS_IN_EDITOR.test(nextState.url)
+      ? facade.uploadsEnded().then(() => true)
+      : true;
   }
-  return inject(DiscardConfirmService).confirmDiscard();
+  return confirmLeave(facade);
 };
 
 /**
  * Parent guard on the editor route itself: blocks leaving the editor entirely while there are
  * genuine unsaved changes — the shell teardown drops the working copy — or while a half-typed comment
- * is held, which the teardown drops too. Tab switches never deactivate the parent route, so this
- * cannot fire inside the editor; the child routes carry {@link unsavedChangesGuard} for the
- * intra-editor navigations that replace the working copy.
+ * is held or a file is still uploading, which the teardown drops too. Tab switches never deactivate the
+ * parent route, so this cannot fire inside the editor; the child routes carry
+ * {@link unsavedChangesGuard} for the intra-editor navigations that replace the working copy.
  */
 export const editorExitGuard: CanDeactivateFn<unknown> = () => {
   const facade = inject(EditorFacade);
-  if (!facade.hasUnsavedChanges() && !inject(EditorCommentsStore).hasComposeDraft()) {
-    return true;
-  }
-  return inject(DiscardConfirmService).confirmDiscard();
+  return holdsWork(facade) ? confirmLeave(facade) : true;
 };

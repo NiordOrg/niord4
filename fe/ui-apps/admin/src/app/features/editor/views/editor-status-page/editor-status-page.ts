@@ -1,4 +1,4 @@
-import { Component, effect, inject, signal, untracked } from '@angular/core';
+import { Component, computed, effect, inject, signal, untracked } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { ActivatedRoute } from '@angular/router';
 import { TranslocoPipe } from '@jsverse/transloco';
@@ -8,6 +8,7 @@ import { Card } from '../../../../shared/components/card/card';
 import { ProgressBar } from '../../../../shared/components/progress-bar/progress-bar';
 import { Icon } from '../../../../shared/icons/icon';
 import { MessageDetailsRenderer } from '../../../messages/components/message-details-renderer/message-details-renderer';
+import { MessageDescriptionService } from '../../../messages/services/message-description.service';
 import { MessageDetailsDialogService } from '../../../messages/services/message-details-dialog.service';
 import { EditorViewHeader } from '../../components/editor-view-header/editor-view-header';
 import { MessageIssuesPanel } from '../../components/message-issues-panel/message-issues-panel';
@@ -107,6 +108,7 @@ import { LanguageFlag } from '../../../../shared/components/language-flag/langua
             <app-message-details-renderer
               [message]="message"
               [language]="previewLang()"
+              [foreignLanguage]="foreignLanguage()"
               [showPromulgation]="true"
               (referenceClicked)="openReference($event)"
             />
@@ -136,12 +138,18 @@ export class EditorStatusPage {
   private readonly route = inject(ActivatedRoute);
   private readonly language = inject(LanguageService);
   private readonly detailsDialog = inject(MessageDetailsDialogService);
+  private readonly descriptions = inject(MessageDescriptionService);
   protected readonly facade = inject(EditorFacade);
 
   /** Configured model languages — one preview pill each (flag + code), scales to N languages. */
   protected readonly languages = this.language.modelLanguages;
   /** Locally-selected preview content language; snapshots the app language, then independent of it. */
   protected readonly previewLang = signal(this.language.selectedLanguage());
+
+  /** The language shown in place of the chosen one when the message has no title in it. */
+  protected readonly foreignLanguage = computed(() =>
+    this.descriptions.getForeignLanguage(this.facade.message()?.descs, this.previewLang()),
+  );
 
   private readonly params = toSignal(this.route.paramMap, {
     initialValue: this.route.snapshot.paramMap,

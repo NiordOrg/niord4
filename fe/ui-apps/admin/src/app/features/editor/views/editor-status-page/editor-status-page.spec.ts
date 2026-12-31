@@ -124,6 +124,21 @@ describe('EditorStatusPage message', () => {
     );
   });
 
+  it('marks a message that has no version in the chosen language with the flag of the one shown', () => {
+    const { fixture, facade, internals } = setup('en');
+    const flag = () =>
+      (fixture.nativeElement as HTMLElement).querySelector(
+        'app-message-details-renderer app-language-flag img',
+      );
+    facade.message.set({ ...VERIFIED, descs: [{ lang: 'da', title: 'Dansk titel' }] });
+    fixture.detectChanges();
+    expect(flag()?.getAttribute('src')).toBe('/img/flags/da.png');
+
+    internals.previewLang.set('da');
+    fixture.detectChanges();
+    expect(flag()).toBeNull();
+  });
+
   it('asks for the publications again after a publish and after a cancel', async () => {
     const { fixture, facade } = setup();
     const http = TestBed.inject(HttpTestingController);

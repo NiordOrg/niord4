@@ -39,6 +39,16 @@ public final class PdfFixtures {
     private PdfFixtures() {
     }
 
+    /** The text behind a PDF's header: what an upload takes for a PDF, and a test can still read back as text */
+    public static String withHeader(String text) {
+        return "%PDF-1.4\n" + text;
+    }
+
+    /** The bytes of {@link #withHeader} */
+    public static byte[] bytesWithHeader(String text) {
+        return withHeader(text).getBytes(StandardCharsets.UTF_8);
+    }
+
     /** A PDF of A4 pages, each saying "<text> page <n>" */
     public static byte[] pdf(String text, int pages) {
         try {
