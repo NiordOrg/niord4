@@ -329,16 +329,36 @@ describe('MailsPage', () => {
     expect(pill.textContent).toContain('admin.mails.status.held');
   });
 
-  it('dedupes the details fetch while one is in flight (no request races)', () => {
-    const { page, httpTesting } = setup();
-    const open = (page as unknown as { openMail: (mail: { id: number }) => void }).openMail.bind(
-      page,
-    );
-    open({ id: 1 });
-    open({ id: 2 }); // ignored — a fetch is in flight
-    const reqs = httpTesting.match((r) => r.url.includes('/scheduled-mails/scheduled-mail/'));
-    expect(reqs.length).toBe(1);
-    reqs[0].flush({ id: 1, status: 'SENT', sender: 's', subject: 'x', recipients: [] });
+  it('opens the mail clicked last, whichever details answer last', () => {
+    const { page, httpTesting, notifications } = setup();
+    const internals = page as unknown as {
+      openMail: (mail: { id: number }) => void;
+      detailsMail: () => { id: number } | undefined;
+      detailsLoading: () => boolean;
+    };
+    const details = (id: number) => ({
+      id,
+      status: 'SENT',
+      sender: 's',
+      subject: 'x',
+      recipients: [],
+    });
+    const url = (id: number) => `/rest/scheduled-mails/scheduled-mail/${id}`;
+
+    internals.openMail({ id: 1 });
+    const late = httpTesting.expectOne((req) => req.url.startsWith(url(1)));
+    internals.openMail({ id: 2 });
+    const clicked = httpTesting.expectOne((req) => req.url.startsWith(url(2)));
+
+    // An ended read is cancelled; one that is still listened to gives its late answer.
+    if (!late.cancelled) late.flush(details(1));
+    expect(internals.detailsMail()).toBeUndefined();
+    expect(internals.detailsLoading()).toBe(true);
+
+    clicked.flush(details(2));
+    expect(internals.detailsMail()?.id).toBe(2);
+    expect(internals.detailsLoading()).toBe(false);
+    expect(notifications.error).not.toHaveBeenCalled();
   });
 
   it('summarizes recipients as first address + N others', () => {

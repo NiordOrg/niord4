@@ -1028,6 +1028,37 @@ describe('IssueDetailFacade', () => {
     expect(facade.checklist()?.rows[0].passed).toBe(true);
   });
 
+  it('does not offer the previews of the issue open before under the one open now', () => {
+    const { facade, httpTesting } = setup();
+    load(facade);
+    flushAll(httpTesting);
+    facade.generatePreview();
+    const late = httpTesting.expectOne(PREVIEW_URL);
+
+    facade.load('other-issue');
+    expect(facade.previewWorking()).toBe(false);
+    // An ended render is cancelled; one that is still listened to gives its late answer.
+    if (!late.cancelled) late.flush([{ lang: 'da', renderedAt: 1, href: '/rest/preview/da.pdf' }]);
+    expect(facade.previewRows()).toEqual([]);
+    expect(facade.previewWorking()).toBe(false);
+    httpTesting.match(() => true);
+  });
+
+  it('does not hand over a document of the issue open before', () => {
+    const { facade, httpTesting } = setup();
+    load(facade);
+    flushAll(httpTesting);
+    const seen: Blob[] = [];
+    facade.fetchPreview('da', (file) => seen.push(file));
+    const late = httpTesting.expectOne((r) => r.url.includes('/preview'));
+
+    facade.load('other-issue');
+    if (!late.cancelled) late.flush(new Blob(['%PDF']));
+    expect(seen).toEqual([]);
+    expect(facade.previewWorking()).toBe(false);
+    httpTesting.match(() => true);
+  });
+
   /** A series with no report has nothing to render, and the refusal says which. */
   it('keeps a refused preview so the screen can name the reason', () => {
     const { facade, httpTesting } = setup();

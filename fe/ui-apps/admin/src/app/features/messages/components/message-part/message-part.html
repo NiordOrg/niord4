@@ -3,9 +3,13 @@
 }
 @if (details()) {
   <!-- Wide content scrolls sideways in this box. `shrink-0`: a grid card cuts its text off at the
-       card's height, and would otherwise shrink this box and let it scroll up and down instead. -->
+       card's height, and would otherwise shrink this box and let it scroll up and down instead.
+       A box wider than its place is a tab stop, so that the arrow keys can scroll it. -->
   <div
     class="message-details-html shrink-0 overflow-x-auto"
+    [appScrollRegion]="
+      excerpt() ? null : labelKey() ? (labelKey()! | transloco) : (part().type ?? '')
+    "
     [innerHTML]="details() | safeMessageHtml"
   ></div>
 }

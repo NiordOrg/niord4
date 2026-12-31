@@ -1,5 +1,5 @@
 import { TestBed } from '@angular/core/testing';
-import { of } from 'rxjs';
+import { type Observable, of, Subject } from 'rxjs';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { NotificationService } from '../../../core/notifications/notification.service';
@@ -17,7 +17,9 @@ function entry(id: string, headingId?: number): GroupedMessageEntry {
 }
 
 describe('MessageAreaSortLauncher', () => {
-  const createTempMessageTag = vi.fn(() => of({ tagId: 'temp-1' }));
+  const createTempMessageTag = vi.fn<() => Observable<{ tagId: string }>>(() =>
+    of({ tagId: 'temp-1' }),
+  );
   const openWithTag = vi.fn(() => of(undefined));
   const openInteractive = vi.fn(() => of(undefined));
   const refresh = vi.fn();
@@ -44,6 +46,20 @@ describe('MessageAreaSortLauncher', () => {
 
     expect(createTempMessageTag).toHaveBeenCalledWith(['a', 'b', 'e', 'f'], 30);
     expect(openWithTag).toHaveBeenCalledWith('temp-1');
+  });
+
+  it('opens the heading clicked last, whichever tag comes last', () => {
+    grouped = [entry('a', 1), entry('b', 2)];
+    const first = new Subject<{ tagId: string }>();
+    const second = new Subject<{ tagId: string }>();
+    createTempMessageTag.mockReturnValueOnce(first).mockReturnValueOnce(second);
+    const launcher = build();
+    launcher.sortAreaHeading({ id: 1 } as never);
+    launcher.sortAreaHeading({ id: 2 } as never);
+
+    second.next({ tagId: 'of-two' });
+    first.next({ tagId: 'of-one' });
+    expect(openWithTag.mock.calls).toEqual([['of-two']]);
   });
 
   it('refreshes the list once the dialog closes', () => {

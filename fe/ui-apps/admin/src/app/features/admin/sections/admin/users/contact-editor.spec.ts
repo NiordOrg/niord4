@@ -1,5 +1,9 @@
 import { provideHttpClient } from '@angular/common/http';
-import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
+import {
+  HttpTestingController,
+  provideHttpClientTesting,
+  type TestRequest,
+} from '@angular/common/http/testing';
 import { Component, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { afterEach, describe, expect, it } from 'vitest';
@@ -200,5 +204,71 @@ describe('ContactEditor', () => {
 
     httpTesting.expectOne('/rest/contacts/contact/').flush({});
     expect(host.savedCount).toBe(1);
+  });
+
+  describe('with another contact opened after the first', () => {
+    const OTHER: Contact = { id: 8, email: 'b@x.dk', name: 'Bo' };
+    const listsUrl = (email: string) => `/rest/mailing-lists/search?contactEmail=${email}`;
+
+    /** An ended read is cancelled; one that is still listened to gives its late answer. */
+    function late(request: TestRequest, ids: readonly string[]): void {
+      if (!request.cancelled) request.flush(ids.map((id) => ({ mailingListId: id })));
+    }
+
+    function show(ctx: ReturnType<typeof setup>, model: ContactEditorModel | undefined): void {
+      ctx.host.model.set(model);
+      ctx.fixture.detectChanges();
+    }
+
+    function openOther(ctx: ReturnType<typeof setup>): void {
+      show(ctx, undefined);
+      show(ctx, { mode: 'edit', contact: OTHER });
+      ctx.httpTesting.expectOne(listsUrl('b@x.dk')).flush([{ mailingListId: 'list-b' }]);
+    }
+
+    it('keeps the lists of the open contact when the first answers late', () => {
+      const ctx = setup();
+      show(ctx, { mode: 'edit', contact: PERSISTED });
+      const lateLists = ctx.httpTesting.expectOne(listsUrl('a@x.dk'));
+      openOther(ctx);
+
+      late(lateLists, ['list-a']);
+      expect(editorOf(ctx.fixture).memberIds()).toEqual(new Set(['list-b']));
+    });
+
+    it('a late answer to a list toggle of the first contact leaves the lists of the open one', () => {
+      const ctx = setup();
+      show(ctx, { mode: 'edit', contact: PERSISTED });
+      ctx.httpTesting.expectOne(listsUrl('a@x.dk')).flush([]);
+      const editor = editorOf(ctx.fixture);
+      editor.onMembershipToggle({ list: { mailingListId: 'list-a' }, recipient: true });
+      const toggle = ctx.httpTesting.expectOne(
+        '/rest/mailing-lists/mailing-list/list-a/update-status',
+      );
+      openOther(ctx);
+
+      toggle.flush(true);
+      ctx.httpTesting.match(listsUrl('a@x.dk')).forEach((read) => late(read, ['list-a']));
+      expect(editor.memberIds()).toEqual(new Set(['list-b']));
+    });
+
+    it('a late refusal of a save of the first contact does not release the save of the open one', () => {
+      const ctx = setup();
+      show(ctx, { mode: 'edit', contact: PERSISTED });
+      ctx.httpTesting.expectOne(listsUrl('a@x.dk')).flush([]);
+      const editor = editorOf(ctx.fixture);
+      editor.form.name().value.set('Anne');
+      editor.save();
+      const lateSave = ctx.httpTesting.expectOne('/rest/contacts/contact/7');
+      openOther(ctx);
+      editor.form.name().value.set('Bodil');
+      editor.save();
+      const save = ctx.httpTesting.expectOne('/rest/contacts/contact/8');
+
+      lateSave.flush('down', { status: 502, statusText: 'Bad Gateway' });
+      expect(editor.saving()).toBe(true);
+      expect(ctx.errors).toEqual([{ key: 'admin.users.contacts.toast.saveError' }]);
+      save.flush({});
+    });
   });
 });

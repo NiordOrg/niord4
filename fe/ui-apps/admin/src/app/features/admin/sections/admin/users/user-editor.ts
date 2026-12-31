@@ -10,6 +10,7 @@ import {
 } from '@angular/core';
 import { disabled, email, form, FormField, required } from '@angular/forms/signals';
 import { TranslocoPipe } from '@jsverse/transloco';
+import type { Subscription } from 'rxjs';
 
 import { LanguageService } from '../../../../../core/main-shell/services/language.service';
 import { NotificationService } from '../../../../../core/notifications/notification.service';
@@ -128,7 +129,8 @@ export class UserEditor {
   /** The all-mailing-lists catalog (page-loaded, lang-resolved). */
   readonly mailingLists = input.required<readonly MailingList[]>();
 
-  readonly saved = output<void>();
+  /** The user as it was opened: another one can be open when the save is answered. */
+  readonly saved = output<UserEditorModel>();
   /** The user was changed, but not all of it: the drawer stays open, the list needs a new load. */
   readonly savedInPart = output<void>();
   readonly closed = output<void>();
@@ -154,6 +156,10 @@ export class UserEditor {
   });
   /** Mailing-list membership ids — `undefined` while the lookup is in flight. */
   protected readonly memberIds = signal<ReadonlySet<string> | undefined>(undefined);
+
+  /** The newest read of the open user's groups, and of its mailing lists. */
+  private groupsRead?: Subscription;
+  private membershipsRead?: Subscription;
 
   private readonly formModel = signal<UserFormModel>({
     username: '',
@@ -193,10 +199,16 @@ export class UserEditor {
   protected readonly isEdit = computed(() => this.model()?.mode === 'edit');
 
   constructor() {
-    effect(() => {
+    effect((onCleanup) => {
       const model = this.model();
       if (model) {
         untracked(() => this.rebuild(model));
+        // A late answer would show one user's groups and lists, with Leave and the ticks, as those of
+        // the user opened since.
+        onCleanup(() => {
+          this.groupsRead?.unsubscribe();
+          this.membershipsRead?.unsubscribe();
+        });
       }
     });
   }
@@ -226,8 +238,15 @@ export class UserEditor {
     }
   }
 
+  /** Whether the drawer shows `user` now; a change is answered while any user, or none, can be open. */
+  private showsUser(user: User): boolean {
+    const open = this.model();
+    return open?.mode === 'edit' && open.user.keycloakId === user.keycloakId;
+  }
+
   private loadUserGroups(keycloakId: string): void {
-    this.api.getUserGroups(keycloakId).subscribe({
+    this.groupsRead?.unsubscribe();
+    this.groupsRead = this.api.getUserGroups(keycloakId).subscribe({
       next: (groups) => this.userGroups.set(groups),
       error: () => {
         this.userGroups.set([]);
@@ -237,7 +256,8 @@ export class UserEditor {
   }
 
   private loadMemberships(username: string): void {
-    this.mailingListsApi.getForUser(username).subscribe({
+    this.membershipsRead?.unsubscribe();
+    this.membershipsRead = this.mailingListsApi.getForUser(username).subscribe({
       next: (lists) => this.memberIds.set(new Set(lists.map((l) => l.mailingListId))),
       error: () => {
         this.memberIds.set(new Set());
@@ -259,8 +279,10 @@ export class UserEditor {
     this.api.joinGroup(model.user.keycloakId, String(group.id)).subscribe({
       next: () => {
         this.notifications.success('admin.users.toast.joinedGroup');
-        this.selectedGroup.set(undefined);
-        this.loadUserGroups(model.user.keycloakId);
+        if (this.showsUser(model.user)) {
+          this.selectedGroup.set(undefined);
+          this.loadUserGroups(model.user.keycloakId);
+        }
       },
       error: (error: unknown) => this.groupChangeFailed(error),
     });
@@ -272,7 +294,7 @@ export class UserEditor {
     this.api.leaveGroup(model.user.keycloakId, String(group.id)).subscribe({
       next: () => {
         this.notifications.success('admin.users.toast.leftGroup');
-        this.loadUserGroups(model.user.keycloakId);
+        if (this.showsUser(model.user)) this.loadUserGroups(model.user.keycloakId);
       },
       error: (error: unknown) => this.groupChangeFailed(error),
     });
@@ -299,7 +321,9 @@ export class UserEditor {
     this.mailingListsApi
       .updateUserStatus(toggle.list.mailingListId, model.user, toggle.recipient)
       .subscribe({
-        next: () => this.loadMemberships(model.user.username),
+        next: () => {
+          if (this.showsUser(model.user)) this.loadMemberships(model.user.username);
+        },
         error: () => this.notifications.error('admin.users.toast.membershipError'),
       });
   }
@@ -333,10 +357,11 @@ export class UserEditor {
         this.notifications.success(
           model.mode === 'add' ? 'admin.users.toast.added' : 'admin.users.toast.updated',
         );
-        this.saved.emit();
+        this.saved.emit(model);
       },
       error: (error: unknown) => {
-        this.saving.set(false);
+        // Another user opened since has a save of its own.
+        if (this.model() === model) this.saving.set(false);
         // Refused for a user above the caller's own roles: the backend says so in a sentence.
         const detail = problemDetail(error);
         if (detail === undefined) {
@@ -350,7 +375,7 @@ export class UserEditor {
             summaryParams: { detail },
             life: 0,
           });
-          this.saved.emit();
+          this.saved.emit(model);
         } else if (detail.startsWith(UPDATED_IN_PART)) {
           this.notifications.error('admin.users.toast.savedInPart', { detail });
           this.savedInPart.emit();

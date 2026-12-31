@@ -2,7 +2,7 @@ import { HttpErrorResponse } from '@angular/common/http';
 import { TestBed } from '@angular/core/testing';
 import { signal } from '@angular/core';
 import { Router } from '@angular/router';
-import { of, Subject, throwError } from 'rxjs';
+import { type Observable, of, Subject, throwError } from 'rxjs';
 import { describe, expect, it, vi } from 'vitest';
 
 import { AuthFacade } from '../../../core/auth/facades/auth.facade';
@@ -88,7 +88,9 @@ function setup(opts?: {
     deleteRepoFile: vi.fn(() => of('ok')),
   };
   const promulgationsApi = {
-    getPromulgationType: vi.fn((typeId: string) => of({ typeId } as PromulgationType)),
+    getPromulgationType: vi.fn(
+      (typeId: string): Observable<PromulgationType> => of({ typeId } as PromulgationType),
+    ),
     generatePromulgation: vi.fn(),
     reformat: vi.fn(),
   };
@@ -99,14 +101,16 @@ function setup(opts?: {
     clear: vi.fn(),
   };
   const areasApi = {
-    intersectingAreas: vi.fn(() => of([] as MessageArea[])),
-    getByIds: vi.fn(() => of([] as AreaRef[])),
+    intersectingAreas: vi.fn((): Observable<MessageArea[]> => of([] as MessageArea[])),
+    getByIds: vi.fn((): Observable<AreaRef[]> => of([] as AreaRef[])),
     areaToFeatureCollection: vi.fn(
       (): MessageGeometryFeatureCollection => ({ type: 'FeatureCollection', features: [] }),
     ),
   };
   const chartsApi = {
-    intersectingCharts: vi.fn(() => of([] as ComputedMessageChart[])),
+    intersectingCharts: vi.fn(
+      (): Observable<ComputedMessageChart[]> => of([] as ComputedMessageChart[]),
+    ),
   };
   // The coordinate serializer is mocked so the reindex threads by each feature's `n` property —
   // the real serializer is unit-tested against the reindex util separately.
@@ -1409,6 +1413,38 @@ describe('EditorFacade', () => {
       expect(features[0].properties?.['startCoordIndex']).toBe(1);
       expect(facade.dirty()).toBe(true);
       expect(api.adjustEditableMessage).not.toHaveBeenCalled();
+    });
+
+    it('what was asked for the message open before is not put in the one open now', () => {
+      const { facade, areasApi, chartsApi, promulgationsApi, geometry } = setup({ editor: true });
+      const areas = new Subject<MessageArea[]>();
+      const charts = new Subject<ComputedMessageChart[]>();
+      const locations = new Subject<AreaRef[]>();
+      const type = new Subject<PromulgationType>();
+      geometry.getFeatures.mockReturnValue([pointFeature(1)]);
+      areasApi.intersectingAreas.mockReturnValue(areas);
+      chartsApi.intersectingCharts.mockReturnValue(charts);
+      areasApi.getByIds.mockReturnValue(locations);
+      areasApi.areaToFeatureCollection.mockReturnValue(areaLocationCollection());
+      promulgationsApi.getPromulgationType.mockReturnValue(type);
+      const promulgations = [
+        { type: { typeId: 'n', requirement: 'OPTIONAL' }, promulgate: false },
+      ] as unknown as BasePromulgation[];
+      facade.applyLoaded({ ...geoDraft(), id: 'first', areas: [{ id: 3 }], promulgations });
+      facade.computeAreas();
+      facade.computeCharts();
+      facade.copyAreaLocations();
+      facade.setPromulgate('n', true);
+
+      facade.applyLoaded({ ...geoDraft(), id: 'second', promulgations });
+      const before = facade.message();
+      areas.next([{ id: 9, descs: [{ lang: 'en', name: 'Baltic' }] }] as MessageArea[]);
+      charts.next([{ chartNumber: '101', scale: 50000 }] as ComputedMessageChart[]);
+      locations.next([{ id: 3 }] as AreaRef[]);
+      type.next({ typeId: 'n', messageTypes: ['COASTAL_WARNING'] } as PromulgationType);
+
+      expect(facade.message()).toBe(before);
+      expect(facade.dirty()).toBe(false);
     });
 
     it('copyAreaLocations is a no-op when no area is selected (no fetch)', () => {

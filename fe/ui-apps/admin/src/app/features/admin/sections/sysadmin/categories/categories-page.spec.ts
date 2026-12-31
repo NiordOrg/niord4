@@ -1,13 +1,23 @@
-import { HttpErrorResponse } from '@angular/common/http';
+import { HttpErrorResponse, provideHttpClient } from '@angular/common/http';
+import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
+import { provideRouter } from '@angular/router';
+import { RouterTestingHarness } from '@angular/router/testing';
 import { Subject, throwError } from 'rxjs';
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { TicketedDownloadService } from '../../../../../core/auth/services/ticketed-download.service';
+import { APP_CONFIG } from '../../../../../core/config/app-config.token';
 import { NotificationService } from '../../../../../core/notifications/notification.service';
 import { ConfirmService } from '../../../../../shared/services/confirm.service';
+import {
+  provideFakeAuthFacade,
+  provideFakeDomainFacade,
+} from '../../../../../shared/testing/fake-auth';
+import { provideNiordIcons } from '../../../../../shared/icons/niord-icons';
 import { provideTestTransloco } from '../../../../../shared/testing/transloco-testing';
 import type { CategoryRef } from '../../../../messages/models/message.model';
+import { MessageDetailsDialogService } from '../../../../messages/services/message-details-dialog.service';
 import {
   type AdminCategory,
   CategoriesAdminApiService,
@@ -235,5 +245,43 @@ describe('CategoriesPage', () => {
         'admin.categories.toast.moveError',
       );
     });
+  });
+});
+
+describe('CategoriesPage — the message a test result refers to', () => {
+  afterEach(() => {
+    document.querySelectorAll('.cdk-overlay-container').forEach((el) => el.replaceChildren());
+  });
+
+  it('opens over the page, with the menu of the message, and the page stays', async () => {
+    TestBed.configureTestingModule({
+      providers: [
+        provideRouter([{ path: 'categories', component: CategoriesPage }]),
+        { provide: APP_CONFIG, useValue: { apiBaseUrl: '/rest', appName: 'Niord', helpUrls: {} } },
+        provideHttpClient(),
+        provideHttpClientTesting(),
+        provideTestTransloco(),
+        provideNiordIcons(),
+        provideFakeAuthFacade({ isAuthenticated: true }),
+        provideFakeDomainFacade(),
+      ],
+    });
+    const harness = await RouterTestingHarness.create();
+    const page = await harness.navigateByUrl('/categories', CategoriesPage);
+    const http = TestBed.inject(HttpTestingController);
+
+    TestBed.inject(MessageDetailsDialogService).open('NM-1-26', ['NM-1-26']);
+    await vi.waitFor(() => {
+      TestBed.tick();
+      http
+        .expectOne((req) => req.url === '/rest/messages/message/NM-1-26')
+        .flush({ id: 'u-1', shortId: 'NM-1-26', descs: [{ lang: 'en', title: 'Buoy adrift' }] });
+    });
+    await vi.waitFor(() => {
+      TestBed.tick();
+      expect(document.querySelector('.niord-drawer-panel')?.textContent).toContain('Buoy adrift');
+      expect(document.querySelector('.niord-drawer-panel app-message-details-menu')).not.toBeNull();
+    });
+    expect(harness.routeDebugElement?.componentInstance).toBe(page);
   });
 });

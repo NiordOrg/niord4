@@ -478,7 +478,9 @@ once, in `shared-html/` — the second folder that belongs to neither applicatio
 compile — behind the alias `@niord/html/*`, with the same shape as the map kit: no barrel (and no country file
 imports it: lint bans the alias in country code), both
 tsconfigs include it, both projects run its specs and lint it, and its ESLint block allows
-`@angular/*` and relative siblings and nothing else.
+`@angular/*` and relative siblings and nothing else. Beside the sanitiser it holds `ScrollRegion`
+(`shared-html/scroll-region.ts`), which makes a box around such HTML a named tab stop for as long as
+the content is wider than the box.
 
 `MessageHtmlSanitizer` (`shared-html/message-html-sanitizer.ts`) does four things:
 

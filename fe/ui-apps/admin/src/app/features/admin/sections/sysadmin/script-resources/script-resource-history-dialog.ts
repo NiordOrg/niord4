@@ -1,6 +1,7 @@
 import { Component, computed, inject, signal } from '@angular/core';
 import { TranslocoPipe } from '@jsverse/transloco';
 import { FormsModule } from '@angular/forms';
+import type { Subscription } from 'rxjs';
 
 import { LocaleFormatService } from '../../../../../core/main-shell/services/locale-format.service';
 import { Dialog } from '../../../../../shared/components/dialog/dialog';
@@ -17,6 +18,11 @@ import {
 } from '../../../services/api/script-resources-api.service';
 
 interface HistoryRow {
+  /**
+   * The row's place in the answer, newest first. It is the row's identity: an answer carries no id
+   * for a revision, and two revisions can have the same version number.
+   */
+  readonly index: number;
   readonly version: number;
   readonly created: number;
   readonly user?: string;
@@ -29,7 +35,7 @@ interface HistoryRow {
 /**
  * Revision-history viewer for a script resource. Lists revisions newest-first;
  * selecting one shows its source read-only, selecting two shows a side-by-side
- * text diff (oldest → newest) via the CodeMirror merge view. Selection is capped
+ * text diff (the older on the left) via the CodeMirror merge view. Selection is capped
  * at two.
  */
 @Component({
@@ -46,19 +52,22 @@ export class ScriptResourceHistoryDialog {
   protected readonly loading = signal(false);
   protected readonly type = signal<ScriptResourceType>('FM');
   protected readonly rows = signal<readonly HistoryRow[]>([]);
-  /** Versions currently checked, capped at two. */
+  /** The `index` of the rows currently checked, capped at two. */
   protected readonly selected = signal<readonly number[]>([]);
 
   protected readonly editorLanguage = computed<CodeLanguage>(() =>
     this.type() === 'JS' ? 'javascript' : 'ftl',
   );
 
+  /** The read of the open resource's history. */
+  private historyRead?: Subscription;
+
   /** The selected rows in chronological order (oldest first) for the diff. */
   private readonly selectedRows = computed(() => {
-    const versions = this.selected();
+    const selected = this.selected();
     return this.rows()
-      .filter((row) => versions.includes(row.version))
-      .sort((a, b) => a.version - b.version);
+      .filter((row) => selected.includes(row.index))
+      .reverse();
   });
 
   protected readonly singleContent = computed(() =>
@@ -78,9 +87,10 @@ export class ScriptResourceHistoryDialog {
     this.rows.set([]);
     this.loading.set(true);
     this.visible.set(true);
-    this.api.getHistory(id).subscribe({
+    this.historyRead?.unsubscribe();
+    this.historyRead = this.api.getHistory(id).subscribe({
       next: (history) => {
-        this.rows.set(history.map((entry) => this.toRow(entry)));
+        this.rows.set(history.map((entry, index) => this.toRow(entry, index)));
         this.loading.set(false);
       },
       error: () => {
@@ -90,8 +100,9 @@ export class ScriptResourceHistoryDialog {
     });
   }
 
-  private toRow(entry: ScriptResourceHistory): HistoryRow {
+  private toRow(entry: ScriptResourceHistory, index: number): HistoryRow {
     const base = {
+      index,
       version: entry.version,
       created: entry.created,
       user: entry.user,
@@ -105,13 +116,13 @@ export class ScriptResourceHistoryDialog {
     }
   }
 
-  protected isSelectable(version: number): boolean {
-    return this.selected().includes(version) || this.selected().length < 2;
+  protected isSelectable(index: number): boolean {
+    return this.selected().includes(index) || this.selected().length < 2;
   }
 
-  protected toggle(version: number, checked: boolean): void {
-    this.selected.update((versions) =>
-      checked ? [...versions, version] : versions.filter((value) => value !== version),
+  protected toggle(index: number, checked: boolean): void {
+    this.selected.update((selected) =>
+      checked ? [...selected, index] : selected.filter((value) => value !== index),
     );
   }
 
@@ -120,6 +131,7 @@ export class ScriptResourceHistoryDialog {
   }
 
   protected close(): void {
+    this.historyRead?.unsubscribe();
     this.visible.set(false);
   }
 }

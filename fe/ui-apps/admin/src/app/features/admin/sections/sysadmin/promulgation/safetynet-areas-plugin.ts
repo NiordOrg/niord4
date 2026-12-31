@@ -1,6 +1,7 @@
 import { Component, computed, inject, input, signal } from '@angular/core';
 import { disabled, form, FormField, min, pattern, required } from '@angular/forms/signals';
 import { TranslocoPipe, TranslocoService } from '@jsverse/transloco';
+import type { Subscription } from 'rxjs';
 
 import { LanguageService } from '../../../../../core/main-shell/services/language.service';
 import { NotificationService } from '../../../../../core/notifications/notification.service';
@@ -222,6 +223,9 @@ export class SafetyNetAreasPlugin {
     return `admin.promulgation.safetynet.shape.${type.toLowerCase()}`;
   }
 
+  /** The list being read; a newer read ends it, so a late answer never replaces the newer one. */
+  private reading: Subscription | undefined;
+
   protected openDialog(): void {
     this.dialogVisible.set(true);
     this.load();
@@ -233,10 +237,11 @@ export class SafetyNetAreasPlugin {
    * the dialog with a retry.
    */
   protected load(): void {
+    this.reading?.unsubscribe();
     this.editing.set(undefined);
     this.loadFailed.set(false);
     this.areas.set(undefined);
-    this.api.getSafetyNetAreas(this.typeId()).subscribe({
+    this.reading = this.api.getSafetyNetAreas(this.typeId()).subscribe({
       next: (areas) => this.areas.set(areas),
       error: () => this.loadFailed.set(true),
     });

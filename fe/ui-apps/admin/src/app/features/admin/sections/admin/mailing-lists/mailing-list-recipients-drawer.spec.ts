@@ -124,6 +124,46 @@ describe('MailingListRecipientsDrawer', () => {
     expect(host.savedCount).toBe(1);
   });
 
+  it.each([
+    ['users', 'usersSelection', 'usersDirty', 'saveUsers'],
+    ['contacts', 'contactsSelection', 'contactsDirty', 'saveContacts'],
+  ] as const)(
+    'a change to the %s made while their save runs is still unsaved when the save answers',
+    (side, selection, dirty, save) => {
+      const { fixture, host, httpTesting } = setup();
+      host.model.set(list);
+      fixture.detectChanges();
+      const url = (s: string) => `/rest/mailing-lists/mailing-list/nm/${s}`;
+      const person = (id: string) => ({ username: id, email: id });
+      httpTesting.expectOne(url('users')).flush({
+        selectedRecipients: [],
+        availableRecipients: ['ann', 'bo'].map(person),
+      });
+      httpTesting.expectOne(url('contacts')).flush({
+        selectedRecipients: [],
+        availableRecipients: ['ann', 'bo'].map(person),
+      });
+      const internals = drawerOf(fixture);
+      const item = (key: string) => ({ key, email: key, name: '' });
+      const sent = (body: unknown) => (body as { email: string }[]).map((one) => one.email);
+
+      internals[selection].set({ selected: [item('ann')], available: [item('bo')] });
+      internals[save]();
+      const first = httpTesting.expectOne(url(side));
+      expect(sent(first.request.body)).toEqual(['ann']);
+      internals[selection].set({ selected: [item('ann'), item('bo')], available: [] });
+
+      first.flush({});
+      expect(internals[dirty]()).toBe(true);
+
+      internals[save]();
+      const second = httpTesting.expectOne(url(side));
+      expect(sent(second.request.body)).toEqual(['ann', 'bo']);
+      second.flush({});
+      expect(internals[dirty]()).toBe(false);
+    },
+  );
+
   describe('with another list opened after the first', () => {
     const other: MailingList = { mailingListId: 'nw', active: true, descs: [] };
     const usersUrl = (id: string) => `/rest/mailing-lists/mailing-list/${id}/users`;

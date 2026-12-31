@@ -12,6 +12,7 @@ import {
 import { toObservable } from '@angular/core/rxjs-interop';
 import { disabled, form, FormField, required } from '@angular/forms/signals';
 import { TranslocoPipe, TranslocoService } from '@jsverse/transloco';
+import type { Subscription } from 'rxjs';
 
 import { DomainFacade } from '../../../../../core/domain/facades/domain.facade';
 import { LanguageService } from '../../../../../core/main-shell/services/language.service';
@@ -731,15 +732,29 @@ export class OneOffEditor {
     return out;
   }
 
+  /** The reads under way for the publication the drawer is open on: its rules, and its series again. */
+  private rulesRead: Subscription | undefined;
+  private seriesRead: Subscription | undefined;
+
   constructor() {
     // Seeded from the model rather than bound to it: the drawer edits a working
     // copy, so cancelling leaves the row on the dashboard untouched.
-    effect(() => {
+    effect((onCleanup) => {
       const model = this.model();
       if (!model) {
         return;
       }
-      untracked(() => this.seed(model));
+      untracked(() => {
+        this.saving.set(false);
+        this.uploading.set(false);
+        this.validating.set(false);
+        this.seed(model);
+      });
+      // An answer about this publication never reaches the one opened after it.
+      onCleanup(() => {
+        this.rulesRead?.unsubscribe();
+        this.seriesRead?.unsubscribe();
+      });
     });
   }
 
@@ -833,25 +848,32 @@ export class OneOffEditor {
     // Cleared straight away so choosing the same file twice fires again: the
     // control reports no change when the selection is identical.
     input.value = '';
+    const model = this.model();
     this.uploading.set(true);
     this.seriesApi.uploadIssueFile(publicId, lang, file).subscribe({
       next: (issue) => {
-        this.uploading.set(false);
-        // Under the language the server filed it in: a publication with one file for
-        // every language keeps it where it was, whichever row the upload came from.
-        const holder =
-          issue.descs.find((desc) => desc.lang === lang && desc.fileName) ??
-          fileHolder(issue.descs);
-        this.fileNames.update((current) => ({
-          ...current,
-          [holder?.lang ?? lang]: holder?.fileName ?? file.name,
-        }));
+        // The file is stored whichever publication is open by now, but it is shown
+        // only as the file of the publication it was chosen for.
+        if (this.model() === model) {
+          this.uploading.set(false);
+          // Under the language the server filed it in: a publication with one file for
+          // every language keeps it where it was, whichever row the upload came from.
+          const holder =
+            issue.descs.find((desc) => desc.lang === lang && desc.fileName) ??
+            fileHolder(issue.descs);
+          this.fileNames.update((current) => ({
+            ...current,
+            [holder?.lang ?? lang]: holder?.fileName ?? file.name,
+          }));
+        }
         this.notifications.success('admin.publications.issue.fileUploaded');
         // The list behind the drawer shows the file, so it is now stale.
         this.saved.emit();
       },
       error: (response: unknown) => {
-        this.uploading.set(false);
+        if (this.model() === model) {
+          this.uploading.set(false);
+        }
         this.notifications.error(
           publicationErrorKey(response, 'admin.publications.oneOff.detail.uploadFailed'),
           publicationErrorParams(response),
@@ -892,8 +914,9 @@ export class OneOffEditor {
    * the whole point of asking before pressing Save.
    */
   protected validate(): void {
+    this.rulesRead?.unsubscribe();
     this.validating.set(true);
-    this.seriesApi.validateSeries(this.payload()).subscribe({
+    this.rulesRead = this.seriesApi.validateSeries(this.payload()).subscribe({
       next: (errors) => {
         this.validation.set(errors);
         this.validating.set(false);
@@ -1088,7 +1111,11 @@ export class OneOffEditor {
         this.closed.emit();
       },
       error: (response: unknown) => {
-        this.saving.set(false);
+        // Told whichever publication is open by now; the rest is about the one refused.
+        const open = this.model() === model;
+        if (open) {
+          this.saving.set(false);
+        }
         const stale = publicationErrorCode(response) === STALE_VERSION;
         // Not the shared "it has been reloaded" sentence: this drawer does not
         // show the other change, and saving again overwrites it.
@@ -1101,8 +1128,8 @@ export class OneOffEditor {
         // revision the server will accept, keeps the other admin's change in
         // every field this drawer is not about, and writes the typed values over
         // it in every field this drawer owns (last write wins).
-        if (stale && model.mode === 'edit') {
-          this.seriesApi.getSeries(model.publication.series.seriesId).subscribe({
+        if (open && stale && model.mode === 'edit') {
+          this.seriesRead = this.seriesApi.getSeries(model.publication.series.seriesId).subscribe({
             next: (fresh) => this.base.set(fresh),
             // Named once, by the toast below. A second message about a read
             // nobody asked for says nothing an admin can act on.

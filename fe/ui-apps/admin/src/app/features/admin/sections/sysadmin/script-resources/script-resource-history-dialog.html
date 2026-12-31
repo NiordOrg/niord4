@@ -22,16 +22,16 @@
           </tr>
         </thead>
         <tbody>
-          @for (row of rows(); track row.version) {
+          @for (row of rows(); track row.index) {
             <tr class="border-b border-surface-100 dark:border-surface-800">
               <td class="py-1">
                 <input
                   type="checkbox"
                   class="checkbox"
-                  [ngModel]="selected().includes(row.version)"
+                  [ngModel]="selected().includes(row.index)"
                   [ngModelOptions]="{ standalone: true }"
-                  [disabled]="!isSelectable(row.version)"
-                  (ngModelChange)="toggle(row.version, $event)"
+                  [disabled]="!isSelectable(row.index)"
+                  (ngModelChange)="toggle(row.index, $event)"
                   [attr.aria-label]="'admin.scriptResources.history.select' | transloco"
                 />
               </td>

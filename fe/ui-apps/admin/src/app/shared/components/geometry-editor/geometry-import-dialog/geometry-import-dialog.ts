@@ -222,8 +222,9 @@ export class GeometryImportDialog {
   );
   protected readonly utmInvalid = computed(() => this.utmText().trim().length > 0 && !this.valid());
 
-  private readonly textParse$ = new Subject<string>();
-  private readonly utmParse$ = new Subject<string>();
+  /** Texts to parse; `null` ends the parse under way (a reopen). */
+  private readonly textParse$ = new Subject<string | null>();
+  private readonly utmParse$ = new Subject<string | null>();
   /** Area picks; `null` cancels the pick in flight (a tab switch, a reopen). */
   private readonly areaPick$ = new Subject<HierarchicalEntity | null>();
 
@@ -233,8 +234,7 @@ export class GeometryImportDialog {
         switchMap((text) => this.parseAfterPause(text, (t) => this.geometryApi.parseGeometry(t))),
         takeUntilDestroyed(),
       )
-      // Gate on the active tab so a debounce that resolves AFTER a tab switch / dialog reopen
-      // cannot re-populate the (cleared) working set and wrongly re-enable Import.
+      // Gate on the active tab so a debounce that resolves AFTER a tab switch cannot re-populate the (cleared) working set and wrongly re-enable Import.
       .subscribe((fc) => {
         if (this.activeTab() === 'text') this.settle(fc);
       });
@@ -275,9 +275,12 @@ export class GeometryImportDialog {
    * never land after a newer change and end the pending state with the older text's positions.
    */
   private parseAfterPause(
-    text: string,
+    text: string | null,
     parse: (text: string) => Observable<GeometryFeatureCollection>,
   ): Observable<GeometryFeatureCollection> {
+    if (text === null) {
+      return EMPTY;
+    }
     return timer(500).pipe(
       switchMap(() =>
         text.trim().length > 0 ? parse(text).pipe(catchError(() => of(EMPTY_FC))) : of(EMPTY_FC),
@@ -292,6 +295,8 @@ export class GeometryImportDialog {
   }
 
   protected reset(): void {
+    this.textParse$.next(null);
+    this.utmParse$.next(null);
     this.areaPick$.next(null);
     this.areaPickFailed.set(false);
     this.parsePending.set(false);

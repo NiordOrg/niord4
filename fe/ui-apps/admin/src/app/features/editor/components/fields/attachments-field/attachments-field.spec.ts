@@ -1,6 +1,6 @@
 import { signal } from '@angular/core';
 import { provideHttpClient } from '@angular/common/http';
-import { provideHttpClientTesting } from '@angular/common/http/testing';
+import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
 import { By } from '@angular/platform-browser';
 import { TranslocoService } from '@jsverse/transloco';
@@ -312,5 +312,28 @@ describe('AttachmentsField', () => {
     expect(viewer.textContent).toContain('2');
     expect(viewer.textContent).toContain('a.png');
     expect(viewer.textContent).toContain('b.png');
+  });
+
+  it('an upload to the message open before attaches nothing to the one open now', async () => {
+    const { fixture, facade, el } = setup();
+    await fixture.whenStable();
+    const http = TestBed.inject(HttpTestingController);
+    const pick = (name: string) => {
+      const input = el.querySelector('input[type="file"]') as HTMLInputElement;
+      Object.defineProperty(input, 'files', { value: [new File(['x'], name)], configurable: true });
+      input.dispatchEvent(new Event('change'));
+    };
+    pick('first.png');
+    const upload = http.expectOne('/rest/upload');
+
+    facade.message.set({ id: 'another', attachments: [] });
+    TestBed.tick();
+    // An ended upload is cancelled; one that is still listened to gives its late answer.
+    if (!upload.cancelled) upload.flush([att({ fileName: 'first.png' })]);
+    expect(facade.addAttachments).not.toHaveBeenCalled();
+
+    pick('second.png');
+    http.expectOne('/rest/upload').flush([att({ fileName: 'second.png' })]);
+    expect(facade.addAttachments).toHaveBeenCalledTimes(1);
   });
 });

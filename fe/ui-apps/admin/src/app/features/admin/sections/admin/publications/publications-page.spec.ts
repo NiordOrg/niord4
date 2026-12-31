@@ -1175,6 +1175,24 @@ describe('PublicationsPage — copying a series', () => {
     }
   });
 
+  it('opens the copy asked for last, whichever answer comes last', async () => {
+    const { httpTesting, page } = await setup({ selected: 'weekly-ntm' });
+    const url = (id: string) => `/rest/publication-series/copy-series-template/${id}`;
+    page.copySeries('weekly-ntm');
+    const late = httpTesting.expectOne(url('weekly-ntm'));
+    page.copySeries('annual-list');
+    httpTesting
+      .expectOne(url('annual-list'))
+      .flush(series({ seriesId: '', status: 'DRAFT', cadence: 'YEARLY' }));
+
+    // An ended read is cancelled; one that is still listened to gives its late answer.
+    if (!late.cancelled) late.flush(series({ seriesId: '', status: 'DRAFT', cadence: 'WEEKLY' }));
+    expect(page.editorModel()?.series.cadence).toBe('YEARLY');
+    for (const pending of httpTesting.match(() => true)) {
+      if (!pending.cancelled) pending.flush([]);
+    }
+  });
+
   it('names the failure rather than opening an empty drawer', async () => {
     const { fixture, httpTesting, page, notifications } = await setup({ selected: 'weekly-ntm' });
 

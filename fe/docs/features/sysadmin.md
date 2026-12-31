@@ -361,8 +361,8 @@ a warning and never blocks Save: what uses a script may be set up before the scr
   creates a new resource rather than overwriting the source.
 - **History** is unavailable until the resource has been saved once. Selecting one revision shows its
   source read-only; selecting two shows a side-by-side diff oldest → newest; selection is capped at
-  two. The selection is by version number, so revisions that share one are selected together: they are
-  compared with each other, and with a third revision selected as well only the hint shows.
+  two. The selection is by row, since two revisions can share a version number: each of them can be
+  shown alone, and compared with any other.
   A revision with no recorded author shows as System. The Source column says whether the
   revision came from an import (the page's or a fresh deployment's bootstrap) or from this page's
   editor; a revision written before the source was recorded leaves it empty.
@@ -435,7 +435,9 @@ When the type is `TEMPLATE` a five-part authoring block appears:
 **Test…** executes the template against the example message and opens a result dialog rendering the
 produced message, with one button per configured language; it is disabled until an example message id
 is set. When the run is refused, the error toast carries the backend's reason (for example, an example
-message whose series the current domain does not hold). Template execution in the editor renders exactly what the template declares — see
+message whose series the current domain does not hold). The ID of a message the result refers to
+opens that message in the message details dialog, over the result; the page hosts the dialog, with the
+copy and print dialogs its menu opens. Template execution in the editor renders exactly what the template declares — see
 [editor.md](editor.md).
 
 Besides the template block a category carries an active flag, per-language names, an MRN, an

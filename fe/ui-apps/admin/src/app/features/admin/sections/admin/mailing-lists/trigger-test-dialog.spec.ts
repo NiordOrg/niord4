@@ -164,4 +164,45 @@ describe('TriggerTestDialog', () => {
     fixture.detectChanges();
     expect(document.querySelector('.cdk-overlay-container [role="alert"]')).toBeNull();
   });
+
+  it.each(['answer', 'failure'] as const)(
+    'a late %s to the test of the trigger before is not shown for the open one',
+    (kind) => {
+      const { fixture, host, httpTesting } = setup();
+      const url = '/rest/mailing-lists/test-execute-trigger?triggerIndex=0';
+      host.model.set({ list: scheduledList, triggerIndex: 0 });
+      fixture.detectChanges();
+      const internals = dialogOf(fixture) as Internals & {
+        mails: () => unknown[] | undefined;
+        failure: () => unknown;
+        executing: () => boolean;
+      };
+      internals.execute();
+      const late = httpTesting.expectOne(url);
+      host.model.set(undefined);
+      fixture.detectChanges();
+      host.model.set({ list: { ...scheduledList, mailingListId: 'nw' }, triggerIndex: 0 });
+      fixture.detectChanges();
+      internals.execute();
+      const open = httpTesting.expectOne(
+        (req) => req.urlWithParams === url && (req.body as MailingList).mailingListId === 'nw',
+      );
+
+      // An ended test is cancelled; one that is still listened to gives its late answer.
+      if (!late.cancelled) {
+        if (kind === 'answer') {
+          late.flush([{ recipients: [], subject: 'Of the trigger before', contents: '' }]);
+        } else {
+          late.flush('down', { status: 502, statusText: 'Bad Gateway' });
+        }
+      }
+      expect(internals.mails()).toBeUndefined();
+      expect(internals.failure()).toBeUndefined();
+      expect(internals.executing()).toBe(true);
+
+      open.flush([{ recipients: [], subject: 'Of the open one', contents: '' }]);
+      expect(internals.mails()).toHaveLength(1);
+      expect(internals.executing()).toBe(false);
+    },
+  );
 });

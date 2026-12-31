@@ -255,4 +255,22 @@ describe('LayoutField', () => {
 
     expect(host.form.separatePage().value()).toBe(true);
   });
+
+  it('a picture for the message open before is not put on the one open now', async () => {
+    const { fixture, facade, uploadFile } = setup();
+    await fixture.whenStable();
+    uploadFile();
+    const upload = httpMock.expectOne(UPLOAD_URL);
+    const field = fixture.debugElement.query(By.directive(LayoutField))
+      .componentInstance as unknown as { onThumbnailCaptured: (dataUrl: string) => void };
+    field.onThumbnailCaptured('data:image/png;base64,AA');
+    const capture = httpMock.expectOne((req) => req.method === 'PUT');
+
+    facade.messageState.set({ id: 'm-2', editRepoPath: 'messages/temp/abc', revision: 1 });
+    TestBed.tick();
+    // An ended upload is cancelled; one that is still listened to gives its late answer.
+    if (!upload.cancelled) upload.flush('messages/temp/xyz/3/custom.png');
+    capture.flush('messages/temp/xyz/3/custom.png');
+    expect(facade.setThumbnail).not.toHaveBeenCalled();
+  });
 });

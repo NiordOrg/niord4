@@ -4,8 +4,9 @@ import {
   TestRequest,
   provideHttpClientTesting,
 } from '@angular/common/http/testing';
-import { Component } from '@angular/core';
+import { Component, type WritableSignal } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { By } from '@angular/platform-browser';
 import { afterEach, describe, expect, it } from 'vitest';
 
 import { APP_CONFIG } from '../../../../../core/config/app-config.token';
@@ -14,6 +15,7 @@ import { LanguageService } from '../../../../../core/main-shell/services/languag
 import { NotificationService } from '../../../../../core/notifications/notification.service';
 import { ConfirmService } from '../../../../../shared/services/confirm.service';
 import { provideTestTransloco } from '../../../../../shared/testing/transloco-testing';
+import { ContactEditor, type ContactEditorModel } from './contact-editor';
 import { ContactsTab } from './contacts-tab';
 import { UsersFacade } from './users.facade';
 
@@ -148,5 +150,43 @@ describe('ContactsTab', () => {
     fixture.detectChanges();
 
     expect(fixture.nativeElement.querySelector('app-error-banner')).not.toBeNull();
+  });
+
+  it('a contact saved while another was opened searches again and keeps the open one', () => {
+    const { fixture, httpTesting } = setup();
+    const contactsTab = fixture.debugElement.query(By.directive(ContactsTab));
+    const tab = contactsTab.componentInstance as unknown as {
+      editorModel: WritableSignal<ContactEditorModel | undefined>;
+    };
+    const editor = contactsTab.query(By.directive(ContactEditor)).componentInstance as unknown as {
+      form: ContactEditor['form'];
+      save: () => void;
+    };
+    const show = (id: number, email: string): ContactEditorModel => {
+      const model: ContactEditorModel = { mode: 'edit', contact: { id, email } };
+      tab.editorModel.set(model);
+      fixture.detectChanges();
+      httpTesting.expectOne(`/rest/mailing-lists/search?contactEmail=${email}`).flush([]);
+      return model;
+    };
+
+    show(7, 'a@example.org');
+    editor.form.name().value.set('Anne');
+    editor.save();
+    const save = httpTesting.expectOne('/rest/contacts/contact/7');
+    tab.editorModel.set(undefined);
+    fixture.detectChanges();
+    const other = show(8, 'b@example.org');
+
+    save.flush({});
+    searchFor(httpTesting, undefined).flush({ data: [], size: 0, total: 0 });
+    expect(tab.editorModel()).toBe(other);
+
+    // The save of the open contact still closes the drawer.
+    editor.form.name().value.set('Bo');
+    editor.save();
+    httpTesting.expectOne('/rest/contacts/contact/8').flush({});
+    searchFor(httpTesting, undefined).flush({ data: [], size: 0, total: 0 });
+    expect(tab.editorModel()).toBeUndefined();
   });
 });

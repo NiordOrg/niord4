@@ -14,6 +14,7 @@ import {
   tap,
   throwError,
   timer,
+  type Subscription,
 } from 'rxjs';
 
 import {
@@ -353,6 +354,8 @@ export class IssueDetailFacade {
    */
   private readonly previews = signal<readonly IssuePreview[]>([]);
   private readonly previewing = signal(false);
+  /** The preview being made or fetched, for the issue that is loaded. */
+  private previewRead: Subscription | undefined;
   private readonly previewError = signal<unknown>(undefined);
 
   // ------------------------------------------------------- which instant
@@ -1107,6 +1110,8 @@ export class IssueDetailFacade {
     this.previewPeriod.set(undefined);
     // Previews belong to ONE issue. Carrying them across would offer a link to
     // last issue's document from the screen of the next one.
+    this.previewRead?.unsubscribe();
+    this.previewing.set(false);
     this.previews.set([]);
     this.previewError.set(undefined);
     this.unacknowledged.set([]);
@@ -1208,7 +1213,7 @@ export class IssueDetailFacade {
     this.previewError.set(undefined);
 
     const at = this.viewInstant() === 'planned' ? this.plannedCutoff() : Date.now();
-    this.api.previewIssue(publicId, at).subscribe({
+    this.previewRead = this.api.previewIssue(publicId, at).subscribe({
       next: (rows) => {
         this.previewing.set(false);
         this.previews.set(rows);
@@ -1241,7 +1246,7 @@ export class IssueDetailFacade {
     this.previewing.set(true);
     this.previewError.set(undefined);
 
-    this.api.previewFile(publicId, lang).subscribe({
+    this.previewRead = this.api.previewFile(publicId, lang).subscribe({
       next: (file) => {
         this.previewing.set(false);
         onFile(file);
@@ -1290,7 +1295,11 @@ export class IssueDetailFacade {
       this.previewError.set(response);
       return;
     }
+    const publicId = this.publicId();
     void body.text().then((text) => {
+      if (this.publicId() !== publicId) {
+        return;
+      }
       try {
         this.previewError.set({ error: JSON.parse(text) as unknown });
       } catch {

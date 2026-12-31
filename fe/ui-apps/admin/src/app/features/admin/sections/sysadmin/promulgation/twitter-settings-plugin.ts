@@ -1,6 +1,7 @@
 import { Component, computed, inject, signal, input } from '@angular/core';
 import { form, FormField, required } from '@angular/forms/signals';
 import { TranslocoPipe } from '@jsverse/transloco';
+import type { Subscription } from 'rxjs';
 
 import { NotificationService } from '../../../../../core/notifications/notification.service';
 import { Dialog } from '../../../../../shared/components/dialog/dialog';
@@ -101,6 +102,9 @@ export class TwitterSettingsPlugin {
     () => this.mode() === undefined || !this.changed() || this.form().invalid() || this.saving(),
   );
 
+  /** The settings being read; a newer read ends it, so a late answer never replaces the newer one. */
+  private reading: Subscription | undefined;
+
   protected openDialog(): void {
     this.dialogVisible.set(true);
     this.load();
@@ -112,8 +116,9 @@ export class TwitterSettingsPlugin {
    * create-on-demand affordance, not a failure state.
    */
   private load(): void {
+    this.reading?.unsubscribe();
     this.mode.set(undefined);
-    this.api.getTwitterSettings(this.typeId()).subscribe({
+    this.reading = this.api.getTwitterSettings(this.typeId()).subscribe({
       next: (settings) => (settings ? this.openEditor('edit', settings) : this.flipToCreate()),
       error: () => this.flipToCreate(),
     });

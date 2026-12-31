@@ -1211,7 +1211,7 @@ export class EditorFacade implements OnDestroy {
       this.promulgationsApi.getPromulgationType(typeId).subscribe((promulgationType) => {
         const messageTypes = promulgationType?.messageTypes;
         if (messageTypes?.length === 1) {
-          this.applyTypeSelection(messageTypes[0] as MessageType);
+          this.ifOpen(message, () => this.applyTypeSelection(messageTypes[0] as MessageType));
         }
       });
     }
@@ -1305,8 +1305,8 @@ export class EditorFacade implements OnDestroy {
       return;
     }
     this.areasApi.intersectingAreas({ type: 'FeatureCollection', features }).subscribe({
-      next: (areas) => this.setAreas(areas),
-      error: () => this.notify.error('editor.areas.computeError'),
+      next: (areas) => this.ifOpen(message, () => this.setAreas(areas)),
+      error: () => this.ifOpen(message, () => this.notify.error('editor.areas.computeError')),
     });
   }
 
@@ -1325,8 +1325,8 @@ export class EditorFacade implements OnDestroy {
       return;
     }
     this.chartsApi.intersectingCharts({ type: 'FeatureCollection', features }).subscribe({
-      next: (charts) => this.setCharts(charts),
-      error: () => this.notify.error('editor.charts.computeError'),
+      next: (charts) => this.ifOpen(message, () => this.setCharts(charts)),
+      error: () => this.ifOpen(message, () => this.notify.error('editor.charts.computeError')),
     });
   }
 
@@ -1346,9 +1346,16 @@ export class EditorFacade implements OnDestroy {
       return;
     }
     this.areasApi.getByIds(ids, { allLanguages: true, includeGeometry: true }).subscribe({
-      next: (areas) => this.appendAreaLocationsToFirstPart(areas),
-      error: () => this.notify.error('editor.areas.copyLocationsError'),
+      next: (areas) => this.ifOpen(message, () => this.appendAreaLocationsToFirstPart(areas)),
+      error: () => this.ifOpen(message, () => this.notify.error('editor.areas.copyLocationsError')),
     });
+  }
+
+  /** Act on an answer about `message` only while it is the open one; about another it is dropped. */
+  private ifOpen(message: Message, act: () => void): void {
+    if (this._message()?.id === message.id) {
+      act();
+    }
   }
 
   /** Push the fetched areas' features onto `parts[0].geometry` via the geometry-commit path. */

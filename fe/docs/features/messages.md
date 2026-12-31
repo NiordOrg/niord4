@@ -710,6 +710,10 @@ below-attachments → Source.
   `MessageHtmlSanitizer` in `shared-html/`), which keeps the elements, attributes and link schemes of
   the product's own list and, of the inline declarations, `text-align` and a capped `padding-left`;
   a text it cannot read is shown as its words. Never call `bypassSecurityTrustHtml` in a component.
+- A message part's text that is wider than its box scrolls sideways in it. The box is then a tab stop,
+  named after the kind of part, so that the arrow keys can scroll it (`ScrollRegion` in
+  `shared-html/`, the public site's too); a text that fits adds no stop, and neither does a grid
+  card's cut-off excerpt. Enter and Space in the box do not open the row it is in.
 - A row whose follow-up date has passed gets the `.row-attention` red left rail plus a hover title
   (`RowAttentionDirective`) in the table and details views — no row wash, the date text itself is
   deliberately not recoloured, and selection outranks the rail. In the selected view every row is

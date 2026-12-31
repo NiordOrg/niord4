@@ -365,4 +365,27 @@ describe('SeriesEditor', () => {
     expect(editor.displayNextNumber()).toBe(43);
     expect(host.model()).toBeDefined(); // the drawer stayed open
   });
+
+  it('the next number of the series before, answered late, is not shown for the open one', () => {
+    const { fixture, host, httpTesting } = setup();
+    const url = (id: string) =>
+      `/rest/message-series/series/${id}/number/${new Date().getFullYear()}`;
+    const editor = open(fixture, host, { mode: 'edit', series: NW_YEARLY });
+    editor.onNextNumberUpdated();
+    const late = httpTesting.expectOne(url('dma-nw'));
+    host.model.set(undefined);
+    fixture.detectChanges();
+    open(fixture, host, {
+      mode: 'edit',
+      series: { ...NW_YEARLY, seriesId: 'dma-fa', nextMessageNumber: 7 },
+    });
+
+    // An ended read is cancelled; one that is still listened to gives its late answer.
+    if (!late.cancelled) late.flush(43);
+    expect(editor.displayNextNumber()).toBe(7);
+
+    editor.onNextNumberUpdated();
+    httpTesting.expectOne(url('dma-fa')).flush(8);
+    expect(editor.displayNextNumber()).toBe(8);
+  });
 });

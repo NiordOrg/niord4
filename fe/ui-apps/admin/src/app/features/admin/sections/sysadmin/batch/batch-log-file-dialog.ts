@@ -1,8 +1,8 @@
 import { Component, computed, inject, signal } from '@angular/core';
 import { toObservable, toSignal } from '@angular/core/rxjs-interop';
 import { TranslocoPipe } from '@jsverse/transloco';
-import { of, switchMap } from 'rxjs';
-import { catchError } from 'rxjs/operators';
+import { of, switchMap, type Subscription } from 'rxjs';
+import { catchError, startWith } from 'rxjs/operators';
 
 import { NotificationService } from '../../../../../core/notifications/notification.service';
 import { Dialog } from '../../../../../shared/components/dialog/dialog';
@@ -30,6 +30,9 @@ export class BatchLogFileDialog {
   protected readonly fileNames = signal<readonly string[]>([]);
   protected readonly selectedFile = signal<string | undefined>(undefined);
 
+  /** The read of the open instance's file names. */
+  private namesRead?: Subscription;
+
   private readonly loadKey = computed(() => ({
     instanceId: this.instanceId(),
     file: this.selectedFile(),
@@ -38,19 +41,18 @@ export class BatchLogFileDialog {
   /**
    * Content auto-loads when the (instance, file) selection changes. `switchMap`
    * cancels a superseded request so a slow earlier response can't land over a
-   * newer file's content; an empty selection clears the viewer, and a
-   * content-fetch error deliberately renders its body verbatim.
+   * newer file's content; the viewer is empty until the chosen file has come,
+   * so one file's text never stands under another's name; and a content-fetch error deliberately renders its body verbatim.
    */
   protected readonly content = toSignal(
     toObservable(this.loadKey).pipe(
       switchMap(({ instanceId, file }) =>
         !file || instanceId === undefined
           ? of('')
-          : this.api
-              .getLogFileContent(instanceId, file)
-              .pipe(
-                catchError((err: { error?: unknown; message?: string }) => of(stringifyError(err))),
-              ),
+          : this.api.getLogFileContent(instanceId, file).pipe(
+              catchError((err: { error?: unknown; message?: string }) => of(stringifyError(err))),
+              startWith(''),
+            ),
       ),
     ),
     { initialValue: '' },
@@ -61,7 +63,8 @@ export class BatchLogFileDialog {
     this.fileNames.set([]);
     this.selectedFile.set(undefined);
     this.visible.set(true);
-    this.api.getLogFileNames(instanceId).subscribe({
+    this.namesRead?.unsubscribe();
+    this.namesRead = this.api.getLogFileNames(instanceId).subscribe({
       next: (names) => this.fileNames.set(names),
       error: () => this.notifications.error('admin.batch.toast.logNamesError'),
     });
@@ -76,6 +79,7 @@ export class BatchLogFileDialog {
   }
 
   protected close(): void {
+    this.namesRead?.unsubscribe();
     this.visible.set(false);
   }
 }

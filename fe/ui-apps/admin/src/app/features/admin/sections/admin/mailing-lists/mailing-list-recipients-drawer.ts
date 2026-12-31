@@ -173,8 +173,9 @@ export class MailingListRecipientsDrawer {
   protected saveUsers(): void {
     const list = this.mailingList();
     if (!list || this.savingUsers()) return;
-    const users = this.usersSelection()
-      .selected.map((item) => this.usersByKey.get(item.key))
+    const selection = this.usersSelection();
+    const users = selection.selected
+      .map((item) => this.usersByKey.get(item.key))
       .filter((user): user is User => user !== undefined);
     const opening = this.opening;
     this.savingUsers.set(true);
@@ -182,7 +183,8 @@ export class MailingListRecipientsDrawer {
       next: () => {
         if (opening === this.opening) {
           this.savingUsers.set(false);
-          this.usersBaseline.set(selectionKeyJson(this.usersSelection()));
+          // What was sent, not what is shown: a change made since is still unsaved.
+          this.usersBaseline.set(selectionKeyJson(selection));
         }
         this.notifications.success('admin.mailingLists.recipients.savedUsers');
         this.saved.emit();
@@ -197,8 +199,9 @@ export class MailingListRecipientsDrawer {
   protected saveContacts(): void {
     const list = this.mailingList();
     if (!list || this.savingContacts()) return;
-    const contacts = this.contactsSelection()
-      .selected.map((item) => this.contactsByKey.get(item.key))
+    const selection = this.contactsSelection();
+    const contacts = selection.selected
+      .map((item) => this.contactsByKey.get(item.key))
       .filter((contact): contact is Contact => contact !== undefined);
     const opening = this.opening;
     this.savingContacts.set(true);
@@ -206,7 +209,7 @@ export class MailingListRecipientsDrawer {
       next: () => {
         if (opening === this.opening) {
           this.savingContacts.set(false);
-          this.contactsBaseline.set(selectionKeyJson(this.contactsSelection()));
+          this.contactsBaseline.set(selectionKeyJson(selection));
         }
         this.notifications.success('admin.mailingLists.recipients.savedContacts');
         this.saved.emit();

@@ -208,6 +208,19 @@ describe('GeometryImportDialog', () => {
       expect(d.importDisabled()).toBe(true);
     });
 
+    it('a parse under way when the dialog was closed does not fill it once it is opened again', () => {
+      const { comp, textCalls } = setup();
+      const d = internals(comp);
+      d.reset();
+      d.onTextInput('of the first opening');
+      vi.advanceTimersByTime(500);
+
+      d.reset();
+      answer(textCalls[0], fcAt(10));
+      expect(lonOf(d.featureCollection())).toBeNull();
+      expect(d.importDisabled()).toBe(true);
+    });
+
     it('the Import button itself is disabled while the parse is pending', () => {
       const { fixture, comp, textCalls } = setup();
       comp.visible.set(true);

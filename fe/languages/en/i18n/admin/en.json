@@ -215,7 +215,7 @@
       "dropZoneLabel": "File upload drop zone",
       "error": "Could not upload {{fileName}}",
       "refused": "{{fileName}} was not uploaded: {{detail}}",
-      "tooLarge": "{{fileName}} was not uploaded: a file can be at most 50 MB."
+      "tooLarge": "{{fileName}} was not uploaded: a file must be smaller than 50 MB."
     },
     "discard": {
       "header": "Unsaved changes",

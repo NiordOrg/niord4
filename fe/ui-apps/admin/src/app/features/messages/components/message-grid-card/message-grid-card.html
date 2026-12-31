@@ -47,7 +47,7 @@
   @if (parts().length > 0) {
     <div class="card-overlay-bottom text-xs flex flex-col gap-1">
       @for (part of parts(); track $index) {
-        <app-message-part [part]="part" [subject]="false" />
+        <app-message-part [part]="part" [subject]="false" [excerpt]="true" />
       }
     </div>
   }

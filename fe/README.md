@@ -17,8 +17,8 @@ does, and anonymous browsing is a supported mode of both, not a degraded one.
 Neither application imports the other. Three folders beside them belong to both: `styles/` carries
 the brand tokens, the Tailwind `@theme` bridge, the named classes they both render and the element
 rules for the HTML a message carries, `shared-map/` carries the OpenLayers kit behind the alias
-`@niord/map`, and `shared-html/` carries the sanitiser for the HTML a message carries behind
-`@niord/html`. Each application has its own entry stylesheet and its own pinned utility scan, so a
+`@niord/map`, and `shared-html/` carries the sanitiser for the HTML a message carries, and
+the tab stop of a box that scrolls sideways, behind `@niord/html`. Each application has its own entry stylesheet and its own pinned utility scan, so a
 class only one of them uses never reaches the other's bundle. What lives where, and the cascade order
 both entry stylesheets declare, is in [docs/styling-reference.md](docs/styling-reference.md).
 

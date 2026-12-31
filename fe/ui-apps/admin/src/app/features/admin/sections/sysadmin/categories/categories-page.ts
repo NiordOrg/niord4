@@ -3,10 +3,16 @@ import { translateSignal } from '@jsverse/transloco';
 import { map, type Observable } from 'rxjs';
 
 import { TicketedDownloadService } from '../../../../../core/auth/services/ticketed-download.service';
+import { TAG_SELECTION_STORE } from '../../../../../core/domain/services/tag-selection-store.token';
 import { Confirm } from '../../../../../shared/components/confirm/confirm';
 import type { MenuItem } from '../../../../../shared/models/menu-item.model';
 import { ConfirmService } from '../../../../../shared/services/confirm.service';
+import { MessageCopyDialog } from '../../../../messages/dialogs/message-copy-dialog/message-copy-dialog';
+import { MessagePrintDialog } from '../../../../messages/dialogs/message-print-dialog/message-print-dialog';
+import { MessageDetailsDialog } from '../../../../messages/message-details-dialog/message-details-dialog';
 import type { CategoryRef } from '../../../../messages/models/message.model';
+import { LastTagSelectionService } from '../../../../messages/services/last-tag-selection.service';
+import { MessageTagActionsService } from '../../../../messages/services/message-tag-actions.service';
 import {
   MasterDetailTreeAdmin,
   type MasterDetailAdminConfig,
@@ -42,11 +48,28 @@ const CONFIG: MasterDetailAdminConfig = {
  * category editor) on the shared `MasterDetailTreeAdmin` shell + `HierarchicalAdminPage` base.
  * Category-specifics: TEMPLATE nodes carry a tree badge, Add is disabled while the open editor is a
  * TEMPLATE, and the cog is export / import / re-index (no firing / no published-sort).
+ *
+ * Hosts the message details, which the result of a template's test opens a referenced message in, with
+ * the copy and print dialogs its Actions menu opens and the tag services that menu uses.
  */
 @Component({
   selector: 'app-categories-page',
-  imports: [MasterDetailTreeAdmin, CategoryEditor, Confirm, JsonImportDialog],
-  providers: [CategoriesFacade, ConfirmService, ModelLanguageSelection],
+  imports: [
+    MasterDetailTreeAdmin,
+    CategoryEditor,
+    Confirm,
+    JsonImportDialog,
+    MessageDetailsDialog,
+    MessageCopyDialog,
+    MessagePrintDialog,
+  ],
+  providers: [
+    CategoriesFacade,
+    ConfirmService,
+    ModelLanguageSelection,
+    { provide: TAG_SELECTION_STORE, useExisting: LastTagSelectionService },
+    MessageTagActionsService,
+  ],
   templateUrl: './categories-page.html',
   host: {
     class: 'contents',

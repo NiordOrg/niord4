@@ -1,6 +1,6 @@
 import { Component, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
-import { Observable, of, throwError } from 'rxjs';
+import { Observable, of, Subject, throwError } from 'rxjs';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { AuthFacade } from '../../../../core/auth/facades/auth.facade';
@@ -298,4 +298,30 @@ describe('PromulgationField', () => {
     expect(sentEntry.type.typeId).toBe('n');
     expect(facade.patchPromulgation).toHaveBeenCalledWith('n', { text: 'FORMATTED' });
   });
+
+  it.each(['generate', 'reformat'] as const)(
+    'a %s of the message open before changes nothing in the one open now',
+    async (kind) => {
+      const { fixture, facade, generatePromulgation, reformat } = setup(THREE);
+      await fixture.whenStable();
+      const late = new Subject<BasePromulgation>();
+      const context = fixture.debugElement.children[0].componentInstance as unknown as {
+        runGenerate: (typeId: string) => void;
+        runReformat: (serviceId: string, typeId: string) => void;
+      };
+      if (kind === 'generate') {
+        generatePromulgation.mockReturnValueOnce(late);
+        context.runGenerate('n');
+      } else {
+        reformat.mockReturnValueOnce(late);
+        context.runReformat('navtex', 'n');
+      }
+      facade.message.set({ ...THREE, id: 'another' });
+      await fixture.whenStable();
+
+      late.next({ type: { typeId: 'n' }, text: 'OF THE FIRST' } as unknown as BasePromulgation);
+      expect(facade.applyGeneratedPromulgation).not.toHaveBeenCalled();
+      expect(facade.patchPromulgation).not.toHaveBeenCalled();
+    },
+  );
 });

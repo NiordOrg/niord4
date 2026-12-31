@@ -123,6 +123,49 @@ describe('UsersContactsPage', () => {
     expect(tab.editorModel()).toBeDefined();
   });
 
+  it('a user saved while another was opened loads the list again and keeps the open one', () => {
+    const { fixture, httpTesting } = setup(true);
+    const usersTab = fixture.debugElement.query(By.directive(UsersTab));
+    const tab = usersTab.componentInstance as unknown as {
+      editorModel: WritableSignal<UserEditorModel | undefined>;
+    };
+    const editor = usersTab.query(By.directive(UserEditor)).componentInstance as unknown as {
+      form: UserEditor['form'];
+      save: () => void;
+      saving: () => boolean;
+    };
+    const show = (id: string, username: string): UserEditorModel => {
+      const model: UserEditorModel = {
+        mode: 'edit',
+        user: { keycloakId: id, username, email: `${username}@example.org` },
+      };
+      tab.editorModel.set(model);
+      fixture.detectChanges();
+      httpTesting.expectOne(`/rest/users/kc-user/${id}/kc-groups`).flush([]);
+      httpTesting.expectOne(`/rest/mailing-lists/search?username=${username}`).flush([]);
+      return model;
+    };
+
+    show('kc-1', 'alice');
+    editor.form.firstName().value.set('Alice');
+    editor.save();
+    const save = httpTesting.expectOne('/rest/users/kc-user/kc-1');
+    tab.editorModel.set(undefined);
+    fixture.detectChanges();
+    const bob = show('kc-2', 'bob');
+
+    save.flush({});
+    httpTesting.expectOne((req) => req.url.includes('/users/kc-users')).flush([]);
+    expect(tab.editorModel()).toBe(bob);
+
+    // The save of the open user still closes the drawer.
+    editor.form.firstName().value.set('Bob');
+    editor.save();
+    httpTesting.expectOne('/rest/users/kc-user/kc-2').flush({});
+    httpTesting.expectOne((req) => req.url.includes('/users/kc-users')).flush([]);
+    expect(tab.editorModel()).toBeUndefined();
+  });
+
   it('WITHOUT manage-users: only Contacts renders, becomes the default tab, and NO Keycloak-proxy fetch fires', () => {
     const { fixture } = setup(false);
     fixture.detectChanges();

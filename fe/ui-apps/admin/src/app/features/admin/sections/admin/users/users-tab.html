@@ -114,7 +114,7 @@
   [model]="editorModel()"
   [groups]="facade.groups()"
   [mailingLists]="facade.mailingLists()"
-  (saved)="onEditorSaved()"
+  (saved)="onEditorSaved($event)"
   (savedInPart)="facade.loadUsers()"
   (closed)="editorModel.set(undefined)"
 />

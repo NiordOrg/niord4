@@ -12,7 +12,7 @@ import {
 import { toObservable, toSignal } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, Router } from '@angular/router';
 import { TranslocoPipe, TranslocoService, translateSignal } from '@jsverse/transloco';
-import { map, of } from 'rxjs';
+import { map, of, type Subscription } from 'rxjs';
 
 import { AuthFacade } from '../../../../../core/auth/facades/auth.facade';
 import { TicketedDownloadService } from '../../../../../core/auth/services/ticketed-download.service';
@@ -270,8 +270,12 @@ export class PublicationsPage {
    */
   protected readonly oneOffMounted = signal(false);
 
+  /** The template being read for a new series or a copy: the editor asked for last is the one that opens. */
+  private templateRead: Subscription | undefined;
+
   /** Create the one-off editor if need be, and open it on `model`. */
   private showOneOffEditor(model: OneOffEditorModel): void {
+    this.templateRead?.unsubscribe();
     this.oneOffMounted.set(true);
     this.oneOffModel.set(model);
   }
@@ -1192,6 +1196,7 @@ export class PublicationsPage {
 
   /** Create the series editor if need be, and open it on `model`. */
   private showSeriesEditor(model: SeriesEditorModel): void {
+    this.templateRead?.unsubscribe();
     this.editorMounted.set(true);
     this.editorModel.set(model);
   }
@@ -1233,7 +1238,8 @@ export class PublicationsPage {
   }
 
   private openCreateEditor(seed?: (series: PublicationSeries) => PublicationSeries): void {
-    this.api.newSeriesTemplate().subscribe({
+    this.templateRead?.unsubscribe();
+    this.templateRead = this.api.newSeriesTemplate().subscribe({
       next: (series) =>
         this.showSeriesEditor({ mode: 'add', series: seed ? seed(series) : series }),
       error: () => this.notifications.error('admin.publications.toast.templateError'),
@@ -1313,7 +1319,8 @@ export class PublicationsPage {
    * put a second answer beside the one the save is validated against.
    */
   protected copySeries(seriesId: string): void {
-    this.api.copySeriesTemplate(seriesId).subscribe({
+    this.templateRead?.unsubscribe();
+    this.templateRead = this.api.copySeriesTemplate(seriesId).subscribe({
       next: (series) => this.showSeriesEditor({ mode: 'add', series }),
       error: () => this.notifications.error('admin.publications.toast.copyError'),
     });

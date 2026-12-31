@@ -75,8 +75,8 @@ under `ui-apps/info/`; `scripts/`, `styles/` and the shared folders are the work
   string — a badge or a label is a component with real elements.
 - **Three folders are shared, and the build reads all three**: `styles/` for the tokens and the
   classes both applications render, `shared-map/` for the OpenLayers map kit, imported as
-  `@niord/map/<file>`, and `shared-html/` for the message-HTML sanitiser, imported as
-  `@niord/html/<file>`. This site's chart is a thin component on `<app-ol-map>`: the map, its shell,
+  `@niord/map/<file>`, and `shared-html/` for the message-HTML sanitiser and the tab stop
+  of a box that scrolls sideways, imported as `@niord/html/<file>`. This site's chart is a thin component on `<app-ol-map>`: the map, its shell,
   the base layers, the layer switcher, the hit detection and the hover timing are the kit's. What
   belongs to this site sits beside it: the message features layer — which the chart, a message's
   dialog map and the teaser all draw with — in `shared/components/message-features-layer/`, and

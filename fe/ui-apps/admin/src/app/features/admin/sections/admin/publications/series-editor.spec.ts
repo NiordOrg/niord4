@@ -2390,3 +2390,65 @@ describe('PublicationSeriesEditor — a series another domain owns', () => {
     expect(editor.otherDomainId()).toBeUndefined();
   });
 });
+
+describe('PublicationSeriesEditor — an answer about the series open before', () => {
+  afterEach(() => {
+    TestBed.inject(HttpTestingController).verify();
+    document.querySelectorAll('.cdk-overlay-container').forEach((el) => el.replaceChildren());
+  });
+
+  const OTHER: PublicationSeries = { ...WEEKLY, seriesId: 'annual-list', version: 9 };
+
+  function openOther(ctx: ReturnType<typeof setup>): void {
+    ctx.host.model.set(undefined);
+    ctx.fixture.detectChanges();
+    open(ctx.fixture, ctx.host, { mode: 'edit', series: OTHER }, ctx.httpTesting);
+  }
+
+  it('does not show its rules for the open one', () => {
+    const ctx = setup(DOMAINS);
+    const editor = open(ctx.fixture, ctx.host, { mode: 'edit', series: WEEKLY }, ctx.httpTesting);
+    editor.validate();
+    const late = ctx.httpTesting.expectOne((r) => r.url.includes('/validate'));
+    openOther(ctx);
+
+    // An ended read is cancelled; one that is still listened to gives its late answer.
+    if (!late.cancelled) late.flush([{ rule: 'S-19', field: 'categoryId', message: 'x' }]);
+    expect(editor.validation()).toBeUndefined();
+  });
+
+  it('does not send its series, read again after a refused save, as the open one', () => {
+    const ctx = setup(DOMAINS);
+    const editor = open(ctx.fixture, ctx.host, { mode: 'edit', series: WEEKLY }, ctx.httpTesting);
+    editor.setDescField('en', 'name', 'Weekly notices to mariners');
+    editor.save();
+    ctx.httpTesting
+      .expectOne((r) => r.method === 'PUT')
+      .flush({ code: 'STALE_VERSION' }, { status: 409, statusText: 'Conflict' });
+    const late = ctx.httpTesting.expectOne('/rest/publication-series/editable-series/weekly-ntm');
+    openOther(ctx);
+
+    if (!late.cancelled) late.flush({ ...WEEKLY, importSource: 'legacy-import', version: 5 });
+    editor.setDescField('en', 'name', 'Annual list');
+    editor.save();
+    const put = ctx.httpTesting.expectOne((r) => r.method === 'PUT');
+    expect(put.request.url).toBe('/rest/publication-series/series/annual-list');
+    expect((put.request.body as PublicationSeries).version).toBe(9);
+    expect((put.request.body as PublicationSeries).importSource).not.toBe('legacy-import');
+    put.flush(OTHER);
+  });
+
+  it('a late refusal of its save neither checks the open one nor ends its save', () => {
+    const ctx = setup(DOMAINS);
+    const editor = open(ctx.fixture, ctx.host, { mode: 'edit', series: WEEKLY }, ctx.httpTesting);
+    editor.setDescField('en', 'name', 'Weekly notices to mariners');
+    editor.save();
+    const late = ctx.httpTesting.expectOne((r) => r.method === 'PUT');
+    openOther(ctx);
+    editor.setDescField('en', 'name', 'Annual list');
+
+    late.flush({ code: 'OTHER' }, { status: 400, statusText: 'Bad Request' });
+    ctx.httpTesting.expectNone((r) => r.url.includes('/validate'));
+    expect(TestBed.inject(NotificationService).error).toHaveBeenCalled();
+  });
+});

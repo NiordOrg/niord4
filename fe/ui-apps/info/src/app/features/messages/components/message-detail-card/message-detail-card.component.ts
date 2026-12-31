@@ -14,7 +14,7 @@ import {
   referenceLabelKey,
 } from '../../../../core/models/message.model';
 import { Icon } from '../../../../shared/icons/icon';
-import { ScrollRegion } from '../../../../shared/directives/scroll-region';
+import { ScrollRegion } from '@niord/html/scroll-region';
 import { ContentLang } from '../../../../shared/directives/content-lang';
 
 const [ABOVE, BELOW] = ATTACHMENT_DISPLAYS;

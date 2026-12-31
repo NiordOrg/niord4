@@ -151,4 +151,30 @@ describe('CategoryEditor Test', () => {
     expect(errors).toEqual([['admin.categories.toast.testError']]);
     expect(editor.testing()).toBe(false);
   });
+
+  it('a test of the template before, answered late, opens nothing over the open one', () => {
+    const { open, editor, errors, httpTesting } = setup();
+    const opened: unknown[] = [];
+    Object.assign(editor, { resultDialog: () => ({ open: (m: unknown) => opened.push(m) }) });
+    open({ mode: 'edit', category: TEMPLATE });
+    editor.test();
+    const late = httpTesting.expectOne('/rest/templates/execute');
+    open({ mode: 'edit', category: { ...TEMPLATE, id: 12 } });
+    expect(editor.testing()).toBe(false);
+    editor.test();
+    const current = httpTesting.expectOne(
+      (req) =>
+        req.url === '/rest/templates/execute' && JSON.stringify(req.body).includes('"id":12'),
+    );
+
+    // An ended test is cancelled; one that is still listened to gives its late answer.
+    if (!late.cancelled) late.flush({ id: 'of-the-one-before' });
+    expect(opened).toEqual([]);
+    expect(editor.testing()).toBe(true);
+
+    current.flush({ id: 'of-the-open-one' });
+    expect(opened).toEqual([expect.objectContaining({ id: 'of-the-open-one' })]);
+    expect(editor.testing()).toBe(false);
+    expect(errors).toEqual([]);
+  });
 });

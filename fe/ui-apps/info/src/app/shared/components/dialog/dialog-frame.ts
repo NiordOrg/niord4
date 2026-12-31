@@ -2,7 +2,7 @@ import { Component, DestroyRef, ElementRef, inject, input, viewChild } from '@an
 import { DialogRef, type CdkDialogContainer } from '@angular/cdk/dialog';
 import { TranslocoPipe } from '@jsverse/transloco';
 
-import { ScrollRegion } from '../../directives/scroll-region';
+import { ScrollRegion } from '@niord/html/scroll-region';
 import { Icon } from '../../icons/icon';
 
 let dialogSeq = 0;

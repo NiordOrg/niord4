@@ -190,7 +190,9 @@ describe('JsonImportDialog', () => {
       .flush(body, { status: 413, statusText: 'Content Too Large' });
     await fixture.whenStable();
 
-    expect(resultOf(fixture)).toBe('sources.json was not uploaded: a file can be at most 50 MB.');
+    expect(resultOf(fixture)).toBe(
+      'sources.json was not uploaded: a file must be smaller than 50 MB.',
+    );
   });
 
   it('says that the import runs as a job before a file is chosen and once the job started', async () => {
