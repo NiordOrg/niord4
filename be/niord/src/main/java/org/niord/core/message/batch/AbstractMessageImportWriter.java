@@ -23,8 +23,8 @@ import org.niord.core.message.MessageTag;
 import org.niord.core.message.MessageTagService;
 
 import jakarta.inject.Inject;
-import org.springframework.transaction.annotation.Transactional;
-import java.io.IOException;
+import java.io.Serializable;
+import java.util.List;
 import java.util.Objects;
 
 /**
@@ -35,6 +35,17 @@ public abstract class AbstractMessageImportWriter extends AbstractItemHandler {
 
     @Inject
     MessageTagService messageTagService;
+
+    /**
+     * Fails the job, before it reads a message, when it names a tag that the person who started it cannot use.
+     */
+    @Override
+    public void open(Serializable checkpoint) throws Exception {
+        String tagId = tagId();
+        if (tagId != null) {
+            messageTagService.requireTagForImport(job.getUser(), job.getDomain(), tagId);
+        }
+    }
 
     /**
      * If the message is not already added to the tag, add it.
@@ -50,27 +61,26 @@ public abstract class AbstractMessageImportWriter extends AbstractItemHandler {
     }
 
     /**
-     * Updates the message tag and persists it
-     * @param tag the tag, or null if undefined.
+     * Adds the messages, which are stored already, to the tag the batch job names, if it names one. Called in the
+     * transaction that stored them, so that a message is never left behind without its tag.
+     * @param messages the messages to add
      */
-    @Transactional
-    protected MessageTag saveMessageTag(MessageTag tag) {
-        if (tag != null) {
-            tag.updateMessageCount();
-            tag = messageTagService.saveEntity(tag);
-            getLog().info(String.format("Updated tag '%s' with messages", tag.getTagId()));
+    protected void addMessagesToTag(List<Message> messages) {
+        String tagId = tagId();
+        if (tagId == null || messages.isEmpty()) {
+            return;
         }
-        return tag;
+        MessageTag tag = messageTagService.lockTagForImport(job.getUser(), job.getDomain(), tagId);
+        for (Message message : messages) {
+            checkAddMessageToTag(message, tag);
+        }
+        tag.updateMessageCount();
+        messageTagService.saveEntity(tag);
+        getLog().info(String.format("Updated tag '%s' with messages", tagId));
     }
 
-    /** Looks up and caches the message tag associated with the batch job */
-    protected MessageTag getMessageTag() throws IOException {
-
-        String tagId = (String)job.getProperties().get("tagId");
-        if (StringUtils.isBlank(tagId)) {
-            return null;
-        }
-
-        return messageTagService.findTag(job.getDomain(), tagId);
+    /** The ID of the tag the batch job names, or null when it names none */
+    private String tagId() {
+        return StringUtils.trimToNull((String) job.getProperties().get("tagId"));
     }
 }

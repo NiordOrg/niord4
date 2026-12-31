@@ -44,7 +44,7 @@ class PromulgationRoundTripITTest extends RoundTripSupport {
     @AfterEach
     void removeWhatTheTestMade() {
         for (String typeId : typeIds) {
-            // A type's own rows block its delete (PROM8): remove them first
+            // A type with rows of its own is not deleted: remove them first
             execute("DELETE FROM public.\"NavtexTransmitter_Area\" WHERE \"NavtexTransmitter_id\" IN (SELECT t.id FROM"
                     + " public.\"NavtexTransmitter\" t JOIN public.\"PromulgationType\" p ON p.id = t.\"promulgationType_id\""
                     + " WHERE p.\"typeId\" = ?1)", typeId);

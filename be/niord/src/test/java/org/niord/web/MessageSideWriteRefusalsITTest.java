@@ -199,6 +199,46 @@ class MessageSideWriteRefusalsITTest extends RoundTripSupport {
         assertEquals(before, count(mails), "a test of a trigger never sends or stores a mail");
     }
 
+    @Test
+    void aTestOfAStatusChangeTriggerNeedsAMessageThatExists() {
+        String path = "/rest/mailing-lists/test-execute-trigger?triggerIndex=0";
+        // Refused with recipients, where the missing message used to fail the test with a 500, and without
+        for (String listId : List.of(savedListWithAContact(), "it-web17-" + unique())) {
+            Map<String, Object> list = listWith(listId, statusTrigger("templates/mailinglist/publish-navwarn.ftl"));
+
+            postRaw("sysadmin", path + "&messageId=NW-IT-NONE", list)
+                    .statusCode(404).body("detail", containsString("No such message: NW-IT-NONE"));
+            postRaw("sysadmin", path, list).statusCode(400).body("detail", containsString("needs a message"));
+
+            // The right path
+            postRaw("sysadmin", path + "&messageId=NW-001-26", list).statusCode(200);
+        }
+    }
+
+    @Test
+    void aTestOfATriggerWhoseTemplateIsMissingIsRefusedWithThePath() {
+        String listId = savedListWithAContact();
+        String path = "/rest/mailing-lists/test-execute-trigger?triggerIndex=0&messageId=NW-001-26";
+        String missing = "templates/mailinglist/it-web17-none.ftl";
+        Map<String, Object> scheduled = trigger();
+        scheduled.put("scriptResourcePaths", List.of(missing));
+
+        for (Map<String, Object> trigger : List.of(statusTrigger(missing), scheduled)) {
+            postRaw("sysadmin", path, listWith(listId, trigger))
+                    .statusCode(400).body("detail", containsString(missing));
+        }
+    }
+
+    private Map<String, Object> statusTrigger(String template) {
+        return map("type", "STATUS_CHANGE", "statusChanges", list("PUBLISHED"), "scriptResourcePaths", list(template),
+                "descs", list(map("lang", "en", "subject", "IT WEB17")));
+    }
+
+    private Map<String, Object> listWith(String listId, Map<String, Object> trigger) {
+        return map("mailingListId", listId, "active", false,
+                "descs", list(map("lang", "en", "name", "IT WEB17 list")), "triggers", list(trigger));
+    }
+
     private Map<String, Object> trigger() {
         Map<String, Object> trigger = new LinkedHashMap<>();
         trigger.put("type", "SCHEDULED");

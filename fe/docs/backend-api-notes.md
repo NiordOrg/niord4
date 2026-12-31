@@ -464,12 +464,13 @@ The second shape exists because the backend's position templates iterate it as a
 preview. `template-execute-fields.ts` builds it via `serializeReadableCoordinates`; do not hand-roll a
 second builder.
 
-The backend refuses two things in that body. A template parameter string that contains the start of a
+The backend refuses these things in that body. A template parameter string that contains the start of a
 markup tag (`<` followed by a letter, `/`, `!` or `?`) gets a 400, because the templates print
 parameters unescaped into HTML fields; a `<` that starts no tag, as in `< 2 m`, is plain text. An inline
 `category` definition (the category editor's "Test…" preview) runs as sent only for a sysadmin; for
 anyone else it counts only for its `id`, and without an `id` it gets a 403. A category `id` (inline or
-as `categoryId`) that names no stored category gets a 404.
+as `categoryId`) that names no stored category gets a 404, and a template or script path that names no
+script resource gets a 400 whose `detail` names the path.
 
 Language rules for this family: `GET /templates/parameter-types` is fetched **without** `lang` (a LIST
 value's `descs` must stay complete because the chosen value object is echoed back and rendered per
@@ -585,6 +586,8 @@ moment later can succeed.
 The matching import is `POST /message-io/import` — multipart with **two** parts, the archive under
 `file` and the import options as a JSON `data` part, answering a plain-text status line that must be
 read as `text` (`ui-apps/admin/src/app/features/messages/dialogs/message-import-dialog/message-import-dialog.ts`).
+A `tagId` in the options must name a tag the caller can use in the current domain: one that does not exist or that the
+caller cannot see answers **400**, a public tag of another domain **403**, and no job is started.
 
 `POST /message-mail/send` sends the mail: the recipients, the subject and the text travel in a JSON
 body (`{ mailTo: [..], mailSubject, mailMessage }`), while the selection (`tag=<tempTagId>`) and

@@ -558,13 +558,7 @@ public class IssuePublishService extends BaseService {
         Set<String> members = resolution.members();
 
         // --- 5. ORDER and sortIndex over the POST-OVERRIDE union ----------
-        IssueOrdering.SortSpec sort = IssueOrdering.resolveSort(
-                series.getMessageSortBy(),
-                series.getMessageSortOrder() == null ? null
-                        : IssueOrdering.Direction.valueOf(series.getMessageSortOrder().name()),
-                // The middle rung of the fallback: a series that names no sort
-                // inherits its domain's, which used to be passed as null here.
-                series.getDomain() == null ? null : series.getDomain().getMessageSortOrder());
+        IssueOrdering.SortSpec sort = resolvedSort(series);
         List<IssueOrdering.Orderable> ordered =
                 MemberResolutionService.orderFor(resolution, orderablesFor(members), sort);
         // Dense over the WHOLE list, compiled rows and manual includes alike: the
@@ -946,13 +940,7 @@ public class IssuePublishService extends BaseService {
             resolution = MemberResolutionService.Resolution.curated(curated);
         }
 
-        IssueOrdering.SortSpec sort = IssueOrdering.resolveSort(
-                series.getMessageSortBy(),
-                series.getMessageSortOrder() == null ? null
-                        : IssueOrdering.Direction.valueOf(series.getMessageSortOrder().name()),
-                // The middle rung of the fallback: a series that names no sort
-                // inherits its domain's, which used to be passed as null here.
-                series.getDomain() == null ? null : series.getDomain().getMessageSortOrder());
+        IssueOrdering.SortSpec sort = resolvedSort(series);
         List<IssueOrdering.Orderable> ordered = MemberResolutionService.orderFor(
                 resolution, orderablesFor(resolution.members()), sort);
 
@@ -1195,6 +1183,18 @@ public class IssuePublishService extends BaseService {
     }
 
     /**
+     * The sort of a series' documents: its own, else its domain's, else by area. The order of the
+     * messages and the area headings of the document both read it here.
+     */
+    private static IssueOrdering.SortSpec resolvedSort(PublicationSeries series) {
+        return IssueOrdering.resolveSort(
+                series.getMessageSortBy(),
+                series.getMessageSortOrder() == null ? null
+                        : IssueOrdering.Direction.valueOf(series.getMessageSortOrder().name()),
+                series.getDomain() == null ? null : series.getDomain().getMessageSortOrder());
+    }
+
+    /**
      * The render request for one language: the frozen, ordered members as
      * MessageVos, the series' print settings, and the report parameters with
      * the issue's own numbers injected. Week, year and edition are never typed
@@ -1278,7 +1278,9 @@ public class IssuePublishService extends BaseService {
         params.put("yearNumber", issue.getYear());
         params.put("weekNumber", issue.getWeek());
 
-        boolean areaHeadings = "AREA".equalsIgnoreCase(series.getMessageSortBy());
+        // The sort the messages were ordered by, not the series' own value, which is
+        // empty where the series leaves the order to its domain.
+        boolean areaHeadings = resolvedSort(series).sortBy() == IssueOrdering.SortBy.AREA;
 
         return new IssueRenderService.RenderRequest(
                 EffectiveReport.idOf(issue, series),

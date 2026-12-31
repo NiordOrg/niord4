@@ -105,6 +105,10 @@ The archive can hold at most 20,000 files and folders, and take at most 200 MB w
 refused: the answer in the dialog names the limit, and none of its jobs is started.
 Archives that a script sends in one request count together towards these limits.
 
+Every data file that "batch-set.json" names must be in the archive. A batch set that names a file it does not hold, or
+a job without a file, is refused as a whole, and none of its jobs is started: the answer in the dialog names the file
+and the job. Add the file, or correct its name, and upload the archive again.
+
 The delay, in milliseconds, orders jobs that depend on each other: if the areas of "areas.json" name the domains of
 "domains.json", the area import must start after the domain import, as above.
 
@@ -124,6 +128,11 @@ series when it is published. To bring messages in with their
 statuses, use _msg-archive-import_ with the property `preserveStatus`, which holds them to the publish checks. Its property `createBaseData` creates the areas and charts that Niord does not
 have, and the categories too when the property `createCategories` is `true` as well; what is not created is left out of
 the messages, and the job's log names it.
+
+Both message jobs put every message they import on a tag when the property `tagId` holds the tag's ID. It must be a
+tag that you can use in the domain you upload the batch set in: a private tag of your own, a tag of that domain, or a
+public tag that was not made in another domain. With any other tag the job fails before it imports a message, and its
+log says why.
 
 The jobs of a batch set run in the domain you are working in when you upload it. So _publication-series-import_ imports
 the publication series of that domain only, as an import on the page of the series does: a series of another domain is

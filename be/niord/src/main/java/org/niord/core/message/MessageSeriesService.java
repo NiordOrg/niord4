@@ -200,7 +200,7 @@ public class MessageSeriesService extends BaseService {
         }
         MessageSeries original = findBySeriesId(series.getSeriesId());
         if (original != null) {
-            throw new IllegalArgumentException("Cannot create message series with duplicate message series IDs"
+            throw new IllegalArgumentException("Cannot create message series with duplicate message series IDs "
                     + series.getSeriesId());
         }
 
@@ -220,7 +220,7 @@ public class MessageSeriesService extends BaseService {
     public MessageSeries updateMessageSeries(MessageSeries series) {
         MessageSeries original = findBySeriesId(series.getSeriesId());
         if (original == null) {
-            throw new IllegalArgumentException("Cannot update message series non-existing message series IDs"
+            throw new IllegalArgumentException("Cannot update message series non-existing message series IDs "
                     + series.getSeriesId());
         }
 
