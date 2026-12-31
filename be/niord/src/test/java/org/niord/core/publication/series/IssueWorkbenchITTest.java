@@ -60,10 +60,14 @@ import java.time.ZonedDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.Date;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
+import java.util.Set;
 import java.util.UUID;
+import java.util.stream.Collectors;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -297,10 +301,10 @@ public class IssueWorkbenchITTest extends ITTest {
      * it so the counter is shown to be sensitive: a statistics handle that
      * recorded nothing would otherwise let this pass vacuously.
      *
-     * TWO reads, not one: the override rows, and ONE naming read over all their
-     * uids. The names are what makes the list usable -- an excluded message is
-     * nowhere else on the screen -- and the bound that matters is that the second
-     * read is per LIST and not per row.
+     * THREE reads, not one: the override rows, ONE read of which of their messages
+     * the reader may read, and ONE naming read over those uids. The names are what
+     * makes the list usable -- an excluded message is nowhere else on the screen --
+     * and the bound that matters is that the last two are per LIST and not per row.
      */
     @Test
     @Transactional
@@ -326,13 +330,14 @@ public class IssueWorkbenchITTest extends ITTest {
             long resolving = stats.getQueryExecutionCount() - mid;
 
             assertEquals(1, decisions.size(), "the fixture's exclusion is not being listed at all");
-            assertEquals(2L, listing,
+            assertEquals(3L, listing,
                     "listing the standing decisions ran " + listing + " queries. It is ONE read of the "
-                            + "override rows and ONE naming read over their uids; anything more means "
-                            + "either a name lookup per row or a resolve of the issue's membership to "
-                            + "render a list that shows none of it");
-            assertTrue(resolving > listing,
-                    "the resolving read cost no more than the listing one (" + resolving + " vs "
+                            + "override rows, ONE read of which messages the reader may read and ONE naming "
+                            + "read over their uids; anything more means either a lookup per row or a "
+                            + "resolve of the issue's membership to render a list that shows none of it");
+            // A listing that resolved would run the resolve's queries and the two reads for the names
+            assertTrue(resolving + 2 > listing,
+                    "a listing that resolved would cost no more than this one (" + resolving + " and 2 vs "
                             + listing + "), so the counter is not measuring what this test claims");
         } finally {
             stats.setStatisticsEnabled(wasEnabled);
@@ -531,6 +536,82 @@ public class IssueWorkbenchITTest extends ITTest {
         assertEquals("Drogden. Fyr slukket.", line.getMessage().title());
         assertTrue(trail.stream().filter(e -> e != line).allMatch(e -> e.getMessage() == null),
                 "a line about no message named one");
+    }
+
+    /**
+     * The history and the list of decisions name a message to a reader who may read it: another domain's draft keeps
+     * its line, its reason and its uid, and carries no number and no title. A published message is named to both.
+     */
+    @Test
+    @Transactional
+    public void aCurationDecisionNamesItsMessageOnlyToAReaderWhoMayReadIt() {
+        PublicationSeries s = series();
+        PublicationIssue i = lifecycle.create(s, OPENS, IntervalBoundSource.STAMPED, user());
+        Message published = message("NM-001", Status.PUBLISHED);
+        Message standing = message("NM-D01", Status.DRAFT);
+        Message withdrawn = message("NM-D02", Status.DRAFT);
+        titled(published, "da", "Drogden. Fyr slukket.");
+        titled(standing, "da", "Hesseloe. Boje inddraget.");
+        titled(withdrawn, "da", "Kattegat. Skydeoevelse.");
+        em.flush();
+        for (Message m : List.of(published, standing, withdrawn)) {
+            curation.exclude(i, m.getUid(), user(), "held over to the next edition");
+        }
+        curation.clear(i, withdrawn.getUid(), user(), "it belongs here after all");
+        em.flush();
+        Set<String> all = Set.of(published.getUid(), standing.getUid(), withdrawn.getUid());
+
+        readAsAUserOf(false);
+        IssueWorkbenchVo elsewhere = workbench.forIssue(i, "da", true);
+        assertEquals(Map.of(published.getUid(), "NM-001 Drogden. Fyr slukket."),
+                namedInTheHistory(elsewhere.getAudit(), all), "the history of a reader of another domain");
+        assertEquals(Map.of(published.getUid(), "NM-001 Drogden. Fyr slukket."),
+                namedInTheDecisions(elsewhere.getOverrides(), Set.of(published.getUid(), standing.getUid())),
+                "the decisions of a reader of another domain");
+        assertEquals(Map.of(published.getUid(), "NM-001 Drogden. Fyr slukket."),
+                namedInTheDecisions(memberList.standingDecisions(i, "da"),
+                        Set.of(published.getUid(), standing.getUid())),
+                "the list of decisions read by itself");
+
+        readAsAUserOf(true);
+        IssueWorkbenchVo own = workbench.forIssue(i, "da", true);
+        assertEquals(Map.of(published.getUid(), "NM-001 Drogden. Fyr slukket.",
+                        standing.getUid(), "NM-D01 Hesseloe. Boje inddraget.",
+                        withdrawn.getUid(), "NM-D02 Kattegat. Skydeoevelse."),
+                namedInTheHistory(own.getAudit(), all), "the history of a reader of the messages' domain");
+        assertEquals(Map.of(published.getUid(), "NM-001 Drogden. Fyr slukket.",
+                        standing.getUid(), "NM-D01 Hesseloe. Boje inddraget."),
+                namedInTheDecisions(own.getOverrides(), Set.of(published.getUid(), standing.getUid())),
+                "the decisions of a reader of the messages' domain");
+    }
+
+    /** The messages the curation lines name, by uid; every expected message has its line, named or not. */
+    private static Map<String, String> namedInTheHistory(List<IssueAuditEntryVo> trail, Set<String> expected) {
+        List<NamedMessageVo> messages = trail.stream().map(IssueAuditEntryVo::getMessage)
+                .filter(Objects::nonNull).toList();
+        assertEquals(expected, messages.stream().map(NamedMessageVo::messageUid).collect(Collectors.toSet()),
+                "a curation line lost its message's uid");
+        Map<String, String> named = new HashMap<>();
+        for (NamedMessageVo m : messages) {
+            if (m.messageId() != null || m.title() != null) {
+                named.put(m.messageUid(), m.messageId() + " " + m.title());
+            }
+        }
+        return named;
+    }
+
+    /** The messages the decisions name, by uid; every expected decision is listed, named or not. */
+    private static Map<String, String> namedInTheDecisions(List<IssueOverrideVo> decisions, Set<String> expected) {
+        assertEquals(expected, decisions.stream().map(IssueOverrideVo::getMessageUid).collect(Collectors.toSet()),
+                "a standing decision is not listed, so nobody can withdraw it");
+        Map<String, String> named = new HashMap<>();
+        for (IssueOverrideVo d : decisions) {
+            assertEquals("held over to the next edition", d.getReason());
+            if (d.getMessageId() != null || d.getTitle() != null) {
+                named.put(d.getMessageUid(), d.getMessageId() + " " + d.getTitle());
+            }
+        }
+        return named;
     }
 
     /**

@@ -18,6 +18,7 @@ package org.niord.core.publication.series;
 
 import org.springframework.stereotype.Service;
 import jakarta.inject.Inject;
+import org.niord.core.message.MessageVisibility;
 import org.niord.core.publication.MessageNaming;
 import org.niord.core.publication.NamedMessageVo;
 import org.niord.core.publication.series.vo.IssueAuditEntryVo;
@@ -56,6 +57,9 @@ public class IssueAuditService extends BaseService {
 
     @Inject
     MessageNaming naming;
+
+    @Inject
+    MessageVisibility messageVisibility;
 
     // ------------------------------------------------------------------ writes
 
@@ -373,6 +377,9 @@ public class IssueAuditService extends BaseService {
     /**
      * The same history as a screen shows it, with the message of each curation line named.
      *
+     * A message is named by its number and title to a reader who may read it ({@link MessageVisibility}). For any
+     * other reader the line keeps the uid it records, and both names are null, as for a message that is gone.
+     *
      * @param lang the language the messages are titled in, as everywhere else on the screen
      */
     public List<IssueAuditEntryVo> trailOf(PublicationIssue issue, String lang) {
@@ -384,6 +391,10 @@ public class IssueAuditService extends BaseService {
             }
         }
         Map<String, NamedMessageVo> named = new LinkedHashMap<>();
+        for (String uid : uids) {
+            named.put(uid, new NamedMessageVo(uid, null, null));
+        }
+        uids.retainAll(messageVisibility.readableUids(uids));
         for (NamedMessageVo message : naming.namedList(uids, lang)) {
             named.put(message.messageUid(), message);
         }

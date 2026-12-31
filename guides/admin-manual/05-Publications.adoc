@@ -692,7 +692,9 @@ image::PublicationExcludeDialog.png[Exclude Messages, 320]
 
 A message added by hand shows _Added by hand_ and who added it; an excluded one stays in the list,
 marked as left out by you, with _Include again_. _Withdraw decision_ removes a manual decision
-altogether, and the criteria decide again.
+altogether, and the criteria decide again. When a decision concerns a message of another domain that
+is not public, such as a draft, the list and the history show the decision without the message's number
+and title.
 
 [#publication-publish]
 === The Checklist and Publishing
