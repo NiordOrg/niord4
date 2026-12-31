@@ -345,7 +345,7 @@ class MessageLuceneIndexITTest extends ITTest {
     }
 
     @Test
-    void literalModeDoesNotRunARegularExpression() throws Exception {
+    void aRegularExpressionIsTextWithAndWithoutTheQuerySyntax() throws Exception {
         String token = uniqueToken();
         Message m = createCommitted("dma-nw", Type.COASTAL_WARNING,
                 "title " + token, "subject", "details");
@@ -353,8 +353,8 @@ class MessageLuceneIndexITTest extends ITTest {
         messageLuceneIndex.recreateIndex();
 
         String regex = "/zztok[0-9]+/";
-        assertTrue(search(regex).contains(m.getId().longValue()),
-                "control: with query syntax the regular expression matches the token");
+        assertFalse(search(regex).contains(m.getId().longValue()),
+                "the query syntax holds no regular expression: an ID with two slashes would be read as one");
         assertFalse(searchLiteral(regex).contains(m.getId().longValue()),
                 "in literal mode a regular expression is text and must not match");
         // Unbalanced syntax is text as well, so it is searched rather than failing to parse
@@ -376,6 +376,81 @@ class MessageLuceneIndexITTest extends ITTest {
                 "literal mode keeps the case-insensitive, OR-default word search");
         assertTrue(searchLiteral(other + " AND " + token).contains(m.getId().longValue()),
                 "AND is a word in literal mode, so the OR default still applies");
+    }
+
+    // ------------------------------------------------------------------------------------------- //
+    // Text that does not parse as a query is searched as plain words; text that parses keeps its syntax
+    // ------------------------------------------------------------------------------------------- //
+
+    @Test
+    void textThatDoesNotParseIsSearchedAsPlainWords() throws Exception {
+        String token = uniqueToken();
+        Message m = createCommitted("dma-nw", Type.COASTAL_WARNING,
+                "title " + token, "subject", "details");
+        Message other = createCommitted("dma-nw", Type.COASTAL_WARNING,
+                "title " + uniqueToken(), "subject", "details");
+
+        messageLuceneIndex.recreateIndex();
+
+        for (String text : List.of(
+                "zzx/1 " + token,               // a slash opens a regular expression
+                "\"zzx/1 " + token + "\"",
+                "zzx/[1/ " + token,             // a regular expression that is not one
+                token + ":",                    // a colon ends a field name
+                "\"zzx: " + token + "\"",       // a field name inside a phrase
+                "(" + token,
+                "[" + token + " zzx]",          // a bracket opens a range
+                "{" + token,
+                "\"" + token,
+                token + "\"",
+                token + "!",
+                token + " AND",
+                "AND " + token,
+                token + "~1.5",
+                token + "\\")) {
+            List<Long> ids = search(text);
+            assertTrue(ids.contains(m.getId().longValue()), "the word must be found in the text: " + text);
+            assertFalse(ids.contains(other.getId().longValue()), "only the words typed may match: " + text);
+        }
+        assertTrue(search("/").isEmpty(), "a text without any word matches nothing");
+    }
+
+    @Test
+    void aQueryTheIndexCannotRunIsSearchedAsPlainWords() throws Exception {
+        String token = uniqueToken();
+        StringBuilder words = new StringBuilder();
+        for (int i = 0; i < 1100; i++) {
+            words.append("zzmany").append(i).append(' ');
+        }
+        Message m = createCommitted("dma-nw", Type.COASTAL_WARNING, "title " + token, "subject", "details");
+        Message many = createCommitted("dma-nw", Type.COASTAL_WARNING, "title", "subject", words.toString());
+
+        messageLuceneIndex.recreateIndex();
+
+        assertEquals(List.of(many.getId().longValue()), search("zzmany*"), "control: the many words are indexed");
+        // More words than one phrase takes start with zzmany; as a word of its own no message has it
+        assertEquals(List.of(m.getId().longValue()), search("\"" + token + " zzmany*\""));
+        // A phrase of one word with a sign parses, and cannot be run as a phrase
+        assertEquals(List.of(m.getId().longValue()), search("\"+" + token + "\""));
+    }
+
+    @Test
+    void textThatParsesKeepsItsOperators() throws Exception {
+        String token = uniqueToken();
+        String unwanted = uniqueToken();
+        Message m = createCommitted("dma-nw", Type.COASTAL_WARNING,
+                "title " + token, "subject", "details");
+        Message both = createCommitted("dma-nw", Type.COASTAL_WARNING,
+                "title " + token + " " + unwanted, "subject", "details");
+
+        messageLuceneIndex.recreateIndex();
+
+        assertEquals(List.of(m.getId().longValue()), search("+" + token + " -" + unwanted),
+                "a minus still leaves out the messages that contain the word");
+        assertEquals(List.of(both.getId().longValue()), search(token + " and " + unwanted),
+                "'and' still asks for both words");
+        assertTrue(search("\"" + unwanted + " " + token + "\"").isEmpty(),
+                "a phrase that parses still asks for its order, and does not fall back to plain words");
     }
 
     // ------------------------------------------------------------------------------------------- //

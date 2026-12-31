@@ -148,8 +148,8 @@ public class MessageMailRestService {
         String language = app.getLanguage(params.getLanguage());
         params.language(language).maxSize(1000).page(0);
 
-        // Outside the try below, as the print and the export search: a query the search cannot read is the caller's
-        // error (400), not a failure to send the mail
+        // Outside the try below, as the print and the export search: a search text the index cannot take (too many
+        // words) is the caller's error (400), not a failure to send the mail
         PagedSearchResultVo<MessageVo> result = messageSearchRestService.searchMessages(params);
 
         try {

@@ -141,7 +141,7 @@ public class MessageSearchRestService {
 
             // Free text from such a caller is a list of plain words: the index gets no query syntax
             // from it (wildcards, regular expressions, fuzzy or range terms), and its length is
-            // bounded. Staff keep the full syntax.
+            // bounded. Staff keep the query syntax.
             if (StringUtils.isNotBlank(params.getQuery())) {
                 params.query(StringUtils.left(params.getQuery(), MAX_ANONYMOUS_QUERY_LENGTH))
                         .literalQuery(true);

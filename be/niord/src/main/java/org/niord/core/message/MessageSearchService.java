@@ -188,7 +188,7 @@ public class MessageSearchService extends BaseService {
      * or creating messages, uses {@link #searchOrFail(MessageSearchParams)} instead, and so does a script that does,
      * such as the sample's firing-exercise mail script ({@code templates/mailinglist/fetch-firing-exercises.js}).
      * Two failures are thrown here too: an unresolvable publication id ({@link TransitionRefusedException}) and a
-     * free-text query the index cannot parse ({@link InvalidFreeTextQueryException}).
+     * free-text query the index cannot search, not even as plain words ({@link InvalidFreeTextQueryException}).
      *
      * @param params the search parameters
      * @return the search result
@@ -206,8 +206,8 @@ public class MessageSearchService extends BaseService {
             // unresolvable publication= id is exactly the failure this is meant
             // to make visible, so swallowing it here would replace "returns
             // everything" with "returns nothing", quietly, and call it fixed.
-            // An unreadable free-text query is the caller's error and must reach
-            // the caller in the same way.
+            // A free-text query with too many words is the caller's error and must
+            // reach the caller in the same way.
             throw e;
 
         } catch (Exception e) {
@@ -361,8 +361,9 @@ public class MessageSearchService extends BaseService {
                                     param.isLiteralQuery()));
                 }
             } catch (ParseException e) {
-                // A query the parser cannot read is the caller's error, answered 400
-                log.debug("Unreadable free-text query " + param.getQuery() + ": " + e.getMessage());
+                // Text the index cannot search even as plain words (too many words) is the caller's error,
+                // answered 400
+                log.debug("Free-text query the index cannot search " + param.getQuery() + ": " + e.getMessage());
                 throw new InvalidFreeTextQueryException(e);
             }
             if (!disableLucene && (!indexCompleteBefore || !messageLuceneIndex.allMessagesIndexed())) {
