@@ -1,5 +1,6 @@
 import {
   afterNextRender,
+  afterRenderEffect,
   Component,
   DestroyRef,
   inject,
@@ -20,6 +21,12 @@ import type { NotificationSeverity } from '../../../core/notifications/notificat
  * `NotificationService` store as a top-right stack; each toast shows a severity
  * icon, summary (+ optional detail), and a close button, and auto-dismisses after
  * its `life` (the store owns the timer). Mount ONE `<app-toast>` at the app shell.
+ *
+ * A toast must be seen above whatever is open when it is raised. The CDK shows
+ * every overlay as a popover in the browser's top layer, which stacks them by the
+ * order they were shown and ignores `z-index`, so each new toast lifts the one
+ * container above the drawers and dialogs opened since the last. The styles place
+ * it below their headers, clear of the close button.
  *
  * Each toast is a `role="alert"` live region so screen readers announce it as it
  * appears; the close button reuses the shared close label.
@@ -42,6 +49,7 @@ import type { NotificationSeverity } from '../../../core/notifications/notificat
             <button
               type="button"
               class="toast-close"
+              (mousedown)="$event.preventDefault()"
               (click)="dismiss(message.id)"
               [attr.aria-label]="closeLabel()"
             >
@@ -64,6 +72,8 @@ export class Toast {
 
   private readonly panel = viewChild.required<TemplateRef<unknown>>('panel');
   private overlayRef: OverlayRef | null = null;
+  /** The newest toast the container has been lifted for. */
+  private liftedFor = 0;
 
   constructor() {
     // Attach a persistent top-right container once the view exists; the `@for`
@@ -78,7 +88,27 @@ export class Toast {
       });
       this.overlayRef.attach(new TemplatePortal(this.panel(), this.vcr));
     });
+    // After the render, so that a drawer or dialog opened in the same turn is shown already. A
+    // toast that goes away lifts nothing.
+    afterRenderEffect(() => {
+      const newest = this.messages().at(-1)?.id ?? 0;
+      if (newest <= this.liftedFor) return;
+      this.liftedFor = newest;
+      this.liftToTop();
+    });
     inject(DestroyRef).onDestroy(() => this.overlayRef?.dispose());
+  }
+
+  /**
+   * Shows the container's popover again, which puts it last in the top layer. The rows stay as
+   * they are and nothing takes the focus. Without the popover API (the unit tests' DOM) the CDK
+   * makes no popover and there is nothing to lift.
+   */
+  private liftToTop(): void {
+    const host = this.overlayRef?.hostElement;
+    if (!host?.isConnected || !host.hasAttribute('popover')) return;
+    host.hidePopover();
+    host.showPopover();
   }
 
   protected dismiss(id: number): void {

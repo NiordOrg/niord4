@@ -955,6 +955,12 @@
   max-width: min(40rem, 90vw);
 }
 
+/* The toast container takes no clicks between, above or beside its toasts: it lies over
+   whatever is open. Unlayered for the same reason as the rule above. */
+.cdk-overlay-pane.toast-pane {
+  pointer-events: none;
+}
+
 /* ============================================================
    ADMIN AREA — section recipe chrome (Layer 3)
    Shared toolbar/card shells every admin/sysadmin section
@@ -1337,6 +1343,11 @@
     gap: 0.5rem;
     width: min(24rem, calc(100vw - 2rem));
     pointer-events: none;
+  }
+  /* Over an open drawer or dialog the stack starts below its header, or it would cover the
+     close button: a dialog starts 5vh down, a drawer and a near-fullscreen dialog higher. */
+  :root:has(.niord-drawer-panel.is-open, .dialog-pane, .confirm-pane) .toast-stack {
+    margin-top: calc(5vh + 2.75rem);
   }
   .toast {
     pointer-events: auto;
