@@ -88,6 +88,8 @@ describe('MessageDetailsRow', () => {
     expect(wrapper.className).toContain('opacity-0');
     expect(wrapper.className).toContain('group-hover:opacity-100');
     expect(wrapper.className).toContain('group-focus-within:opacity-100');
+    // A touch screen has no hover to reveal it with.
+    expect(wrapper.className).toContain('[@media(hover:none)]:opacity-100');
   });
 
   it('renders the originalInformation star when message.originalInformation === true', () => {

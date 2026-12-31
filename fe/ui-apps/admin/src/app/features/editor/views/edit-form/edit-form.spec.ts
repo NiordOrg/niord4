@@ -43,6 +43,7 @@ interface EditFormHandle {
   readonly readOnly: () => boolean;
   save(): void;
   onPartDrop(event: { previousIndex: number; currentIndex: number }): void;
+  onPreviewFocus(request: { fieldId: string; index: number }): void;
 }
 
 const draft: Message = {
@@ -333,6 +334,13 @@ describe('EditForm', () => {
     ],
     ['layout', 'app-layout-field', { separatePage: true }],
     ['layout', 'app-layout-field', { thumbnailPath: 'a/custom_thumb_256.png' }],
+    ['source', 'app-source-field', { descs: [{ lang: 'da', source: 'KDI' }] }],
+    ['publication', 'app-publication-field', { descs: [{ lang: 'en', publication: 'List 1' }] }],
+    [
+      'publication',
+      'app-publication-field',
+      { descs: [{ lang: 'en', internalPublication: 'List 2' }] },
+    ],
   ])('shows the %s row of a message that holds something in it', (fieldId, selector, held) => {
     const { fixture, facade } = setup();
     const row = () => (fixture.nativeElement as HTMLElement).querySelector(selector);
@@ -347,11 +355,59 @@ describe('EditForm', () => {
     expect(row()).not.toBeNull();
 
     // Emptied by hand: the row does not go from under the pointer, but with the save.
-    facade.patchMessage({ attachments: [], separatePage: false, thumbnailPath: undefined });
+    facade.patchMessage({
+      attachments: [],
+      separatePage: false,
+      thumbnailPath: undefined,
+      descs: [],
+    });
     fixture.detectChanges();
     expect(row()).not.toBeNull();
     show({ ...draft, editorFields: { [fieldId]: false } });
     expect(row()).toBeNull();
+  });
+
+  it('a click on the source in the preview opens the row of a source the set-up leaves out', () => {
+    const { view, fixture, facade } = setup();
+    facade.applyLoaded({
+      ...draft,
+      editorFields: { source: false },
+      descs: [{ lang: 'en', source: 'KDI' }],
+    });
+    TestBed.tick();
+    fixture.detectChanges();
+    view.onPreviewFocus({ fieldId: 'source', index: 0 });
+    expect(
+      document.activeElement?.closest('[data-field-row]')?.getAttribute('data-field-row'),
+    ).toBe('source');
+  });
+
+  it('has its one tab stop among the rows on the first, Type', async () => {
+    const { fixture } = setup();
+    await fixture.whenStable();
+    const heads = [
+      ...(fixture.nativeElement as HTMLElement).querySelectorAll('.ed-row-head[tabindex="0"]'),
+    ];
+    expect(
+      heads.map((head) => head.closest('[data-field-row]')?.getAttribute('data-field-row')),
+    ).toEqual(['type']);
+  });
+
+  it('a save right after a change of type waits for what the type brings', () => {
+    const { view, facade, api } = setup();
+    const answer = new Subject<Message>();
+    api.adjustEditableMessage.mockReturnValue(answer);
+    view.form.type().value.set('LOCAL_WARNING');
+    TestBed.tick();
+    facade.save().subscribe();
+    expect(api.saveMessage).not.toHaveBeenCalled();
+
+    const promulgations = [{ type: { typeId: 'navtex' } }] as Message['promulgations'];
+    answer.next({ id: 'm-1', promulgations } as Message);
+    answer.complete();
+    expect(api.saveMessage).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ type: 'LOCAL_WARNING', promulgations }),
+    );
   });
 
   it('keeps a field the user added when the message is saved', () => {

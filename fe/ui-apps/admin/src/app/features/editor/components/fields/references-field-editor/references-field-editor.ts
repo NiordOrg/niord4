@@ -192,7 +192,20 @@ export class ReferencesFieldEditor {
       'references',
       computed(() => this.idFields().some((field) => field.lookingUp())),
     );
-    inject(DestroyRef).onDestroy(ended);
+    // Save asks again for an ID whose look-up failed, and leaves a row out only once the answer is that
+    // there is no such message.
+    const forgotten = this.facade.trackLookUps({
+      failed: computed(() =>
+        this.idFields()
+          .map((field) => field.failedText())
+          .filter((text) => text),
+      ),
+      again: () => this.idFields().forEach((field) => field.lookUpAgain()),
+    });
+    inject(DestroyRef).onDestroy(() => {
+      ended();
+      forgotten();
+    });
 
     // A save drops a row without an id, with its type and description: it says which text that was.
     effect(() => {

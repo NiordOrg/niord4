@@ -210,9 +210,10 @@ export class EditorViewHeader {
    * A save gives the message a new edit folder, and a file that arrives in the old one is lost. So the
    * save waits, and takes the message as it stands then: the form stays open meanwhile. A failed upload
    * has said so itself, and the rest is saved. When the message was left meanwhile, or its changes given
-   * up with Reload, nothing is.
+   * up with Reload, nothing is. A typed message ID whose look-up failed is looked up again and waited for.
    */
   private saveAfterUploads(): void {
+    this.facade.lookUpAgain();
     if (!this.facade.uploading()) {
       this.doSave();
       return;
@@ -235,15 +236,24 @@ export class EditorViewHeader {
   }
 
   private doSave(): void {
+    // The save would drop a message ID that may well be one, so it is not sent.
+    const failedLookUps = this.facade.failedLookUps();
+    if (failedLookUps.length > 0) {
+      this.notify.error('editor.field.references.lookUpFailed', { ids: failedLookUps.join(', ') });
+      return;
+    }
     const saving = this.facade.message();
     const stillShown = this.facade.watchShown();
     this.facade.save().subscribe({
-      next: ({ message, open, channelsWithoutText }) => {
+      next: ({ message, open, channelsWithoutText, adjusted }) => {
         this.notices.tell('success', message, open, 'editor.save.success');
         if (channelsWithoutText.length) {
           this.notices.tell('warn', message, open, 'editor.save.channelsWithoutText', {
             channels: channelsWithoutText.join(', '),
           });
+        }
+        if (!adjusted) {
+          this.notices.tell('warn', message, open, 'editor.save.notAdjusted');
         }
         if (!open) {
           return; // another message is open by now: it stays, with its edits

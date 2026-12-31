@@ -86,6 +86,13 @@ describe('FileUpload', () => {
     req.flush([]);
   });
 
+  it('has one tab stop, the button: the file input it opens is out of the way', () => {
+    const { el } = setup();
+    const input = el.querySelector('input[type="file"]')!;
+    expect(input.getAttribute('tabindex')).toBe('-1');
+    expect(input.getAttribute('aria-hidden')).toBe('true');
+  });
+
   it('uploads a dropped file', () => {
     const { fixture } = setup();
     triggerDrop(fixture, [makeFile('b.png')]);
