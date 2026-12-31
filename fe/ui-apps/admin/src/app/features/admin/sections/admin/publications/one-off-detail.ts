@@ -382,12 +382,11 @@ export class OneOffDetail {
   protected readonly linkRows = computed(() => this.documentRows().filter((row) => !!row.link));
 
   /**
-   * Which language a replacement file lands on.
+   * Which language the replacement of the one file for all languages lands on.
    *
-   * The language of the first file row. With one file for every language that is
-   * the one that holds the file: sent to another, the replacement would be a
-   * second document. One with a file per language is replaced a language at a
-   * time from the drawer, where each row has its own control.
+   * The one that holds the file: sent to another, the replacement would be a
+   * second document. With a file per language each row has its own control, for
+   * its own language.
    */
   protected readonly primaryLang = computed(() => this.fileRows()[0]?.lang);
 
