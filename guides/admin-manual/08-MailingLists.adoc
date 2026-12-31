@@ -76,7 +76,8 @@ image::MailingListEditPage.png[The Edit Mailing List drawer with two folded trig
 
 | Name
 | The name of the list, in each language the deployment writes its messages in. The name in the
-  first language is required.
+  first language is required. While only another language is filled, a line below the fields says which
+  language still needs a name.
 
 | Description
 | A description of the list, in each language.

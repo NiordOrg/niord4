@@ -1,6 +1,9 @@
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
+import { CUSTOM_ELEMENTS_SCHEMA, type Type } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
+import { FormField } from '@angular/forms/signals';
+import { TranslocoPipe } from '@jsverse/transloco';
 import { afterEach, describe, expect, it } from 'vitest';
 
 import { APP_CONFIG } from '../../../../../core/config/app-config.token';
@@ -10,6 +13,9 @@ import { NotificationService } from '../../../../../core/notifications/notificat
 import { provideTestTransloco } from '../../../../../shared/testing/transloco-testing';
 import { expectLateSaveKeepsToItsEntry } from '../../../../../shared/testing/late-save-testing';
 import type { AdminArea } from '../../../services/api/areas-admin-api.service';
+import { LengthCounter } from '../../../../../shared/forms/length-counter/length-counter';
+import { LocalizedTextInput } from '../../../components/localized-text-input/localized-text-input';
+import { RequiredNameHint } from '../../../components/required-name-hint/required-name-hint';
 import { AreaEditor, type AreaEditorModel } from './area-editor';
 
 interface EditorInternals {
@@ -19,7 +25,11 @@ interface EditorInternals {
   saveDisabled: () => boolean;
 }
 
-function setup() {
+/**
+ * The template is left out, since the save path is under test and the template renders heavy parts;
+ * `rendered` keeps it, with only the named imports made real.
+ */
+function setup(rendered?: { imports: Type<unknown>[]; languages: string[] }) {
   TestBed.configureTestingModule({
     providers: [
       { provide: APP_CONFIG, useValue: { apiBaseUrl: '/rest', appName: 'Niord', helpUrls: {} } },
@@ -29,7 +39,10 @@ function setup() {
       { provide: DomainFacade, useValue: { mapDefaults: () => ({}) } as unknown as DomainFacade },
       {
         provide: LanguageService,
-        useValue: { modelLanguages: [{ value: 'en', label: 'English' }], defaultLanguage: 'en' },
+        useValue: {
+          modelLanguages: (rendered?.languages ?? ['en']).map((value) => ({ value, label: value })),
+          defaultLanguage: 'en',
+        },
       },
       {
         provide: NotificationService,
@@ -37,8 +50,11 @@ function setup() {
       },
     ],
   });
-  // The save path is under test, not the template (which renders a map and the geometry dialogs).
-  TestBed.overrideComponent(AreaEditor, { set: { template: '' } });
+  TestBed.overrideComponent(AreaEditor, {
+    set: rendered
+      ? { imports: rendered.imports, schemas: [CUSTOM_ELEMENTS_SCHEMA] }
+      : { template: '' },
+  });
   const fixture = TestBed.createComponent(AreaEditor);
   const dirty: boolean[] = [];
   fixture.componentInstance.dirtyChange.subscribe((value) => dirty.push(value));
@@ -48,6 +64,8 @@ function setup() {
   };
   return {
     open,
+    element: fixture.nativeElement as HTMLElement,
+    changes: () => fixture.detectChanges(),
     dirty,
     editor: fixture.componentInstance as unknown as EditorInternals,
     httpTesting: TestBed.inject(HttpTestingController),
@@ -65,6 +83,25 @@ const STORED: AdminArea = {
 
 describe('AreaEditor', () => {
   afterEach(() => TestBed.inject(HttpTestingController).verify());
+
+  it('says that the default language needs a name while only another language has one', () => {
+    const { open, editor, element, changes } = setup({
+      imports: [FormField, LengthCounter, LocalizedTextInput, RequiredNameHint, TranslocoPipe],
+      languages: ['da', 'en'],
+    });
+    open({ mode: 'add', area: { active: true, descs: [] } });
+    expect(element.textContent).not.toContain('admin.hint.nameNeeded');
+
+    editor.setName('da', 'Navn');
+    changes();
+    expect(editor.saveDisabled()).toBe(true);
+    expect(element.textContent).toContain('admin.hint.nameNeeded');
+
+    editor.setName('en', 'Name');
+    changes();
+    expect(editor.saveDisabled()).toBe(false);
+    expect(element.textContent).not.toContain('admin.hint.nameNeeded');
+  });
 
   it('an edit sends no siblingSortOrder, although the record read carries one', () => {
     const { open, editor, httpTesting } = setup();

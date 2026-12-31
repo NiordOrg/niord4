@@ -8,9 +8,14 @@ import { Component, signal, type WritableSignal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { afterEach, describe, expect, it } from 'vitest';
 
+import { AuthFacade } from '../../../../../core/auth/facades/auth.facade';
 import { APP_CONFIG } from '../../../../../core/config/app-config.token';
 import type { NotificationOptions } from '../../../../../core/notifications/notification-options.model';
 import { NotificationService } from '../../../../../core/notifications/notification.service';
+import {
+  ConfirmService,
+  type ConfirmOptions,
+} from '../../../../../shared/services/confirm.service';
 import { provideTestTransloco } from '../../../../../shared/testing/transloco-testing';
 import type { MailingList } from '../../../services/api/mailing-lists-api.service';
 import type { Group, User } from '../../../services/api/users-api.service';
@@ -45,7 +50,8 @@ class Host {
   savedInPartCount = 0;
 }
 
-function setup() {
+function setup(signedInAs?: string) {
+  const confirms: ConfirmOptions[] = [];
   const sticky: NotificationOptions[] = [];
   const toasts: { kind: 'success' | 'error'; key: string; params?: Record<string, unknown> }[] = [];
   TestBed.configureTestingModule({
@@ -54,6 +60,11 @@ function setup() {
       provideHttpClient(),
       provideHttpClientTesting(),
       provideTestTransloco(),
+      { provide: AuthFacade, useValue: { preferredUsername: () => signedInAs } },
+      {
+        provide: ConfirmService,
+        useValue: { confirmDestructive: (options: ConfirmOptions) => confirms.push(options) },
+      },
       {
         provide: NotificationService,
         useValue: {
@@ -73,6 +84,7 @@ function setup() {
     httpTesting: TestBed.inject(HttpTestingController),
     toasts,
     sticky,
+    confirms,
   };
 }
 
@@ -175,8 +187,6 @@ describe('UserEditor', () => {
     expect(editor.saveDisabled()).toBe(true); // unchanged baseline
 
     editor.form.firstName().value.set('Alice');
-    // Even with the checkbox ticked, edit never sends required-actions.
-    editor.form.requiredActions.updatePassword().value.set(true);
     editor.save();
 
     const req = httpTesting.expectOne('/rest/users/kc-user/kc-1');
@@ -186,6 +196,21 @@ describe('UserEditor', () => {
     expect(body.keycloakActions).toBeUndefined();
     expect(body.language).toBe('da');
     req.flush({});
+  });
+
+  it('offers the required actions for a new user only: a change sends none', () => {
+    const { fixture, host, httpTesting } = setup();
+    const boxes = () => document.querySelectorAll('.cdk-overlay-container input[id^="ra-"]');
+    host.model.set(ADD_MODEL);
+    fixture.detectChanges();
+    expect(boxes()).toHaveLength(3);
+
+    host.model.set({ mode: 'edit', user: PERSISTED });
+    fixture.detectChanges();
+    flushEditOpens(httpTesting);
+    fixture.detectChanges();
+    expect(boxes()).toHaveLength(0);
+    expect(document.body.textContent).not.toContain('admin.users.field.requiredActions');
   });
 
   it('clearing the language omits it from the payload', () => {
@@ -411,6 +436,45 @@ describe('UserEditor', () => {
 
     httpTesting.expectOne('/rest/users/kc-user/').flush({});
     expect(fixture.componentInstance.savedCount).toBe(1);
+  });
+
+  // ── Leaving a group of one's own ──
+  describe('leaving a group', () => {
+    const GROUP: Group = { id: 'g-1', path: '/Admins', active: true };
+    const url = '/rest/users/kc-user/kc-1/kc-groups';
+
+    function open(signedInAs: string | undefined) {
+      const ctx = setup(signedInAs);
+      ctx.host.model.set({ mode: 'edit', user: PERSISTED });
+      ctx.fixture.detectChanges();
+      flushEditOpens(ctx.httpTesting);
+      return { ...ctx, editor: editorOf(ctx.fixture) };
+    }
+
+    it('asks first when it is the group of the person signed in, and sends nothing before the yes', () => {
+      const { editor, httpTesting, confirms } = open('alice');
+
+      editor.leaveGroup(GROUP);
+      httpTesting.expectNone(`${url}/g-1`);
+      expect(confirms.map((options) => options.message)).toEqual([
+        'admin.users.confirmLeaveOwn.message',
+      ]);
+
+      confirms[0].accept();
+      const request = httpTesting.expectOne(`${url}/g-1`);
+      expect(request.request.method).toBe('DELETE');
+      request.flush(null);
+      httpTesting.expectOne(url).flush([]);
+    });
+
+    it.each(['bob', undefined])('asks nothing for another person (signed in: %s)', (signedInAs) => {
+      const { editor, httpTesting, confirms } = open(signedInAs);
+
+      editor.leaveGroup(GROUP);
+      expect(confirms).toEqual([]);
+      httpTesting.expectOne(`${url}/g-1`).flush(null);
+      httpTesting.expectOne(url).flush([]);
+    });
   });
 
   // ── Group join and leave: a change Keycloak did not make is never shown as done ──

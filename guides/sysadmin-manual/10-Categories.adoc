@@ -40,7 +40,9 @@ The editor shows the attributes every category has:
   yourself. Saving an active sub-category makes the categories above it active.
 
 | Name
-| The name of the category, in each language the deployment writes messages in.
+| The name of the category, in each language the deployment writes messages in. The name in the deployment's default
+  language is required. While only another language is filled, a line below the fields says which language still needs
+  a name.
 
 | MRN
 | Optionally, a _Maritime Resource Name_, a unique name (a URN) for the category. Categories with MRNs can be

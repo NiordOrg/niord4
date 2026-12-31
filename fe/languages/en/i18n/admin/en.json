@@ -261,6 +261,9 @@
   },
   "admin": {
     "modelLanguage": "Model language",
+    "hint": {
+      "nameNeeded": "The name is also needed in {{language}}."
+    },
     "charts": {
       "intro": "Add, modify and manage nautical charts.",
       "filterPlaceholder": "Filter charts",
@@ -1930,6 +1933,10 @@
       "confirmDelete": {
         "header": "Delete user?",
         "message": "Delete user \"{{username}}\" in Keycloak?"
+      },
+      "confirmLeaveOwn": {
+        "header": "Leave your own group?",
+        "message": "You are about to take yourself out of \"{{group}}\". You lose the rights the group gives you, and you may need another administrator to put you back."
       },
       "toast": {
         "added": "User added",

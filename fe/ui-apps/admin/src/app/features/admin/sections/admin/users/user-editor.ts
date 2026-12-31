@@ -9,9 +9,10 @@ import {
   untracked,
 } from '@angular/core';
 import { disabled, email, form, FormField, required } from '@angular/forms/signals';
-import { TranslocoPipe } from '@jsverse/transloco';
+import { TranslocoPipe, TranslocoService } from '@jsverse/transloco';
 import type { Subscription } from 'rxjs';
 
+import { AuthFacade } from '../../../../../core/auth/facades/auth.facade';
 import { LanguageService } from '../../../../../core/main-shell/services/language.service';
 import { NotificationService } from '../../../../../core/notifications/notification.service';
 import { problemDetail } from '../../../../../shared/api/problem-detail';
@@ -26,6 +27,7 @@ import {
   AppTabPanels,
   AppTabs,
 } from '../../../../../shared/components/tabs/tabs';
+import { ConfirmService } from '../../../../../shared/services/confirm.service';
 import type { HierarchicalEntity } from '../../../../../shared/components/entity-tree/hierarchical-entity.model';
 import {
   MailingList,
@@ -95,8 +97,7 @@ function pruneJoinedGroups(groups: readonly Group[], joined: ReadonlySet<string>
  * mode). `username` is required and immutable on edit — it is the mailing-list
  * membership key, so renames are impossible here (Keycloak's console owns
  * that). The password is write-only (blank = unchanged) and the three
- * required-action checkboxes flatten into `keycloakActions` on ADD only
- * (they cannot be re-applied via this form on edit).
+ * required-action checkboxes, shown on ADD only, flatten into `keycloakActions`.
  */
 @Component({
   selector: 'app-user-editor',
@@ -123,6 +124,9 @@ export class UserEditor {
   private readonly mailingListsApi = inject(MailingListsApiService);
   private readonly notifications = inject(NotificationService);
   private readonly refusals = inject(RefusalNoticeService);
+  private readonly auth = inject(AuthFacade);
+  private readonly confirm = inject(ConfirmService);
+  private readonly transloco = inject(TranslocoService);
 
   /** `undefined` = closed; the page owns visibility. */
   readonly model = input.required<UserEditorModel | undefined>();
@@ -299,9 +303,29 @@ export class UserEditor {
     });
   }
 
+  /**
+   * Leaving a group of one's own asks first: it can take away the right to join it again, and then
+   * only another administrator can put the person back. Anybody else's membership can be given back
+   * here, so that leaves at once.
+   */
   protected leaveGroup(group: Group): void {
     const model = this.model();
     if (!model || this.groupBusy()) return;
+    if (model.user.username !== this.auth.preferredUsername()) {
+      this.sendLeave(model, group);
+      return;
+    }
+    this.confirm.confirmDestructive({
+      header: this.transloco.translate('admin.users.confirmLeaveOwn.header'),
+      message: this.transloco.translate('admin.users.confirmLeaveOwn.message', {
+        group: group.path ?? '',
+      }),
+      acceptLabel: this.transloco.translate('admin.users.groupsTab.leave'),
+      accept: () => this.sendLeave(model, group),
+    });
+  }
+
+  private sendLeave(model: UserEditorModel, group: Group): void {
     this.groupBusy.set(true);
     this.api.leaveGroup(model.user.keycloakId, String(group.id)).subscribe({
       next: () => {

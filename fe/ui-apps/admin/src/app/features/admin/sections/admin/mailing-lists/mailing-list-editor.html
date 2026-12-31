@@ -47,6 +47,10 @@
             />
           }
         </div>
+        <app-required-name-hint
+          [names]="form.descs().value()"
+          [requiredLang]="form.descs().value()[0]?.lang"
+        />
       </fieldset>
 
       <fieldset class="flex flex-col gap-2">

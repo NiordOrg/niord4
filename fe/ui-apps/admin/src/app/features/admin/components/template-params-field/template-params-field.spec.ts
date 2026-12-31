@@ -362,3 +362,27 @@ describe('TemplateParamsField — two-way model', () => {
     httpMock.verify();
   });
 });
+
+describe('TemplateParamsField — the parameter dialog', () => {
+  it('says that the first language needs a name while only another language has one', async () => {
+    const { fixture, field } = await setup();
+    field.add();
+    fixture.detectChanges();
+    const names = () => [
+      ...document.querySelectorAll<HTMLInputElement>('app-localized-text-input input'),
+    ];
+    const type = (index: number, value: string) => {
+      names()[index].value = value;
+      names()[index].dispatchEvent(new Event('input'));
+      fixture.detectChanges();
+    };
+    expect(names()).toHaveLength(3);
+    expect(document.body.textContent).not.toContain('admin.hint.nameNeeded');
+
+    type(1, 'Colour');
+    expect(document.body.textContent).toContain('admin.hint.nameNeeded');
+
+    type(0, 'Farve');
+    expect(document.body.textContent).not.toContain('admin.hint.nameNeeded');
+  });
+});

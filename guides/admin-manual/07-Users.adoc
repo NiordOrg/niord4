@@ -71,13 +71,13 @@ image::UserDetailsPanel.png[The User details tab of the Edit User drawer, 512]
   <<mailing-list-triggers>>.
 
 | Required actions
-| What Keycloak asks the user to do at the next sign-in: *Update Profile* (check the name and
-  e-mail address), *Update Password* (choose a new password, useful after you gave a first one)
-  and *Verify Email* (confirm the e-mail address). With *Update Password*, the first password you
-  gave is used once, to sign in and choose a new one; without it, the first password stays the
-  user's password. While *Update Password* is still pending, a new password you give the user is also
-  used once: the user is still asked to choose their own. The actions are sent to Keycloak when the
-  user is added only; ticking them when you change a user has no effect.
+| Shown only when you add a user. What Keycloak asks the user to do at the next sign-in: *Update
+  Profile* (check the name and e-mail address), *Update Password* (choose a new password, useful
+  after you gave a first one) and *Verify Email* (confirm the e-mail address). With *Update
+  Password*, the first password you gave is used once, to sign in and choose a new one; without it,
+  the first password stays the user's password. While *Update Password* is still pending, a new
+  password you give the user is also used once: the user is still asked to choose their own. For a
+  user who exists, the actions are set in Keycloak itself, with *Keycloak…*.
 |===
 
 *Save* saves the user and closes the drawer; it can be clicked once you have changed something and
@@ -127,6 +127,11 @@ image::UserGroupsPanel.png[The Groups tab of the Edit User drawer, 512]
   Click a group to select it, then *Join* to make the user a member.
 
 The changes take effect at once, without *Save*.
+
+When you take yourself out of a group, Niord asks first, with _Leave your own group?_: you lose the
+rights the group gives you, and if they are what lets you manage users, you cannot join the group
+again yourself. Another administrator must then put you back. Taking another user out of a group asks
+nothing.
 
 You can only manage a group that gives, in the domain you are working in, a role you hold
 yourself, and that gives nothing above your own roles: no higher role in any other domain, and no
