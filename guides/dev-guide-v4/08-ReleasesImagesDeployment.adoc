@@ -157,7 +157,10 @@ Every pod runs as a non-root user and meets the Kubernetes Pod Security level `r
 component's service is named `<release>-<component>`, with `-niord` added to the release name when
 it does not contain "niord" already: `niord-proxy` in a release named `niord`, `staging-niord-proxy`
 in one named `staging`. The chart's version is the application's version, and the image tag defaults to it, so pinning the
-chart pins the images. `be/k8s/README.md` describes the values, the two modes of Keycloak
+chart pins the images. An environment can also pin an image by its content hash
+(`app.image.digest`, `info.image.digest`; each component has its own): the pod then runs that exact
+image, also when the tag is pushed again later, and the hash is changed together with the version.
+Nothing checks who built the image. `be/k8s/README.md` describes the values, the two modes of Keycloak
 (development, with the test realm, and production), and how to run the whole chart on a local
 Kubernetes cluster. The chart renders the app only with `app.settings.mode`, the deployment's
 execution mode: `production` on the production environment, and any other word, such as `test` or

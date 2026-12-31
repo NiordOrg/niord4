@@ -261,6 +261,10 @@ are empty (the locally built app image). An empty app tag is the chart's appVers
 chart version pins the app image. An empty info tag is the app image's tag, whatever that
 resolves to: a country builds the public site's image and its app image under one version, so the
 two always run the same one. Every other component needs its tag spelled out.
+A component's image.digest, the image's content hash, follows the tag when it is set
+(<repository>:<tag>@sha256:<hex>): the container runtime then pulls by the hash alone, and the
+tag is there for the reader. It is each component's own and never inherited: the info image has
+other content than the app image whose tag it takes.
 Usage: {{ include "niord.image" (list . "postgres") }}
 The old value forms (image as one "repo:tag" string, a sibling pullPolicy) fail with the
 keys to use instead, rather than a template error or a silently ignored override.
@@ -286,11 +290,18 @@ keys to use instead, rather than a template error or a silently ignored override
 {{- if not $tag -}}
 {{- fail (printf "%s.image.tag is empty; only the app image (and the public site's, which follows it) defaults to the chart's appVersion" $component) -}}
 {{- end -}}
+{{- $digest := "" -}}
+{{- if not (or (kindIs "invalid" $img.digest) (eq (toString $img.digest) "")) -}}
+{{- if not (regexMatch "^sha256:[0-9a-f]{64}$" (toString $img.digest)) -}}
+{{- fail (printf "%s.image.digest is %q: it is the image's content hash, sha256: and 64 lower-case hex digits, or empty" $component (toString $img.digest)) -}}
+{{- end -}}
+{{- $digest = printf "@%s" $img.digest -}}
+{{- end -}}
 {{- $registry := default $img.registry $root.Values.global.imageRegistry -}}
 {{- if $registry -}}
-{{- printf "%s/%s:%s" $registry $img.repository $tag -}}
+{{- printf "%s/%s:%s%s" $registry $img.repository $tag $digest -}}
 {{- else -}}
-{{- printf "%s:%s" $img.repository $tag -}}
+{{- printf "%s:%s%s" $img.repository $tag $digest -}}
 {{- end -}}
 {{- end }}
 
