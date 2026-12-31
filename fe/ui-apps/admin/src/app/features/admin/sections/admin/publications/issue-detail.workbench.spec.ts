@@ -2034,11 +2034,16 @@ describe('IssueDetail — releasing', () => {
       passed: false,
       acknowledgeable: false,
     } as PublishCheck;
-    releases({}, { rows: [row], canPublish: false, blockingCodes: [row.code] });
+    releases(
+      { names: { da: 'Uge 40' }, opensNext: true, nextNames: { da: 'Uge 41' } },
+      { rows: [row], canPublish: false, blockingCodes: [row.code] },
+    );
     await fixture.whenStable();
 
     const hint = () => root(fixture).querySelector('[data-testid="issue-missed-period"]');
     expect(hint()!.textContent).toContain('admin.publications.issue.missedPeriod');
+    // What a release now would do is not said: there can be none.
+    expect(foot(fixture)).not.toContain('admin.publications.issue.publishFoot');
     hint()!.querySelector('button')!.click();
     expect(facade.setViewInstant).toHaveBeenCalledWith('planned');
 

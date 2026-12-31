@@ -248,25 +248,28 @@ public final class IssuePublicationMapping {
         if (notBlank(desc.getLink())) {
             return desc.getLink();
         }
-        String path = notBlank(desc.getFilePath()) ? desc.getFilePath() : sharedFilePath(desc);
+        String path = documentHolder(desc).getFilePath();
         return notBlank(path)
                 ? REPO_FILE_PREFIX + path.replace("%", "%25").replace(";", "%3B")
                 : null;
     }
 
-    /** The file of a publication that is one file for every language, or null where each language has its own. */
-    private static String sharedFilePath(PublicationIssueDesc desc) {
+    /**
+     * The desc whose file is the document of this one's language: this one, or, where the publication is one file for
+     * every language and this language has none, the one the file was uploaded in.
+     */
+    static PublicationIssueDesc documentHolder(PublicationIssueDesc desc) {
         PublicationIssue issue = desc.getEntity();
         PublicationSeries series = issue == null ? null : issue.getSeries();
-        if (series == null || series.isLanguageSpecific() || series.getContentMode() != ContentMode.UPLOADED_FILE) {
-            return null;
+        if (notBlank(desc.getFilePath()) || series == null || series.isLanguageSpecific()
+                || series.getContentMode() != ContentMode.UPLOADED_FILE) {
+            return desc;
         }
         // By language, so the answer does not depend on the order the rows were read in where two hold a file
         return descsOf(issue).stream()
                 .filter(d -> notBlank(d.getFilePath()))
                 .min(Comparator.comparing(PublicationIssueDesc::getLang))
-                .map(PublicationIssueDesc::getFilePath)
-                .orElse(null);
+                .orElse(desc);
     }
 
     /** What the repository serves its files under. */

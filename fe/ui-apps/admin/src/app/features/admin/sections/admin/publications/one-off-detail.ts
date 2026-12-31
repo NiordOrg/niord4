@@ -26,6 +26,7 @@ import {
   type IssueAuditEntry,
   type PublicationCategory,
 } from '../../../services/api/publication-series-api.service';
+import { fileHolder } from './file-holder';
 import { OneOffDetailFacade } from './one-off-detail.facade';
 import { OneOffEditor, type OneOffEditorModel } from './one-off-editor';
 import { seriesRuleTexts } from './publication-errors';
@@ -325,6 +326,7 @@ export class OneOffDetail {
       return {
         lang: desc.lang,
         fileName: desc.fileName,
+        fileSource: desc.fileSource,
         href: href === undefined ? undefined : this.apiUrls.absoluteApiUrl(href),
         ticketed: opensWithTicket(issue?.status, href),
         link: desc.link === undefined ? undefined : this.apiUrls.absoluteApiUrl(desc.link),
@@ -349,15 +351,15 @@ export class OneOffDetail {
    *
    * A publication that does not declare a file per language HAS one file, and
    * the issue still carries a desc per language it is written in — so the rows
-   * repeat the same document under different flags. The one with an address is
-   * preferred: that is the row the file is actually filed under.
+   * repeat the same document, address included, under different flags. The one
+   * shown is the row the file is filed under, which alone carries its name.
    */
   protected readonly fileRows = computed(() => {
     const rows = this.documentRows();
     if (this.perLanguageFiles() || rows.length < 2) {
       return rows;
     }
-    return [rows.find((row) => !!row.href) ?? rows[0]];
+    return [fileHolder(rows) ?? rows.find((row) => !!row.href) ?? rows[0]];
   });
 
   /** How many files there are, said the short way the card has room for. */
@@ -373,11 +375,12 @@ export class OneOffDetail {
   /**
    * Which language a replacement file lands on.
    *
-   * The first the issue declares. A publication with one file for every language
-   * has exactly one answer; one with a file per language is replaced a language
-   * at a time from the drawer, where each row has its own control.
+   * The language of the first file row. With one file for every language that is
+   * the one that holds the file: sent to another, the replacement would be a
+   * second document. One with a file per language is replaced a language at a
+   * time from the drawer, where each row has its own control.
    */
-  protected readonly primaryLang = computed(() => this.documentRows()[0]?.lang);
+  protected readonly primaryLang = computed(() => this.fileRows()[0]?.lang);
 
   /**
    * When the current file was put there, where the history says so.

@@ -618,7 +618,8 @@ made._ and the issue stays as it was. The fault is in the report's template: tel
 administrator. A report that leaves messages out on purpose, such as a list of the temporary and
 preliminary notices, is not stopped; the messages it leaves out are named under the new preview.
 * For a series of uploaded files, _Upload file…_ adds the file, and _Clear file_ removes it
-  again. If the series has one document for every language, one file is enough.
+  again. If the series has one document for every language, one file is enough: there is one
+  _Upload file…_, and a new file replaces it for every language.
 * A file must be smaller than 50 MB; a larger one is refused.
 * The document of a published issue can only be replaced by a file with the same name, because
   messages cite it by its address. If the name differs, the refusal names the one to use.
@@ -636,9 +637,10 @@ list and is kept in the issue's history with the message, your name and the time
 changed this way.
 
 To add a message that the criteria leave out, click _Add message_ above the list. In the dialog,
-search the message by its number or title (only published, expired and cancelled messages of the
-domain can be added), choose it, type the reason and click _Add to the issue_. If you type a whole
-number, that message comes first in the list.
+search the message by its number or title, choose it, type the reason and click _Add to the issue_.
+The list offers the domain's published messages, and one whose whole number you typed comes first.
+Expired and cancelled messages can be added too, but the list does not offer them: type the whole
+number of the message instead.
 
 image::PublicationAddMessageDialog.png[Add a Message by Hand, 400]
 

@@ -343,6 +343,45 @@ it('names a shared file in every language that serves it', () => {
   expect(rows.map((row) => row.textContent).join()).not.toContain('/rest/repo');
 });
 
+/** One file for every language has one upload control, in the language that holds the file. */
+it('offers one upload control where one file serves every language', () => {
+  const href = '/rest/repo/file/publications/i-1/list.pdf';
+  const { fixture, facade } = setup({
+    descs: [
+      { lang: 'da', name: 'Fyrliste' },
+      { lang: 'en', name: 'List of lights' },
+    ],
+  });
+  const controls = () =>
+    [
+      ...fixture.nativeElement.querySelectorAll('[data-testid="issue-document-controls"] > div'),
+    ] as HTMLElement[];
+  const uploads = () => controls().map((row) => row.querySelector('input[type="file"]') !== null);
+  const series = { seriesId: 's-1', contentMode: 'UPLOADED_FILE' } as PublicationSeries;
+
+  hostSeries.set({ ...series, languageSpecific: true });
+  fixture.detectChanges();
+  expect(uploads()).toEqual([true, true]);
+
+  hostSeries.set({ ...series, languageSpecific: false });
+  fixture.detectChanges();
+  expect(uploads()).toEqual([true, false]);
+  expect(controls()[0].textContent).toContain(
+    'admin.publications.oneOff.detail.oneFileForAllLanguages',
+  );
+
+  facade.issue.set({
+    publicId: 'i-1',
+    status: 'PUBLISHED',
+    descs: [
+      { lang: 'da', name: 'Fyrliste', href },
+      { lang: 'en', name: 'List of lights', fileName: 'list.pdf', fileSource: 'UPLOADED', href },
+    ],
+  } as PublicationIssue);
+  fixture.detectChanges();
+  expect(uploads()).toEqual([false, true]);
+});
+
 describe('IssueDetail — the document panel', () => {
   /**
    * A row per CONFIGURED language, not per existing desc.

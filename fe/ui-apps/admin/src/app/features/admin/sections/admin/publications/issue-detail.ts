@@ -69,6 +69,7 @@ import {
   type SourceIssueRef,
 } from '../../../services/api/publication-series-api.service';
 import { PublicationAmendDialog } from './amend-dialog';
+import { fileHolder } from './file-holder';
 import { PublicationIncludeDialog, type IncludeRequest } from './include-dialog';
 import {
   IssueDetailFacade,
@@ -2442,6 +2443,10 @@ export class IssueDetail {
   protected readonly documentRows = computed(() => {
     const issue = this.facade.issue();
     const descs = issue?.descs ?? [];
+    const oneFile = this.oneFileForAll();
+    const holder =
+      fileHolder(descs)?.lang ??
+      this.language.modelLanguages.find((lang) => descs.some((d) => d.lang === lang.value))?.value;
     return this.language.modelLanguages.map((lang) => {
       const desc = descs.find((d) => d.lang === lang.value);
       return {
@@ -2463,8 +2468,17 @@ export class IssueDetail {
         // A desc that does not exist cannot receive a file: the server refuses,
         // because the series is not configured for that language.
         editable: !!desc,
+        // One file for every language has one place to be uploaded in; a language
+        // that has a file of its own all the same can still replace that one.
+        takesFile: !oneFile || lang.value === holder || desc?.fileSource === 'UPLOADED',
       };
     });
+  });
+
+  /** Whether the series is one uploaded file for every language. */
+  protected readonly oneFileForAll = computed(() => {
+    const series = this.series();
+    return series?.contentMode === 'UPLOADED_FILE' && series.languageSpecific === false;
   });
 
   /** Open the document of an issue that is not released: in a new tab, as this user. */

@@ -105,10 +105,18 @@ public class IssueFileService extends BaseService {
         return WebUtils.bareFileName(fileName);
     }
 
+    /**
+     * Stores the document of one language, replacing the one it has.
+     *
+     * Where the publication is one file for every language there is one document to replace, so an upload in a
+     * language without a file goes to the language that holds it: a second file would give the languages different
+     * documents, and move a released address with nothing archived.
+     */
     @Transactional
-    public PublicationIssueDesc upload(PublicationIssue issue, String lang, String fileName,
+    public PublicationIssueDesc upload(PublicationIssue issue, String uploadedFor, String fileName,
                                        byte[] bytes, User actor) {
-        PublicationIssueDesc desc = descFor(issue, lang);
+        PublicationIssueDesc desc = IssuePublicationMapping.documentHolder(descFor(issue, uploadedFor));
+        String lang = desc.getLang();
         boolean replacing = desc.getFilePath() != null;
         boolean published = issue.getStatus() == IssueStatus.PUBLISHED;
         // A RETIRED issue's released document, uploaded again under its own name, is replaced in place and archived
@@ -232,16 +240,18 @@ public class IssueFileService extends BaseService {
      *
      * Only while the issue is OPEN. Clearing a published file would leave a dead
      * link where a cited document used to be; the way to fix a published file is
-     * to upload a replacement over it.
+     * to upload a replacement over it. As an upload does, it finds the one file of
+     * a publication that has one for every language.
      */
     @Transactional
-    public PublicationIssueDesc clear(PublicationIssue issue, String lang, User actor) {
+    public PublicationIssueDesc clear(PublicationIssue issue, String clearedFor, User actor) {
         if (issue.getStatus() != IssueStatus.OPEN) {
             throw new IssueLifecycleService.TransitionRefusedException("ISSUE_NOT_OPEN",
                     "clearing a published file would leave a dead link where a cited document was; "
                             + "upload a replacement instead");
         }
-        PublicationIssueDesc desc = descFor(issue, lang);
+        PublicationIssueDesc desc = IssuePublicationMapping.documentHolder(descFor(issue, clearedFor));
+        String lang = desc.getLang();
         // Read before it is cleared: the entry names the file that went.
         String cleared = desc.getFileName();
         desc.setFileName(null);

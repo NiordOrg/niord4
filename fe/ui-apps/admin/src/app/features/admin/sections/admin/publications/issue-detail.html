@@ -1923,29 +1923,32 @@
                 </button>
               </p>
             }
-            <p class="text-center text-xs text-fg-subtle">
-              @if (plannedRelease(); as planned) {
-                <span>{{
-                  'admin.publications.issue.publishFootPlanned'
-                    | transloco: { at: dateTime(planned) }
-                }}</span>
-              } @else {
-                <span>{{ 'admin.publications.issue.publishFootCutoff' | transloco }}</span>
-              }
-              @if (releaseDocumentKey(); as key) {
-                &ngsp;<span>{{ key | transloco }}</span>
-              }
-              @if (renamedTo(); as name) {
-                &ngsp;<span>{{
-                  'admin.publications.issue.publishFootNamed' | transloco: { name }
-                }}</span>
-              }
-              @if (nextIssueName(); as next) {
-                &ngsp;<span>{{
-                  'admin.publications.issue.publishFootOpens' | transloco: { next }
-                }}</span>
-              }
-            </p>
+            <!-- And nothing of what a release now would do: there can be none. -->
+            @if (missedPeriodCutoff() === undefined) {
+              <p class="text-center text-xs text-fg-subtle">
+                @if (plannedRelease(); as planned) {
+                  <span>{{
+                    'admin.publications.issue.publishFootPlanned'
+                      | transloco: { at: dateTime(planned) }
+                  }}</span>
+                } @else {
+                  <span>{{ 'admin.publications.issue.publishFootCutoff' | transloco }}</span>
+                }
+                @if (releaseDocumentKey(); as key) {
+                  &ngsp;<span>{{ key | transloco }}</span>
+                }
+                @if (renamedTo(); as name) {
+                  &ngsp;<span>{{
+                    'admin.publications.issue.publishFootNamed' | transloco: { name }
+                  }}</span>
+                }
+                @if (nextIssueName(); as next) {
+                  &ngsp;<span>{{
+                    'admin.publications.issue.publishFootOpens' | transloco: { next }
+                  }}</span>
+                }
+              </p>
+            }
           </div>
         } @else if (issue.status !== 'OPEN') {
           <!--
@@ -2254,28 +2257,37 @@
                   </span>
 
                   @if (row.editable) {
-                    <div class="flex flex-wrap items-center gap-2">
-                      <label class="btn-secondary cursor-pointer text-xs">
-                        <input
-                          type="file"
-                          class="sr-only"
-                          [disabled]="facade.working() || !writable()"
-                          (change)="onFileChosen(row.lang, $event)"
-                        />
-                        {{ 'admin.publications.issue.uploadFile' | transloco }}
-                      </label>
+                    @if (row.takesFile) {
+                      <div class="flex flex-wrap items-center gap-2">
+                        <label class="btn-secondary cursor-pointer text-xs">
+                          <input
+                            type="file"
+                            class="sr-only"
+                            [disabled]="facade.working() || !writable()"
+                            (change)="onFileChosen(row.lang, $event)"
+                          />
+                          {{ 'admin.publications.issue.uploadFile' | transloco }}
+                        </label>
 
-                      @if (row.uploaded && facade.curatable()) {
-                        <button
-                          type="button"
-                          class="link-button is-subtle text-xs"
-                          [disabled]="facade.working() || !writable()"
-                          (click)="clearFile(row.lang)"
-                        >
-                          {{ 'admin.publications.issue.clearFile' | transloco }}
-                        </button>
+                        @if (row.uploaded && facade.curatable()) {
+                          <button
+                            type="button"
+                            class="link-button is-subtle text-xs"
+                            [disabled]="facade.working() || !writable()"
+                            (click)="clearFile(row.lang)"
+                          >
+                            {{ 'admin.publications.issue.clearFile' | transloco }}
+                          </button>
+                        }
+                      </div>
+                      @if (oneFileForAll()) {
+                        <p class="text-xs text-fg-muted">
+                          {{
+                            'admin.publications.oneOff.detail.oneFileForAllLanguages' | transloco
+                          }}
+                        </p>
                       }
-                    </div>
+                    }
 
                     <!--
                     Refused before it was sent. The issue's languages share one
