@@ -1,7 +1,6 @@
 import { Component, computed, inject, signal } from '@angular/core';
 import { TranslocoPipe, TranslocoService, translateSignal } from '@jsverse/transloco';
 import { finalize } from 'rxjs';
-import { firingRunFailures } from '../../../../../shared/models/firing-run-result.model';
 import type { MenuItem } from '../../../../../shared/models/menu-item.model';
 import { Icon } from '../../../../../shared/icons/icon';
 import { Menu } from '../../../../../shared/components/menu/menu';
@@ -15,6 +14,7 @@ import { ErrorBanner } from '../../../../../shared/components/error-banner/error
 import { MenuTrigger } from '../../../../../shared/components/menu-trigger/menu-trigger';
 import { ProgressBar } from '../../../../../shared/components/progress-bar/progress-bar';
 import { ConfirmService } from '../../../../../shared/services/confirm.service';
+import { notifyFiringRun } from '../../../../../shared/utils/notify-firing-run';
 import {
   FiringSchedule,
   FiringSchedulesApiService,
@@ -169,19 +169,8 @@ export class FiringSchedulesPage {
       .updateFiringExercises()
       .pipe(finalize(() => this.updatingExercises.set(false)))
       .subscribe({
-        next: (result) => {
-          const count = firingRunFailures(result);
-          if (count === 0) {
-            this.notifications.success('admin.schedules.toast.exercisesStarted');
-          } else {
-            this.notifications.warn(
-              count === 1
-                ? 'schedule.toast.exercisesPartlyFailedOne'
-                : 'schedule.toast.exercisesPartlyFailed',
-              { count },
-            );
-          }
-        },
+        next: (result) =>
+          notifyFiringRun(this.notifications, result, 'admin.schedules.toast.exercisesStarted'),
         error: () => this.notifications.error('admin.schedules.toast.exercisesError'),
       });
   }

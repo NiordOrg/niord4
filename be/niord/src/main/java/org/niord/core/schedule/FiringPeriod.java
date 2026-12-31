@@ -44,6 +44,9 @@ import java.util.Date;
 @NamedQueries({
         @NamedQuery(name="FiringPeriod.findByArea",
                 query = "select distinct fp FROM FiringPeriod fp where fp.area = :area order by fp.fromDate, fp.toDate"),
+        @NamedQuery(name="FiringPeriod.findByAreaAndDates",
+                query = "select fp FROM FiringPeriod fp where fp.area = :area and fp.fromDate = :fromDate "
+                        + " and fp.toDate = :toDate"),
         @NamedQuery(name="FiringPeriod.findLegacyFiringPeriods",
                 query = "select distinct fp FROM FiringPeriod fp where fp.legacyId is not null order by fp.fromDate, fp.toDate"),
         // The periods of one day, as the schedule editor lists them. The lower bound is exclusive, so a period that

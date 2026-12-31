@@ -104,7 +104,9 @@ The time text and the subject come from the "message" dictionary (the entries
 
 *Update firing exercises...* in the action menu of the Firing Schedules page runs the same pass at
 once, for every active firing schedule, without asking first. Editors have the same action on the
-_Schedule_ page; theirs runs the firing schedule of their own domain only.
+_Schedule_ page; theirs runs the firing schedule of their own domain only. When some firing periods are in
+areas without a published firing area message, no firing exercise message is made for them, and the notice
+after the update says how many periods that is.
 
 [#adding-or-editing-a-firing-schedule]
 === Adding or Editing a Firing Schedule

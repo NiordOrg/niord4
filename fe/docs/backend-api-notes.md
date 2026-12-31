@@ -284,6 +284,8 @@ are not wildcards) and `maxGroupCount` is kept within 1–50.
 - For a series that numbers its messages itself (`YEARLY`, `CONTINUOUS`) `number` and `shortId` in the body are
   ignored. For the others `shortId` is the editor's; giving a message that is public already one that a public
   message of another series has is a `400`.
+- A `PUT` that would take the `shortId`, or the title in every language, from a published message is a `400` with
+  the reason; one that lacks it already is saved.
 
 **Verify and Publish** (`PUT /messages/message/{id}/status`, `PUT /messages/update-statuses`) are refused with a
 `409` whose `refusals` list each message and its reasons, by code: `NO_TITLE`, `MANDATORY_PROMULGATION_OFF` (with
@@ -821,12 +823,14 @@ inactive schedule counts.
 domain with its periods for **one day**; `date` is epoch milliseconds, `area` repeats once per selected
 subtree and narrows the domain's areas, and `lang` drives the returned area descriptions. `PUT /firing-schedules/firing-area-periods?date=&lang=`
 saves one area's periods for that day; it answers 400 for an area outside the domain's, and 409, with
-nothing changed, when a period sent with an id is not (or no longer) a stored period of the area.
+nothing changed, when a period sent with an id is not (or no longer) a stored period of the area, or when a new
+or changed period has the same start and end as another of the area.
 `PUT /firing-schedules/update-firing-exercises` regenerates the firing-exercise messages of the session
 domain's schedule, or, for a system administrator in any domain, of every active schedule. It is the
 same job the server runs on an hourly schedule across every active firing schedule, so it is a re-run rather than a one-way action ([features/schedule.md](features/schedule.md)).
-It answers 200 when the run has finished, with `{ failedSchedules, failedAreas, failedCancellations }`
-(all 0 for a clean run); each schedule runs under a lock, so a call during another run of the same
+It answers 200 when the run has finished, with `{ failedSchedules, failedAreas, failedCancellations,
+periodsWithoutMessage }`. The first three are what the run could not do (all 0 for a clean run); the last counts the
+periods ahead in areas without a published firing area message, for which no exercise is made; each schedule runs under a lock, so a call during another run of the same
 schedule waits for it. The `/firing-schedule/*` CRUD on the same resource is configuration and belongs to the
 sysadmin area.
 
