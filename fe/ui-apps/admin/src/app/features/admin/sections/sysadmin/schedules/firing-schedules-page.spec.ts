@@ -170,14 +170,12 @@ describe('FiringSchedulesPage', () => {
 
     cogItems(fixture)[0].command();
 
-    httpTesting
-      .expectOne('/rest/firing-schedules/update-firing-exercises')
-      .flush({
-        failedSchedules: 0,
-        failedAreas: 2,
-        failedCancellations: 1,
-        periodsWithoutMessage: 0,
-      });
+    httpTesting.expectOne('/rest/firing-schedules/update-firing-exercises').flush({
+      failedSchedules: 0,
+      failedAreas: 2,
+      failedCancellations: 1,
+      periodsWithoutMessage: 0,
+    });
     expect(notifications.warn).toHaveBeenCalledWith('schedule.toast.exercisesPartlyFailed', {
       count: 3,
     });
