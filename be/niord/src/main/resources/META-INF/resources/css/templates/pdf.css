@@ -67,6 +67,11 @@ body{
     padding:0;
 }
 
+/* The PDF renderer sets these in Courier by itself, which has the Western European characters only, as Helvetica */
+pre, code, tt, kbd, samp {
+    font-family: "Liberation Sans", Courier;
+}
+
 a {
     color: #000000;
     text-decoration: none;

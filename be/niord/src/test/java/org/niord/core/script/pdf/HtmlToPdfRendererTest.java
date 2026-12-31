@@ -369,6 +369,16 @@ public class HtmlToPdfRendererTest {
     }
 
     @Test
+    public void theSignsOfATextMarkedAsCodeArePrinted() throws Exception {
+        // The renderer's own style sheet sets these in the reader's Courier, which lacks the signs as Helvetica does
+        for (String tag : List.of("pre", "code", "tt", "kbd", "samp")) {
+            String text = tag + " " + LETTERS + " " + SIGNS;
+            String page = pageTexts(renderReport("<" + tag + ">" + text + "</" + tag + ">")).getFirst();
+            Assertions.assertTrue(page.contains(text), text + " is not in:\n" + page);
+        }
+    }
+
+    @Test
     public void theLinesOfAPrintedTextKeepTheHeightOfHelvetica() throws Exception {
         // The embedded font's own line height is another, which would change where every printed document breaks
         List<TextRun> runs = firstPageRuns(renderReport("<div>first</div><div><b>second</b></div><div>third</div>"));

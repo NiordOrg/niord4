@@ -100,7 +100,8 @@ _CSS Paged Media_. If you write or change report templates, read about it first,
 
 A template that sets a font should name `"Liberation Sans"` first: Niord embeds it in the PDF, and it has the signs
 that messages use, such as ≥, ≤, the minus sign and →. The style sheet `/css/templates/pdf.css`, which Niord's own report
-templates link to, already does so. _Helvetica_, _Times_ and _Courier_ also work, but have only the Western European
+templates link to, already does so, also for text marked as code. A template that does not link to it must name the font
+for `pre` and `code` too, which are otherwise set in _Courier_. _Helvetica_, _Times_ and _Courier_ also work, but have only the Western European
 characters. A character that the font lacks is left out of the PDF, also when a later font in the list has it, and a
 warning in the log names the characters left out and the font.
 
