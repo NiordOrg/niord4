@@ -232,7 +232,7 @@ admin page.
 A dictionary is a named store of entries; each entry has a `key`, one description per language
 carrying `value` and an optional `longValue`, plus an optional non-localized `atonFilter`. The page
 enumerates whatever names the database holds: `web`, `message`, `pdf`, `mail` and `template` are the
-stock set and a deployment may add others, but only `web` and `message` ever reach the UI. `pdf` and
+stock set and a deployment may add others, but only `web` and `message` ever reach the pages. `pdf` and
 `mail` back server-side rendering (PDF reports, e-mails); `template` is the value pool a LIST
 parameter type draws from, read by this application.
 
@@ -242,8 +242,9 @@ without a rebuild, and a Dictionary edit pushes into the running app without a p
 rules make that safe — an override that drops a `{{token}}` the compiled value carries is refused,
 a blank value never overrides, and a row the backend added itself and nobody has changed since
 (`asAdded`) does not mask the compiled text; all three are described in
-[../platform.md](../platform.md) → _The loader merges two sources_. Editing such a row makes it an
-override like any other.
+[../platform.md](../platform.md) → _The loader merges three layers_. Editing such a row makes it an
+override like any other. In a content-only language, which has no compiled text, an `asAdded` row is used
+too, and `template` is read as well.
 
 **Delete names the key's users.** Before the delete confirm opens, the page asks
 `key-users` for the key (see [../backend-api-notes.md](../backend-api-notes.md) → _Dictionaries_)

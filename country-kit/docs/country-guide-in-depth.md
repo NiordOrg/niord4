@@ -591,6 +591,10 @@ the pair of lines for a pack with a backend half, and the flag's line only for a
 without one. Set-up stages the pack's backend half and flag into `fe/.niord/packs/<lang>/`, and the
 copies take them into the jar ([The backend build](../README.md#the-backend-build)).
 
+For a content language the backend half also gives the editor the words it writes into a message in
+that language: `msg.time.*` (_Insert time_) and `term.and` (_Add sources…_). They reach published
+texts, so have a reader of the language accept them.
+
 ### The escape hatch
 
 **Advanced (optional).** When a pinned pack lacks a key the base product added, list the key in

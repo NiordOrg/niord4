@@ -708,8 +708,11 @@ Dictionary entries are the runtime override layer for UI text.
 - **The entries are read anonymously** (`GET /dictionaries/dictionary/{name}/entries`; the names, a whole
   dictionary and the exports take `sysadmin`), which is what lets the override fetch resolve before login and before the
   domain is known. The editing screen lives in the sysadmin area.
-- **Only two dictionaries reach the frontend**: `web` and `message`. `pdf` and `mail` are rendered
+- **Only two dictionaries reach the app's pages**: `web` and `message`. `pdf` and `mail` are rendered
   server-side, and `template` is the value pool for LIST parameter types — none of them are UI text.
+  `template` is fetched as well for a content language the build has no bundle for, because it holds
+  words the editor writes into a message (`term.and`); see [platform.md](platform.md) → _The loader
+  merges three layers_.
 - **Their keys are a flat keyspace shared with the compiled translation bundle.** An override matches by
   exact key; a key that does not exist in the bundle overrides nothing, silently.
 - **An override must preserve every interpolation token**, or it is refused and the compiled value
@@ -718,8 +721,8 @@ Dictionary entries are the runtime override layer for UI text.
 - **`asAdded: true` on a translation** of `GET /dictionaries/dictionary/{name}/entries` means its value
   still equals what the backend's start-up added or adopted; the property is sent only when true and
   ignored on input. Such a translation does not override, and the key does not fall through to another
-  language (see [platform.md](platform.md) → _The loader merges two sources_). An older backend sends no
-  flag, which counts as false.
+  language (see [platform.md](platform.md) → _The loader merges three layers_). An older backend sends no
+  flag, which counts as false. In a language the build has no bundle for, the flag is not looked at.
 - **`GET /dictionaries/dictionary/{name}/key-users?key=`** (SYSADMIN, as delete is) answers who uses a
   key: `templates` (the script resource paths whose content names the key, sorted), `prefix` (the
   runtime-built prefix such as `msg.status.` the scan also used, when the key has one; absent otherwise), `readers` (ids of

@@ -134,4 +134,57 @@ describe('DictionaryOverridesService', () => {
 
     expect(result).toEqual({ 'msg.status.DRAFT': 'Draft' });
   });
+
+  describe('for a content language', () => {
+    function fetchFrench(dictionaries: Record<'template' | 'web' | 'message', unknown[]>) {
+      const { service, httpTesting } = setup();
+      let result: Record<string, string> | undefined;
+      service.fetchForContentLanguage('fr', 'da').subscribe((r) => (result = r));
+      for (const [name, entries] of Object.entries(dictionaries)) {
+        httpTesting.expectOne(`/rest/dictionaries/dictionary/${name}/entries`).flush(entries);
+      }
+      return result;
+    }
+    const added = (lang: string, value: string) => ({ lang, value, asAdded: true });
+    const edited = (lang: string, value: string) => ({ lang, value });
+
+    it('takes a value in the language also while it is as start-up added it', () => {
+      expect(
+        fetchFrench({
+          template: [{ key: 'a', descs: [added('da', 'A-da'), added('fr', 'A-fr')] }],
+          web: [{ key: 'b', descs: [added('da', 'B-da'), added('fr', 'B-fr')] }],
+          message: [{ key: 'c', descs: [added('da', 'C-da'), edited('fr', 'C-fr')] }],
+        }),
+      ).toEqual({ a: 'A-fr', b: 'B-fr', c: 'C-fr' });
+    });
+
+    it("takes another language only from an edited row of the pages' dictionaries", () => {
+      expect(
+        fetchFrench({
+          template: [{ key: 'a', descs: [edited('da', 'A-da')] }],
+          web: [
+            { key: 'b', descs: [added('da', 'B-da')] },
+            { key: 'c', descs: [edited('da', 'C-da'), { lang: 'fr', value: ' ' }] },
+          ],
+          message: [],
+        }),
+      ).toEqual({ c: 'C-da' });
+    });
+
+    it('puts an edited value before an added one, and either before another language', () => {
+      expect(
+        fetchFrench({
+          template: [
+            { key: 'a', descs: [edited('fr', 'edited')] },
+            { key: 'b', descs: [added('fr', 'added')] },
+          ],
+          web: [
+            { key: 'a', descs: [added('fr', 'added')] },
+            { key: 'b', descs: [edited('da', 'dansk')] },
+          ],
+          message: [],
+        }),
+      ).toEqual({ a: 'edited', b: 'added' });
+    });
+  });
 });
