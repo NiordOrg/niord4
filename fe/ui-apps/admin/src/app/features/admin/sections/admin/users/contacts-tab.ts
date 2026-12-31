@@ -101,7 +101,7 @@ export class ContactsTab {
       .pipe(debounceTime(ADMIN_TEXT_FILTER_DEBOUNCE_MS), takeUntilDestroyed())
       .subscribe((value) => this.commitFilter(value));
     this.search();
-    this.runningSaves.rereadAfterEarlierSaves('contact', () => this.search());
+    this.runningSaves.rereadAfterEarlierSaves('contact', () => this.searchAfterSave());
   }
 
   protected onFilterInput(value: string): void {
@@ -206,6 +206,11 @@ export class ContactsTab {
   /** Closes the drawer of what was saved; one opened since stays, with what is typed in it. */
   protected onEditorSaved(saved: ContactEditorModel): void {
     this.editorModel.update((open) => (open === saved ? undefined : open));
+    this.searchAfterSave();
+  }
+
+  /** The rows stay on the screen while the search runs, so they are marked as from before the save. */
+  private searchAfterSave(): void {
     this.rowsOutdated.set(true);
     this.search();
   }

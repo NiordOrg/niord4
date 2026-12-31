@@ -268,4 +268,49 @@ describe('ContactsTab', () => {
       },
     });
   });
+
+  it('opened anew while a save runs, Edit contact waits until the list has been read after it', () => {
+    const { fixture, httpTesting } = setup();
+    const before = answer('a@example.org');
+    const contactsTab = fixture.debugElement.query(By.directive(ContactsTab));
+    contactsTab.componentInstance.search();
+    searchFor(httpTesting, undefined).flush(before);
+    fixture.detectChanges();
+    const edit = (tab: ComponentFixture<Host>) =>
+      (tab.nativeElement as HTMLElement).querySelector<HTMLButtonElement>(
+        'button[aria-label="admin.users.contacts.editContact"]',
+      )!;
+    edit(fixture).click();
+    fixture.detectChanges();
+    httpTesting.expectOne('/rest/mailing-lists/search?contactEmail=a@example.org').flush([]);
+    const editor = contactsTab.query(By.directive(ContactEditor)).componentInstance;
+    editor.form.name().value.set('Anne');
+    editor.save();
+    const save = httpTesting.expectOne(`/rest/contacts/contact/${before.data[0].id}`);
+    fixture.destroy();
+
+    const later = TestBed.createComponent(Host);
+    later.detectChanges();
+    httpTesting.expectOne('/rest/mailing-lists/search?lang=en').flush([]);
+    searchFor(httpTesting, undefined).flush(before);
+    later.detectChanges();
+    expect(edit(later).getAttribute('aria-disabled')).toBe('true');
+
+    save.flush({});
+    later.detectChanges();
+    expect(edit(later).getAttribute('aria-disabled')).toBe('true');
+
+    // The rows on the screen are still those from before the save when the list cannot be read.
+    searchFor(httpTesting, undefined).flush('down', { status: 502, statusText: 'Bad Gateway' });
+    later.detectChanges();
+    expect(edit(later).getAttribute('aria-disabled')).toBe('true');
+
+    later.debugElement.query(By.directive(ContactsTab)).componentInstance.search();
+    searchFor(httpTesting, undefined).flush({
+      ...before,
+      data: [{ ...before.data[0], name: 'Anne' }],
+    });
+    later.detectChanges();
+    expect(edit(later).hasAttribute('aria-disabled')).toBe(false);
+  });
 });

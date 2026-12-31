@@ -225,8 +225,9 @@ admin page.
   areas and cancellations it could not do and of periods in areas without a published firing area
   message: a clean run toasts success, any failure a warning with their sum, and such periods a warning
   with their number. The row is disabled while the request runs.
-- A refused save or delete toasts the backend's reason. A domain has one firing schedule at most:
-  creating a second one, and moving a schedule onto a domain that has one, are both answered 409.
+- A saved schedule toasts `admin.schedules.toast.saved`; a refused save or delete toasts the backend's
+  reason. A domain has one firing schedule at most: creating a second one, and moving a schedule onto
+  a domain that has one, are both answered 409.
 - The form is locked while its save runs, because the answer closes the drawer.
 
 ---
@@ -716,7 +717,7 @@ The value control is chosen from the setting's declared `type` by **exact, case-
 - The backend refuses a value the setting does not take (400): an address, the mail filter, a number
   outside its range, a `${...}` token. The error toast then carries the backend's sentence, and the
   drawer stays open.
-- A successful save is deliberately silent — no toast, unlike other sections. A failed save shows an
+- A successful save toasts `admin.settings.toast.saved` and closes the drawer. A failed save shows an
   error and keeps the drawer open. Every close path, Cancel included, refetches the list.
 - The drawer edits a **deep copy** of the row, so the list is never mutated before a save lands.
 
