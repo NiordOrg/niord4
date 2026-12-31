@@ -105,6 +105,11 @@ properties. The defaults suit a database volume of 10 GiB; a larger or smaller o
 | `niord.batch.upload-limit`     | `500MB` | the files in the batch job folder, together: above it an uploaded import file or batch set is refused |
 | `niord.batch.upload-min-free`  | `256MB` | the space such an upload leaves free on the volume of the home folder                                 |
 
+The header of a request (its address, with the text of a search, the access token and the page it
+came from, together) takes at most 32 KB: `server.max-http-request-header-size`. The chart's proxy
+takes an address of up to 16 KB (`large_client_header_buffers` in its nginx configuration). Another
+proxy in front of Niord needs room for the same, or a long text filter is refused there.
+
 ## If the sysadmin pages are out of reach
 
 The administration app grants a role from the Keycloak client of the domain chosen in the menu, and
