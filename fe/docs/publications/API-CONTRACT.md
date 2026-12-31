@@ -58,6 +58,7 @@ the history stays readable — which is only safe if a reader knows the amendmen
 | [Amendments — 2026-12-30 (drafts, running numbers and new editions)](#amendments--2026-12-30-drafts-running-numbers-and-new-editions) | a draft one-off is activated by its release (I16, I15) · every new issue has an `edition`, and a running edition number counts · a new edition without a cadence keeps the earlier name |
 | [Amendments — 2026-12-31 (documents, warnings and the public order)](#amendments--2026-12-31-documents-warnings-and-the-public-order) | **400 `FILE_NOT_PDF`** on I24 · the last document given is the one served · no `CANCELLED_BUT_DATE_ALIVE` for a message over by the cut-off in a series without the liveness rule · a compilation's missing source periods after the last source issue · `SETTINGS_CHANGED` · the public list's order within one moment |
 | [Amendments — 2026-12-31 (what a release does)](#amendments--2026-12-31-what-a-release-does-and-one-file-for-every-language) | `languageSpecific = false`: one file is enough, and every language answers with its address · the checklist's **`release`** (names, whether a next issue opens) · an audit entry's **`message`** · `RECOVERED` only for a bound read from the archive · **`requiredFileName`** on `FILE_NAME_IMMUTABLE` · **I15** takes `lang` · an amendment archives no uploaded document · a preview is numbered as the release at its instant |
+| [Amendments — 2026-12-31 (the planned cut-off and new editions)](#amendments--2026-12-31-the-planned-cut-off-and-new-editions) | the planned cut-off is the series' next scheduled time, on every surface that names one · a new edition gets the period of the issue it replaces, and `ISSUE_INTERVAL_OVERLAP` lets exactly that pair through |
 | [Amendments — 2026-12-30 (publication texts)](#amendments--2026-12-30-what-the-publication-pages-say) | `OneOffVo.publishedAt` (read-only) · the draft warning **`NO_PERIOD_START`** for a series that selects no messages · a preview's history entry names the person |
 | [Amendments — 2026-11-13 (the error hunt's fix stage)](#amendments--2026-11-13-the-error-hunts-fix-stage) | **400 `FILE_NAME_TAKEN`** on I24 and the RETIRED issue's in-place upload · I21's optional `{ at }` and **400 `INVALID_INSTANT`** · I6's `MISSED` membership · I30 `publishedSinceRelease` · **400 `LINK_INVALID`** · a repeated New edition answers with the open successor · a database race answers `STALE_VERSION` · C-4 at activation and in the series import |
 
@@ -2152,7 +2153,8 @@ so does the public API.
 | **3 · New edition, the name** | In a series without a cadence the new edition gets the superseded issue's name, per language; before, it got the series' name. A series' name pattern still names it at the publish, unless the name was typed by hand. |
 
 **What does not change.** No endpoint, no path, no tier, no code. A new edition's interval stays empty in a series
-without a cadence.
+without a cadence. *Superseded 2026-12-31 for a series whose issues tile — see "the planned cut-off and new
+editions".*
 
 ## Amendments — 2026-12-31 (documents, warnings and the public order)
 
@@ -2182,3 +2184,14 @@ without a cadence.
 | **9 · I21, the numbers** | A preview is numbered as a release at the same instant would number the issue: the report's `week`, `weekTo`, `weeks`, `year`, `yearNumber` and `weekNumber`, and the issue's name on its front page. Before, they followed the planned cut-off while the file name followed the instant. The issue itself is not renumbered. |
 
 **What does not change.** No path, no tier, no code, no status.
+
+## Amendments — 2026-12-31 (the planned cut-off and new editions)
+
+| Item | Amendment |
+|---|---|
+| **1 · The planned cut-off** | It is the series' next scheduled time (nominal weekday, day of the month, month and time, in the owner domain's zone) after the cut-off the period starts at, or the scheduled time after that one where the period would be shorter than half a normal one. Before, it was that cut-off plus one period. A series whose schedule is not complete keeps that. The rule gives `intervalTo` of the issue a release opens (**I16**), of **I7** and of the draft (**S12**), the periods of the missing and upcoming rows (**I5**), and `expectedPublicTo`. An issue that is already open keeps its `intervalTo`. |
+| **2 · New edition, the period** | Where issues tile (`PUBLISHED_IN_INTERVAL` and `COMPILED_FROM_SOURCE`), the edition gets the superseded issue's `intervalFrom`, and its cut-off as `intervalTo`, with their sources; an `intervalFrom` in the body still wins. Before, both were empty. An `IN_FORCE_AT_CUTOFF` edition still has neither. |
+| **3 · `ISSUE_INTERVAL_OVERLAP`** | An edition may start inside the period of the issue it supersedes, and of the ones that issue superseded in turn. Every other published issue still refuses it, and every other issue is still refused by those. |
+| **4 · I16, the public window of an edition** | Where issues tile and the edition's cut-off is not after the superseded issue's, the hand-over is the moment of the release: `publicFrom = publishedAt` on the edition, and `publicTo = publishedAt - 1 ms` on the superseded issue. A superseded issue whose window has ended, or was given an end by hand, keeps it. A window set by hand on the edition is kept, and a compilation's window is still the period it covers. The next issue's release ends the edition's window, not the superseded issue's. |
+
+**What does not change.** No endpoint, no path, no tier, no field, no code, no stored data.

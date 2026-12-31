@@ -375,7 +375,7 @@ public class IssuePublishService extends BaseService {
         }
 
         // --- 13. CAP the predecessor --------------------------------------
-        if (!compilation) {
+        if (!compilation && !takeOverFromReplaced(issue, series, stamp, request.actor())) {
             capPredecessor(issue, series, stamp, request.actor());
         }
 
@@ -1671,14 +1671,19 @@ public class IssuePublishService extends BaseService {
      * replace a withdrawn one whose stamp lay a few hours later got a window
      * ending at that stamp, so the period it was created to cover stayed empty on
      * the public site while the row said PUBLISHED.
+     *
+     * NOR DOES THE ISSUE A NEW EDITION REPLACES, where issues tile: it is of the
+     * same period, and {@link #takeOverFromReplaced} ends its window instead.
      */
     private void capSelfAgainstSuccessor(PublicationIssue issue, PublicationSeries series, User actor) {
         List<PublicationIssue> laters = em.createQuery(
                         "SELECT i FROM PublicationIssue i WHERE i.series = :s AND i.status IN :st "
+                                + "AND i.id NOT IN :own "
                                 + "AND i.cutoffStampedAt > :stamp ORDER BY i.cutoffStampedAt ASC",
                         PublicationIssue.class)
                 .setParameter("s", series)
                 .setParameter("st", COVERING_STATUSES)
+                .setParameter("own", IssueLifecycleService.ofTheSamePeriod(issue))
                 .setParameter("stamp", issue.getCutoffStampedAt())
                 .setMaxResults(1)
                 .getResultList();
@@ -1688,6 +1693,35 @@ public class IssuePublishService extends BaseService {
             issue.setPublicTo(cappedAt);
             audit.visibilityCapped(issue, actor, cappedAt, laters.get(0));
         }
+    }
+
+    /**
+     * Step 13 for a new edition, where issues tile, whose cut-off is not after that of the issue it replaces.
+     *
+     * The replaced issue was the current one until now, and its window opened at or after the edition's cut-off, so
+     * no cut-off can part the two: the hand-over is the moment of the release. A replaced issue whose window has
+     * ended, or was given an end by hand, keeps it. The issue before the two was capped by the replaced one.
+     *
+     * @return whether this was such an edition, so the caller has no predecessor to cap
+     */
+    private boolean takeOverFromReplaced(PublicationIssue issue, PublicationSeries series, Date stamp, User actor) {
+        PublicationIssue replaced = issue.getSupersedes();
+        if (replaced == null || !IssueLifecycleService.tiles(series) || replaced.getStatus() != IssueStatus.PUBLISHED
+                || replaced.getCutoffStampedAt() == null || stamp.after(replaced.getCutoffStampedAt())) {
+            return false;
+        }
+        Date released = issue.getPublishedAt();
+        Date ends = replaced.getPublicTo();
+        boolean setByHand = replaced.getPublicWindowSource() == PublicWindowSource.MANUAL;
+        if (ends == null || (!setByHand && !ends.before(released))) {
+            Date cappedAt = new Date(released.getTime() - 1);
+            replaced.setPublicTo(cappedAt);
+            if (issue.getPublicWindowSource() != PublicWindowSource.MANUAL) {
+                issue.setPublicFrom(released);
+            }
+            audit.visibilityCapped(replaced, actor, cappedAt, issue);
+        }
+        return true;
     }
 
     /**
@@ -1702,11 +1736,20 @@ public class IssuePublishService extends BaseService {
      * window a row still holds rather than about the period it covers. Skipping it
      * would carry the search back to the published issue before and re-open that
      * older window across the withdrawn period.
+     *
+     * WHERE ISSUES TILE, AN ISSUE THAT HAS BEEN REPLACED DOES NOT COUNT, although its cut-off may be
+     * the later one or the same: its window ended when the edition took over, and
+     * the edition is the one that still has to be closed.
      */
     private void capPredecessor(PublicationIssue issue, PublicationSeries series, Date stamp, User actor) {
+        String notReplaced = !IssueLifecycleService.tiles(series) ? ""
+                : "AND NOT EXISTS (SELECT e.id FROM PublicationIssue e WHERE e.supersedes = i "
+                        + "AND e.status IN :st AND e.id <> " + issue.getId() + " AND e.cutoffStampedAt < :stamp) ";
         List<PublicationIssue> earlier = em.createQuery(
                         "SELECT i FROM PublicationIssue i WHERE i.series = :s AND i.status IN :st "
-                                + "AND i.cutoffStampedAt < :stamp ORDER BY i.cutoffStampedAt DESC",
+                                + "AND i.cutoffStampedAt < :stamp "
+                                + notReplaced
+                                + "ORDER BY i.cutoffStampedAt DESC",
                         PublicationIssue.class)
                 .setParameter("s", series)
                 .setParameter("st", WINDOWED_STATUSES)

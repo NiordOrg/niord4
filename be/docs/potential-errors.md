@@ -1425,6 +1425,8 @@ code by the developer or the checker of the cluster named; most were not run.
 - **Location:** `org/niord/core/publication/series/IssueLifecycleService.java` (New edition).
 - **Description:** since 2026-11-13 New edition answers with the open successor while one is OPEN. Once that
   successor is PUBLISHED, New edition on the predecessor makes another "edition 2" beside the published one.
+  A series that selects its messages by period refuses it (`ISSUE_INTERVAL_OVERLAP`), because the published
+  edition covers that period; a series without periods still makes it.
 - **Why it looks wrong:** two editions of the same number for one issue.
 - **Exposed by:** the error hunt's fix stage, 2026-11-13, cluster B24 (the plan's named risk; not run).
 - **Severity:** Low. Fix: refuse New edition on an issue that a published edition already supersedes, or make the

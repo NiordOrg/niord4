@@ -496,6 +496,44 @@ public class IssueListWireTest {
         assertEquals(wed(51), row(result, "first").getExpectedPublicTo());
     }
 
+    /** After a release ten hours late the week is still planned from Wednesday noon to Wednesday noon. */
+    @Test
+    public void theForecastFollowsTheSchedule() {
+        PublicationSeries active = series(SeriesStatus.ACTIVE, SeriesCadence.WEEKLY,
+                TimeRelation.PUBLISHED_IN_INTERVAL);
+        active.setNominalCutoffDay(CutoffDay.WEDNESDAY);
+        active.setNominalCutoffTime("12:00");
+        Date late = new Date(wed(51).getTime() + 10 * 3600_000L);
+
+        IssueListResultVo result = IssueListService.build(active, newestFirst(open(active, "next", late)), wed(51));
+
+        assertEquals(late, row(result, "next").getExpectedPublicFrom());
+        assertEquals(wed(52), row(result, "next").getExpectedPublicTo());
+    }
+
+    /**
+     * An open edition for the period of the issue it replaces says nothing about when that issue stops being current.
+     *
+     * Its planned cut-off is the replaced issue's own, which is where that issue's public period began.
+     */
+    @Test
+    public void anEditionForTheSamePeriodForecastsNoPublicPeriod() {
+        PublicationSeries active = series(SeriesStatus.ACTIVE, SeriesCadence.NONE,
+                TimeRelation.PUBLISHED_IN_INTERVAL);
+        for (List<String> ids : List.of(List.of("a", "b"), List.of("b", "a"))) {
+            PublicationIssue before = published(active, "before", wed(49));
+            PublicationIssue replaced = published(active, ids.get(0), wed(50));
+            PublicationIssue edition = open(active, ids.get(1), wed(50));
+            edition.setSupersedes(replaced);
+
+            IssueListResultVo result = IssueListService.build(active, newestFirst(before, replaced, edition), wed(51));
+            for (String publicId : List.of("before", "a", "b")) {
+                assertNull(row(result, publicId).getExpectedPublicFrom(), publicId + " forecasts a start");
+                assertNull(row(result, publicId).getExpectedPublicTo(), publicId + " forecasts an end");
+            }
+        }
+    }
+
     /**
      * A compilation expects the period it covers, and its released edition expects
      * no end from the next one.

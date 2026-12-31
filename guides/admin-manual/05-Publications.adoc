@@ -64,7 +64,8 @@ An issue carries four moments, and it helps to keep them apart:
 
 | Cut-off
 | The instant at which it is decided which messages are in the issue. While the issue is open, its
-  _Planned cut-off_ is only a plan; the cut-off is stamped when you publish.
+  _Planned cut-off_ is only a plan; the cut-off is stamped when you publish. In a series with a
+  schedule the plan is the next scheduled time (see <<publication-planned-cutoff>>).
 
 | Published
 | When somebody pressed _Publish_ and the issue went out.
@@ -340,7 +341,8 @@ image::PublicationSeriesFrequency.png[Series Settings: Frequency & Naming, 502]
 | Nominal cut-off time, Cut-off weekday, Cut-off month, Cut-off day of month
 | The planned schedule: the time of day and, depending on the frequency, the weekday, the day of
   the month and the month on which a period normally closes. The actual cut-off is stamped when an
-  issue is published, and the next issue starts exactly there.
+  issue is published, and the next issue starts exactly there and is planned by this schedule (see
+  <<publication-planned-cutoff>>).
 
 | Release
 | How an issue goes out. _Manual gate_: the issue is prepared automatically, but only goes out
@@ -520,6 +522,25 @@ create it, for example that the period does not start where the previous issue c
 series that lists what is in force at the cut-off, that the period has no start, or, for a series
 of uploads, links or references, that only the cut-off is kept and not the start. Click _Create
 issue_ to create it.
+
+[#publication-planned-cutoff]
+==== When the Next Issue Is Planned to Close
+
+The next issue is planned to close at the series' next scheduled time after the cut-off of the issue
+just published. If that would make its period shorter than half a normal one, the scheduled time after
+it is taken instead. A series without a complete schedule plans the next issue one period (a day, a
+week, a month or a year) after that cut-off.
+
+* A weekly series is scheduled for Wednesday at 12:00, and this week's issue is published late, on
+  Wednesday at 21:58. The next issue starts at 21:58 and is planned to close the following Wednesday
+  at 12:00.
+* A yearly series is scheduled for 1 January at 00:00, and an edition is published two days early, on
+  30 December 2026 at 22:16. 1 January 2027 is only two days away, so the next edition is planned to
+  close on 1 January 2028 at 00:00.
+
+The issue that opens by itself, the proposal in the _New issue_ dialog and the _Missing_ and _Upcoming_
+rows all follow this rule. An issue that is already open keeps the planned cut-off it has; change it
+with _Edit_ (see <<publication-issue-edit>>).
 
 [#publication-issue]
 === Working on an Open Issue
@@ -797,9 +818,13 @@ _Publication actions_ the other actions:
 image::PublicationAmendDialog.png[Amend Issue, 340]
 * *New edition* creates a new, open issue linked to this one, with the next edition number and
   this issue's name. If the series has a name suggestion pattern, the pattern names the new edition
-  when it is published, unless this issue's name was typed by hand. Its content period is empty: the
-  cut-off is set when you publish it. This issue stays the current one on the public site until
-  then. _New edition_ is not offered on a series that opens its next issue by itself, nor on a
+  when it is published, unless this issue's name was typed by hand. In a series that selects the
+  messages published in the issue's interval, and in a compilation, the new edition takes over this
+  issue's content period: the same period start, with this issue's cut-off as its planned cut-off.
+  In any other series the content period is empty, and the cut-off is set when you publish the new
+  edition. This issue stays the current one on the public site until then. If the new edition's
+  cut-off is not later than this issue's, the new edition becomes the current one at the moment you
+  publish it. _New edition_ is not offered on a series that opens its next issue by itself, nor on a
   one-off publication.
 * *Withdraw* takes the issue off the public list, with a reason. Its file and links stay, so the
   messages that cite it keep working. A withdrawn issue offers *Reinstate*, which puts it back on
