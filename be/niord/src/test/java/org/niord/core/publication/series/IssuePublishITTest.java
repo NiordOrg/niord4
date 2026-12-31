@@ -19,6 +19,8 @@ package org.niord.core.publication.series;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.niord.core.message.Message;
 import org.niord.core.message.MessageSeries;
 import org.niord.core.message.Reference;
@@ -1753,6 +1755,49 @@ public class IssuePublishITTest extends ITTest {
         for (int n = 0; n < rows.size(); n++) {
             assertEquals(Integer.valueOf(n), rows.get(n).getSortIndex(), "the amended order is not dense from 0");
         }
+    }
+
+    /**
+     * The document has area headings when its messages are SORTED by area, whichever way the sort was decided: by the
+     * series, by its domain where the series names none, or by the default, areas, where neither does. The preview,
+     * the release and the amendment all ask the same. FAILS where the series' own value alone is asked: a series
+     * that leaves the order to its domain got a document in area order without the headings.
+     */
+    @ParameterizedTest
+    @CsvSource({
+            // the series' sort, the domain's sort, whether the document has area headings
+            ",,true",
+            ",AREA DESC,true",
+            ",PUBLISH_DATE DESC,false",
+            "AREA,PUBLISH_DATE DESC,true",
+            "PUBLISH_DATE,AREA ASC,false"
+    })
+    @Transactional
+    public void thedocumentHasAreaHeadingsWhenTheResolvedSortIsByArea(String seriesSort, String domainSort,
+                                                                      boolean headings) {
+        PublicationSeries s = series(SeriesCadence.WEEKLY, TimeRelation.PUBLISHED_IN_INTERVAL,
+                ReleaseMode.MANUAL_GATE, NextIssueCreation.MANUAL, SeriesStatus.ACTIVE);
+        s.setMessageSortBy(seriesSort);
+        s.getDomain().setMessageSortOrder(domainSort);
+        PublicationIssue i = issue(s, new Date(1_698_900_000_000L));
+        em.flush();
+
+        StubIssueRenderService.reset();
+        publishService.preview(i.getId());
+        assertEquals(headings, StubIssueRenderService.lastRequest().areaHeadings(), "the preview's area headings");
+
+        StubIssueRenderService.reset();
+        publishService.publish(i.getId(), new IssuePublishService.PublishRequest(
+                IssuePublishService.PublishRequest.ALL_WARNINGS, null, new Date(1_699_300_000_000L)));
+        em.flush();
+        assertEquals(headings, StubIssueRenderService.lastRequest().areaHeadings(), "the release's area headings");
+        assertEquals(headings, "AREA".equals(i.getSnapshotSortBy()),
+                "the headings and the sort the header records say different things");
+
+        StubIssueRenderService.reset();
+        publishService.amend(i.getId(), new IssuePublishService.AmendRequest(
+                IssuePublishService.PublishRequest.ALL_WARNINGS, null, "printed again"));
+        assertEquals(headings, StubIssueRenderService.lastRequest().areaHeadings(), "the amendment's area headings");
     }
 
     /** The uids of the given messages among an issue's frozen rows, in printed order. */

@@ -24,6 +24,8 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.function.Executable;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
+import org.niord.core.area.Area;
+import org.niord.core.area.AreaService;
 import org.niord.core.publication.PublicationCategory;
 import org.niord.core.publication.TestIds;
 import org.niord.core.publication.series.resolve.TimeRelation;
@@ -184,6 +186,9 @@ public class IssueRenderRealITTest extends ITTest {
 
     @Autowired
     ScriptResourceService scripts;
+
+    @Autowired
+    AreaService areaService;
 
     @PersistenceContext
     EntityManager em;
@@ -529,6 +534,42 @@ public class IssueRenderRealITTest extends ITTest {
                 assertTrue(text.contains("Title" + shortId + lang), shortId + " in " + lang + ":\n" + text);
             }
             assertFalse(text.contains("TitleNM-IT4"), text);
+        }
+    }
+
+    /**
+     * The weekly report's contents list names each area and links to its heading, which is where the page number is
+     * read from. A series that names no sort prints in the order of its domain, by area here, and its document has the
+     * heading each line of the contents list links to. FAILS without the headings: the lines of the contents list led
+     * nowhere, so they had no page number.
+     */
+    @Test
+    @Transactional
+    public void aSeriesThatFollowsItsDomainsSortHasTheHeadingsItsContentsListLinksTo() throws Exception {
+        ReportFixtures.ensure(reportService, ReportFixtures.NM_REPORT);
+        PublicationIssue issue = anIssueWithMembers(ReportFixtures.NM_REPORT);
+        issue.getSeries().getDomain().setMessageSortOrder("AREA ASC");
+        for (String name : List.of("Northwater", "Southwater")) {
+            Area template = new Area();
+            for (String lang : List.of("da", "en")) {
+                template.checkCreateDesc(lang).setName(name);
+            }
+            Message member = aMember("NM-" + name, Type.TEMPORARY_NOTICE, "");
+            Area area = areaService.createArea(template, null);
+            member.getAreas().add(area);
+            member.setArea(area);
+        }
+        em.flush();
+
+        List<IssuePreviewService.Preview> previews = publishService.preview(issue.getId());
+        assertEquals(2, previews.size());
+        for (IssuePreviewService.Preview preview : previews) {
+            String text = wholeText(Files.readAllBytes(preview.path()));
+            for (String name : List.of("Northwater", "Southwater")) {
+                long lines = text.lines().filter(line -> line.strip().matches("(\\d+\\.\\s*)?" + name)).count();
+                assertEquals(2, lines, name + " is not both in the contents list and a heading of the "
+                        + preview.lang() + " document:\n" + text);
+            }
         }
     }
 
