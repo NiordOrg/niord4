@@ -1573,13 +1573,31 @@ describe('EditorFacade', () => {
       expect(api.saveMessage.mock.calls[2][0].created).toBe('2026-01-02');
     });
 
-    it('an ID in use at the first save is refused as before', () => {
+    it('an ID in use at the first save is refused as before, however often Save is pressed', () => {
       const { facade, api } = setup({ editableResult: stored });
       facade.applyLoaded(fresh, { dirty: true });
-      api.saveMessage.mockImplementationOnce(inUse);
-      expect(save(facade).errors).toMatchObject([{ status: 409 }]);
-      expect(api.saveMessage).toHaveBeenCalledTimes(1);
+      for (const press of [1, 2, 3]) {
+        api.saveMessage.mockImplementationOnce(inUse);
+        expect(save(facade).errors).toMatchObject([{ status: 409 }]);
+        expect(api.saveMessage).toHaveBeenCalledTimes(press);
+        expect(api.saveMessage.mock.calls[press - 1][0].created).toBeUndefined();
+      }
       expect(api.editableDetails).not.toHaveBeenCalled();
+      expect(facade.hasUnsavedChanges()).toBe(true);
+    });
+
+    it('a stored message that could not be read is still found at a later save', () => {
+      const { facade, api } = setup({ editableResult: stored });
+      facade.applyLoaded(fresh, { dirty: true });
+      api.saveMessage.mockImplementationOnce(noAnswer);
+      save(facade);
+      api.saveMessage.mockImplementationOnce(inUse);
+      api.editableDetails.mockImplementationOnce(noAnswer);
+      expect(save(facade).errors).toHaveLength(1);
+
+      api.saveMessage.mockImplementationOnce(inUse);
+      expect(save(facade).errors).toEqual([]);
+      expect(api.saveMessage.mock.calls[3][0].created).toBe('2026-01-02');
     });
 
     it('what is typed is kept when the stored message cannot be read', () => {

@@ -1844,7 +1844,12 @@ export class EditorFacade implements OnDestroy {
     return this.api.saveMessage(message).pipe(
       catchError((refusal: unknown) => {
         const inUse = refusal instanceof HttpErrorResponse && refusal.status === 409;
-        if (message.created || !sentBefore || !inUse) {
+        if (message.created || !inUse) {
+          return throwError(() => refusal);
+        }
+        if (!sentBefore) {
+          // In use before this editor sent it: another message, which a later save must not overwrite.
+          this.firstSaves.delete(message.id);
           return throwError(() => refusal);
         }
         return this.api

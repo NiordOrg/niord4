@@ -405,7 +405,8 @@ renderer child component.
   it, got no answer. The working copy then has no `created`, and the next `POST` is refused with a 409 (the id is
   in use). `EditorFacade` remembers the ids it sent a first save for; for one of those it reads the message and
   sends the working copy as a `PUT`, with its own `editRepoPath` and `revision`: its uploaded files are there,
-  and the backend counts the revision itself. A 409 at the first save of an id stays a refusal.
+  and the backend counts the revision itself. A 409 at the first save of an id is another message's: it stays a
+  refusal, and the id is forgotten, so that a later save does not overwrite that message.
 - **Save waits for the adjusts.** The short id of a hand-numbered message, and the promulgations of a newly
   chosen type, are made by the adjust round-trip and stored as sent. So `save()` fires a debounced adjust at
   once, asks again for one that failed, and sends the message when the answer is merged. When the editor went
