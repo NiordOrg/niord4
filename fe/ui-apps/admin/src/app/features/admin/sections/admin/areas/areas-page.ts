@@ -2,6 +2,7 @@ import { Component, computed, inject, signal, viewChild } from '@angular/core';
 import { translateSignal } from '@jsverse/transloco';
 import { map, type Observable, tap } from 'rxjs';
 
+import { AuthFacade } from '../../../../../core/auth/facades/auth.facade';
 import { TicketedDownloadService } from '../../../../../core/auth/services/ticketed-download.service';
 import { DomainFacade } from '../../../../../core/domain/facades/domain.facade';
 import { Confirm } from '../../../../../shared/components/confirm/confirm';
@@ -64,6 +65,12 @@ export class AreasPage extends HierarchicalAdminPage<AreaRef, AreaEditorModel> {
   private readonly domain = inject(DomainFacade);
 
   private readonly importDialog = viewChild.required(JsonImportDialog);
+
+  private readonly isSysadmin = inject(AuthFacade).hasRole('sysadmin');
+  /** The import job's page, for those it opens for: it is in Sysadmin, which refuses everybody else. */
+  protected readonly importJobLink = computed(() =>
+    this.isSysadmin() ? '/sysadmin/batch/area-import' : undefined,
+  );
 
   protected readonly keyPrefix = 'admin.areas';
   protected readonly config = CONFIG;

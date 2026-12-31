@@ -25,6 +25,7 @@ import {
 import { AdminSectionPage } from '../../../shell/admin-section-page';
 import { createClientPager } from '../../../utils/client-pager';
 import { ADMIN_PAGE_SIZE } from '../../../utils/kit-constants';
+import { notifyRefusal } from '../../../utils/notify-refusal';
 import { ParamTypeEditor, ParamTypeEditorModel } from './param-type-editor';
 import { ParamTypesFacade } from './param-types.facade';
 
@@ -171,7 +172,13 @@ export class ParamTypesPage {
             this.notifications.success('admin.paramTypes.toast.deleted');
             this.facade.refresh();
           },
-          error: () => this.notifications.error('admin.paramTypes.toast.deleteError'),
+          error: (error: unknown) =>
+            notifyRefusal(
+              this.notifications,
+              error,
+              'admin.paramTypes.toast.deleteRefused',
+              'admin.paramTypes.toast.deleteError',
+            ),
         });
       },
     });

@@ -1,9 +1,10 @@
 import { NgTemplateOutlet } from '@angular/common';
+import { HttpErrorResponse } from '@angular/common/http';
 import { NO_ERRORS_SCHEMA, type Signal, signal, type WritableSignal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { Router } from '@angular/router';
 import { TranslocoPipe, TranslocoService } from '@jsverse/transloco';
-import { of } from 'rxjs';
+import { type Observable, of, throwError } from 'rxjs';
 import { describe, expect, it, vi } from 'vitest';
 
 import { LanguageService } from '../../../../core/main-shell/services/language.service';
@@ -44,6 +45,9 @@ interface ViewHandle {
   onDrawerConfirm(chosen: readonly SystemCategory[]): void;
   removeTemplate(index: number): void;
   execute(): void;
+  refreshPreview(): void;
+  readonly previewState: Signal<string>;
+  readonly previewRefusal: Signal<string | undefined>;
   isDirty(): boolean;
   onGeometryChanged(): void;
   onComputeAreas(): void;
@@ -72,7 +76,9 @@ function setup(options: {
   /** What the server answers for a fresh blank message (none by default). */
   serverBlank?: Message;
 }) {
-  const execute = vi.fn(() => of(options.executeResult ?? ({ id: '', mainType: 'NW' } as Message)));
+  const execute = vi.fn(
+    (): Observable<Message> => of(options.executeResult ?? ({ id: '', mainType: 'NW' } as Message)),
+  );
   const templatesApi = { parameterTypes: () => of([]), execute };
   const getTemplateDetails = vi.fn(() => of(options.hydrated ?? []));
   const categoriesApi = { getTemplateDetails };
@@ -831,6 +837,58 @@ describe('TemplateExecutionView running a template again', () => {
     expect(facade.templateExecuted).not.toHaveBeenCalled();
     expect(navigate).not.toHaveBeenCalled();
     expect(handle.canExecute()).toBe(true);
+  });
+
+  describe('templates the server refuses to run', () => {
+    const detail = 'At most 20 templates can be executed at a time';
+    const refused = () =>
+      throwError(() => new HttpErrorResponse({ status: 400, error: { status: 400, detail } }));
+
+    it('Execute shows the reason of the server and stays on the page', () => {
+      const { handle, execute, navigate, notifyError } = setup({
+        seed: { message: message([10]), returnUrl: '/editor/edit', blank: false },
+        hydrated: [light],
+      });
+      execute.mockImplementation(refused);
+
+      handle.execute();
+
+      expect(notifyError).toHaveBeenCalledExactlyOnceWith('editor.template.error.executeRefused', {
+        detail,
+      });
+      expect(navigate).not.toHaveBeenCalled();
+      expect(handle.canExecute()).toBe(true);
+    });
+
+    it('Execute keeps the plain text for a server fault', () => {
+      const { handle, execute, notifyError } = setup({
+        seed: { message: message([10]), returnUrl: '/editor/edit', blank: false },
+        hydrated: [light],
+      });
+      execute.mockImplementation(() =>
+        throwError(() => new HttpErrorResponse({ status: 500, error: { detail: 'raw text' } })),
+      );
+
+      handle.execute();
+
+      expect(notifyError).toHaveBeenCalledExactlyOnceWith('editor.template.error.execute');
+    });
+
+    it('the preview shows the reason, until a preview goes through again', () => {
+      const { handle, execute } = setup({
+        seed: { message: message([10]), returnUrl: '/editor/edit', blank: false },
+        hydrated: [light],
+      });
+      execute.mockImplementation(refused);
+      handle.refreshPreview();
+      expect(handle.previewState()).toBe('error');
+      expect(handle.previewRefusal()).toBe(detail);
+
+      execute.mockImplementation(() => of({ id: '', mainType: 'NW' } as Message));
+      handle.refreshPreview();
+      expect(handle.previewState()).toBe('ready');
+      expect(handle.previewRefusal()).toBeUndefined();
+    });
   });
 
   it('Execute without a position goes through when the template still writes a text', () => {

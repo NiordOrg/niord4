@@ -6,6 +6,7 @@ import { TicketedDownloadService } from '../../../../../core/auth/services/ticke
 import { DomainFacade } from '../../../../../core/domain/facades/domain.facade';
 import { NotificationService } from '../../../../../core/notifications/notification.service';
 import { ConfirmService } from '../../../../../shared/services/confirm.service';
+import { provideFakeAuthFacade } from '../../../../../shared/testing/fake-auth';
 import { provideTestTransloco } from '../../../../../shared/testing/transloco-testing';
 import type { AreaRef } from '../../../../messages/models/messages-filter-params.model';
 import { MessagesAreaSortApiService } from '../../../../messages/services/api/messages-area-sort-api.service';
@@ -25,10 +26,11 @@ interface PageInternals {
   select: (node: AreaRef) => void;
   add: () => void;
   onEditorCancel: () => void;
+  importJobLink: () => string | undefined;
   cogItems: () => { label?: string; separator?: boolean; command?: () => void }[];
 }
 
-function setup() {
+function setup(auth: { sysadmin?: boolean } = {}) {
   const facadeStub = {
     areas: () => [] as readonly AreaRef[],
     loading: () => false,
@@ -44,6 +46,7 @@ function setup() {
   TestBed.configureTestingModule({
     providers: [
       provideTestTransloco(),
+      provideFakeAuthFacade(auth),
       {
         provide: AreasAdminApiService,
         useValue: {
@@ -96,6 +99,15 @@ function setup() {
     openTicketed,
   };
 }
+
+describe('AreasPage import', () => {
+  it.each([
+    { role: 'an administrator', sysadmin: false, link: undefined },
+    { role: 'a system administrator', sysadmin: true, link: '/sysadmin/batch/area-import' },
+  ])('offers $role the job page: $link', ({ sysadmin, link }) => {
+    expect(setup({ sysadmin }).page.importJobLink()).toBe(link);
+  });
+});
 
 describe('AreasPage cog menu', () => {
   it('"Export" opens the areas with a ticket of the user role', () => {

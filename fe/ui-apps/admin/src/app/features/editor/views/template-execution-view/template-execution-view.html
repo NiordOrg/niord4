@@ -133,7 +133,13 @@
           {{ 'editor.template.preview.updating' | transloco }}
         }
         @case ('error') {
-          <span class="text-danger">{{ 'editor.template.preview.failed' | transloco }}</span>
+          <span class="text-danger">
+            @if (previewRefusal(); as detail) {
+              {{ 'editor.template.preview.refused' | transloco: { detail } }}
+            } @else {
+              {{ 'editor.template.preview.failed' | transloco }}
+            }
+          </span>
         }
         @case ('ready') {
           {{ 'editor.template.preview.updated' | transloco }}

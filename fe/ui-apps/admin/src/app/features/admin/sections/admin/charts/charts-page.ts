@@ -1,5 +1,6 @@
 import { Component, computed, inject, signal, viewChild } from '@angular/core';
 import { TranslocoPipe, TranslocoService, translateSignal } from '@jsverse/transloco';
+import { AuthFacade } from '../../../../../core/auth/facades/auth.facade';
 import type { MenuItem } from '../../../../../shared/models/menu-item.model';
 import { Menu } from '../../../../../shared/components/menu/menu';
 
@@ -22,6 +23,7 @@ import { Chart, ChartsAdminApiService } from '../../../services/api/charts-admin
 import { AdminSectionPage } from '../../../shell/admin-section-page';
 import { createClientPager } from '../../../utils/client-pager';
 import { ADMIN_PAGE_SIZE } from '../../../utils/kit-constants';
+import { notifyRefusal } from '../../../utils/notify-refusal';
 import { ChartEditor, ChartEditorModel } from './chart-editor';
 import { ChartsExtentLayer } from './charts-extent-layer';
 import { ChartsFacade } from './charts.facade';
@@ -66,6 +68,12 @@ export class ChartsPage {
   private readonly localeFormat = inject(LocaleFormatService);
 
   private readonly importDialog = viewChild.required(JsonImportDialog);
+
+  private readonly isSysadmin = inject(AuthFacade).hasRole('sysadmin');
+  /** The import job's page, for those it opens for: it is in Sysadmin, which refuses everybody else. */
+  protected readonly importJobLink = computed(() =>
+    this.isSysadmin() ? '/sysadmin/batch/chart-import' : undefined,
+  );
 
   protected readonly search = signal('');
 
@@ -143,7 +151,13 @@ export class ChartsPage {
             this.notifications.success('admin.charts.toast.deleted');
             this.facade.refresh();
           },
-          error: () => this.notifications.error('admin.charts.toast.deleteError'),
+          error: (error: unknown) =>
+            notifyRefusal(
+              this.notifications,
+              error,
+              'admin.charts.toast.deleteRefused',
+              'admin.charts.toast.deleteError',
+            ),
         });
       },
     });

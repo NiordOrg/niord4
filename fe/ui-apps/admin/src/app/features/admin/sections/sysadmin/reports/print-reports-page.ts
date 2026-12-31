@@ -23,6 +23,7 @@ import {
 import { AdminSectionPage } from '../../../shell/admin-section-page';
 import { createClientPager } from '../../../utils/client-pager';
 import { ADMIN_PAGE_SIZE } from '../../../utils/kit-constants';
+import { notifyRefusal } from '../../../utils/notify-refusal';
 import { ReportEditor, ReportEditorModel } from './report-editor';
 import { ReportsFacade } from './reports.facade';
 
@@ -137,7 +138,13 @@ export class PrintReportsPage {
             this.notifications.success('admin.reports.toast.deleted');
             this.facade.refresh();
           },
-          error: () => this.notifications.error('admin.reports.toast.deleteError'),
+          error: (error: unknown) =>
+            notifyRefusal(
+              this.notifications,
+              error,
+              'admin.reports.toast.deleteRefused',
+              'admin.reports.toast.deleteError',
+            ),
         });
       },
     });

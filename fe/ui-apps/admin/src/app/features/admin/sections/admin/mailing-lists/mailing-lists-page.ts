@@ -20,6 +20,7 @@ import { AdminSectionPage } from '../../../shell/admin-section-page';
 import { MailingListsApiService } from '../../../services/api/mailing-lists-api.service';
 import { createClientPager } from '../../../utils/client-pager';
 import { ADMIN_PAGE_SIZE } from '../../../utils/kit-constants';
+import { notifyRefusal } from '../../../utils/notify-refusal';
 import { MailingListEditor, type MailingListEditorModel } from './mailing-list-editor';
 import { MailingListRecipientsDrawer } from './mailing-list-recipients-drawer';
 import { MailingListsFacade } from './mailing-lists.facade';
@@ -154,7 +155,13 @@ export class MailingListsPage {
             this.notifications.success('admin.mailingLists.toast.deleted');
             this.facade.refresh();
           },
-          error: () => this.notifications.error('admin.mailingLists.toast.deleteError'),
+          error: (error: unknown) =>
+            notifyRefusal(
+              this.notifications,
+              error,
+              'admin.mailingLists.toast.deleteRefused',
+              'admin.mailingLists.toast.deleteError',
+            ),
         });
       },
     });

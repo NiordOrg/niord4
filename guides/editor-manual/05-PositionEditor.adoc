@@ -319,7 +319,8 @@ image::PositionTextEditor.png[The Edit as text dialog with an area and three nam
 
 The text is on the left, and a map on the right shows what Niord reads from it as you type. Below
 the text, Niord tells how many features it has read; when it cannot read the text, the text field
-gets a red frame. *Show examples* shows two examples of the format. *Save geometry* replaces all
+gets a red frame. A line may hold 2,000 characters and the whole text 500,000; above that, the dialog
+says "The text was not read:" with the reason. *Show examples* shows two examples of the format. *Save geometry* replaces all
 the positions with the ones in the text; it can be used once you have changed the text and Niord
 has read it. *Cancel* closes the dialog, asking first when you have changed the text. When you
 start from the *Positions* row, saving puts the positions straight into the message part, and you

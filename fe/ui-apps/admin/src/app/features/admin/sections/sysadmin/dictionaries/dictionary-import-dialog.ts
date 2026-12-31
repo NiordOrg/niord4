@@ -4,6 +4,7 @@ import { RouterLink } from '@angular/router';
 import { TranslocoPipe, TranslocoService } from '@jsverse/transloco';
 import type { Subscription } from 'rxjs';
 
+import { JOB_STARTED } from '../../../../../shared/api/import-answer';
 import { Dialog } from '../../../../../shared/components/dialog/dialog';
 import { ProgressBar } from '../../../../../shared/components/progress-bar/progress-bar';
 import {
@@ -13,7 +14,7 @@ import {
   DictionaryImportPreview,
   DictionaryKeyRef,
 } from '../../../services/api/dictionaries-api.service';
-import { backendReason, type ImportFailure, JOB_STARTED } from '../import-failure';
+import { backendReason, type ImportFailure } from '../import-failure';
 
 /** One line of an overwrite's table: a value the import would write, beside the deployment's. */
 interface OverwriteLine {

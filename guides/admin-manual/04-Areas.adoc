@@ -237,7 +237,8 @@ drafts, so generate them once.
 *Export…* in the _Area actions_ menu opens the whole area tree, as JSON, in a new browser tab, where
 you can save it as a file. *Import…* opens _Upload Areas File_: choose a JSON file, or drop it on
 the dialog. The file is imported by the batch job _area-import_ in the background; _Upload Result_
-shows the answer to the upload, and a system administrator can follow the job on the
+shows the answer to the upload, or why the file was refused. A system administrator also gets the
+link *View batch job*, which opens the job on the
 link:../sysadmin-manual/manual.html#batch-jobs[Batch Jobs] page.
 
 The file holds the root areas at its top level, and each area's sub-areas in its `children`. The

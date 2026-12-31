@@ -25,6 +25,7 @@ import { MAIN_TYPES, type MainType } from '../../../../../shared/models/main-typ
 import type { MessageType } from '../../../../messages/models/message.model';
 import { ScriptResourcesField } from '../../../components/script-resources-field/script-resources-field';
 import { PromulgationAdminApiService } from '../../../services/api/promulgation-admin-api.service';
+import { notifyRefusal } from '../../../utils/notify-refusal';
 import {
   PROMULGATION_ADMIN_PLUGINS,
   type PromulgationAdminPluginInputs,
@@ -283,9 +284,12 @@ export class PromulgationTypeEditor {
         );
         this.saved.emit();
       },
-      error: () => {
+      error: (error: unknown) => {
         this.saving.set(false);
-        this.notifications.error(
+        notifyRefusal(
+          this.notifications,
+          error,
+          'admin.promulgation.toast.saveRefused',
           add ? 'admin.promulgation.toast.createError' : 'admin.promulgation.toast.updateError',
         );
       },

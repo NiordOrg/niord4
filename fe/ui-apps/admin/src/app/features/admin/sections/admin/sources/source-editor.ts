@@ -25,6 +25,7 @@ import {
   SourcesApiService,
 } from '../../../../messages/services/api/sources-api.service';
 import { padAndOrderDescs } from '../../../utils/localized-descs';
+import { notifyRefusal } from '../../../utils/notify-refusal';
 
 export interface SourceEditorModel {
   readonly mode: 'add' | 'edit';
@@ -148,9 +149,14 @@ export class SourceEditor {
         this.notifications.success('admin.sources.toast.saved');
         this.saved.emit();
       },
-      error: () => {
+      error: (error: unknown) => {
         this.saving.set(false);
-        this.notifications.error('admin.sources.toast.saveError');
+        notifyRefusal(
+          this.notifications,
+          error,
+          'admin.sources.toast.saveRefused',
+          'admin.sources.toast.saveError',
+        );
       },
     });
   }

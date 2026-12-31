@@ -74,7 +74,8 @@ The cog, _Source actions_, beside *New Source* holds the export and the import:
 * *Export...* opens every source, as JSON, in a new browser tab, where you can save it as a file.
 * *Import...* opens _Upload Sources File_: choose a JSON file, or drop it on the dialog. The file
   is imported by the batch job _source-import_ in the background; _Upload Result_ shows the answer
-  to the upload, and a system administrator can follow the job on the
+  to the upload, or why the file was refused. A system administrator also gets the link *View batch
+  job*, which opens the job on the
   link:../sysadmin-manual/manual.html#batch-jobs[Batch Jobs] page. A source in the file that has
   the name of an existing source, in one of the languages, updates it; any other is added.
 

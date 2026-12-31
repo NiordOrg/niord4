@@ -2,6 +2,7 @@ import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { Component, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
+import { TranslocoService } from '@jsverse/transloco';
 import { of } from 'rxjs';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -71,7 +72,10 @@ const scheduledList: MailingList = {
 
 describe('TriggerTestDialog', () => {
   beforeEach(() => localStorage.clear());
-  afterEach(() => TestBed.inject(HttpTestingController).verify());
+  afterEach(() => {
+    TestBed.inject(HttpTestingController).verify();
+    document.querySelectorAll('.cdk-overlay-container').forEach((el) => el.replaceChildren());
+  });
 
   it('a STATUS_CHANGE trigger cannot execute without a message; a SCHEDULED trigger always can', () => {
     const { fixture, host } = setup();
@@ -113,5 +117,51 @@ describe('TriggerTestDialog', () => {
     httpTesting
       .expectOne('/rest/mailing-lists/test-execute-trigger?triggerIndex=0&messageId=NM-seed')
       .flush([]);
+  });
+
+  it.each([
+    {
+      name: 'a refused test shows the reason of the server',
+      status: 400,
+      detail: 'Invalid message filter: there is no field findesikke',
+      key: 'admin.mailingLists.test.refused',
+    },
+    {
+      name: 'a server fault shows the plain text',
+      status: 500,
+      detail: 'raw text',
+      key: 'admin.mailingLists.test.error',
+    },
+  ])('$name in the dialog, in place of the mails of the test before', ({ status, detail, key }) => {
+    const { fixture, host, httpTesting } = setup();
+    const translate = vi.spyOn(TestBed.inject(TranslocoService), 'translate');
+    host.model.set({ list: scheduledList, triggerIndex: 0 });
+    fixture.detectChanges();
+    const dialog = dialogOf(fixture);
+    const url = '/rest/mailing-lists/test-execute-trigger?triggerIndex=0';
+
+    dialog.execute();
+    httpTesting.expectOne(url).flush([{ recipients: [{ address: 'a@b.dk' }], subject: 'S' }]);
+    fixture.detectChanges();
+    expect(document.body.textContent).toContain('a@b.dk');
+
+    dialog.execute();
+    httpTesting.expectOne(url).flush({ status, detail }, { status, statusText: 'x' });
+    fixture.detectChanges();
+
+    const alert = document.querySelector('.cdk-overlay-container [role="alert"]');
+    expect(alert?.textContent).toContain(key);
+    if (status === 400) {
+      expect(translate.mock.calls.some(([k, p]) => k === key && p?.['detail'] === detail)).toBe(
+        true,
+      );
+    }
+    expect(document.body.textContent).not.toContain('a@b.dk');
+
+    // The next test that goes through takes the refusal away.
+    dialog.execute();
+    httpTesting.expectOne(url).flush([]);
+    fixture.detectChanges();
+    expect(document.querySelector('.cdk-overlay-container [role="alert"]')).toBeNull();
   });
 });

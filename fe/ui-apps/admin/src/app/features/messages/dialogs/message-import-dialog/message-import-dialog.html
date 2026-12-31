@@ -203,7 +203,7 @@
           readonly
           [value]="result"
         ></textarea>
-        @if (canOpenJob()) {
+        @if (jobStarted() && canOpenJob()) {
           <a [routerLink]="jobLink" class="text-sm font-medium text-primary hover:underline">
             {{ 'messages.import.viewBatchJob' | transloco }}
           </a>

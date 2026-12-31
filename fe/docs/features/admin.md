@@ -100,11 +100,15 @@ provided per page, not globally.
 
 Imports (except publication categories, below) use the shared drop-zone dialog: one file,
 auto-uploaded on pick or drop, the backend's raw response shown in a read-only area, and the
-dialog deliberately stays open so the operator can read it. A file whose extension is not accepted
-is dropped silently. The list refetches whenever the dialog closes, by any path. **An upload
+dialog deliberately stays open so the operator can read it. A refused file shows the backend's
+reason there, and a file whose extension is not accepted is not uploaded: the area names the
+accepted ones. The list refetches whenever the dialog closes, by any path. **An upload
 answers with a job submission, not a result** — imports run as backend batch jobs, so imported
-rows are eventually consistent and may not be on screen when the dialog closes. A consumer can
-point the dialog at the batch-job page for the job it starts.
+rows are eventually consistent and may not be on screen when the dialog closes. A consumer
+points the dialog at the batch-job page for the job it starts, on the pages open to an administrator
+only for a sysadmin, since `/sysadmin` refuses everybody else. The link and the note that the import
+runs in the background follow the answer (`startedJob`, `shared/api/import-answer.ts`): an answer
+with status 200 may also say that nothing was started.
 
 **Unsaved work** is guarded twice in the tree sections (Areas here, Categories in `/sysadmin`): a
 route `CanDeactivate` guard blocks rail or back-button navigation while the inline editor is
@@ -254,7 +258,11 @@ on the client; the realm holds operators, not end users, so one fetch is fine.
   (Keycloak failed or could not be reached). The password is set after the account is saved, so a
   password refused on create leaves an account without one, and one refused on update leaves the old
   password with the other changes made in Keycloak; the sentence says so. The preferred language, which
-  Niord keeps itself, is not saved in either case.
+  Niord keeps itself, is not saved in either case. Such an answer carries no code, so the editor
+  knows it by how the sentence begins (`ADDED_IN_PART`, `UPDATED_IN_PART` in `user-editor.ts`, equal
+  to the texts in the backend's `UserService`). After a create the drawer closes, since a second Save
+  could only be refused, and the notice stays until it is closed; after an update the drawer stays
+  open. The list is loaded again in both cases.
 - A preferred language is a single code, not per-language text; blank is omitted from the payload
   rather than sent empty.
 - The **Groups** tab shows the Keycloak group tree read-only and **scoped to the session domain**
@@ -316,7 +324,8 @@ answer never replaces the list in the drawer.
   so edits can be tried before saving; the index is read at click time because reordering or
   deleting shifts it. A status-change trigger needs a test message (remembered in the browser
   across sessions); the produced mails list in a table and the selected body renders in a sandboxed
-  iframe, never as injected HTML.
+  iframe, never as injected HTML. A refused test shows the backend's reason in the dialog, and Execute
+  clears the mails of the test before.
 - A trigger may be saved without script resources, and a status-change trigger without a status. The
   server leaves the empty collections out of its answer, and the API service reads them as empty.
 - Expanding or collapsing a card never marks the form dirty.

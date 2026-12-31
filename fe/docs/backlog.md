@@ -569,8 +569,6 @@ Background: [`features/admin.md`](features/admin.md), [`features/sysadmin.md`](f
   `stdTemplateFields` setting; the additional-editor-field pool has the same shape.
 - The Settings `json` value and the batch execute-JavaScript dialog use `<app-code-text-input>` without a
   `[language]`, so both render the plain textarea instead of the highlighted editor.
-- Four of the fourteen pages that host the shared import dialog pass a `jobLink`; the rest open an import with no
-  "view batch job" link.
 - Areas registers no param segment, so an area cannot be linked to — only publications and batch jobs have the
   trailing-param route.
 - The mailing-list list filters in the browser over the whole download. The API service's optional `name=`
@@ -632,11 +630,6 @@ Background: [`features/admin.md`](features/admin.md), [`features/sysadmin.md`](f
   key on each render. It breaks the translation-ownership rule (the component that renders a text translates it),
   as the drawer header and the comment e-mail placeholder did before they were fixed on 2026-11-11/12; passing the
   key closes it. Found by the user guides' check (2026-11-12, its map of the frontend).
-- **A refused delete of a parameter type shows no reason.** Sysadmin > Parameter types shows only the generic
-  "Error deleting parameter type" toast (`param-types-page.ts`) when a delete fails. Since 2026-11-13 the backend
-  refuses to delete a type that a template or a composite type uses, with a 409 whose detail names the categories
-  and composite types; showing it, as the dictionary entry delete does, closes it. Found by the error hunt's fix
-  stage (2026-11-13, cluster B16).
 - **A failed Generate of a promulgation shows no reason.** Since 2026-11-13 `POST /rest/promulgations/generate/{typeId}`
   answers a failing script or service of the promulgation type with a 500 whose detail says the type's script or
   service failed and that the server log holds the error (it was a bare 500). The editor's toast

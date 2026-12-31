@@ -3,9 +3,11 @@ import { HttpTestingController, provideHttpClientTesting } from '@angular/common
 import { signal, WritableSignal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
+import { TranslocoService } from '@jsverse/transloco';
 import { of } from 'rxjs';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
+import en from '../../../../../../../../languages/en/i18n/admin/en.json';
 import { APP_CONFIG } from '../../../../core/config/app-config.token';
 import { DomainFacade } from '../../../../core/domain/facades/domain.facade';
 import { provideFakeAuthFacade, type FakeAuthOptions } from '../../../../shared/testing/fake-auth';
@@ -210,6 +212,8 @@ describe('MessageImportDialog — upload FormData assembly', () => {
   });
 });
 
+const STARTED = "Started batch job 'msg-archive-import' with file archive.zip";
+
 describe('MessageImportDialog — the link to the batch job', () => {
   it.each([
     { role: 'an administrator', auth: { admin: true }, shown: false },
@@ -220,13 +224,43 @@ describe('MessageImportDialog — the link to the batch job', () => {
     fixture.detectChanges();
     comp.onFileSelected(fileChangeEvent(mkFile('archive.zip')));
     comp.upload();
-    http.expectOne(IMPORT_URL).flush('Started batch job');
+    http.expectOne(IMPORT_URL).flush(STARTED);
     fixture.detectChanges();
 
     const doc = (fixture.nativeElement as HTMLElement).ownerDocument;
-    expect(doc.querySelector<HTMLTextAreaElement>('textarea[readonly]')?.value).toBe(
-      'Started batch job',
-    );
+    expect(doc.querySelector<HTMLTextAreaElement>('textarea[readonly]')?.value).toBe(STARTED);
     expect(doc.querySelector('a[href="/sysadmin/batch/msg-archive-import"]') !== null).toBe(shown);
+  });
+
+  it.each([
+    {
+      name: 'a refusal shows the reason of the server',
+      status: 400,
+      body: JSON.stringify({
+        status: 400,
+        detail: 'The file archive.zip cannot be read: the archive holds more than 20000 files',
+      }),
+      shown:
+        'Not imported: The file archive.zip cannot be read: the archive holds more than 20000 files',
+    },
+    {
+      name: 'a server fault shows its status',
+      status: 500,
+      body: '',
+      shown: 'Error importing messages (error 500)',
+    },
+  ])('$name, and no link to a job that never started', ({ status, body, shown }) => {
+    const { fixture, comp, http } = setup(['NW-001'], { admin: true, sysadmin: true });
+    TestBed.inject(TranslocoService).setTranslation(en, 'en');
+    comp.open();
+    fixture.detectChanges();
+    comp.onFileSelected(fileChangeEvent(mkFile('archive.zip')));
+    comp.upload();
+    http.expectOne(IMPORT_URL).flush(body, { status, statusText: 'x' });
+    fixture.detectChanges();
+
+    const doc = (fixture.nativeElement as HTMLElement).ownerDocument;
+    expect(doc.querySelector<HTMLTextAreaElement>('textarea[readonly]')?.value).toBe(shown);
+    expect(doc.querySelector('a[href="/sysadmin/batch/msg-archive-import"]')).toBeNull();
   });
 });

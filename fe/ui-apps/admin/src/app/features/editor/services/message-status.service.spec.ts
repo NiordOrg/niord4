@@ -288,6 +288,48 @@ describe('MessageStatusService', () => {
       expect(facade.reload).not.toHaveBeenCalled();
     });
 
+    it('a reason with a code is shown in the language of the page, as in the bulk dialog', () => {
+      const { service, api, notify, facade } = setup(valid('DRAFT'));
+      api.updateMessageStatus.mockReturnValueOnce(
+        throwError(
+          () =>
+            new HttpErrorResponse({
+              status: 409,
+              error: {
+                status: 409,
+                detail: 'No status was changed. Message NM-1 cannot be given this status: …',
+                refusals: [
+                  { messageId: 'm-1', shortId: 'NM-1', reasons: [{ code: 'SHORT_ID_TAKEN' }] },
+                ],
+              },
+            }),
+        ),
+      );
+      service.verify();
+      expect(notify.error).toHaveBeenCalledExactlyOnceWith('editor.status.error.refusedReloaded', {
+        detail: 'messages.statusUpdate.reason.shortIdTaken.',
+      });
+      expect(facade.reload).toHaveBeenCalledTimes(1);
+    });
+
+    it('a reason without a text of its own is shown as the server sends it', () => {
+      const { service, api, notify } = setup(valid('DRAFT'));
+      const detail = 'Message NM-1 cannot be given this status: it is scheduled.';
+      api.updateMessageStatus.mockReturnValueOnce(
+        throwError(
+          () =>
+            new HttpErrorResponse({
+              status: 409,
+              error: { detail, refusals: [{ messageId: 'm-1', reasons: [{ code: 'NEW_CODE' }] }] },
+            }),
+        ),
+      );
+      service.verify();
+      expect(notify.error).toHaveBeenCalledExactlyOnceWith('editor.status.error.refusedReloaded', {
+        detail,
+      });
+    });
+
     it('a 409 without a detail toasts the old error key and reloads the message', () => {
       const { service, api, notify, facade } = setup(valid('DRAFT'));
       api.updateMessageStatus.mockReturnValueOnce(

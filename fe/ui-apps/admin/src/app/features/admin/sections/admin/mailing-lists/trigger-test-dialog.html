@@ -31,6 +31,16 @@
         </button>
       </div>
 
+      @if (failure(); as failed) {
+        <p role="alert" class="text-sm text-danger">
+          @if (failed.detail; as detail) {
+            {{ 'admin.mailingLists.test.refused' | transloco: { detail } }}
+          } @else {
+            {{ 'admin.mailingLists.test.error' | transloco }}
+          }
+        </p>
+      }
+
       @if (mails(); as mailList) {
         <div class="rounded border border-surface-200 dark:border-surface-700">
           <table class="niord-table">

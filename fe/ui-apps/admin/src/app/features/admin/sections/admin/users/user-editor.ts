@@ -60,6 +60,13 @@ const REQUIRED_ACTIONS = [
 ] as const;
 
 /**
+ * How the backend's sentence begins when only the password was not accepted: it answers with an
+ * error status, but the user was added or changed (`UserService`).
+ */
+const ADDED_IN_PART = 'The user is added, but';
+const UPDATED_IN_PART = 'Any other change is saved in Keycloak, but';
+
+/**
  * Removes the groups the user already belongs to from the available-groups tree,
  * so only joinable groups are offered. A joined PARENT is dropped but
  * its still-unjoined children are surfaced in its place, so nested groups stay
@@ -122,6 +129,8 @@ export class UserEditor {
   readonly mailingLists = input.required<readonly MailingList[]>();
 
   readonly saved = output<void>();
+  /** The user was changed, but not all of it: the drawer stays open, the list needs a new load. */
+  readonly savedInPart = output<void>();
   readonly closed = output<void>();
 
   protected readonly languages = this.languageSettings.modelLanguages;
@@ -332,6 +341,19 @@ export class UserEditor {
         const detail = problemDetail(error);
         if (detail === undefined) {
           this.notifications.error('admin.users.toast.saveError');
+        } else if (detail.startsWith(ADDED_IN_PART)) {
+          // The user exists: a second Save of this form could only be refused. The reason outlasts
+          // the drawer, since it says what is left to do.
+          this.notifications.notify({
+            severity: 'error',
+            summaryKey: 'admin.users.toast.savedInPart',
+            summaryParams: { detail },
+            life: 0,
+          });
+          this.saved.emit();
+        } else if (detail.startsWith(UPDATED_IN_PART)) {
+          this.notifications.error('admin.users.toast.savedInPart', { detail });
+          this.savedInPart.emit();
         } else {
           this.notifications.error('admin.users.toast.userRefused', { detail });
         }

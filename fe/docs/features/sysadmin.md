@@ -751,8 +751,8 @@ yet the user can still upload an archive and execute JavaScript. Do not "fix" th
   output appears only in that job's logs. It is the most dangerous surface in either admin area, so a
   confirmation step and an explicit server-side warning precede it.
 - The archive upload accepts `.zip`; the backend extracts it and starts the jobs it contains,
-  returning accumulated status text the dialog shows raw and stays open on. Files with another
-  extension are dropped silently by the picker. A batch set may name only the backend's allow-list
+  returning accumulated status text the dialog shows raw and stays open on. A file with another
+  extension is not uploaded, and the dialog says so. A batch set may name only the backend's allow-list
   of import jobs: one that names the script-resource, dictionary or settings import, or
   `script-executor`, is refused whole and starts nothing, and the answer says why. Those imports run
   from their own pages (the first two with their preview), and JavaScript runs through Execute
@@ -778,7 +778,10 @@ auto-uploaded on pick or drop, the backend's raw response shown in a read-only r
 dialog stays open so the operator can read it. Script resources and Dictionaries have their own
 dialog with the same picker, which previews first and uploads only when the operator presses Import
 with what they ticked (see their sections above). **A file whose extension is not accepted is
-dropped silently.** Imports are queued as backend jobs, so the list is eventually consistent —
+not uploaded, and the result area names the accepted ones;** a refused file shows the backend's
+reason there. The link to the job's page and the background note are shown only when the answer says
+that a job started; the Batch page itself passes no link, since the jobs of a set appear on it.
+Imports are queued as backend jobs, so the list is eventually consistent —
 imported rows may not be visible when the dialog closes, even though every consumer refetches on
 close.
 

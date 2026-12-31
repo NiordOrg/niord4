@@ -1,4 +1,4 @@
-import { HttpClient } from '@angular/common/http';
+import { HttpClient, type HttpErrorResponse } from '@angular/common/http';
 import { Component, computed, inject, signal } from '@angular/core';
 import { form, FormField, required } from '@angular/forms/signals';
 import { RouterLink } from '@angular/router';
@@ -7,6 +7,8 @@ import { TranslocoPipe, TranslocoService } from '@jsverse/transloco';
 import { APP_CONFIG } from '../../../../core/config/app-config.token';
 import { AuthFacade } from '../../../../core/auth/facades/auth.facade';
 import { DomainFacade } from '../../../../core/domain/facades/domain.facade';
+import { startedJob } from '../../../../shared/api/import-answer';
+import { refusalReason } from '../../../../shared/api/refusal-reason';
 import { Dialog } from '../../../../shared/components/dialog/dialog';
 import { HelpAnchor } from '../../../../core/main-shell/help/help-anchor';
 import { Select } from '../../../../shared/forms/select/select';
@@ -26,7 +28,8 @@ interface MessageImportFormModel {
  * Dedicated ZIP-import dialog (admin-gated). Reuses the shared import drop-zone look
  * but adds the options form and posts a two-part `FormData` (`file` + a JSON `data`
  * part) to the message-import endpoint, which starts an async batch job. The dialog
- * shows the acknowledgment (+ a "view batch job" link for a system administrator) and
+ * shows the acknowledgment (+ a "view batch job" link for a system administrator), or why the
+ * server refused the archive, and
  * stays open (the list is NOT refreshed — the job runs in the background, visible in
  * Batch Jobs).
  */
@@ -52,6 +55,8 @@ export class MessageImportDialog {
   protected readonly uploading = signal(false);
   protected readonly selectedFile = signal<File | null>(null);
   protected readonly resultText = signal<string | undefined>(undefined);
+  /** Whether the upload the result tells of started a job: only then is there one to open. */
+  protected readonly jobStarted = signal(false);
 
   protected readonly seriesIds = computed(() => [...this.domain.domainMessageSeriesIds()]);
 
@@ -79,6 +84,7 @@ export class MessageImportDialog {
     this.form().reset();
     this.selectedFile.set(null);
     this.resultText.set(undefined);
+    this.jobStarted.set(false);
     this.uploading.set(false);
     this.visible.set(true);
   }
@@ -148,12 +154,17 @@ export class MessageImportDialog {
         next: (text) => {
           this.uploading.set(false);
           this.resultText.set(text);
+          this.jobStarted.set(startedJob(text));
         },
-        error: (error: { status?: number }) => {
+        error: (error: HttpErrorResponse) => {
           this.uploading.set(false);
+          const detail = refusalReason(error);
           this.resultText.set(
-            this.transloco.translate('messages.import.error', { status: error.status ?? 0 }),
+            detail === undefined
+              ? this.transloco.translate('messages.import.error', { status: error.status ?? 0 })
+              : this.transloco.translate('messages.import.refused', { detail }),
           );
+          this.jobStarted.set(false);
         },
       });
   }

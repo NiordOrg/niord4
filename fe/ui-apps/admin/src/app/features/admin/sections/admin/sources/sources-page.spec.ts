@@ -1,12 +1,15 @@
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
+import { By } from '@angular/platform-browser';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { APP_CONFIG } from '../../../../../core/config/app-config.token';
 import { TicketedDownloadService } from '../../../../../core/auth/services/ticketed-download.service';
 import { NotificationService } from '../../../../../core/notifications/notification.service';
+import { provideFakeAuthFacade } from '../../../../../shared/testing/fake-auth';
 import { provideTestTransloco } from '../../../../../shared/testing/transloco-testing';
+import { JsonImportDialog } from '../../../components/json-import-dialog/json-import-dialog';
 import { SourcesPage } from './sources-page';
 
 interface PageInternals {
@@ -17,7 +20,7 @@ interface PageInternals {
   pager: { first: () => number; setFirst: (first: number) => void };
 }
 
-function setup() {
+function setup(auth: { sysadmin?: boolean } = {}) {
   const openTicketed = vi.fn(() => Promise.resolve());
   TestBed.configureTestingModule({
     providers: [
@@ -25,6 +28,7 @@ function setup() {
       provideHttpClient(),
       provideHttpClientTesting(),
       provideTestTransloco(),
+      provideFakeAuthFacade(auth),
       {
         provide: NotificationService,
         useValue: { success: () => undefined, error: () => undefined },
@@ -108,5 +112,16 @@ describe('SourcesPage', () => {
       .flush('boom', { status: 500, statusText: 'Server Error' });
     fixture.detectChanges();
     expect(fixture.nativeElement.querySelector('app-error-banner')).not.toBeNull();
+  });
+
+  it.each([
+    { role: 'an administrator', sysadmin: false, link: undefined },
+    { role: 'a system administrator', sysadmin: true, link: '/sysadmin/batch/source-import' },
+  ])('the import offers $role the job page: $link', ({ sysadmin, link }) => {
+    const { fixture, httpTesting } = setup({ sysadmin });
+    httpTesting.expectOne('/rest/sources/all?lang=en').flush([]);
+    const dialog = fixture.debugElement.query(By.directive(JsonImportDialog))
+      .componentInstance as JsonImportDialog;
+    expect(dialog.jobLink()).toBe(link);
   });
 });

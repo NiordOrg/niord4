@@ -5,9 +5,16 @@ import { TranslocoPipe } from '@jsverse/transloco';
 import { catchError, concatMap, EMPTY, Observable, Subject, tap } from 'rxjs';
 
 import { NotificationService } from '../../../core/notifications/notification.service';
+import { refusalReason } from '../../api/refusal-reason';
 import { Icon } from '../../icons/icon';
 import { formatByteSize } from '../../utils/format-byte-size';
 import { ProgressBar } from '../progress-bar/progress-bar';
+
+/**
+ * The detail of the backend's 413 for an upload above its own limit: Spring's fixed sentence
+ * (`MaxUploadSizeExceededException`), which does not name the limit.
+ */
+const OVER_THE_UPLOAD_LIMIT = 'Maximum upload size exceeded';
 
 /** A failed per-file upload, emitted so the caller can react (mutation policy). */
 export interface FileUploadFailure {
@@ -171,12 +178,29 @@ export class FileUpload {
         },
         error: (error: HttpErrorResponse) => {
           item.status.set('error');
-          this.notifications.error('shared.fileUpload.error', { fileName: item.fileName });
+          this.notifyFailure(item.fileName, error);
           this.failed.emit({ fileName: item.fileName, status: error.status ?? 0 });
         },
       }),
       catchError(() => EMPTY),
     );
+  }
+
+  /**
+   * Says why the file was not uploaded: the server's reason, or the limit for a file that is too
+   * large. The proxy in front of the server refuses that one with a page and no reason; where no
+   * proxy does, the server refuses it with a sentence that leaves the limit out. Any other 413,
+   * such as too many files, keeps the server's reason.
+   */
+  private notifyFailure(fileName: string, error: HttpErrorResponse): void {
+    const detail = refusalReason(error);
+    if (error.status === 413 && (detail === undefined || detail === OVER_THE_UPLOAD_LIMIT)) {
+      this.notifications.error('shared.fileUpload.tooLarge', { fileName });
+    } else if (detail !== undefined) {
+      this.notifications.error('shared.fileUpload.refused', { fileName, detail });
+    } else {
+      this.notifications.error('shared.fileUpload.error', { fileName });
+    }
   }
 
   private request(target: string, formData: FormData): Observable<unknown> {

@@ -1,3 +1,4 @@
+import { HttpErrorResponse } from '@angular/common/http';
 import { type Signal, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -89,6 +90,7 @@ interface Internals {
   onTextInput: (text: string) => void;
   save: () => void;
   parsePending: Signal<boolean>;
+  refusal: Signal<string | undefined>;
   workingFc: Signal<GeometryFeatureCollection>;
 }
 
@@ -158,6 +160,40 @@ describe('EditAsTextDialog', () => {
     expect(saved.map(lonOf)).toEqual([20]);
   });
 
+  it('a text the server refuses says why, until the next text is read', () => {
+    const { comp, textCalls } = setup();
+    const d = internals(comp);
+    d.initFromInput();
+    const detail = 'A line of the geometry text is longer than 2000 characters';
+
+    d.onTextInput('a very long line');
+    vi.advanceTimersByTime(500);
+    textCalls[0].answer.error(
+      new HttpErrorResponse({ status: 400, error: { status: 400, detail } }),
+    );
+    expect(d.refusal()).toBe(detail);
+    expect(d.parsePending()).toBe(false);
+
+    d.onTextInput('a short line');
+    vi.advanceTimersByTime(500);
+    answer(textCalls[1], fcAt(10));
+    expect(d.refusal()).toBeUndefined();
+    expect(lonOf(d.workingFc())).toBe(10);
+  });
+
+  it('the reason of a refused text is gone when the dialog opens again', () => {
+    const { comp, textCalls } = setup();
+    const d = internals(comp);
+    d.initFromInput();
+    d.onTextInput('x');
+    vi.advanceTimersByTime(500);
+    textCalls[0].answer.error(new HttpErrorResponse({ status: 400, error: { detail: 'No' } }));
+    expect(d.refusal()).toBe('No');
+
+    d.initFromInput();
+    expect(d.refusal()).toBeUndefined();
+  });
+
   it('an answer from an earlier open is ignored', () => {
     const { comp, textCalls } = setup();
     const d = internals(comp);
@@ -170,6 +206,25 @@ describe('EditAsTextDialog', () => {
 
     expect(lonOf(d.workingFc())).toBeNull();
     expect(d.parsePending()).toBe(false);
+  });
+});
+
+describe('EditAsTextDialog refusal', () => {
+  afterEach(() => {
+    document.querySelectorAll('.cdk-overlay-container').forEach((el) => el.replaceChildren());
+  });
+
+  it('shows the reason of the server above the text', async () => {
+    const { fixture, comp, textCalls } = setup({ render: true });
+    comp.visible.set(true);
+    await fixture.whenStable();
+    internals(comp).onTextInput('a very long line');
+    await vi.waitFor(() => expect(textCalls).toHaveLength(1));
+    textCalls[0].answer.error(new HttpErrorResponse({ status: 400, error: { detail: 'No' } }));
+    await fixture.whenStable();
+
+    const alert = document.querySelector('.cdk-overlay-container [role="alert"]');
+    expect(alert?.textContent).toContain('geometry.editAsText.refused');
   });
 });
 

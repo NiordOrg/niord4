@@ -4,9 +4,6 @@ import { problemDetail } from '../../../../shared/api/problem-detail';
 
 // What the two sysadmin import dialogs (Script resources, Dictionaries) read from the backend's answers.
 
-/** How the backend's answer begins when the import job started (`AbstractBatchableRestService`). */
-export const JOB_STARTED = "Started batch job '";
-
 /** A failed preview or import: the translated sentence, and the backend's reason for a 4xx. */
 export interface ImportFailure {
   readonly message: string;

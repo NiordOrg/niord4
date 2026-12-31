@@ -29,6 +29,7 @@ import {
 } from '../../../services/api/categories-admin-api.service';
 import { LocalizedTextInput } from '../../../components/localized-text-input/localized-text-input';
 import { EDITOR_FIELD_CANDIDATES } from '../../../utils/editor-field-candidates';
+import { notifyRefusal } from '../../../utils/notify-refusal';
 import { CategoryTemplateResultDialog } from './category-template-result-dialog';
 
 export interface CategoryEditorModel {
@@ -250,9 +251,14 @@ export class CategoryEditor {
         this.notifications.success('admin.categories.toast.saved');
         this.saved.emit();
       },
-      error: () => {
+      error: (error: unknown) => {
         this.saving.set(false);
-        this.notifications.error('admin.categories.toast.saveError');
+        notifyRefusal(
+          this.notifications,
+          error,
+          'admin.categories.toast.saveRefused',
+          'admin.categories.toast.saveError',
+        );
       },
     });
   }

@@ -1,6 +1,7 @@
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
+import { By } from '@angular/platform-browser';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { TicketedDownloadService } from '../../../../../core/auth/services/ticketed-download.service';
@@ -8,6 +9,7 @@ import { APP_CONFIG } from '../../../../../core/config/app-config.token';
 import { NotificationService } from '../../../../../core/notifications/notification.service';
 import { provideFakeAuthFacade } from '../../../../../shared/testing/fake-auth';
 import { provideTestTransloco } from '../../../../../shared/testing/transloco-testing';
+import { JsonImportDialog } from '../../../components/json-import-dialog/json-import-dialog';
 import { MailingListsPage } from './mailing-lists-page';
 import type { MailingList } from './mailing-list.model';
 
@@ -190,5 +192,13 @@ describe('MailingListsPage', () => {
     httpTesting.expectOne('/rest/mailing-lists/search?lang=en').flush([]);
     page.cogItems()[0].command();
     expect(openTicketed).toHaveBeenCalledWith('/rest/mailing-lists/export', 'sysadmin');
+  });
+
+  it('the import links to its job page', () => {
+    const { fixture, httpTesting } = setup({ sysadmin: true });
+    httpTesting.expectOne('/rest/mailing-lists/search?lang=en').flush([]);
+    const dialog = fixture.debugElement.query(By.directive(JsonImportDialog))
+      .componentInstance as JsonImportDialog;
+    expect(dialog.jobLink()).toBe('/sysadmin/batch/mailing-list-import');
   });
 });

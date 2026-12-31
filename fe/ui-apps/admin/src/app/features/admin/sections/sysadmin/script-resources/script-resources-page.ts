@@ -27,6 +27,7 @@ import {
   ScriptResourceType,
 } from '../../../services/api/script-resources-api.service';
 import { AdminSectionPage } from '../../../shell/admin-section-page';
+import { notifyRefusal } from '../../../utils/notify-refusal';
 import { ScriptResourcesFacade } from './script-resources.facade';
 import { ScriptResourceEditor, ScriptResourceEditorModel } from './script-resource-editor';
 import { ScriptResourceImportDialog } from './script-resource-import-dialog';
@@ -199,7 +200,13 @@ export class ScriptResourcesPage {
             this.notifications.success('admin.scriptResources.toast.deleted');
             this.facade.refresh();
           },
-          error: () => this.notifications.error('admin.scriptResources.toast.deleteError'),
+          error: (error: unknown) =>
+            notifyRefusal(
+              this.notifications,
+              error,
+              'admin.scriptResources.toast.deleteRefused',
+              'admin.scriptResources.toast.deleteError',
+            ),
         });
       },
     });
