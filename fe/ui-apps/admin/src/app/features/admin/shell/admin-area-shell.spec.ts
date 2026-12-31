@@ -167,4 +167,17 @@ describe('AdminAreaShell', () => {
       httpTesting.expectNone(url);
     }
   });
+
+  it.each([
+    ['admin', ADMIN_AREA],
+    ['sysadmin', SYSADMIN_AREA],
+  ] as const)('the %s pages add no main landmark to the one of the layout', async (path, area) => {
+    for (const page of ['overview', ...area.sections.map((section) => section.path)]) {
+      // Every section is a child of the one shell, here without the pages themselves.
+      TestBed.resetTestingModule();
+      const { doc } = await setup(path, `/${path}/${page}`);
+      expect(doc.querySelector('app-admin-area-shell'), page).not.toBeNull();
+      expect(doc.querySelectorAll('main, [role="main"]'), page).toHaveLength(0);
+    }
+  });
 });

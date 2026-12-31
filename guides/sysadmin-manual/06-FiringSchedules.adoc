@@ -142,6 +142,7 @@ image::FiringScheduleEditPage.png[The Edit Firing Schedule drawer, 324]
 
 The three domain and series fields are required, and their lists offer the domains in which you hold
 a role. Click *Save Firing Schedule* to save. The fields cannot be changed while Niord saves them.
+Niord then says "Firing schedule saved".
 
 When the *Domain* you chose already has another firing schedule, nothing is saved, and Niord says "The
 firing schedule was not saved: The domain niord-fa already has a firing schedule", with the ID of that

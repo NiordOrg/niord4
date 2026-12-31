@@ -12,6 +12,7 @@ import { disabled, form, FormField, min, required, validate } from '@angular/for
 import { TranslocoPipe } from '@jsverse/transloco';
 
 import { DomainFacade } from '../../../../../core/domain/facades/domain.facade';
+import { NotificationService } from '../../../../../core/notifications/notification.service';
 import { Drawer } from '../../../../../shared/components/drawer/drawer';
 import { Select } from '../../../../../shared/forms/select/select';
 import {
@@ -60,6 +61,7 @@ interface ScheduleFormModel {
 export class FiringScheduleEditor {
   private readonly api = inject(FiringSchedulesApiService);
   private readonly domains = inject(DomainFacade);
+  private readonly notifications = inject(NotificationService);
   private readonly refusals = inject(RefusalNoticeService);
 
   /** `undefined` = closed; the page owns visibility. */
@@ -230,7 +232,10 @@ export class FiringScheduleEditor {
     const request = model.mode === 'add' ? this.api.create(schedule) : this.api.update(schedule);
     this.saving.set(true);
     request.subscribe({
-      next: () => this.saved.emit(model),
+      next: () => {
+        this.notifications.success('admin.schedules.toast.saved');
+        this.saved.emit(model);
+      },
       error: (error: unknown) => {
         // Another entry opened since has a save of its own.
         if (this.model() === model) this.saving.set(false);

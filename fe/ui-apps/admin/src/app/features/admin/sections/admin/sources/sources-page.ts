@@ -26,6 +26,7 @@ import { SourcesFacade } from './sources.facade';
 import { ModelLanguageSelection } from '../../../services/model-language-selection';
 import { ModelLanguagePicker } from '../../../components/model-language-picker/model-language-picker';
 import { notifyRefusal } from '../../../utils/notify-refusal';
+import { RunningSavesService } from '../../../services/running-saves.service';
 
 /**
  * Sources section: client-filtered, client-paged catalog list with a
@@ -61,6 +62,7 @@ export class SourcesPage {
   private readonly downloads = inject(TicketedDownloadService);
   private readonly confirm = inject(ConfirmService);
   private readonly notifications = inject(NotificationService);
+  private readonly runningSaves = inject(RunningSavesService);
   private readonly transloco = inject(TranslocoService);
 
   private readonly importDialog = viewChild.required(JsonImportDialog);
@@ -110,6 +112,10 @@ export class SourcesPage {
     { label: this.importLabel(), command: () => this.importDialog().open() },
   ]);
 
+  constructor() {
+    this.runningSaves.rereadAfterEarlierSaves('source', () => this.facade.refresh());
+  }
+
   protected onSearch(value: string): void {
     this.search.set(value);
     this.pager.reset();
@@ -120,7 +126,13 @@ export class SourcesPage {
     this.editorModel.set({ mode: 'add', source: { active: true, descs: [] } });
   }
 
+  /** The row is the one from before a save that still runs; opened, and saved again, it would undo it. */
+  protected waitsForSave(source: Source): boolean {
+    return this.runningSaves.isRunning('source', source.id);
+  }
+
   protected editSource(source: Source): void {
+    if (this.waitsForSave(source)) return;
     if (source.id === undefined) {
       return;
     }

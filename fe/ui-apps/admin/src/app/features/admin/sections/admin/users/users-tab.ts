@@ -15,6 +15,7 @@ import { User, UsersApiService } from '../../../services/api/users-api.service';
 import { createClientPager } from '../../../utils/client-pager';
 import { keycloakConsoleUrl } from '../../../utils/keycloak-console-url';
 import { ADMIN_PAGE_SIZE } from '../../../utils/kit-constants';
+import { RunningSavesService } from '../../../services/running-saves.service';
 import { UserEditor, UserEditorModel } from './user-editor';
 import { UsersFacade } from './users.facade';
 import { LanguageFlag } from '../../../../../shared/components/language-flag/language-flag';
@@ -46,6 +47,7 @@ export class UsersTab {
   private readonly api = inject(UsersApiService);
   private readonly confirm = inject(ConfirmService);
   private readonly notifications = inject(NotificationService);
+  private readonly runningSaves = inject(RunningSavesService);
   private readonly transloco = inject(TranslocoService);
   private readonly keycloak = inject(KEYCLOAK);
 
@@ -74,6 +76,7 @@ export class UsersTab {
     // This tab only mounts INSIDE the manage-users gate — activating the
     // user-side fetches here keeps ungated admins off the Keycloak proxy.
     this.facade.activateUsersSide();
+    this.runningSaves.rereadAfterEarlierSaves('user', () => this.facade.loadUsers());
   }
 
   protected onSearch(value: string): void {
@@ -105,10 +108,16 @@ export class UsersTab {
     });
   }
 
+  /**
+   * The row is the one from before the last save: that save still runs, or the list is being read
+   * again after it. Opened, and saved again, it would undo that save.
+   */
+  protected waitsForSave(user: User): boolean {
+    return this.facade.usersLoading() || this.runningSaves.isRunning('user', user.keycloakId);
+  }
+
   protected editUser(user: User): void {
-    // While the list is read again its rows are those from before the last save, and saving one of
-    // them would undo it.
-    if (this.facade.usersLoading()) return;
+    if (this.waitsForSave(user)) return;
     // The search row carries the full record — no details fetch;
     // the editor deep-copies via the form and loads groups/memberships itself.
     this.editorModel.set({ mode: 'edit', user });

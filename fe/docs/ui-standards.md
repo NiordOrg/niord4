@@ -102,6 +102,7 @@ Every entity create/edit form in a list section uses the drawer editor pattern:
   `form().invalid()` is a memoized signal read and is safe inside a `computed()`;
 - drawer `[dirty]` bound to the **same** `changed()` signal — the unsaved-changes exit guard is
   mandatory for every editor, whatever its container;
+- drawer `[saving]` bound to the editor's own `saving()` — closing then says that the save goes on;
 - `initialFocus="first"`;
 - a top-level `<div drawerFooter>` with a `.btn-tertiary` Cancel and a `.btn-primary` Save.
 
@@ -355,6 +356,8 @@ code.
 - **Overlays trap focus** via CDK (`cdkTrapFocus`) and restore focus to the trigger on close. The
   drawer additionally round-trips the opener's focus-**ring** state, so a mouse-opened row does not
   come back wearing a keyboard focus ring.
+- **A Save button in a drawer** is disabled with `[disabled]` while its save runs, and stays in the DOM:
+  the shared drawer gives it, or the field Enter was pressed in, the focus back after a refusal.
 - **Listbox and menu keyboard navigation** goes through `ActiveDescendantKeyManager`.
 - **Tab semantics** come from `@angular/aria` tabs.
 - Pair `<label for="…">` with the control's `id`.

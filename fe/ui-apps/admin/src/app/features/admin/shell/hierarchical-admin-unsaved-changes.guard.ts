@@ -1,11 +1,16 @@
 import { inject } from '@angular/core';
 import { CanDeactivateFn } from '@angular/router';
 
-import { DiscardConfirmService } from '../../../shared/services/discard-confirm.service';
+import {
+  DiscardConfirmService,
+  discardMessageKey,
+} from '../../../shared/services/discard-confirm.service';
 
 /** A hierarchical-admin page whose inline editor can hold unsaved changes. */
 export interface UnsavedChangesHost {
   hasUnsavedChanges(): boolean;
+  /** Whether those changes are on their way in a running save. */
+  isSaving(): boolean;
 }
 
 /**
@@ -18,5 +23,5 @@ export const hierarchicalAdminUnsavedGuard: CanDeactivateFn<UnsavedChangesHost> 
   if (!component.hasUnsavedChanges()) {
     return true;
   }
-  return inject(DiscardConfirmService).confirmDiscard();
+  return inject(DiscardConfirmService).confirmDiscard(discardMessageKey(component.isSaving()));
 };

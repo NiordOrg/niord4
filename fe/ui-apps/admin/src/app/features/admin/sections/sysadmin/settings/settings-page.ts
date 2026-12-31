@@ -25,7 +25,7 @@ import { SettingsFacade } from './settings.facade';
  * list shows key/description/value (Password masked as `********`); editing
  * opens the shared drawer (`SettingEditor`) on a DEEP COPY of the row so the
  * list is never mutated pre-save. On a successful save the page refetches and
- * the drawer closes (no success toast); every drawer close path refetches the
+ * the drawer closes; every drawer close path refetches the
  * list (including Cancel). Cog: ticketed export (sysadmin) + JSON import.
  */
 @Component({
@@ -114,7 +114,7 @@ export class SettingsPage {
 
   /** Closes the drawer of what was saved; one opened since stays, with what is typed in it. */
   protected onEditorSaved(saved: SettingEditorModel): void {
-    // Success: refetch and close (no success toast).
+    // Success: refetch and close.
     this.editorModel.update((open) => (open === saved ? undefined : open));
     this.facade.refresh();
   }

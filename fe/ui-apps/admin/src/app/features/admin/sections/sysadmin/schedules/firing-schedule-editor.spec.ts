@@ -2,7 +2,7 @@ import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { Component, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { APP_CONFIG } from '../../../../../core/config/app-config.token';
 import { DomainFacade } from '../../../../../core/domain/facades/domain.facade';
@@ -406,5 +406,21 @@ describe('FiringScheduleEditor (scheduled days)', () => {
       { mode: 'add', schedule: { domain: { domainId: 'niord-da' }, active: false } },
       'Ankerland',
     );
+  });
+
+  it('says that the schedule was saved, and nothing after a refusal', () => {
+    const { httpTesting, fixture, host } = setup();
+    const editor = editorOf(fixture);
+    const success = vi.spyOn(TestBed.inject(NotificationService), 'success');
+    host.model.set({ mode: 'edit', schedule: { id: 1, active: false } });
+    fixture.detectChanges();
+    editor.saveDisabled = () => false;
+    const answer = () => httpTesting.expectOne((request) => request.method === 'PUT');
+    editor.save();
+    answer().flush({}, { status: 500, statusText: 'Server Error' });
+    expect(success).not.toHaveBeenCalled();
+    editor.save();
+    answer().flush({});
+    expect(success).toHaveBeenCalledExactlyOnceWith('admin.schedules.toast.saved');
   });
 });

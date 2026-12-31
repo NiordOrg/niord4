@@ -8,14 +8,19 @@ import {
   type Observable,
   Subject,
   type Subscription,
+  switchMap,
   tap,
 } from 'rxjs';
 
 import { NotificationService } from '../../../core/notifications/notification.service';
 import { problemDetail } from '../../../shared/api/problem-detail';
+import { wasUnanswered } from '../../../shared/api/unanswered';
 import type { EntityTreeMove } from '../../../shared/components/entity-tree/entity-tree';
 import type { HierarchicalEntity } from '../../../shared/components/entity-tree/hierarchical-entity.model';
 import { ConfirmService } from '../../../shared/services/confirm.service';
+import { discardMessageKey } from '../../../shared/services/discard-confirm.service';
+import { RefusalNoticeService } from '../services/refusal-notice.service';
+import { RunningSavesService, type SavedEntryKind } from '../services/running-saves.service';
 import { notifyRefusal } from '../utils/notify-refusal';
 
 /** An inline-editor model with an add/edit mode (drives move-sibling enablement). */
@@ -39,6 +44,11 @@ export abstract class HierarchicalAdminPage<
   protected readonly transloco = inject(TranslocoService);
   protected readonly notifications = inject(NotificationService);
 
+  private readonly refusals = inject(RefusalNoticeService);
+  private readonly runningSaves = inject(RunningSavesService);
+
+  /** What the section's entries are, for {@link RunningSavesService}. */
+  protected abstract readonly entryKind: SavedEntryKind;
   /** i18n key prefix for this section, e.g. `admin.areas` / `admin.categories`. */
   protected abstract readonly keyPrefix: string;
 
@@ -46,6 +56,7 @@ export abstract class HierarchicalAdminPage<
   protected readonly selectedNode = signal<TNode | undefined>(undefined);
   protected readonly editorModel = signal<TEditorModel | undefined>(undefined);
   protected readonly editorDirty = signal(false);
+  protected readonly editorSaving = signal(false);
   /** The detail read in flight; ended by whatever else takes the editor (`cancelLoad`). */
   private pendingLoad: Subscription | undefined;
 
@@ -62,6 +73,7 @@ export abstract class HierarchicalAdminPage<
           this.changeSort(id, moveUp).pipe(
             tap(() => this.refresh()),
             catchError((error: unknown) => {
+              if (this.toldUnanswered(error)) return EMPTY;
               notifyRefusal(
                 this.notifications,
                 error,
@@ -88,6 +100,9 @@ export abstract class HierarchicalAdminPage<
   /** Read by the route CanDeactivate guard (leaving the section). */
   hasUnsavedChanges(): boolean {
     return this.editorDirty();
+  }
+  isSaving(): boolean {
+    return this.editorSaving();
   }
   /** Native reload / tab-close prompt while an edit is in flight (the only leg the router can't cover). */
   onBeforeUnload(event: BeforeUnloadEvent): void {
@@ -119,10 +134,16 @@ export abstract class HierarchicalAdminPage<
       // the form must not stand open on another entry than the one the tree marks.
       this.editorModel.set(undefined);
       this.editorDirty.set(false);
-      this.pendingLoad = this.fetchEditModel(node).subscribe({
-        next: (model) => this.editorModel.set(model),
-        error: () => this.notifications.error(`${this.keyPrefix}.toast.loadError`),
-      });
+      const read = this.fetchEditModel(node);
+      // An entry whose own save still runs is read when that is answered, so that it opens on what
+      // was saved.
+      this.pendingLoad = this.runningSaves
+        .whenAnswered(this.entryKind, node.id)
+        .pipe(switchMap(() => read))
+        .subscribe({
+          next: (model) => this.editorModel.set(model),
+          error: () => this.notifications.error(`${this.keyPrefix}.toast.loadError`),
+        });
     });
   }
 
@@ -161,13 +182,15 @@ export abstract class HierarchicalAdminPage<
             if (this.selectedNode()?.id === id) this.clearSelection();
             this.refresh();
           },
-          error: (error: unknown) =>
+          error: (error: unknown) => {
+            if (this.toldUnanswered(error)) return;
             this.notifyFailure(
               error,
               409,
               `${this.keyPrefix}.toast.deleteRefused`,
               `${this.keyPrefix}.toast.deleteError`,
-            ),
+            );
+          },
         });
       },
     });
@@ -227,16 +250,31 @@ export abstract class HierarchicalAdminPage<
             if (this.changesOpenEntry(move)) this.clearSelection();
             this.refresh();
           },
-          error: (error: unknown) =>
+          error: (error: unknown) => {
+            // It may have been carried out: what the editor holds of the entry is then stale too.
+            if (wasUnanswered(error) && this.changesOpenEntry(move)) this.clearSelection();
+            if (this.toldUnanswered(error)) return;
             this.notifyFailure(
               error,
               400,
               `${this.keyPrefix}.toast.moveRefused`,
               `${this.keyPrefix}.toast.moveError`,
-            ),
+            );
+          },
         });
       },
     });
+  }
+
+  /**
+   * Whether a change of the tree had no answer at all. Nobody can then say whether it was carried
+   * out: a notice says so, and the tree is read again to show what stands.
+   */
+  private toldUnanswered(error: unknown): boolean {
+    if (!wasUnanswered(error)) return false;
+    this.refusals.unanswered(undefined);
+    this.refresh();
+    return true;
   }
 
   /** A node dropped on one of its own descendants: nothing is asked or sent, and a toast says why. */
@@ -292,7 +330,7 @@ export abstract class HierarchicalAdminPage<
     // route-away discard confirm), not the neutral primary one.
     this.confirm.confirmDestructive({
       header: this.transloco.translate('shared.discard.header'),
-      message: this.transloco.translate('shared.discard.message'),
+      message: this.transloco.translate(discardMessageKey(this.editorSaving())),
       accept: proceed,
     });
   }

@@ -12,6 +12,7 @@ import { LanguageService } from '../../../../../core/main-shell/services/languag
 import { NotificationService } from '../../../../../core/notifications/notification.service';
 import { provideNiordIcons } from '../../../../../shared/icons/niord-icons';
 import type { MessageReport } from '../../../../../shared/models/print/message-report.model';
+import { DiscardConfirmService } from '../../../../../shared/services/discard-confirm.service';
 import { provideTestTransloco } from '../../../../../shared/testing/transloco-testing';
 import { provideTestSessionZone, wallClockIn } from '../../../../../shared/testing/zone-testing';
 import type {
@@ -2449,7 +2450,24 @@ describe('PublicationSeriesEditor — an answer about the series open before', (
 
     late.flush({ code: 'OTHER' }, { status: 400, statusText: 'Bad Request' });
     ctx.httpTesting.expectNone((r) => r.url.includes('/validate'));
-    expect(TestBed.inject(NotificationService).error).toHaveBeenCalled();
+    expect(TestBed.inject(NotificationService).error).toHaveBeenCalledExactlyOnceWith(
+      'admin.shell.aboutEntry',
+      { entry: 'Weekly notices to mariners', notice: 'admin.publications.series.toast.saveError' },
+    );
+  });
+
+  it('closed while its save runs, says that the save runs', () => {
+    const ctx = setup(DOMAINS);
+    const ask = vi
+      .spyOn(TestBed.inject(DiscardConfirmService), 'confirmDiscard')
+      .mockReturnValue(Promise.resolve(false));
+    const editor = open(ctx.fixture, ctx.host, { mode: 'edit', series: WEEKLY }, ctx.httpTesting);
+    editor.setDescField('en', 'name', 'Weekly notices to mariners');
+    editor.save();
+    ctx.fixture.detectChanges();
+    pane()!.querySelector<HTMLButtonElement>('header button')!.click();
+    expect(ask).toHaveBeenCalledExactlyOnceWith('shared.discard.saving');
+    ctx.httpTesting.expectOne((r) => r.method === 'PUT').flush(WEEKLY);
   });
 
   it('its save, answered late, names the series it was opened on', () => {

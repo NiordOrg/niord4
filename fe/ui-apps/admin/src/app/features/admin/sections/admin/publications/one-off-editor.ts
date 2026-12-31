@@ -44,6 +44,7 @@ import {
   type SeriesFieldError,
   type SortDirection,
 } from '../../../services/api/publication-series-api.service';
+import { RefusalNoticeService } from '../../../services/refusal-notice.service';
 import { PublicationAvailabilityField } from './availability-field';
 import { fileHolder } from './file-holder';
 import {
@@ -192,6 +193,7 @@ export class OneOffEditor {
   private readonly reportsApi = inject(MessageReportsApiService);
   private readonly language = inject(LanguageService);
   private readonly notifications = inject(NotificationService);
+  private readonly refusals = inject(RefusalNoticeService);
   private readonly transloco = inject(TranslocoService);
   private readonly domainFacade = inject(DomainFacade);
 
@@ -1164,8 +1166,20 @@ export class OneOffEditor {
             error: () => undefined,
           });
         }
-        this.notifications.error(key);
+        this.refusals.error({ key }, open ? undefined : this.publicationName(series));
       },
     });
+  }
+
+  /** The publication's name in the current language, or its id where it has none. */
+  private publicationName(series: PublicationSeries): string {
+    return (
+      currentDesc(
+        series.descs ?? [],
+        this.installationLanguages(),
+        this.language.selectedLanguage(),
+        this.language.defaultLanguage,
+      )?.name || series.seriesId
+    );
   }
 }

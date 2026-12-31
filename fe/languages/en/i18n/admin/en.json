@@ -222,7 +222,8 @@
     },
     "discard": {
       "header": "Unsaved changes",
-      "message": "You have unsaved changes. Leave without saving?"
+      "message": "You have unsaved changes. Leave without saving?",
+      "saving": "The changes are still being saved. If you go on, the save goes on too, and Niord tells you how it went; if it fails, your changes are lost. Go on?"
     },
     "copyLink": {
       "aria": "Copy link",
@@ -520,7 +521,8 @@
     "shell": {
       "overview": "Overview",
       "batchBadgeTooltip": "{{count}} running batch jobs",
-      "aboutEntry": "About '{{entry}}': {{notice}}"
+      "aboutEntry": "About '{{entry}}': {{notice}}",
+      "unanswered": "There was no answer, so it is not known whether the change went through. The list is read again."
     },
     "import": {
       "fileLabel": "File",
@@ -1392,6 +1394,7 @@
         "message": "Delete firing schedule '{{summary}}'?"
       },
       "toast": {
+        "saved": "Firing schedule saved",
         "deleted": "Firing schedule deleted",
         "saveError": "Error saving firing schedule",
         "saveRefused": "The firing schedule was not saved: {{detail}}",
@@ -1681,6 +1684,7 @@
         "emptyMeansDefault": "Leave it empty to use the default value."
       },
       "toast": {
+        "saved": "Setting saved",
         "saveError": "Error saving setting",
         "saveRefused": "The setting was not saved: {{detail}}",
         "exportError": "Failed to export settings"

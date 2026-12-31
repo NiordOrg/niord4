@@ -28,6 +28,12 @@ open it with the pencil next to a row, or with the button that adds a new record
 cross at the top of the drawer, closes it; when you have changed something, Niord asks before it
 throws your changes away. The _Areas_ section edits beside its tree instead.
 
+When you close a drawer, or leave an area, while Niord is still saving it, Niord says so and asks
+whether to go on: the save goes on too, and Niord tells you how it went. In _Charts_, _Areas_,
+_Sources_, _Users_, _Contacts_ and the publication categories you can open the same record again only
+when that save is done, so that you see what was saved: until then its pencil is dimmed, or the
+area's editor stays empty.
+
 In most sections, when a save fails after you have closed its editor or opened another record, the message
 begins with the name of the record it is about, for example "About '101': The chart was not saved: …".
 

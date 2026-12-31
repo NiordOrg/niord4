@@ -159,7 +159,7 @@ describe('SettingEditor', () => {
     expect(editor.saveDisabled()).toBe(false);
   });
 
-  it('Save PUTs the URL-encoded key with the wire-shaped value and emits saved (no toast)', () => {
+  it('Save PUTs the URL-encoded key with the wire-shaped value and emits saved', () => {
     const { fixture, host, httpTesting, notifications } = setup();
     const editor = open(fixture, host, { key: 'web.title', type: 'String', value: 'Niord' });
     editor.form.value!().value.set('Niord 2');
@@ -177,7 +177,7 @@ describe('SettingEditor', () => {
     put.flush({ key: 'web.title', type: 'String', value: 'Niord 2' });
 
     expect(host.savedCount).toBe(1); // page closes + refetches on saved
-    expect(notifications.success).not.toHaveBeenCalled(); // no success toast
+    expect(notifications.success).toHaveBeenCalledExactlyOnceWith('admin.settings.toast.saved');
   });
 
   it('a json Save sends the PARSED object, not the string', () => {
@@ -389,6 +389,7 @@ describe('SettingEditor (an emptied number setting means its default)', () => {
     expectLateSaveKeepsToItsEntry(
       { editor, httpTesting, show },
       { setting: { key: 'k', type: 'String', value: 'v' } },
+      'k',
     );
   });
 });

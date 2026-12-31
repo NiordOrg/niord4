@@ -82,7 +82,7 @@
               <button
                 type="button"
                 class="icon-button text-xs aria-disabled:cursor-not-allowed aria-disabled:opacity-40"
-                [attr.aria-disabled]="rowsOutdated() ? 'true' : null"
+                [attr.aria-disabled]="waitsForSave(contact) ? 'true' : null"
                 [attr.aria-label]="'admin.users.contacts.editContact' | transloco"
                 (click)="editContact(contact)"
               >

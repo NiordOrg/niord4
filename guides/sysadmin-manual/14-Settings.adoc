@@ -333,7 +333,7 @@ You can change only the value. The field depends on the type of the setting:
   the syntax to save.");
 * a text field for the other types.
 
-Niord checks the value when you save: a value that does not fit the setting's type, an empty value for a
+When the value is saved, Niord says "Setting saved". It checks the value first: a value that does not fit the setting's type, an empty value for a
 required setting, or a value outside what the setting allows, is refused ("The setting was not saved:", followed by
 what the setting takes), and the setting keeps its value. Since a saved value acts at once, these settings are held
 to what Niord can use:

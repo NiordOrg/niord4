@@ -4,6 +4,7 @@
   [header]="headerKey()"
   [size]="kind() === 'LIST' ? 'xwide' : 'wide'"
   [dirty]="dirty()"
+  [saving]="saving()"
   (closed)="closed.emit()"
 >
   @if (model()) {

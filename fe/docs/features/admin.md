@@ -72,12 +72,26 @@ runs and opened on another entry, so `saved` carries the model that was saved: t
 drawer only while that model is the open one, and loads the list again either way. A save that fails
 then names its entry in the toast ("About '101': …"): the editors tell a failed save through
 `RefusalNoticeService` (`features/admin/services/`), with the entry's name when the entry is no longer
-the one shown. The saves of a user, a contact, a setting and the publications have texts of their own,
-which do not name it.
+the one shown; an editor that words the failure itself (a user, a contact, a setting, a publication
+category, a publication series and a one-off publication) hands it that text (`error`). A failed save
+of firing periods on the _Schedule_ page always names the area and the day.
 
-A row opens as the list last read it. In Users and Contacts the pencil therefore waits, after a save,
-until the list has been read again: a row from before the save would, saved again, undo it. It stays
-enabled with `aria-disabled`, so that the closing drawer can give it the focus back.
+`[saving]` on `<app-drawer>` is the editor's own save. Closing then says that the changes are still
+being saved (`shared.discard.saving`), and does not ask to leave without saving; the route guards and
+the tree pages say the same.
+
+**An entry waits for its own save.** An entry closed while its save runs would open again on the values
+from before it, and saving those would undo it. The editors of charts, areas, categories, sources,
+users, contacts and publication categories therefore track their request in `RunningSavesService`
+(`features/admin/services/`), by kind and id. A list page holds the row's pencil until the save is
+answered, and then until the list has been read again; it stays enabled with `aria-disabled`, so that
+the closing drawer can give it the focus back. A tree page marks the entry at once and reads it when
+the save is answered. The series and one-off editors open at once and are brought up to date by the
+answer, and so is the _Tailor this issue_ drawer, as long as nothing has been typed in it.
+
+**No answer is not a refusal.** When a save, move, sort or delete on the Areas and Categories pages ends
+without any answer (`wasUnanswered`), nobody knows whether it was carried out: the page says so
+(`admin.shell.unanswered`) and reads the tree again. What was typed stays in the editor.
 
 **Text limits.** A text input whose database column has a limit carries `<app-length-counter>`
 under it, "n of max characters": the category, series and one-off names and the category

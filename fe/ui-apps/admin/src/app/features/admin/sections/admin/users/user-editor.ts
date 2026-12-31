@@ -35,6 +35,7 @@ import {
 } from '../../../services/api/mailing-lists-api.service';
 import { Group, User, UsersApiService } from '../../../services/api/users-api.service';
 import { RefusalNoticeService } from '../../../services/refusal-notice.service';
+import { RunningSavesService } from '../../../services/running-saves.service';
 import { MailingListMembershipPanel, MembershipToggle } from './mailing-list-membership-panel';
 
 export interface UserEditorModel {
@@ -123,6 +124,7 @@ export class UserEditor {
   private readonly api = inject(UsersApiService);
   private readonly mailingListsApi = inject(MailingListsApiService);
   private readonly notifications = inject(NotificationService);
+  private readonly runningSaves = inject(RunningSavesService);
   private readonly refusals = inject(RefusalNoticeService);
   private readonly auth = inject(AuthFacade);
   private readonly confirm = inject(ConfirmService);
@@ -410,7 +412,7 @@ export class UserEditor {
     };
     const request = model.mode === 'add' ? this.api.create(user) : this.api.update(user);
     this.saving.set(true);
-    request.subscribe({
+    this.runningSaves.track('user', model.user.keycloakId, request).subscribe({
       next: () => {
         this.notifications.success(
           model.mode === 'add' ? 'admin.users.toast.added' : 'admin.users.toast.updated',
@@ -419,26 +421,32 @@ export class UserEditor {
       },
       error: (error: unknown) => {
         // Another user opened since has a save of its own.
-        if (this.model() === model) this.saving.set(false);
+        const open = this.model() === model;
+        if (open) this.saving.set(false);
+        const entry = open ? undefined : user.username;
         // Refused for a user above the caller's own roles: the backend says so in a sentence.
         const detail = problemDetail(error);
         if (detail === undefined) {
-          this.notifications.error('admin.users.toast.saveError');
+          this.refusals.error({ key: 'admin.users.toast.saveError' }, entry);
         } else if (detail.startsWith(ADDED_IN_PART)) {
           // The user exists: a second Save of this form could only be refused. The reason outlasts
           // the drawer, since it says what is left to do.
+          const text = this.refusals.about(
+            { key: 'admin.users.toast.savedInPart', params: { detail } },
+            entry,
+          );
           this.notifications.notify({
             severity: 'error',
-            summaryKey: 'admin.users.toast.savedInPart',
-            summaryParams: { detail },
+            summaryKey: text.key,
+            summaryParams: text.params,
             life: 0,
           });
           this.saved.emit(model);
         } else if (detail.startsWith(UPDATED_IN_PART)) {
-          this.notifications.error('admin.users.toast.savedInPart', { detail });
+          this.refusals.error({ key: 'admin.users.toast.savedInPart', params: { detail } }, entry);
           this.savedInPart.emit();
         } else {
-          this.notifications.error('admin.users.toast.userRefused', { detail });
+          this.refusals.error({ key: 'admin.users.toast.userRefused', params: { detail } }, entry);
         }
       },
     });

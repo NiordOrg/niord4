@@ -8,11 +8,12 @@ import {
   signal,
   untracked,
 } from '@angular/core';
-import { TranslocoPipe, translateSignal } from '@jsverse/transloco';
+import { TranslocoPipe, TranslocoService, translateSignal } from '@jsverse/transloco';
 
 import { refusalReason } from '../../../../shared/api/refusal-reason';
 import { Icon } from '../../../../shared/icons/icon';
 import { TimeField } from '../../../../shared/forms/time-field/time-field';
+import { LocaleFormatService } from '../../../../core/main-shell/services/locale-format.service';
 import { DomainService } from '../../../../core/domain/services/domain.service';
 import { NotificationService } from '../../../../core/notifications/notification.service';
 import { DiscardConfirmService } from '../../../../shared/services/discard-confirm.service';
@@ -22,6 +23,7 @@ import {
   wallClockToInstant,
   zonedWallClockAsLocalDate,
 } from '../../../../shared/utils/zoned-date';
+import type { AreaRef } from '../../../messages/models/messages-filter-params.model';
 import type { FiringAreaPeriods, FiringPeriod } from '../../models/firing-area-periods.model';
 import { ScheduleApiService } from '../../services/api/schedule-api.service';
 import { FiringPeriodFormatter } from '../../services/firing-period-formatter';
@@ -110,6 +112,8 @@ let nextEditorId = 0;
 export class TimeScheduleEditor {
   private readonly api = inject(ScheduleApiService);
   private readonly notifications = inject(NotificationService);
+  private readonly transloco = inject(TranslocoService);
+  private readonly localeFormat = inject(LocaleFormatService);
   private readonly formatter = inject(FiringPeriodFormatter);
   private readonly domain = inject(DomainService);
   private readonly discardConfirm = inject(DiscardConfirmService);
@@ -339,13 +343,24 @@ export class TimeScheduleEditor {
         // The editor stays open with the rows as typed, so a failed save can be tried again.
         this.savingEdit.set(undefined);
         const detail = refusalReason(error);
-        if (detail === undefined) {
-          this.notifications.error('schedule.toast.periodsError');
-        } else {
-          this.notifications.error('schedule.toast.periodsRefused', { detail });
-        }
+        const notice =
+          detail === undefined
+            ? this.transloco.translate('schedule.toast.periodsError')
+            : this.transloco.translate('schedule.toast.periodsRefused', { detail });
+        // Always named: the page holds many rows, and may have gone on to another day.
+        this.notifications.error('admin.shell.aboutEntry', {
+          entry: this.areaAndDay(payload.area, date, zone),
+          notice,
+        });
       },
     });
+  }
+
+  /** The area's name and the day, as the page writes a date. */
+  private areaAndDay(area: AreaRef, date: Date, zone: string): string {
+    const noon = wallClockToInstant(date, 12, 0, 0, zone);
+    const day = this.localeFormat.formatDate(noon, { timeZone: zone });
+    return [area.descs?.[0]?.name, day].filter(Boolean).join(', ');
   }
 }
 

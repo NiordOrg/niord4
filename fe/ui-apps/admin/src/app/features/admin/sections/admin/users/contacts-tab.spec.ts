@@ -14,6 +14,7 @@ import { KEYCLOAK } from '../../../../../core/auth/services/keycloak.token';
 import { LanguageService } from '../../../../../core/main-shell/services/language.service';
 import { NotificationService } from '../../../../../core/notifications/notification.service';
 import { ConfirmService } from '../../../../../shared/services/confirm.service';
+import { expectRowWaitsForItsSave } from '../../../../../shared/testing/late-save-testing';
 import { provideTestTransloco } from '../../../../../shared/testing/transloco-testing';
 import { ContactEditor, type ContactEditorModel } from './contact-editor';
 import { ContactsTab } from './contacts-tab';
@@ -243,5 +244,28 @@ describe('ContactsTab', () => {
     fixture.detectChanges();
     opened();
     expect(tab.editorModel()?.contact.name).toBe('Anne');
+  });
+
+  it('Edit contact waits for a save of that contact, and then opens what was saved', () => {
+    const { fixture, httpTesting } = setup();
+    const contactsTab = fixture.debugElement.query(By.directive(ContactsTab));
+    contactsTab.componentInstance.search();
+    searchFor(httpTesting, undefined).flush(answer('a@example.org'));
+    fixture.detectChanges();
+    expectRowWaitsForItsSave({
+      fixture,
+      httpTesting,
+      page: contactsTab.componentInstance,
+      editor: contactsTab.query(By.directive(ContactEditor)).componentInstance,
+      editLabel: 'admin.users.contacts.editContact',
+      answerOpening: () =>
+        httpTesting
+          .match('/rest/mailing-lists/search?contactEmail=a@example.org')
+          .forEach((read) => read.flush([])),
+      answerList: () => {
+        const { data, ...page } = answer('a@example.org');
+        searchFor(httpTesting, undefined).flush({ ...page, data: [{ ...data[0], name: 'Anne' }] });
+      },
+    });
   });
 });
