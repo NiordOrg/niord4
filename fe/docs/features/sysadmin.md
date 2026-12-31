@@ -222,8 +222,9 @@ admin page.
   which show the domain's name — the contrast is name-vs-raw-id, not localized-vs-raw.
 - The cog's **Update firing exercises…** fires a bodyless call that runs the backend's regeneration
   of the exercise messages. The call answers when the run has finished, with the number of schedules,
-  areas and cancellations it could not do: a clean run toasts success, any failure a warning with
-  their sum. The row is disabled while the request runs.
+  areas and cancellations it could not do and of periods in areas without a published firing area
+  message: a clean run toasts success, any failure a warning with their sum, and such periods a warning
+  with their number. The row is disabled while the request runs.
 - A refused save or delete toasts the backend's reason. A domain has one firing schedule at most:
   creating a second one, and moving a schedule onto a domain that has one, are both answered 409.
 - The form is locked while its save runs, because the answer closes the drawer.

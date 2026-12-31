@@ -71,6 +71,8 @@
       "exercisesPartlyFailed": "Firing exercises updated, but {{count}} changes failed. They are tried again within the hour.",
       "exercisesPartlyFailedOne": "Firing exercises updated, but 1 change failed. It is tried again within the hour.",
       "exercisesError": "Error updating firing exercises",
+      "periodsWithoutMessage": "Firing exercises updated, but {{count}} firing periods are in areas without a published firing area message. No firing exercise message is made for them.",
+      "periodsWithoutMessageOne": "Firing exercises updated, but 1 firing period is in an area without a published firing area message. No firing exercise message is made for it.",
       "periodsError": "Error updating firing periods",
       "periodsRefused": "The firing periods were not saved: {{detail}}"
     }

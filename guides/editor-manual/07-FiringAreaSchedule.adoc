@@ -97,6 +97,11 @@ A period must end after it starts. When the end of a line is before its start, o
 line says "The period must end after it starts. To fire until midnight, enter 00:00 as the end."
 and *Save* cannot be clicked until the line is corrected.
 
+An area cannot have the same period twice. When a line you added or changed has the same start and end as
+another period of the area, nothing is saved, and the reason names the period: "The area already has the
+firing period 7 Jan 2027 10:00 - 7 Jan 2027 14:00; take the repeated line out". Periods that only
+overlap can be saved, and the firing exercise message lists each of them.
+
 An older period can be stored with its end before its start, because Niord did not check this
 earlier (for example 09:00 to 00:00 of the same day, or 08:00 to 23:00 of the day before). Such a
 period has a warning mark beside it in the day's list;
@@ -167,6 +172,13 @@ at once, for the firing schedule of the current domain (for every active firing 
 administrator does it): Niord asks first ("Firing exercises are automatically
 updated from the schedule every hour. Do you wish to update them now?"), and *Yes* updates the
 messages ("Firing Exercises have been updated"), *No* does nothing.
+
+Niord makes no firing exercise message for an area that has no published firing area message, though
+its periods can be entered on the _Schedule_ page. After *Update Firing Exercises…* the notice then says how many periods this
+concerns, for example "Firing exercises updated, but 2 firing periods are in areas without a published
+firing area message. No firing exercise message is made for them." Only periods that have not ended and
+are within the days the firing schedule covers are counted. Publish a firing area message for the area,
+and the next update makes its firing exercise message.
 
 image::FiringAreaScheduleUpdate.png[The question before the firing exercises are updated, 280]
 

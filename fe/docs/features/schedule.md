@@ -143,7 +143,8 @@ user's own clock.
 without, and deletes a period of the day that the body lacks only when its id is in the body's
 `loadedPeriodIds`. An id that is not a stored period of the area (another tab deleted it, or it is
 another area's) refuses the whole save with 409 and changes nothing: the toast gives the reason, the row
-stays open, and the day must be loaded again. The stored `legacyId` is kept whatever the body says.
+stays open, and the day must be loaded again. A new or changed period with the same start and end as another
+of the area is refused the same way; the page itself does not check for it. The stored `legacyId` is kept whatever the body says.
 So the editor sends every stored period back with its `id` and `legacyId`, and sends the ids of the periods it loaded (the row's search result,
 or the answer of its last save) as `loadedPeriodIds`, an empty list for a day it opened without
 periods. A period another tab added after this one loaded the day is not among them and is kept; a
@@ -237,8 +238,11 @@ nothing.
 
 The header action (visible only in a firing-schedule domain) opens a neutral confirm and, on accept,
 `PUT`s `/firing-schedules/update-firing-exercises`. The call answers when the run has finished, with
-the number of schedules, areas and cancellations it could not do: all three 0 toasts success, any
-other count a warning with their sum (the hourly run tries them again), and a failed call an error.
+the number of schedules, areas and cancellations it could not do, and the number of periods in areas
+without a published firing area message (`periodsWithoutMessage`), for which no exercise is made. All
+four 0 toasts success; failures toast a warning with their sum (the hourly run tries them again), and
+periods without a message a warning of their own (`notifyFiringRun`, shared with the Firing Schedules
+page). A failed call toasts an error.
 The button is disabled while the request runs. The server runs one schedule at a time, so a press
 during the hourly run waits for it.
 

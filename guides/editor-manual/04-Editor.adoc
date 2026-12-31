@@ -641,7 +641,7 @@ image::TextEditorToolLocationDialog.png[The Format Message Locations dialog, 500
   sets the first half of the positions beside the second half, so it needs an even number of
   positions; with an odd number the result is empty.
 * The list below the layouts sets the format of the coordinates: _3 Decimals_, _2 Decimals_,
-  _1 Decimal_, _Seconds_ or _Navtex_.
+  _1 Decimal_, _Seconds_ or _Navtex_. The last digit is rounded to the nearest, also with _Seconds_.
 * *Result*: a preview of what will be inserted.
 
 Click *Insert* to insert the result at the cursor. The button can be used once there is a result to
@@ -980,6 +980,11 @@ that are shown by region. The question before you verify it, and the one before 
 warn that the message has no area. The _Update Statuses_ dialog of the Messages page
 (<<update-selection-status-action>>) does not warn.
 
+A published message keeps its ID and a title. When a save would empty the ID, or the title in every
+language, nothing is saved, and Niord says why: "A published message must keep its ID" or "A published
+message must keep a title". Both can be changed, and an older published message that has no ID or no title
+already can still be saved.
+
 [#verify-message]
 ==== Verifying a Message
 
@@ -1074,7 +1079,8 @@ image::CopyMessageDialog.png[The Copy Message dialog of a notice to mariners, 28
 
 For a notice to mariners, tick *Include reference to copied message* to give the copy a reference
 to the original. Click *Copy Message*: the copy opens on the _Edit_ tab as a new draft that is not
-saved yet, with its promulgations prepared anew. The copy keeps only the promulgation channels your
+saved yet, with its promulgations prepared anew, and without the original's publish dates, event dates
+and follow-up date. The copy keeps only the promulgation channels your
 own domain uses, and its NAVTEX heading holds the placeholders of its message series again, not the
 original's date and number. If you choose another message series before the first save, the copy is
 saved with the heading of that series.
@@ -1148,7 +1154,8 @@ and by whom.
 image::EditorHistoryPage.png[The History page comparing two versions, 800]
 
 The table lists the versions with their *Version* number, when they were *Created*, the *User* who
-saved them ("System" for a change Niord made itself, such as publishing at the publish-from date)
+saved them (for an imported message, first the person who imported it; "System" for a change Niord made
+itself, such as publishing at the publish-from date)
 and the *Status* the message had. The newest version is at the top. The first saved version is
 number 1, and each later one gets the next number.
 

@@ -366,6 +366,7 @@ async function updateExercises(page: Page): Promise<void> {
     failedSchedules: 0,
     failedAreas: 0,
     failedCancellations: 0,
+    periodsWithoutMessage: 0,
   });
   await expect(page.getByText('Firing Exercises have been updated')).toBeVisible();
 }

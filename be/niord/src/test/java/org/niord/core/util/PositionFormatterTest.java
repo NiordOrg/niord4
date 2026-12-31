@@ -55,10 +55,10 @@ public class PositionFormatterTest {
     }
 
     @Test
-    public void format_latLon_secondsAreFlooredNotRounded() {
-        // 55.51 deg -> 30 min, 35.999... sec which floors to 35 (not rounded up to 36).
+    public void format_latLon_secondsAreRounded() {
+        // 55.51 deg -> 30 min, 35.999... sec, which is 36.
         // Longitude 12.0 stays clean.
-        assertEquals("55° 30' 35\"N 012° 00' 00\"E",
+        assertEquals("55° 30' 36\"N 012° 00' 00\"E",
                 PositionFormatter.format(55.51, 12.0));
     }
 

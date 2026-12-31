@@ -417,7 +417,7 @@ public class MessageService extends BaseService {
         message.getPromulgations().forEach(p -> p.setId(null));
 
         // Register who originally created the message
-        message.setCreatedBy(userService.currentUser());
+        message.setCreatedBy(changingUser());
 
         // Validate various required fields
         if (message.getMessageSeries() == null) {
@@ -487,7 +487,30 @@ public class MessageService extends BaseService {
     }
 
     /**
+     * Returns the user who makes the change: the signed-in user, or, in the thread of an import job, which has none,
+     * the person who started the import.
+     *
+     * @return the user, or null for a change Niord makes itself
+     */
+    private User changingUser() {
+        User user = userService.currentUser();
+        if (user != null) {
+            return user;
+        }
+        String username = changeActors.current().username();
+        return username == null ? null : userService.findByUsername(username);
+    }
+
+    /** Whether the message has a title in some language */
+    private static boolean hasTitle(Message message) {
+        return message.getDescs().stream().anyMatch(desc -> StringUtils.isNotBlank(desc.getTitle()));
+    }
+
+    /**
      * Updates the given message.
+     * <p>
+     * A save that would take the short id or the last title from a published message is refused; one that lacks them
+     * already is saved.
      * <p>
      * Important: this function can not be used to change the status of the message.
      * For that, call {@code MessageService.updateStatus()}
@@ -521,6 +544,12 @@ public class MessageService extends BaseService {
                 checkOwnership("references", message.getReferences(), original.getReferences());
         Map<Object, BaseMessagePromulgation> ownPromulgations = checkPromulgationOwnership(message, original);
         checkGeometryOwnership(message, original);
+
+        boolean published = original.getStatus() == Status.PUBLISHED;
+        boolean hadTitle = hasTitle(original);
+        if (published && StringUtils.isNotBlank(original.getShortId()) && StringUtils.isBlank(message.getShortId())) {
+            throw new NiordWebException("A published message must keep its ID", 400);
+        }
 
         // Register who last updated he message
         original.setLastUpdatedBy(userService.currentUser());
@@ -603,6 +632,12 @@ public class MessageService extends BaseService {
         // Copy the localized description data
         original.copyDescsAndRemoveBlanks(message.getDescs());
         original.setAutoTitle(message.isAutoTitle());
+
+        // An automatic title is made here already, before the save makes it, since it can come out empty
+        original.updateMessageTitle();
+        if (published && hadTitle && !hasTitle(original)) {
+            throw new NiordWebException("A published message must keep a title", 400);
+        }
 
         original.getAttachments().clear();
         message.getAttachments().stream()
@@ -1361,7 +1396,7 @@ public class MessageService extends BaseService {
         try {
             MessageHistory hist = new MessageHistory();
             hist.setMessage(message);
-            hist.setUser(userService.currentUser());
+            hist.setUser(changingUser());
             hist.setStatus(message.getStatus());
             hist.setCreated(new Date());
             // The row version, which the error below names too; the History tab counts the entries instead
