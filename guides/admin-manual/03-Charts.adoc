@@ -72,8 +72,9 @@ an extent says _No extent defined yet._ Two buttons on the map change it:
 +
 image::ChartsEditExtentPage.png[The position editor on a chart's extent, 759]
 * *Edit as text* opens the extent as text, with a small map that shows what you type. You can
-  paste the corners of the chart from another document, for example. *Save geometry* puts the
-  extent into the drawer; it replaces the extent the chart had.
+  paste the corners of the chart from another document, for example: write `Polygon` on the first
+  line and the corners below it. Without that line the corners become separate points, not an area.
+  *Save geometry* puts the extent into the drawer; it replaces the extent the chart had.
 +
 image::ChartsEditAsText.png[The Edit as text dialog on a chart's extent, 560]
 

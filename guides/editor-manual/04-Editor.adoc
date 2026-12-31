@@ -648,7 +648,7 @@ Click *Upload attachments* to choose files, or drop them on the field. Files cho
 together are uploaded one after the other and added in the order you picked them. The message shows
 its attachments in the order of the rows.
 
-An upload can be at most 50 MB. The files uploaded while a message is edited can be at most 200 and take at most
+An upload must be smaller than 50 MB. The files uploaded while a message is edited can be at most 200 and take at most
 500 MB together; for a copy of a message, the files that came with it count too. Niord refuses a file above
 these limits, and a message names the file and gives the reason. An upload is also refused while the files of all the messages being edited fill the
 space the server has for them; ask your system administrator when that happens.

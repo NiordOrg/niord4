@@ -129,7 +129,7 @@ available in this domain.
 | **Content period**     | `intervalFrom` → `intervalTo` | which messages belong             | `(prev cut-off, this cut-off]`   | a single instant                             | the calendar year                     |
 | **Cut-off**            | `cutoffStampedAt`             | the instant content is decided at | ≈ the release, stamped precisely | the validity year's start / the edition seam | 31 Dec of the content year            |
 | **Publication moment** | `publishedAt`, `publishedBy`  | when a person pressed publish     | minutes after the cut-off        | days or weeks into the new year              | the following year                    |
-| **Public window**      | `publicFrom` → `publicTo`     | when the site lists it as current | release to next release          | the year it names                            | the year it covers, closed at release |
+| **Public window**      | `publicFrom` → `publicTo`     | when the site lists it as current | its cut-off to the next cut-off  | the year it names                            | the year it covers, closed at release |
 
 The cut-off is a fact about the **content**; the publication moment is a fact about the **process**. They
 coincide for a weekly notice because the weekly release _is_ the act of closing the period; they differ by

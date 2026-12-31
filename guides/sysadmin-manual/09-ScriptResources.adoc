@@ -309,8 +309,10 @@ Each revision shows a version number, when it was made, the user who made it and
 on this page, _Import_ for an import, the bootstrap of a new deployment included. Revisions made before Niord
 recorded the source show none. Two revisions can have the same version number, as the two in the picture do; when
 each was made tells them apart. Tick one revision to see its content, or two to see their differences side by
-side. In the picture, a template that the import of a release changed is compared with its revision from before
-that import.
+side. Revisions with the same version number are ticked together: ticking one of them shows the two compared, the
+newer on the left. Neither can be shown alone, or compared with a revision of another number: with such a revision
+ticked as well, the dialog shows neither content nor differences, only the line that asks you to select. In the
+picture, a template that the import of a release changed is compared with its revision from before that import.
 
 [#deleting-a-script-resource]
 === Deleting a Script Resource

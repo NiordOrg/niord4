@@ -35,7 +35,9 @@ The editor shows the attributes every category has:
 | Description
 
 | Active
-| Only an active category can be assigned to a message, or run as a template.
+| Only an active category can be assigned to a message, or run as a template. Making a category inactive also makes
+  all its sub-categories inactive, and making it active again does not bring them back: make each of them active
+  yourself. Saving an active sub-category makes the categories above it active.
 
 | Name
 | The name of the category, in each language the deployment writes messages in.

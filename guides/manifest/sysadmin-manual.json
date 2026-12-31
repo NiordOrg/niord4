@@ -49,7 +49,7 @@
     "steps": "Window 1280 x 1320 (the drawer's height); Edit Domain (pencil) on row niord-gl-nw",
     "crop": "the editor drawer",
     "needsData": "Domain niord-gl-nw with a map centre, a message sort order, areas and a series; Keycloak client niord-gl-nw present",
-    "note": "niord-gl-nw rather than niord-nw: niord-nw has no map centre and no message sort order, which left an empty list box in the picture. The drawer shows 'Client \"niord-gl-nw\" exists in Keycloak'. Alt text corrected. The three Map Center fields show their values (70, -40, 4), not their names: the text names them in their order (review 2026-11-12)."
+    "note": "niord-gl-nw rather than niord-nw: niord-nw has no map centre and no message sort order, which left an empty list box in the picture. The drawer shows 'Client \"niord-gl-nw\" exists in Keycloak'. Alt text corrected. The three Map Center fields show their values (70, -40, 4), not their names: the text names them in their order (review 2026-11-12). To be taken again: the text beside Publish is now \"The public site and the public API show this domain's published messages\"."
   },
   {
     "manual": "sysadmin-manual", "chapterFile": "05-PromulgationTypes.adoc", "line": 31, "file": "PromulgationTypesPage.png", "caption": "The Promulgation Types page", "inline": false,
