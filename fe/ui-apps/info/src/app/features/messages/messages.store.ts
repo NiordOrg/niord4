@@ -300,11 +300,15 @@ export class MessagesStore {
    * without a button cannot be taken away. Only a list that has arrived says which areas there
    * are: a read on its way, or one that failed, takes no tick.
    *
-   * A publication is a scope of its own, so entering or leaving one starts with no tick.
+   * Another region starts with no tick, even one its list has the area of too: a message in two
+   * regions stands in both lists, and the ticks of the old region would leave only such messages
+   * of the new one. The first region to be known, when the root areas arrive, is no such move. A
+   * publication is a scope of its own, so entering or leaving one starts with no tick as well.
    */
   private readonly selectedSubAreaIds = linkedSignal<
     {
       readonly publicationId: string | undefined;
+      readonly regionId: number | undefined;
       readonly arrived: boolean;
       readonly listed: ReadonlyMap<number, Area>;
     },
@@ -312,11 +316,14 @@ export class MessagesStore {
   >({
     source: () => ({
       publicationId: this.publicationId(),
+      regionId: this.selectedRootArea()?.id,
       arrived: this.arrived(),
       listed: this.listedSubAreas(),
     }),
     computation: (now, previous) => {
       if (!previous || previous.source.publicationId !== now.publicationId) return new Set();
+      const regionBefore = previous.source.regionId;
+      if (regionBefore !== undefined && regionBefore !== now.regionId) return new Set();
       if (!now.arrived) return previous.value;
       return new Set([...previous.value].filter((id) => now.listed.has(id)));
     },

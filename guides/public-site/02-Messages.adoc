@@ -29,8 +29,9 @@ see only its messages; click it again to see them all. You can choose several ar
 areas you have chosen stay chosen when you change the language or the kinds of message, as long as
 the new list has messages in them; an area without any is no longer chosen, and its button is gone.
 On a site that covers more than one region, the row starts with a button for each region, and the
-site remembers the region you chose. The Niord base product has no area row of its own: it shows one
-only while you browse a publication (see <<browse-publication>>).
+site remembers the region you chose. When you choose another region, you see the messages of all its
+areas: the areas you had chosen are no longer chosen. The Niord base product has no area row of its
+own: it shows one only while you browse a publication (see <<browse-publication>>).
 
 [#active-now]
 ==== Show Active Now, and the dates of a message

@@ -465,6 +465,37 @@ describe('MessagesStore', () => {
     expect(store.rootArea()?.id).toBe(454);
   });
 
+  // A message in two regions stands in both lists under the same sub-area, so the new region's
+  // list can have the ticked one. The reader asked for the region, not for that corner of it.
+  it('starts another region with no sub-area ticked, even one its list has too', async () => {
+    setUp([
+      { areaId: 'urn:xa', latitude: 56, longitude: 11 },
+      { areaId: 'urn:xb', latitude: 72, longitude: -40 },
+    ]);
+    await load(MESSAGES, [ANCHORLAND, BUOYLAND]);
+    const [anchorland, buoyland] = store.areaRoots();
+    store.toggleSubArea(SOUND);
+    await settle();
+    expect([...store.subAreaSelection()]).toEqual([11]);
+
+    // Pressing the region the page is on already is no move.
+    store.selectRootArea(anchorland);
+    await settle();
+    expect([...store.subAreaSelection()]).toEqual([11]);
+
+    store.selectRootArea(buoyland);
+    await settle();
+    const bay: Area = { id: 33, parent: BUOYLAND, descs: [{ lang: 'en', name: 'The Bay' }] };
+    listRead().flush([
+      { id: 'border', mainType: 'NW', areas: [SOUND, bay] },
+      { id: 'inland', mainType: 'NW', areas: [bay] },
+    ]);
+    await settle();
+    expect(store.subAreas().map((area) => area.id)).toEqual([11, 33]);
+    expect(store.subAreaSelection().size).toBe(0);
+    expect(store.messages().map((message) => message.id)).toEqual(['border', 'inland']);
+  });
+
   it('opens on the root area the reader left, when it is still offered', async () => {
     localStorage.setItem('niord-info.rootAreaId', '454');
     setUp([
