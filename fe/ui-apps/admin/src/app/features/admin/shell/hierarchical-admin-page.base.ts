@@ -1,7 +1,7 @@
 import { HttpErrorResponse } from '@angular/common/http';
 import { computed, inject, signal } from '@angular/core';
 import { TranslocoService } from '@jsverse/transloco';
-import type { Observable } from 'rxjs';
+import type { Observable, Subscription } from 'rxjs';
 
 import { NotificationService } from '../../../core/notifications/notification.service';
 import { problemDetail } from '../../../shared/api/problem-detail';
@@ -37,6 +37,8 @@ export abstract class HierarchicalAdminPage<
   protected readonly selectedNode = signal<TNode | undefined>(undefined);
   protected readonly editorModel = signal<TEditorModel | undefined>(undefined);
   protected readonly editorDirty = signal(false);
+  /** The detail read in flight; ended by whatever else takes the editor (`cancelLoad`). */
+  private pendingLoad: Subscription | undefined;
 
   readonly hasSelection = computed(() => this.selectedNode() !== undefined);
   /** Highlights the selected node in the tree (reactive, so nested rows repaint too). */
@@ -61,8 +63,8 @@ export abstract class HierarchicalAdminPage<
   // ── subclass hooks ───────────────────────────────────────────────────────────
   /** The current tree nodes (the page facade's entities). */
   protected abstract nodes(): readonly TNode[];
-  /** Fetch the full detail for `node` and set `editorModel` to an edit-mode model. */
-  protected abstract loadEditModel(node: TNode): void;
+  /** Fetch the full detail for `node` as an edit-mode model; the base puts it in the editor. */
+  protected abstract fetchEditModel(node: TNode): Observable<TEditorModel>;
   /** Set `editorModel` to an add-mode model parented to the current selection. */
   protected abstract buildAddModel(): void;
   protected abstract moveEntity(id: number, parentId: number | null): Observable<unknown>;
@@ -75,13 +77,30 @@ export abstract class HierarchicalAdminPage<
     // Guard first: switching selection replaces the editor, so an unsaved edit would be lost. On
     // cancel the current selection (and its tree highlight) stays put.
     this.guardUnsaved(() => {
+      this.cancelLoad();
       this.selectedNode.set(node);
-      this.loadEditModel(node);
+      // The entry edited before leaves the editor at once: while the read runs, and when it fails,
+      // the form must not stand open on another entry than the one the tree marks.
+      this.editorModel.set(undefined);
+      this.editorDirty.set(false);
+      this.pendingLoad = this.fetchEditModel(node).subscribe({
+        next: (model) => this.editorModel.set(model),
+        error: () => this.notifications.error(`${this.keyPrefix}.toast.loadError`),
+      });
     });
   }
 
   protected add(): void {
-    this.guardUnsaved(() => this.buildAddModel());
+    this.guardUnsaved(() => {
+      this.cancelLoad();
+      this.buildAddModel();
+    });
+  }
+
+  /** A late answer must not replace what the editor has gone on to show, so its read is ended. */
+  private cancelLoad(): void {
+    this.pendingLoad?.unsubscribe();
+    this.pendingLoad = undefined;
   }
 
   protected moveSibling(moveUp: boolean): void {
@@ -188,6 +207,7 @@ export abstract class HierarchicalAdminPage<
 
   /** Resets selection + editor. Subclasses may `override` to also clear their own per-selection state. */
   protected clearSelection(): void {
+    this.cancelLoad();
     this.editorModel.set(undefined);
     this.selectedNode.set(undefined);
     this.editorDirty.set(false);

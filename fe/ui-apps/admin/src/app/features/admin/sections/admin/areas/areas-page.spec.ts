@@ -1,5 +1,5 @@
 import { TestBed } from '@angular/core/testing';
-import { of } from 'rxjs';
+import { of, Subject } from 'rxjs';
 import { describe, expect, it, vi } from 'vitest';
 
 import { TicketedDownloadService } from '../../../../../core/auth/services/ticketed-download.service';
@@ -9,13 +9,22 @@ import { ConfirmService } from '../../../../../shared/services/confirm.service';
 import { provideTestTransloco } from '../../../../../shared/testing/transloco-testing';
 import type { AreaRef } from '../../../../messages/models/messages-filter-params.model';
 import { MessagesAreaSortApiService } from '../../../../messages/services/api/messages-area-sort-api.service';
-import { AreasAdminApiService } from '../../../services/api/areas-admin-api.service';
+import {
+  type AdminArea,
+  AreasAdminApiService,
+} from '../../../services/api/areas-admin-api.service';
 import { ModelLanguageSelection } from '../../../services/model-language-selection';
+import type { AreaEditorModel } from './area-editor';
 import { AreasPage } from './areas-page';
 import { AreasFacade } from './areas.facade';
 
 interface PageInternals {
   onMoveRefused: () => void;
+  editorModel: () => AreaEditorModel | undefined;
+  addDisabled: () => boolean;
+  select: (node: AreaRef) => void;
+  add: () => void;
+  onEditorCancel: () => void;
   cogItems: () => { label?: string; separator?: boolean; command?: () => void }[];
 }
 
@@ -28,6 +37,8 @@ function setup() {
   };
   const recomputeTreeSortOrder = vi.fn(() => of(null));
   const recomputeAreaSortOrder = vi.fn(() => of(null));
+  /** The answers of the area reads, by id: a test sends each when it wants it to arrive. */
+  const answers = new Map<number, Subject<AdminArea>>();
   const notifications = { success: vi.fn(), error: vi.fn() };
   const openTicketed = vi.fn(() => Promise.resolve());
   TestBed.configureTestingModule({
@@ -39,6 +50,11 @@ function setup() {
           exportUrl: () => '/rest/areas/export',
           uploadUrl: () => '/x',
           recomputeTreeSortOrder,
+          getArea: (id: number) => {
+            const answer = new Subject<AdminArea>();
+            answers.set(id, answer);
+            return answer;
+          },
         },
       },
       { provide: MessagesAreaSortApiService, useValue: { recomputeAreaSortOrder } },
@@ -76,6 +92,7 @@ function setup() {
     recomputeTreeSortOrder,
     recomputeAreaSortOrder,
     notifications,
+    answers,
     openTicketed,
   };
 }
@@ -142,5 +159,42 @@ describe('AreasPage drag', () => {
       'admin.areas.toast.moveUnderItself',
     );
     expect(confirm.active()).toBeUndefined();
+  });
+});
+
+describe('AreasPage, an area that has not loaded yet', () => {
+  const node = (id: number) => ({ id, descs: [] }) as unknown as AreaRef;
+  const full = (id: number): AdminArea => ({ id, active: true, descs: [] });
+
+  it('of two quick clicks the last one is edited, and is the parent of a new sub-area', () => {
+    const { page, answers } = setup();
+    page.select(node(1));
+    page.select(node(2));
+    answers.get(2)!.next(full(2));
+    answers.get(1)!.next(full(1));
+
+    expect(page.editorModel()?.area.id).toBe(2);
+    page.add();
+    expect(page.editorModel()?.mode).toBe('add');
+    expect(page.editorModel()?.area.parent?.id).toBe(2);
+  });
+
+  it('New sub-area waits for the selected area', () => {
+    const { page, answers } = setup();
+    page.select(node(1));
+    expect(page.addDisabled()).toBe(true);
+    answers.get(1)!.next(full(1));
+    expect(page.addDisabled()).toBe(false);
+  });
+
+  it('a late answer does not open an area after the selection was cleared', () => {
+    const { page, answers } = setup();
+    page.select(node(1));
+    page.onEditorCancel();
+    answers.get(1)!.next(full(1));
+
+    expect(page.editorModel()).toBeUndefined();
+    page.add();
+    expect(page.editorModel()?.area.parent).toBeUndefined();
   });
 });

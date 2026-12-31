@@ -17,6 +17,8 @@ interface PageInternals {
   onSearch: (value: string) => void;
   canManage: () => boolean;
   addMailingList: () => void;
+  editMailingList: (list: MailingList) => void;
+  copyMailingList: (list: MailingList) => void;
   editorModel: () => { mode: string; mailingList: MailingList } | undefined;
   cogItems: () => { label: string; command: () => void }[];
 }
@@ -84,6 +86,94 @@ describe('MailingListsPage', () => {
     sys.httpTesting.expectOne('/rest/mailing-lists/search?lang=en').flush([]);
     expect(sys.page.canManage()).toBe(true);
     expect(sys.page.cogItems()).toHaveLength(2);
+  });
+
+  describe('a list whose triggers have no mail body or no status', () => {
+    afterEach(() =>
+      document.querySelectorAll('.cdk-overlay-container').forEach((el) => el.replaceChildren()),
+    );
+
+    const triggers = [
+      ['no mail body', { type: 'STATUS_CHANGE', descs: [], statusChanges: ['PUBLISHED'] }],
+      ['no status', { type: 'STATUS_CHANGE', descs: [], scriptResourcePaths: ['a.ftl'] }],
+    ] as const;
+
+    for (const [name, trigger] of triggers) {
+      for (const action of ['editMailingList', 'copyMailingList'] as const) {
+        it(`${action} opens a list with ${name}`, () => {
+          const { fixture, page, httpTesting } = setup({ sysadmin: true });
+          httpTesting.expectOne('/rest/mailing-lists/search?lang=en').flush([row('nm')]);
+
+          page[action](row('nm'));
+          httpTesting
+            .expectOne('/rest/mailing-lists/mailing-list/nm')
+            .flush({ ...row('nm'), triggers: [trigger] });
+          fixture.detectChanges();
+
+          const id = document.querySelector<HTMLInputElement>('#mailing-list-id');
+          expect(id?.value).toBe(action === 'editMailingList' ? 'nm' : '');
+          expect(document.querySelectorAll('app-trigger-card')).toHaveLength(1);
+        });
+      }
+    }
+  });
+
+  describe('an answer that arrives after the editor was asked for something else', () => {
+    const detailsUrl = (id: string) => `/rest/mailing-lists/mailing-list/${id}`;
+
+    for (const first of ['editMailingList', 'copyMailingList'] as const) {
+      it(`${first} on one list, then New: the new list's form stays`, () => {
+        const { page, httpTesting } = setup({ sysadmin: true });
+        httpTesting.expectOne('/rest/mailing-lists/search?lang=en').flush([row('a')]);
+
+        page[first](row('a'));
+        const late = httpTesting.expectOne(detailsUrl('a'));
+        page.addMailingList();
+        const opened = page.editorModel();
+        if (!late.cancelled) {
+          late.flush(row('a'));
+        }
+
+        expect(opened).toMatchObject({ mode: 'add', mailingList: { mailingListId: '' } });
+        expect(page.editorModel()).toBe(opened);
+      });
+
+      it(`${first} on one list, then edit on another: the list clicked last stays`, () => {
+        const { page, httpTesting } = setup({ sysadmin: true });
+        httpTesting.expectOne('/rest/mailing-lists/search?lang=en').flush([row('a'), row('b')]);
+
+        page[first](row('a'));
+        const late = httpTesting.expectOne(detailsUrl('a'));
+        page.editMailingList(row('b'));
+        httpTesting.expectOne(detailsUrl('b')).flush(row('b'));
+        if (!late.cancelled) {
+          late.flush(row('a'));
+        }
+
+        expect(page.editorModel()).toMatchObject({
+          mode: 'edit',
+          mailingList: { mailingListId: 'b' },
+        });
+      });
+    }
+
+    it('edit on one list, then copy of another: the copy stays', () => {
+      const { page, httpTesting } = setup({ sysadmin: true });
+      httpTesting.expectOne('/rest/mailing-lists/search?lang=en').flush([row('a'), row('b')]);
+
+      page.editMailingList(row('a'));
+      const late = httpTesting.expectOne(detailsUrl('a'));
+      page.copyMailingList(row('b'));
+      httpTesting.expectOne(detailsUrl('b')).flush(row('b'));
+      if (!late.cancelled) {
+        late.flush(row('a'));
+      }
+
+      expect(page.editorModel()).toMatchObject({
+        mode: 'add',
+        mailingList: { mailingListId: '', descs: [{ name: 'b' }] },
+      });
+    });
   });
 
   it('addMailingList opens the editor in add mode with a blank, active list', () => {

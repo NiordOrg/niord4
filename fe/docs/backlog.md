@@ -650,8 +650,8 @@ Background: [`features/admin.md`](features/admin.md), [`features/sysadmin.md`](f
   Since 2026-11-13 the backend answers a repeated _New edition_ with the open successor, so pressing it opens that
   edition rather than a second one; hiding the button, or naming it _Open edition N_, while a successor is open
   says so before the click. Found by the error hunt's fix stage (2026-11-13, cluster B24).
-- Missing unit specs: `area-editor`, `areas-page`, `areas.facade`, `sort-area-dialog`, `master-detail-tree-admin`,
-  the hierarchical-admin page base / tree state / unsaved-changes guard, `editor-fields-grid`, and
+- Missing unit specs: `area-editor`, `areas.facade`, `sort-area-dialog`, `master-detail-tree-admin`,
+  the hierarchical-admin tree state / unsaved-changes guard, `editor-fields-grid`, and
   `mailing-list-reports-api.service`.
 - Under the dev server the backend's static files 404: the Batch jobs page's file icons
   (`img/filetypes/generic-32_32.png`), an attachment's icon in the editor and the message details, and the

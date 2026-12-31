@@ -6,7 +6,7 @@
   [dirty]="changed()"
   (closed)="closed.emit()"
 >
-  @if (model()) {
+  @if (formReady()) {
     <form (submit)="$event.preventDefault(); save()" class="flex flex-col gap-5">
       <div class="flex flex-col gap-1">
         <label for="mailing-list-id" class="text-sm font-medium text-fg-title">
