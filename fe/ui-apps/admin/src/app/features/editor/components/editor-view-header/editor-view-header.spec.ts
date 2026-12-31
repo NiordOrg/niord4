@@ -54,8 +54,16 @@ class StubFacade {
     });
   validateForSave = vi.fn((): { ok: boolean; errorKey?: string } => ({ ok: true }));
   save = vi.fn(() =>
-    of<{ message: Partial<Message>; open: boolean }>({ message: { id: 'm-1' }, open: true }),
+    of<{ message: Partial<Message>; open: boolean; channelsWithoutText: string[] }>({
+      message: { id: 'm-1' },
+      open: true,
+      channelsWithoutText: [],
+    }),
   );
+  /** The session was lost: the shell shows its guest banner. */
+  readonly sessionEnded = signal(false);
+  /** The only thing unsaved is a save that is still running. */
+  readonly onlySaveRunning = signal(false);
   reload = vi.fn();
   /** Whether the message asked about is still the one shown when the answer comes. */
   shown = true;
@@ -247,7 +255,7 @@ describe('EditorViewHeader', () => {
     const { fixture, facade, router } = setup();
     const success = vi.spyOn(TestBed.inject(NotificationService), 'success');
     facade.save.mockReturnValueOnce(
-      of({ message: { id: 'm-0', shortId: 'NW-002-26' }, open: false }),
+      of({ message: { id: 'm-0', shortId: 'NW-002-26' }, open: false, channelsWithoutText: [] }),
     );
     facade.userTouchedState.set(true);
     await fixture.whenStable();
@@ -309,6 +317,93 @@ describe('EditorViewHeader', () => {
     saveButton.click();
     expect(error).toHaveBeenLastCalledWith('editor.save.error');
     expect(error).toHaveBeenCalledTimes(3);
+  });
+
+  it('names a channel that was not stored because it has no text, after the success', async () => {
+    const { fixture, facade } = setup();
+    const warn = vi.spyOn(TestBed.inject(NotificationService), 'warn');
+    const press = async (open: boolean, channelsWithoutText: string[]) => {
+      facade.save.mockReturnValueOnce(
+        of({ message: { id: 'm-1', shortId: 'NW-1' }, open, channelsWithoutText }),
+      );
+      (fixture.nativeElement as HTMLElement)
+        .querySelector<HTMLButtonElement>('.btn-primary')!
+        .click();
+      await fixture.whenStable();
+    };
+    facade.userTouchedState.set(true);
+    await fixture.whenStable();
+
+    await press(true, []);
+    expect(warn).not.toHaveBeenCalled();
+    await press(true, ['Audio', 'NAVTEX']);
+    expect(warn).toHaveBeenLastCalledWith('editor.save.channelsWithoutText', {
+      channels: 'Audio, NAVTEX',
+    });
+    await press(false, ['Audio']);
+    expect(warn).toHaveBeenLastCalledWith('editor.aboutMessage', {
+      message: 'NW-1',
+      notice: 'editor.save.channelsWithoutText',
+    });
+  });
+
+  it('a save that fails because the session has ended says so, and how to go on', async () => {
+    const { fixture, facade } = setup();
+    const notifications = TestBed.inject(NotificationService);
+    const notify = vi.spyOn(notifications, 'notify');
+    const error = vi.spyOn(notifications, 'error');
+    facade.userTouchedState.set(true);
+    await fixture.whenStable();
+    const saveButton = (fixture.nativeElement as HTMLElement).querySelector<HTMLButtonElement>(
+      '.btn-primary',
+    )!;
+    const said = {
+      severity: 'error',
+      summaryKey: 'editor.save.sessionEnded',
+      detailKey: 'editor.save.sessionEndedHelp',
+      life: 0,
+    };
+
+    // The backend refused the token.
+    facade.save.mockReturnValueOnce(throwError(() => new HttpErrorResponse({ status: 401 })));
+    saveButton.click();
+    expect(notify).toHaveBeenCalledExactlyOnceWith(said);
+
+    // The token could not be renewed: the save was not sent, and the failure is no HTTP answer.
+    facade.sessionEnded.set(true);
+    facade.save.mockReturnValueOnce(throwError(() => new Error('refresh failed')));
+    saveButton.click();
+    expect(notify).toHaveBeenCalledTimes(2);
+    expect(notify).toHaveBeenLastCalledWith(said);
+    expect(error).not.toHaveBeenCalled();
+
+    // Left meanwhile: there is no text on the screen to copy.
+    facade.shown = false;
+    facade.save.mockReturnValueOnce(throwError(() => new Error('refresh failed')));
+    saveButton.click();
+    expect(error).toHaveBeenCalledExactlyOnceWith('editor.aboutMessage', {
+      message: 'T',
+      notice: 'editor.save.sessionEnded',
+    });
+  });
+
+  it('while only a save runs, Clear says so and Reload waits for its answer', async () => {
+    const { fixture, facade, discard, clearButton } = setup();
+    facade.messageState.set({ mainType: 'NW', created: 1 });
+    facade.userTouchedState.set(true);
+    facade.savingState.set(true);
+    facade.onlySaveRunning.set(true);
+    await fixture.whenStable();
+
+    const reload = (fixture.nativeElement as HTMLElement).querySelector<HTMLButtonElement>(
+      '.icon-button',
+    )!;
+    expect(reload.disabled).toBe(true);
+    clearButton().click();
+    await fixture.whenStable();
+    expect(discard.confirmDiscard).toHaveBeenCalledExactlyOnceWith(
+      'editor.header.saveLeaveConfirm',
+    );
   });
 
   describe('while a file uploads', () => {

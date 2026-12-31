@@ -14,11 +14,18 @@ const START_URL = /^\/editor\/?(?:[?#;]|$)/;
 /** Whether a URL stays inside the editor shell, so that {@link editorExitGuard} does not run. */
 export const STAYS_IN_EDITOR = /^\/editor(?:[/?;#]|$)/;
 
-/** Ask before the message is left: about the upload that ends with it, or its unsaved changes. */
-function confirmLeave(facade: EditorFacade): Promise<boolean> {
+/**
+ * Ask before the message is left: about the upload that ends with it, its save that is still running, or
+ * its unsaved changes. `alsoHeld` says that the page left holds changes of its own; a half-typed comment
+ * is looked for here. Either is lost, whatever becomes of the save.
+ */
+function confirmLeave(facade: EditorFacade, alsoHeld = false): Promise<boolean> {
   const discard = inject(DiscardConfirmService);
-  return facade.uploading()
-    ? discard.confirmDiscard('editor.header.uploadLeaveConfirm')
+  if (facade.uploading()) {
+    return discard.confirmDiscard('editor.header.uploadLeaveConfirm');
+  }
+  return facade.onlySaveRunning() && !alsoHeld && !inject(EditorCommentsStore).hasComposeDraft()
+    ? discard.confirmDiscard('editor.header.saveLeaveConfirm')
     : discard.confirmDiscard();
 }
 
@@ -46,17 +53,19 @@ function holdsWork(facade: EditorFacade): boolean {
  * Forward asks again for work that is gone.
  *
  * Returns the prompt's answer, or undefined when the rule does not decide (the next URL is not
- * Start, nothing is unsaved, or the message is stored) and the calling guard goes on. Call it
+ * Start, nothing is unsaved, or the message is stored) and the calling guard goes on. `alsoHeld`:
+ * the page left holds changes of its own, which the prompt covers as well. Call it
  * inside the guard's injection context.
  */
 export function confirmStartWithUnstoredMessage(
   facade: EditorFacade,
   nextUrl: string,
+  alsoHeld = false,
 ): Promise<boolean> | undefined {
   if (!START_URL.test(nextUrl) || !facade.hasUnsavedChanges() || facade.message()?.created) {
     return undefined;
   }
-  return confirmLeave(facade).then((discard) => {
+  return confirmLeave(facade, alsoHeld).then((discard) => {
     if (discard) {
       facade.resetWorkingState();
     }
@@ -99,6 +108,8 @@ export function replacesWorkingCopy(facade: EditorFacade, nextUrl: string): bool
  * A file that is still uploading ends with the edit form. Another tab, the Start screen with a stored
  * message and the template page keep the message, so going there waits until the upload has ended (the
  * header says that a file uploads); a navigation that replaces the working copy asks, as for an edit.
+ *
+ * While the only thing unsaved is a save that is still running, the prompt says that instead.
  *
  * Prompts through the app discard-confirm dialog (the router awaits the promise); only the
  * companion `beforeunload` tab-close prompt stays on the native mechanism, which is all the

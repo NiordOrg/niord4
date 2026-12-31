@@ -69,6 +69,11 @@ keeps the message (another tab, Start with a stored message) waits until the upl
 goes on; a move that replaces the message or leaves the editor asks first, with a text about the upload,
 also when nothing else is unsaved. `beforeunload` holds the page as well.
 
+While the only thing unsaved is a save of the open message that is still running
+(`EditorFacade.onlySaveRunning`: nothing typed since it was sent, no upload, no half-typed comment), the
+question of the guards and of Clear says that the message is still being saved
+(`editor.header.saveLeaveConfirm`), because the save goes on after _Yes_.
+
 Going to the Start screen (the browser's Back included) with edits on a stored message passes
 silently: opening the same message again dedupes onto the working copy, edits intact. A message the
 database does not hold (no `created`: a copy, a new message, a template's result) cannot be reached
@@ -161,8 +166,12 @@ Two monotonic counters protect the working copy:
 `save()` bumps neither: it remembers `loadToken` as it was and reports `open: false`, leaving the working
 copy alone, when the editor went on to another message while the save ran (`watchShown`, which compares
 the message's id as well as the token). The header then tells that
-the message was saved, naming it, and stays where it is. The one exception is the same message open again with
-nothing typed in it, which takes the answer.
+the message was saved, naming it, and stays where it is.
+
+`loadExisting` of a message whose own save still runs waits for that save's answer before it reads
+(`runningSaves`, by message id). A read made earlier could bring the message as it was before the save, and
+the next save would overwrite the first without a word. A save that fails ends the wait too. The header's
+Reload is disabled while a save runs, for the same reason.
 
 `loadSeq` is a separate public counter bumped on every genuine load; the edit view repopulates its
 form on that alone, never on the per-field patches it makes itself (which would loop).
@@ -227,14 +236,17 @@ every load **and** every adjust. The frontend consumes it read-only.
 for keys the map omits and pins the order of the "Manage optional fields" menu
 (`components/manage-optional-fields/`):
 
-- `showField(id) = map says shown || the user opted in this session`. Opt-ins are session state and
-  reset on load; opting in does not flip the backend map.
+- `showField(id) = map says shown || the user opted in this session`. Opt-ins are session state keyed on
+  the loaded message's id: they last over a save and a reload and go when the message is left. Opting in
+  does not flip the backend map.
 - Always-shown core rows (`type`, `id`, `title`, `areas`, `categories`, `publish_date`) are never
   opt-in-able and are excluded from that menu even when the map carries them present-but-false.
 - `note` is excluded too: NOTE is a message-**part type** chosen from the part-type switcher, not a
   standalone row, so an opt-in would reveal nothing.
-- References and Charts are _sticky-visible_: they render whenever the message already carries
-  references or charts, whatever the map says.
+- References, Charts, Attachments and Layout are _sticky-visible_: they render whenever the message
+  already carries references, charts, files or a layout setting (`separatePage`, `thumbnailPath`), whatever
+  the map says. Attachments and Layout look at the loaded baseline as well, so that the row does not vanish
+  while its last file is removed or its box unticked.
 - The map spells the event-dates gate `time`; call sites spell it `event_dates`. Both spellings are
   accepted everywhere and collapse to one canonical key.
 - Four fields are **part-indexed** (`event_dates`, `positions`, `subject`, `description`): their
@@ -398,6 +410,14 @@ renderer child component.
   during a status change of the open message and during a reload, whose answers repopulate the form
   too. The header and the preview stay live;
   a field that had focus loses it for the round trip.
+- **A channel without a text is not stored.** The backend keeps only a promulgation that holds something to
+  send, so a channel ticked without a text comes back unticked. `save()` compares what it sent with what
+  came back and reports `channelsWithoutText`; the header names them in a second notice
+  (`editor.save.channelsWithoutText`).
+- **A save that fails because the session has ended** (a 401, or a token that could not be renewed, which
+  is no HTTP answer: `EditorFacade.sessionEnded`) gets a notice of its own that stays until it is closed.
+  The page is a guest's from then on and offers no Save, also after a login in another tab, and a login in
+  the page itself loads it anew. So the notice says to copy the changes over in another tab.
 - **Save waits for an upload.** A save gives the message a new edit folder, and a file that arrives in
   the old one is lost, or makes the backend refuse every later save. Pressed while a file uploads, Save
   validates and asks as always, then waits (`EditorFacade.uploadsEnded`), validates again and sends the
@@ -432,7 +452,12 @@ DRAFT ──▶ VERIFIED ──▶ PUBLISHED ──▶ CANCELLED
 - **Verify and Publish share one validation gate** (`canPublish`): a type, a message series, an ID
   where the series is numbered by hand (or the number its ID is made from), at least one non-empty
   title in some language, and every `MANDATORY`-requirement promulgation set to promulgate. The
-  failure toast lists exactly what is missing.
+  failure toast lists exactly what is missing; of a channel that lacks its text too it says so
+  (`promulgationsWithoutText`), since ticking it alone would not survive the save.
+- **A navigational warning without an area** is verified and published like any other, but a public site
+  that lists by region does not list it. The confirms of both actions, on the Status page and above the live
+  preview, warn about it (`isWarningWithoutArea`, `editor.status.noAreaWarning`); nothing is refused. The
+  bulk dialog of the messages area does not warn.
 - **Un-verify** (`VERIFIED → DRAFT`) is exposed only by the preview stepper's clickable Draft node;
   the Status panel has no such button.
 - **Cascade-cancel:** publishing offers to also cancel the `PUBLISHED` messages this one references

@@ -45,10 +45,19 @@ export class Confirm {
 
   protected readonly req = computed(() => this.confirm.active());
 
-  /** Ids of the message and the details list, which describe the dialog to a screen reader. */
+  /** Ids of the message, the warning and the details list, which describe the dialog to a screen reader. */
   private readonly seq = confirmSeq++;
   protected readonly bodyId = `app-confirm-body-${this.seq}`;
+  protected readonly warningId = `app-confirm-warning-${this.seq}`;
   protected readonly detailsId = `app-confirm-details-${this.seq}`;
+  protected readonly describedBy = computed(() => {
+    const req = this.req();
+    return [
+      this.bodyId,
+      ...(req?.warning ? [this.warningId] : []),
+      ...(req?.details?.length ? [this.detailsId] : []),
+    ].join(' ');
+  });
   private readonly panel = viewChild.required<TemplateRef<unknown>>('panel');
 
   private readonly defaultAccept = translateSignal('shared.confirm.accept');

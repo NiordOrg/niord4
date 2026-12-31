@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import type { Message } from '../../messages/models/message.model';
+import type { BasePromulgation, Message } from '../../messages/models/message.model';
 import { canPublish } from './message-publish-validation.util';
 
 const base: Message = {
@@ -46,7 +46,8 @@ describe('canPublish', () => {
         {
           type: { typeId: 'navtex', serviceId: 'navtex', name: 'NAVTEX', requirement: 'MANDATORY' },
           promulgate: false,
-        },
+          text: 'A text',
+        } as BasePromulgation,
         {
           type: { typeId: 'tw', serviceId: 'tw', name: 'Twitter', requirement: 'OPTIONAL' },
           promulgate: false,
@@ -59,6 +60,22 @@ describe('canPublish', () => {
     });
     expect(result.ok).toBe(false);
     expect(result.missingPromulgations).toEqual(['NAVTEX']);
+    expect(result.promulgationsWithoutText).toEqual([]);
+  });
+
+  it('tells an unset MANDATORY channel that lacks its text from one that is only unticked', () => {
+    const required = (serviceId: string, name: string) => ({
+      type: { typeId: serviceId, serviceId, name, requirement: 'MANDATORY' as const },
+      promulgate: false,
+    });
+    const result = canPublish({
+      ...base,
+      // Which field holds the text of a service a country has added is not known.
+      promulgations: [required('audio', 'Audio'), required('country', 'Country channel')],
+    });
+    expect(result.ok).toBe(false);
+    expect(result.promulgationsWithoutText).toEqual(['Audio']);
+    expect(result.missingPromulgations).toEqual(['Country channel']);
   });
 
   describe('the ID of a series numbered by hand', () => {

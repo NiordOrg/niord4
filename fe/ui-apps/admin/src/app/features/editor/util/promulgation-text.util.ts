@@ -23,3 +23,25 @@ export function hasPromulgationText(
   const text = (entry as unknown as Record<string, unknown>)[field];
   return typeof text === 'string' && text.trim() !== '';
 }
+
+/**
+ * The names of the channels that were ticked in `sent` and came back from the save unticked, or not at
+ * all: the backend stores no channel that holds nothing to send. A channel known to have a text is left
+ * out, as something else held it back.
+ */
+export function channelsWithoutText(
+  sent: readonly BasePromulgation[] | undefined,
+  stored: readonly BasePromulgation[] | undefined,
+): string[] {
+  const kept = new Set(
+    (stored ?? []).filter((entry) => entry.promulgate).map((entry) => entry.type.typeId),
+  );
+  return (sent ?? [])
+    .filter(
+      (entry) =>
+        entry.promulgate &&
+        !kept.has(entry.type.typeId) &&
+        hasPromulgationText(entry.type.serviceId, entry) !== true,
+    )
+    .map((entry) => entry.type.name);
+}

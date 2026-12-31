@@ -44,6 +44,8 @@ function setup(opts: {
   confirmResult?: boolean;
   /** A half-typed comment is held on the Comments tab. */
   commentDraft?: boolean;
+  /** The only thing unsaved is a save that is still running. */
+  saveRunning?: boolean;
   /** A file uploads, until the returned `endUploads` is called. */
   uploading?: boolean;
 }) {
@@ -57,6 +59,7 @@ function setup(opts: {
     hasUnsavedChanges: () => opts.touched ?? false,
     uploading: () => opts.uploading ?? false,
     uploadsEnded: () => ended,
+    onlySaveRunning: () => opts.saveRunning ?? false,
     message: () => ({
       id: opts.messageId ?? 'm-1',
       created: (opts.stored ?? true) ? '2026-11-01T10:00:00Z' : undefined,
@@ -277,5 +280,38 @@ describe('editorExitGuard (editor parent route)', () => {
 
     await expect(runExit()).resolves.toBe(false);
     expect(confirmDiscard).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('while the only thing unsaved is a save that is still running', () => {
+  const saving = 'editor.header.saveLeaveConfirm';
+
+  it('the question says so: another message, the Start screen from a new message, leaving', async () => {
+    const other = setup({ touched: true, saveRunning: true });
+    await expect(runChild('/editor/edit/other-id')).resolves.toBe(true);
+    expect(other.confirmDiscard).toHaveBeenCalledExactlyOnceWith(saving);
+
+    TestBed.resetTestingModule();
+    const start = setup({ touched: true, saveRunning: true, stored: false });
+    await expect(runChild('/editor')).resolves.toBe(true);
+    expect(start.confirmDiscard).toHaveBeenCalledExactlyOnceWith(saving);
+
+    TestBed.resetTestingModule();
+    const exit = setup({ touched: true, saveRunning: true });
+    await expect(runExit()).resolves.toBe(true);
+    expect(exit.confirmDiscard).toHaveBeenCalledExactlyOnceWith(saving);
+  });
+
+  it('a half-typed comment is asked about as unsaved, and an upload as an upload', async () => {
+    const comment = setup({ touched: true, saveRunning: true, commentDraft: true });
+    await runExit();
+    expect(comment.confirmDiscard).toHaveBeenCalledExactlyOnceWith();
+
+    TestBed.resetTestingModule();
+    const upload = setup({ touched: true, saveRunning: true, uploading: true });
+    await runExit();
+    expect(upload.confirmDiscard).toHaveBeenCalledExactlyOnceWith(
+      'editor.header.uploadLeaveConfirm',
+    );
   });
 });

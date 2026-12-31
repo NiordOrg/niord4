@@ -121,7 +121,7 @@
             }
             <!-- A row that carries a running upload stays until it has ended, also when the field is
                  taken away meanwhile: the upload ends with its row. -->
-            @if (fields.showField('attachments') || facade.uploadingIn('attachments')) {
+            @if (fields.showAttachmentsField() || facade.uploadingIn('attachments')) {
               <app-attachments-field />
             }
             @if (fields.showField('publication')) {
@@ -130,7 +130,7 @@
             @if (fields.showField('source')) {
               <app-source-field [sourcesField]="form.sources" />
             }
-            @if (fields.showField('layout') || facade.uploadingIn('layout')) {
+            @if (fields.showLayoutField() || facade.uploadingIn('layout')) {
               <app-layout-field [field]="form.separatePage" />
             }
           </app-section-panel>

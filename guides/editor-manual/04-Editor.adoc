@@ -207,13 +207,15 @@ _Categories_ are always shown. The others are shown or left out according to how
 administrator has set up the domain: a general set of fields, one set for NWs and one for NMs, and
 fields switched on or off by the message's areas, categories and message series. A message in a
 firing area, for example, also offers the part types _Prohibition_ and _Signals_. The fields that
-are shown can change while you work, for example when you choose another area. _References_ and
-_Charts_ are always shown on a message that has references or charts, and _Event dates_ on a part that has them.
+are shown can change while you work, for example when you choose another area. _References_, _Charts_,
+_Attachments_ and _Layout_ are always shown on a message that has something in them, and _Event dates_ on a
+part that has them.
 
 To use a field that is not shown, click *Manage optional fields…* below the panels. The menu lists
 the fields the domain's set-up leaves out; a dot marks the ones you have added (_Layout_ in the picture).
 Choose a field to show it, and choose it again to hide it. The menu stays open, so you can choose several.
-Your choice lasts while the message is open: when you open it again, the fields follow the domain's set-up again.
+Your choice lasts while the message is open, also when you save it. When you go on to another message and open
+this one again, the fields follow the domain's set-up again.
 
 Most entries are fields. Three of them are part types instead (<<message-parts>>): _Prohibition_
 and _Signals_ add a button for that part type to the head of each part, and _Part Types_ adds the
@@ -231,13 +233,17 @@ a type and a message series, and that the publish-from date is not after the pub
 something is missing, a message says what, such as "Please specify the message series", and
 nothing is saved. The server checks more, such as how large the positions are
 (<<position-editor-limits>>). When it refuses the message, the text "The message was not saved:" is
-followed by the reason, and your changes stay in the editor.
+followed by the reason, and your changes stay in the editor. If your session has ended, the message is not
+saved either, and Niord says how to keep your changes (<<session-expired>>).
 
 * Saving a _Verified_ message makes it a _Draft_ again, because it must be verified anew. Niord
   asks you first: "Saving a verified message reverts it to Draft. Continue?".
 * The first time a message is saved, the _Status_, _Comments_ and _History_ tabs appear, as do the
   Reload button and the print, compare and tag actions of the _Actions_ menu.
 * Saving from the _Status_, _Comments_ or _History_ tab keeps you on that tab.
+* A promulgation channel that is ticked but has no text is not stored, and its box is unticked again. Niord
+  names the channel after the save, such as "Not stored, because it has no text: Audio". See
+  <<promulgation-editor-field>>.
 
 While a file or a thumbnail is uploading, the header says "Uploading a file…". You can go on editing. If
 you click *Save* then, Niord waits until the file is uploaded and saves the message with it; the header
@@ -249,10 +255,14 @@ changes when the upload has ended. If you leave the editor, or open
 another message in it, while there are unsaved changes, Niord asks whether to leave without
 saving. A new message, a copy or the result of a template that you have not saved yet counts, even
 when you have not changed a field. Closing the browser tab asks too. Niord also asks while a file is still uploading, because the file is
-not added if you go on; so do *Clear* and the Reload button. If you go on to another message
-while a save is still running, Niord tells you when the first message is saved, naming it by its ID,
-or by its title while it has none, and what you write in the other one stays. While Niord fetches the
-message you open, the page shows a progress bar and no message.
+not added if you go on; so do *Clear* and the Reload button.
+
+While a save is still running, the question says that the message is still being saved. If you go on, the
+save goes on too, and Niord tells you how it went, naming the message by its ID, or by its title while it has
+none; what you write in the other message stays. If the save fails, the changes are lost. If you open the
+same message again before its save has ended, Niord waits for the save and then shows the message as it is
+stored. The Reload button is disabled while the message is being saved. While Niord fetches the message you
+open, the page shows a progress bar and no message.
 
 If two editors change the same message at the same time, the one who saves last wins: the
 earlier save is overwritten without a warning. Agree with your colleagues who works on a message,
@@ -708,6 +718,11 @@ A channel is _mandatory_, _optional_ or _on by default_. A mandatory channel tha
 a warning sign on its tab, and the message cannot be verified or published until it is ticked; once
 ticked, it cannot be unticked.
 
+A channel needs its text: a channel that is ticked without one is not stored when you save, and its box is
+unticked again. After the save, Niord names the channel. NAVTEX is stored without a text when a transmitter
+is ticked, and SafetyNET when an area is chosen. When a mandatory channel lacks its text, *Verify* and
+*Publish* say so: tick the channel, write its text or click *Generate*, and save.
+
 Messages made from a template usually get their promulgation texts from the template. Read them,
 and correct them where needed, before the message is published. For a message written by hand,
 *Generate* writes a first proposal of a channel's text from the message, which you then correct;
@@ -922,7 +937,8 @@ published messages whose publish-to date has passed.
 Verifying and publishing need the same things: a type, a message series, a title in at least one
 language, every mandatory promulgation channel ticked and, in a series numbered by hand, an ID (or
 the number the ID is made from). If something is missing, a message names it, such as "Cannot verify
-or publish — missing: Title", and the status is not changed. An ID you gave
+or publish — missing: Title", and the status is not changed. A mandatory channel without a text is named as
+such: "Audio (tick it and write its text)". An ID you gave
 by hand must also be free: when a published, expired or cancelled message of another series has the
 same ID, Niord says so and the status is not changed. A number or an ID that Niord gives itself is
 never refused for this. If Niord refuses a status change for any other reason, a message gives the
@@ -946,6 +962,12 @@ What else happens when the status changes:
 
 A user with the administrator role can edit a message in any status, published and cancelled
 included. Other editors can edit drafts and verified messages only.
+
+[#message-without-area]
+A navigational warning without an area can be verified and published, but it is missing from public lists
+that are shown by region. The question before you verify it, and the one before you publish it, therefore
+warn that the message has no area. The _Update Statuses_ dialog of the Messages page
+(<<update-selection-status-action>>) does not warn.
 
 [#verify-message]
 ==== Verifying a Message

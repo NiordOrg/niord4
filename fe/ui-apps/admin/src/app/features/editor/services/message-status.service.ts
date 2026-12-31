@@ -235,6 +235,9 @@ export class MessageStatusService {
     const fields = [
       ...validation.missingFieldKeys.map((key) => this.transloco.translate(key)),
       ...validation.missingPromulgations,
+      ...validation.promulgationsWithoutText.map((channel) =>
+        this.transloco.translate('editor.status.field.channelWithoutText', { channel }),
+      ),
     ].join(', ');
     this.notify.error('editor.status.error.missingFields', { fields });
     return false;

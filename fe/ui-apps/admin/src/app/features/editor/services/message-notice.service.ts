@@ -20,7 +20,7 @@ export class MessageNoticeService {
 
   /** Show `key`; `shown` says whether `message` is the one on the screen. */
   tell(
-    severity: 'success' | 'error',
+    severity: 'success' | 'warn' | 'error',
     message: Message | undefined,
     shown: boolean,
     key: string,

@@ -10,7 +10,7 @@ import {
   type OnDestroy,
 } from '@angular/core';
 import { Router } from '@angular/router';
-import { EMPTY, finalize, map, Observable, switchMap, tap } from 'rxjs';
+import { concat, defer, EMPTY, finalize, map, Observable, Subject, switchMap, tap } from 'rxjs';
 
 import { AuthFacade } from '../../../core/auth/facades/auth.facade';
 import { DomainFacade } from '../../../core/domain/facades/domain.facade';
@@ -47,6 +47,7 @@ import { forceAllDayBounds } from '../util/event-date-bounds.util';
 import { applyAdjustment } from '../util/message-adjust.util';
 import { messageContentSignature } from '../util/message-change.util';
 import { mergeGeneratedPromulgation } from '../util/promulgation-merge.util';
+import { channelsWithoutText } from '../util/promulgation-text.util';
 import {
   changePartType,
   ensureParts,
@@ -78,6 +79,8 @@ export interface SavedMessage {
   readonly message: Message;
   /** False when the editor went on to something else while the save ran. */
   readonly open: boolean;
+  /** The names of the channels that were ticked but not stored, because they have no text. */
+  readonly channelsWithoutText: readonly string[];
 }
 
 /** Trailing debounce (ms) for keystroke-driven adjust triggers (number / vicinity / subject). */
@@ -186,6 +189,11 @@ export class EditorFacade implements OnDestroy {
   readonly reloading = this._reloading.asReadonly();
   /** The newest save: an older one, still running for a message left since, does not end it. */
   private saveSeq = 0;
+  /** The message the newest save is of, and whether something was typed since it was sent. */
+  private readonly savingId = signal<string | undefined>(undefined);
+  private readonly touchedSinceSave = signal(false);
+  /** The saves on their way, by message id; each completes when its save has ended, well or not. */
+  private readonly runningSaves = new Map<string, Subject<never>>();
 
   /**
    * Content-based change flag: the working copy's EDITABLE content differs from the loaded baseline,
@@ -213,6 +221,18 @@ export class EditorFacade implements OnDestroy {
    */
   readonly hasUnsavedChanges = computed<boolean>(
     () => (this._userTouched() && this.changed()) || this._unstoredLoad(),
+  );
+
+  /**
+   * The only thing unsaved is a save of the open message that is still running: nothing was typed since it
+   * was sent, and no file uploads. Leaving then does not give the changes up, so the question says so.
+   */
+  readonly onlySaveRunning = computed<boolean>(
+    () =>
+      this._saving() &&
+      this.savingId() === this._message()?.id &&
+      !this.touchedSinceSave() &&
+      !this.uploading(),
   );
 
   // Immutable snapshot of the message as last loaded from the server (set on every load path and
@@ -269,6 +289,8 @@ export class EditorFacade implements OnDestroy {
 
   readonly isEditor = this.auth.hasRole('editor');
   readonly isAdmin = this.auth.hasRole('admin');
+  /** The session was lost while the application was open: the person is a guest until the next login. */
+  readonly sessionEnded = computed<boolean>(() => this.auth.authFallback() === 'expired');
 
   // A message is editable while DRAFT or VERIFIED, or always for an admin — unless Niord made it by
   // itself (a cancellation warning), which nobody edits: the backend refuses its save.
@@ -375,7 +397,9 @@ export class EditorFacade implements OnDestroy {
    * already the requested (saved) message it is kept, so switching to a sibling tab or returning
    * after a save does not refetch and discard in-flight edits. A deep-link / different id fetches,
    * and the message held until now is dropped at once: it is not shown, or edited, under the address
-   * of the one being read.
+   * of the one being read. While a save of the requested message still runs, the read waits for its
+   * answer: read before it, the message would lack what the save stores, and the next save would
+   * overwrite it.
    */
   loadExisting(id: string | undefined): void {
     if (!id) {
@@ -391,9 +415,11 @@ export class EditorFacade implements OnDestroy {
     this.dropMessage();
     this._loadStatus.set('loading');
     const token = this.nextLoadToken();
+    const read = defer(() => (token === this.loadToken ? this.api.editableDetails(id) : EMPTY));
+    const save = this.runningSaves.get(id);
     // The backend answers an unknown id with 200 + null body, not an HTTP error — treat both as a
     // failed load so the inline error panel renders instead of hanging on the progress bar.
-    this.api.editableDetails(id).subscribe({
+    (save ? concat(save, read) : read).subscribe({
       next: (message) =>
         this.acceptLoad(token, () =>
           message ? this.applyLoaded(message) : this.failLoad('editor.load.error.load'),
@@ -667,6 +693,7 @@ export class EditorFacade implements OnDestroy {
   /** A genuine user edit — trips both the `dirty` latch and `userTouched`. */
   markUserTouched(): void {
     this._userTouched.set(true);
+    this.touchedSinceSave.set(true);
     this._dirty.set(true);
   }
 
@@ -1643,6 +1670,10 @@ export class EditorFacade implements OnDestroy {
     }
     const stillShown = this.watchShown();
     const saveSeq = ++this.saveSeq;
+    const ended = new Subject<never>();
+    this.runningSaves.set(message.id, ended);
+    this.savingId.set(message.id);
+    this.touchedSinceSave.set(false);
     this._saving.set(true);
     return this.api.saveMessage(message).pipe(
       switchMap((saved) => this.api.editableDetails(saved.id)),
@@ -1659,12 +1690,20 @@ export class EditorFacade implements OnDestroy {
         if (open) {
           this.applyLoaded(reloaded);
         }
-        return { message: reloaded, open };
+        return {
+          message: reloaded,
+          open,
+          channelsWithoutText: channelsWithoutText(message.promulgations, reloaded.promulgations),
+        };
       }),
       finalize(() => {
         if (saveSeq === this.saveSeq) {
           this._saving.set(false);
         }
+        if (this.runningSaves.get(message.id) === ended) {
+          this.runningSaves.delete(message.id);
+        }
+        ended.complete();
       }),
     );
   }
