@@ -3,6 +3,7 @@ import type { RouterStateSnapshot } from '@angular/router';
 import { describe, expect, it, vi } from 'vitest';
 
 import { DiscardConfirmService } from '../../../shared/services/discard-confirm.service';
+import { EditorCommentsStore } from '../services/editor-comments.store';
 import { EditorFacade } from '../services/editor-facade';
 import { templateExecutionGuard } from './template-execution.guard';
 
@@ -26,6 +27,8 @@ function setup(opts: {
   /** The facade's message is stored (`created` set); default true. False: a new, copy or template message. */
   stored?: boolean;
   confirmResult?: boolean;
+  /** The only thing unsaved in the facade is a save that is still running. */
+  saveRunning?: boolean;
 }) {
   const resetWorkingState = vi.fn();
   const facade = {
@@ -33,6 +36,7 @@ function setup(opts: {
     resetWorkingState,
     hasUnsavedChanges: () => opts.unsaved ?? false,
     uploading: () => false,
+    onlySaveRunning: () => opts.saveRunning ?? false,
     message: () => ({
       id: 'm-1',
       created: (opts.stored ?? true) ? '2026-11-01T10:00:00Z' : undefined,
@@ -43,6 +47,7 @@ function setup(opts: {
     providers: [
       { provide: EditorFacade, useValue: facade },
       { provide: DiscardConfirmService, useValue: { confirmDiscard } },
+      { provide: EditorCommentsStore, useValue: { hasComposeDraft: () => false } },
     ],
   });
   return { confirmDiscard, resetWorkingState };
@@ -76,6 +81,15 @@ describe('templateExecutionGuard (the Start screen)', () => {
     await expect(run('/editor', true)).resolves.toBe(true);
     expect(confirmDiscard).toHaveBeenCalledTimes(1);
     expect(resetWorkingState).toHaveBeenCalledTimes(1);
+  });
+
+  it('speaks of a running save only when the view holds no changes of its own', async () => {
+    const { confirmDiscard } = setup({ unsaved: true, stored: false, saveRunning: true });
+
+    await run('/editor', false);
+    expect(confirmDiscard).toHaveBeenLastCalledWith('editor.header.saveLeaveConfirm');
+    await run('/editor', true);
+    expect(confirmDiscard).toHaveBeenLastCalledWith();
   });
 
   it('lets a stored message with edits go to Start silently while the view is unchanged', () => {

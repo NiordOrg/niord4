@@ -4056,7 +4056,8 @@
       "reloadConfirm": "Discard unsaved changes and reload?",
       "uploading": "Uploading a file…",
       "savesAfterUpload": "Saving when the file is uploaded…",
-      "uploadLeaveConfirm": "A file is still uploading. If you go on, it is not added to the message, and changes you have not saved are lost."
+      "uploadLeaveConfirm": "A file is still uploading. If you go on, it is not added to the message, and changes you have not saved are lost.",
+      "saveLeaveConfirm": "The message is still being saved. If you go on, the save goes on too, and Niord tells you how it went; if it fails, your changes are lost. Go on?"
     },
     "tab": {
       "ariaLabel": "Editor views",
@@ -4180,6 +4181,9 @@
       "success": "Message saved",
       "error": "Error saving message",
       "refused": "The message was not saved: {{detail}}",
+      "channelsWithoutText": "Not stored, because it has no text: {{channels}}",
+      "sessionEnded": "The message was not saved: your session has ended.",
+      "sessionEndedHelp": "To keep your changes, open Niord in another browser tab, log in there, and copy them over. They are lost if you log in or reload in this tab.",
       "revertsToDraft": "Saving reverts this message to Draft",
       "verifiedAccept": "Save",
       "verifiedReject": "Cancel"
@@ -4261,6 +4265,7 @@
         "prose": "Please confirm publication of this message.",
         "cascadeLabel": "Also cancel the referenced messages"
       },
+      "noAreaWarning": "This message has no area. It will be missing from public lists that are shown by region.",
       "cancelDialog": {
         "header": "Cancel message",
         "prose": "Please confirm cancellation of this message.",
@@ -4270,7 +4275,8 @@
       "field": {
         "type": "Type",
         "series": "Message Series",
-        "title": "Title"
+        "title": "Title",
+        "channelWithoutText": "{{channel}} (tick it and write its text)"
       },
       "toast": {
         "verified": "Message verified",

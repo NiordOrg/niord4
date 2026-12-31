@@ -126,7 +126,8 @@ accept: resets, benign confirmations). The service is a DOM-free signal bus, so 
 button-styling mapping lives in one view. An optional `details` list (already translated, like
 `message`) renders as a bulleted list under the message — what else a delete affects, for example —
 and scrolls inside the panel when long; the message and the list describe the dialog to a screen
-reader (`aria-describedby`).
+reader (`aria-describedby`). An optional `warning` (already translated) renders as a `message-warn` box
+under the message and describes the dialog too.
 
 Two contracts that are easy to miss:
 

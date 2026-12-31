@@ -16,7 +16,9 @@ import { StatusFlow } from './status-flow';
 
 interface SetupOptions {
   readonly status?: MessageStatus;
+  readonly mainType?: Message['mainType'];
   readonly publishDateFrom?: string;
+  readonly areas?: Message['areas'];
   readonly isEditor?: boolean;
   /** The sticky latch: set by any edit, even one undone since. */
   readonly dirty?: boolean;
@@ -30,7 +32,9 @@ async function setup(opts: SetupOptions = {}) {
   const message = signal<Message | undefined>({
     id: 'm-1',
     status: opts.status ?? 'DRAFT',
+    mainType: opts.mainType,
     publishDateFrom: opts.publishDateFrom,
+    areas: opts.areas,
   } as Message);
 
   const facade = {
@@ -68,11 +72,13 @@ async function setup(opts: SetupOptions = {}) {
 
   // Auto-accept the component-scoped confirm so a CTA click flows straight through.
   const confirmService = fixture.debugElement.injector.get(ConfirmService);
-  vi.spyOn(confirmService, 'confirmNeutral').mockImplementation((o) => o.accept());
+  const confirmNeutral = vi
+    .spyOn(confirmService, 'confirmNeutral')
+    .mockImplementation((o) => o.accept());
 
   fixture.autoDetectChanges();
   await fixture.whenStable();
-  return { fixture, facade, statusService, notify };
+  return { fixture, facade, statusService, notify, confirmNeutral };
 }
 
 type Fixture = Awaited<ReturnType<typeof setup>>['fixture'];
@@ -246,4 +252,38 @@ it('the publish dialog of the message open before does not open over the one ope
   await fixture.whenStable();
   const internals = fixture.componentInstance as unknown as { publishVisible: () => boolean };
   expect(internals.publishVisible()).toBe(false);
+});
+
+describe('StatusFlow — a warning without an area', () => {
+  const area = { id: 1 } as NonNullable<Message['areas']>[number];
+  const warning = 'editor.status.noAreaWarning';
+
+  it.each<[Message['mainType'], Message['areas'], string | undefined]>([
+    ['NW', undefined, warning],
+    ['NW', [], warning],
+    ['NW', [area], undefined],
+    ['NM', [], undefined],
+  ])('verifying a %s with the areas %j warns: %s', async (mainType, areas, expected) => {
+    const { fixture, confirmNeutral, statusService } = await setup({
+      status: 'DRAFT',
+      mainType,
+      areas,
+    });
+    button(fixture, 'verify_short')!.click();
+    expect(confirmNeutral.mock.lastCall![0].warning).toBe(expected);
+    expect(statusService.verify).toHaveBeenCalledTimes(1);
+  });
+
+  it.each<[Message['mainType'], Message['areas'], boolean]>([
+    ['NW', [], true],
+    ['NW', [area], false],
+    ['NM', [], false],
+  ])('publishing a %s with the areas %j warns: %s', async (mainType, areas, expected) => {
+    const { fixture } = await setup({ status: 'VERIFIED', mainType, areas });
+    button(fixture, 'publish_short')!.click();
+    await fixture.whenStable();
+    const dialog = document.querySelector('.dialog-panel');
+    expect(dialog).not.toBeNull();
+    expect(dialog!.textContent!.includes(warning)).toBe(expected);
+  });
 });

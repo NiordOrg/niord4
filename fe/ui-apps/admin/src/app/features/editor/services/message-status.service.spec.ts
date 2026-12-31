@@ -95,6 +95,21 @@ describe('MessageStatusService', () => {
       );
     });
 
+    it('says of a required channel without a text that it lacks one', () => {
+      const required = (name: string, text?: string) => ({
+        type: { typeId: name, serviceId: 'audio', name, requirement: 'MANDATORY' as const },
+        promulgate: false,
+        text,
+      });
+      const { service, notify } = setup(
+        valid('DRAFT', { promulgations: [required('Audio'), required('Radio', 'A text')] }),
+      );
+      service.verify();
+      expect(notify.error).toHaveBeenCalledWith('editor.status.error.missingFields', {
+        fields: 'Radio, editor.status.field.channelWithoutText',
+      });
+    });
+
     it('transitions DRAFT → VERIFIED, then reloads and toasts', () => {
       const { service, api, facade, notify } = setup(valid('DRAFT'));
       service.verify();

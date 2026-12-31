@@ -54,7 +54,7 @@ export const templateExecutionGuard: CanDeactivateFn<HasLocalDirtiness> = (
   if (facade.consumeGuardBypass()) {
     return true;
   }
-  const toStart = confirmStartWithUnstoredMessage(facade, nextState.url);
+  const toStart = confirmStartWithUnstoredMessage(facade, nextState.url, component.isDirty());
   if (toStart) {
     return toStart;
   }

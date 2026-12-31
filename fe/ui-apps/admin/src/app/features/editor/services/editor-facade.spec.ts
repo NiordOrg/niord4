@@ -1068,26 +1068,119 @@ describe('EditorFacade', () => {
       expect(facade.loadStatus()).toBe('idle');
     });
 
-    it('is shown when the same message is open again and nothing is typed in it', () => {
+    it('is waited for when the same message is opened again, and then read', () => {
       const { facade, api, told, answered } = saveFirst();
       facade.resetWorkingState();
       facade.loadExisting('first');
-      api.editableDetails.mockReturnValueOnce(of({ ...first, shortId: 'A' }));
+      expect(api.editableDetails).not.toHaveBeenCalled();
+      expect(facade.loadStatus()).toBe('loading');
+      expect(facade.message()).toBeUndefined();
 
-      answered();
-      expect(told).toMatchObject([{ open: true }]);
-      expect(facade.message()?.shortId).toBe('A');
-    });
-
-    it('does not replace what is typed in the same message, opened again', () => {
-      const { facade, told, answered } = saveFirst();
-      facade.resetWorkingState();
-      facade.loadExisting('first');
-      editShortId(facade, 'C');
-
+      api.editableDetails.mockImplementation(() => of({ ...first, shortId: 'A' }));
       answered();
       expect(told).toMatchObject([{ open: false }]);
-      expect(facade.message()?.shortId).toBe('C');
+      expect(facade.loadStatus()).toBe('loaded');
+      expect(facade.message()?.shortId).toBe('A');
+      // The next save starts from what the first one stored.
+      editShortId(facade, 'C');
+      expect(facade.loadedBaseline()?.shortId).toBe('A');
+    });
+
+    it('holds nothing back when it fails: the message is read as it is stored', () => {
+      const { facade, api } = setup({ editableResult: first });
+      const answer = new Subject<Message>();
+      api.saveMessage.mockReturnValueOnce(answer as never);
+      facade.applyLoaded(first);
+      editShortId(facade, 'A');
+      facade.save().subscribe({ error: () => undefined });
+      facade.resetWorkingState();
+      facade.loadExisting('first');
+      expect(api.editableDetails).not.toHaveBeenCalled();
+
+      answer.error(new Error('refused'));
+      expect(facade.message()?.id).toBe('first');
+      expect(facade.message()?.shortId).toBeUndefined();
+    });
+
+    it('reads nothing for a message that was left again while it waited', () => {
+      const { facade, api, answered } = saveFirst();
+      facade.resetWorkingState();
+      facade.loadExisting('first');
+      api.editableDetails.mockReturnValueOnce(of(second));
+      facade.loadExisting('second');
+
+      answered();
+      expect(facade.message()?.id).toBe('second');
+      // The message opened since, and the save's own read.
+      expect(api.editableDetails.mock.calls).toEqual([['second'], ['first']]);
+    });
+  });
+
+  describe('onlySaveRunning (what leaving now would interrupt nothing of)', () => {
+    const only = (facade: EditorFacade) =>
+      (facade as unknown as { onlySaveRunning: () => boolean }).onlySaveRunning();
+
+    it('holds while the save runs, until something is typed or it is answered', () => {
+      const { facade, api } = setup();
+      const answer = new Subject<Message>();
+      api.saveMessage.mockReturnValueOnce(answer as never);
+      facade.applyLoaded({ ...draft, created: 'x' });
+      editShortId(facade, 'A');
+      expect(only(facade)).toBe(false);
+      facade.save().subscribe();
+      expect(only(facade)).toBe(true);
+      editShortId(facade, 'B');
+      expect(only(facade)).toBe(false);
+    });
+
+    it('does not speak for an unsaved copy opened while the save of another message runs', () => {
+      const { facade, api } = setup();
+      api.saveMessage.mockReturnValueOnce(new Subject<Message>() as never);
+      facade.applyLoaded({ ...draft, created: 'x' });
+      editShortId(facade, 'A');
+      facade.save().subscribe();
+      facade.loadCopy('m-9');
+      expect(facade.hasUnsavedChanges()).toBe(true);
+      expect(only(facade)).toBe(false);
+    });
+  });
+
+  describe('channels a save does not store', () => {
+    const channel = (typeId: string, promulgate: boolean, extra: object = {}) => ({
+      type: { typeId, serviceId: typeId, name: typeId.toUpperCase() },
+      promulgate,
+      ...extra,
+    });
+
+    function saveAnswered(sent: object[], stored: object[]) {
+      const { facade, api } = setup();
+      facade.applyLoaded({ ...draft, promulgations: sent } as Message);
+      api.editableDetails.mockReturnValueOnce(of({ ...draft, promulgations: stored } as Message));
+      const told: unknown[] = [];
+      facade.save().subscribe((result) => told.push(result));
+      return told;
+    }
+
+    it('names each channel ticked without a text that came back unticked or not at all', () => {
+      expect(
+        saveAnswered(
+          [
+            channel('audio', true, { text: '  ' }),
+            channel('country', true),
+            channel('navtex', true),
+          ],
+          [channel('audio', false), channel('navtex', true)],
+        ),
+      ).toMatchObject([{ channelsWithoutText: ['AUDIO', 'COUNTRY'] }]);
+    });
+
+    it('names none that was stored, was not ticked, or has a text', () => {
+      expect(
+        saveAnswered(
+          [channel('audio', true, { text: 'A' }), channel('twitter', false)],
+          [channel('twitter', false)],
+        ),
+      ).toMatchObject([{ channelsWithoutText: [] }]);
     });
   });
 

@@ -25,6 +25,7 @@ interface SetupOptions {
   readonly kind?: MessageKind;
   readonly autoCancellationWarning?: boolean;
   readonly publishDateFrom?: string;
+  readonly areas?: Message['areas'];
   readonly isEditor?: boolean;
   /** The sticky latch: set by any edit, even one undone since. */
   readonly dirty?: boolean;
@@ -43,6 +44,7 @@ async function setup(opts: SetupOptions = {}) {
     kind: opts.kind,
     autoCancellationWarning: opts.autoCancellationWarning,
     publishDateFrom: opts.publishDateFrom,
+    areas: opts.areas,
   } as Message);
 
   const facade = {
@@ -355,4 +357,38 @@ it('the publish dialog of the message open before does not open over the one ope
   await fixture.whenStable();
   const internals = fixture.componentInstance as unknown as { publishVisible: () => boolean };
   expect(internals.publishVisible()).toBe(false);
+});
+
+describe('StatusActionPanel — a warning without an area', () => {
+  const area = { id: 1 } as NonNullable<Message['areas']>[number];
+  const warning = 'editor.status.noAreaWarning';
+
+  it.each<[Message['mainType'], Message['areas'], string | undefined]>([
+    ['NW', undefined, warning],
+    ['NW', [], warning],
+    ['NW', [area], undefined],
+    ['NM', [], undefined],
+  ])('verifying a %s with the areas %j warns: %s', async (mainType, areas, expected) => {
+    const { fixture, confirmNeutral, statusService } = await setup({
+      status: 'DRAFT',
+      mainType,
+      areas,
+    });
+    findButton(fixture, 'verifyAction')!.click();
+    expect(confirmNeutral.mock.lastCall![0].warning).toBe(expected);
+    expect(statusService.verify).toHaveBeenCalledTimes(1);
+  });
+
+  it.each<[Message['mainType'], Message['areas'], boolean]>([
+    ['NW', [], true],
+    ['NW', [area], false],
+    ['NM', [], false],
+  ])('publishing a %s with the areas %j warns: %s', async (mainType, areas, expected) => {
+    const { fixture } = await setup({ status: 'VERIFIED', mainType, areas });
+    findButton(fixture, 'publishAction')!.click();
+    await fixture.whenStable();
+    const dialog = document.querySelector('.dialog-panel');
+    expect(dialog).not.toBeNull();
+    expect(dialog!.textContent!.includes(warning)).toBe(expected);
+  });
 });

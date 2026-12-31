@@ -1,15 +1,19 @@
 import type { Message } from '../../messages/models/message.model';
 import { isMessageNumberEditable, isShortIdEditable } from './message-series-rules.util';
+import { hasPromulgationText } from './promulgation-text.util';
 
 /**
  * Result of the publish/verify validation. `missingFieldKeys` are Transloco
  * keys for the structural fields; `missingPromulgations` are the display names of MANDATORY
- * promulgations not set to promulgate. The caller builds the toast from both.
+ * promulgations not set to promulgate, and `promulgationsWithoutText` those that lack their text as
+ * well: ticking such a channel alone does not help, as a save does not store it without a text. The
+ * caller builds the toast from all three.
  */
 export interface PublishValidation {
   readonly ok: boolean;
   readonly missingFieldKeys: readonly string[];
   readonly missingPromulgations: readonly string[];
+  readonly promulgationsWithoutText: readonly string[];
 }
 
 /**
@@ -37,19 +41,33 @@ export function canPublish(message: Message): PublishValidation {
   }
 
   const missingPromulgations: string[] = [];
+  const promulgationsWithoutText: string[] = [];
   for (const promulgation of message.promulgations ?? []) {
     if (promulgation.type.requirement === 'MANDATORY' && !promulgation.promulgate) {
-      missingPromulgations.push(promulgation.type.name);
+      const lacksText = hasPromulgationText(promulgation.type.serviceId, promulgation) === false;
+      (lacksText ? promulgationsWithoutText : missingPromulgations).push(promulgation.type.name);
     }
   }
 
   return {
-    ok: missingFieldKeys.length === 0 && missingPromulgations.length === 0,
+    ok:
+      missingFieldKeys.length === 0 &&
+      missingPromulgations.length === 0 &&
+      promulgationsWithoutText.length === 0,
     missingFieldKeys,
     missingPromulgations,
+    promulgationsWithoutText,
   };
 }
 
 function hasNonEmptyTitle(message: Message): boolean {
   return (message.descs ?? []).some((desc) => (desc.title?.trim().length ?? 0) > 0);
+}
+
+/**
+ * Whether verifying or publishing `message` deserves a warning about its area: a navigational warning
+ * without one is missing from public lists shown by region. Nothing is refused for it.
+ */
+export function isWarningWithoutArea(message: Message | undefined): boolean {
+  return message?.mainType === 'NW' && !message.areas?.length;
 }

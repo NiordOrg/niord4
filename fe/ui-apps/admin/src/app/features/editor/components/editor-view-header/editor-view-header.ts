@@ -12,6 +12,7 @@ import { DiscardConfirmService } from '../../../../shared/services/discard-confi
 import { LanguageService } from '../../../../core/main-shell/services/language.service';
 import { NotificationService } from '../../../../core/notifications/notification.service';
 import { LastMessagesViewService } from '../../../messages/services/last-messages-view.service';
+import type { Message } from '../../../messages/models/message.model';
 import { MessageDescService } from '../../services/message-desc.service';
 import { MessageNoticeService } from '../../services/message-notice.service';
 import { EditorFacade } from '../../services/editor-facade';
@@ -48,6 +49,7 @@ import { EditorFacade } from '../../services/editor-facade';
           class="icon-button"
           [attr.aria-label]="'editor.reload_msg' | transloco"
           [title]="'editor.reload_msg' | transloco"
+          [disabled]="facade.saving()"
           (click)="reloadMessage()"
         >
           <app-icon name="lucideRefreshCw" />
@@ -166,7 +168,9 @@ export class EditorViewHeader {
   /**
    * Discard the working copy and re-resolve the message from the backend. Genuine unsaved changes
    * ({@link EditorFacade.hasUnsavedChanges}) gate the discard behind the shared discard confirm
-   * (with the reload-specific wording); a file still uploading, which the reload ends, does too.
+   * (with the reload-specific wording); a file still uploading, which the reload ends, does too. The
+   * button is disabled while a save runs: a read made before the save is stored would bring the old
+   * message back, and the next save would overwrite the first. The save reads the message afresh itself.
    */
   protected async reloadMessage(): Promise<void> {
     if (
@@ -239,8 +243,13 @@ export class EditorViewHeader {
     const saving = this.facade.message();
     const stillShown = this.facade.watchShown();
     this.facade.save().subscribe({
-      next: ({ message, open }) => {
+      next: ({ message, open, channelsWithoutText }) => {
         this.notices.tell('success', message, open, 'editor.save.success');
+        if (channelsWithoutText.length) {
+          this.notices.tell('warn', message, open, 'editor.save.channelsWithoutText', {
+            channels: channelsWithoutText.join(', '),
+          });
+        }
         if (!open) {
           return; // another message is open by now: it stays, with its edits
         }
@@ -252,6 +261,12 @@ export class EditorViewHeader {
         }
       },
       error: (error: unknown) => {
+        // The backend refused the token, or the token could not be renewed and the save was not sent.
+        const refusedToken = error instanceof HttpErrorResponse && error.status === 401;
+        if (refusedToken || this.facade.sessionEnded()) {
+          this.tellSessionEnded(saving, stillShown());
+          return;
+        }
         // A 400 is a message the backend does not take, and its detail says why. Any other
         // failure's detail may be raw exception text, which is never shown.
         const refused = error instanceof HttpErrorResponse && error.status === 400;
@@ -266,21 +281,43 @@ export class EditorViewHeader {
   }
 
   /**
+   * The page is a guest's from now on and offers no Save, also after a login in another tab, and a login
+   * here loads the page anew. So the notice says how to keep what is typed, and stays until it is closed.
+   */
+  private tellSessionEnded(message: Message | undefined, shown: boolean): void {
+    if (!shown) {
+      this.notices.tell('error', message, false, 'editor.save.sessionEnded');
+      return;
+    }
+    this.notify.notify({
+      severity: 'error',
+      summaryKey: 'editor.save.sessionEnded',
+      detailKey: 'editor.save.sessionEndedHelp',
+      life: 0,
+    });
+  }
+
+  /**
    * Discard everything and return to the editor Start screen. When there are genuine unsaved changes
    * ({@link EditorFacade.hasUnsavedChanges}, which includes a copy or new message never saved) the
    * shared discard confirm gates the reset; a stored message with nothing changed (or an edit
-   * reverted) clears straight through. A file still uploading asks too.
+   * reverted) clears straight through. A file still uploading asks too. While the only thing unsaved is a
+   * save that is still running, the question says so.
    */
   protected async clear(): Promise<void> {
-    if (
-      this.holdsWork() &&
-      !(await (this.facade.uploading()
-        ? this.discardConfirm.confirmDiscard('editor.header.uploadLeaveConfirm')
-        : this.discardConfirm.confirmDiscard()))
-    ) {
+    if (this.holdsWork() && !(await this.confirmClear())) {
       return;
     }
     this.doClear();
+  }
+
+  private confirmClear(): Promise<boolean> {
+    if (this.facade.uploading()) {
+      return this.discardConfirm.confirmDiscard('editor.header.uploadLeaveConfirm');
+    }
+    return this.facade.onlySaveRunning()
+      ? this.discardConfirm.confirmDiscard('editor.header.saveLeaveConfirm')
+      : this.discardConfirm.confirmDiscard();
   }
 
   /**

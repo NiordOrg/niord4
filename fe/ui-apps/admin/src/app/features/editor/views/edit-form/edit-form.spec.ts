@@ -325,6 +325,47 @@ describe('EditForm', () => {
     expect(host.querySelector('app-publication-field')).not.toBeNull();
   });
 
+  it.each<[string, string, Partial<Message>]>([
+    [
+      'attachments',
+      'app-attachments-field',
+      { attachments: [{ path: 'a/b.pdf', fileName: 'b.pdf' }] },
+    ],
+    ['layout', 'app-layout-field', { separatePage: true }],
+    ['layout', 'app-layout-field', { thumbnailPath: 'a/custom_thumb_256.png' }],
+  ])('shows the %s row of a message that holds something in it', (fieldId, selector, held) => {
+    const { fixture, facade } = setup();
+    const row = () => (fixture.nativeElement as HTMLElement).querySelector(selector);
+    const show = (message: Message) => {
+      facade.applyLoaded(message);
+      TestBed.tick();
+      fixture.detectChanges();
+    };
+    show({ ...draft, editorFields: { [fieldId]: false } });
+    expect(row()).toBeNull();
+    show({ ...draft, editorFields: { [fieldId]: false }, ...held });
+    expect(row()).not.toBeNull();
+
+    // Emptied by hand: the row does not go from under the pointer, but with the save.
+    facade.patchMessage({ attachments: [], separatePage: false, thumbnailPath: undefined });
+    fixture.detectChanges();
+    expect(row()).not.toBeNull();
+    show({ ...draft, editorFields: { [fieldId]: false } });
+    expect(row()).toBeNull();
+  });
+
+  it('keeps a field the user added when the message is saved', () => {
+    const { fixture, facade, api } = setup();
+    facade.applyLoaded(draft);
+    TestBed.tick();
+    TestBed.inject(EditorFieldsService).toggleOptIn('source');
+    api.editableDetails.mockReturnValueOnce(of(draft));
+    facade.save().subscribe();
+    TestBed.tick();
+    fixture.detectChanges();
+    expect((fixture.nativeElement as HTMLElement).querySelector('app-source-field')).not.toBeNull();
+  });
+
   it('shows the progress bar, and no field of the message open before, while another is read', () => {
     const { fixture, facade, api } = setup();
     const host = fixture.nativeElement as HTMLElement;
@@ -564,7 +605,8 @@ describe('EditForm', () => {
       request.flush(fieldId === 'layout' ? 'temp/one/3/t.png' : [attachment]);
       await ctx.fixture.whenStable();
       expect(ctx.facade.hasUnsavedChanges()).toBe(true);
-      expect(row()).toBeNull();
+      // The message holds the file now, so its row stays.
+      expect(row()).not.toBeNull();
     });
 
     it('a reload ends the upload to the edit folder that is given up', async () => {

@@ -10,6 +10,7 @@ import { Icon } from '../../../../shared/icons/icon';
 import type { Message, MessageStatus } from '../../../messages/models/message.model';
 import { EditorFacade } from '../../services/editor-facade';
 import { MessageStatusService } from '../../services/message-status.service';
+import { isWarningWithoutArea } from '../../util/message-publish-validation.util';
 import { PublishConfirmDialog } from '../publish-confirm-dialog/publish-confirm-dialog';
 import { LocaleDatePipe } from '../../../../shared/pipes/locale-date.pipe';
 
@@ -158,6 +159,7 @@ const SPINE: readonly MessageStatus[] = ['DRAFT', 'VERIFIED', 'PUBLISHED'];
     <app-publish-confirm-dialog
       [(visible)]="publishVisible"
       [referencedMessages]="references()"
+      [withoutArea]="withoutArea()"
       (confirmed)="statusService.publish($event)"
     />
   `,
@@ -184,6 +186,11 @@ export class StatusFlow {
   protected readonly scheduled = computed<boolean>(() => !!this.facade.message()?.publishDateFrom);
   protected readonly publishDateFrom = computed<string | undefined>(
     () => this.facade.message()?.publishDateFrom,
+  );
+
+  /** Verifying and publishing warn about it, and refuse nothing. */
+  protected readonly withoutArea = computed<boolean>(() =>
+    isWarningWithoutArea(this.facade.message()),
   );
 
   protected readonly references = signal<readonly Message[]>([]);
@@ -244,6 +251,9 @@ export class StatusFlow {
     }
     this.confirm.confirmNeutral({
       message: this.transloco.translate('editor.status.confirm.verify'),
+      warning: this.withoutArea()
+        ? this.transloco.translate('editor.status.noAreaWarning')
+        : undefined,
       acceptLabel: this.transloco.translate('editor.status.verify_msg'),
       rejectLabel: this.transloco.translate('term.cancel'),
       accept: () => this.statusService.verify(),

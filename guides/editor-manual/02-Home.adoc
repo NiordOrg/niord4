@@ -110,6 +110,11 @@ you're browsing as a guest._, with a _Login_ button:
 
 image::GuestBanner.png[Guest Banner, 800]
 
+If you save a message in the editor after the session has ended, the message is not saved, and Niord says so.
+The page no longer offers *Save*, also when you log in again in another browser tab. Your text is still on
+the page, so open Niord in another tab, log in there, and copy your changes over before you log in or
+reload in the first tab.
+
 Click _Login_ to log in again. Logging in or
 out loads the application afresh: your message selection is emptied, and if the editor holds
 changes you have not saved, the browser first asks whether you want to leave the page. If you choose
