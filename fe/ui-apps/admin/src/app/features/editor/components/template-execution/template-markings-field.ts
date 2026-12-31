@@ -4,6 +4,7 @@ import { TranslocoPipe } from '@jsverse/transloco';
 import { Select } from '../../../../shared/forms/select/select';
 import { Icon } from '../../../../shared/icons/icon';
 import type { ParamType, TemplateListValue } from '../../../messages/models/template.model';
+import { NumberEntry } from './number-entry';
 import { RemoteValidatedInput } from './remote-validated-input';
 
 /** One marking row (a buoy or an other-marking) stored on a template's `templateData.markings`. */
@@ -25,7 +26,7 @@ export interface Marking {
  */
 @Component({
   selector: 'app-template-markings-field',
-  imports: [TranslocoPipe, Select, Icon, RemoteValidatedInput],
+  imports: [TranslocoPipe, Select, Icon, NumberEntry, RemoteValidatedInput],
   templateUrl: './template-markings-field.html',
   host: { class: 'block' },
 })
@@ -89,9 +90,5 @@ export class TemplateMarkingsField {
     this.markingsChange.emit(
       this.markings().map((marking, i) => (i === index ? { ...marking, ...patch } : marking)),
     );
-  }
-
-  protected toNumber(raw: string): number | undefined {
-    return raw === '' ? undefined : Number(raw);
   }
 }

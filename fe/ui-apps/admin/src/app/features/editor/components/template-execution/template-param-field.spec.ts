@@ -1,7 +1,7 @@
 import { Component, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { of } from 'rxjs';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { provideNiordIcons } from '../../../../shared/icons/niord-icons';
 import { provideTestTransloco } from '../../../../shared/testing/transloco-testing';
@@ -56,12 +56,71 @@ afterEach(() => {
 });
 
 describe('TemplateParamField', () => {
-  it('renders a text input and commits its value on change', async () => {
+  /** Type into a field the way a browser reports it: the text is there, then the event, still focused. */
+  function type(input: HTMLInputElement, text: string): void {
+    input.value = text;
+    input.dispatchEvent(new Event('input'));
+  }
+
+  it('follows a text while it is typed, before the field is left', async () => {
     const { fixture, host, el } = setup();
     await fixture.whenStable();
     const input = el.querySelector<HTMLInputElement>('input[type="text"]')!;
-    input.value = 'wreck';
-    input.dispatchEvent(new Event('change'));
+    type(input, 'Bra');
+    type(input, 'Bravo');
+    expect(host.changes).toEqual([
+      { paramId: 'p', value: 'Bra' },
+      { paramId: 'p', value: 'Bravo' },
+    ]);
+    type(input, '');
+    expect(host.changes.at(-1)).toEqual({ paramId: 'p', value: undefined });
+  });
+
+  it('follows a number while it is typed, and never rewrites it before the field is left', async () => {
+    const { fixture, host, el } = setup();
+    host.param.set({ paramId: 'n', type: 'number' });
+    host.paramType.set({ type: 'STANDARD', name: 'number' });
+    host.values.set({ n: 5 });
+    await fixture.whenStable();
+    const input = el.querySelector<HTMLInputElement>('input[type="number"]')!;
+    expect(input.value).toBe('5');
+
+    const typeAndEcho = async (text: string) => {
+      type(input, text);
+      host.values.set({ n: host.changes.at(-1)?.value });
+      await fixture.whenStable();
+    };
+    await typeAndEcho('');
+    const written = vi.spyOn(input, 'value', 'set');
+    // A lone minus sign reads as no number at all; the field must not be emptied under the typist.
+    input.dispatchEvent(new Event('input'));
+    host.values.set({});
+    await fixture.whenStable();
+    expect(host.changes.at(-1)).toEqual({ paramId: 'n', value: undefined });
+    expect(written).not.toHaveBeenCalled();
+    written.mockRestore();
+
+    await typeAndEcho('1.0');
+    expect(host.changes.at(-1)).toEqual({ paramId: 'n', value: 1 });
+    expect(input.value).toBe('1.0');
+    await typeAndEcho('1.05');
+    expect(host.changes.at(-1)).toEqual({ paramId: 'n', value: 1.05 });
+
+    await typeAndEcho('2.0');
+    input.dispatchEvent(new Event('blur'));
+    await fixture.whenStable();
+    expect(input.value).toBe('2');
+    // Left, the field follows the value it is given again.
+    host.values.set({ n: 7 });
+    await fixture.whenStable();
+    expect(input.value).toBe('7');
+  });
+
+  it('renders a text input and commits its value', async () => {
+    const { fixture, host, el } = setup();
+    await fixture.whenStable();
+    const input = el.querySelector<HTMLInputElement>('input[type="text"]')!;
+    type(input, 'wreck');
     expect(host.changes.at(-1)).toEqual({ paramId: 'p', value: 'wreck' });
   });
 
@@ -71,8 +130,7 @@ describe('TemplateParamField', () => {
     host.paramType.set({ type: 'STANDARD', name: 'number' });
     await fixture.whenStable();
     const input = el.querySelector<HTMLInputElement>('input[type="number"]')!;
-    input.value = '12.5';
-    input.dispatchEvent(new Event('change'));
+    type(input, '12.5');
     expect(host.changes.at(-1)).toEqual({ paramId: 'n', value: 12.5 });
   });
 

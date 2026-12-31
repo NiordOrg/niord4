@@ -19,6 +19,7 @@ import { MessagesApiService } from '../../messages/services/api/messages-api.ser
 import { PromulgationsApiService } from '../../messages/services/api/promulgations-api.service';
 import { MessageGeometryService } from '../../messages/services/message-geometry.service';
 import { EditorFacade } from './editor-facade';
+import { MessageNoticeService } from './message-notice.service';
 import { MessageStatusService } from './message-status.service';
 import { TemplateMessageStore } from './template-message-store';
 
@@ -61,6 +62,7 @@ function setup(message?: Message) {
       { provide: Router, useValue: router },
       { provide: TranslocoService, useValue: transloco },
       { provide: MessageCopyDialogService, useValue: copyDialog },
+      { provide: LanguageService, useValue: { selectedLanguage: signal('en') } },
     ],
   });
   return { service: TestBed.inject(MessageStatusService), facade, api, notify, router, copyDialog };
@@ -464,7 +466,10 @@ describe('MessageStatusService', () => {
             provide: DomainFacade,
             useValue: { sessionDomain: signal(undefined), supportsMainType: () => signal(true) },
           },
-          { provide: LanguageService, useValue: { modelLanguages: [] } },
+          {
+            provide: LanguageService,
+            useValue: { modelLanguages: [], selectedLanguage: signal('en') },
+          },
           { provide: PromulgationsApiService, useValue: {} },
           { provide: TemplateMessageStore, useValue: {} },
           { provide: AreasApiService, useValue: {} },
@@ -504,7 +509,35 @@ describe('MessageStatusService', () => {
 
       answer.next({} as Message);
       expectLeftAlone();
-      expect(notify.success).toHaveBeenCalledExactlyOnceWith('editor.status.toast.verified');
+      expect(notify.success).toHaveBeenCalledExactlyOnceWith(ABOUT, {
+        message: 'T',
+        notice: 'editor.status.toast.verified',
+      });
+    });
+
+    it('names the message by its ID when it has one, and by a word when it has no title either', () => {
+      const { service, facade, notify, answer, goOn } = setupOpen(
+        valid('DRAFT', { created: 'x', shortId: 'NW-001-26' }),
+      );
+      service.verify();
+      goOn();
+      answer.next({} as Message);
+      expect(notify.success).toHaveBeenLastCalledWith(
+        ABOUT,
+        expect.objectContaining({ message: 'NW-001-26' }),
+      );
+
+      const notices = TestBed.inject(MessageNoticeService);
+      notices.tell('success', facade.message(), false, 'editor.save.success');
+      expect(notify.success).toHaveBeenLastCalledWith(
+        ABOUT,
+        expect.objectContaining({ message: 'typed' }),
+      );
+      notices.tell('success', { id: 'x' }, false, 'editor.save.success');
+      expect(notify.success).toHaveBeenLastCalledWith(
+        ABOUT,
+        expect.objectContaining({ message: 'editor.header.untitled' }),
+      );
     });
 
     it('a late cancellation with a cancellation message is told and does not open the copy', () => {
@@ -516,7 +549,10 @@ describe('MessageStatusService', () => {
 
       answer.next({} as Message);
       expectLeftAlone();
-      expect(notify.success).toHaveBeenCalledExactlyOnceWith('editor.status.toast.cancelled');
+      expect(notify.success).toHaveBeenCalledExactlyOnceWith(ABOUT, {
+        message: 'T',
+        notice: 'editor.status.toast.cancelled',
+      });
     });
 
     it.each<[string, MessageStatus, (s: MessageStatusService) => void]>([
@@ -533,8 +569,9 @@ describe('MessageStatusService', () => {
 
         answer.error(refused(DETAIL));
         expectLeftAlone();
-        expect(notify.error).toHaveBeenCalledExactlyOnceWith('editor.status.error.refused', {
-          detail: DETAIL,
+        expect(notify.error).toHaveBeenCalledExactlyOnceWith(ABOUT, {
+          message: 'T',
+          notice: 'editor.status.error.refused',
         });
       },
     );
@@ -560,7 +597,10 @@ describe('MessageStatusService', () => {
 
       answer.next({} as Message);
       expect(router.navigate).not.toHaveBeenCalled();
-      expect(notify.success).toHaveBeenCalledExactlyOnceWith('editor.status.toast.cancelled');
+      expect(notify.success).toHaveBeenCalledExactlyOnceWith(ABOUT, {
+        message: 'T',
+        notice: 'editor.status.toast.cancelled',
+      });
     });
 
     it('reads the message again when it is open again and nothing is typed in it', () => {
@@ -575,6 +615,9 @@ describe('MessageStatusService', () => {
     });
   });
 });
+
+/** The notice about a message that is not the one shown: it names the message. */
+const ABOUT = 'editor.aboutMessage';
 
 const DETAIL = 'Invalid status transition PUBLISHED -> CANCELLED for message NW-001-26';
 

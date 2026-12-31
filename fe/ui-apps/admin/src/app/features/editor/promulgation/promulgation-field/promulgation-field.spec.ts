@@ -18,6 +18,7 @@ import { EditorFacade } from '../../services/editor-facade';
 import { EditorFieldsService } from '../../services/editor-fields.service';
 import { NavtexEdit } from '../navtex-edit/navtex-edit';
 import { SafetynetEdit } from '../safetynet-edit/safetynet-edit';
+import { AudioEdit } from '../audio-edit/audio-edit';
 import { TwitterEdit } from '../twitter-edit/twitter-edit';
 import { PROMULGATION_EDITORS } from '../promulgation-editor.token';
 import { PromulgationField } from './promulgation-field';
@@ -99,7 +100,7 @@ function setup(initial: Message | undefined) {
   const reformat = vi.fn<
     (serviceId: string, entry: BasePromulgation) => Observable<BasePromulgation>
   >(() => of({ text: 'FORMATTED' } as unknown as BasePromulgation));
-  const notify = { error: vi.fn() };
+  const notify = { error: vi.fn(), warn: vi.fn() };
 
   TestBed.resetTestingModule();
   TestBed.configureTestingModule({
@@ -125,6 +126,11 @@ function setup(initial: Message | undefined) {
       {
         provide: PROMULGATION_EDITORS,
         useValue: { serviceId: 'twitter', component: TwitterEdit },
+        multi: true,
+      },
+      {
+        provide: PROMULGATION_EDITORS,
+        useValue: { serviceId: 'audio', component: AudioEdit },
         multi: true,
       },
     ],
@@ -153,7 +159,7 @@ function setup(initial: Message | undefined) {
 }
 
 const THREE: Message = message([
-  entry('n', 'navtex', 'NAVTEX', 'OPTIONAL', true),
+  entry('n', 'navtex', 'NAVTEX', 'OPTIONAL', true, { text: 'OLD' }),
   entry('s', 'safetynet', 'SafetyNET', 'MANDATORY', false),
   entry('tw', 'twitter', 'Twitter', 'MANDATORY', true),
 ]);
@@ -263,6 +269,89 @@ describe('PromulgationField', () => {
       'n',
       expect.objectContaining({ text: 'GENERATED' }),
     );
+  });
+
+  describe('a channel with or without a text', () => {
+    /** The Generate button of the open channel. */
+    const generateButton = (el: HTMLElement) =>
+      Array.from(el.querySelectorAll<HTMLButtonElement>('[role="tabpanel"] button')).find((b) =>
+        /\bterm\.generate$|promulgation\.audio\.generate$/.test(b.textContent?.trim() ?? ''),
+      )!;
+    const answerWithoutText = { promulgate: false } as unknown as BasePromulgation;
+
+    it.each([
+      ['navtex', 'text'],
+      ['audio', 'text'],
+      ['safetynet', 'text'],
+      ['twitter', 'tweet'],
+    ])('%s: asks only when there is a text to replace', async (serviceId, field) => {
+      const empty = setup(message([entry('x', serviceId, 'X', 'OPTIONAL', true)]));
+      await empty.fixture.whenStable();
+      generateButton(empty.el).click();
+      expect(empty.confirm.confirmNeutral).not.toHaveBeenCalled();
+      expect(empty.generatePromulgation).toHaveBeenCalledTimes(1);
+
+      const written = setup(
+        message([entry('x', serviceId, 'X', 'OPTIONAL', true, { [field]: 'BY HAND' })]),
+      );
+      await written.fixture.whenStable();
+      generateButton(written.el).click();
+      expect(written.confirm.confirmNeutral).toHaveBeenCalledTimes(1);
+    });
+
+    it.each([
+      ['navtex', 'text'],
+      ['audio', 'text'],
+      ['safetynet', 'text'],
+      ['twitter', 'tweet'],
+    ])('%s: says so when Generate got no text back', async (serviceId, field) => {
+      const { fixture, el, notify, generatePromulgation } = setup(
+        message([entry('x', serviceId, 'X', 'OPTIONAL', true)]),
+      );
+      await fixture.whenStable();
+      generatePromulgation.mockReturnValueOnce(of(answerWithoutText));
+      generateButton(el).click();
+      expect(notify.warn).toHaveBeenCalledExactlyOnceWith('editor.promulgation.generateNoText', {
+        type: 'X',
+      });
+
+      notify.warn.mockClear();
+      generatePromulgation.mockReturnValueOnce(
+        of({ promulgate: true, [field]: 'WRITTEN' } as unknown as BasePromulgation),
+      );
+      await fixture.whenStable();
+      generateButton(el).click();
+      expect(notify.warn).not.toHaveBeenCalled();
+    });
+
+    it('Generate-all asks nothing when no ticked channel has a text, and names each one left empty', async () => {
+      const { fixture, confirm, notify, generatePromulgation, genAllButton } = setup(
+        message([
+          entry('n', 'navtex', 'NAVTEX', 'OPTIONAL', true),
+          entry('a', 'audio', 'Audio', 'OPTIONAL', true),
+          entry('s', 'safetynet', 'SafetyNET', 'OPTIONAL', false, { text: 'NOT TICKED' }),
+        ]),
+      );
+      await fixture.whenStable();
+      generatePromulgation.mockReturnValue(of(answerWithoutText));
+      genAllButton()!.click();
+      expect(confirm.confirmNeutral).not.toHaveBeenCalled();
+      expect(notify.warn.mock.calls.map((call) => call[1])).toEqual([
+        { type: 'NAVTEX' },
+        { type: 'Audio' },
+      ]);
+    });
+
+    it('a service that is not of the base product is asked about as before, without a notice', async () => {
+      const { fixture, confirm, notify, generatePromulgation, genAllButton } = setup(
+        message([entry('x', 'mystery', 'Mystery', 'OPTIONAL', true)]),
+      );
+      await fixture.whenStable();
+      generatePromulgation.mockReturnValue(of(answerWithoutText));
+      genAllButton()!.click();
+      expect(confirm.confirmNeutral).toHaveBeenCalledTimes(1);
+      expect(notify.warn).not.toHaveBeenCalled();
+    });
   });
 
   it('posts the full working message (sibling unsaved edits included) on a single-tab Generate', async () => {

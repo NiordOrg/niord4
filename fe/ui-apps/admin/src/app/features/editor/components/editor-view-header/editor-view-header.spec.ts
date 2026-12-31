@@ -12,6 +12,7 @@ import { NotificationService } from '../../../../core/notifications/notification
 import { LanguageService } from '../../../../core/main-shell/services/language.service';
 import { LastMessagesViewService } from '../../../messages/services/last-messages-view.service';
 import { provideTestTransloco } from '../../../../shared/testing/transloco-testing';
+import type { Message } from '../../../messages/models/message.model';
 import { EditorFacade } from '../../services/editor-facade';
 import { MessageDescService } from '../../services/message-desc.service';
 import { DiscardConfirmService } from '../../../../shared/services/discard-confirm.service';
@@ -39,8 +40,13 @@ class StubFacade {
   hasUnsavedChanges = () => this.userTouchedState() || this.unstoredState();
   saving = () => this.savingState();
   validateForSave = vi.fn(() => ({ ok: true }));
-  save = vi.fn(() => of({ message: { id: 'm-1' }, open: true }));
+  save = vi.fn(() =>
+    of<{ message: Partial<Message>; open: boolean }>({ message: { id: 'm-1' }, open: true }),
+  );
   reload = vi.fn();
+  /** Whether the message asked about is still the one shown when the answer comes. */
+  shown = true;
+  watchShown = () => () => this.shown;
   resetWorkingState = vi.fn();
   bypassGuardOnce = vi.fn();
 }
@@ -206,15 +212,40 @@ describe('EditorViewHeader', () => {
   it('a save answered after another message was opened is told, and goes nowhere', async () => {
     const { fixture, facade, router } = setup();
     const success = vi.spyOn(TestBed.inject(NotificationService), 'success');
-    facade.save.mockReturnValueOnce(of({ message: { id: 'm-0' }, open: false }));
+    facade.save.mockReturnValueOnce(
+      of({ message: { id: 'm-0', shortId: 'NW-002-26' }, open: false }),
+    );
     facade.userTouchedState.set(true);
     await fixture.whenStable();
 
     (fixture.nativeElement as HTMLElement)
       .querySelector<HTMLButtonElement>('.btn-primary')!
       .click();
-    expect(success).toHaveBeenCalledWith('editor.save.success');
+    // Named: over another message, "Message saved" alone reads as if that one were saved.
+    expect(success).toHaveBeenCalledExactlyOnceWith('editor.aboutMessage', {
+      message: 'NW-002-26',
+      notice: 'editor.save.success',
+    });
     expect(router.navigate).not.toHaveBeenCalled();
+  });
+
+  it('a save refused after another message was opened names the message it is about', async () => {
+    const { fixture, facade } = setup();
+    const error = vi.spyOn(TestBed.inject(NotificationService), 'error');
+    facade.save.mockReturnValueOnce(
+      throwError(() => new HttpErrorResponse({ status: 400, error: { detail: 'too many' } })),
+    );
+    facade.shown = false;
+    facade.userTouchedState.set(true);
+    await fixture.whenStable();
+
+    (fixture.nativeElement as HTMLElement)
+      .querySelector<HTMLButtonElement>('.btn-primary')!
+      .click();
+    expect(error).toHaveBeenCalledExactlyOnceWith('editor.aboutMessage', {
+      message: 'T',
+      notice: 'editor.save.refused',
+    });
   });
 
   it('a refused save shows the reason, and any other failure the general text', async () => {

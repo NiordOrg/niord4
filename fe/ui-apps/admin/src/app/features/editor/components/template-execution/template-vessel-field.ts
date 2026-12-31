@@ -1,6 +1,7 @@
 import { Component, computed, input, output } from '@angular/core';
 import { TranslocoPipe } from '@jsverse/transloco';
 
+import { NumberEntry } from './number-entry';
 import { RemoteValidatedInput } from './remote-validated-input';
 
 /** The `work_vessel` std-field value stored under `vessel` on a template's `templateData`. */
@@ -22,7 +23,7 @@ export interface VesselData {
  */
 @Component({
   selector: 'app-template-vessel-field',
-  imports: [TranslocoPipe, RemoteValidatedInput],
+  imports: [TranslocoPipe, NumberEntry, RemoteValidatedInput],
   template: `
     <div class="flex flex-col gap-2 text-sm">
       <div class="flex flex-wrap items-center gap-2">
@@ -31,7 +32,7 @@ export interface VesselData {
           type="text"
           class="text-input min-w-0 flex-1"
           [value]="current().name ?? ''"
-          (change)="patch({ name: $any($event.target).value || undefined })"
+          (input)="patch({ name: $any($event.target).value || undefined })"
           [attr.aria-label]="'term.name' | transloco"
         />
       </div>
@@ -63,8 +64,8 @@ export interface VesselData {
           step="any"
           class="text-input w-20"
           [disabled]="!current().contact"
-          [value]="current().channel ?? ''"
-          (change)="patch({ channel: toNumber($any($event.target).value) })"
+          [appNumberEntry]="current().channel"
+          (numberChange)="patch({ channel: $event })"
           [attr.aria-label]="'editor.template.vessel.contact' | transloco"
         />
       </div>
@@ -93,8 +94,8 @@ export interface VesselData {
           type="number"
           step="any"
           class="text-input w-20"
-          [value]="current().minDist ?? ''"
-          (change)="patch({ minDist: toNumber($any($event.target).value) })"
+          [appNumberEntry]="current().minDist"
+          (numberChange)="patch({ minDist: $event })"
           [attr.aria-label]="'editor.template.caution.minDist' | transloco"
         />
         <div class="flex gap-1">
@@ -137,9 +138,5 @@ export class TemplateVesselField {
 
   protected patch(patch: Partial<VesselData>): void {
     this.valueChange.emit({ ...this.current(), ...patch });
-  }
-
-  protected toNumber(raw: string): number | undefined {
-    return raw === '' ? undefined : Number(raw);
   }
 }

@@ -70,6 +70,15 @@ export abstract class TreeEntityField<
   /** The tree of a domain, or the whole tree without one. */
   protected abstract getRoots(domainId: string | undefined): Observable<readonly T[]>;
 
+  /**
+   * The name in the language of the page, else the first the entry has: a search answers in one
+   * language, while a message a template wrote holds its categories in all of them.
+   */
+  protected nameOf(item: T): string | undefined {
+    const lang = this.uiLanguage.selectedLanguage();
+    return item.descs?.find((desc) => desc.lang === lang)?.name ?? item.descs?.[0]?.name;
+  }
+
   protected idOf(item: T): number {
     return item.id;
   }

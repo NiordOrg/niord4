@@ -676,6 +676,65 @@ describe('EditorFacade', () => {
       expect(facade.userTouched()).toBe(false);
     });
 
+    describe('the result of a template', () => {
+      /** What a template wrote, with the fields the message had before it got the category. */
+      const written: Message = {
+        id: 't',
+        status: 'DRAFT',
+        mainType: 'NW',
+        shortId: 'NW-1',
+        autoTitle: false,
+        categories: [{ id: 9 }],
+        descs: [{ lang: 'en', title: 'Written by the template' }],
+        parts: [{ type: 'DETAILS', descs: [{ lang: 'en', details: 'Light unlit.' }] }],
+        promulgations: [
+          {
+            type: { typeId: 'navtex', serviceId: 'navtex', name: 'NAVTEX' },
+            promulgate: true,
+            text: 'LIGHT UNLIT',
+          } as BasePromulgation,
+        ],
+        editorFields: { charts: false },
+      };
+
+      it.each(['saved', 'new'] as const)(
+        'shows the fields of its category at once and keeps what it wrote (%s message)',
+        (kind) => {
+          const { facade, api } = setup({ template: written });
+          api.adjustEditableMessage.mockImplementationOnce((message) =>
+            of({
+              ...message,
+              shortId: 'OTHER',
+              descs: [{ lang: 'en', title: 'Other' }],
+              parts: [],
+              promulgations: [],
+              editorFields: { charts: true, source: true },
+            }),
+          );
+          if (kind === 'saved') {
+            facade.templateExecuted({ ...written, created: 'x' });
+          } else {
+            facade.loadFromTemplate();
+          }
+
+          const message = facade.message();
+          expect(message?.editorFields).toEqual({ charts: true, source: true });
+          expect(message?.shortId).toBe('NW-1');
+          expect(message?.descs).toEqual(written.descs);
+          expect(message?.parts?.[0].descs).toEqual(written.parts?.[0].descs);
+          expect(message?.promulgations).toEqual(written.promulgations);
+          expect(facade.hasUnsavedChanges()).toBe(true);
+          expect(facade.userTouched()).toBe(false);
+        },
+      );
+    });
+
+    it('a seed without categories asks for nothing', () => {
+      const { facade, api } = setup({ template: { id: '', mainType: 'NM' } });
+      facade.loadFromTemplate();
+      expect(api.adjustEditableMessage).not.toHaveBeenCalled();
+    });
+
     it('a load failure flips loadStatus to error and toasts', () => {
       const { facade, api, notify } = setup();
       api.editableDetails.mockReturnValueOnce(throwError(() => new Error('boom')));
@@ -1304,10 +1363,13 @@ describe('EditorFacade', () => {
       expect(api.adjustEditableMessage).toHaveBeenCalledTimes(1);
     });
 
-    it('setCategories replaces the list and marks dirty WITHOUT adjusting', () => {
+    it('setCategories replaces the list, marks dirty and asks for the fields the category shows', () => {
       const { facade, api } = setup({ editor: true });
       facade.applyLoaded(editableDraft);
       api.adjustEditableMessage.mockClear();
+      api.adjustEditableMessage.mockImplementationOnce((message) =>
+        of({ ...message, editorFields: { charts: true } }),
+      );
 
       facade.setCategories([{ id: 3, descs: [{ lang: 'en', name: 'Firing exercises' }] }]);
 
@@ -1315,7 +1377,32 @@ describe('EditorFacade', () => {
       expect(categories?.[0]?.id).toBe(3);
       expect(facade.dirty()).toBe(true);
       expect(facade.userTouched()).toBe(true);
-      expect(api.adjustEditableMessage).not.toHaveBeenCalled();
+      expect(api.adjustEditableMessage).toHaveBeenCalledTimes(1);
+      expect(facade.message()?.editorFields).toEqual({ charts: true });
+    });
+
+    it('a category chosen while the type is still re-deriving does not lose its promulgations', () => {
+      const { facade, api } = setup({ editor: true });
+      facade.applyLoaded(editableDraft);
+      const typeAnswer = new Subject<Message>();
+      const categoryAnswer = new Subject<Message>();
+      api.adjustEditableMessage.mockReturnValueOnce(typeAnswer).mockReturnValueOnce(categoryAnswer);
+
+      facade.adjust({ inclPromulgations: true }).subscribe();
+      facade.setCategories([{ id: 3 }]);
+      const navtex: BasePromulgation = {
+        type: { typeId: 'navtex', serviceId: 'navtex', name: 'NAVTEX' },
+        promulgate: false,
+      };
+      typeAnswer.next({ ...editableDraft, promulgations: [navtex] });
+      categoryAnswer.next({ ...editableDraft, promulgations: [navtex] });
+      categoryAnswer.complete();
+      expect(facade.message()?.promulgations).toEqual([navtex]);
+
+      // Answered: the next one leaves the promulgations alone again.
+      facade.patchPromulgation('navtex', { promulgate: true });
+      facade.setCategories([{ id: 4 }]);
+      expect(facade.message()?.promulgations?.[0].promulgate).toBe(true);
     });
 
     it('membership mutations are no-ops on a PUBLISHED message for a non-admin editor', () => {

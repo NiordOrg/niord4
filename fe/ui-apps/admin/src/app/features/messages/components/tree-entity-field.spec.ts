@@ -69,6 +69,25 @@ describe.each(fields)('$name: the tree behind the magnifier', ({ field }) => {
     document.querySelectorAll('.cdk-overlay-container').forEach((el) => el.replaceChildren());
   });
 
+  it('names a chosen entry in the language of the page, else by the first name it has', () => {
+    const both: Ref = {
+      id: 1,
+      descs: [
+        { lang: 'en', name: 'Light unlit' },
+        { lang: 'da', name: 'Fyr slukket' },
+      ],
+    };
+    const { fixture, language } = setup(() => of([]), [both, ref(2)]);
+    const chips = () => (fixture.nativeElement as HTMLElement).textContent;
+    expect(chips()).toContain('Light unlit');
+
+    language.set('da');
+    fixture.detectChanges();
+    expect(chips()).toContain('Fyr slukket');
+    expect(chips()).not.toContain('Light unlit');
+    expect(chips()).toContain('Entry 2');
+  });
+
   it('asks for the tree of the domain the search asks for', () => {
     const { roots, open } = setup(() => of([ref(1)]));
     open();

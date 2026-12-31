@@ -76,8 +76,8 @@
                   type="number"
                   step="any"
                   class="text-input w-16"
-                  [value]="m.distance ?? ''"
-                  (change)="setMarking(i, { distance: toNumber($any($event.target).value) })"
+                  [appNumberEntry]="m.distance"
+                  (numberChange)="setMarking(i, { distance: $event })"
                   [attr.aria-label]="'editor.template.markings.dist' | transloco"
                 />
               </td>
@@ -153,8 +153,8 @@
                   type="number"
                   step="any"
                   class="text-input w-16"
-                  [value]="m.distance ?? ''"
-                  (change)="setMarking(i, { distance: toNumber($any($event.target).value) })"
+                  [appNumberEntry]="m.distance"
+                  (numberChange)="setMarking(i, { distance: $event })"
                   [attr.aria-label]="'editor.template.markings.dist' | transloco"
                 />
               </td>

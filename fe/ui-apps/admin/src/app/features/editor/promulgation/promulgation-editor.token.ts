@@ -26,7 +26,7 @@ export const PROMULGATION_EDITORS = new InjectionToken<readonly PromulgationEdit
 export interface PromulgationEditorContext {
   /** Immutably patch the entry matched by `typeId` (no adjust). Carries channel-specific fields. */
   patch(typeId: string, partial: Partial<BasePromulgation> & Record<string, unknown>): void;
-  /** Confirm + generate the channel text (deep-merged back into the entry by `typeId`). */
+  /** Generate the channel text, asking first when it would replace one (deep-merged back into the entry by `typeId`). */
   generate(typeId: string): void;
   /** Reformat the entry's body text via the singular-root reformat endpoint. */
   reformat(serviceId: string, typeId: string): void;

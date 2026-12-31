@@ -230,6 +230,10 @@ export class EditorFacade implements OnDestroy {
   // response (rapid part edits, or an adjust racing a load) cannot revert newer state.
   private adjustSeq = 0;
 
+  // The latest adjust on its way brings the promulgations of a newly chosen type. One that supersedes
+  // it (an area or a category chosen meanwhile) has to bring them too, or they would be lost with it.
+  private promulgationsAwaited = false;
+
   // Monotonic load counter — bumped before every async load/copy/create/reload. A response is
   // applied ONLY if its token is still the latest, so an out-of-order load (navigating to a
   // sibling message while the first fetch is in flight) cannot clobber the newer message.
@@ -440,9 +444,8 @@ export class EditorFacade implements OnDestroy {
               // Run template > Execute, or a draft re-seeded by its Cancel) keeps it: its repoPath
               // and the attachment and image paths are derived from that id, and the create POST
               // refuses an attachment outside the folder of the id it sends.
-              this.applyLoaded(
+              this.applyWritten(
                 template ? { ...base, ...template, id: template.id || base.id } : base,
-                { dirty: true },
               )
             : this.failLoad('editor.load.error.create'),
         ),
@@ -452,7 +455,19 @@ export class EditorFacade implements OnDestroy {
 
   /** Re-entry hook for the deferred category-template execution (born dirty). */
   templateExecuted(message: Message): void {
+    this.applyWritten(message);
+  }
+
+  /**
+   * Take over a born-dirty message that a template may have written. The template gave the message its
+   * category but not the fields the category shows, so those are asked for; the adjust merge leaves
+   * what the template wrote as it is.
+   */
+  private applyWritten(message: Message): void {
     this.applyLoaded(message, { dirty: true });
+    if (message.categories?.length) {
+      this.runAdjust();
+    }
   }
 
   /** Replay the last failed load (the inline error panel's Retry button). */
@@ -545,6 +560,7 @@ export class EditorFacade implements OnDestroy {
     // Invalidate any in-flight adjust so its (now stale) response can't overwrite the loaded state,
     // and drop any pending debounced adjust queued against the message we just replaced.
     this.adjustSeq++;
+    this.promulgationsAwaited = false;
     this.cancelDebouncedAdjust();
     // Backstop for the one-shot guard bypass: an allow-listed navigation has reached its
     // destination, so drop any bypass a guard-LESS source route (status/history/comments) never
@@ -563,6 +579,7 @@ export class EditorFacade implements OnDestroy {
   resetWorkingState(): void {
     this.loadToken++;
     this.adjustSeq++;
+    this.promulgationsAwaited = false;
     this.cancelDebouncedAdjust();
     this._message.set(undefined);
     this._loadedBaseline.set(undefined);
@@ -1124,7 +1141,7 @@ export class EditorFacade implements OnDestroy {
   // Area and category membership is structural (not in the form value model), so each flows through
   // a cohesive mutator rather than a second form write path. Both replace the whole list and trip
   // the latches. Areas re-derive server fields IMMEDIATELY (the area drives the auto-generated
-  // title); categories only mark dirty (no adjust).
+  // title), and so do categories (a category decides which of the optional fields are shown).
 
   /** Replace the message's area list (picker selection). Marks dirty and adjusts immediately. */
   setAreas(areas: readonly MessageArea[]): void {
@@ -1137,15 +1154,15 @@ export class EditorFacade implements OnDestroy {
     this.runAdjust();
   }
 
-  /** Replace the message's category list (picker selection). Marks dirty; no adjust. */
+  /** Replace the message's category list (picker selection). Marks dirty and adjusts immediately. */
   setCategories(categories: readonly CategoryRef[]): void {
     const message = this.editableTarget();
     if (!message) {
       return;
     }
-    const next: Message = { ...message, categories: [...categories] };
-    this._message.set(next);
+    this._message.set({ ...message, categories: [...categories] });
     this.markUserTouched();
+    this.runAdjust();
   }
 
   // ── Message charts ───────────────────────────────────────────────────────────
@@ -1386,8 +1403,8 @@ export class EditorFacade implements OnDestroy {
 
   /**
    * Re-derive server-computed fields (title/source/shortId/promulgations) for the working message.
-   * Fired on type-select and part add/remove/move. The merge (`applyAdjustment`) is selective —
-   * never blindly replacing the user's working copy.
+   * Fired on type-select, an area or category change, part add/remove/move and a template's result.
+   * The merge (`applyAdjustment`) is selective — never blindly replacing the user's working copy.
    */
   adjust(options?: { inclPromulgations?: boolean }): Observable<Message> {
     const message = this._message();
@@ -1395,7 +1412,14 @@ export class EditorFacade implements OnDestroy {
       return EMPTY;
     }
     const seq = ++this.adjustSeq;
-    return this.api.adjustEditableMessage(message, options).pipe(
+    const effective = this.promulgationsAwaited ? { ...options, inclPromulgations: true } : options;
+    this.promulgationsAwaited = !!effective?.inclPromulgations;
+    return this.api.adjustEditableMessage(message, effective).pipe(
+      finalize(() => {
+        if (seq === this.adjustSeq) {
+          this.promulgationsAwaited = false;
+        }
+      }),
       tap((server) => {
         // Drop a stale/superseded response; otherwise merge into the CURRENT working copy (not the
         // snapshot captured at fire time) so edits made while the request was in flight survive.
@@ -1404,7 +1428,7 @@ export class EditorFacade implements OnDestroy {
         }
         const current = this._message();
         if (current) {
-          this._message.set(applyAdjustment(current, server, options));
+          this._message.set(applyAdjustment(current, server, effective));
         }
       }),
     );

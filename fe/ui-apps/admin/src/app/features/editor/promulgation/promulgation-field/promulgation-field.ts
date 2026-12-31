@@ -14,6 +14,7 @@ import {
 import type { BasePromulgation, MessageStatus } from '../../../messages/models/message.model';
 import { PromulgationsApiService } from '../../../messages/services/api/promulgations-api.service';
 import { canonicalKey, promulgationsContent } from '../../util/message-change.util';
+import { hasPromulgationText } from '../../util/promulgation-text.util';
 import { EditorFacade } from '../../services/editor-facade';
 import { EditorFieldRow } from '../../components/editor-field-row/editor-field-row';
 import { PromulgationEditorOutlet } from '../promulgation-editor-outlet';
@@ -29,7 +30,8 @@ import type { PromulgationEditorContext } from '../promulgation-editor.token';
  * The row shows only when the message actually carries promulgations (server-computed
  * per type/series/domain via adjust); the checkbox can turn a MANDATORY channel ON but never OFF;
  * an unchecked (or non-editable) channel body is disabled + greyed via a native `<fieldset>`;
- * Generate confirms once per channel (or once for Generate-all) and deep-merges the response by
+ * Generate asks before it replaces a text (once for Generate-all), says so when it got no text back,
+ * and deep-merges the response by
  * `typeId`, leaving sibling channels' unsaved edits intact.
  */
 @Component({
@@ -146,23 +148,40 @@ export class PromulgationField {
     }
   }
 
-  /** Generate-all: one confirm, then regenerate every promulgating channel (disabled ones skipped). */
+  /**
+   * Generate-all: regenerate every promulgating channel (disabled ones skipped), after one confirm
+   * when any of them has a text to replace.
+   */
   protected generateAll(): void {
+    const run = () => {
+      for (const entry of this.promulgations()) {
+        if (entry.promulgate) {
+          this.runGenerate(entry.type.typeId);
+        }
+      }
+    };
+    if (!this.promulgations().some((entry) => entry.promulgate && this.mayHoldText(entry))) {
+      run();
+      return;
+    }
     this.confirm.confirmNeutral({
       message: this.transloco.translate('promulgation.confirm.generate_all'),
-      accept: () => {
-        for (const entry of this.promulgations()) {
-          if (entry.promulgate) {
-            this.runGenerate(entry.type.typeId);
-          }
-        }
-      },
+      accept: run,
     });
+  }
+
+  /** Whether Generate would replace a text here, or cannot tell (a country's own service). */
+  private mayHoldText(entry: BasePromulgation): boolean {
+    return hasPromulgationText(entry.type.serviceId, entry) !== false;
   }
 
   private confirmAndGenerate(typeId: string): void {
     const entry = this.entryFor(typeId);
     if (!entry) {
+      return;
+    }
+    if (!this.mayHoldText(entry)) {
+      this.runGenerate(typeId);
       return;
     }
     this.confirm.confirmNeutral({
@@ -186,6 +205,7 @@ export class PromulgationField {
         this.setBusy(typeId, false);
         if (this.isOpen(message.id)) {
           this.facade.applyGeneratedPromulgation(typeId, result);
+          this.warnWithoutText(typeId, result);
         }
       },
       error: () => {
@@ -197,6 +217,17 @@ export class PromulgationField {
         }
       },
     });
+  }
+
+  /**
+   * Nothing to write from in the channel's language gives an answer without a text. The merge then
+   * keeps the text that is there, so without a word the click looks as if it did nothing.
+   */
+  private warnWithoutText(typeId: string, result: BasePromulgation): void {
+    const type = this.entryFor(typeId)?.type;
+    if (type && hasPromulgationText(type.serviceId, result) === false) {
+      this.notify.warn('editor.promulgation.generateNoText', { type: type.name });
+    }
   }
 
   private runReformat(serviceId: string, typeId: string): void {

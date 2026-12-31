@@ -293,7 +293,7 @@ describe('TemplateExecuteFields', () => {
       const inputs = () => [...el.querySelectorAll<HTMLInputElement>('.text-input')];
       ['North', 'Middle', 'South'].forEach((name, i) => {
         inputs()[i].value = name;
-        inputs()[i].dispatchEvent(new Event('change'));
+        inputs()[i].dispatchEvent(new Event('input'));
       });
       await fixture.whenStable();
 

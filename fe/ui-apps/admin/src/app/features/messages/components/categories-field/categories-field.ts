@@ -9,10 +9,6 @@ import type { CategoryRef } from '../../models/messages-filter-params.model';
 import { CategoriesApiService } from '../../services/api/categories-api.service';
 import { TreeEntityField } from '../tree-entity-field.base';
 
-function categoryLabel(category: CategoryRef): string {
-  return category.descs?.[0]?.name ?? `category-${category.id}`;
-}
-
 @Component({
   selector: 'app-categories-field',
   templateUrl: './categories-field.html',
@@ -21,7 +17,8 @@ function categoryLabel(category: CategoryRef): string {
 export class CategoriesField extends TreeEntityField<CategoryRef> {
   private readonly api = inject(CategoriesApiService);
 
-  override readonly optionLabel = categoryLabel;
+  override readonly optionLabel = (category: CategoryRef): string =>
+    this.nameOf(category) ?? `category-${category.id}`;
   override readonly optionSuffix = parentBreadcrumb;
   override readonly magnifier: EntityMultiselectMagnifier = {
     icon: 'lucideSearch',

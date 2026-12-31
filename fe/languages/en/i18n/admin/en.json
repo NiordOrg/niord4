@@ -4034,6 +4034,7 @@
     }
   },
   "editor": {
+    "aboutMessage": "About '{{message}}': {{notice}}",
     "cancellationWarning": {
       "about": "This is a cancellation warning, published by Niord when the warning it references was cancelled. It cannot be edited.",
       "cancelToRetire": "Cancel it to retire it."
@@ -4477,6 +4478,7 @@
       },
       "mandatory": "Mandatory promulgation not selected",
       "generateError": "Could not generate the '{{type}}' promulgation",
+      "generateNoText": "No '{{type}}' text was generated: the message has nothing to write it from in the channel's language",
       "formatError": "Could not format the '{{type}}' promulgation"
     },
     "row": {
