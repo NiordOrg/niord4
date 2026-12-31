@@ -107,6 +107,10 @@ area of each message (for example _The Baltic Sea_ under _Denmark_) and writes a
 it changes from one message to the next. The API usually returns the messages in the order of the
 area tree, so each area then gets one heading.
 
+Messages without an area get a heading of their own, _General Messages_. Treat having no area as a
+change too: without that heading, such a message would read as filed under the area before it. An
+area that comes again after them gets its heading again.
+
 The list then looks like this on the public site:
 
 .Message List
