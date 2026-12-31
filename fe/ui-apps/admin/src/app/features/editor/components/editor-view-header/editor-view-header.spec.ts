@@ -46,6 +46,9 @@ class StubFacade {
   isFile = true;
   uploadingFile = () => this.uploading() && this.isFile;
   uploadLeaveQuestion = () => (this.isFile ? 'the file question' : 'the look-up question');
+  /** The typed message IDs whose look-up failed. */
+  readonly failedLookUps = signal<readonly string[]>([]);
+  lookUpAgain = vi.fn();
   readonly loadSeq = signal(1);
   readonly reloading = signal(false);
   endUploads: () => void = () => undefined;
@@ -58,10 +61,16 @@ class StubFacade {
     });
   validateForSave = vi.fn((): { ok: boolean; errorKey?: string } => ({ ok: true }));
   save = vi.fn(() =>
-    of<{ message: Partial<Message>; open: boolean; channelsWithoutText: string[] }>({
+    of<{
+      message: Partial<Message>;
+      open: boolean;
+      channelsWithoutText: string[];
+      adjusted: boolean;
+    }>({
       message: { id: 'm-1' },
       open: true,
       channelsWithoutText: [],
+      adjusted: true,
     }),
   );
   /** The session was lost: the shell shows its guest banner. */
@@ -259,7 +268,12 @@ describe('EditorViewHeader', () => {
     const { fixture, facade, router } = setup();
     const success = vi.spyOn(TestBed.inject(NotificationService), 'success');
     facade.save.mockReturnValueOnce(
-      of({ message: { id: 'm-0', shortId: 'NW-002-26' }, open: false, channelsWithoutText: [] }),
+      of({
+        message: { id: 'm-0', shortId: 'NW-002-26' },
+        open: false,
+        channelsWithoutText: [],
+        adjusted: true,
+      }),
     );
     facade.userTouchedState.set(true);
     await fixture.whenStable();
@@ -328,7 +342,7 @@ describe('EditorViewHeader', () => {
     const warn = vi.spyOn(TestBed.inject(NotificationService), 'warn');
     const press = async (open: boolean, channelsWithoutText: string[]) => {
       facade.save.mockReturnValueOnce(
-        of({ message: { id: 'm-1', shortId: 'NW-1' }, open, channelsWithoutText }),
+        of({ message: { id: 'm-1', shortId: 'NW-1' }, open, channelsWithoutText, adjusted: true }),
       );
       (fixture.nativeElement as HTMLElement)
         .querySelector<HTMLButtonElement>('.btn-primary')!
@@ -350,6 +364,59 @@ describe('EditorViewHeader', () => {
       notice: 'editor.save.channelsWithoutText',
     });
   });
+
+  it('says that the message was stored without its new ID when that could not be had', async () => {
+    const { fixture, facade } = setup();
+    const warn = vi.spyOn(TestBed.inject(NotificationService), 'warn');
+    facade.save.mockReturnValueOnce(
+      of({ message: { id: 'm-1' }, open: true, channelsWithoutText: [], adjusted: false }),
+    );
+    facade.userTouchedState.set(true);
+    await fixture.whenStable();
+    (fixture.nativeElement as HTMLElement)
+      .querySelector<HTMLButtonElement>('.btn-primary')!
+      .click();
+    expect(warn).toHaveBeenCalledExactlyOnceWith('editor.save.notAdjusted');
+  });
+
+  it.each([
+    { found: true, saves: 1 },
+    { found: false, saves: 0 },
+  ])(
+    'Save looks a failed message ID up again, and saves only when that is answered: $found',
+    async ({ found, saves }) => {
+      const { fixture, facade } = setup();
+      const error = vi.spyOn(TestBed.inject(NotificationService), 'error');
+      facade.isFile = false;
+      facade.userTouchedState.set(true);
+      facade.failedLookUps.set(['NW-470-26']);
+      facade.lookUpAgain.mockImplementation(() => {
+        facade.failedLookUps.set([]);
+        facade.uploading.set(true);
+      });
+      await fixture.whenStable();
+      const save = (fixture.nativeElement as HTMLElement).querySelector<HTMLButtonElement>(
+        '.btn-primary',
+      )!;
+      save.click();
+      await fixture.whenStable();
+      expect(facade.lookUpAgain).toHaveBeenCalledOnce();
+      expect(facade.save).not.toHaveBeenCalled();
+
+      facade.failedLookUps.set(found ? [] : ['NW-470-26']);
+      facade.endUploads();
+      await fixture.whenStable();
+      expect(facade.save).toHaveBeenCalledTimes(saves);
+      expect(save.disabled).toBe(false);
+      if (found) {
+        expect(error).not.toHaveBeenCalled();
+      } else {
+        expect(error).toHaveBeenCalledExactlyOnceWith('editor.field.references.lookUpFailed', {
+          ids: 'NW-470-26',
+        });
+      }
+    },
+  );
 
   it('a save that fails because the session has ended says so, and how to go on', async () => {
     const { fixture, facade } = setup();

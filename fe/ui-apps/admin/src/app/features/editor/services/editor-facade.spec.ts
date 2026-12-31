@@ -29,7 +29,7 @@ import {
 import { MessagesApiService } from '../../messages/services/api/messages-api.service';
 import { PromulgationsApiService } from '../../messages/services/api/promulgations-api.service';
 import { MessageGeometryService } from '../../messages/services/message-geometry.service';
-import { EditorFacade } from './editor-facade';
+import { EditorFacade, type SavedMessage } from './editor-facade';
 import { TemplateMessageStore } from './template-message-store';
 
 /** A GeoJSON point feature carrying an `n` = readable-coordinate count for the reindex mock. */
@@ -1508,6 +1508,226 @@ describe('EditorFacade', () => {
     });
   });
 
+  describe('the answer to the first save of a new message is lost', () => {
+    const fresh: Message = {
+      id: 'new-1',
+      status: 'DRAFT',
+      mainType: 'NW',
+      type: 'COASTAL_WARNING',
+      messageSeries: { seriesId: 's' },
+      editRepoPath: 'temp/own',
+      revision: 1,
+    };
+    const stored: Message = {
+      ...fresh,
+      created: '2026-01-02',
+      editRepoPath: 'temp/other',
+      revision: 2,
+    };
+    const inUse = () => throwError(() => new HttpErrorResponse({ status: 409 }));
+    const noAnswer = () => throwError(() => new HttpErrorResponse({ status: 0 }));
+
+    function save(facade: EditorFacade) {
+      const told = { saved: [] as unknown[], errors: [] as unknown[] };
+      facade.save().subscribe({
+        next: (result) => told.saved.push(result),
+        error: (error: unknown) => told.errors.push(error),
+      });
+      return told;
+    }
+
+    it('the next save updates the stored message with what was typed since', () => {
+      const { facade, api } = setup({ editableResult: stored });
+      facade.applyLoaded(fresh, { dirty: true });
+      api.saveMessage.mockImplementationOnce(noAnswer);
+      expect(save(facade).errors).toHaveLength(1);
+
+      editShortId(facade, 'typed since');
+      api.saveMessage.mockImplementationOnce(inUse);
+      const told = save(facade);
+      expect(told.errors).toEqual([]);
+      expect(told.saved).toHaveLength(1);
+      // An update, with the message's own edit folder and revision: they hold the files uploaded here.
+      expect(api.saveMessage).toHaveBeenCalledTimes(3);
+      expect(api.saveMessage.mock.calls[1][0].created).toBeUndefined();
+      expect(api.saveMessage.mock.calls[2][0]).toMatchObject({
+        id: 'new-1',
+        created: '2026-01-02',
+        shortId: 'typed since',
+        editRepoPath: 'temp/own',
+        revision: 1,
+      });
+      expect(facade.saving()).toBe(false);
+      expect(facade.hasUnsavedChanges()).toBe(false);
+    });
+
+    it('so it does when only the read after the save failed', () => {
+      const { facade, api } = setup({ editableResult: stored });
+      facade.applyLoaded(fresh, { dirty: true });
+      api.editableDetails.mockImplementationOnce(noAnswer);
+      expect(save(facade).errors).toHaveLength(1);
+      expect(facade.hasUnsavedChanges()).toBe(true);
+
+      api.saveMessage.mockImplementationOnce(inUse);
+      expect(save(facade).errors).toEqual([]);
+      expect(api.saveMessage.mock.calls[2][0].created).toBe('2026-01-02');
+    });
+
+    it('an ID in use at the first save is refused as before', () => {
+      const { facade, api } = setup({ editableResult: stored });
+      facade.applyLoaded(fresh, { dirty: true });
+      api.saveMessage.mockImplementationOnce(inUse);
+      expect(save(facade).errors).toMatchObject([{ status: 409 }]);
+      expect(api.saveMessage).toHaveBeenCalledTimes(1);
+      expect(api.editableDetails).not.toHaveBeenCalled();
+    });
+
+    it('what is typed is kept when the stored message cannot be read', () => {
+      const { facade, api } = setup({ editableResult: stored });
+      facade.applyLoaded(fresh, { dirty: true });
+      api.saveMessage.mockImplementationOnce(noAnswer);
+      save(facade);
+      editShortId(facade, 'typed since');
+
+      api.saveMessage.mockImplementationOnce(inUse);
+      api.editableDetails.mockReturnValueOnce(of(null));
+      expect(save(facade).errors).toMatchObject([{ status: 409 }]);
+      api.saveMessage.mockImplementationOnce(inUse);
+      api.editableDetails.mockImplementationOnce(noAnswer);
+      expect(save(facade).errors).toMatchObject([{ status: 0 }]);
+      expect(api.saveMessage).toHaveBeenCalledTimes(3);
+      expect(facade.message()?.shortId).toBe('typed since');
+      expect(facade.hasUnsavedChanges()).toBe(true);
+    });
+  });
+
+  describe('a save while the message is still to be adjusted', () => {
+    const manual: Message = {
+      id: 'm-1',
+      status: 'PUBLISHED',
+      created: 'x',
+      mainType: 'NM',
+      type: 'PERMANENT_NOTICE',
+      number: 97,
+      shortId: 'A/97',
+      messageSeries: { seriesId: 's', numberSequenceType: 'MANUAL', shortFormat: 'A/n' },
+    };
+    const other: Message = { ...manual, id: 'm-2', number: 5, shortId: 'A/5' };
+
+    /** The number is typed, and its adjust is answered by hand. */
+    function typed(number = 82) {
+      const ctx = setup({ admin: true, editableResult: manual });
+      const answers: Subject<Message>[] = [];
+      ctx.api.adjustEditableMessage.mockImplementation(() => {
+        const answer = new Subject<Message>();
+        answers.push(answer);
+        return answer;
+      });
+      ctx.facade.applyLoaded(manual);
+      ctx.facade.patchMessage({ number });
+      ctx.facade.markUserTouched();
+      const answer = (index: number, shortId: string) => {
+        answers[index].next({ id: 'm-1', shortId } as Message);
+        answers[index].complete();
+      };
+      const saved: SavedMessage[] = [];
+      const save = () => ctx.facade.save().subscribe((result) => saved.push(result));
+      return { ...ctx, answers, answer, save, saved };
+    }
+
+    it('asks at once for what waits for the typing to stop, and saves the ID made from the number', () => {
+      const { facade, api, answers, answer, save, saved } = typed();
+      facade.adjustDebounced();
+      save();
+      expect(answers).toHaveLength(1);
+      expect(facade.saving()).toBe(true);
+      expect(facade.onlySaveRunning()).toBe(true);
+      expect(api.saveMessage).not.toHaveBeenCalled();
+
+      answer(0, 'A/82');
+      expect(api.saveMessage).toHaveBeenCalledTimes(1);
+      expect(api.saveMessage.mock.calls[0][0]).toMatchObject({ number: 82, shortId: 'A/82' });
+      expect(saved).toMatchObject([{ open: true, adjusted: true }]);
+      expect(facade.saving()).toBe(false);
+    });
+
+    it('waits for one on its way, and for one that supersedes it meanwhile', () => {
+      const { facade, api, answer, save } = typed();
+      facade.adjustDebounced();
+      facade.flushAdjust();
+      save();
+      facade.adjust().subscribe();
+      answer(0, 'A/old');
+      expect(api.saveMessage).not.toHaveBeenCalled();
+      answer(1, 'A/82');
+      expect(api.saveMessage.mock.calls[0][0].shortId).toBe('A/82');
+    });
+
+    it('saves the message with its ID also when another one is opened meanwhile', () => {
+      const { facade, api, answer, save, saved } = typed();
+      facade.adjustDebounced();
+      save();
+      api.editableDetails.mockReturnValueOnce(of(other));
+      facade.loadExisting('m-2');
+      answer(0, 'A/82');
+      expect(api.saveMessage.mock.calls[0][0]).toMatchObject({
+        id: 'm-1',
+        number: 82,
+        shortId: 'A/82',
+      });
+      expect(saved).toMatchObject([{ open: false, adjusted: true }]);
+      expect(facade.message()?.shortId).toBe('A/5');
+    });
+
+    it('asks again at the save when the adjust before it failed', () => {
+      const { facade, api, answers, answer, save, saved } = typed();
+      const log = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+      facade.adjustDebounced();
+      facade.flushAdjust();
+      answers[0].error(new Error('down'));
+      save();
+      expect(answers).toHaveLength(2);
+      answer(1, 'A/82');
+      expect(api.saveMessage.mock.calls[0][0].shortId).toBe('A/82');
+      expect(saved).toMatchObject([{ adjusted: true }]);
+      log.mockRestore();
+    });
+
+    it('saves all the same when it fails, and tells that the message was not adjusted', () => {
+      const { facade, api, answers, save, saved } = typed();
+      const log = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+      facade.adjustDebounced();
+      save();
+      answers[0].error(new Error('down'));
+      expect(api.saveMessage).toHaveBeenCalledTimes(1);
+      expect(saved).toMatchObject([{ adjusted: false }]);
+      log.mockRestore();
+    });
+
+    it.each([
+      ['a category', (facade: EditorFacade) => facade.setCategories([{ id: 1 } as never])],
+      ['an area', (facade: EditorFacade) => facade.setAreas([{ id: 1 } as never])],
+      ['a series', (facade: EditorFacade) => void facade.adjust().subscribe()],
+    ])('waits after a change of %s', (_what, change) => {
+      const { facade, api, answer, save } = typed();
+      change(facade);
+      save();
+      expect(api.saveMessage).not.toHaveBeenCalled();
+      answer(0, 'A/82');
+      expect(api.saveMessage).toHaveBeenCalledTimes(1);
+    });
+
+    it('stores the promulgations of a type chosen just before', () => {
+      const { facade, api, answers, save } = typed();
+      facade.adjust({ inclPromulgations: true }).subscribe();
+      save();
+      const promulgations = [{ type: { typeId: 'navtex' } }] as BasePromulgation[];
+      answers[0].next({ id: 'm-1', shortId: 'A/82', promulgations } as Message);
+      answers[0].complete();
+      expect(api.saveMessage.mock.calls[0][0].promulgations).toEqual(promulgations);
+    });
+  });
+
   describe('fireAdjust error handling', () => {
     it('a failed adjust is swallowed and does not corrupt the working copy', () => {
       const { facade, api } = setup({ editor: true });
@@ -2262,6 +2482,23 @@ describe('EditorFacade', () => {
       facade.trackUploads('layout', signal(true));
       expect(facade.uploadingFile()).toBe(true);
       expect(facade.uploadLeaveQuestion()).toBe('editor.header.uploadLeaveConfirm');
+    });
+
+    it('looks a failed text up again in the field that has it, and forgets a field that is gone', () => {
+      const { facade } = setup();
+      const failed = signal(['NW-470-26']);
+      const again = vi.fn(() => failed.set([]));
+      const gone = facade.trackLookUps({ failed, again });
+      expect(facade.failedLookUps()).toEqual(['NW-470-26']);
+      facade.lookUpAgain();
+      expect(again).toHaveBeenCalledOnce();
+      expect(facade.failedLookUps()).toEqual([]);
+
+      failed.set(['NW-1']);
+      gone();
+      expect(facade.failedLookUps()).toEqual([]);
+      facade.lookUpAgain();
+      expect(again).toHaveBeenCalledOnce();
     });
 
     it('uploadsEnded waits until no upload runs in any field', async () => {

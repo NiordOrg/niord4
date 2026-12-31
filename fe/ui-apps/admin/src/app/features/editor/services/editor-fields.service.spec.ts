@@ -506,6 +506,29 @@ describe('EditorFieldsService', () => {
       expect(c.getAttribute('tabindex')).toBe('-1');
     });
 
+    it('gives the tab stop to the first label on the page, whichever registers first', () => {
+      const { service } = setup();
+      service.registerLabel(c);
+      service.registerLabel(a);
+      service.registerLabel(b);
+
+      expect([a, b, c].map((el) => el.getAttribute('tabindex'))).toEqual(['0', '-1', '-1']);
+    });
+
+    it('leaves the tab stop where the person moved it, until every label is gone', () => {
+      const { service } = setup();
+      service.registerLabel(b);
+      service.registerLabel(c);
+      service.focusNext(b);
+      service.registerLabel(a);
+      expect([a, b, c].map((el) => el.getAttribute('tabindex'))).toEqual(['-1', '-1', '0']);
+
+      [a, b, c].forEach((el) => service.unregisterLabel(el));
+      service.registerLabel(b);
+      service.registerLabel(a);
+      expect([a, b].map((el) => el.getAttribute('tabindex'))).toEqual(['0', '-1']);
+    });
+
     it('focusNext / focusPrevious move the tab stop and DOM focus in document order', () => {
       const { service } = setup();
       [a, b, c].forEach((el) => service.registerLabel(el));

@@ -10,7 +10,22 @@ import {
   type OnDestroy,
 } from '@angular/core';
 import { Router } from '@angular/router';
-import { concat, defer, EMPTY, finalize, map, Observable, Subject, switchMap, tap } from 'rxjs';
+import {
+  AsyncSubject,
+  catchError,
+  concat,
+  defaultIfEmpty,
+  defer,
+  EMPTY,
+  finalize,
+  map,
+  Observable,
+  of,
+  Subject,
+  switchMap,
+  tap,
+  throwError,
+} from 'rxjs';
 
 import { AuthFacade } from '../../../core/auth/facades/auth.facade';
 import { DomainFacade } from '../../../core/domain/facades/domain.facade';
@@ -81,6 +96,20 @@ export interface SavedMessage {
   readonly open: boolean;
   /** The names of the channels that were ticked but not stored, because they have no text. */
   readonly channelsWithoutText: readonly string[];
+  /** False when what the server derives from the last changes (the ID from the number) could not be had. */
+  readonly adjusted: boolean;
+}
+
+/** The server's answer to an adjust, with the options it was asked with. */
+interface Adjustment {
+  readonly server: Message;
+  readonly options?: { inclPromulgations?: boolean };
+}
+
+/** The message IDs typed in a field whose look-up failed, and the call that looks them up again. */
+export interface LookUps {
+  readonly failed: Signal<readonly string[]>;
+  again(): void;
 }
 
 /** Trailing debounce (ms) for keystroke-driven adjust triggers (number / vicinity / subject). */
@@ -194,6 +223,8 @@ export class EditorFacade implements OnDestroy {
   private readonly touchedSinceSave = signal(false);
   /** The saves on their way, by message id; each completes when its save has ended, well or not. */
   private readonly runningSaves = new Map<string, Subject<never>>();
+  /** The new messages whose first save was sent from here. One whose answer was lost may be stored. */
+  private readonly firstSaves = new Set<string>();
 
   /**
    * Content-based change flag: the working copy's EDITABLE content differs from the loaded baseline,
@@ -262,6 +293,10 @@ export class EditorFacade implements OnDestroy {
     [...this.uploads().values()].some((running) => running()),
   );
 
+  private readonly lookUps = signal<LookUps | undefined>(undefined);
+  /** The typed message IDs of which it is not known whether there is such a message: their look-up failed. */
+  readonly failedLookUps = computed<readonly string[]>(() => this.lookUps()?.failed() ?? []);
+
   /** Whether one of them is a file. The references wait the same way for a typed message ID, which is no upload. */
   readonly uploadingFile = computed<boolean>(
     () => this.uploadingIn('attachments') || this.uploadingIn('layout'),
@@ -291,6 +326,12 @@ export class EditorFacade implements OnDestroy {
   // The latest adjust on its way brings the promulgations of a newly chosen type. One that supersedes
   // it (an area or a category chosen meanwhile) has to bring them too, or they would be lost with it.
   private promulgationsAwaited = false;
+
+  // The latest adjust, while it is on its way: its answer when it ends, and nothing when it failed.
+  private runningAdjust: Observable<Adjustment> | undefined;
+
+  // The latest adjust failed, so the message lacks what it derives. A save asks for it again.
+  private adjustFailed = false;
 
   // Monotonic load counter — bumped before every async load/copy/create/reload. A response is
   // applied ONLY if its token is still the latest, so an out-of-order load (navigating to a
@@ -657,9 +698,7 @@ export class EditorFacade implements OnDestroy {
     this._loadSeq.update((seq) => seq + 1);
     // Invalidate any in-flight adjust so its (now stale) response can't overwrite the loaded state,
     // and drop any pending debounced adjust queued against the message we just replaced.
-    this.adjustSeq++;
-    this.promulgationsAwaited = false;
-    this.cancelDebouncedAdjust();
+    this.forgetAdjusts();
     // Backstop for the one-shot guard bypass: an allow-listed navigation has reached its
     // destination, so drop any bypass a guard-LESS source route (status/history/comments) never
     // consumed — otherwise it would leak and skip a genuine unsaved-changes prompt on the next hop.
@@ -685,14 +724,21 @@ export class EditorFacade implements OnDestroy {
 
   /** Let go of the held message and its flags, and of the adjusts on their way for it. */
   private dropMessage(): void {
-    this.adjustSeq++;
-    this.promulgationsAwaited = false;
-    this.cancelDebouncedAdjust();
+    this.forgetAdjusts();
     this._message.set(undefined);
     this._loadedBaseline.set(undefined);
     this._dirty.set(false);
     this._unstoredLoad.set(false);
     this._userTouched.set(false);
+  }
+
+  /** The message is replaced: an adjust queued or on its way for it changes nothing any more. */
+  private forgetAdjusts(): void {
+    this.adjustSeq++;
+    this.promulgationsAwaited = false;
+    this.runningAdjust = undefined;
+    this.adjustFailed = false;
+    this.cancelDebouncedAdjust();
   }
 
   /** Programmatic dirty — trips the `dirty` latch without marking a user edit. */
@@ -1143,6 +1189,19 @@ export class EditorFacade implements OnDestroy {
       });
   }
 
+  /** The field that looks typed message IDs up says so for as long as it is on the page, as above. */
+  trackLookUps(lookUps: LookUps): () => void {
+    this.lookUps.set(lookUps);
+    return () => this.lookUps.update((current) => (current === lookUps ? undefined : current));
+  }
+
+  /** Look up again the message IDs whose look-up failed; `uploading` holds while that runs. */
+  lookUpAgain(): void {
+    if (this.failedLookUps().length > 0) {
+      this.lookUps()?.again();
+    }
+  }
+
   /** Whether an upload of this field runs: its row stays until then, as it carries the upload. */
   uploadingIn(fieldId: string): boolean {
     return this.uploads().get(fieldId)?.() ?? false;
@@ -1573,24 +1632,72 @@ export class EditorFacade implements OnDestroy {
     const seq = ++this.adjustSeq;
     const effective = this.promulgationsAwaited ? { ...options, inclPromulgations: true } : options;
     this.promulgationsAwaited = !!effective?.inclPromulgations;
+    this.adjustFailed = false;
+    const answer = new AsyncSubject<Adjustment>();
+    this.runningAdjust = answer;
     return this.api.adjustEditableMessage(message, effective).pipe(
-      finalize(() => {
-        if (seq === this.adjustSeq) {
+      tap({
+        next: (server) => {
+          answer.next({ server, options: effective });
+          // Drop a stale/superseded response; otherwise merge into the CURRENT working copy (not the
+          // snapshot captured at fire time) so edits made while the request was in flight survive.
+          if (seq !== this.adjustSeq) {
+            return;
+          }
           this.promulgationsAwaited = false;
-        }
+          const current = this._message();
+          if (current) {
+            this._message.set(applyAdjustment(current, server, effective));
+          }
+        },
+        // The promulgations stay awaited: the adjust that is asked for next brings them.
+        error: () => {
+          if (seq === this.adjustSeq) {
+            this.adjustFailed = true;
+          }
+        },
       }),
-      tap((server) => {
-        // Drop a stale/superseded response; otherwise merge into the CURRENT working copy (not the
-        // snapshot captured at fire time) so edits made while the request was in flight survive.
-        if (seq !== this.adjustSeq) {
-          return;
+      finalize(() => {
+        if (this.runningAdjust === answer) {
+          this.runningAdjust = undefined;
         }
-        const current = this._message();
-        if (current) {
-          this._message.set(applyAdjustment(current, server, effective));
-        }
+        answer.complete();
       }),
     );
+  }
+
+  /**
+   * The open message as a save is to store it, with what the server derives from the last changes (the ID
+   * from a number typed just before). An adjust that waits for the typing to stop is asked for now, and so
+   * is one that failed; one on its way is waited for. When it fails the message is taken as it is. When the
+   * editor goes on meanwhile, the answer is put on the message as it was left.
+   */
+  private adjustedForSave(message: Message): Observable<{ message: Message; adjusted: boolean }> {
+    const loadSeq = this._loadSeq();
+    const stillHeld = () => this._message()?.id === message.id && this._loadSeq() === loadSeq;
+    this.flushAdjust();
+    if (this.adjustFailed) {
+      this.runAdjust();
+    }
+    const settle = (): Observable<{ message: Message; adjusted: boolean }> => {
+      const running = this.runningAdjust;
+      if (!running) {
+        return of({ message: this._message() ?? message, adjusted: !this.adjustFailed });
+      }
+      return running.pipe(
+        defaultIfEmpty(undefined),
+        switchMap((answer) => {
+          if (stillHeld()) {
+            return settle();
+          }
+          return of({
+            message: answer ? applyAdjustment(message, answer.server, answer.options) : message,
+            adjusted: !!answer,
+          });
+        }),
+      );
+    };
+    return settle();
   }
 
   // ── Debounced adjust ─────────────────────────────────────────────────────────
@@ -1670,6 +1777,8 @@ export class EditorFacade implements OnDestroy {
    * new revision / repo path. Resets to pristine on success. The double-submit lock spans the
    * whole roundtrip. Callers own validation, the VERIFIED confirm, navigation, and toasts.
    *
+   * What the server derives from the last changes comes first: see `adjustedForSave`.
+   *
    * The editor can go on to another message while the save runs. The answer is then still
    * reported, with `open` false, but the working copy is left alone.
    */
@@ -1685,17 +1794,19 @@ export class EditorFacade implements OnDestroy {
     this.savingId.set(message.id);
     this.touchedSinceSave.set(false);
     this._saving.set(true);
-    return this.api.saveMessage(message).pipe(
-      switchMap((saved) => this.api.editableDetails(saved.id)),
+    return this.adjustedForSave(message).pipe(
+      switchMap(({ message: sent, adjusted }) =>
+        this.store(sent).pipe(
+          switchMap((saved) => this.api.editableDetails(saved.id)),
+          map((reloaded) => ({ sent, adjusted, reloaded })),
+        ),
+      ),
       // A just-saved id resolving to a 200/null body means the reload leg failed — route it to
       // the error path (working copy kept, saving reset) rather than applying an empty message.
-      map((reloaded) => {
+      map(({ sent, adjusted, reloaded }) => {
         if (!reloaded) {
           throw new Error('post-save editable-message resolve returned an empty body');
         }
-        return reloaded;
-      }),
-      map((reloaded) => {
         const open = stillShown();
         if (open) {
           this.applyLoaded(reloaded);
@@ -1703,7 +1814,8 @@ export class EditorFacade implements OnDestroy {
         return {
           message: reloaded,
           open,
-          channelsWithoutText: channelsWithoutText(message.promulgations, reloaded.promulgations),
+          channelsWithoutText: channelsWithoutText(sent.promulgations, reloaded.promulgations),
+          adjusted,
         };
       }),
       finalize(() => {
@@ -1714,6 +1826,36 @@ export class EditorFacade implements OnDestroy {
           this.runningSaves.delete(message.id);
         }
         ended.complete();
+      }),
+    );
+  }
+
+  /**
+   * Send the message. The answer to the first save of a new message can be lost after the server stored it,
+   * and every later create is then refused with a 409, because the id is in use. When that id is one this
+   * editor sent a first save for, the message is there: it is read, and updated with what is held here. It
+   * keeps its own edit folder and revision, where its uploaded files are; the server counts the revision.
+   */
+  private store(message: Message): Observable<Message> {
+    const sentBefore = this.firstSaves.has(message.id);
+    if (!message.created) {
+      this.firstSaves.add(message.id);
+    }
+    return this.api.saveMessage(message).pipe(
+      catchError((refusal: unknown) => {
+        const inUse = refusal instanceof HttpErrorResponse && refusal.status === 409;
+        if (message.created || !sentBefore || !inUse) {
+          return throwError(() => refusal);
+        }
+        return this.api
+          .editableDetails(message.id)
+          .pipe(
+            switchMap((stored) =>
+              stored?.created
+                ? this.api.saveMessage({ ...message, created: stored.created })
+                : throwError(() => refusal),
+            ),
+          );
       }),
     );
   }

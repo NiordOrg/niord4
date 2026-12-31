@@ -268,6 +268,46 @@ describe('ReferencesFieldEditor', () => {
         });
       });
 
+      it('looks an ID up again whose look-up failed, and saves the reference', async () => {
+        const { fixture, facade, api, notify, leave, stored, answer } =
+          await typedOnly('NW-470-26');
+        await leave();
+        answer.error(new Error('down'));
+        expect(facade.failedLookUps()).toEqual(['NW-470-26']);
+
+        api.searchMessageIds.mockClear();
+        const again = new Subject<never[]>();
+        api.searchMessageIds.mockReturnValue(again);
+        facade.lookUpAgain();
+        expect(api.searchMessageIds).toHaveBeenCalledTimes(1);
+        expect(facade.uploading()).toBe(true);
+        expect(facade.failedLookUps()).toEqual([]);
+
+        again.next([FOUND] as never[]);
+        await fixture.whenStable();
+        expect(facade.uploading()).toBe(false);
+        expect(stored()).toBe('NW-470-26');
+        facade.save().subscribe();
+        await fixture.whenStable();
+        expect(api.saveMessage.mock.calls[0][0].references?.[0].messageId).toBe('NW-470-26');
+        expect(notify.warn).not.toHaveBeenCalled();
+      });
+
+      it('says which ID could not be looked up, and nothing once it is typed anew', async () => {
+        const { fixture, facade, api, box, leave, answer } = await typedOnly('NW-470-26');
+        await leave();
+        answer.error(new Error('down'));
+        api.searchMessageIds.mockReturnValue(throwError(() => new Error('down')));
+        facade.lookUpAgain();
+        expect(facade.uploading()).toBe(false);
+        expect(facade.failedLookUps()).toEqual(['NW-470-26']);
+
+        box.value = '';
+        box.dispatchEvent(new Event('input'));
+        await fixture.whenStable();
+        expect(facade.failedLookUps()).toEqual([]);
+      });
+
       it('waits for nothing once the look-up has failed, and again for the next one', async () => {
         const { fixture, facade, api, box, leave, answer } = await typedOnly('NW-470-26');
         await leave();
