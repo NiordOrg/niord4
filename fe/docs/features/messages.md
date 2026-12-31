@@ -323,6 +323,10 @@ path comes from the configured language list.
 the row's link and its single tab stop, the rendered message body, and the per-message cog. An
 `originalInformation` message shows a star above the body. Below `md` the row stacks into one column.
 
+In Grid and Details the selection star lies over the middle of the thumbnail, hidden until the card or row is
+hovered or holds the focus, or the message is selected. Where there is no hover (`@media (hover: none)`) it
+always shows.
+
 **Map.** One full-bleed OpenLayers map with the message layer, optional chart and area overlays (each
 visible only when that filter is enabled and non-empty), a hover tooltip and the layer switcher. A
 left-column overlay carries the map-extent chip, the collapsible result-list panel (collapsed by
