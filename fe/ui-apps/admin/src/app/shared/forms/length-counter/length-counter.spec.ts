@@ -79,6 +79,15 @@ describe('LengthCounter', () => {
     expect(line().getAttribute('role')).toBe('alert');
   });
 
+  it.each([
+    ['fits', 'Skagerrak'],
+    ['is too long', 'a'.repeat(300)],
+  ])('has no id when none is given, while the text %s', (_state, text) => {
+    const { line } = setup({ text, limit: 255 });
+
+    expect(line().hasAttribute('id')).toBe(false);
+  });
+
   it('follows the text as it changes', () => {
     const { fixture, line } = setup({ text: 'a'.repeat(256), limit: 255 });
     expect(line().getAttribute('role')).toBe('alert');
