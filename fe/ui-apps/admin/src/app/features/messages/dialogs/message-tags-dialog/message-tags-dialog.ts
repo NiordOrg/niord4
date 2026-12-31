@@ -245,7 +245,7 @@ export class MessageTagsDialog {
 
   /** The draft whose save is under way. It is the row's own: a row opened since can be saved meanwhile. */
   private readonly savingDraft = signal<DraftState | null>(null);
-  private readonly saving = computed(
+  protected readonly saving = computed(
     () => this.savingDraft() !== null && this.savingDraft() === this.draft(),
   );
 

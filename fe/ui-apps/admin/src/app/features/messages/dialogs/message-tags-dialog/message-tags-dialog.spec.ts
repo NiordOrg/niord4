@@ -1,4 +1,5 @@
 import { TestBed } from '@angular/core/testing';
+import { By } from '@angular/platform-browser';
 import { HttpErrorResponse, provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { TranslocoService } from '@jsverse/transloco';
@@ -11,6 +12,7 @@ import { ConfirmService } from '../../../../shared/services/confirm.service';
 import { LastTagSelectionService } from '../../services/last-tag-selection.service';
 import { TAG_SEARCH_LIMIT, TagsApiService } from '../../services/api/tags-api.service';
 import { APP_CONFIG } from '../../../../core/config/app-config.token';
+import { Drawer } from '../../../../shared/components/drawer/drawer';
 import { provideTestTransloco } from '../../../../shared/testing/transloco-testing';
 import { provideFakeAuthFacade } from '../../../../shared/testing/fake-auth';
 import { provideFakeMessageTagActions } from '../../testing/fake-message-tag-actions';
@@ -691,6 +693,17 @@ describe('MessageTagsDialog — a save that takes a while', () => {
     expect(c.saveDisabled()).toBe(true);
     c.saveTag();
     expect(createMessageTag).toHaveBeenCalledTimes(1);
+  });
+
+  it('tells the drawer that the save runs, so that closing it says so', () => {
+    const { c, fixture, answers } = saving();
+    const shell = fixture.debugElement.query(By.directive(Drawer)).componentInstance as Drawer;
+    fixture.detectChanges();
+    expect(shell.saving()).toBe(true);
+    answers[0].error(new HttpErrorResponse({ status: 500 }));
+    fixture.detectChanges();
+    expect(shell.saving()).toBe(false);
+    expect(c.saveDisabled()).toBe(false);
   });
 
   it('can be sent again after a refusal', () => {

@@ -2,10 +2,12 @@ import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { Component, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
+import { By } from '@angular/platform-browser';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { APP_CONFIG } from '../../../../../core/config/app-config.token';
 import { NotificationService } from '../../../../../core/notifications/notification.service';
+import { Drawer } from '../../../../../shared/components/drawer/drawer';
 import { provideTestTransloco } from '../../../../../shared/testing/transloco-testing';
 import type { RecipientSelection } from '../../../components/recipient-transfer/recipient-transfer';
 import { MailingListRecipientsDrawer } from './mailing-list-recipients-drawer';
@@ -127,6 +129,38 @@ describe('MailingListRecipientsDrawer', () => {
     expect(internals.usersDirty()).toBe(false);
     expect(host.model()).toBeDefined();
     expect(host.savedCount).toBe(1);
+  });
+
+  it('tells the drawer that a save of its recipients runs, so that closing it says so', () => {
+    const { fixture, host, httpTesting } = setup();
+    host.model.set(list);
+    fixture.detectChanges();
+    httpTesting.expectOne('/rest/mailing-lists/mailing-list/nm/users').flush({
+      selectedRecipients: [],
+      availableRecipients: [{ username: 'u1', email: 'u1@x.dk', firstName: 'Ann' }],
+    });
+    httpTesting.expectOne('/rest/mailing-lists/mailing-list/nm/contacts').flush({
+      selectedRecipients: [],
+      availableRecipients: [],
+    });
+    const shell = fixture.debugElement.query(By.directive(Drawer)).componentInstance as Drawer;
+    expect(shell.saving()).toBe(false);
+
+    const internals = drawerOf(fixture);
+    internals.usersSelection.set({
+      selected: [{ key: 'u1', email: 'u1@x.dk', name: 'Ann' }],
+      available: [],
+    });
+    internals.saveUsers();
+    fixture.detectChanges();
+    expect(shell.saving()).toBe(true);
+
+    httpTesting.expectOne('/rest/mailing-lists/mailing-list/nm/users').flush({
+      selectedRecipients: [{ username: 'u1', email: 'u1@x.dk', firstName: 'Ann' }],
+      availableRecipients: [],
+    });
+    fixture.detectChanges();
+    expect(shell.saving()).toBe(false);
   });
 
   it.each([
