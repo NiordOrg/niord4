@@ -249,6 +249,8 @@ public class FiringScheduleService extends BaseService {
         if (!Objects.equals(original.getDomain().getDomainId(), domain.getDomainId())) {
             checkHasNoFiringSchedule(domain);
             original.getDomain().setFiringSchedule(null);
+            // The domain it leaves is written first: the database lets one domain at a time refer to a schedule
+            em.flush();
         }
         original.setDomain(domain);
         domain.setFiringSchedule(original);

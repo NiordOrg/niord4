@@ -331,11 +331,12 @@ class FiringScheduleRestServiceITTest extends ITTest {
     }
 
     /** Creates an inactive schedule for niord-fa, which its editors need to read and save its periods */
-    private void createFaSchedule() {
+    private int createFaSchedule() {
         int id = given().auth().oauth2(accessToken()).contentType(ContentType.JSON).body(scheduleBody(null, 30))
                 .when().post("/rest/firing-schedules/firing-schedule/")
                 .then().statusCode(200).extract().path("id");
         createdScheduleIds.add(id);
+        return id;
     }
 
     /**
@@ -872,6 +873,22 @@ class FiringScheduleRestServiceITTest extends ITTest {
         given().auth().oauth2(accessToken()).contentType(ContentType.JSON).body(other)
                 .when().put("/rest/firing-schedules/firing-schedule/" + id)
                 .then().statusCode(200).body("scheduleDays", is(9));
+    }
+
+    @Test
+    void aFiringScheduleIsMovedToAFreeDomainAndBack() {
+        // Both ways, so that one of them writes the domain it moves to before the one it leaves
+        int id = createFaSchedule();
+        for (String domainId : List.of(NO_SCHEDULE_DOMAIN_ID, SEED_FA_DOMAIN_ID)) {
+            Map<String, Object> body = scheduleBody(id, 7);
+            body.put("domain", Map.of("domainId", domainId));
+            given().auth().oauth2(accessToken()).contentType(ContentType.JSON).body(body)
+                    .when().put("/rest/firing-schedules/firing-schedule/" + id)
+                    .then().statusCode(200).body("domain.domainId", is(domainId));
+
+            given().auth().oauth2(accessToken("user")).header("NiordDomain", "niord-nw").when().get("/rest/firing-schedules/all").then().statusCode(200)
+                    .body("findAll { it.id == " + id + " }.domain.domainId", is(List.of(domainId)));
+        }
     }
 
     // ------------------------------------------------------------------------------------------- //
