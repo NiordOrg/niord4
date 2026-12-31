@@ -345,6 +345,37 @@ it('names a shared file in every language that serves it', () => {
   expect(rows.map((row) => row.textContent).join()).not.toContain('/rest/repo');
 });
 
+/** The language that holds the shared file can have a link beside it; the others still serve the file. */
+it('names a shared file where the language it was uploaded in has a link', () => {
+  const link = 'https://example.org/list';
+  const { fixture } = setup({
+    descs: [
+      {
+        lang: 'da',
+        name: 'Fyrliste',
+        fileName: 'list.pdf',
+        fileSource: 'UPLOADED',
+        link,
+        href: link,
+      },
+      { lang: 'en', name: 'List of lights', href: '/rest/repo/file/publications/i-1/list.pdf' },
+    ],
+  });
+  hostSeries.set({
+    seriesId: 's-1',
+    contentMode: 'UPLOADED_FILE',
+    languageSpecific: false,
+  } as PublicationSeries);
+  fixture.detectChanges();
+
+  const [danish, english] = [
+    ...fixture.nativeElement.querySelectorAll('[data-testid="issue-document-row"]'),
+  ] as HTMLElement[];
+  expect(danish.textContent).toContain(link);
+  expect(english.textContent).toContain('list.pdf');
+  expect(english.textContent).not.toContain('/rest/repo');
+});
+
 /** One file for every language has one upload control, in the language that holds the file. */
 it('offers one upload control where one file serves every language', () => {
   const href = '/rest/repo/file/publications/i-1/list.pdf';

@@ -191,7 +191,7 @@
                       >{{ row.shownAs ?? row.href }}</a
                     >
                   }
-                  @if (row.isFile && uploadedAt(); as at) {
+                  @if (row.isFile && uploadedAt(row.lang); as at) {
                     <!-- The one item that takes a line of its own on a narrow
                          screen, and the last one, so the copy action stays
                          beside the name it copies. -->

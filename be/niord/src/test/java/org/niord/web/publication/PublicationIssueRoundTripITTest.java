@@ -509,6 +509,26 @@ class PublicationIssueRoundTripITTest extends PublicationHttpFixture {
                 trail.subList(1, trail.size()), "the trail of the links");
     }
 
+    /** In either kind of series a link in one language and a file in the other is a complete issue, and goes out. */
+    @Test
+    void anIssueWithALinkInOneLanguageAndAFileInTheOtherIsPublished() {
+        for (String contentMode : List.of("UPLOADED_FILE", "EXTERNAL_LINK")) {
+            String publicId = createIssue(documentSeries(contentMode), null, null);
+            link(publicId, "da", "https://example.org/da.pdf");
+            refusedWith(as("admin").body(Map.of("version", version(publicId)))
+                    .put(ISSUES + "/issue/" + publicId + "/publish"), 409, "MISSING_FILE_FOR_LANGUAGE",
+                    contentMode + ": nothing in English yet");
+            // The last document given is the one that counts: the file takes the English link's place
+            link(publicId, "en", "https://example.org/en.pdf");
+            upload(publicId, "en", "notice-en.pdf", "english", version(publicId));
+
+            publish(publicId, null);
+            assertEquals("https://example.org/da.pdf", descsByLang(editable(publicId)).get("da").get("link"),
+                    contentMode + ": the Danish link");
+            assertEquals(withHeader("english"), document(publicId, "en"), contentMode + ": the English file");
+        }
+    }
+
     /**
      * A link is an http or https address or a repository path. Anything else used to be stored and published as a
      * dead link, and a double quote in it broke out of the href it is written into (ISSUE8).

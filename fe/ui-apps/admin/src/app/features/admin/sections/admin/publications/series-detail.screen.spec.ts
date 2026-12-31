@@ -301,6 +301,19 @@ describe('SeriesDetail — a series whose periods are not checked', () => {
     resetFacade();
   });
 
+  it('words one missing period and several in their own number', async () => {
+    facade.gapCount.set(1);
+    const fixture = setup();
+    await fixture.whenStable();
+    expect(element(fixture).textContent).toContain('admin.publications.detail.gaps.foundOne');
+
+    facade.gapCount.set(2);
+    await fixture.whenStable();
+    expect(element(fixture).textContent).toContain('admin.publications.detail.gaps.found');
+    expect(element(fixture).textContent).not.toContain('admin.publications.detail.gaps.foundOne');
+    facade.gapCount.set(0);
+  });
+
   it('says a series with no fixed frequency has no periods, and does not call it a one-off', async () => {
     facade.gapDetection.set({ enabled: false, reasonCode: 'NO_CADENCE', reason: '' });
     const fixture = setup();

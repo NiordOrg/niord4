@@ -278,6 +278,41 @@ class OneOffRoundTripITTest extends PublicationHttpFixture {
         }
     }
 
+    /** A language has its document when it has a link or a file, whichever of the two the one-off is made for. */
+    @Test
+    void aOneOffWithALinkInOneLanguageAndAFileInTheOtherIsPublishable() {
+        for (String contentMode : List.of("UPLOADED_FILE", "EXTERNAL_LINK")) {
+            Map<String, Object> created = object(as("admin").body(oneOff("IT mixed " + TestIds.suffix(), contentMode,
+                    true, link("da", "https://example.org/da.pdf"))).post(BASE));
+            String seriesId = track((String) mapOf(created, "series").get("seriesId"));
+            String publicId = (String) created.get("issuePublicId");
+            assertEquals(Boolean.FALSE, created.get("publishable"), contentMode + ": nothing in English yet");
+
+            uploadFile(publicId, "en");
+            Map<String, Object> ready = read(seriesId);
+            assertEquals(Boolean.TRUE, ready.get("publishable"), contentMode + ": a document in each language");
+            object(as("admin").body(Map.of("version", ready.get("issueVersion")))
+                    .put(ISSUES + "/issue/" + publicId + "/publish"));
+            Map<String, Object> live = read(seriesId);
+            assertEquals("PUBLISHED", live.get("issueStatus"), contentMode + ": released");
+            assertEquals(Map.of("da", "https://example.org/da.pdf",
+                    "en", "/rest/repo/file/publications/" + publicId + "/fyrliste-en.pdf"), links(live),
+                    contentMode + ": the document of each language");
+        }
+    }
+
+    /** A link in every language is a complete one-off of the upload kind too, so it is released with the save. */
+    @Test
+    void anUploadedOneOffWithALinkInEveryLanguageIsLiveOnCreate() {
+        Map<String, Object> created = object(as("admin").body(oneOff("IT upload links " + TestIds.suffix(),
+                "UPLOADED_FILE", true, link("da", "https://example.org/da.pdf"),
+                link("en", "https://example.org/en.pdf"))).post(BASE));
+        track((String) mapOf(created, "series").get("seriesId"));
+        assertEquals("PUBLISHED", created.get("issueStatus"), "released by the create");
+        assertEquals(Map.of("da", "https://example.org/da.pdf", "en", "https://example.org/en.pdf"), links(created),
+                "with its links");
+    }
+
     // ------------------------------------------------------------------------------------------- //
     // A one-off created as a draft
     // ------------------------------------------------------------------------------------------- //

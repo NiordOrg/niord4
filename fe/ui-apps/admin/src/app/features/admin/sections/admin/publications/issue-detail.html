@@ -2357,7 +2357,8 @@
     without losing anything the admin typed.
   -->
   <app-publish-dialog
-    [(visible)]="publishDialogOpen"
+    [visible]="publishDialogOpen()"
+    (visibleChange)="closePublish()"
     [issue]="issue"
     [viewInstant]="facade.viewInstant()"
     [memberCount]="publishMemberCount()"
@@ -2392,7 +2393,8 @@
     gate, and asking why, because this one changes something people have read.
   -->
   <app-publication-amend-dialog
-    [(visible)]="amendDialogOpen"
+    [visible]="amendDialogOpen()"
+    (visibleChange)="closeAmend()"
     [document]="releaseDocument()"
     [warnings]="facade.acknowledgeableWarnings()"
     [unacknowledged]="facade.unacknowledgedWarnings()"

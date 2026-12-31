@@ -66,7 +66,8 @@ function setup(
       'admin.publications.issueStatus.PUBLISHED': 'Published',
       'admin.publications.row.MISSING': 'Missing',
       'admin.publications.row.UPCOMING': 'Upcoming',
-      'admin.publications.detail.gaps.found': '{{count}} period(s) with no issue.',
+      'admin.publications.detail.gaps.found': '{{count}} periods with no issue.',
+      'admin.publications.detail.gaps.foundOne': '{{count}} period with no issue.',
     },
     'en',
   );
@@ -213,7 +214,18 @@ describe('IssueTimelineStrip', () => {
       ]),
     );
 
-    expect(element.textContent).toContain('2 period(s) with no issue.');
+    expect(element.textContent).toContain('2 periods with no issue.');
+  });
+
+  it('words a single period with no issue in the singular', () => {
+    const { element } = setup(
+      strip([
+        { week: 33, computedStatus: 'MISSING' },
+        { week: 32, computedStatus: 'PUBLISHED', publicId: 'p-32' },
+      ]),
+    );
+
+    expect(element.textContent).toContain('1 period with no issue.');
   });
 
   /**
