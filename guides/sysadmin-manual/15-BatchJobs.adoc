@@ -110,6 +110,9 @@ Every data file that "batch-set.json" names must be in the archive. A batch set 
 a job without a file, is refused as a whole, and none of its jobs is started: the answer in the dialog names the file
 and the job. Add the file, or correct its name, and upload the archive again.
 
+A batch set whose "batch-set.json" is not valid JSON, or does not hold a list of jobs as above, is refused as a whole
+too. The answer in the dialog names the line and column of the fault, or the item of the list that is wrong.
+
 The delay, in milliseconds, orders jobs that depend on each other: if the areas of "areas.json" name the domains of
 "domains.json", the area import must start after the domain import, as above.
 

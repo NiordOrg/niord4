@@ -18,7 +18,11 @@ package org.niord.core.batch;
 
 import org.springframework.stereotype.Service;
 
-import tools.jackson.core.type.TypeReference;
+import tools.jackson.core.JacksonException;
+import tools.jackson.core.TokenStreamLocation;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
+import tools.jackson.databind.json.JsonMapper;
 import org.apache.commons.io.FileUtils;
 import org.apache.commons.lang3.StringUtils;
 import org.niord.core.batch.vo.BatchSetVo;
@@ -27,7 +31,6 @@ import org.niord.core.domain.Domain;
 import org.niord.core.domain.DomainService;
 import org.niord.core.user.User;
 import org.niord.core.user.UserService;
-import org.niord.core.util.JsonUtils;
 import org.niord.core.util.MdcContext;
 import org.niord.core.util.ZipUtils;
 import org.slf4j.Logger;
@@ -110,11 +113,50 @@ public class BatchSetService {
             throw new Exception("Batch set did not contain a batch-set.json file");
         }
 
-        List<BatchSetVo> batchSetItems = JsonUtils.readJson(
-                new TypeReference<List<BatchSetVo>>() {},
-                batchSetFile);
+        return new BatchSetSpecification(folder, readItems(Files.readAllBytes(batchSetFile)));
+    }
 
-        return new BatchSetSpecification(folder, batchSetItems);
+    /**
+     * Reads the items of a batch-set.json. The file is parsed as JSON first and read as jobs after that, so that each
+     * fault has a reason of its own: Jackson's messages name Java classes.
+     * @param json the contents of the file
+     * @return the items; one that is {@code null} in the file is null here
+     * @throws IllegalArgumentException when the file is not valid JSON, holds no list, or an item cannot be read
+     */
+    private static List<BatchSetVo> readItems(byte[] json) {
+        ObjectMapper mapper = JsonMapper.builderWithJackson2Defaults().build();
+        JsonNode root;
+        try {
+            root = mapper.readTree(json);
+        } catch (JacksonException e) {
+            TokenStreamLocation at = e.getLocation();
+            throw new IllegalArgumentException("batch-set.json is not valid JSON"
+                    + (at == null || at.getLineNr() < 1 ? "" : " (the fault is at line " + at.getLineNr()
+                            + ", column " + at.getColumnNr() + ")")
+                    + ", so nothing was scheduled. Correct the file and upload the archive again.", e);
+        }
+        if (root == null || root.isMissingNode()) {
+            throw new IllegalArgumentException("batch-set.json is empty, so nothing was scheduled.");
+        }
+        if (!root.isArray()) {
+            throw new IllegalArgumentException("batch-set.json does not hold a list of jobs, so nothing was "
+                    + "scheduled. Put the jobs between [ and ], also when there is only one.");
+        }
+
+        List<BatchSetVo> items = new ArrayList<>();
+        for (JsonNode item : root) {
+            try {
+                items.add(mapper.treeToValue(item, BatchSetVo.class));
+            } catch (JacksonException e) {
+                String field = e.getPath().isEmpty() ? null : e.getPath().getFirst().getPropertyName();
+                String fault = field == null ? " is not a job a batch set can read"
+                        : " has the field '" + field + "' with a value that cannot be read";
+                throw new IllegalArgumentException("Item " + (items.size() + 1) + " of batch-set.json" + fault
+                        + ", so nothing was scheduled. A job has a jobName and a fileName, and may have a delay in "
+                        + "milliseconds and properties.", e);
+            }
+        }
+        return items;
     }
 
     /**

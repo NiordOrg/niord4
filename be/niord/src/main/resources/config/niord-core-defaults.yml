@@ -5,6 +5,12 @@
 # its classpath: command-line args, environment variables, profiles and the deployable's own
 # application.yml all override these values. Keep this file a single YAML document — the EPP
 # loads every document unconditionally (no spring.config.activate.on-profile support).
+server:
+  # What the header of a request may take: its address, with a search's text in it, the access token and the
+  # address of the page it came from (the referer), together. Tomcat's own 8 KB refused a signed-in person's text
+  # filter of some 540 ordinary words. 32 KB holds the longest address the chart's proxy passes on (16 KB a line),
+  # the referer a browser sends (4 KB at most) and the token, with room to spare.
+  max-http-request-header-size: 32KB
 spring:
   application:
     # Library default; a deployable overrides this with its own name (a country deployable does).
