@@ -283,8 +283,10 @@ and the pickers write the resolved entities back afterwards.
 - "Select all" from the action menu adds every **loaded** message (`selectLoaded`) — never the whole
   backend result set, which matters once paging is active. The table's header star is a toggle
   (`toggleAllLoaded`): anything selected clears everything, otherwise it selects all loaded.
-- After a bulk status update the snapshots are patched directly (`applyStatusUpdates`), because a
-  message whose new status drops it out of the filter would otherwise keep a stale badge.
+- After a bulk status update the snapshots take the status, the ID, the number and the publish dates
+  from the backend's answer (`applyStatusUpdates`), because a message whose new status drops it out of
+  the filter would otherwise keep a stale badge and no ID. Their texts stay: the answer holds every
+  language, the list one.
 
 ## The five views
 
@@ -396,16 +398,20 @@ hundred messages and the menu of one of them at most is opened, and the full men
 a document listener, the items, the tag lookup and a complete tag picker) was about a quarter of the
 time a table took to build. The dialog uses `MessageDetailsMenu` directly.
 
-| Item                                           | Shown when                                                                   |
-| ---------------------------------------------- | ---------------------------------------------------------------------------- |
-| Edit                                           | `user` role **and** the message's series is editable in the active domain    |
-| Copy                                           | the Edit conditions **plus** the `editor` role (it mints a new message)      |
-| Print                                          | always — including anonymous readers; the print endpoint serves a public PDF |
-| Add to tag… / Add to _last tag_ / Remove from… | `hasDomainUserRole` (the `user` role in the session domain)                  |
+| Item                                           | Shown when                                                                      |
+| ---------------------------------------------- | ------------------------------------------------------------------------------- |
+| Edit                                           | `hasDomainUserRole` **and** the message's series is editable in that domain     |
+| Copy                                           | the Edit conditions **plus** the `editor` role; never on a cancellation warning |
+| Print                                          | always — including anonymous readers; the print endpoint serves a public PDF    |
+| Add to tag… / Add to _last tag_ / Remove from… | `hasDomainUserRole` (the `user` role in the session domain)                     |
 
-Opening the editor is open to any logged-in user whose domain owns the series: a plain user lands on a
-read-only working copy and can still comment. Mutation is gated inside the editor, not by hiding Edit —
-see [editor.md](editor.md).
+Opening the editor is open to anyone with the `user` role in the session domain that owns the series: a
+plain user lands on a read-only working copy and can still comment. Mutation is gated inside the editor,
+not by hiding Edit — see [editor.md](editor.md). A user who is signed in without a role there is not
+offered Edit, since the backend refuses them the message for editing.
+
+A cancellation warning is known by its `kind`, which the backend sends with the list rows and the message
+window to the users of the current domain.
 
 The message's current tags are fetched **lazily, on first open, and re-fetched on every subsequent
 open** (an `openTick` counter drives the `httpResource`). Without that, a list of N rows would fire N
@@ -446,7 +452,8 @@ reports), so a signed-in account without it is not offered what would be refused
 
 Tag management is reached only from here — there is no standalone Tags toolbar button. The sort
 button on an area heading follows the same rule as Send selection by mail: `editor` **and** domain role,
-since it too starts with a temporary tag (see Area sort below).
+since it too starts with a temporary tag; and at least one message under the heading must belong to the
+session domain (see Area sort below).
 
 ## Message tags
 
@@ -466,6 +473,11 @@ exist after switching.
   Locked tags **are** listed and selectable here, and the mode works for anonymous users. Its
   **Manage** link, which opens the tag manager, is offered with the domain role only, as
   **Manage tags…** is: the tag writes ask for that role.
+
+This picker, the tag manager and the single-tag field (`app-single-tag-field`: the import, the test of a
+print report, the firing area messages) ask for `TAG_SEARCH_LIMIT` (1000) tags, the backend's own maximum;
+without a limit it answers 100. An answer that long may have been cut, and all three then say so
+(`messages.tags.truncated`) and point to the search by name, which runs on the backend.
 
 Scope chips (private / domain / public) multi-select; none selected means all scopes; the private chip
 exists only for logged-in users.
@@ -488,8 +500,10 @@ navigating away is change-gated.
 - **Clear messages** empties a tag without deleting it, and is offered only for an unlocked tag with
   messages. **Delete** removes the tag and is confirm-gated; deleting the stored last tag clears that
   memory.
-- A locked tag offers no edit, duplicate or delete. **Unlock** is offered only to `admin`/`sysadmin`;
-  everyone else sees a static lock glyph.
+- A locked tag offers no edit or duplicate. **Unlock** is offered to `admin`/`sysadmin`, and to the
+  owner of a private tag (the backend lists a private tag to its owner only), who may also **delete** it
+  while it is locked; everyone else sees a static lock glyph. The owner's unlock is an ordinary change of
+  the tag with `locked` false, since `/unlock-tag` asks for an administrator.
 - A tag's **type** is changed on edit only by `admin`/`sysadmin` or by the owner of a private tag
   (the backend lists a private tag to its owner only). For a shared (domain or public) tag everyone
   else sees the type control disabled, with a hint; the backend answers 403 to such a change, and 400
@@ -531,8 +545,12 @@ ids into a short-lived temporary message tag and pass its id — the selection i
 directly. See [../backend-api-notes.md](../backend-api-notes.md) for the ticket and temp-tag endpoints.
 
 **Print** has three flows, differing only in the URL: the current search → `report.pdf` with the filter
-parameters appended; the selection → the same endpoint with `tag=<temporaryTagId>`; a single message →
-`message/<id>.pdf` with no filter parameters. Report parameters are serialized with a `param:` prefix
+parameters appended; the selection → the same endpoint with `tag=<temporaryTagId>` and only the
+`sortBy` and `sortOrder` of the filter, since the backend applies a filter beside the tag, and both
+kinds of message (`kind=WARNING&kind=CANCELLATION`), since a search without a kind leaves the cancellation
+warnings out; a single message → `message/<id>.pdf` with no filter parameters. A PDF holds at most 1000 messages
+(`MESSAGE_PRINT_LIMIT`, kept equal to the backend's `maxSize`); for a longer list the dialog says so
+before printing (`messages.print.dialog.truncated`). Report parameters are serialized with a `param:` prefix
 and empty values are dropped. The print dialog offers report, orientation, paper size, map thumbnails
 and the chosen report's free-text parameters:
 
@@ -624,7 +642,7 @@ named with the backend's reasons, toasts how many were refused
 (`messages.statusUpdate.toast.rowsRefused`) and stays open with the choices kept. Changing a marked
 row's target drops the backend's mark. When a row of an NW message is set to Cancelled, the dialog
 notes that cancelling a navigational warning in a series that numbers its messages itself publishes a
-cancellation warning; a list row carries neither the kind nor the numbering, so the note states the rule.
+cancellation warning; a list row does not carry the numbering, so the note states the rule.
 
 **Compare** (exactly two selected, no login required) opens a two-message surface: two id pickers
 (deleted messages selectable) feeding two independent loads, rendered side by side through the same
@@ -648,7 +666,8 @@ Two entry points (`MessageAreaSortLauncher`):
   short-lived temporary tag (30-minute TTL) and the dialog opens scoped to it, so a heading spanning
   mixed statuses sorts together. The pickers are hidden in this mode. The heading's sort button needs
   `editor` **and** the domain role (`AuthFacade.hasDomainUserRole`), since the temporary tag asks for
-  the `user` role.
+  the `user` role. It is left out where no message under the heading has a series of the session domain
+  (`GroupedMessageEntry.headingSeriesIds`): the backend refuses to move another domain's message.
 - **From the action menu** — interactive mode, with an area picker (one area at a time) and a status
   toggle over `PUBLISHED` / `VERIFIED` / `DRAFT`, seeded from the active list filter.
 
@@ -700,8 +719,8 @@ below-attachments → Source.
 inputs, textareas, selects and contenteditable, and ignoring modifier combos — and releases on window
 blur so the shortcut cannot get stuck armed. While held, activating a message in the table, grid,
 details or selected view routes straight to `/editor/edit/<id>` instead of opening the details dialog.
-It is gated exactly like the menu's Edit: the `user` role plus a domain-editable series. A
-non-editable message just opens normally.
+It is gated exactly like the menu's Edit: the `user` role in the session domain plus a domain-editable
+series. A non-editable message just opens normally.
 
 **Known limitation:** on Windows precision trackpads, palm rejection suppresses taps while a key is
 auto-repeating, so hold-E plus a trackpad tap does not register. A mouse click works. This is platform

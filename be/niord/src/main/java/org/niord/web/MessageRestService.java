@@ -28,6 +28,7 @@ import org.niord.core.message.*;
 import org.niord.core.message.MessageQueryService;
 import org.niord.core.message.vo.MessageHistoryVo;
 import org.niord.core.message.vo.MessagePublicationVo;
+import org.niord.core.message.vo.MessageWithKindVo;
 import org.niord.core.message.vo.SystemMessageVo;
 import org.niord.core.promulgation.PromulgationManager;
 import org.niord.core.publication.Publication;
@@ -268,7 +269,8 @@ public class MessageRestService  {
      * or a short ID of a message.
      *
      * If no message exists with the given ID, null is returned. A reference to a message the caller may not read
-     * is left out; {@link #getSystemMessage}, which the editor loads and saves, keeps every one.
+     * is left out; {@link #getSystemMessage}, which the editor loads and saves, keeps every one. A user of the
+     * current domain is told the message's kind as well.
      *
      * @param messageId the message ID
      * @param language the language of the returned data
@@ -291,7 +293,7 @@ public class MessageRestService  {
         DataFilter filter = Message.MESSAGE_DETAILS_FILTER
                 .lang(language)
                 .user(userService.userResolver());
-        MessageVo messageVo = message.toVo(MessageVo.class, filter);
+        MessageVo messageVo = MessageWithKindVo.of(message, filter, userService.isStaffCaller());
         messageVisibility.dropHiddenReferences(List.of(messageVo), messageVisibility.ownSeriesIds());
         return messageVo;
     }

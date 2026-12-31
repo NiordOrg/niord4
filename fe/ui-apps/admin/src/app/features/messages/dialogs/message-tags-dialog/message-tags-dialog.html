@@ -39,6 +39,12 @@
       }
     </div>
 
+    @if (truncated()) {
+      <p class="m-0 text-xs text-fg-muted" role="status" data-testid="tags-truncated">
+        {{ 'messages.tags.truncated' | transloco: { limit: tagLimit } }}
+      </p>
+    }
+
     <!-- Sortable table with inline-row editing -->
     <table class="niord-table w-full text-xs">
       <thead>
@@ -287,7 +293,7 @@
               @if (isLoggedIn()) {
                 <td class="text-right whitespace-nowrap">
                   @if (tag.locked) {
-                    @if (canUnlock()) {
+                    @if (canUnlock() || isOwn(tag)) {
                       <button
                         type="button"
                         class="icon-button text-xs"
@@ -323,6 +329,8 @@
                     >
                       <app-icon name="lucideCopy" />
                     </button>
+                  }
+                  @if (!tag.locked || isOwn(tag)) {
                     <button
                       type="button"
                       class="icon-button text-xs"

@@ -156,7 +156,8 @@ Niord refuses to save while a JSON field is not valid JSON, and says so under th
 Under the attributes, _Test Report_ lets you try the report. Optionally choose a _Message tag_, and click *Test*:
 the _Print_ dialog opens with this report and the parameters as they are in the editor, and *Print* prints the
 messages that carry the tag. Without a tag, *Print* prints the published messages of the message series of your
-current domain, at most 1,000 of them, so choose a tag that holds a few messages to keep the test short. The PDF is
+current domain, at most 1,000 of them, so choose a tag that holds a few messages to keep the test short. The
+list of tags holds at most 1,000 and says so when there may be more; search by name to find the others. The PDF is
 made with the report's template as it is saved, so save a change to the template before you test it.
 
 [#deleting-a-print-report]

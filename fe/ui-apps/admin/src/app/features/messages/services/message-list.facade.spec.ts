@@ -729,6 +729,29 @@ describe('MessageListFacade.groupedMessages', () => {
     expect(entries[2].areaHeading).toBeUndefined();
   });
 
+  it('sortBy=AREA: a heading names the message series of every message under it, once each', () => {
+    const env = setup();
+    env.filter.sortBy.set('AREA');
+    const of = (id: string, areaId: number, seriesId: string): Message => ({
+      ...messageWithArea(id, area(areaId)),
+      messageSeries: { seriesId },
+    });
+    fillMessages(env, [
+      of('m1', 10, 'nw'),
+      of('m2', 10, 'nm'),
+      of('m3', 10, 'nw'),
+      of('m4', 20, 'nm'),
+    ]);
+
+    const entries = env.facade.groupedMessages();
+    expect(entries.map((e) => e.headingSeriesIds)).toEqual([
+      ['nw', 'nm'],
+      undefined,
+      undefined,
+      ['nm'],
+    ]);
+  });
+
   it('sortBy=AREA, three areas alternating -> three headings interleaved', () => {
     const env = setup();
     env.filter.sortBy.set('AREA');

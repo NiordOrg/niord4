@@ -1,6 +1,6 @@
 import { computed, Injectable, signal } from '@angular/core';
 
-import { Message, MessageStatus } from '../models/message.model';
+import type { Message } from '../models/message.model';
 import type { SelectedMessageEntry } from '../models/selected-message.model';
 
 @Injectable({ providedIn: 'root' })
@@ -78,22 +78,38 @@ export class MessageSelectionService {
   }
 
   /**
-   * Patch the status on selected snapshots after a bulk status update, so the Selection view's
-   * status badges recolour immediately. Needed because {@link refreshSnapshotsFromSearchResults}
-   * only touches entries still present in the active search results — a message whose new status
-   * drops it out of the current filter would otherwise keep its stale status here.
+   * Take over what a bulk status change gave the selected messages: the status, and with a publish
+   * the ID, the number and the publish dates. `updated` is the backend's answer. Needed because
+   * {@link refreshSnapshotsFromSearchResults} only touches entries still present in the active search
+   * results: a message whose new status drops it out of the current filter would otherwise keep its
+   * old status and ID here. The rest of the snapshot stays, its texts among it, since the answer
+   * holds the message in every language where the list holds one.
    */
-  applyStatusUpdates(
-    updates: readonly { readonly messageId: string; readonly status: MessageStatus }[],
-  ): void {
-    if (updates.length === 0) {
+  applyStatusUpdates(updated: readonly Message[]): void {
+    if (updated.length === 0) {
       return;
     }
-    const statusById = new Map(updates.map((u) => [u.messageId, u.status]));
+    const updatedById = new Map(updated.map((message) => [message.id, message]));
     this.#entries.update((entries) =>
       entries.map((entry) => {
-        const status = statusById.get(entry.id);
-        return status ? { id: entry.id, message: { ...entry.message, status } } : entry;
+        const answer = updatedById.get(entry.id);
+        if (!answer) {
+          return entry;
+        }
+        // Set one by one, so that what the answer leaves out is cleared here as well.
+        const { status, shortId, number, publishDateFrom, publishDateTo, updated: at } = answer;
+        return {
+          id: entry.id,
+          message: {
+            ...entry.message,
+            status,
+            shortId,
+            number,
+            publishDateFrom,
+            publishDateTo,
+            updated: at,
+          },
+        };
       }),
     );
   }

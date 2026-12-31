@@ -73,7 +73,8 @@ The pieces:
 - `Message`: `@NotNull @Enumerated(EnumType.STRING) MessageKind kind = MessageKind.WARNING;`
   (same idiom as `MessageSeries.numberSequenceType`). Copied in the `Message(MessageVo)`
   constructor / `toVo` for `SystemMessageVo` only — the editor/admin API carries `kind`;
-  the public `MessageVo` never does.
+  the public `MessageVo` never does. The administration application's message lists and message
+  window get it through `MessageWithKindVo`, for the users of the current domain only.
 - Schema: the `Message.kind` column ships in the SECOM Liquibase changeset
   (`niord/src/main/resources/db/changelog/changes/V003__secom.sql`), alongside the
   SECOM tables. `kind` is `varchar(32) NOT NULL DEFAULT 'WARNING'`, no index (low

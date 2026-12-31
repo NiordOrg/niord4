@@ -4,6 +4,8 @@ import { HttpTestingController, provideHttpClientTesting } from '@angular/common
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import { APP_CONFIG } from '../../../../core/config/app-config.token';
+import { MESSAGE_TAGS_DATA_SOURCE } from '../../../../shared/forms/message-tags-field/message-tags-data.token';
+import { provideMessageTagsDataSource } from './message-tags-data-source.provider';
 import { TagsApiService } from './tags-api.service';
 import type { MessageTag } from '../../../../shared/models/message-tag.model';
 
@@ -15,6 +17,7 @@ function setup() {
       { provide: APP_CONFIG, useValue: { apiBaseUrl: API_BASE, appName: 'Niord', helpUrls: {} } },
       provideHttpClient(),
       provideHttpClientTesting(),
+      provideMessageTagsDataSource(),
     ],
   });
   return {
@@ -231,6 +234,21 @@ describe('TagsApiService', () => {
       const req = s.httpTesting.expectOne((r) => r.url === '/rest/tags/search');
       expect(req.request.params.get('name')).toBe('foo');
       expect(req.request.params.get('limit')).toBe('10');
+      req.flush([]);
+    });
+
+    it('searchScoped() asks for as many tags as the backend gives', () => {
+      s.api.searchScoped({}).subscribe();
+      const req = s.httpTesting.expectOne((r) => r.url === '/rest/tags/search');
+      expect(req.request.params.get('limit')).toBe('1000');
+      req.flush([]);
+    });
+
+    it('the provided data source asks for as many unlocked tags as the backend gives', () => {
+      TestBed.inject(MESSAGE_TAGS_DATA_SOURCE).searchScoped({}).subscribe();
+      const req = s.httpTesting.expectOne((r) => r.url === '/rest/tags/search');
+      expect(req.request.params.get('limit')).toBe('1000');
+      expect(req.request.params.get('locked')).toBe('false');
       req.flush([]);
     });
   });

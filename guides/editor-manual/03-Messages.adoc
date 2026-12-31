@@ -134,9 +134,9 @@ mouse button, or with kbd:[Ctrl] held down, opens the message in a new browser t
 
 [#hold-e-to-edit]
 If you hold down the kbd:[E] key while you click a message in the _Table_, _Grid_, _Details_ or
-_Selection_ view, the message opens straight in the editor. This works for every message you may
-open in the editor; any other message opens in the details panel as usual. On some laptop touchpads
-a tap is ignored while a key is held down; a mouse click always works.
+_Selection_ view, the message opens straight in the editor. This works for every message whose cog
+offers _Edit_ (see <<message-details>>); any other message opens in the details panel as usual. On
+some laptop touchpads a tap is ignored while a key is held down; a mouse click always works.
 
 [#message-selection]
 === Message Selection
@@ -165,7 +165,8 @@ change their status. These actions are described in <<message-actions>>.
 
 The _Filter_ menu lists the filters. Click a filter to switch it on: its panel appears above the
 list, where you set its value. The menu stays open, so you can switch on several filters in turn,
-and a dot marks each filter that is on. The number on the _Filter_ button counts them.
+and a dot marks each filter that is on. The number on the _Filter_ button counts them. Click outside
+the menu or press kbd:[Esc] to close it.
 
 image::MessageFiltering.png[Message Filtering, 800]
 
@@ -469,8 +470,10 @@ The actions are described one by one below.
 
 image::PrintDialog.png[Print Dialog, 360]
 
-_Print..._ prints the messages the filter has found, as a PDF. The print dialog, _Print 2
-messages_ for two messages, has these settings:
+_Print..._ prints the messages the filter has found, as a PDF. One PDF holds at most 1,000 messages:
+when the filter has found more, the dialog says so, and the first 1,000 in the order of the list are
+printed. Narrow the search to print the rest. The print dialog, _Print 2 messages_ for two messages,
+has these settings:
 
 * _Output language_: the language the messages are printed in.
 * _Report_: the layout of the PDF. The reports are set up per domain by a system administrator.
@@ -500,8 +503,9 @@ On a test system the PDF is marked as test data (see <<test-system,Test System>>
 [#print-selection-action]
 ==== Print Selection Action
 
-_Print selection..._ works like the <<print-messages,Print Action>>, but prints only the messages
-you have selected.
+_Print selection..._ works like the <<print-messages,Print Action>>, but prints the messages you
+have selected, all of them and no others, whatever the filter shows now. They are printed in the
+order the list is sorted by.
 
 [#report-action]
 ==== Report Action
@@ -742,6 +746,9 @@ gives the reason, and the dialog stays open. When messages lack what verifying a
 (<<message-statuses>>), such as a title or, in a series numbered by hand, an ID, each of them is
 marked in the list with its reason.
 
+When the statuses have changed, the _Selection_ view shows the new ones at once, and the ID a message
+got when it was published.
+
 [#sort-area-action]
 ==== Sort Area Action
 
@@ -760,7 +767,9 @@ sorted by area:
 
 image::SortAreaLink.png[Sort Messages by Area Link, 153]
 
-The dialog then lists the messages under that heading, whatever their status.
+The dialog then lists the messages under that heading, whatever their status. The link is left out
+where none of the messages under the heading belongs to the current domain, since only their own
+domain sets their order.
 
 By default, the messages of an area follow the order of the area tree, which administrators keep:
 
@@ -799,12 +808,13 @@ At the bottom of the panel:
   in the text, the panel shows that message instead, and a _Back_ arrow takes you back.
 * The star selects or deselects the message.
 * The cog, _Message actions_, is the menu for this one message:
-** _Edit_ opens the message in the editor. It is offered when you are logged in and the message
-   belongs to the current domain; a user who is not an editor can read the message there and comment
-   on it.
+** _Edit_ opens the message in the editor. It is offered when you are logged in with a role in the
+   current domain and the message belongs to that domain; a user who is not an editor can read the
+   message there and comment on it.
 ** _Copy_, for editors, starts a new message in the editor as a copy of this one, once you confirm
    with _Copy Message_ in the dialog _Copy Message?_. For a Notice to Mariners, the dialog also
-   offers _Include reference to copied message_.
+   offers _Include reference to copied message_. It is not offered for a cancellation warning, which
+   Niord writes itself.
 ** _Print_ prints this message, with the same dialog as the <<print-messages,Print Action>>. It is
    offered to everyone; without a role in the current domain you print with the _Standard_ report.
 ** _Add to tag…_ opens the tag picker for this message. _Add to_ followed by a tag's name adds the
@@ -847,8 +857,9 @@ A tag is one of three kinds:
   other domains see it in the tag once it is published.
 
 A tag can have an expiry date; within an hour after it, Niord deletes the tag, but not its
-messages. A tag can also be _locked_: no messages can be added to a locked tag or removed from it,
-and only an administrator can unlock it.
+messages. A tag can also be _locked_: no messages can be added to a locked tag or removed from it.
+You can unlock your own private tags; a locked domain or public tag can be unlocked by an
+administrator only.
 
 [#tag-picker]
 ==== The Tag Picker
@@ -869,6 +880,11 @@ Locked tags are not listed then, since they cannot change. In the _Tag_ filter, 
 filters the list by it instead, and locked tags, marked with a lock, are listed too. _Manage tags…_
 at the bottom opens the tag manager, and _Done_ closes the picker.
 
+The picker lists at most 1,000 tags, in the order of their names. When there may be more, a line
+above the tags says so; type part of a name in _Search tags_ to find the others. The list you pick a
+tag from in the <<import-action,Import Action>> has the same limit, says so in the same way, and has a
+search field of its own.
+
 [#tag-manager]
 ==== The Tag Manager
 
@@ -879,7 +895,9 @@ image::MessageTagsDialog.png[Message Tags, 800]
 
 The panel lists the tags you can see, with their _type_, the date they were _created_, their
 _expiry date_ and the number of messages they hold. Click a column heading to sort by it. _Name_
-and the chips _private_, _domain_ and _public_ narrow the list.
+and the chips _private_, _domain_ and _public_ narrow the list. The panel lists at most 1,000 tags.
+When there may be more, a line above the table says so; type part of a name in _Name_ to find the
+others.
 
 * _New Tag_ adds a row at the top of the list. Type the _Tag Name_, choose who shares it (private,
   domain or public), set an _Expiry Date_ if the tag should be deleted by itself, tick _Locked_ if
@@ -890,5 +908,6 @@ and the chips _private_, _domain_ and _public_ narrow the list.
 * _Delete tag_ (the bin) deletes the tag after you confirm. Its messages are not deleted.
 * _clear_, next to the number of messages, empties the tag without deleting it.
 
-A locked tag shows a lock instead of these actions. An administrator can click the lock, _Unlock
-tag_, to unlock it.
+A locked tag shows a lock instead of these actions. Click the lock, _Unlock tag_, to unlock the tag:
+you can do this with your own private tags, and an administrator with the domain and public tags as
+well. Your own private tag can also be deleted while it is locked.

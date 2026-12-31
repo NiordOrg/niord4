@@ -7,7 +7,7 @@ import { of, throwError } from 'rxjs';
 import { NotificationService } from '../../../../core/notifications/notification.service';
 import { ConfirmService } from '../../../../shared/services/confirm.service';
 import { LastTagSelectionService } from '../../services/last-tag-selection.service';
-import { TagsApiService } from '../../services/api/tags-api.service';
+import { TAG_SEARCH_LIMIT, TagsApiService } from '../../services/api/tags-api.service';
 import { APP_CONFIG } from '../../../../core/config/app-config.token';
 import { provideTestTransloco } from '../../../../shared/testing/transloco-testing';
 import { provideFakeAuthFacade } from '../../../../shared/testing/fake-auth';
@@ -285,7 +285,7 @@ describe('MessageTagsDialog — CRUD', () => {
     dialogService.open();
     await settle();
     (comp as unknown as { unlockTag: (t: MessageTag) => void }).unlockTag(
-      mkTag({ tagId: 'x', locked: true }),
+      mkTag({ tagId: 'x', type: 'DOMAIN', locked: true }),
     );
     expect(confirmAccept).toHaveBeenCalled();
     expect(unlockMessageTag).toHaveBeenCalledWith('x');
@@ -478,6 +478,90 @@ describe('MessageTagsDialog — a refused save', () => {
     c.saveTag();
     expect(env.notifyError).toHaveBeenCalledWith('messages.tags.dialog.error');
     expect(c.draft()).toEqual({ mode: 'new', tagId: null });
+  });
+});
+
+describe("MessageTagsDialog — a locked private tag is its owner's", () => {
+  afterEach(() => {
+    document.querySelectorAll('.cdk-overlay-container').forEach((el) => el.replaceChildren());
+  });
+
+  const button = (title: string) =>
+    document.querySelector<HTMLButtonElement>(`button[title="${title}"]`);
+  const UNLOCK = 'messages.tags.dialog.action.unlock';
+  const DELETE = 'messages.tags.dialog.action.delete';
+
+  it('its owner unlocks it with an ordinary change, which keeps the rest of the tag', async () => {
+    const env = setup();
+    await openWith(env, [
+      mkTag({ tagId: 'mine', name: 'Mine', locked: true, expiryDate: '2027-01-31T12:00:00.000Z' }),
+    ]);
+
+    button(UNLOCK)?.click();
+
+    expect(env.confirmAccept).toHaveBeenCalled();
+    expect(env.updateMessageTag).toHaveBeenCalledWith({
+      tagId: 'mine',
+      name: 'Mine',
+      type: 'PRIVATE',
+      locked: false,
+      expiryDate: '2027-01-31T12:00:00.000Z',
+    });
+    // The unlock address is the administrator's: it refuses the owner.
+    expect(env.unlockMessageTag).not.toHaveBeenCalled();
+    env.httpMock.match(() => true);
+  });
+
+  it('its owner deletes it', async () => {
+    const env = setup();
+    await openWith(env, [mkTag({ tagId: 'mine', name: 'Mine', locked: true })]);
+
+    button(DELETE)?.click();
+
+    expect(env.deleteMessageTag).toHaveBeenCalledWith('mine');
+    env.httpMock.match(() => true);
+  });
+
+  it('a locked shared tag still offers nothing to a user who is not an administrator', async () => {
+    const env = setup();
+    await openWith(env, [mkTag({ tagId: 'shared', type: 'DOMAIN', locked: true })]);
+
+    expect(button(UNLOCK)).toBeNull();
+    expect(button(DELETE)).toBeNull();
+    env.httpMock.match(() => true);
+  });
+});
+
+describe('MessageTagsDialog — more tags than one answer holds', () => {
+  afterEach(() => {
+    document.querySelectorAll('.cdk-overlay-container').forEach((el) => el.replaceChildren());
+  });
+
+  const notice = () => document.querySelector('[data-testid="tags-truncated"]');
+  const manyTags = (count: number) =>
+    Array.from({ length: count }, (_, i) => mkTag({ tagId: `t${i}`, name: `Tag ${i}` }));
+
+  it('asks for as many tags as the backend gives', async () => {
+    const { dialogService, httpMock } = setup();
+    dialogService.open();
+    await settle();
+    const req = httpMock.expectOne((r) => r.url === '/rest/tags/search');
+    expect(req.request.params.get('limit')).toBe('1000');
+    req.flush([]);
+  });
+
+  it('says so when the list is cut', async () => {
+    const env = setup();
+    await openWith(env, manyTags(TAG_SEARCH_LIMIT));
+    expect(notice()?.textContent?.trim()).toBe('messages.tags.truncated');
+    env.httpMock.match(() => true);
+  });
+
+  it('says nothing when the list is whole', async () => {
+    const env = setup();
+    await openWith(env, manyTags(120));
+    expect(notice()).toBeNull();
+    env.httpMock.match(() => true);
   });
 });
 

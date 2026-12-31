@@ -160,9 +160,11 @@ export class MessagePrintService {
   }
 
   /**
-   * Build the URL for the list/selection print endpoint. When `tempTagId` is
-   * set, the selection-print path appends `&tag=<id>`; filter params are
-   * appended in both cases (the backend uses tag when present and ignores filter).
+   * Build the URL for the list/selection print endpoint. With a `tempTagId` the messages of that tag
+   * are printed, and only the sort order is taken from the filter params: the backend applies a
+   * filter beside the tag, so the rest of them would leave selected messages out of the print. Both
+   * kinds of message are asked for, since a search that names no kind leaves the cancellation
+   * warnings out.
    */
   private buildListUrl(
     request: PrintRequest,
@@ -172,6 +174,14 @@ export class MessagePrintService {
     const params = this.buildPrintParams(request);
     if (tempTagId) {
       params.set('tag', tempTagId);
+      params.append('kind', 'WARNING');
+      params.append('kind', 'CANCELLATION');
+      const filter = new URLSearchParams(filterParams);
+      for (const key of ['sortBy', 'sortOrder']) {
+        const value = filter.get(key);
+        if (value) params.set(key, value);
+      }
+      return `${this.apiBaseUrl}/message-reports/report.pdf?${params.toString()}`;
     }
     const filterSuffix = filterParams.length > 0 ? `&${filterParams}` : '';
     return `${this.apiBaseUrl}/message-reports/report.pdf?${params.toString()}${filterSuffix}`;

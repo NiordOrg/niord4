@@ -55,12 +55,15 @@ interface GateReasonView {
   readonly date?: string | number;
 }
 
+/** What the backend answers a status change with: the changed messages. */
+const UPDATED = [{ id: 'a', status: 'VERIFIED', shortId: 'NM-001-26' }] as Message[];
+
 function setup(opts: SetupOptions = {}) {
   const updateStatuses = vi.fn(() => {
     if (opts.updateFailure !== undefined) {
       return throwError(() => opts.updateFailure);
     }
-    return opts.updateError ? throwError(() => new Error('boom')) : of(undefined);
+    return opts.updateError ? throwError(() => new Error('boom')) : of(UPDATED);
   });
   const api = { updateStatuses } as unknown as MessagesApiService;
 
@@ -333,7 +336,8 @@ describe('MessageStatusUpdateDialog — save', () => {
     expect(success).toHaveBeenCalledWith('messages.statusUpdate.toast.success');
     // The Selection tab reads snapshot status → patch it so the badge recolours even if the
     // message drops out of the active filter after the change.
-    expect(applyStatusUpdates).toHaveBeenCalledWith([{ messageId: 'a', status: 'VERIFIED' }]);
+    // It takes the messages the backend answered with, whose publish gave them an ID and dates.
+    expect(applyStatusUpdates).toHaveBeenCalledWith(UPDATED);
     expect(refresh).toHaveBeenCalledTimes(1);
     expect(access.visible()).toBe(false);
   });

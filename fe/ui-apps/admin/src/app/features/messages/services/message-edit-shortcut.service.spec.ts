@@ -8,13 +8,21 @@ import { MessageEditShortcutService } from './message-edit-shortcut.service';
 
 const MSG = { id: 'm1', messageSeries: { seriesId: 's1' } } as Message;
 
-function setup(opts: { loggedIn?: boolean; editor?: boolean; canEditSeries?: boolean } = {}) {
+function setup(
+  opts: {
+    loggedIn?: boolean;
+    editor?: boolean;
+    canEditSeries?: boolean;
+    domainUserRole?: boolean;
+  } = {},
+) {
   TestBed.configureTestingModule({
     providers: [
       provideRouter([]),
       provideFakeAuthFacade({
         isAuthenticated: opts.loggedIn ?? true,
         editor: opts.editor ?? false,
+        domainUserRole: opts.domainUserRole,
       }),
       provideFakeDomainFacade({ canEditSeries: opts.canEditSeries ?? true }),
     ],
@@ -41,6 +49,11 @@ describe('MessageEditShortcutService', () => {
     });
     it('is false for an anonymous user', () => {
       expect(setup({ loggedIn: false, canEditSeries: true }).service.canEdit(MSG)).toBe(false);
+    });
+    it('is false for a signed-in user without a role in the domain, whom the editor refuses', () => {
+      expect(
+        setup({ loggedIn: true, domainUserRole: false, canEditSeries: true }).service.canEdit(MSG),
+      ).toBe(false);
     });
     it('is false when the message has no series', () => {
       expect(setup({ loggedIn: true }).service.canEdit({ id: 'x' } as Message)).toBe(false);

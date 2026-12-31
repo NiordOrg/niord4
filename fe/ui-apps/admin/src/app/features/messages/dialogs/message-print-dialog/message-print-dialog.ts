@@ -14,7 +14,7 @@ import type {
 } from '../../../../shared/models/print/print-settings.model';
 import { MessagePrintSettings } from '../../components/message-print-settings/message-print-settings';
 import { PrintSettingsStorageService } from '../../services/print-settings-storage.service';
-import { MessagePrintDialogService } from './message-print-dialog.service';
+import { MESSAGE_PRINT_LIMIT, MessagePrintDialogService } from './message-print-dialog.service';
 
 /**
  * The print dialog, drawn by its host: the Messages page, the editor shell and the print reports
@@ -71,9 +71,20 @@ export class MessagePrintDialog {
           params: { report: report.name || report.reportId },
         }
       : {
-          key: 'messages.print.dialog.header',
+          key:
+            this.totalMessageNo() === 1
+              ? 'messages.print.dialog.headerOne'
+              : 'messages.print.dialog.header',
           params: { totalMessageNo: this.totalMessageNo() },
         };
+  });
+
+  /** The counts to name when the list holds more messages than one PDF does; undefined when all fit. */
+  protected readonly truncated = computed(() => {
+    const total = this.totalMessageNo();
+    return this.listMode() && !this.hardcodedReport() && total > MESSAGE_PRINT_LIMIT
+      ? { limit: MESSAGE_PRINT_LIMIT, total }
+      : undefined;
   });
 
   /** Whether Print may be pressed: always with the role in the session domain, else once a report is set. */

@@ -68,7 +68,8 @@ The old _Message Tag_ dialog has been split in two. Adding messages to a tag, re
 choosing tags in the filter now happen in a small picker that opens where you click, with chips
 for private, domain and public tags. Creating, editing and deleting tags happens in _Manage tags…_,
 which you open from the _Actions_ menu of the _Messages_ page. A tag's name cannot be changed once
-it is created, and only an administrator can unlock a locked tag. See
+it is created. You can unlock your own private tags; only an administrator can unlock a locked domain
+or public tag. See
 link:../editor-manual/manual.html#message-tags[Message Tags] in the editor manual.
 
 [#editors-actions-menu]

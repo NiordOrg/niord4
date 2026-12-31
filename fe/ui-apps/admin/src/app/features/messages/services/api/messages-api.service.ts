@@ -203,12 +203,13 @@ export class MessagesApiService {
 
   /**
    * Bulk status transition. The wire field is named `messageId` but carries the
-   * UUID `Message.id` (the backend resolves it via `findByUid`) — never `shortId`.
+   * UUID `Message.id` (the backend resolves it via `findByUid`) — never `shortId`. Answers the
+   * changed messages, in every language, with the ID and the dates a publish gave them.
    */
   updateStatuses(
     updates: readonly { messageId: string; status: MessageStatus }[],
-  ): Observable<void> {
-    return this.http.put<void>(`${this.apiBaseUrl}/messages/update-statuses`, updates);
+  ): Observable<Message[]> {
+    return this.http.put<Message[]>(`${this.apiBaseUrl}/messages/update-statuses`, updates);
   }
 
   /** Messages that reference this one with any of `referenceTypes`, in the given status. */

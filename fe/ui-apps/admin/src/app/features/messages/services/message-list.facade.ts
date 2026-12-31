@@ -38,6 +38,8 @@ interface SearchRequest {
 export interface GroupedMessageEntry {
   readonly message: Message;
   readonly areaHeading?: MessageArea;
+  /** With a heading: the message series of the messages under it, once each. */
+  readonly headingSeriesIds?: readonly string[];
 }
 
 @Injectable({ providedIn: 'root' })
@@ -88,23 +90,21 @@ export class MessageListFacade {
     }
     const result: GroupedMessageEntry[] = [];
     let lastTopAreaId: number | undefined;
+    let seriesIds: string[] = [];
     for (const message of list) {
-      const top = this.topArea(message);
-      if (top) {
-        if (lastTopAreaId !== top.id) {
-          lastTopAreaId = top.id;
-          result.push({ message, areaHeading: top });
-          continue;
-        }
-      } else if (lastTopAreaId !== NO_AREA_SENTINEL_ID) {
-        lastTopAreaId = NO_AREA_SENTINEL_ID;
-        result.push({
-          message,
-          areaHeading: { id: NO_AREA_SENTINEL_ID } as MessageArea,
-        });
-        continue;
+      const areaHeading = this.topArea(message) ?? ({ id: NO_AREA_SENTINEL_ID } as MessageArea);
+      if (lastTopAreaId !== areaHeading.id) {
+        lastTopAreaId = areaHeading.id;
+        // The heading's own list, which the messages that follow under it fill.
+        seriesIds = [];
+        result.push({ message, areaHeading, headingSeriesIds: seriesIds });
+      } else {
+        result.push({ message });
       }
-      result.push({ message });
+      const seriesId = message.messageSeries?.seriesId;
+      if (seriesId && !seriesIds.includes(seriesId)) {
+        seriesIds.push(seriesId);
+      }
     }
     return result;
   });

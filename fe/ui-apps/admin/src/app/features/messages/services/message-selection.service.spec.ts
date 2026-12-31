@@ -102,15 +102,43 @@ describe('MessageSelectionService', () => {
   it('should patch snapshot statuses from a bulk status update', () => {
     service.select(createMessage('m1')); // PUBLISHED
     service.select(createMessage('m2')); // PUBLISHED
-    service.applyStatusUpdates([{ messageId: 'm1', status: 'CANCELLED' }]);
+    service.applyStatusUpdates([{ id: 'm1', status: 'CANCELLED' }]);
     expect(service.selectedMessages()[0].status).toBe('CANCELLED');
     // Untouched entries keep their status.
     expect(service.selectedMessages()[1].status).toBe('PUBLISHED');
   });
 
+  it('takes the ID, the number and the dates a publish gave the message, and keeps its texts', () => {
+    service.select({
+      id: 'm1',
+      status: 'VERIFIED',
+      descs: [{ lang: 'da', title: 'Titel' }],
+    });
+    service.applyStatusUpdates([
+      {
+        id: 'm1',
+        status: 'PUBLISHED',
+        shortId: 'NM-001-26',
+        number: 1,
+        publishDateFrom: '2026-12-31T10:00:00Z',
+        descs: [
+          { lang: 'en', title: 'Title' },
+          { lang: 'da', title: 'Titel' },
+        ],
+      },
+    ]);
+    expect(service.selectedMessages()[0]).toMatchObject({
+      status: 'PUBLISHED',
+      shortId: 'NM-001-26',
+      number: 1,
+      publishDateFrom: '2026-12-31T10:00:00Z',
+      descs: [{ lang: 'da', title: 'Titel' }],
+    });
+  });
+
   it('applyStatusUpdates ignores ids that are not selected and an empty update list', () => {
     service.select(createMessage('m1'));
-    service.applyStatusUpdates([{ messageId: 'not-selected', status: 'DRAFT' }]);
+    service.applyStatusUpdates([{ id: 'not-selected', status: 'DRAFT' }]);
     service.applyStatusUpdates([]);
     expect(service.selectedMessages()[0].status).toBe('PUBLISHED');
     expect(service.selectedCount()).toBe(1);

@@ -5,7 +5,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { provideNiordIcons } from '../../icons/niord-icons';
 import type { MenuItem } from '../../models/menu-item.model';
 import { Menu } from './menu';
-import { MenuTriggerFor } from './menu-trigger.directive';
+import { MENU_CARET_HANDOFF_ATTR, MenuTriggerFor } from './menu-trigger.directive';
 
 @Component({
   imports: [Menu, MenuTriggerFor],
@@ -69,6 +69,56 @@ describe('Menu (app-menu / CDK menu)', () => {
     // Triggering a leaf closes the whole menu (no manual hide needed).
     expect(q('.menu-panel')).toBeNull();
     expect(trigger.getAttribute('aria-expanded')).toBe('false');
+  });
+
+  describe('Escape while the focus is outside the open menu', () => {
+    const escape = () =>
+      new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true });
+
+    it('closes the menu after a field took the caret, and leaves the caret there', async () => {
+      const fixture = await setup([{ label: 'Text' }]);
+      const field = document.createElement('input');
+      field.setAttribute(MENU_CARET_HANDOFF_ATTR, '');
+      document.body.appendChild(field);
+      try {
+        (fixture.nativeElement.querySelector('button') as HTMLButtonElement).click();
+        await fixture.whenStable();
+        field.focus();
+        await new Promise((resolve) => setTimeout(resolve, 5));
+        expect(q('.menu-panel')).not.toBeNull();
+
+        field.dispatchEvent(escape());
+        await fixture.whenStable();
+        expect(q('.menu-panel')).toBeNull();
+        expect(document.activeElement).toBe(field);
+      } finally {
+        field.remove();
+      }
+    });
+
+    it('closes the menu from its own button', async () => {
+      const fixture = await setup([{ label: 'Print' }]);
+      const trigger = fixture.nativeElement.querySelector('button') as HTMLButtonElement;
+      trigger.click();
+      await fixture.whenStable();
+
+      trigger.dispatchEvent(escape());
+      await fixture.whenStable();
+      expect(q('.menu-panel')).toBeNull();
+    });
+
+    it('leaves an Escape that something else answered alone', async () => {
+      const fixture = await setup([{ label: 'Print' }]);
+      const trigger = fixture.nativeElement.querySelector('button') as HTMLButtonElement;
+      trigger.click();
+      await fixture.whenStable();
+
+      const event = escape();
+      event.preventDefault();
+      trigger.dispatchEvent(event);
+      await fixture.whenStable();
+      expect(q('.menu-panel')).not.toBeNull();
+    });
   });
 
   it('a disabled row does not run its command', async () => {

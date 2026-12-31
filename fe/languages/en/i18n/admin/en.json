@@ -3668,6 +3668,8 @@
     "print": {
       "dialog": {
         "header": "Print {{totalMessageNo}} messages",
+        "headerOne": "Print 1 message",
+        "truncated": "The PDF will hold the first {{limit}} of the {{total}} messages. Narrow the search, or select fewer messages, to print the rest.",
         "testHeader": "Test print of {{report}}",
         "close": "Close",
         "print": "Print"
@@ -3702,6 +3704,7 @@
       }
     },
     "tags": {
+      "truncated": "Only the first {{limit}} tags are listed; there may be more. Search by name to find them.",
       "dialog": {
         "header": "Message Tags",
         "filter": {

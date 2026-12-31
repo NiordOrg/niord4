@@ -25,6 +25,7 @@ import {
   SortOrder,
   TagSearchParams,
   TagSortBy,
+  TAG_SEARCH_LIMIT,
   TagsApiService,
 } from '../../services/api/tags-api.service';
 import { LastTagSelectionService } from '../../services/last-tag-selection.service';
@@ -106,11 +107,19 @@ export class MessageTagsDialog {
 
   protected readonly isLoggedIn = this.auth.isAuthenticated;
 
-  // Logged-in users can do everything to a tag EXCEPT remove its lock —
-  // unlocking is reserved for admin/sysadmin.
+  // Logged-in users can do everything to a shared tag EXCEPT remove its lock —
+  // that is reserved for admin/sysadmin.
   protected readonly canUnlock = computed(
     () => this.auth.hasRole('admin')() || this.auth.hasRole('sysadmin')(),
   );
+
+  /**
+   * Whether the user owns the tag. The backend lists a private tag to its owner only, and lets the
+   * owner unlock and delete it whatever its lock.
+   */
+  protected isOwn(tag: MessageTag): boolean {
+    return tag.type === 'PRIVATE';
+  }
 
   /** The stored type of the tag being edited in place (read only while `draft().mode` is 'edit'). */
   private readonly storedType = signal<MessageTagType | null>(null);
@@ -149,6 +158,7 @@ export class MessageTagsDialog {
     sortBy: this.sortBy(),
     sortOrder: this.sortOrder(),
     locked: this.dialog.includeLocked() ? undefined : false,
+    limit: TAG_SEARCH_LIMIT,
   }));
 
   // Shares TagsApiService's param builder — that service method stays for the typeahead/data source,
@@ -179,6 +189,10 @@ export class MessageTagsDialog {
     ),
     computed(() => (this.tagsResource.hasValue() ? this.tagsResource.value() : EMPTY_TAGS)),
   );
+
+  protected readonly tagLimit = TAG_SEARCH_LIMIT;
+  /** Whether the backend may have cut the list: it answered as many tags as it gives at most. */
+  protected readonly truncated = computed(() => this.tags().length >= TAG_SEARCH_LIMIT);
 
   /** The inline editing state (null = nothing being edited). */
   protected readonly draft = signal<DraftState | null>(null);
@@ -401,7 +415,18 @@ export class MessageTagsDialog {
       acceptLabel: this.transloco.translate('messages.tags.dialog.unlockConfirm.accept'),
       rejectLabel: this.transloco.translate('messages.tags.dialog.unlockConfirm.reject'),
       accept: () => {
-        this.api.unlockMessageTag(tag.tagId).subscribe({
+        // The unlock address asks for an administrator; the owner of a private tag unlocks it
+        // with an ordinary change of the tag.
+        const unlocked$ = this.isOwn(tag)
+          ? this.api.updateMessageTag({
+              tagId: tag.tagId,
+              name: tag.name,
+              type: tag.type,
+              locked: false,
+              expiryDate: tag.expiryDate,
+            })
+          : this.api.unlockMessageTag(tag.tagId);
+        unlocked$.subscribe({
           next: () => this.tagsResource.reload(),
           error: () => this.notifications.error('messages.tags.dialog.error'),
         });
