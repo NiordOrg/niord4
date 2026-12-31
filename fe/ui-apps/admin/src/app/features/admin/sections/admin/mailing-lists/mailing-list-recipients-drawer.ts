@@ -22,7 +22,10 @@ import {
 } from '../../../../../shared/components/tabs/tabs';
 import type { Contact } from '../../../services/api/contacts-api.service';
 import type { User } from '../../../services/api/users-api.service';
-import { MailingListsApiService } from '../../../services/api/mailing-lists-api.service';
+import {
+  MailingListsApiService,
+  type RecipientPartition,
+} from '../../../services/api/mailing-lists-api.service';
 import {
   RecipientTransfer,
   type RecipientSelection,
@@ -47,6 +50,24 @@ const selectionKeyJson = (selection: RecipientSelection): string =>
 
 const NO_RECIPIENTS: RecipientSelection = { selected: [], available: [] };
 const NO_RECIPIENTS_KEY = selectionKeyJson(NO_RECIPIENTS);
+
+/** `stored`, with each recipient moved in the drawer (from `sent` to `shown`) where it was moved to. */
+function withLaterMoves(
+  stored: RecipientSelection,
+  sent: RecipientSelection,
+  shown: RecipientSelection,
+): RecipientSelection {
+  const sentKeys = new Set(sent.selected.map((item) => item.key));
+  const shownKeys = new Set(shown.selected.map((item) => item.key));
+  const storedKeys = new Set(stored.selected.map((item) => item.key));
+  const isSelected = ({ key }: TransferItem): boolean =>
+    sentKeys.has(key) === shownKeys.has(key) ? storedKeys.has(key) : shownKeys.has(key);
+  const all = [...stored.selected, ...stored.available];
+  return {
+    selected: all.filter(isSelected),
+    available: all.filter((item) => !isSelected(item)),
+  };
+}
 
 /**
  * Manage-recipients drawer: Users and Contacts tabs, each a dual-list transfer with its OWN Save
@@ -118,16 +139,7 @@ export class MailingListRecipientsDrawer {
     this.reset();
     const users = this.api.getRecipientUsers(mailingListId).subscribe({
       next: (partition) => {
-        this.usersByKey = new Map(
-          [...partition.selectedRecipients, ...partition.availableRecipients].map((user) => [
-            user.username,
-            user,
-          ]),
-        );
-        const selection: RecipientSelection = {
-          selected: partition.selectedRecipients.map(userItem),
-          available: partition.availableRecipients.map(userItem),
-        };
+        const selection = this.takeUsers(partition);
         this.usersSelection.set(selection);
         this.usersBaseline.set(selectionKeyJson(selection));
       },
@@ -135,16 +147,7 @@ export class MailingListRecipientsDrawer {
     });
     const contacts = this.api.getRecipientContacts(mailingListId).subscribe({
       next: (partition) => {
-        this.contactsByKey = new Map(
-          [...partition.selectedRecipients, ...partition.availableRecipients].map((contact) => [
-            contact.email,
-            contact,
-          ]),
-        );
-        const selection: RecipientSelection = {
-          selected: partition.selectedRecipients.map(contactItem),
-          available: partition.availableRecipients.map(contactItem),
-        };
+        const selection = this.takeContacts(partition);
         this.contactsSelection.set(selection);
         this.contactsBaseline.set(selectionKeyJson(selection));
       },
@@ -154,6 +157,39 @@ export class MailingListRecipientsDrawer {
     reads.add(users);
     reads.add(contacts);
     return reads;
+  }
+
+  private takeUsers(partition: RecipientPartition<User>): RecipientSelection {
+    const { selectedRecipients, availableRecipients } = partition;
+    this.usersByKey = new Map(
+      [...selectedRecipients, ...availableRecipients].map((user) => [user.username, user]),
+    );
+    return {
+      selected: selectedRecipients.map(userItem),
+      available: availableRecipients.map(userItem),
+    };
+  }
+
+  private takeContacts(partition: RecipientPartition<Contact>): RecipientSelection {
+    const { selectedRecipients, availableRecipients } = partition;
+    this.contactsByKey = new Map(
+      [...selectedRecipients, ...availableRecipients].map((contact) => [contact.email, contact]),
+    );
+    return {
+      selected: selectedRecipients.map(contactItem),
+      available: availableRecipients.map(contactItem),
+    };
+  }
+
+  /** A recipient deleted since the drawer was opened is not stored, and is named. */
+  private tellSaved(savedKey: string, missing: readonly { readonly email: string }[]): void {
+    if (missing.length === 0) {
+      this.notifications.success(savedKey);
+    } else {
+      this.notifications.warn('admin.mailingLists.recipients.savedWithout', {
+        recipients: missing.map((recipient) => recipient.email).join(', '),
+      });
+    }
   }
 
   /** Nothing of the list shown before stays: no recipients, no baseline and no save in flight. */
@@ -180,13 +216,19 @@ export class MailingListRecipientsDrawer {
     const opening = this.opening;
     this.savingUsers.set(true);
     this.api.updateRecipientUsers(list.mailingListId, users).subscribe({
-      next: () => {
+      next: (partition) => {
         if (opening === this.opening) {
           this.savingUsers.set(false);
-          // What was sent, not what is shown: a change made since is still unsaved.
-          this.usersBaseline.set(selectionKeyJson(selection));
+          // What was stored, with what was moved since the save was sent: that is still unsaved.
+          const stored = this.takeUsers(partition);
+          this.usersSelection.update((shown) => withLaterMoves(stored, selection, shown));
+          this.usersBaseline.set(selectionKeyJson(stored));
         }
-        this.notifications.success('admin.mailingLists.recipients.savedUsers');
+        const kept = new Set(partition.selectedRecipients.map((user) => user.username));
+        this.tellSaved(
+          'admin.mailingLists.recipients.savedUsers',
+          users.filter((user) => !kept.has(user.username)),
+        );
         this.saved.emit();
       },
       error: () => {
@@ -206,12 +248,21 @@ export class MailingListRecipientsDrawer {
     const opening = this.opening;
     this.savingContacts.set(true);
     this.api.updateRecipientContacts(list.mailingListId, contacts).subscribe({
-      next: () => {
+      next: (partition) => {
         if (opening === this.opening) {
           this.savingContacts.set(false);
-          this.contactsBaseline.set(selectionKeyJson(selection));
+          // What was stored, with what was moved since the save was sent: that is still unsaved.
+          const stored = this.takeContacts(partition);
+          this.contactsSelection.update((shown) => withLaterMoves(stored, selection, shown));
+          this.contactsBaseline.set(selectionKeyJson(stored));
         }
-        this.notifications.success('admin.mailingLists.recipients.savedContacts');
+        const kept = new Set(
+          partition.selectedRecipients.map((contact) => contact.id ?? contact.email),
+        );
+        this.tellSaved(
+          'admin.mailingLists.recipients.savedContacts',
+          contacts.filter((contact) => !kept.has(contact.id ?? contact.email)),
+        );
         this.saved.emit();
       },
       error: () => {

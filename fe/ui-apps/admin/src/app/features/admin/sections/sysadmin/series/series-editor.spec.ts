@@ -400,6 +400,7 @@ describe('SeriesEditor', () => {
     expectLateSaveKeepsToItsEntry(
       { editor, httpTesting, show },
       { mode: 'edit', series: NW_YEARLY },
+      NW_YEARLY.seriesId,
     );
   });
 });

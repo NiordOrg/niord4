@@ -4,6 +4,8 @@ import { type ComponentFixture, TestBed } from '@angular/core/testing';
 import { By } from '@angular/platform-browser';
 import { expect, vi } from 'vitest';
 
+import { NotificationService } from '../../core/notifications/notification.service';
+
 /** What every editor that saves one entry has; `saveDisabled` is replaced, so no form is filled. */
 interface EntryEditor {
   readonly saved: OutputRef<unknown>;
@@ -19,7 +21,8 @@ interface EntryPage {
 
 /**
  * An editor closed while its save runs, and opened again on another entry: the late answer names the
- * entry it was about, and a late refusal does not end the save of the open entry.
+ * entry it was about, and a late refusal does not end the save of the open entry. `entry` is the
+ * name the notice of a late refusal gives the entry; an editor whose notice names none leaves it out.
  */
 export function expectLateSaveKeepsToItsEntry<M extends object | undefined>(
   ctx: {
@@ -28,6 +31,7 @@ export function expectLateSaveKeepsToItsEntry<M extends object | undefined>(
     readonly show: (model: M) => void;
   },
   model: NonNullable<NoInfer<M>>,
+  entry?: string,
 ): void {
   const editor = ctx.editor as EntryEditor;
   const show = (): M => {
@@ -40,6 +44,9 @@ export function expectLateSaveKeepsToItsEntry<M extends object | undefined>(
   const saved: unknown[] = [];
   editor.saved.subscribe((opened) => saved.push(opened));
   editor.saveDisabled = () => false;
+  const error = vi.spyOn(TestBed.inject(NotificationService), 'error');
+  const refuse = (request: ReturnType<typeof sent>) =>
+    request.flush({}, { status: 500, statusText: 'Server Error' });
 
   show();
   editor.save();
@@ -48,8 +55,14 @@ export function expectLateSaveKeepsToItsEntry<M extends object | undefined>(
   expect(editor.saving()).toBe(false);
   editor.save();
   const own = sent();
-  refused.flush({}, { status: 500, statusText: 'Server Error' });
+  refuse(refused);
   expect(editor.saving()).toBe(true);
+  if (entry !== undefined) {
+    expect(error).toHaveBeenCalledExactlyOnceWith('admin.shell.aboutEntry', {
+      entry,
+      notice: expect.stringMatching(/^admin\..*Error$/),
+    });
+  }
   own.flush({});
   expect(saved.at(-1)).toBe(second);
 
@@ -59,6 +72,12 @@ export function expectLateSaveKeepsToItsEntry<M extends object | undefined>(
   show();
   late.flush({});
   expect(saved.at(-1)).toBe(third);
+
+  // The entry on the screen needs no name.
+  editor.save();
+  refuse(sent());
+  expect(error).toHaveBeenCalledTimes(2);
+  expect(error.mock.lastCall?.[0]).toMatch(/Error$/);
   // What the editor reads for itself on an opening is not what this is about.
   ctx.httpTesting.match((request) => request.method === 'GET');
 }

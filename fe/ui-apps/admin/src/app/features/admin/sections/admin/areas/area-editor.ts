@@ -43,7 +43,7 @@ import {
   AreasAdminApiService,
   type MessageSortingType,
 } from '../../../services/api/areas-admin-api.service';
-import { notifyRefusal } from '../../../utils/notify-refusal';
+import { RefusalNoticeService } from '../../../services/refusal-notice.service';
 
 export interface AreaEditorModel {
   readonly mode: 'add' | 'edit';
@@ -111,6 +111,7 @@ const EMPTY: AreaFormModel = {
 export class AreaEditor {
   private readonly api = inject(AreasAdminApiService);
   private readonly notifications = inject(NotificationService);
+  private readonly refusals = inject(RefusalNoticeService);
   private readonly config = inject(APP_CONFIG);
   private readonly domain = inject(DomainFacade);
   private readonly language = inject(LanguageService);
@@ -328,11 +329,11 @@ export class AreaEditor {
       error: (error: unknown) => {
         // Another entry opened since has a save of its own.
         if (this.model() === model) this.saving.set(false);
-        notifyRefusal(
-          this.notifications,
+        this.refusals.tell(
           error,
           'admin.areas.toast.saveRefused',
           'admin.areas.toast.saveError',
+          this.model() === model ? undefined : descs[0]?.name,
         );
       },
     });

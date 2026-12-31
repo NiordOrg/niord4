@@ -235,6 +235,47 @@ describe('UserEditor', () => {
     expect(editor.memberIds()).toEqual(new Set(['list-a']));
   });
 
+  it('a double click on a mailing list is one change, and a later click is sent', () => {
+    const { fixture, host, httpTesting } = setup();
+    host.model.set({ mode: 'edit', user: PERSISTED });
+    fixture.detectChanges();
+    flushEditOpens(httpTesting);
+    const editor = editorOf(fixture);
+    const url = '/rest/mailing-lists/mailing-list/list-a/update-status';
+    const join = { list: { mailingListId: 'list-a' }, recipient: true };
+
+    editor.onMembershipToggle(join);
+    editor.onMembershipToggle(join);
+    httpTesting.expectOne(url).flush(true);
+    httpTesting.expectOne('/rest/mailing-lists/search?username=alice').flush([]);
+
+    editor.onMembershipToggle({ ...join, recipient: false });
+    httpTesting.expectOne(url).flush('down', { status: 502, statusText: 'Bad Gateway' });
+    editor.onMembershipToggle(join);
+    httpTesting.expectOne(url).flush(true);
+    httpTesting.expectOne('/rest/mailing-lists/search?username=alice').flush([]);
+  });
+
+  it('a mailing list change that fails says that it was not made, with the reason', () => {
+    const { fixture, host, httpTesting, toasts } = setup();
+    host.model.set({ mode: 'edit', user: PERSISTED });
+    fixture.detectChanges();
+    flushEditOpens(httpTesting);
+    const editor = editorOf(fixture);
+    const toggle = () => {
+      editor.onMembershipToggle({ list: { mailingListId: 'list-a' }, recipient: true });
+      return httpTesting.expectOne('/rest/mailing-lists/mailing-list/list-a/update-status');
+    };
+
+    const detail = 'Somebody saved this at the same time; reload it and save again';
+    toggle().flush({ status: 409, detail }, { status: 409, statusText: 'Conflict' });
+    toggle().flush('down', { status: 502, statusText: 'Bad Gateway' });
+    expect(toasts).toEqual([
+      { kind: 'error', key: 'admin.users.toast.membershipRefused', params: { detail } },
+      { kind: 'error', key: 'admin.users.toast.saveError', params: undefined },
+    ]);
+  });
+
   it('multi-open reuse leaks nothing across users', () => {
     const { fixture, host, httpTesting } = setup();
     host.model.set({ mode: 'edit', user: PERSISTED });
@@ -404,6 +445,29 @@ describe('UserEditor', () => {
         },
       ]);
       // No reload of the user's groups follows (afterEach verifies no request is left)
+    });
+
+    it('a double click on Join or on the bin is one change', () => {
+      const { fixture, host, httpTesting, toasts } = setup();
+      host.model.set({ mode: 'edit', user: PERSISTED });
+      fixture.detectChanges();
+      flushEditOpens(httpTesting);
+      const editor = editorOf(fixture);
+      const url = '/rest/users/kc-user/kc-1/kc-groups';
+
+      editor.onGroupSelected(GROUP);
+      editor.joinSelectedGroup();
+      editor.joinSelectedGroup();
+      httpTesting.expectOne(`${url}/g-1`).flush(null);
+      httpTesting.expectOne(url).flush([GROUP]);
+      editor.leaveGroup(GROUP);
+      editor.leaveGroup(GROUP);
+      httpTesting.expectOne(`${url}/g-1`).flush(null);
+      httpTesting.expectOne(url).flush([]);
+      expect(toasts.map((toast) => toast.key)).toEqual([
+        'admin.users.toast.joinedGroup',
+        'admin.users.toast.leftGroup',
+      ]);
     });
 
     it('a join Keycloak could not be reached for toasts its sentence', () => {
@@ -681,6 +745,32 @@ describe('UserEditor', () => {
       next.flush(true);
       ctx.httpTesting.expectOne(listsUrl('bob')).flush([{ mailingListId: 'list-new' }]);
       expect(editor.memberIds()).toEqual(new Set(['list-new']));
+    });
+
+    it('a list change of the first user that is refused late names that user', () => {
+      const ctx = setup();
+      const editor = openAlice(ctx);
+      const url = '/rest/mailing-lists/mailing-list/list-new/update-status';
+      const join = { list: { mailingListId: 'list-new' }, recipient: true };
+      editor.onMembershipToggle(join);
+      const first = ctx.httpTesting.expectOne(url);
+      openBob(ctx);
+      // The change of the first user holds up none of the open one.
+      editor.onMembershipToggle(join);
+      const second = ctx.httpTesting.expectOne(url);
+
+      first.flush({ status: 409, detail: 'Not now' }, { status: 409, statusText: 'Conflict' });
+      expect(ctx.toasts).toEqual([
+        {
+          kind: 'error',
+          key: 'admin.shell.aboutEntry',
+          params: { entry: 'alice', notice: 'admin.users.toast.membershipRefused' },
+        },
+      ]);
+      editor.onMembershipToggle(join);
+      ctx.httpTesting.expectNone(url);
+      second.flush(true);
+      ctx.httpTesting.expectOne(listsUrl('bob')).flush([{ mailingListId: 'list-new' }]);
     });
 
     it('a change of the first user that is refused late is still told', () => {

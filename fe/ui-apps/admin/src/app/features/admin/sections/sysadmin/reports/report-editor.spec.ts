@@ -36,7 +36,8 @@ interface EditorInternals {
   save: () => void;
   saving: () => boolean;
   saveDisabled: () => boolean;
-  propertiesInvalid: () => boolean;
+  propertiesError: () => string | undefined;
+  paramsError: () => string | undefined;
 }
 
 function setup() {
@@ -144,13 +145,38 @@ describe('ReportEditor', () => {
     expect(editor.saveDisabled()).toBe(false); // valid so far
 
     editor.form.properties().value.set('{ not json');
-    expect(editor.propertiesInvalid()).toBe(true);
+    expect(editor.propertiesError()).toBe('admin.reports.field.jsonError');
     expect(editor.saveDisabled()).toBe(true);
 
     editor.form.properties().value.set('{ "a": 1 }');
-    expect(editor.propertiesInvalid()).toBe(false);
+    expect(editor.propertiesError()).toBeUndefined();
     expect(editor.saveDisabled()).toBe(false);
   });
+
+  it.each(['properties', 'params'] as const)(
+    '%s that are JSON but no object block Save and say so under the field',
+    (field) => {
+      const { fixture, host } = setup();
+      host.model.set(ADD_MODEL);
+      fixture.detectChanges();
+      const editor = editorOf(fixture);
+      fillRequired(editor, fixture);
+      const error = () => (field === 'params' ? editor.paramsError() : editor.propertiesError());
+
+      for (const text of ['[1]', '5', '"x"', 'true']) {
+        editor.form[field]().value.set(text);
+        expect(editor.saveDisabled(), text).toBe(true);
+        expect(error(), text).toBe('admin.reports.field.jsonNoObject');
+      }
+      fixture.detectChanges();
+      expect(document.body.textContent).toContain('admin.reports.field.jsonNoObject');
+      for (const text of ['{ "a": [1] }', 'null', '']) {
+        editor.form[field]().value.set(text);
+        expect(error(), text).toBeUndefined();
+        expect(editor.saveDisabled(), text).toBe(false);
+      }
+    },
+  );
 
   it('add saves via POST with parsed JSON and flattened domains', () => {
     const { fixture, host, httpTesting } = setup();
@@ -211,6 +237,10 @@ describe('ReportEditor', () => {
       host.model.set(model);
       fixture.detectChanges();
     };
-    expectLateSaveKeepsToItsEntry({ editor, httpTesting, show }, ADD_MODEL);
+    expectLateSaveKeepsToItsEntry(
+      { editor, httpTesting, show },
+      { ...ADD_MODEL, report: { ...ADD_MODEL.report, reportId: 'r1' } },
+      'r1',
+    );
   });
 });

@@ -24,7 +24,7 @@ import { CategoriesField } from '../../../../messages/components/categories-fiel
 import { MessageSeriesField } from '../../../../messages/components/message-series-field/message-series-field';
 import type { AdminDomain } from '../../../models/admin-domain.model';
 import { DomainsAdminApiService } from '../../../services/api/domains-admin-api.service';
-import { notifyRefusal } from '../../../utils/notify-refusal';
+import { RefusalNoticeService } from '../../../services/refusal-notice.service';
 import {
   MESSAGE_SORT_ORDER_OPTIONS,
   ZOOM_MAX,
@@ -97,6 +97,7 @@ export class DomainEditor {
   private readonly api = inject(DomainsAdminApiService);
   private readonly facade = inject(DomainsFacade);
   private readonly notifications = inject(NotificationService);
+  private readonly refusals = inject(RefusalNoticeService);
   private readonly transloco = inject(TranslocoService);
   private readonly language = inject(LanguageService);
 
@@ -255,11 +256,11 @@ export class DomainEditor {
       error: (error: unknown) => {
         // Another entry opened since has a save of its own.
         if (this.model() === model) this.saving.set(false);
-        notifyRefusal(
-          this.notifications,
+        this.refusals.tell(
           error,
           'admin.domains.toast.saveRefused',
           'admin.domains.toast.saveError',
+          this.model() === model ? undefined : domain.domainId,
         );
       },
     });

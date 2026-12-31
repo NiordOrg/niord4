@@ -32,6 +32,7 @@ import {
   MailingListsApiService,
 } from '../../../services/api/mailing-lists-api.service';
 import { Group, User, UsersApiService } from '../../../services/api/users-api.service';
+import { RefusalNoticeService } from '../../../services/refusal-notice.service';
 import { MailingListMembershipPanel, MembershipToggle } from './mailing-list-membership-panel';
 
 export interface UserEditorModel {
@@ -121,6 +122,7 @@ export class UserEditor {
   private readonly api = inject(UsersApiService);
   private readonly mailingListsApi = inject(MailingListsApiService);
   private readonly notifications = inject(NotificationService);
+  private readonly refusals = inject(RefusalNoticeService);
 
   /** `undefined` = closed; the page owns visibility. */
   readonly model = input.required<UserEditorModel | undefined>();
@@ -156,6 +158,11 @@ export class UserEditor {
   });
   /** Mailing-list membership ids — `undefined` while the lookup is in flight. */
   protected readonly memberIds = signal<ReadonlySet<string> | undefined>(undefined);
+
+  /** The lists a Join or Leave runs for; a second click would cross the first and be refused. */
+  protected readonly busyLists = signal<ReadonlySet<string>>(new Set());
+  /** A Join or Leave of a group runs. */
+  protected readonly groupBusy = signal(false);
 
   /** The newest read of the open user's groups, and of its mailing lists. */
   private groupsRead?: Subscription;
@@ -231,6 +238,8 @@ export class UserEditor {
     this.selectedGroup.set(undefined);
     this.userGroups.set(undefined);
     this.memberIds.set(undefined);
+    this.busyLists.set(new Set());
+    this.groupBusy.set(false);
     this.saving.set(false);
     if (model.mode === 'edit') {
       this.loadUserGroups(user.keycloakId);
@@ -275,29 +284,38 @@ export class UserEditor {
   protected joinSelectedGroup(): void {
     const model = this.model();
     const group = this.selectedGroup();
-    if (!model || !group) return;
+    if (!model || !group || this.groupBusy()) return;
+    this.groupBusy.set(true);
     this.api.joinGroup(model.user.keycloakId, String(group.id)).subscribe({
       next: () => {
+        this.groupAnswered(model);
         this.notifications.success('admin.users.toast.joinedGroup');
         if (this.showsUser(model.user)) {
           this.selectedGroup.set(undefined);
           this.loadUserGroups(model.user.keycloakId);
         }
       },
-      error: (error: unknown) => this.groupChangeFailed(error),
+      error: (error: unknown) => this.groupChangeFailed(model, error),
     });
   }
 
   protected leaveGroup(group: Group): void {
     const model = this.model();
-    if (!model) return;
+    if (!model || this.groupBusy()) return;
+    this.groupBusy.set(true);
     this.api.leaveGroup(model.user.keycloakId, String(group.id)).subscribe({
       next: () => {
+        this.groupAnswered(model);
         this.notifications.success('admin.users.toast.leftGroup');
         if (this.showsUser(model.user)) this.loadUserGroups(model.user.keycloakId);
       },
-      error: (error: unknown) => this.groupChangeFailed(error),
+      error: (error: unknown) => this.groupChangeFailed(model, error),
     });
+  }
+
+  /** A group change made in the opening `model` was answered; another opening has its own. */
+  private groupAnswered(model: UserEditorModel): void {
+    if (this.model() === model) this.groupBusy.set(false);
   }
 
   /**
@@ -305,7 +323,8 @@ export class UserEditor {
    * above the caller's own roles, or Keycloak refused), 404 (no such user or group) or 502 (Keycloak
    * failed or could not be reached) with a sentence saying which, shown when it is there.
    */
-  private groupChangeFailed(error: unknown): void {
+  private groupChangeFailed(model: UserEditorModel, error: unknown): void {
+    this.groupAnswered(model);
     const detail = problemDetail(error);
     if (detail === undefined) {
       this.notifications.error('admin.users.toast.groupError');
@@ -317,15 +336,30 @@ export class UserEditor {
   /** Membership toggle — toast-QUIET on success; the flags re-resolve. */
   protected onMembershipToggle(toggle: MembershipToggle): void {
     const model = this.model();
-    if (!model) return;
-    this.mailingListsApi
-      .updateUserStatus(toggle.list.mailingListId, model.user, toggle.recipient)
-      .subscribe({
-        next: () => {
-          if (this.showsUser(model.user)) this.loadMemberships(model.user.username);
-        },
-        error: () => this.notifications.error('admin.users.toast.membershipError'),
-      });
+    const listId = toggle.list.mailingListId;
+    if (!model || this.busyLists().has(listId)) return;
+    this.busyLists.update((ids) => new Set(ids).add(listId));
+    this.mailingListsApi.updateUserStatus(listId, model.user, toggle.recipient).subscribe({
+      next: () => {
+        this.listAnswered(model, listId);
+        if (this.showsUser(model.user)) this.loadMemberships(model.user.username);
+      },
+      error: (error: unknown) => {
+        this.listAnswered(model, listId);
+        this.refusals.tell(
+          error,
+          'admin.users.toast.membershipRefused',
+          'admin.users.toast.saveError',
+          this.showsUser(model.user) ? undefined : model.user.username,
+        );
+      },
+    });
+  }
+
+  /** The change of `listId` made in the opening `model` was answered; another opening has its own. */
+  private listAnswered(model: UserEditorModel, listId: string): void {
+    if (this.model() !== model) return;
+    this.busyLists.update((ids) => new Set([...ids].filter((id) => id !== listId)));
   }
 
   protected save(): void {

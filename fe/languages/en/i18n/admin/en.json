@@ -513,7 +513,8 @@
     },
     "shell": {
       "overview": "Overview",
-      "batchBadgeTooltip": "{{count}} running batch jobs"
+      "batchBadgeTooltip": "{{count}} running batch jobs",
+      "aboutEntry": "About '{{entry}}': {{notice}}"
     },
     "import": {
       "fileLabel": "File",
@@ -1209,7 +1210,8 @@
         "domainsPlaceholder": "All domains",
         "properties": "Read-only Properties (JSON)",
         "params": "Default Parameters (JSON)",
-        "jsonError": "Invalid JSON"
+        "jsonError": "Invalid JSON",
+        "jsonNoObject": "The JSON must be an object, in curly brackets"
       },
       "test": {
         "legend": "Test Report",
@@ -1936,6 +1938,7 @@
         "deleteError": "User operation failed",
         "groupsError": "The user's groups could not be loaded",
         "membershipError": "The mailing-list memberships could not be loaded",
+        "membershipRefused": "The membership was not changed: {{detail}}",
         "joinedGroup": "User joined group",
         "leftGroup": "User left group",
         "groupError": "User operation failed",
@@ -2156,6 +2159,7 @@
         "close": "Close",
         "savedUsers": "User recipients saved",
         "savedContacts": "Contact recipients saved",
+        "savedWithout": "Saved without these recipients, who no longer exist: {{recipients}}",
         "saveError": "Error saving recipients",
         "loadError": "Error loading recipients"
       },

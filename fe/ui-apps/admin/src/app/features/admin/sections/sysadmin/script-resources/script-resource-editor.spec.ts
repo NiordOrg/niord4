@@ -170,6 +170,10 @@ describe('ScriptResourceEditor', () => {
       host.model.set(model);
       fixture.detectChanges();
     };
-    expectLateSaveKeepsToItsEntry({ editor, httpTesting, show }, addModel('FM'));
+    expectLateSaveKeepsToItsEntry(
+      { editor, httpTesting, show },
+      { mode: 'add', resource: { type: 'FM', path: 'mails/new.ftl', content: '' } },
+      'mails/new.ftl',
+    );
   });
 });

@@ -363,6 +363,7 @@ describe('MailingListEditor', () => {
     expectLateSaveKeepsToItsEntry(
       { editor, httpTesting, show },
       { mode: 'edit', mailingList: { mailingListId: 'nm', active: true, descs: [] } },
+      'nm',
     );
   });
 });

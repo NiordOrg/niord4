@@ -35,7 +35,7 @@ import {
 } from '../../../models/admin-message-series.model';
 import { MessageSeriesAdminApiService } from '../../../services/api/message-series-admin-api.service';
 import { EDITOR_FIELD_CANDIDATES } from '../../../utils/editor-field-candidates';
-import { notifyRefusal } from '../../../utils/notify-refusal';
+import { RefusalNoticeService } from '../../../services/refusal-notice.service';
 import { NextNumberPopover } from './next-number-popover';
 import {
   buildSeriesPayload,
@@ -117,6 +117,7 @@ export class SeriesEditor {
   private readonly api = inject(MessageSeriesAdminApiService);
   private readonly facade = inject(SeriesFacade);
   private readonly notifications = inject(NotificationService);
+  private readonly refusals = inject(RefusalNoticeService);
   private readonly transloco = inject(TranslocoService);
   private readonly language = inject(LanguageService);
   private readonly localeFormat = inject(LocaleFormatService);
@@ -334,11 +335,11 @@ export class SeriesEditor {
       error: (error: unknown) => {
         // Another entry opened since has a save of its own.
         if (this.model() === model) this.saving.set(false);
-        notifyRefusal(
-          this.notifications,
+        this.refusals.tell(
           error,
           'admin.series.toast.saveRefused',
           'admin.series.toast.saveError',
+          this.model() === model ? undefined : series.seriesId,
         );
       },
     });

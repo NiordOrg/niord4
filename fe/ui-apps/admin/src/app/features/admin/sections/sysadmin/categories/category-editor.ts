@@ -30,7 +30,7 @@ import {
 } from '../../../services/api/categories-admin-api.service';
 import { LocalizedTextInput } from '../../../components/localized-text-input/localized-text-input';
 import { EDITOR_FIELD_CANDIDATES } from '../../../utils/editor-field-candidates';
-import { notifyRefusal } from '../../../utils/notify-refusal';
+import { RefusalNoticeService } from '../../../services/refusal-notice.service';
 import { CategoryTemplateResultDialog } from './category-template-result-dialog';
 
 export interface CategoryEditorModel {
@@ -101,6 +101,7 @@ const EMPTY: CategoryFormModel = {
 export class CategoryEditor {
   private readonly api = inject(CategoriesAdminApiService);
   private readonly notifications = inject(NotificationService);
+  private readonly refusals = inject(RefusalNoticeService);
   private readonly language = inject(LanguageService);
 
   /** `undefined` = nothing selected (empty pane); the page owns which category is being edited. */
@@ -260,11 +261,11 @@ export class CategoryEditor {
       error: (error: unknown) => {
         // Another entry opened since has a save of its own.
         if (this.model() === model) this.saving.set(false);
-        notifyRefusal(
-          this.notifications,
+        this.refusals.tell(
           error,
           'admin.categories.toast.saveRefused',
           'admin.categories.toast.saveError',
+          this.model() === model ? undefined : category.descs?.[0]?.name,
         );
       },
     });

@@ -1,3 +1,4 @@
+import { HttpErrorResponse } from '@angular/common/http';
 import { TestBed } from '@angular/core/testing';
 import { of, Subject } from 'rxjs';
 import { describe, expect, it, vi } from 'vitest';
@@ -21,6 +22,8 @@ import { AreasFacade } from './areas.facade';
 
 interface PageInternals {
   onMoveRefused: () => void;
+  moveSibling: (moveUp: boolean) => void;
+  editorDirty: { (): boolean; set: (dirty: boolean) => void };
   editorModel: () => AreaEditorModel | undefined;
   addDisabled: () => boolean;
   select: (node: AreaRef) => void;
@@ -33,9 +36,9 @@ interface PageInternals {
   cogItems: () => { label?: string; separator?: boolean; command?: () => void }[];
 }
 
-function setup(auth: { sysadmin?: boolean } = {}) {
+function setup(auth: { sysadmin?: boolean } = {}, areas: readonly AreaRef[] = []) {
   const facadeStub = {
-    areas: () => [] as readonly AreaRef[],
+    areas: () => areas,
     loading: () => false,
     error: () => false,
     refresh: () => undefined,
@@ -46,6 +49,9 @@ function setup(auth: { sysadmin?: boolean } = {}) {
   const answers = new Map<number, Subject<AdminArea>>();
   /** The answer of a delete or a move. */
   const changed = new Subject<unknown>();
+  const moveArea = vi.fn(() => changed);
+  /** The moves up and down as they were sent, each with its answer. */
+  const sorts: { id: number; moveUp: boolean; answer: Subject<unknown> }[] = [];
   const notifications = { success: vi.fn(), error: vi.fn() };
   const openTicketed = vi.fn(() => Promise.resolve());
   TestBed.configureTestingModule({
@@ -59,7 +65,12 @@ function setup(auth: { sysadmin?: boolean } = {}) {
           uploadUrl: () => '/x',
           recomputeTreeSortOrder,
           delete: () => changed,
-          moveArea: () => changed,
+          moveArea,
+          changeSortOrder: (id: number, moveUp: boolean) => {
+            const answer = new Subject<unknown>();
+            sorts.push({ id, moveUp, answer });
+            return answer;
+          },
           getArea: (id: number) => {
             const answer = new Subject<AdminArea>();
             answers.set(id, answer);
@@ -104,6 +115,8 @@ function setup(auth: { sysadmin?: boolean } = {}) {
     notifications,
     answers,
     changed,
+    moveArea,
+    sorts,
     openTicketed,
   };
 }
@@ -265,5 +278,111 @@ describe('AreasPage, an area that has not loaded yet', () => {
     answers.get(1)!.next(full(1));
     changed.next(null);
     expect(page.editorModel()).toBeUndefined();
+  });
+});
+
+describe('AreasPage, a move with unsaved text in the editor', () => {
+  const node = (id: number, children: readonly AreaRef[] = []) =>
+    ({ id, descs: [], children }) as unknown as AreaRef;
+  /** As the server sends an area without sub-areas: no `children` at all. */
+  const leaf = (id: number) => ({ id, descs: [] }) as unknown as AreaRef;
+  /** Area 1 holds area 2, area 3 stands beside them, and area 2 is open with text typed in it. */
+  function openTyped() {
+    const ctx = setup({}, [node(1, [node(2)]), leaf(3)]);
+    ctx.page.select(node(2));
+    ctx.answers.get(2)!.next({ id: 2, active: true, descs: [] });
+    ctx.page.editorDirty.set(true);
+    return ctx;
+  }
+  /** Answers the open question, as the mounted dialog does. */
+  function answer(confirm: ConfirmService, yes: boolean): void {
+    const asked = confirm.active()!;
+    confirm.dismiss();
+    if (yes) asked.accept();
+    else asked.reject?.();
+  }
+
+  it.each([
+    { what: 'the area being edited', movedId: 2 },
+    { what: 'a parent of the area being edited', movedId: 1 },
+  ])('asks before $what is moved, then about the move', ({ movedId }) => {
+    const { page, confirm, moveArea, changed } = openTyped();
+
+    page.onNodeMoved({ movedId, targetParentId: 3 });
+    expect(confirm.active()?.header).toBe('shared.discard.header');
+    answer(confirm, true);
+    expect(confirm.active()?.header).toBe('admin.areas.confirmMove.header');
+    expect(page.editorModel()?.area.id).toBe(2);
+    expect(moveArea).not.toHaveBeenCalled();
+
+    answer(confirm, true);
+    expect(moveArea).toHaveBeenCalledExactlyOnceWith(movedId, 3);
+    changed.next(null);
+    expect(page.editorModel()).toBeUndefined();
+    expect(page.editorDirty()).toBe(false);
+  });
+
+  it('a No to either question moves nothing and keeps the text', () => {
+    const { page, confirm, moveArea } = openTyped();
+
+    page.onNodeMoved({ movedId: 2, targetParentId: 3 });
+    answer(confirm, false);
+    expect(confirm.active()).toBeUndefined();
+
+    page.onNodeMoved({ movedId: 2, targetParentId: 3 });
+    answer(confirm, true);
+    answer(confirm, false);
+    expect(moveArea).not.toHaveBeenCalled();
+    expect(page.editorModel()?.area.id).toBe(2);
+    expect(page.editorDirty()).toBe(true);
+  });
+
+  it('a move of another area asks about the move alone, and the text stays', () => {
+    const { page, confirm, changed } = openTyped();
+
+    page.onNodeMoved({ movedId: 3, targetParentId: null });
+    expect(confirm.active()?.header).toBe('admin.areas.confirmMove.header');
+    answer(confirm, true);
+    changed.next(null);
+    expect(page.editorModel()?.area.id).toBe(2);
+    expect(page.editorDirty()).toBe(true);
+  });
+});
+
+describe('AreasPage, move up and down', () => {
+  function openArea() {
+    const ctx = setup();
+    ctx.page.select({ id: 1, descs: [] } as unknown as AreaRef);
+    return ctx;
+  }
+
+  it('two quick clicks are two moves, the second sent when the first is answered', () => {
+    const { page, sorts, notifications } = openArea();
+    page.moveSibling(true);
+    page.moveSibling(true);
+    expect(sorts).toHaveLength(1);
+
+    sorts[0].answer.next(true);
+    sorts[0].answer.complete();
+    expect(sorts.map(({ id, moveUp }) => ({ id, moveUp }))).toEqual([
+      { id: 1, moveUp: true },
+      { id: 1, moveUp: true },
+    ]);
+    expect(notifications.error).not.toHaveBeenCalled();
+  });
+
+  it('a refused move says why, and the next click is still sent', () => {
+    const { page, sorts, notifications } = openArea();
+    page.moveSibling(true);
+    page.moveSibling(false);
+
+    const detail = 'Somebody saved this at the same time; reload it and save again';
+    sorts[0].answer.error(new HttpErrorResponse({ status: 409, error: { status: 409, detail } }));
+    expect(notifications.error).toHaveBeenCalledExactlyOnceWith('admin.areas.toast.moveRefused', {
+      detail,
+    });
+    expect(sorts[1]).toMatchObject({ id: 1, moveUp: false });
+    sorts[1].answer.error(new HttpErrorResponse({ status: 500 }));
+    expect(notifications.error).toHaveBeenLastCalledWith('admin.areas.toast.moveError');
   });
 });

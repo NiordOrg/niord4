@@ -153,7 +153,9 @@ The attributes of a print report:
 
 |===
 
-Niord refuses to save while a JSON field is not valid JSON, and says so under the field ("Invalid JSON").
+Niord refuses to save while a JSON field is not valid JSON, and says so under the field ("Invalid JSON"), or while
+it holds other JSON than an object, such as a list or a number ("The JSON must be an object, in curly brackets"). An
+empty field is allowed.
 
 Under the attributes, _Test Report_ lets you try the report. Optionally choose a _Message tag_, and click *Test*:
 the _Print_ dialog opens with this report and the parameters as they are in the editor, and *Print* prints the

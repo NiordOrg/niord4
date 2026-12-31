@@ -254,6 +254,7 @@ describe('DictionaryEntryEditor', () => {
         entry: { id: 1, key: 'k', descs: [] },
         showExtended: false,
       },
+      'k',
     );
   });
 });

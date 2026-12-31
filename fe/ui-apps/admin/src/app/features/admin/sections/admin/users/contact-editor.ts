@@ -25,6 +25,7 @@ import {
 } from '../../../../../shared/components/tabs/tabs';
 import { Contact, ContactsApiService } from '../../../services/api/contacts-api.service';
 import { MailingListsApiService } from '../../../services/api/mailing-lists-api.service';
+import { RefusalNoticeService } from '../../../services/refusal-notice.service';
 import { MailingListMembershipPanel, MembershipToggle } from './mailing-list-membership-panel';
 import { UsersFacade } from './users.facade';
 
@@ -66,6 +67,7 @@ export class ContactEditor {
   private readonly api = inject(ContactsApiService);
   private readonly mailingListsApi = inject(MailingListsApiService);
   private readonly notifications = inject(NotificationService);
+  private readonly refusals = inject(RefusalNoticeService);
   protected readonly facade = inject(UsersFacade);
 
   /** `undefined` = closed; the tab owns visibility. */
@@ -80,6 +82,9 @@ export class ContactEditor {
   protected readonly activeTab = signal<'details' | 'lists'>('details');
   /** Mailing-list membership ids — `undefined` while the lookup is in flight. */
   protected readonly memberIds = signal<ReadonlySet<string> | undefined>(undefined);
+
+  /** The lists a Join or Leave runs for; a second click would cross the first and be refused. */
+  protected readonly busyLists = signal<ReadonlySet<string>>(new Set());
 
   /** The newest read of the open contact's mailing lists. */
   private membershipsRead?: Subscription;
@@ -135,6 +140,7 @@ export class ContactEditor {
     this.form().reset();
     this.activeTab.set('details');
     this.memberIds.set(undefined);
+    this.busyLists.set(new Set());
     this.saving.set(false);
     if (model.mode === 'edit') {
       this.loadMemberships(contact.email);
@@ -161,15 +167,30 @@ export class ContactEditor {
   /** Membership toggle — toast-QUIET on success; the flags re-resolve. */
   protected onMembershipToggle(toggle: MembershipToggle): void {
     const model = this.model();
-    if (!model) return;
-    this.mailingListsApi
-      .updateContactStatus(toggle.list.mailingListId, model.contact, toggle.recipient)
-      .subscribe({
-        next: () => {
-          if (this.showsContact(model.contact)) this.loadMemberships(model.contact.email);
-        },
-        error: () => this.notifications.error('admin.users.toast.membershipError'),
-      });
+    const listId = toggle.list.mailingListId;
+    if (!model || this.busyLists().has(listId)) return;
+    this.busyLists.update((ids) => new Set(ids).add(listId));
+    this.mailingListsApi.updateContactStatus(listId, model.contact, toggle.recipient).subscribe({
+      next: () => {
+        this.listAnswered(model, listId);
+        if (this.showsContact(model.contact)) this.loadMemberships(model.contact.email);
+      },
+      error: (error: unknown) => {
+        this.listAnswered(model, listId);
+        this.refusals.tell(
+          error,
+          'admin.users.toast.membershipRefused',
+          'admin.users.contacts.toast.saveError',
+          this.showsContact(model.contact) ? undefined : model.contact.email,
+        );
+      },
+    });
+  }
+
+  /** The change of `listId` made in the opening `model` was answered; another opening has its own. */
+  private listAnswered(model: ContactEditorModel, listId: string): void {
+    if (this.model() !== model) return;
+    this.busyLists.update((ids) => new Set([...ids].filter((id) => id !== listId)));
   }
 
   protected save(): void {

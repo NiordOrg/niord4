@@ -1020,6 +1020,27 @@ describe('PublicationCategoriesTab', () => {
     expect(notifications.error).toHaveBeenCalledWith('admin.publications.error.noFile');
   });
 
+  it('does not upload a file of another type, and names the type to choose', () => {
+    const { httpTesting, tab, notifications } = setup();
+    const choose = (name: string) =>
+      tab.onFileSelected({
+        target: { files: [new File(['x'], name)], value: '' },
+      } as unknown as Event);
+
+    choose('categories.txt');
+    httpTesting.expectNone((request) => request.method === 'POST');
+    expect(notifications.error).toHaveBeenCalledExactlyOnceWith('admin.import.wrongType', {
+      fileName: 'categories.txt',
+      types: '.json',
+    });
+    expect(notifications.success).not.toHaveBeenCalled();
+
+    choose('CATEGORIES.JSON');
+    httpTesting
+      .expectOne('/rest/publication-categories/upload-publication-categories')
+      .flush({}, { status: 500, statusText: 'Server Error' });
+  });
+
   it('a delete answered late leaves the category opened since', () => {
     const { tab, httpTesting } = setup({ categories: [INTERNAL, EXTERNAL] });
     const remove = () => httpTesting.expectOne((r) => r.method === 'DELETE');

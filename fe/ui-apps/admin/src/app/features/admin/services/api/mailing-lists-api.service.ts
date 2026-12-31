@@ -180,14 +180,18 @@ export class MailingListsApiService {
     );
   }
 
+  /** The PUTs of recipients answer with the partition as stored; one that is gone is left out. */
   getRecipientUsers(mailingListId: string): Observable<RecipientPartition<User>> {
     return this.http.get<RecipientPartition<User>>(
       `${this.apiBaseUrl}/mailing-lists/mailing-list/${encodeURIComponent(mailingListId)}/users`,
     );
   }
 
-  updateRecipientUsers(mailingListId: string, users: readonly User[]): Observable<unknown> {
-    return this.http.put(
+  updateRecipientUsers(
+    mailingListId: string,
+    users: readonly User[],
+  ): Observable<RecipientPartition<User>> {
+    return this.http.put<RecipientPartition<User>>(
       `${this.apiBaseUrl}/mailing-lists/mailing-list/${encodeURIComponent(mailingListId)}/users`,
       users,
     );
@@ -202,8 +206,8 @@ export class MailingListsApiService {
   updateRecipientContacts(
     mailingListId: string,
     contacts: readonly Contact[],
-  ): Observable<unknown> {
-    return this.http.put(
+  ): Observable<RecipientPartition<Contact>> {
+    return this.http.put<RecipientPartition<Contact>>(
       `${this.apiBaseUrl}/mailing-lists/mailing-list/${encodeURIComponent(mailingListId)}/contacts`,
       contacts,
     );

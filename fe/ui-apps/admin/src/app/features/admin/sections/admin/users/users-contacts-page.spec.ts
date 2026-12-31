@@ -177,4 +177,50 @@ describe('UsersContactsPage', () => {
     expect(fixture.nativeElement.querySelector('app-users-tab')).toBeNull();
     expect(fixture.nativeElement.querySelector('app-contacts-tab')).not.toBeNull();
   });
+
+  it('Edit user waits, after a save, until the list has been read again', () => {
+    const { fixture, httpTesting } = setup(true);
+    const usersTab = fixture.debugElement.query(By.directive(UsersTab));
+    const tab = usersTab.componentInstance as unknown as {
+      editorModel: WritableSignal<UserEditorModel | undefined>;
+      facade: { loadUsers: () => void };
+    };
+    const editor = usersTab.query(By.directive(UserEditor)).componentInstance as unknown as {
+      form: UserEditor['form'];
+      save: () => void;
+    };
+    const alice = { keycloakId: 'kc-1', username: 'alice', email: 'alice@example.org' };
+    const list = () => httpTesting.expectOne((req) => req.url.includes('/users/kc-users'));
+    const edit = () =>
+      (usersTab.nativeElement as HTMLElement).querySelector<HTMLButtonElement>(
+        'button[aria-label="admin.users.editUser"]',
+      )!;
+    const opened = () => {
+      httpTesting.expectOne('/rest/users/kc-user/kc-1/kc-groups').flush([]);
+      httpTesting.expectOne('/rest/mailing-lists/search?username=alice').flush([]);
+    };
+    tab.facade.loadUsers();
+    list().flush([alice]);
+    fixture.detectChanges();
+
+    edit().click();
+    fixture.detectChanges();
+    opened();
+    editor.form.lastName().value.set('Berg');
+    editor.save();
+    httpTesting.expectOne('/rest/users/kc-user/kc-1').flush({});
+    fixture.detectChanges();
+
+    expect(edit().getAttribute('aria-disabled')).toBe('true');
+    edit().click();
+    expect(tab.editorModel()).toBeUndefined();
+
+    list().flush([{ ...alice, lastName: 'Berg' }]);
+    fixture.detectChanges();
+    expect(edit().hasAttribute('aria-disabled')).toBe(false);
+    edit().click();
+    fixture.detectChanges();
+    opened();
+    expect(tab.editorModel()?.user.lastName).toBe('Berg');
+  });
 });
