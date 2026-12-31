@@ -145,7 +145,8 @@ under `ui-apps/info/`; `scripts/`, `styles/` and the shared folders are the work
   message views browse. `tab`, `from` and `to` are the tab and the period of the publications page,
   which is gone while a publication is browsed, so Back finds them there. A page writes its own
   address in place (`replaceUrl`, with `scroll: 'manual'`), so a choice adds no step for Back and
-  does not move the page.
+  does not move the page. It writes only what it would read back: a date with its year half typed
+  changes nothing in the address, and stays in its field.
 - **Same-origin `/rest`.** Every call is a relative `/rest/public/v1/…`; there is no base-URL prefix,
   no interceptor rewriting one, and the site reaches the backend on its own origin only (the backend
   lets other sites read `/rest/public/v1`; this site does not use that). The one function that touches a

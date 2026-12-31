@@ -25,6 +25,15 @@ function addressDay(value: string | null): string {
   return value && startOfZonedDayMs(value, 'UTC') !== undefined ? value : '';
 }
 
+/**
+ * What a date the reader chose changes in the address: a day is written and a cleared date is
+ * taken out. A year half typed, 0002 on its way to 2024, is no day an address can name, and
+ * changes nothing: written, it would be read back as no date and empty the field being typed in.
+ */
+function addressChange(name: 'from' | 'to', day: string): Record<string, string | null> {
+  return day && !addressDay(day) ? {} : { [name]: day || null };
+}
+
 @Component({
   selector: 'app-publications',
   imports: [
@@ -217,7 +226,7 @@ export class PublicationsComponent {
    * A range is read up to this moment and no further. The search answers with every publication
    * that is public at some time in the range, so one asked to the end of this year also lists
    * those published already whose public period is still to come, and those are not historical. A
-   * range that has not begun has nothing to list, and stays idle.
+   * range that has not begun has nothing to list, and stays idle: `historicalEmpty` says so.
    */
   private readonly historicalResource = httpResource<Publication[]>(
     () => {
@@ -254,16 +263,26 @@ export class PublicationsComponent {
   readonly activeFailed = computed(() => this.activeResource.status() === 'error');
   readonly historicalFailed = computed(() => this.historicalResource.status() === 'error');
 
+  /** Two days in order, the first of them still to come: nothing is read for them. */
+  private readonly rangeNotBegun = computed(() => {
+    const from = startOfZonedDayMs(this.startDate(), this.timeZone());
+    const to = endOfZonedDayMs(this.endDate(), this.timeZone());
+    return from !== undefined && to !== undefined && from <= to && from > Date.now();
+  });
+
   /**
-   * The read answered and there is nothing to list. A read on its way and a range not yet chosen
-   * have no answer, and a failed read has a line of its own.
+   * The read answered and there is nothing to list, or the range has not begun and has nothing to
+   * list yet. A read on its way and a range not yet chosen have no answer, and a failed read has a
+   * line of its own.
    */
   readonly activeEmpty = computed(
     () => this.activeResource.status() === 'resolved' && this.activePublications().length === 0,
   );
   readonly historicalEmpty = computed(
     () =>
-      this.historicalResource.status() === 'resolved' && this.historicalPublications().length === 0,
+      this.rangeNotBegun() ||
+      (this.historicalResource.status() === 'resolved' &&
+        this.historicalPublications().length === 0),
   );
 
   /**
@@ -338,8 +357,8 @@ export class PublicationsComponent {
       relativeTo: this.route,
       queryParams: {
         tab: this.activeTab() === 'active' ? null : this.activeTab(),
-        from: this.startDate() || null,
-        to: this.endDate() || null,
+        ...addressChange('from', this.startDate()),
+        ...addressChange('to', this.endDate()),
       },
       queryParamsHandling: 'merge',
       replaceUrl: true,

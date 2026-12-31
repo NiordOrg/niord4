@@ -217,6 +217,29 @@ describe('PublicationsComponent', () => {
       httpTesting.expectNone((r) => r.urlWithParams.includes('from='));
       expect(component.historicalRows()).toEqual([]);
     });
+
+    it('says there is nothing to show when it has not begun', async () => {
+      await setUp('Europe/Copenhagen');
+      await loadActive();
+      const empty = () => {
+        fixture.detectChanges();
+        return el().querySelectorAll('[role="status"]')[1].textContent!.trim();
+      };
+
+      component.setDateRange('2026-06-16', '');
+      await settle();
+      expect(empty()).toBe('');
+
+      component.setDateRange('2026-06-16', '2026-12-31');
+      await settle();
+      expect(empty()).toBe('No publications to show');
+      expect(notices()).toEqual(['', '']);
+
+      // Two days in the wrong order are no period, in the future as in the past.
+      component.setDateRange('2026-12-31', '2026-06-16');
+      await settle();
+      expect(empty()).toBe('');
+    });
   });
 
   it('crosses a month and a leap-day boundary the same way', async () => {
@@ -557,6 +580,39 @@ describe('PublicationsComponent — the tab and the period in the address', () =
     page.selectTab('active');
     await answer();
     expect(path()).toBe('/publications?lang=en');
+  });
+
+  // A date input reports every keystroke that leaves a whole date, so a year typed over another
+  // arrives as 0002, 0020, 0202 and 2023. The address cannot name the first two.
+  it('keeps the date in the field while another year is typed over it', async () => {
+    await open(YEAR_2024);
+    const [from, to] =
+      harness.routeNativeElement!.querySelectorAll<HTMLInputElement>('input[type="date"]');
+    const type = async (input: HTMLInputElement, value: string) => {
+      input.value = value;
+      input.dispatchEvent(new Event('change'));
+      await answer();
+    };
+
+    for (const year of ['0002', '0020']) {
+      await type(from, `${year}-01-01`);
+      expect([from.value, to.value]).toEqual([`${year}-01-01`, '2024-12-31']);
+      expect(path()).toBe(YEAR_2024);
+    }
+    await type(from, '0202-01-01');
+    await type(from, '2023-01-01');
+    expect([from.value, to.value]).toEqual(['2023-01-01', '2024-12-31']);
+    expect(path()).toBe('/publications?tab=historical&from=2023-01-01&to=2024-12-31');
+
+    await type(to, '0002-12-31');
+    expect([from.value, to.value]).toEqual(['2023-01-01', '0002-12-31']);
+    await type(to, '2023-12-31');
+    expect(path()).toBe('/publications?tab=historical&from=2023-01-01&to=2023-12-31');
+
+    // A date the reader clears leaves the address too.
+    await type(from, '');
+    expect([from.value, to.value]).toEqual(['', '2023-12-31']);
+    expect(path()).toBe('/publications?tab=historical&to=2023-12-31');
   });
 
   it('returns to the tab and the year when the reader comes Back from a publication', async () => {
