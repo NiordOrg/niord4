@@ -707,7 +707,9 @@ Two entry points (`MessageAreaSortLauncher`):
 
 - **From an area heading** — the contiguous run of message ids under that heading is collected into a
   short-lived temporary tag (30-minute TTL) and the dialog opens scoped to it, so a heading spanning
-  mixed statuses sorts together. The pickers are hidden in this mode. The heading's sort button needs
+  mixed statuses sorts together. The search names both kinds of message beside the tag
+  (`kind=WARNING&kind=CANCELLATION`), so the dialog lists the cancellation warnings under the heading
+  too. The pickers are hidden in this mode. The heading's sort button needs
   `editor` **and** the domain role (`AuthFacade.hasDomainUserRole`), since the temporary tag asks for
   the `user` role. It is left out where no message under the heading has a series of the session domain
   (`GroupedMessageEntry.headingSeriesIds`): the backend refuses to move another domain's message.

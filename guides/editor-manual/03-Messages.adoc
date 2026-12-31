@@ -813,9 +813,9 @@ sorted by area:
 
 image::SortAreaLink.png[Sort Messages by Area Link, 153]
 
-The dialog then lists the messages under that heading, whatever their status. The link is left out
-where none of the messages under the heading belongs to the current domain, since only their own
-domain sets their order.
+The dialog then lists the messages under that heading, whatever their status, cancellation warnings
+(<<cancellation-warning>>) included. The link is left out where none of the messages under the
+heading belongs to the current domain, since only their own domain sets their order.
 
 By default, the messages of an area follow the order of the area tree, which administrators keep:
 
