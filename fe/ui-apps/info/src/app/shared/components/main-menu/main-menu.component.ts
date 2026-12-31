@@ -157,7 +157,22 @@ export class MainMenuComponent {
     return this.appConfig.languageName(lang) ?? lang;
   }
 
+  /**
+   * The reader's choice also takes the language out of an address that names one: left there, it
+   * would win over the choice at the next reload. The rest of the address, the history and the
+   * place the page is scrolled to stay as they are.
+   */
   setLanguage(lang: string): void {
     this.languageService.setLanguage(lang);
+    const query = this.router.routerState.snapshot.root.queryParamMap;
+    if (query.has('lang') || query.has('language')) {
+      void this.router.navigate([], {
+        queryParams: { lang: null, language: null },
+        queryParamsHandling: 'merge',
+        preserveFragment: true,
+        replaceUrl: true,
+        scroll: 'manual',
+      });
+    }
   }
 }

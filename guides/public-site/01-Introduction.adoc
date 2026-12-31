@@ -125,4 +125,6 @@ in your browser. On another device, or in another browser, the site starts with 
 both kinds of message, in the site's own language.
 
 A link that names a language, such as one ending in `?lang=en`, opens the site in that language
-without changing the language the site remembers for you.
+without changing the language the site remembers for you. When you then choose another language with a
+language button, that choice counts: the site remembers it, and takes the language out of the page's
+address, so the page keeps your language when you reload it.

@@ -45,6 +45,7 @@
   "MENU_TABLE": "List",
   "MINIMIZE": "Minimize",
   "MORE_MSGS": " and {{messageNo}} more messages",
+  "MSGS_ALL_CANCELLED": "The messages chosen are cancelled and not shown on the map",
   "MSGS_GENERAL": "General Messages",
   "MSGS_LOAD_FAILED": "Failed to load messages",
   "MSGS_NONE": "No messages to show",
