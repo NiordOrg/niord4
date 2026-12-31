@@ -345,7 +345,7 @@ class MessageLuceneIndexITTest extends ITTest {
     }
 
     @Test
-    void literalModeDoesNotRunARegularExpression() throws Exception {
+    void aRegularExpressionIsTextWithAndWithoutTheQuerySyntax() throws Exception {
         String token = uniqueToken();
         Message m = createCommitted("dma-nw", Type.COASTAL_WARNING,
                 "title " + token, "subject", "details");
@@ -353,8 +353,8 @@ class MessageLuceneIndexITTest extends ITTest {
         messageLuceneIndex.recreateIndex();
 
         String regex = "/zztok[0-9]+/";
-        assertTrue(search(regex).contains(m.getId().longValue()),
-                "control: with query syntax the regular expression matches the token");
+        assertFalse(search(regex).contains(m.getId().longValue()),
+                "the query syntax holds no regular expression: an ID with two slashes would be read as one");
         assertFalse(searchLiteral(regex).contains(m.getId().longValue()),
                 "in literal mode a regular expression is text and must not match");
         // Unbalanced syntax is text as well, so it is searched rather than failing to parse
@@ -413,6 +413,25 @@ class MessageLuceneIndexITTest extends ITTest {
             assertFalse(ids.contains(other.getId().longValue()), "only the words typed may match: " + text);
         }
         assertTrue(search("/").isEmpty(), "a text without any word matches nothing");
+    }
+
+    @Test
+    void aQueryTheIndexCannotRunIsSearchedAsPlainWords() throws Exception {
+        String token = uniqueToken();
+        StringBuilder words = new StringBuilder();
+        for (int i = 0; i < 1100; i++) {
+            words.append("zzmany").append(i).append(' ');
+        }
+        Message m = createCommitted("dma-nw", Type.COASTAL_WARNING, "title " + token, "subject", "details");
+        Message many = createCommitted("dma-nw", Type.COASTAL_WARNING, "title", "subject", words.toString());
+
+        messageLuceneIndex.recreateIndex();
+
+        assertEquals(List.of(many.getId().longValue()), search("zzmany*"), "control: the many words are indexed");
+        // More words than one phrase takes start with zzmany; as a word of its own no message has it
+        assertEquals(List.of(m.getId().longValue()), search("\"" + token + " zzmany*\""));
+        // A phrase of one word with a sign parses, and cannot be run as a phrase
+        assertEquals(List.of(m.getId().longValue()), search("\"+" + token + "\""));
     }
 
     @Test

@@ -204,9 +204,10 @@ The workhorse read, and the one that lies most quietly.
 - **`maxSize` has a ceiling of 1000** on every search built from request parameters (`messages/search`,
   and the report, mail and export searches before they set their own size): a larger value is cut to
   1000 and a value below 1 is raised to 1, silently. Ask for more than 1000 and you get 1000.
-- **A search that cannot run is an error, never an empty page.** A signed-in caller's free-text
-  `query=` the index cannot parse (an unbalanced quote, say) answers **400**; a search that fails (an
-  unreadable index, a database fault) answers **5xx**. The same holds for the print, the export and the
+- **A search that cannot run is an error, never an empty page.** A free-text `query=` with
+  more words than the index takes in one query (1024) answers **400**; a search that fails (an
+  unreadable index, a database fault) answers **5xx**. Text that is no query, such as one with an unbalanced
+  quote, is not an error: it is matched as plain words (below). The same holds for the print, the export and the
   message mail, which search the same way.
 - **A free-text search right after a backend start can be short, and says so.** The backend builds its
   text index again after each start, which takes minutes on a large database; until it is complete a
@@ -217,8 +218,9 @@ The workhorse read, and the one that lies most quietly.
 - **Callers without an identity get plain-word free text.** For a request with no token and no ticket,
   `query=` is matched as literal words (no wildcards, regular expressions, phrases or `AND`/`OR`/`NOT`)
   and cut to 256 characters, and `username`, `userType` and `comments` are ignored. A ticketed request
-  (a print) keeps all three and the full query syntax, because the ticket names the user. Text that does
-  not parse as a query (`A/1 2026`, an unclosed quote) is matched as literal words for them too, not refused.
+  (a print) keeps all three and the query syntax, because the ticket names the user. Text that is no
+  query (`A/1 2026`, an unclosed quote), names a field (`NW:012`) or holds a regular expression (`A/1 B/1`) is
+  matched as literal words for them too, not refused.
 - The URL contract for filters — key order, repeated keys, which slices are emitted when — is owned by
   `messages-filter-params.serializer.ts` alone. See [features/messages.md](features/messages.md).
 

@@ -58,7 +58,6 @@ import org.apache.lucene.index.IndexWriterConfig.OpenMode;
 import org.apache.lucene.index.Term;
 import org.apache.lucene.queryparser.classic.ParseException;
 import org.apache.lucene.queryparser.classic.QueryParser;
-import org.apache.lucene.queryparser.complexPhrase.ComplexPhraseQueryParser;
 import org.apache.lucene.search.IndexSearcher;
 import org.apache.lucene.search.MatchAllDocsQuery;
 import org.apache.lucene.search.Query;
@@ -959,8 +958,10 @@ public class MessageLuceneIndex extends BaseService {
     /**
      * Performs a search in the index and returns the ids of matching messages.
      * <p>
-     * Text that does not parse as query syntax is searched as plain words, as if {@code literal} were set: a person
-     * types a message ID with a slash ("A/1 2026"), or a bracket or quote that is not closed, and means the words.
+     * Text that is no query the filter offers is searched as plain words, as if {@code literal} were set: a person
+     * types a message ID with a slash ("A/1 2026"), a word with a colon after it ("NW:012"), or a bracket or quote
+     * that is not closed, and means the words. That is text that does not parse
+     * ({@link MessageFreeTextQueryParser}), and a query that the index cannot run.
      *
      * @param freeTextSearch the search string
      * @param language the language to search
@@ -975,17 +976,29 @@ public class MessageLuceneIndex extends BaseService {
     public List<Long> searchIndex(String freeTextSearch, String language, int maxHits, boolean literal)
             throws IOException, ParseException {
 
+        String field = searchField(language);
+        boolean blank = StringUtils.isBlank(freeTextSearch);
         Query query;
-        if (StringUtils.isNotBlank(freeTextSearch)) {
-            String field = searchField(language);
-            query = literal ? parsePlainWords(freeTextSearch, field) : parseQuery(freeTextSearch, field);
-        } else {
+        if (blank) {
             query = new MatchAllDocsQuery();
+        } else {
+            query = literal ? parsePlainWords(freeTextSearch, field) : parseQuery(freeTextSearch, field);
         }
 
         // Perform the search and collect the ids
         IndexSearcher searcher = new IndexSearcher(getIndexReader());
-        TopDocs results = searcher.search(query, maxHits);
+        TopDocs results;
+        try {
+            results = searcher.search(query, maxHits);
+        } catch (IllegalArgumentException | IndexSearcher.TooManyClauses e) {
+            // A phrase is read further when it is run: one of a single word with a sign ("+light", "light^2") is then
+            // refused, and so is one with a wildcard that too many words match
+            if (blank || literal) {
+                throw e;
+            }
+            log.debug("Free text searched as plain words, since its query cannot be run: " + e.getMessage());
+            results = searcher.search(parsePlainWords(freeTextSearch, field), maxHits);
+        }
 
         List<Long> ids = new ArrayList<>();
         for (ScoreDoc hit : results.scoreDocs) {
@@ -1000,7 +1013,7 @@ public class MessageLuceneIndex extends BaseService {
         try {
             return queryParser(field, true).parse(LuceneUtils.normalizeQuery(text));
         } catch (ParseException | RuntimeException e) {
-            // Besides its ParseException the parser throws unchecked ones, for a regular expression that is not one
+            // Besides its ParseException the parser throws unchecked ones, for a field name or a regular expression
             // (IllegalArgumentException) and for a phrase it cannot read (a plain RuntimeException)
             log.debug("Free text searched as plain words, since it is no query: " + e.getMessage());
             return parsePlainWords(text, field);
@@ -1018,7 +1031,7 @@ public class MessageLuceneIndex extends BaseService {
 
     /** Creates a query parser with "or" operator as the default */
     private QueryParser queryParser(String field, boolean allowLeadingWildcard) {
-        QueryParser parser = new ComplexPhraseQueryParser(field, getAnalyzer());
+        QueryParser parser = new MessageFreeTextQueryParser(field, getAnalyzer());
         parser.setDefaultOperator(QueryParser.OR_OPERATOR);
         parser.setAllowLeadingWildcard(allowLeadingWildcard); // NB: Expensive!
         return parser;

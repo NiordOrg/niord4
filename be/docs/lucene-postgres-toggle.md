@@ -162,11 +162,12 @@ removed, because they change which messages a given query returns):
   search supports leading/trailing wildcards (`*suffix`, `help*`); full-text search does not. Searching a
   fragment in the middle of a word finds nothing. (Lucene offers its query syntax to signed-in callers
   only: a search from a caller without an identity runs in literal mode, `MessageSearchParams.literalQuery`,
-  where every operator is escaped and the text is matched as plain words. A signed-in caller's text that does
-  not parse as a query, such as the message ID `A/1 2026`, whose slash opens a regular expression, or an unclosed
-  bracket or quote, is searched in the same literal mode instead of being refused; `websearch_to_tsquery` accepts
-  any text by itself. Text that parses keeps its meaning, so `word: text` still asks for the text in an index
-  field of that name, which finds nothing in Lucene.)
+  where every operator is escaped and the text is matched as plain words. A signed-in caller's text that is no
+  query the filter offers is searched in the same literal mode instead of being refused or finding nothing: text that
+  does not parse, such as the message ID `A/1 2026` or an unclosed bracket or quote; text that names an index field
+  (`NW:012`) or holds a regular expression (`A/1 B/1`, between its slashes), which `MessageFreeTextQueryParser` leaves
+  out of the syntax; and a query the index cannot run, such as `"light^2"`. Other text that parses keeps its meaning.
+  `websearch_to_tsquery` accepts any text by itself.)
 - **AND is the default operator (Google-style)** — a multi-word query requires *all* words
   (`websearch_to_tsquery`). Today's Lucene search is OR-default. Supported query syntax: space = AND,
   `"quoted phrase"` (adjacency), `or`, and `-excluded`.

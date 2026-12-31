@@ -62,8 +62,8 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 /**
  * Fault injection at the REST edges of the delivery paths: what a duty officer or a public client is told when a
  * step behind the endpoint does not do what was asked: the cascade-cancel across domains, the public API's malformed
- * wkt (API3 in be/docs/potential-errors.md), the editor's search given a query or an index it cannot read, the UTM
- * import's unreadable line, and the message endpoints given an incomplete body.
+ * wkt (API3 in be/docs/potential-errors.md), the editor's search given a text that is no query or an index it cannot
+ * read, the UTM import's unreadable line, and the message endpoints given an incomplete body.
  *
  * <p>The messages are committed with {@link Tx} (an HTTP request sees committed rows only) and removed afterwards.
  */
@@ -433,23 +433,58 @@ class DeliveryFaultRestITTest extends ITTest {
     }
 
     // ------------------------------------------------------------------------------------------- //
-    // The editor's search: a query that cannot be read, and an index that cannot be read
+    // The editor's search: a text that is no query, and an index that cannot be read
     // ------------------------------------------------------------------------------------------- //
 
     /**
-     * The editor's search with a free-text query the Lucene parser cannot read (an unbalanced quote) answers 400,
-     * so the editor sees an error rather than "no messages" for a query that never ran.
+     * The editor's search with a text the Lucene parser cannot read as a query (an unbalanced quote or bracket, a
+     * slash, a colon at the end) finds what its words find on their own: no error, no ERROR line, and no message
+     * beyond those words. A text of loose signs alone finds nothing, not every message.
      */
     @Test
-    void anUnbalancedQuoteInTheEditorsSearchAnswersInvalidQuery() throws Exception {
+    void textThatIsNoQueryFindsWhatItsWordsFindAndNothingMore_withoutAnErrorLine() throws Exception {
+        String token = "zztok" + System.nanoTime();
+        String typed = createPublished("dma-nw", Type.COASTAL_WARNING, "IT text " + token);
+        String otherToken = "zzother" + System.nanoTime();
+        String other = createPublished("dma-nw", Type.COASTAL_WARNING, "IT text " + otherToken);
         rebuildTheIndexAndAwaitTheFixture();
+        assertEquals(List.of(typed), editorSearchIds(token), "control: the word alone finds its message");
+        assertEquals(List.of(other), editorSearchIds(otherToken), "control: the other message is indexed too");
 
-        given().auth().oauth2(accessToken())
-                .header("NiordDomain", "niord-nw")
-                .queryParam("query", "nw \"")
-                .queryParam("maxSize", 10)
-                .when().get("/rest/messages/search")
-                .then().statusCode(400);
+        ListAppender<ILoggingEvent> log = captureNiordLog();
+        try {
+            for (String text : List.of(token + " \"", "\"" + token, "(" + token, "[" + token, "zzx/zzy " + token,
+                    token + ":")) {
+                assertEquals(List.of(typed), editorSearchIds(text), "only the word's message is found for: " + text);
+            }
+            for (String text : List.of("\"", "(", "/", "\" (")) {
+                assertEquals(List.of(), editorSearchIds(text), "a text without a word finds nothing: " + text);
+            }
+        } finally {
+            stopNiordLog(log);
+        }
+        assertEquals(List.of(), searchErrors(log), "a text that is no query is not logged at ERROR");
+    }
+
+    /**
+     * A text with more words than the index takes in one query is the one the search still refuses: 400 that says so,
+     * so the editor sees an error rather than "no messages" for a search that never ran, and no ERROR line.
+     */
+    @Test
+    void textWithTooManyWordsInTheEditorsSearchAnswers400WithoutAnErrorLine() {
+        ListAppender<ILoggingEvent> log = captureNiordLog();
+        try {
+            given().auth().oauth2(accessToken())
+                    .header("NiordDomain", "niord-nw")
+                    .queryParam("query", "a ".repeat(1025).trim())
+                    .queryParam("maxSize", 10)
+                    .when().get("/rest/messages/search")
+                    .then().statusCode(400)
+                    .body("detail", containsString("too many words"));
+        } finally {
+            stopNiordLog(log);
+        }
+        assertEquals(List.of(), searchErrors(log), "a client error is not logged at ERROR");
     }
 
     /**
@@ -508,6 +543,40 @@ class DeliveryFaultRestITTest extends ITTest {
             }
             Thread.sleep(250);
         }
+    }
+
+    /** Captures what the product's own classes log, at any level. */
+    private static ListAppender<ILoggingEvent> captureNiordLog() {
+        ListAppender<ILoggingEvent> appender = new ListAppender<>();
+        appender.start();
+        ((Logger) LoggerFactory.getLogger("org.niord")).addAppender(appender);
+        return appender;
+    }
+
+    private static void stopNiordLog(ListAppender<ILoggingEvent> appender) {
+        ((Logger) LoggerFactory.getLogger("org.niord")).detachAppender(appender);
+    }
+
+    /** The captured ERROR lines of the message search and the REST layer; a job of another part may log its own. */
+    private static List<String> searchErrors(ListAppender<ILoggingEvent> appender) {
+        return List.copyOf(appender.list).stream()
+                .filter(e -> e.getLevel() == Level.ERROR)
+                .filter(e -> e.getLoggerName().startsWith("org.niord.core.message")
+                        || e.getLoggerName().startsWith("org.niord.core.conf")
+                        || e.getLoggerName().startsWith("org.niord.web"))
+                .map(ILoggingEvent::getFormattedMessage)
+                .toList();
+    }
+
+    /** The ids of the messages the editor's search lists for the text. */
+    private List<String> editorSearchIds(String query) {
+        return given().auth().oauth2(accessToken())
+                .header("NiordDomain", "niord-nw")
+                .queryParam("query", query)
+                .queryParam("maxSize", 1000)
+                .when().get("/rest/messages/search")
+                .then().statusCode(200)
+                .extract().path("data.id");
     }
 
     private int editorSearchTotal(String query) {

@@ -236,9 +236,8 @@ Without logging in, the text is searched as plain words.
 
 You can type any character. Text that does not follow the syntax is searched as plain words: messages
 with at least one of the words are found, also when you typed the text in quotation marks. This is the
-case for a message ID with a slash, such as `A/1 2026`, and for a bracket or quotation mark that is
-not closed. When you are logged in, a word with a colon after it and the word that follows are not
-searched for: put such text in quotation marks, as in `"Harbour: light"`.
+case for a message ID with a slash, such as `A/1 2026`, for a word with a colon after it, as in
+`Harbour: light`, and for a bracket or quotation mark that is not closed.
 
 A system administrator can switch the text search to the database's own search (the setting
 _disableLucene_). The text filter then finds the messages that contain all the words you type, also
