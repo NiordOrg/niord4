@@ -93,7 +93,12 @@
   @if (gapCount() > 0) {
     <p class="mt-1 flex items-center gap-1 text-xs text-warning">
       <app-icon name="lucideTriangleAlert" class="text-xs" />
-      {{ 'admin.publications.detail.gaps.found' | transloco: { count: gapCount() } }}
+      {{
+        (gapCount() === 1
+          ? 'admin.publications.detail.gaps.foundOne'
+          : 'admin.publications.detail.gaps.found'
+        ) | transloco: { count: gapCount() }
+      }}
     </p>
   }
 }

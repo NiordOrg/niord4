@@ -428,7 +428,7 @@
     "steps": "Sign in in the NM domain (niord-nm); open Admin > Publications",
     "crop": "viewport, in a window 1150 px tall so the Retired line at the foot shows",
     "needsData": "the NM domain's series, and one retired series",
-    "note": "Taken in NM, whose series carry the period strips (the one-offs are shown by PublicationOneOffTable.png, from NM Annex). The retired series is the seeded 'Guide example retired weekly list' (data/seed-examples.mjs), left folded as the page opens; the text says how to unfold it. The example weekly card's cells follow the day the seed ran (2026-11-12: week 46 missing, week 47 to come): a run a week or more after the seed shows more missing cells, until the seed is run again. To be taken again: the next issue of a weekly series is planned at the scheduled weekday and time, no longer one week after the last publication, so the planned cut-off and the expected public period of the open NtM issue read differently once an issue has been published again."
+    "note": "Taken in NM, whose series carry the period strips (the one-offs are shown by PublicationOneOffTable.png, from NM Annex). The retired series is the seeded 'Guide example retired weekly list' (data/seed-examples.mjs), left folded as the page opens; the text says how to unfold it. The example weekly card's cells follow the day the seed ran (2026-11-12: week 46 missing, week 47 to come): a run a week or more after the seed shows more missing cells, until the seed is run again. To be taken again: the next issue of a weekly series is planned at the scheduled weekday and time, no longer one week after the last publication, so the planned cut-off and the expected public period of the open NtM issue read differently once an issue has been published again. The line that counts the missing periods has a singular and a plural now, no longer 'period(s)'."
   },
   {
     "manual": "admin-manual", "chapterFile": "05-Publications.adoc", "line": 138, "file": "PublicationSeriesCard.png",
@@ -543,13 +543,13 @@
   {
     "manual": "admin-manual", "chapterFile": "05-Publications.adoc", "line": 470, "file": "PublicationNewIssueDialog.png",
     "caption": "New Issue", "inline": false,
-    "shows": "The 'New issue' dialog for the missing week of a weekly series generated from criteria: Period start and Period end (4 Nov 2026 to 11 Nov 2026, 12:00 PM) both marked 'nominal', Name (EN) 'Guide example weekly list, week 46 - 2026' and Would be selected 0 message(s); no Chained from (the series has no issue yet) and no warning",
+    "shows": "The 'New issue' dialog for the missing week of a weekly series generated from criteria: Period start and Period end (4 Nov 2026 to 11 Nov 2026, 12:00 PM) both marked 'nominal', Name (EN) 'Guide example weekly list, week 46 - 2026' and Would be selected 0 messages; no Chained from (the series has no issue yet) and no warning",
     "kind": "dialog", "disposition": "new", "app": "admin",
     "route": "/admin/publications/guide-example-weekly", "role": "admin",
     "steps": "NM domain: open the series page of 'Guide example weekly list' (a weekly series with no issue and a missing week); under 'Current issue' click 'New issue'; never 'Create issue'",
     "crop": "the 'New issue' dialog",
     "needsData": "a weekly series generated from criteria with a missing period (the seeded guide-example-weekly)",
-    "note": "The series is made by data/seed-examples.mjs with its first period a week or more before the seed ran. Its page shows no Missing row (a series with no issue shows 'No issues yet'), so the dialog is opened with 'New issue', which proposes the first missing period, the same dialog the Missing row's Create opens. The proposal follows the backend's clock, not the specs' fixed clock: taken on 2026-11-12, after the seed of that day, it is week 46; a run a week later proposes the same week 46 (the first missing one) until the seed is run again, which moves the first period on. The series' criteria are those of the weekly NtM, and the copy has no NM notice published in November, hence 0 messages."
+    "note": "The series is made by data/seed-examples.mjs with its first period a week or more before the seed ran. Its page shows no Missing row (a series with no issue shows 'No issues yet'), so the dialog is opened with 'New issue', which proposes the first missing period, the same dialog the Missing row's Create opens. The proposal follows the backend's clock, not the specs' fixed clock: taken on 2026-11-12, after the seed of that day, it is week 46; a run a week later proposes the same week 46 (the first missing one) until the seed is run again, which moves the first period on. The series' criteria are those of the weekly NtM, and the copy has no NM notice published in November, hence 0 messages. To be taken again: the number of messages is written '0 messages', no longer '0 message(s)'."
   },
   {
     "manual": "admin-manual", "chapterFile": "05-Publications.adoc", "line": 486, "file": "PublicationOpenIssue.png",
@@ -626,7 +626,7 @@
     "steps": "NM domain: the open 2026 issue of 'Accumulated Yearly NtM'; the 'Checklist' card",
     "crop": "the 'Checklist' card",
     "needsData": "an open issue that raises warnings",
-    "note": "The open compilation has two warnings (period not chained to the previous issue; a source issue still open). To be taken again: the lines under 'Publish…' read differently."
+    "note": "The open compilation has two warnings (period not chained to the previous issue; a source issue still open). To be taken again: the lines under 'Publish…' read differently, and so does the line with the numbers of compiled, open and uncovered source issues."
   },
   {
     "manual": "admin-manual", "chapterFile": "05-Publications.adoc", "line": 650, "file": "PublicationPublishDialog.png",

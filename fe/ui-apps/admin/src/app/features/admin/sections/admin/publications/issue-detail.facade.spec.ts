@@ -9,7 +9,7 @@ import { APP_CONFIG } from '../../../../../core/config/app-config.token';
 import { provideTestTransloco } from '../../../../../shared/testing/transloco-testing';
 import { ISSUE_IN_FLIGHT_POLL_MS, IssueDetailFacade } from './issue-detail.facade';
 import type { PublicationSeries } from '../../../services/api/publication-series-api.service';
-import { publicationErrorKey } from './publication-errors';
+import { isServerCode, publicationErrorKey } from './publication-errors';
 
 const ID = 'i-1';
 // ONE address for the whole screen. The active language travels with it because
@@ -838,6 +838,153 @@ describe('IssueDetailFacade', () => {
     httpTesting.expectOne(PUBLISH_URL).flush({ publicId: ID, stampedAt: 1, memberCount: 0 });
     TestBed.tick();
     flushAll(httpTesting, { issue: { publicId: ID, status: 'PUBLISHED', descs: [] } });
+  });
+
+  // ------------------------------------------- a publish whose answer is lost
+
+  /** Press publish and lose the answer: the network fails, so there is no HTTP status. */
+  function publishAndLoseTheAnswer(
+    facade: IssueDetailFacade,
+    httpTesting: HttpTestingController,
+    onPublished?: () => void,
+  ): void {
+    facade.publish({ acknowledgedWarnings: [] }, onPublished);
+    httpTesting.expectOne(PUBLISH_URL).error(new ProgressEvent('error'));
+    TestBed.tick();
+  }
+
+  const PUBLISHED = { publicId: ID, status: 'PUBLISHED', version: 4, descs: [] };
+
+  /** The server published it, so the page says so as after any other release. */
+  it('reads the issue again after a lost answer and reports it published', () => {
+    const { facade, httpTesting } = setup();
+    load(facade);
+    flushAll(httpTesting);
+
+    let published = 0;
+    publishAndLoseTheAnswer(facade, httpTesting, () => published++);
+    // Nothing is claimed, and nothing can be pressed, until the read has told.
+    expect(facade.lastActionError()).toBeUndefined();
+    expect(facade.publishing()).toBe(true);
+    expect(published).toBe(0);
+
+    flushAll(httpTesting, { issue: PUBLISHED });
+    TestBed.tick();
+    expect(published).toBe(1);
+    expect(facade.lastActionError()).toBeUndefined();
+    expect(facade.working()).toBe(false);
+    expect(facade.issue()?.status).toBe('PUBLISHED');
+  });
+
+  it('says it is not known whether a lost publish went through while the issue is open', () => {
+    const { facade, httpTesting } = setup();
+    load(facade);
+    flushAll(httpTesting);
+
+    let published = 0;
+    publishAndLoseTheAnswer(facade, httpTesting, () => published++);
+    flushAll(httpTesting);
+    TestBed.tick();
+
+    expect(published).toBe(0);
+    expect(facade.working()).toBe(false);
+    const code = facade.lastActionError();
+    expect(publicationErrorKey({ error: { code } }, 'fallback')).toBe(
+      'admin.publications.publish.unanswered',
+    );
+    // Made up here, so it is not printed for somebody to look up.
+    expect(isServerCode(code!)).toBe(false);
+  });
+
+  /** The server can still be at work on the release whose answer was lost. */
+  it('waits for a lost publish the server is still working on', () => {
+    vi.useFakeTimers();
+    const { facade, httpTesting } = setup(5_000);
+    load(facade);
+    flushAll(httpTesting);
+
+    let published = 0;
+    publishAndLoseTheAnswer(facade, httpTesting, () => published++);
+    flushAll(httpTesting, { inFlight: { action: 'PUBLISH', since: 1 } });
+    TestBed.tick();
+    expect(facade.publishing()).toBe(true);
+    expect(facade.lastActionError()).toBeUndefined();
+
+    vi.advanceTimersByTime(5_000);
+    TestBed.tick();
+    flushAll(httpTesting, { issue: PUBLISHED });
+    TestBed.tick();
+    expect(published).toBe(1);
+    expect(facade.working()).toBe(false);
+  });
+
+  /** The line is usually still down for the read, so the page does not claim to have read the issue. */
+  it('says the issue could not be read either, and reports the release once a read tells', () => {
+    const { facade, httpTesting } = setup();
+    load(facade);
+    flushAll(httpTesting);
+
+    let published = 0;
+    publishAndLoseTheAnswer(facade, httpTesting, () => published++);
+    httpTesting.expectOne(WORKBENCH_URL).error(new ProgressEvent('error'));
+    TestBed.tick();
+    expect(publicationErrorKey({ error: { code: facade.lastActionError() } }, 'fallback')).toBe(
+      'admin.publications.publish.unansweredNotRead',
+    );
+    expect(facade.working()).toBe(false);
+
+    facade.refresh();
+    TestBed.tick();
+    flushAll(httpTesting, { issue: PUBLISHED });
+    TestBed.tick();
+    expect(published).toBe(1);
+    expect(facade.lastActionError()).toBeUndefined();
+  });
+
+  /** The second press meets the first one's release, which nobody else made. */
+  it('does not blame somebody else for its own lost publish', () => {
+    const { facade, httpTesting } = setup();
+    load(facade);
+    flushAll(httpTesting);
+
+    let published = 0;
+    publishAndLoseTheAnswer(facade, httpTesting, () => published++);
+    httpTesting.expectOne(WORKBENCH_URL).error(new ProgressEvent('error'));
+    TestBed.tick();
+
+    facade.publish({ acknowledgedWarnings: [] }, () => published++);
+    httpTesting
+      .expectOne(PUBLISH_URL)
+      .flush({ code: 'STALE_VERSION' }, { status: 409, statusText: 'Conflict' });
+    TestBed.tick();
+    expect(facade.lastActionError()).toBeUndefined();
+
+    flushAll(httpTesting, { issue: PUBLISHED });
+    TestBed.tick();
+    expect(published).toBe(1);
+    expect(facade.lastActionError()).toBeUndefined();
+    expect(facade.working()).toBe(false);
+  });
+
+  /** An issue that is open after all has been changed by somebody, and that is still said. */
+  it('says the issue was changed where the read shows the lost publish did not do it', () => {
+    const { facade, httpTesting } = setup();
+    load(facade);
+    flushAll(httpTesting);
+    publishAndLoseTheAnswer(facade, httpTesting);
+    flushAll(httpTesting);
+    TestBed.tick();
+
+    facade.publish({ acknowledgedWarnings: [] });
+    httpTesting
+      .expectOne(PUBLISH_URL)
+      .flush({ code: 'STALE_VERSION' }, { status: 409, statusText: 'Conflict' });
+    TestBed.tick();
+    flushAll(httpTesting);
+    TestBed.tick();
+
+    expect(facade.lastActionError()).toBe('STALE_VERSION');
+    expect(facade.working()).toBe(false);
   });
 
   // --------------------------------------------- work the server is doing

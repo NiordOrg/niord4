@@ -513,6 +513,12 @@ A client that did not start the work re-reads the issue while the record stands 
 answer that carries none; the one that did start it waits for its own response instead, which is the only
 thing that knows the transaction finished.
 
+Where that response never comes (the network failed, so there is no HTTP status), the issue page reads the
+issue again and goes by what it finds: published is reported as published, work still running is waited for,
+and an issue that is open leaves it unknown whether the release went through, which the page says. A later
+write refused as out of date is then read in the same way before anybody else is said to have changed the
+issue, since the change may be that very release.
+
 ### New edition
 
 A successor edition **links at create and hands over the window at publish**: creating it sets the

@@ -104,12 +104,33 @@ export const UPLOAD_FAILED = 'UPLOAD_FAILED';
 export const NO_CODE = 'UNKNOWN';
 
 /**
+ * A release that got no answer, on an issue that has been read again since and is still open.
+ *
+ * Not a refusal: the line was lost, and the server may have had the request or not.
+ */
+export const RELEASE_UNANSWERED = 'RELEASE_UNANSWERED';
+
+/** The same release while the issue could not be read again either, so the page may be out of date. */
+export const RELEASE_UNANSWERED_NOT_READ = 'RELEASE_UNANSWERED_NOT_READ';
+
+/** Whether a request got no answer at all: the network failed, so there is no HTTP status. */
+export function gotNoAnswer(response: unknown): boolean {
+  return (response as { readonly status?: unknown } | undefined)?.status === 0;
+}
+
+/**
  * Whether a refused write's code is one the server sent, and so one worth quoting to somebody.
  *
  * The others are made up here to pick a sentence by, and nobody can look them up.
  */
 export function isServerCode(code: string): boolean {
-  return ![NO_CODE, FILE_TOO_LARGE, UPLOAD_FAILED].includes(code);
+  return ![
+    NO_CODE,
+    FILE_TOO_LARGE,
+    UPLOAD_FAILED,
+    RELEASE_UNANSWERED,
+    RELEASE_UNANSWERED_NOT_READ,
+  ].includes(code);
 }
 
 /**
@@ -140,6 +161,8 @@ const CODE_KEYS: Readonly<Record<string, string>> = {
   PRINT_SETTING_NOT_ALLOWED: 'admin.publications.reportParams.serverRejected',
   CUTOFF_IN_FUTURE: 'admin.publications.publish.cutoffFuture',
   WARNING_NOT_ACKNOWLEDGED: 'admin.publications.publish.acknowledgeToContinue',
+  [RELEASE_UNANSWERED]: 'admin.publications.publish.unanswered',
+  [RELEASE_UNANSWERED_NOT_READ]: 'admin.publications.publish.unansweredNotRead',
   REPORT_NOT_CONFIGURED: 'admin.publications.preview.noReport',
   // Neutral, because an edit, a curation, an upload, a file clear and a release
   // all meet it on a page that has gone stale. The preview keeps its own

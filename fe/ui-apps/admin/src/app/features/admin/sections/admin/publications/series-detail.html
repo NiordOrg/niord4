@@ -373,7 +373,10 @@
               @if (gaps.state === 'found') {
                 <app-icon name="lucideTriangleAlert" class="text-warning" />
                 <span class="text-warning">{{
-                  'admin.publications.detail.gaps.found' | transloco: { count: gaps.count }
+                  (gaps.count === 1
+                    ? 'admin.publications.detail.gaps.foundOne'
+                    : 'admin.publications.detail.gaps.found'
+                  ) | transloco: { count: gaps.count }
                 }}</span>
               } @else {
                 <app-icon name="lucideInfo" class="text-fg-subtle" />

@@ -35,6 +35,7 @@ import org.springframework.transaction.annotation.Transactional;
 import java.util.ArrayList;
 import java.util.Date;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -1276,6 +1277,62 @@ public class IssueLifecycleITTest extends ITTest {
         assertTrue(row.applicable(),
                 "the link check applies to a link-backed issue whether or not it currently holds; a pass "
                         + "is an answer, and only a check that could not have run is not one");
+    }
+
+    /**
+     * A language has its document when it has a link or a file, whichever of the two the series is made for: that is
+     * what readers are given.
+     */
+    @Test
+    @Transactional
+    public void aLinkOrAFileInEveryLanguageIsItsDocumentInBothContentModes() {
+        for (ContentMode mode : List.of(ContentMode.UPLOADED_FILE, ContentMode.EXTERNAL_LINK)) {
+            assertFalse(documentCheck(mode, true, "", "").passed(), mode + ": no document at all");
+            assertFalse(documentCheck(mode, true, "link", "").passed(), mode + ": a link in one language only");
+            assertFalse(documentCheck(mode, true, "", "file").passed(), mode + ": a file in one language only");
+            assertTrue(documentCheck(mode, true, "link", "link").passed(), mode + ": a link in both languages");
+            assertTrue(documentCheck(mode, true, "file", "file").passed(), mode + ": a file in both languages");
+            assertTrue(documentCheck(mode, true, "link", "file").passed(), mode + ": a link beside a file");
+        }
+    }
+
+    /** The one file for every language is the document of the languages without a link; a link is its own language's. */
+    @Test
+    @Transactional
+    public void oneFileForEveryLanguageOrALinkInEachIsTheDocument() {
+        assertFalse(documentCheck(ContentMode.UPLOADED_FILE, false, "", "").passed(), "no document at all");
+        assertFalse(documentCheck(ContentMode.UPLOADED_FILE, false, "link", "").passed(),
+                "a link is the document of its own language, so the other language has none");
+        assertTrue(documentCheck(ContentMode.UPLOADED_FILE, false, "", "file").passed(), "the one file");
+        assertTrue(documentCheck(ContentMode.UPLOADED_FILE, false, "link", "file").passed(),
+                "the one file, and a link in the other language");
+        assertTrue(documentCheck(ContentMode.UPLOADED_FILE, false, "link", "link").passed(), "a link in each language");
+    }
+
+    /** The document check of a new Danish and English issue with a "link", a "file" or nothing in each language. */
+    private PublishChecklistService.CheckRow documentCheck(ContentMode mode, boolean languageSpecific,
+                                                           String danish, String english) {
+        PublicationSeries s = series(TimeRelation.PUBLISHED_IN_INTERVAL);
+        s.setContentMode(mode);
+        s.setLanguageSpecific(languageSpecific);
+        s.getLanguages().add("en");
+        s.createDesc("en").setName("Test series in English");
+        em.flush();
+        PublicationIssue issue = lifecycle.create(s, new Date(1_699_000_000_000L), IntervalBoundSource.STAMPED, user());
+        Map.of("da", danish, "en", english).forEach((lang, document) -> {
+            PublicationIssueDesc desc = issue.getDesc(lang);
+            switch (document) {
+                case "link" -> desc.setLink("https://example.invalid/" + lang + ".pdf");
+                case "file" -> {
+                    desc.setFileName(lang + ".pdf");
+                    desc.setFilePath(issue.getRepoPath() + "/" + lang + ".pdf");
+                    desc.setFileSource(FileSource.UPLOADED);
+                }
+                default -> { }
+            }
+        });
+        em.flush();
+        return rowOf(issue, "FILE_PRESENT_PER_LANGUAGE");
     }
 
     /**

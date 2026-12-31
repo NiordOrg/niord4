@@ -1092,13 +1092,24 @@ export class IssueDetail {
   }
 
   protected submitPublish(request: PublishRequest): void {
-    this.facade.publish(request, (result: PublishResult) => {
+    this.facade.publish(request, (result?: PublishResult) => {
       this.publishDialogOpen.set(false);
       // Opened over a release that took its time: there is nothing left to save it to.
       this.closeEditing();
-      this.publishOutcome.set({ successorId: result.successorId });
+      this.publishOutcome.set({ successorId: result?.successorId });
       this.notifications.success('admin.publications.toast.published');
     });
+  }
+
+  /**
+   * Leave the publish dialog without a release.
+   *
+   * What the server refused goes with it: the sentence was written for the dialog, and can point at the warnings
+   * listed there.
+   */
+  protected closePublish(): void {
+    this.publishDialogOpen.set(false);
+    this.facade.clearError();
   }
 
   /** Follow the successor a release opened. */
@@ -1782,6 +1793,12 @@ export class IssueDetail {
     }
     this.facade.clearError();
     this.amendDialogOpen.set(true);
+  }
+
+  /** Leave the amend dialog without an amend. What was refused goes with it, as in {@link closePublish}. */
+  protected closeAmend(): void {
+    this.amendDialogOpen.set(false);
+    this.facade.clearError();
   }
 
   /**
@@ -2534,13 +2551,16 @@ export class IssueDetail {
         name: desc?.name,
         fileName: desc?.fileName,
         // One file for every language is served in all of them, and only the
-        // language it was uploaded in carries its name. A link is served before a
-        // file, so where there is one the row shows it and not the file behind it.
+        // language it was uploaded in carries its name. That language can have a
+        // link beside the file, so the name is asked of the file's own row and not
+        // found by a shared address. A link is served before a file, so where there
+        // is one the row shows it and not the file behind it.
         shownAs: linked
           ? desc?.link
           : (desc?.fileName ??
             descs.find((d) => d.href !== undefined && d.href === desc?.href && d.fileName)
-              ?.fileName),
+              ?.fileName ??
+            (oneFile ? fileHolder(descs)?.fileName : undefined)),
         href: desc?.href === undefined ? undefined : this.apiUrls.absoluteApiUrl(desc.href),
         ticketed: opensWithTicket(issue?.status, desc?.href),
         link: linked ? desc?.link : undefined,

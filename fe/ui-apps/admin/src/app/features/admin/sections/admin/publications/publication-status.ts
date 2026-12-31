@@ -535,6 +535,14 @@ export function ownerTransfer(entry: {
   return from && to ? { from, to } : undefined;
 }
 
+/** The language whose file a line is about, or `undefined` where the line names none. */
+export function fileLanguage(entry: {
+  readonly detail?: string | Readonly<Record<string, unknown>>;
+}): string | undefined {
+  const lang = parseDetail(entry.detail)?.['lang'];
+  return typeof lang === 'string' ? lang : undefined;
+}
+
 /** One setting an edit of a one-off publication changed. */
 export interface ChangedSetting {
   readonly field: string;

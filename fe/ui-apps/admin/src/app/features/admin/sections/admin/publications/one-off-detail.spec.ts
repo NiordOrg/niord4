@@ -485,6 +485,64 @@ describe('OneOffDetail', () => {
     expect(footnote?.className).toContain('flex-wrap');
   });
 
+  /** Each language has its own file, so each has its own date, and a replacement of a published file moves it. */
+  it('dates every file by its own upload or replacement', async () => {
+    const at = (minute: number) => Date.UTC(2026, 7, 29, 14, minute);
+    const entry = (id: number, action: string, lang: string, minute: number) => ({
+      id,
+      action,
+      actorKind: 'USER',
+      created: at(minute),
+      detail: { lang, fileName: `ntdw-${lang}.pdf` },
+    });
+    const { fixture, element } = await setup({
+      languages: ['da', 'en'],
+      publication: {
+        ...PUBLICATION,
+        series: { ...UPLOADED_SERIES, languageSpecific: true } as PublicationSeries,
+      },
+      issue: {
+        ...ISSUE,
+        descs: ['da', 'en'].map((lang) => ({
+          ...ISSUE.descs![0],
+          lang,
+          fileName: `ntdw-${lang}.pdf`,
+          href: `/rest/repo/file/ntdw-${lang}.pdf`,
+        })),
+      } as PublicationIssue,
+      audit: [
+        entry(4, 'FILE_REPLACED_MANUALLY', 'en', 53),
+        entry(3, 'FILE_UPLOADED', 'en', 8),
+        entry(2, 'FILE_UPLOADED', 'da', 7),
+      ],
+    });
+
+    const page = fixture.componentInstance as unknown as {
+      uploadedAt(lang: string): number | undefined;
+    };
+    expect(page.uploadedAt('da')).toBe(at(7));
+    expect(page.uploadedAt('en')).toBe(at(53));
+    expect(
+      element.textContent?.split('admin.publications.oneOff.detail.uploadedAt').length,
+      'a date on each of the two rows',
+    ).toBe(3);
+  });
+
+  /** The one file is filed under one language, and is replaced there whichever language is read. */
+  it('dates the one file for all languages by its last replacement', async () => {
+    const { fixture } = await setup({
+      audit: [
+        { ...AUDIT[0], id: 3, action: 'FILE_REPLACED_MANUALLY', created: AUDIT[0].created + 1 },
+        ...AUDIT,
+      ],
+    });
+
+    const page = fixture.componentInstance as unknown as {
+      uploadedAt(lang: string): number | undefined;
+    };
+    expect(page.uploadedAt('en')).toBe(AUDIT[0].created + 1);
+  });
+
   /** Before the release the file is this domain's alone, so the name opens it with a ticket. */
   it('opens the document with a ticket until the publication is published', async () => {
     const { element } = await setup({

@@ -36,7 +36,6 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
-import java.util.function.Predicate;
 import java.util.Set;
 
 /**
@@ -294,16 +293,16 @@ public class PublishChecklistService extends BaseService {
     }
 
     /**
-     * Whether an uploaded publication has the files its release needs: one in every language, or one in any of
-     * them where the publication is one file for every language.
+     * Whether a publication of files or of links has the documents its release needs: a link or a file in every
+     * language, where one file for every language is the file of each.
      *
-     * Asked by the one-off's own rules as well, so a one-off is publishable exactly when the rail says so.
+     * One rule for both content modes, and the one readers are served by ({@link IssuePublicationMapping#linkOf}):
+     * the last document given is the one that counts, whichever of the two kinds the series is made for. Asked by
+     * the one-off's own rules as well, so a one-off is publishable exactly when the rail says so.
      */
-    public static boolean hasItsFiles(PublicationIssue issue, PublicationSeries series) {
-        Predicate<PublicationIssueDesc> hasFile = d -> d.getFilePath() != null && !d.getFilePath().isBlank();
-        return series.isLanguageSpecific()
-                ? issue.getDescs().stream().allMatch(hasFile)
-                : issue.getDescs().stream().anyMatch(hasFile);
+    public static boolean hasItsDocuments(PublicationIssue issue) {
+        return !issue.getDescs().isEmpty()
+                && issue.getDescs().stream().allMatch(d -> IssuePublicationMapping.linkOf(d) != null);
     }
 
     /** The zone a cut-off of this series means, which is its domain's and nothing else. */
@@ -452,28 +451,26 @@ public class PublishChecklistService extends BaseService {
         // query-backed issue could ever be published. It applies to uploaded and
         // link-backed content, where the bytes are a precondition rather than an
         // output.
-        // BOTH precondition modes, which is what the paragraph above always said
-        // and the code did not do. An EXTERNAL_LINK issue carries a link instead
-        // of bytes, and it was checked for neither -- so it could be published
-        // with nothing at all behind it, putting a live publication on the public
-        // site that points nowhere.
+        // BOTH precondition modes, by the same rule: a link in a series of uploads
+        // is its language's document, and so is a file in a series of links. Only
+        // the sentence differs, which names first what the series is made for.
         boolean filesRequired = series.getContentMode() == ContentMode.UPLOADED_FILE;
         boolean linkRequired = series.getContentMode() == ContentMode.EXTERNAL_LINK;
         boolean oneFile = !series.isLanguageSpecific();
         if (filesRequired) {
             rows.add(row("FILE_PRESENT_PER_LANGUAGE", Severity.BLOCK,
-                    hasItsFiles(issue, series),
+                    hasItsDocuments(issue),
                     oneFile
                             ? detail("FILE_PRESENT_PER_LANGUAGE.oneFile",
-                                    "the one file for every language must already be uploaded")
+                                    "the one file for every language must already be uploaded, or every "
+                                            + "language must have a link")
                             : detail("FILE_PRESENT_PER_LANGUAGE.bytes",
-                                    "uploaded content must already have bytes")));
+                                    "every language must already have an uploaded file or a link")));
         } else if (linkRequired) {
             rows.add(row("FILE_PRESENT_PER_LANGUAGE", Severity.BLOCK,
-                    issue.getDescs().stream()
-                            .allMatch(d -> d.getLink() != null && !d.getLink().isBlank()),
+                    hasItsDocuments(issue),
                     detail("FILE_PRESENT_PER_LANGUAGE.link",
-                            "link-backed content must already have a link")));
+                            "every language must already have a link or an uploaded file")));
         } else {
             rows.add(notApplicable("FILE_PRESENT_PER_LANGUAGE", Severity.BLOCK,
                     queryBacked ? Inapplicable.PUBLISH_GENERATES_FILE : Inapplicable.NO_DOCUMENT));
