@@ -26,6 +26,7 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.function.Consumer;
 
 import static io.restassured.RestAssured.given;
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -489,6 +490,35 @@ class OneOffRoundTripITTest extends PublicationHttpFixture {
                 "a stale public period");
         assertEquals(links(afterFirst), links(read(seriesId)), "the stale writes changed no link");
         assertEquals(afterFirst.get("publicFrom"), read(seriesId).get("publicFrom"), "nor the period");
+    }
+
+    /**
+     * The answer to a save is what the client writes its next save against, so it carries the revisions the save made
+     * and not the ones it spent, whatever the save changed: a field, the sharing list or a link of the issue.
+     */
+    @Test
+    void theAnswerToASaveCarriesTheRevisionTheNextSaveIsCheckedAgainst() {
+        Map<String, Consumer<Map<String, Object>>> edits = new LinkedHashMap<>();
+        edits.put("a field", o -> mapOf(o, "series").put("sortOrder", 41));
+        edits.put("the sharing list", o -> {
+            mapOf(o, "series").put("availability", "SELECTED_DOMAINS");
+            mapOf(o, "series").put("availableDomainIds", List.of("niord-nm"));
+        });
+        edits.put("a link", o -> setLink(o, "da", "https://example.org/first.pdf"));
+        List<String> behind = new ArrayList<>();
+        edits.forEach((what, edit) -> {
+            String seriesId = createLinkOneOff();
+            Map<String, Object> body = read(seriesId);
+            edit.accept(body);
+            Map<String, Object> answer = object(as("admin").body(body).put(BASE + "/" + seriesId));
+            Map<String, Object> stored = read(seriesId);
+            String answered = mapOf(answer, "series").get("version") + "/" + answer.get("issueVersion");
+            String kept = mapOf(stored, "series").get("version") + "/" + stored.get("issueVersion");
+            if (!answered.equals(kept)) {
+                behind.add(what + " answered " + answered + ", stored " + kept);
+            }
+        });
+        assertEquals(List.of(), behind, "every answer carries the stored revisions of the series and its issue");
     }
 
     @Test

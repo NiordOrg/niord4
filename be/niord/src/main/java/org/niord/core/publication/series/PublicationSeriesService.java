@@ -323,10 +323,20 @@ public class PublicationSeriesService extends BaseService {
         return n == null ? 0 : n.intValue();
     }
 
+    /**
+     * Stores the series and answers it with the revision this write made.
+     *
+     * Flushed, because the REST calls hand the answer to the client, which writes
+     * its next save against the revision on it. The counter moves when the row is
+     * written; left to the commit, the answer would carry the revision just spent
+     * and the client's next save would be refused as somebody else's change.
+     */
     public PublicationSeries update(PublicationSeries series) {
         removeBlankDescs(series);
         checkMessagePublicationImmutable(series);
-        return saveEntity(series);
+        PublicationSeries saved = saveEntity(series);
+        em.flush();
+        return saved;
     }
 
     /**

@@ -32,6 +32,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import java.util.function.Consumer;
 
 import static io.restassured.RestAssured.given;
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -421,6 +422,88 @@ class PublicationSeriesRoundTripITTest extends PublicationHttpFixture {
                         "version", intOf(second, "version"))).put(BASE + "/series/" + seriesId + "/owner"), 409,
                 "STALE_VERSION", "a transfer composed against the older revision");
         assertEquals(afterFirst, editable(seriesId), "and neither moved anything");
+    }
+
+    /**
+     * The answer to a save is what the client writes its next save against, so it carries the revision the save made
+     * and not the one it spent. The series has no query on purpose: the lookups of a query's operands write the
+     * change before the answer is made, and hide an answer that would otherwise be behind.
+     */
+    @Test
+    void theAnswerToASaveCarriesTheRevisionTheNextSaveIsCheckedAgainst() {
+        Map<String, Consumer<Map<String, Object>>> edits = new LinkedHashMap<>();
+        edits.put("a field", s -> s.put("sortOrder", 41));
+        edits.put("the sharing list", s -> {
+            s.put("availability", "SELECTED_DOMAINS");
+            s.put("availableDomainIds", List.of("niord-nm"));
+        });
+        edits.put("a body that names no category and no owner", s -> {
+            s.put("sortOrder", 41);
+            s.remove("categoryId");
+            s.remove("domainId");
+        });
+        List<String> behind = new ArrayList<>();
+        edits.forEach((what, edit) -> {
+            String seriesId = track(TestIds.series());
+            object(as("admin").body(seriesWithoutAQuery(seriesId)).post(BASE + "/series"));
+            Map<String, Object> body = editable(seriesId);
+            int before = intOf(body, "version");
+            edit.accept(body);
+            int answered = intOf(object(as("admin").body(body).put(BASE + "/series/" + seriesId)), "version");
+            int stored = version(seriesId);
+            assertTrue(stored > before, "the save moved the revision: " + what);
+            if (answered != stored) {
+                behind.add(what + " answered " + answered + ", stored " + stored);
+            }
+        });
+
+        // The source a compilation is made from is written after the save's last lookup.
+        String oneSource = track(TestIds.series());
+        String otherSource = track(TestIds.series());
+        object(as("admin").body(fullSeries(oneSource)).post(BASE + "/series"));
+        object(as("admin").body(fullSeries(otherSource)).post(BASE + "/series"));
+        String compiled = track(TestIds.series());
+        Map<String, Object> compilation = seriesWithoutAQuery(compiled);
+        compilation.put("contentMode", "GENERATED_FROM_QUERY");
+        compilation.put("timeRelation", "COMPILED_FROM_SOURCE");
+        compilation.put("sourceSeriesId", oneSource);
+        object(as("admin").body(compilation).post(BASE + "/series"));
+        Map<String, Object> body = editable(compiled);
+        body.put("sourceSeriesId", otherSource);
+        Map<String, Object> answer = object(as("admin").body(body).put(BASE + "/series/" + compiled));
+        assertEquals(otherSource, editable(compiled).get("sourceSeriesId"), "the source is stored");
+        if (intOf(answer, "version") != version(compiled)) {
+            behind.add("the source answered " + answer.get("version") + ", stored " + version(compiled));
+        }
+
+        // The status and the owner are written by calls of their own, and answer with the series too.
+        String moved = track(TestIds.series());
+        object(as("admin").body(seriesWithoutAQuery(moved)).post(BASE + "/series"));
+        answer = status(moved, "ACTIVE", null, version(moved));
+        if (intOf(answer, "version") != version(moved)) {
+            behind.add("the status answered " + answer.get("version") + ", stored " + version(moved));
+        }
+        answer = object(as("sysadmin").body(Map.of("domainId", OTHER_DOMAIN, "reason", "The other desk publishes it now",
+                "version", version(moved))).put(BASE + "/series/" + moved + "/owner"));
+        if (intOf(answer, "version") != version(moved)) {
+            behind.add("the owner answered " + answer.get("version") + ", stored " + version(moved));
+        }
+        assertEquals(List.of(), behind, "every answer carries the stored revision");
+    }
+
+    private Map<String, Object> seriesWithoutAQuery(String seriesId) {
+        Map<String, Object> s = new LinkedHashMap<>();
+        s.put("seriesId", seriesId);
+        s.put("categoryId", categoryId);
+        s.put("domainId", DOMAIN);
+        s.put("contentMode", "NONE");
+        s.put("cadence", "NONE");
+        s.put("numberingScheme", "NONE");
+        s.put("nextIssueCreation", "MANUAL");
+        s.put("languages", List.of("da", "en"));
+        s.put("descs", List.of(Map.of("lang", "da", "name", "IT uden udtræk"),
+                Map.of("lang", "en", "name", "IT without a query")));
+        return s;
     }
 
     // ------------------------------------------------------------------------------------------- //
