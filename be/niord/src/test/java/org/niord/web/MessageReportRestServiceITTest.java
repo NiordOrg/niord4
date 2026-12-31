@@ -24,6 +24,7 @@ import jakarta.persistence.PersistenceContext;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.niord.core.message.Attachment;
 import org.niord.core.message.Message;
 import org.niord.core.message.MessageHistory;
 import org.niord.core.message.MessageQueryService;
@@ -32,6 +33,7 @@ import org.niord.core.message.MessageTag;
 import org.niord.core.message.MessageTagService;
 import org.niord.core.message.vo.MessageTagVo.MessageTagType;
 import org.niord.core.report.FmReportService;
+import org.niord.model.message.AttachmentVo.AttachmentDisplayType;
 import org.niord.model.message.Status;
 import org.niord.test.ITTest;
 import org.niord.test.KeycloakTestTokens;
@@ -680,5 +682,57 @@ class MessageReportRestServiceITTest extends ITTest {
                 .then().statusCode(200).contentType("application/pdf")
                 .extract().asByteArray();
         assertTrue(new String(body, 0, 5, StandardCharsets.ISO_8859_1).startsWith("%PDF"));
+    }
+
+    /**
+     * The one-message PDF prints a picture's caption in the document's language, and a caption that exists in another
+     * language alone as it is, as the list does. FAILS where only the message's own texts are put in the language: the
+     * caption printed was the first one stored, whatever the document's language.
+     */
+    @Test
+    void aMessagePdfPrintsTheCaptionsInItsLanguage() {
+        String uid = Tx.requiringNew().call(() -> {
+            Message message = MessageTestFactory.draftNw("IT-REPORT-PDF-" + System.nanoTime());
+            message.addAttachment(picture("both.png", Map.of("da", "Dansk billedtekst", "en", "English caption")));
+            message.addAttachment(picture("danish.png", Map.of("da", "Kun dansk")));
+            return messageService.createMessage(message).getUid();
+        });
+        createdMessageUids.add(uid);
+
+        for (String lang : List.of("da", "en")) {
+            boolean danish = "da".equals(lang);
+            for (String address : List.of("/rest/message-reports/message/" + uid + ".pdf",
+                    LIST_PDF + "?status=DRAFT&messageId=" + uid)) {
+                String html = as(accessToken())
+                        .queryParam("lang", lang)
+                        .queryParam("debug", "true")
+                        .queryParam("report", "standard")
+                        .when().get(address)
+                        .then().statusCode(200).contentType(containsString("text/html"))
+                        .extract().asString();
+
+                assertTrue(html.contains(danish ? "Dansk billedtekst" : "English caption"),
+                        address + " in " + lang + " does not print the caption in its language: " + html);
+                assertTrue(!html.contains(danish ? "English caption" : "Dansk billedtekst"),
+                        address + " in " + lang + " prints the caption of the other language: " + html);
+                assertTrue(html.contains("Kun dansk"),
+                        address + " in " + lang + " leaves out the caption that exists in Danish alone: " + html);
+            }
+        }
+    }
+
+    /** A picture shown below its message, with a caption in each language of the map. */
+    private static Attachment picture(String fileName, Map<String, String> captions) {
+        Attachment attachment = new Attachment();
+        attachment.setFileName(fileName);
+        attachment.setPath("messages/it/" + fileName);
+        attachment.setType("image/png");
+        attachment.setDisplay(AttachmentDisplayType.BELOW);
+        for (String lang : List.of("da", "en")) {
+            if (captions.containsKey(lang)) {
+                attachment.createDesc(lang).setCaption(captions.get(lang));
+            }
+        }
+        return attachment;
     }
 }

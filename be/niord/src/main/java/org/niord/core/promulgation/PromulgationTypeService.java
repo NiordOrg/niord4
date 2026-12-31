@@ -28,6 +28,7 @@ import org.niord.core.message.Message;
 import org.niord.core.message.MessageSeries;
 import org.niord.core.message.vo.SystemMessageVo;
 import org.niord.core.service.BaseService;
+import org.niord.core.web.NiordWebException;
 import org.niord.model.message.Type;
 import org.slf4j.Logger;
 
@@ -410,7 +411,11 @@ public class PromulgationTypeService extends BaseService {
     }
 
     /**
-     * Deletes theh promulgation type with the given ID
+     * Deletes the promulgation type with the given ID.
+     * <p>
+     * A type in use is refused with a 409 that names the uses: one that messages have a promulgation of, or that has
+     * NAVTEX transmitters, SafetyNET areas or Twitter settings. The foreign keys to a type are NO ACTION, so without
+     * the check the delete fails at the flush and answers 500 with no reason.
      * @param typeId the ID of the promulgation type to delete
      * @return if the promulgation type was deleted
      * @noinspection all
@@ -419,9 +424,48 @@ public class PromulgationTypeService extends BaseService {
     public boolean deletePromulgationType(String typeId) {
         PromulgationType original = getPromulgationType(typeId);
         if (original != null) {
+            refuseDeleteOfTypeInUse(original);
             remove(original);
             return true;
         }
         return false;
+    }
+
+    /**
+     * Refuses the delete of a promulgation type that is in use
+     *
+     * @param type the promulgation type to delete
+     */
+    private void refuseDeleteOfTypeInUse(PromulgationType type) {
+        long messages = countOfType("SELECT count(DISTINCT p.message) FROM BaseMessagePromulgation p WHERE p.type = :type",
+                type);
+        long transmitters = countOfType("SELECT count(t) FROM NavtexTransmitter t WHERE t.promulgationType = :type", type);
+        long areas = countOfType("SELECT count(a) FROM SafetyNetArea a WHERE a.promulgationType = :type", type);
+        long twitterSettings = countOfType("SELECT count(s) FROM TwitterSettings s WHERE s.promulgationType = :type", type);
+
+        List<String> uses = new ArrayList<>();
+        if (messages > 0) {
+            uses.add(messages + (messages == 1 ? " message" : " messages"));
+        }
+        if (transmitters > 0) {
+            uses.add(transmitters + (transmitters == 1 ? " NAVTEX transmitter" : " NAVTEX transmitters"));
+        }
+        if (areas > 0) {
+            uses.add(areas + (areas == 1 ? " SafetyNET area" : " SafetyNET areas"));
+        }
+        if (twitterSettings > 0) {
+            uses.add("its Twitter settings");
+        }
+        if (!uses.isEmpty()) {
+            // Transmitters and areas can be deleted; a message's promulgation and Twitter settings cannot
+            throw new NiordWebException("The promulgation type is in use: " + String.join("; ", uses)
+                    + (messages > 0 || twitterSettings > 0
+                            ? ". Make it inactive instead."
+                            : ". Delete those first, or make it inactive instead."), 409);
+        }
+    }
+
+    private long countOfType(String query, PromulgationType type) {
+        return em.createQuery(query, Long.class).setParameter("type", type).getSingleResult();
     }
 }
