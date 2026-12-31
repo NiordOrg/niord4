@@ -29,9 +29,11 @@ import org.niord.core.NiordApp;
 import org.niord.core.mail.ScheduledMail;
 import org.niord.core.message.Message;
 import org.niord.core.message.MessageHistory;
+import org.niord.core.message.MessageKind;
 import org.niord.core.message.MessageLuceneIndex;
 import org.niord.core.message.MessageQueryService;
 import org.niord.core.message.MessageService;
+import org.niord.core.message.MessageTag;
 import org.niord.model.message.Status;
 import org.niord.test.ITTest;
 import org.niord.test.KeycloakTestTokens;
@@ -43,6 +45,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 import static io.restassured.RestAssured.given;
 import static org.hamcrest.Matchers.containsString;
@@ -115,6 +118,9 @@ class MessageMailRestServiceITTest extends ITTest {
     /** UIDs of the messages a test committed; removed with their history in {@link #cleanup()}. */
     private final List<String> createdMessageUids = new ArrayList<>();
 
+    /** The temporary tags a test made; removed in {@link #cleanup()}, before the messages they hold. */
+    private final List<String> createdTagIds = new ArrayList<>();
+
     /** The mails a test scheduled go to addresses holding this token; removed in {@link #cleanup()}. */
     private final String mailToken = "it-mail7-" + System.nanoTime();
 
@@ -130,6 +136,15 @@ class MessageMailRestServiceITTest extends ITTest {
         } catch (Exception ignored) {
             // best-effort cleanup
         }
+        for (String tagId : createdTagIds) {
+            // By the entity manager: the service finds a temporary tag for its owner alone
+            Tx.requiringNew().run(() -> em
+                    .createNamedQuery("MessageTag.findTagsByTagIds", MessageTag.class)
+                    .setParameter("tagIds", Set.of(tagId))
+                    .getResultList()
+                    .forEach(em::remove));
+        }
+        createdTagIds.clear();
         for (String uid : createdMessageUids) {
             try {
                 Tx.requiringNew().run(() -> {
@@ -156,9 +171,14 @@ class MessageMailRestServiceITTest extends ITTest {
      * the status listeners, whose rows the mail never reads.
      */
     private String createCommittedPublishedMessage(String title) {
-        String uid = Tx.requiringNew().call(() -> messageService
-                .createMessage(MessageTestFactory.draftNw(title))
-                .getUid());
+        return createCommittedPublishedMessage(title, MessageKind.WARNING);
+    }
+
+    /** As {@link #createCommittedPublishedMessage(String)}, of the given kind. */
+    private String createCommittedPublishedMessage(String title, MessageKind kind) {
+        Message draft = MessageTestFactory.draftNw(title);
+        draft.setKind(kind);
+        String uid = Tx.requiringNew().call(() -> messageService.createMessage(draft).getUid());
         createdMessageUids.add(uid);
         Tx.requiringNew().run(() -> em
                 .createQuery("update Message m set m.status = :status where m.uid = :uid")
@@ -517,6 +537,44 @@ class MessageMailRestServiceITTest extends ITTest {
                     "the mail holds the whole text: " + address);
             assertEquals(words, html.split(word, -1).length - 1, "every word of the text is in the mail: " + address);
         }
+    }
+
+    /**
+     * The mail of a selection as the admin app sends it: a temporary tag and both kinds of message. A search that
+     * names no kind finds the ordinary messages only, beside a tag as well.
+     */
+    @Test
+    void aMailOfATemporaryTagHoldsItsCancellationWarning_whenBothKindsAreAskedFor() {
+        String warningTitle = "zzwarning" + System.nanoTime();
+        String cancellationTitle = "zzcancellation" + System.nanoTime();
+        String warning = createCommittedPublishedMessage(warningTitle);
+        String cancellation = createCommittedPublishedMessage(cancellationTitle, MessageKind.CANCELLATION);
+        String tagId = post(accessToken("editor"), List.of(warning, cancellation))
+                .when().post("/rest/tags/temp-tag/")
+                .then().statusCode(200)
+                .extract().path("tagId");
+        createdTagIds.add(tagId);
+
+        String noKind = "no-kind-" + mailToken + "@example.com";
+        post(accessToken("editor"), Map.of("mailTo", List.of(noKind), "mailSubject", "IT"))
+                .queryParam("tag", tagId)
+                .queryParam("lang", "en")
+                .when().post(SEND)
+                .then().statusCode(200);
+        String html = scheduledMailHtml(noKind);
+        assertTrue(html.contains(warningTitle), html);
+        assertFalse(html.contains(cancellationTitle), "a search without a kind finds no cancellation warning: " + html);
+
+        String bothKinds = "both-kinds-" + mailToken + "@example.com";
+        post(accessToken("editor"), Map.of("mailTo", List.of(bothKinds), "mailSubject", "IT"))
+                .queryParam("tag", tagId)
+                .queryParam("kind", "WARNING", "CANCELLATION")
+                .queryParam("lang", "en")
+                .when().post(SEND)
+                .then().statusCode(200);
+        html = scheduledMailHtml(bothKinds);
+        assertTrue(html.contains(warningTitle), html);
+        assertTrue(html.contains(cancellationTitle), html);
     }
 
     @Test

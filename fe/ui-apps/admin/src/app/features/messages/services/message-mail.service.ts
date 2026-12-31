@@ -22,8 +22,8 @@ import { TagsApiService } from './api/tags-api.service';
  * the mail was sent.
  *
  * The recipients, subject and text travel in the body of
- * `POST /rest/message-mail/send`; only the temp tag and the language are in the
- * query, so none of the mail reaches an access log.
+ * `POST /rest/message-mail/send`; only the temp tag, the kinds of message and the
+ * language are in the query, so none of the mail reaches an access log.
  */
 @Injectable({ providedIn: 'root' })
 export class MessageMailService {
@@ -68,9 +68,15 @@ export class MessageMailService {
     );
   }
 
+  /**
+   * The search the mail holds: the messages of the temp tag. Both kinds of message are asked for, since
+   * a search that names no kind leaves the cancellation warnings out.
+   */
   private queryParams(tempTagId: string, request: MailRequest): HttpParams {
     return new HttpParams()
       .set('tag', tempTagId)
+      .append('kind', 'WARNING')
+      .append('kind', 'CANCELLATION')
       .set('lang', request.language ?? this.language.selectedLanguage());
   }
 }

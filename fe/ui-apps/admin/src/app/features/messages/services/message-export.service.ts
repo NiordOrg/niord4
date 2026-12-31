@@ -92,7 +92,8 @@ export class MessageExportService {
 
   /**
    * Export the current selection: create a server-side
-   * temp tag wrapping the ids, then export with `tag=<tagId>` instead of the filter.
+   * temp tag wrapping the ids, then export with `tag=<tagId>` instead of the filter. Both kinds of
+   * message are asked for, since a search that names no kind leaves the cancellation warnings out.
    */
   exportSelection(selectedIds: readonly string[]): Observable<void> {
     return this.tagsApi.createTempMessageTag(selectedIds).pipe(
@@ -110,6 +111,8 @@ export class MessageExportService {
     const params = new URLSearchParams();
     if (options.tempTagId) {
       params.set('tag', options.tempTagId);
+      params.append('kind', 'WARNING');
+      params.append('kind', 'CANCELLATION');
     }
     params.set('lang', this.language.selectedLanguage());
     params.set('ticket', ticket);

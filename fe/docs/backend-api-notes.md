@@ -588,8 +588,10 @@ goes with the list alone. See `ui-apps/admin/src/app/features/messages/services/
 
 ### Export and mail
 
-`GET /message-io/export.zip?lang=&ticket=` plus either `tag=<tempTagId>` (selection) or the filter
-query string (current search). The ZIP is an attachment, so the export navigates the current tab
+`GET /message-io/export.zip?lang=&ticket=` plus either `tag=<tempTagId>&kind=WARNING&kind=CANCELLATION`
+(selection) or the filter query string (current search). As for the print, a selection names both values
+of `kind`: without one the backend searches for `WARNING` alone, beside a tag too, and leaves the
+cancellation warnings out. The ZIP is an attachment, so the export navigates the current tab
 rather than opening one. It takes the `user` role: a ticket without it, and a caller without a ticket,
 get **403**.
 
@@ -605,8 +607,9 @@ A `tagId` in the options must name a tag the caller can use in the current domai
 caller cannot see answers **400**, a public tag of another domain **403**, and no job is started.
 
 `POST /message-mail/send` sends the mail: the recipients, the subject and the text travel in a JSON
-body (`{ mailTo: [..], mailSubject, mailMessage }`), while the selection (`tag=<tempTagId>`) and
-`lang` stay in the query, so a long text fits and none of the mail reaches an access log. The answer
+body (`{ mailTo: [..], mailSubject, mailMessage }`), while the selection
+(`tag=<tempTagId>&kind=WARNING&kind=CANCELLATION`, both kinds for the same reason as in the export)
+and `lang` stay in the query, so a long text fits and none of the mail reaches an access log. The answer
 is a plain-text status line, so it must be read as `text`; the default JSON response type turns a
 real 200 into a parse failure. A missing, blank, malformed or too long address (over 255 characters
 with its name) answers 400 with a `detail` naming it, and so do more than 50 different recipients, with

@@ -129,7 +129,7 @@ describe('MessageMailService', () => {
     expect(next).toHaveBeenCalledWith(undefined);
   });
 
-  it('success: temp tag → send → "queued" toast; the query carries tag and lang, the body the mail', () => {
+  it('success: temp tag → send → "queued" toast; the query carries tag, kinds and lang, the body the mail', () => {
     const { service, pressSend, createTempMessageTag, send, success, error } = setup();
     service.mailSelection(['m1', 'm2']).subscribe();
     // Nothing is sent before Send is pressed in the dialog.
@@ -141,7 +141,9 @@ describe('MessageMailService', () => {
     const [params, body] = send.mock.calls[0];
     expect(params.get('tag')).toBe('temp-1');
     expect(params.get('lang')).toBe('da');
-    expect(params.keys()).toEqual(['tag', 'lang']);
+    // Both kinds: a search that names none would leave a selected cancellation warning out.
+    expect(params.getAll('kind')).toEqual(['WARNING', 'CANCELLATION']);
+    expect(params.keys()).toEqual(['tag', 'kind', 'lang']);
     expect(body).toEqual({
       mailTo: ['a@example.org', 'b@example.org'],
       mailSubject: 'Subject',

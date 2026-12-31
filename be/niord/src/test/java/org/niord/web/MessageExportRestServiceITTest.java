@@ -28,6 +28,7 @@ import org.niord.core.batch.BatchData;
 import org.niord.core.batch.BatchService;
 import org.niord.core.message.Message;
 import org.niord.core.message.MessageDesc;
+import org.niord.core.message.MessageKind;
 import org.niord.core.message.MessagePart;
 import org.niord.core.message.MessagePartDesc;
 import org.niord.core.message.MessageSeries;
@@ -43,6 +44,7 @@ import org.niord.model.message.Type;
 import org.niord.test.BatchJobs;
 import org.niord.test.ITTest;
 import org.niord.test.KeycloakTestTokens;
+import org.niord.test.MessageTestFactory;
 import org.niord.test.Tx;
 import org.springframework.beans.factory.annotation.Autowired;
 import tools.jackson.databind.JsonNode;
@@ -52,7 +54,9 @@ import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipInputStream;
 import java.util.zip.ZipOutputStream;
@@ -183,6 +187,40 @@ class MessageExportRestServiceITTest extends ITTest {
                 "the NAVTEX text is exported for a ticketed staff caller");
     }
 
+    /**
+     * The export of a selection as the admin app asks for it: a temporary tag and both kinds of message. A search
+     * that names no kind finds the ordinary messages only, beside a tag as well.
+     */
+    @Test
+    void exportZip_ofATemporaryTagHoldsItsCancellationWarning_whenBothKindsAreAskedFor() throws Exception {
+        String warning = createDraft("IT export warning", MessageKind.WARNING);
+        String cancellation = createDraft("IT export cancellation", MessageKind.CANCELLATION);
+        String tagId = as(accessToken("user"))
+                .contentType("application/json; charset=UTF-8")
+                .body(List.of(warning, cancellation))
+                .when().post("/rest/tags/temp-tag/")
+                .then().statusCode(200)
+                .extract().path("tagId");
+        createdTempTagIds.add(tagId);
+
+        byte[] noKind = given()
+                .queryParam("ticket", ticket("user"))
+                .queryParam("tag", tagId)
+                .when().get(EXPORT_ZIP)
+                .then().statusCode(200)
+                .extract().asByteArray();
+        assertEquals(Set.of(warning), exportedIds(noKind), "a search without a kind finds no cancellation warning");
+
+        byte[] bothKinds = given()
+                .queryParam("ticket", ticket("user"))
+                .queryParam("tag", tagId)
+                .queryParam("kind", "WARNING", "CANCELLATION")
+                .when().get(EXPORT_ZIP)
+                .then().statusCode(200)
+                .extract().asByteArray();
+        assertEquals(Set.of(warning, cancellation), exportedIds(bothKinds));
+    }
+
     // ------------------------------------------------------------------------------------------- //
     // Fixtures (committed: the HTTP request runs in its own transaction)
     // ------------------------------------------------------------------------------------------- //
@@ -203,6 +241,8 @@ class MessageExportRestServiceITTest extends ITTest {
 
     private final List<String> createdTagIds = new ArrayList<>();
 
+    private final List<String> createdTempTagIds = new ArrayList<>();
+
     @AfterEach
     void cleanup() {
         for (String tagId : createdTagIds) {
@@ -210,6 +250,15 @@ class MessageExportRestServiceITTest extends ITTest {
             messageTagService.deleteMessageTag(tagId);
         }
         createdTagIds.clear();
+        for (String tagId : createdTempTagIds) {
+            // By the entity manager: the service finds a temporary tag for its owner alone
+            Tx.requiringNew().run(() -> em
+                    .createNamedQuery("MessageTag.findTagsByTagIds", MessageTag.class)
+                    .setParameter("tagIds", Set.of(tagId))
+                    .getResultList()
+                    .forEach(em::remove));
+        }
+        createdTempTagIds.clear();
         for (Integer id : createdMessageIds) {
             Tx.requiringNew().run(() -> {
                 em.createQuery("delete from MessageHistory mh where mh.message.id = :id")
@@ -265,6 +314,15 @@ class MessageExportRestServiceITTest extends ITTest {
         return created;
     }
 
+    /** A committed dma-nw draft of the given kind; returns its uid. */
+    private String createDraft(String title, MessageKind kind) throws Exception {
+        Message draft = MessageTestFactory.draftNw(title);
+        draft.setKind(kind);
+        Message created = messageService.createMessage(draft);
+        createdMessageIds.add(created.getId());
+        return created.getUid();
+    }
+
     /** A committed, ownerless PUBLIC tag holding the given message. */
     private MessageTag createPublicTag(String name, Message message) {
         MessageTag template = new MessageTag();
@@ -285,6 +343,16 @@ class MessageExportRestServiceITTest extends ITTest {
             }
         }
         throw new AssertionError("message " + uid + " is not in the exported messages.json: " + result);
+    }
+
+    /** The uids of the messages in the archive's messages.json. */
+    private static Set<String> exportedIds(byte[] zip) throws Exception {
+        Set<String> ids = new HashSet<>();
+        for (JsonNode message : JsonMapper.builderWithJackson2Defaults().build()
+                .readTree(readEntry(zip, "messages.json")).get("data")) {
+            ids.add(message.get("id").asText());
+        }
+        return ids;
     }
 
     /** The UTF-8 text of the named ZIP entry. */

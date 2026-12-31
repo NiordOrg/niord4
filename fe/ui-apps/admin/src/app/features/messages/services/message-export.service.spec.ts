@@ -66,6 +66,8 @@ describe('MessageExportService', () => {
     expect(url).toContain('ticket=TICKET-XYZ');
     expect(url).toContain('&status=PUBLISHED&type=NW');
     expect(url).not.toContain('tag=');
+    // The kind is the filter's to name: without one the archive holds what the list shows.
+    expect(url).not.toContain('kind=');
   });
 
   it('exportSelection: temp-tag → tag param, no filter', () => {
@@ -76,6 +78,14 @@ describe('MessageExportService', () => {
     expect(url).toContain('tag=temp-1');
     expect(url).toContain('ticket=TICKET-XYZ');
     expect(url).not.toContain('status=');
+  });
+
+  it('exportSelection: asks for both kinds of message, so a selected cancellation warning is exported', () => {
+    const { service, navigate } = setup();
+    service.exportSelection(['m1', 'm2']).subscribe();
+    const url = new URL(navigate.mock.calls[0][0] as string, 'http://localhost');
+    // A search that names no kind finds the ordinary messages only.
+    expect(url.searchParams.getAll('kind')).toEqual(['WARNING', 'CANCELLATION']);
   });
 
   it('asks for a ticket of the user role, for a search and for a selection', () => {

@@ -577,13 +577,14 @@ list and refuse the PDF of a single draft with 403. A guest, or a signed-in user
 in the session domain, asks with no role and gets the public messages. The export is offered only to a
 user with a role in the session domain, and always asks for a `user`-role ticket. Actions that must act on "the current selection" server-side first bundle the
 ids into a short-lived temporary message tag and pass its id — the selection ids are never posted
-directly. See [../backend-api-notes.md](../backend-api-notes.md) for the ticket and temp-tag endpoints.
+directly. The print, the export and the mail of a selection all name both kinds of message beside the tag
+(`kind=WARNING&kind=CANCELLATION`), since a search without a kind leaves the cancellation warnings out.
+See [../backend-api-notes.md](../backend-api-notes.md) for the ticket and temp-tag endpoints.
 
 **Print** has three flows, differing only in the URL: the current search → `report.pdf` with the filter
-parameters appended; the selection → the same endpoint with `tag=<temporaryTagId>` and only the
-`sortBy` and `sortOrder` of the filter, since the backend applies a filter beside the tag, and both
-kinds of message (`kind=WARNING&kind=CANCELLATION`), since a search without a kind leaves the cancellation
-warnings out; a single message → `message/<id>.pdf` with no filter parameters. A PDF holds at most 1000 messages
+parameters appended; the selection → the same endpoint with `tag=<temporaryTagId>`, both kinds of
+message and only the `sortBy` and `sortOrder` of the filter, since the backend applies a filter beside
+the tag; a single message → `message/<id>.pdf` with no filter parameters. A PDF holds at most 1000 messages
 (`MESSAGE_PRINT_LIMIT`, kept equal to the backend's `maxSize`); for a longer list the dialog says so
 before printing (`messages.print.dialog.truncated`). Report parameters are serialized with a `param:` prefix
 and empty values are dropped. The print dialog offers report, orientation, paper size, map thumbnails
@@ -614,7 +615,7 @@ and the chosen report's free-text parameters:
 the user directory, and a whole e-mail address typed is suggested as it is, so a reader who is no
 user can be mailed; nothing typed is taken without being picked, and there is no CC/BCC. The subject
 is mandatory, the body optional. The selection travels as a temporary
-tag; mail needs no ticket. Subject, body and recipients travel in the body of
+tag, with both kinds of message; mail needs no ticket. Subject, body and recipients travel in the body of
 `POST /rest/message-mail/send`, so a long text fits and none of it reaches an access log. Send keeps
 the dialog open while the mail is posted and closes it only when the backend has queued the mail; on
 a failure the dialog stays open with what was typed, and the toast names the backend's reason when
@@ -645,9 +646,9 @@ announce it. A system administrator can send it again from the mail queue. A mai
 failed, sent again and failing again is not announced a second time (its id is already stored); it
 shows under My mails.
 
-**Export** produces a ZIP: ticket, plus either the filter string or `tag=<temporaryTagId>` for the
-selection path. An archive holds at most 1000 messages (`MESSAGE_EXPORT_LIMIT`, kept equal to the
-backend's `maxSize`), the first of the search in its order; when the search or the selection holds
+**Export** produces a ZIP: ticket, plus either the filter string or, for the selection path,
+`tag=<temporaryTagId>` with both kinds of message. An archive holds at most 1000 messages
+(`MESSAGE_EXPORT_LIMIT`, kept equal to the backend's `maxSize`), the first of the search in its order; when the search or the selection holds
 more, a warning (`messages.export.truncated`) says so with the download and stays until it is closed.
 
 **Import** is a ZIP upload (admin-gated) posting a two-part `FormData` — the file plus a JSON `data`
