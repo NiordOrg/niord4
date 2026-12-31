@@ -9,6 +9,7 @@ import { provideTestTransloco } from '../../../../shared/testing/transloco-testi
 import { provideTestSessionZone } from '../../../../shared/testing/zone-testing';
 import type { Message } from '../../../messages/models/message.model';
 import { MessageDetailsRenderer } from '../../../messages/components/message-details-renderer/message-details-renderer';
+import type { ForeignLanguage } from '../../../messages/services/message-description.service';
 import { MessageDetailsDialogService } from '../../../messages/services/message-details-dialog.service';
 import { EditorFacade } from '../../services/editor-facade';
 import { EditorFieldsService } from '../../services/editor-fields.service';
@@ -101,6 +102,7 @@ describe('resolveHitTarget', () => {
   selector: 'app-message-details-renderer',
   template: `
     <span class="stub-title">{{ resolvedTitle() }}</span>
+    <span class="stub-foreign">{{ foreignLanguage()?.lang }}</span>
     <span class="hot-source" data-pv-field="source">source</span>
     <span class="hot-desc" data-pv-field="description" data-pv-index="1">description</span>
   `,
@@ -109,6 +111,7 @@ class RendererStub {
   readonly message = input.required<Message>();
   readonly language = input<string>();
   readonly showPromulgation = input(false);
+  readonly foreignLanguage = input<ForeignLanguage | null>(null);
   protected readonly resolvedTitle = computed(() => {
     const lang = this.language();
     const descs = this.message().descs ?? [];
@@ -202,6 +205,35 @@ describe('LivePreview', () => {
     pill('DE').click();
     await fixture.whenStable();
     expect(title()).toBe('Deutscher Titel');
+  });
+
+  it('marks a message that has no version in the chosen language with the language shown', async () => {
+    const message = {
+      ...MESSAGE,
+      descs: [
+        { lang: 'de', title: 'Deutscher Titel' },
+        // The working copy holds an entry for each language, a blank one for a missing one.
+        { lang: 'en', title: '' },
+        { lang: 'da' },
+      ],
+    } as Message;
+    const { fixture, el } = await setup('inline', { message });
+    const foreign = () => el.querySelector('.stub-foreign')?.textContent;
+    const pill = (code: string) =>
+      [...el.querySelectorAll('button')].find((b) => b.textContent?.trim().endsWith(code))!;
+    expect(foreign()).toBe('de');
+
+    pill('DE').click();
+    await fixture.whenStable();
+    expect(foreign()).toBe('');
+
+    pill('DA').click();
+    await fixture.whenStable();
+    expect(foreign()).toBe('de');
+
+    fixture.componentRef.setInput('message', MESSAGE);
+    await fixture.whenStable();
+    expect(foreign()).toBe('');
   });
 
   it('renders one language pill per configured model language', async () => {

@@ -66,7 +66,12 @@ export class MessagesApiService {
 
   searchMessageIds(
     query: string,
-    options?: { includeDeleted?: boolean; language?: string },
+    options?: {
+      includeDeleted?: boolean;
+      /** False leaves the searched text itself out of the answers, which lead with it otherwise. */
+      includeText?: boolean;
+      language?: string;
+    },
   ): Observable<MessageIdSearchResult[]> {
     const lang = options?.language ?? this.languageService.selectedLanguage();
     // Always send `deleted` (defaulting to 'false'). Omitting it makes the
@@ -74,6 +79,7 @@ export class MessagesApiService {
     const params = new HttpParams()
       .set('txt', query)
       .set('deleted', options?.includeDeleted ? 'true' : 'false')
+      .set('includeText', options?.includeText === false ? 'false' : 'true')
       .set('lang', lang);
 
     return this.http.get<MessageIdSearchResult[]>(

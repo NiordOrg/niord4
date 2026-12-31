@@ -1,6 +1,6 @@
 import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
-import { of } from 'rxjs';
+import { type Observable, of, throwError } from 'rxjs';
 import { describe, expect, it, vi } from 'vitest';
 
 import { AuthFacade } from '../../../../../core/auth/facades/auth.facade';
@@ -145,5 +145,86 @@ describe('ReferencesFieldEditor', () => {
     expect(host.querySelector('[data-ref-row]')).not.toBeNull();
     expect(host.querySelector('app-message-id-field')).not.toBeNull();
     expect(host.querySelector('app-select')).not.toBeNull();
+  });
+
+  describe('a typed message ID', () => {
+    const FOUND = { messageId: 'NW-470-26', type: 'SHORT_ID', status: 'PUBLISHED' };
+
+    async function typing(answer: Observable<unknown[]> = of([FOUND])) {
+      const context = setup();
+      const { fixture, facade, fields, api } = context;
+      api.searchMessageIds.mockReturnValue(answer as Observable<never[]>);
+      facade.applyLoaded({ ...draft, references: [{ messageId: '', type: 'CANCELLATION' }] });
+      fields.expand('references');
+      fixture.autoDetectChanges();
+      await fixture.whenStable();
+      const box = (fixture.nativeElement as HTMLElement).querySelector<HTMLInputElement>(
+        'app-message-id-field input',
+      )!;
+      const type = async (text: string) => {
+        api.searchMessageIds.mockClear();
+        box.value = text;
+        box.dispatchEvent(new Event('input'));
+        await vi.waitFor(() => expect(api.searchMessageIds).toHaveBeenCalled());
+        await fixture.whenStable();
+      };
+      const leave = async () => {
+        box.dispatchEvent(new Event('blur'));
+        await fixture.whenStable();
+      };
+      const stored = () => facade.message()?.references?.[0]?.messageId;
+      const note = () =>
+        fixture.nativeElement.querySelector('app-message-id-field [role="alert"]')?.textContent;
+      return { ...context, box, type, leave, stored, note };
+    }
+
+    it('is not stored while it is only a part of an ID, and the row says so when left', async () => {
+      const { box, type, leave, stored, note } = await typing();
+      await type('NW-470');
+      expect(stored()).toBe('');
+      expect(note()).toBeUndefined();
+
+      await leave();
+      expect(stored()).toBe('');
+      expect(box.value).toBe('NW-470');
+      expect(note()).toContain('editor.field.references.unknownId');
+    });
+
+    it('is stored, spelled as the message has it, once it is the whole ID', async () => {
+      const { box, type, leave, stored, note } = await typing();
+      await type('nw-470-26');
+      expect(stored()).toBe('NW-470-26');
+
+      await leave();
+      expect(box.value).toBe('NW-470-26');
+      expect(note()).toBeUndefined();
+    });
+
+    it('is asked for without the typed text itself among the answers', async () => {
+      const { api, type } = await typing();
+      await type('NW-470');
+      expect(api.searchMessageIds).toHaveBeenCalledWith(
+        'NW-470',
+        expect.objectContaining({ includeText: false }),
+      );
+    });
+
+    it('takes a stored ID away when it is cut to a part of one', async () => {
+      const { facade, fixture, box, type, stored } = await typing();
+      facade.setReferenceField(0, { messageId: 'NW-470-26' });
+      await fixture.whenStable();
+      expect(box.value).toBe('NW-470-26');
+      await type('NW-470');
+      expect(stored()).toBe('');
+      expect(box.value).toBe('NW-470');
+    });
+
+    it('says that the search failed, not that no message has the ID', async () => {
+      const { type, leave, stored, note } = await typing(throwError(() => new Error('down')));
+      await type('NW-470-26');
+      await leave();
+      expect(stored()).toBe('');
+      expect(note()).toContain('common.fetchError');
+    });
   });
 });

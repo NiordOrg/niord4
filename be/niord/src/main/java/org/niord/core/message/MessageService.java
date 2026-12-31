@@ -335,14 +335,15 @@ public class MessageService extends BaseService {
         }
 
         // Search shortIds. The text is data, not a pattern: its LIKE wildcards are escaped, so a
-        // lone "%" or "_" matches only a short id that contains that character.
-        String searchShortIdSql = "select distinct m from Message m left join m.messageSeries s "
+        // lone "%" or "_" matches only a short id that contains that character. The shortest come first, so a short id
+        // that is the whole text is never cut off by the limit.
+        String searchShortIdSql = "select m from Message m left join m.messageSeries s "
                 + "where lower(m.shortId) like lower(:term) escape '!' and (m.status in (:publicStatuses) ";
         if (!ownSeriesIds.isEmpty()) {
             searchShortIdSql += "or (s.seriesId in (:ownSeriesIds)"
                     + (includeDeleted ? "" : " and m.status != 'DELETED'") + ")";
         }
-        searchShortIdSql += ")";
+        searchShortIdSql += ") order by length(m.shortId), m.id";
         TypedQuery<Message> shortIdQuery = em.createQuery(searchShortIdSql, Message.class)
                 .setParameter("term", "%" + TextUtils.escapeLike(txt) + "%")
                 .setParameter("publicStatuses", MessageVisibility.PUBLIC_STATUSES);

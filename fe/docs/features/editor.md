@@ -487,6 +487,12 @@ References themselves are structural rows on the working copy: add, delete, drag
 autocomplete a target, and a per-language description. All of them mutate immutably through facade
 methods and none of them adjust.
 
+A reference's target is always the whole id of a message the search found: picked, or typed in full in
+any letter case and stored as the message spells it. A part of an id is never written to the working
+copy, whose row then has a blank `messageId`, which the backend drops at a save; the box keeps the
+typed text and says so once it is left. The search orders its short-id matches by length, so a whole
+id is among the answers however many longer ones contain it.
+
 A reference's ID opens the message it points to in the details dialog the editor shell hosts, on the
 Status tab, in the read-only Edit tab, in the live preview and in the example message of the template
 drawer and the template popover (which closes first). In the live preview the rest of the

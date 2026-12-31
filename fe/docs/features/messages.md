@@ -123,7 +123,8 @@ string by database id, short id or free text and says which one hit; the field s
 beside each suggestion. It waits for three characters and **always** sends an explicit `deleted` flag
 rather than leaning on the backend default (`false` today), because this filter never wants deleted
 messages. The same field
-serves the comparison dialog, which opts into deleted messages. For a guest (no USER role) the backend
+serves the comparison dialog, which opts into deleted messages, and the editor's References rows,
+which set `allowTypedId`: the id stays editable text and the typed text is no suggestion. For a guest (no USER role) the backend
 matches published, cancelled and expired messages only and ignores `deleted`.
 
 ### The `messageId` collision
@@ -694,8 +695,10 @@ One renderer (`MessageDetailsRenderer`) has a wide blast radius: inside this are
 row (used by both the Details and Selected views), the details dialog and the comparison dialog; outside
 it, the editor's live preview, edit form, status page, template-selection drawer and template-search
 popover, plus the sysadmin category template result dialog. A rendering change lands in all of them.
-`showPromulgation` is the opt-in those callers use; `foreignLanguage`, which the details dialog alone
-sets, draws a language's dimmed flag after the title. Its order is: above-attachments →
+`showPromulgation` is the opt-in those callers use; `foreignLanguage`, which the details dialog, the
+live preview and the Status page set, draws a language's dimmed flag after the title. The dialog reads
+it from the one description the lookup served; the other two hold every language and ask
+`MessageDescriptionService.getForeignLanguage` which one the title falls back to. Its order is: above-attachments →
 ID badge → title → References → Parts → Attachments → Charts → Publication → Promulgation (opt-in) →
 below-attachments → Source.
 

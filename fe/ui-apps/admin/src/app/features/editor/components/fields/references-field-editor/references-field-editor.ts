@@ -93,7 +93,7 @@ interface ReferenceTypeOption {
                   <app-message-id-field
                     class="min-w-0 flex-1"
                     [value]="reference.messageId || null"
-                    [allowFreeText]="true"
+                    [allowTypedId]="true"
                     [placeholder]="'editor.field.references.messageIdPlaceholder'"
                     [disabled]="!facade.editableNow()"
                     (valueChange)="onReferenceId($index, $event)"
