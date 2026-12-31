@@ -1324,6 +1324,12 @@ export interface IssueAuditEntry {
    * `ownerTransfer` in `publication-status`.
    */
   readonly detail?: string | Readonly<Record<string, unknown>>;
+  /** The message a curation line is about. Absent on every other line, and where the message is gone. */
+  readonly message?: {
+    readonly messageUid: string;
+    readonly messageId?: string;
+    readonly title?: string;
+  };
 }
 
 /**
@@ -1401,6 +1407,20 @@ export interface PublishCheck {
 }
 
 /**
+ * What a release at the checklist's own instant does to the issue's name and to the one after it.
+ *
+ * The server's answer, from the rules the release itself runs: week, year and number are stamped from the
+ * cut-off, and whether a next issue opens depends on issues this screen has never read.
+ */
+export interface IssueRelease {
+  /** What the issue is called once released, by language. */
+  readonly names: Readonly<Record<string, string>>;
+  readonly opensNext: boolean;
+  /** What the next issue is called, by language. Empty where none opens or it has no name yet. */
+  readonly nextNames: Readonly<Record<string, string>>;
+}
+
+/**
  * Whether this issue can be released, and what stands in the way.
  *
  * `canPublish` is the server’s answer and the only one that counts — the UI
@@ -1423,6 +1443,8 @@ export interface PublishChecklist {
    * count it already had rather than showing none.
    */
   readonly memberCount?: number;
+  /** Absent for an issue that is not open, where nothing is left to release. */
+  readonly release?: IssueRelease;
 }
 
 /**

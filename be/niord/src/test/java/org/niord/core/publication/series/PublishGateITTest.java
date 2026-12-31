@@ -190,6 +190,55 @@ public class PublishGateITTest extends ITTest {
         assertEquals("MISSING_FILE_FOR_LANGUAGE", refused(i, new Date(1_700_000_000_000L)).code());
     }
 
+    /**
+     * One file for every language is one file: the issue publishes with it, and every language answers with it.
+     *
+     * A publication whose languages have a document each still needs them all.
+     */
+    @Test
+    @Transactional
+    public void anUploadedIssueWithOneFileForEveryLanguageCanPublish() {
+        Date stamp = new Date(1_700_000_000_000L);
+        for (boolean languageSpecific : new boolean[]{true, false}) {
+            PublicationSeries s = series(SeriesStatus.ACTIVE);
+            s.setContentMode(ContentMode.UPLOADED_FILE);
+            s.setLanguageSpecific(languageSpecific);
+            s.setTimeRelation(null);
+            s.setCriteria(null);
+            s.setAliveAtCutoff(null);
+            s.getLanguages().add("en");
+            s.createDesc("en").setName("Test series (en)");
+            PublicationIssue i = issue(s, null);
+            i.setIntervalFromSource(null);
+            i.createDesc("en").setName("Test issue (en)");
+            PublicationIssueDesc english = i.getDescs().get(1);
+            english.setFileName("tables.pdf");
+            english.setFilePath(i.getRepoPath() + "/tables.pdf");
+            english.setFileSource(FileSource.UPLOADED);
+            english.setFileSourceSticky(true);
+            em.flush();
+
+            if (languageSpecific) {
+                assertEquals("MISSING_FILE_FOR_LANGUAGE", refused(i, stamp).code());
+                continue;
+            }
+            // The report is a leftover of a series that generated its document once: an uploaded issue renders nothing
+            assertEquals("some-report", s.getReportId());
+            publishService.publish(i.getId(), new IssuePublishService.PublishRequest(
+                    IssuePublishService.PublishRequest.ALL_WARNINGS, null, stamp));
+            assertEquals(IssueStatus.PUBLISHED, i.getStatus());
+            String address = "/rest/repo/file/" + i.getRepoPath() + "/tables.pdf";
+            for (PublicationIssueDesc desc : i.getDescs()) {
+                assertEquals(address, IssuePublicationMapping.linkOf(desc), "the address in " + desc.getLang());
+            }
+            assertNull(i.getDescs().get(0).getFileName(), "nothing was generated for the other language");
+
+            i.getDescs().get(0).setLink("https://example.org/own.pdf");
+            assertEquals("https://example.org/own.pdf", IssuePublicationMapping.linkOf(i.getDescs().get(0)),
+                    "a language with a link of its own keeps it");
+        }
+    }
+
     /** A citable series with no reference format renders a blank citation. */
     @Test
     @Transactional

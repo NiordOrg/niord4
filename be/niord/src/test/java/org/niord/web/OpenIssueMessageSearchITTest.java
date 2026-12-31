@@ -242,6 +242,7 @@ class OpenIssueMessageSearchITTest extends ITTest {
         String unknown = UUID.randomUUID().toString();
         String refusal = search(caller.get(), unknown).statusCode(400)
                 .body("code", is("PUBLICATION_UNRESOLVABLE"))
+                .body("message", is("The publication does not exist, or it is not available to you: " + unknown))
                 .extract().asString();
         search(caller.get(), issueId).statusCode(400)
                 .body(is(refusal.replace(unknown, issueId)));

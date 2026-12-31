@@ -85,6 +85,9 @@ public class IssueWorkbenchService {
     PublishChecklistService checklist;
 
     @Inject
+    IssueSuccession succession;
+
+    @Inject
     IssuePreviewService previews;
 
     @Inject
@@ -208,7 +211,7 @@ public class IssueWorkbenchService {
         vo.setMembers(members);
         vo.setAfterPlannedCutoff(publishedAfterPlannedCutoff(issue, lang, resolved, members, now,
                 lateAfter));
-        vo.setAudit(audit.forIssue(issue).stream().map(IssueAuditEntry::toVo).toList());
+        vo.setAudit(audit.trailOf(issue, lang));
         // Still read on a frozen issue: an imported one carries standing decisions
         // that were taken before it was ever published here.
         vo.setOverrides(memberList.standingDecisions(resolved, lang));
@@ -231,7 +234,8 @@ public class IssueWorkbenchService {
             // the publish dialog, which asks for its own rail at the instant it is
             // offering, and a screen that waived it by default would show a check
             // as satisfied that nobody had made.
-            vo.setChecklist(PublishChecklistVo.of(checklist.compute(issue, false, resolved)));
+            vo.setChecklist(PublishChecklistVo.of(checklist.compute(issue, false, resolved),
+                    succession.outlook(issue, resolved.at())));
         }
 
         // A frozen issue takes no shared resolve (its one resolve is the list of

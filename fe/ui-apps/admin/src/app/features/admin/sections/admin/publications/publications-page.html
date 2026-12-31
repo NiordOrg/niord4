@@ -98,11 +98,14 @@
             <!--
               Said in words rather than left as a blank section: an empty list
               under a filter box that matched nothing is otherwise
-              indistinguishable from a list that failed to load.
+              indistinguishable from a list that failed to load. Not said where
+              the match is a one-off or a retired publication further down.
             -->
-            <p class="text-sm text-fg-subtle">
-              {{ 'admin.publications.filter.noMatches' | transloco }}
-            </p>
+            @if (nothingMatches()) {
+              <p class="text-sm text-fg-subtle">
+                {{ 'admin.publications.filter.noMatches' | transloco }}
+              </p>
+            }
           } @else if (facade.isEmpty()) {
             <app-empty-state
               icon="lucideInbox"

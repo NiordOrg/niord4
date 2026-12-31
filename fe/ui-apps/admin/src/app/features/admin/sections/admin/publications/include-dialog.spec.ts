@@ -256,6 +256,30 @@ describe('PublicationIncludeDialog', () => {
  * is refused without saying which message was meant.
  */
 describe('PublicationIncludeDialog — the message search', () => {
+  /** The search ranks by relevance, and a whole number typed is an answer, not a guess. */
+  it('offers the message whose number was typed first', async () => {
+    const fixture = await setup();
+    await open(fixture);
+    await type(fixture, '#publication-include-message', 'nm-79-26');
+
+    searchRequests()[0].flush({
+      data: [
+        { id: 'uid-a', shortId: 'NM-790-26', descs: [] },
+        { id: 'uid-b', shortId: 'NM-179-26', descs: [] },
+        { id: 'uid-c', shortId: 'NM-79-26', descs: [] },
+      ],
+      total: 3,
+    });
+    await fixture.whenStable();
+
+    const rows = [...document.querySelectorAll('.ac-panel .ac-option')];
+    expect(rows.map((row) => /NM-\d+-26/.exec(row.textContent!)?.[0])).toEqual([
+      'NM-79-26',
+      'NM-790-26',
+      'NM-179-26',
+    ]);
+  });
+
   afterEach(() => {
     document.querySelectorAll('.cdk-overlay-container').forEach((el) => el.replaceChildren());
   });

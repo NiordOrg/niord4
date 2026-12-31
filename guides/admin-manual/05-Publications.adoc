@@ -284,7 +284,9 @@ links has only the file and link patterns.
   <<publication-compilations>>).
 
 | A separate file per language
-| Whether each language gets its own document, or one document serves every language.
+| Whether each language gets its own document, or one document serves every language. With one
+  document for all, upload it in one language: the issue can then be published, and every
+  language links to that file.
 
 | File name pattern
 | How the document's file is named, one per language, for example `NtM-Week-${week}-${year}.pdf`.
@@ -506,7 +508,7 @@ image::PublicationNewIssueDialog.png[New Issue, 400]
 
 The _New issue_ dialog shows the issue before it is created: its _Period start_ and _Period end_
 (change them if the proposal is wrong), each with a word that says where the proposal came from,
-such as _nominal_ for a moment taken from the series' schedule; its name in each language; and its
+such as _nominal_ for a moment taken from the series' schedule, or _chosen_ for one you typed; its name in each language; and its
 edition, when it is not the first. _Would be selected_ says how many messages the period would
 hold (_Not counted_ when it cannot be counted, for example for a series that is not generated from
 criteria or a period with no end yet), and _Chained from_ names
@@ -563,7 +565,8 @@ that is not public, such as a draft, is counted but not listed.
 Click _Edit_ to change the issue's _Edition_ (usually 1; raise it when the same period goes out
 more than once), its _Period start_ and its _Planned cut-off_. A running edition number is counted by
 Niord, but an issue you create afterwards for a missing period gets the number the next issue already
-has, so correct it. The issue's name is changed with
+has, so correct it. If Niord refuses a change, for example because another issue covers the period,
+the editor stays open with what you typed, so you can correct it. The issue's name is changed with
 _Tailor issue_ (see <<publication-tailor>>), together with its file name and numbering. Moving the
 start changes which messages fall in the period; moving the planned cut-off changes the name the
 series suggests and what the planned view shows. What actually goes out is decided by the cut-off
@@ -615,7 +618,10 @@ made._ and the issue stays as it was. The fault is in the report's template: tel
 administrator. A report that leaves messages out on purpose, such as a list of the temporary and
 preliminary notices, is not stopped; the messages it leaves out are named under the new preview.
 * For a series of uploaded files, _Upload file…_ adds the file, and _Clear file_ removes it
-  again.
+  again. If the series has one document for every language, one file is enough.
+* A file must be smaller than 50 MB; a larger one is refused.
+* The document of a published issue can only be replaced by a file with the same name, because
+  messages cite it by its address. If the name differs, the refusal names the one to use.
 * A file uploaded to an open issue already has the address it will keep, so you can copy it. Until
   the issue is published, the file opens only for users of the series' own domain who are logged in;
   to everybody else it does not exist yet.
@@ -626,12 +632,13 @@ preliminary notices, is not stopped; the messages it leaves out are named under 
 
 The criteria decide which messages an issue holds, but you can overrule them for one issue. Every
 such decision needs a reason of 3 to 512 characters, is shown beside the message in the issue's
-list and is kept in the issue's history with your name and the time. Only an open issue can be
+list and is kept in the issue's history with the message, your name and the time. Only an open issue can be
 changed this way.
 
 To add a message that the criteria leave out, click _Add message_ above the list. In the dialog,
 search the message by its number or title (only published, expired and cancelled messages of the
-domain can be added), choose it, type the reason and click _Add to the issue_.
+domain can be added), choose it, type the reason and click _Add to the issue_. If you type a whole
+number, that message comes first in the list.
 
 image::PublicationAddMessageDialog.png[Add a Message by Hand, 400]
 
@@ -706,12 +713,19 @@ image::PublicationPublishDialog.png[Publish, 400]
   planned cut-off first.
 * _Now_ ends the content period at the present moment.
 
-The text at the top says what will happen: how many messages go out (for a series that selects
-messages), when the cut-off is stamped, for a series with a frequency that the next issue opens,
+The heading names the issue as it will be published: a series that names its issues by week, for
+example, takes the week from the cut-off, so the name can change with the choice you make here. The
+text at the top says what will happen: how many messages go out (for a series that selects
+messages), when the cut-off is stamped, whether the next issue opens and what it is called,
 and where the document comes from: it is generated, an uploaded file is used, or it is the link
 you entered. An issue can have both an uploaded file in one language and a generated one in
 another. If the checklist has warnings, they are listed and you acknowledge each before _Publish_
 can be pressed.
+
+An issue you create for a period that was missed, after a later issue has been published, cannot
+close at the present moment. _Publish…_ is then unavailable while the page shows the issue as of
+now, and the line under it says so: click _As of the planned cut-off_ there, and publish the issue
+at its planned cut-off.
 
 Publishing an issue:
 
@@ -722,7 +736,7 @@ Publishing an issue:
   links is generated too, if a report was chosen for it under _Tailor issue_);
 . opens the issue's public period, and ends the public period of the issue it follows (a
   compilation's public period is set differently, see <<publication-compilations>>);
-. opens the next issue of a series with a frequency.
+. opens the next issue of a series with a frequency, unless a later issue is already there.
 
 [#publication-after-publish]
 === After Publishing: Amend, New Edition, Withdraw and Delete
@@ -841,7 +855,8 @@ own page, which opens when you click its name in the one-offs table:
 image::PublicationOneOffPage.png[A One-off Publication, 800]
 
 * *Document* shows the file or the link, with _Upload file…_ or _Replace file…_, and the
-  citation a message will show. Until the publication is published, its file opens only for users of
+  citation a message will show. A file must be smaller than 50 MB, and once the publication is
+  published, its file can only be replaced by one with the same name. Until the publication is published, its file opens only for users of
   the publication's own domain who are logged in; the copied address works for others from then on.
 * *On the public site* says whether, and when, the publication is listed on the public site, with
   its status, its public period and its category. _Publish_ releases a draft publication once its

@@ -1258,6 +1258,8 @@ describe('PublicationsPage - the title filter', () => {
     expect(element.textContent).toContain('List of lights 2026');
     expect(disclosure(element, 'group.retired')).toBeUndefined();
     expect(element.textContent).not.toContain('Weekly NtM');
+    // And nothing says that no publication matched, over the one that did.
+    expect(element.textContent).not.toContain('admin.publications.filter.noMatches');
   });
 
   /** An empty one-off table under a filter says why it is empty. */

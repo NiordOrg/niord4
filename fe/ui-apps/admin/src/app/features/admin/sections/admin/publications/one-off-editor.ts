@@ -49,6 +49,7 @@ import {
   STALE_VERSION,
   publicationErrorCode,
   publicationErrorKey,
+  publicationErrorParams,
   seriesFieldLabel,
   seriesRuleText,
 } from './publication-errors';
@@ -846,6 +847,7 @@ export class OneOffEditor {
         this.uploading.set(false);
         this.notifications.error(
           publicationErrorKey(response, 'admin.publications.oneOff.detail.uploadFailed'),
+          publicationErrorParams(response),
         );
       },
     });

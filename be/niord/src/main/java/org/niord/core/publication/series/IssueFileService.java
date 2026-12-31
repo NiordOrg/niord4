@@ -59,6 +59,20 @@ public class IssueFileService extends BaseService {
     /** An upload under a name whose file a released issue still keeps (see {@link #upload}). */
     public static final String FILE_NAME_TAKEN = "FILE_NAME_TAKEN";
 
+    /** A published document is replaced under its own name alone. Carries that name, so a client can say it. */
+    public static class FileNameImmutableException extends IssueLifecycleService.TransitionRefusedException {
+        private final String requiredFileName;
+
+        FileNameImmutableException(String requiredFileName, String message) {
+            super("FILE_NAME_IMMUTABLE", message);
+            this.requiredFileName = requiredFileName;
+        }
+
+        public String requiredFileName() {
+            return requiredFileName;
+        }
+    }
+
     @Inject
     RepoStore store;
 
@@ -131,7 +145,7 @@ public class IssueFileService extends BaseService {
         // lives -- a replacement under a new name leaves every citation pointing
         // at the old bytes and the download link pointing at the new ones.
         if (inPlace && !fileName.equals(desc.getFileName())) {
-            throw new IssueLifecycleService.TransitionRefusedException("FILE_NAME_IMMUTABLE",
+            throw new FileNameImmutableException(desc.getFileName(),
                     "this issue is published and its " + lang + " document already lives at '"
                             + desc.getFileName() + "'. A correction replaces those bytes in place; "
                             + "uploading under the name '" + fileName + "' would leave every stored "

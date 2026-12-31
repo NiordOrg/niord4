@@ -114,11 +114,12 @@ public class PublishChecklistVoTest {
     @Test
     public void theChecklistEnvelopeCarriesEveryPartOfTheRail() {
         Set<String> onTheVo = accessorsOf(PublishChecklistVo.class);
-        for (String part : List.of("rows", "canPublish", "blockingCodes", "memberCount")) {
+        for (String part : List.of("rows", "canPublish", "blockingCodes", "memberCount", "release")) {
             assertTrue(onTheVo.contains(part),
                     "the checklist envelope no longer carries " + part + "; the publish dialog reads "
-                            + "all four, treats a missing canPublish as a refusal, and has no other "
-                            + "source for the number of messages the release it is offering would carry");
+                            + "all five, treats a missing canPublish as a refusal, and has no other "
+                            + "source for the number of messages the release it is offering would carry, "
+                            + "nor for the name it would give the issue");
         }
     }
 
@@ -135,7 +136,7 @@ public class PublishChecklistVoTest {
     public void theEnvelopeCountsTheMembersTheRailItselfResolved() {
         PublishChecklistService.Checklist noResolve = new PublishChecklistService.Checklist(
                 List.of(), false, List.of(), null);
-        assertEquals(0, PublishChecklistVo.of(noResolve).getMemberCount(),
+        assertEquals(0, PublishChecklistVo.of(noResolve, null).getMemberCount(),
                 "an issue whose contents raise no membership question reported a member count; the "
                         + "rail resolved nothing, and any number here is invented");
 
@@ -143,7 +144,7 @@ public class PublishChecklistVoTest {
                 MemberResolutionService.Resolution.curated(new LinkedHashSet<>(List.of("a", "b", "c")));
         PublishChecklistService.Checklist rail = new PublishChecklistService.Checklist(
                 List.of(), true, List.of(), resolved);
-        assertEquals(3, PublishChecklistVo.of(rail).getMemberCount(),
+        assertEquals(3, PublishChecklistVo.of(rail, null).getMemberCount(),
                 "the envelope counted a different member set than the resolution the rail was built "
                         + "from; the dialog's headline and the rows under it would then disagree");
     }
@@ -208,7 +209,7 @@ public class PublishChecklistVoTest {
 
         ObjectMapper json = JsonMapper.builderWithJackson2Defaults().build();
         String before = json.writeValueAsString(old);
-        String after = json.writeValueAsString(PublishChecklistVo.of(checklist));
+        String after = json.writeValueAsString(PublishChecklistVo.of(checklist, null));
 
         assertTrue(after.startsWith(before.substring(0, before.length() - 1) + ","),
                 "the release rail's original keys moved. Everything the hand-built map emitted must "
@@ -217,6 +218,8 @@ public class PublishChecklistVoTest {
 
         // This checklist resolved nothing, so the count it appends is zero.
         old.put("memberCount", 0);
+        // Asked about no issue, so nothing says what a release would be called.
+        old.put("release", null);
         assertEquals(json.writeValueAsString(old), after,
                 "the release rail changed shape on the wire. The publish dialog reads these keys by "
                         + "name and reads a MISSING one as undefined -- which for acknowledgeCode means "

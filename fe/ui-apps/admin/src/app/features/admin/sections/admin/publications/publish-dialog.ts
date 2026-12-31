@@ -21,13 +21,14 @@ import { DateTimeField } from '../../../../../shared/forms/date-picker/date-time
 import { Icon } from '../../../../../shared/icons/icon';
 import {
   PublicationSeriesApiService,
+  type IssueRelease,
   type PublicationIssue,
   type PublishCheck,
   type PublishRequest,
 } from '../../../services/api/publication-series-api.service';
 import { warningKey } from './publication-errors';
 import { checkDetailKey, checkDetailText } from './publication-status';
-import { releaseDocumentKey, type ReleaseDocument } from './release-document';
+import { nameFor, releaseDocumentKey, type ReleaseDocument } from './release-document';
 
 /** Which of the two cut-offs the release will carry. */
 type CutoffMode = 'PLANNED' | 'NOW';
@@ -42,6 +43,7 @@ interface CutoffRail {
    * the count the screen already had rather than showing none at all.
    */
   readonly memberCount?: number;
+  readonly release?: IssueRelease;
   readonly loading: boolean;
   readonly failed: boolean;
 }
@@ -148,16 +150,13 @@ export class PublishDialog {
   protected readonly documentKey = computed(() => releaseDocumentKey(this.document()));
 
   /**
-   * Whether this release opens the next issue at all. Not what it is called.
+   * What the release does to the names, at {@link viewInstant}: what the issue goes out as, and whether a next
+   * issue opens and what it is called.
    *
-   * The fact is a property of the SERIES — a cadence opens its own next issue —
-   * so it is certain before the release and belongs in the sentence. The NAME is
-   * not: it can only be predicted from the issue's plan, and this dialog is
-   * where the cut-off the successor is chained from is still being chosen, so a
-   * period named here is named from an instant the admin may be about to
-   * decline. The one sentence that cannot be taken back promises what it knows.
+   * The server's answer for ONE instant, like the count: the cut-off decides the week an issue is numbered
+   * with, and so what both issues are called. The other instant is answered by its own rail.
    */
-  readonly opensSuccessor = input(false);
+  readonly release = input<IssueRelease | undefined>(undefined);
 
   /**
    * The page's checklist rows, taken at {@link viewInstant}.
@@ -211,9 +210,16 @@ export class PublishDialog {
    * read, the first one otherwise, and the public id for an issue that has no
    * name at all — a header saying only "Publish issue" is one that would read
    * the same over any of them.
+   *
+   * The name it goes out under, where the server has said it for the cut-off on
+   * offer: a cut-off in another week numbers the issue with that week.
    */
   protected readonly issueName = computed(() => {
     const issue = this.issue();
+    const released = nameFor(this.activeRelease()?.names, this.language.selectedLanguage());
+    if (released !== undefined) {
+      return released;
+    }
     const descs = issue.descs ?? [];
     const lang = this.language.selectedLanguage();
     return (descs.find((desc) => desc.lang === lang) ?? descs[0])?.name ?? issue.publicId;
@@ -454,7 +460,7 @@ export class PublishDialog {
    */
   protected readonly summaryKey = computed(() => {
     const planned = this.mode() === 'PLANNED';
-    const next = this.opensSuccessor();
+    const next = this.activeRelease()?.opensNext === true;
     // Read before the branch: without a number the two count-less wordings are
     // told apart by this alone, and a `count` that stays `undefined` across a
     // failure arriving would otherwise leave the sentence saying "counting".
@@ -472,10 +478,18 @@ export class PublishDialog {
     // working out this instant's states a figure this release will not produce.
     // Which of the two reasons it is stays visible: a count still on its way and
     // a count that could not be worked out ask different things of the reader.
+    // Whether a next issue opens comes with the same answer, so neither says so.
     if (count === undefined) {
-      return `${base}${failed ? 'Unknown' : 'Counting'}${next ? 'Next' : ''}`;
+      return `${base}${failed ? 'Unknown' : 'Counting'}`;
     }
     return `${base}${next ? 'Next' : ''}${count === 1 ? 'One' : ''}`;
+  });
+
+  /** The next issue's name, for a sentence of its own. `undefined` where none opens, or none is named. */
+  protected readonly nextIssueName = computed(() => {
+    const release = this.activeRelease();
+    const lang = this.language.selectedLanguage();
+    return release?.opensNext ? nameFor(release.nextNames, lang) : undefined;
   });
 
   /** The instant the sentence quotes: the planned one, or this dialog's own clock. */
@@ -587,6 +601,7 @@ export class PublishDialog {
               // instant, so the sentence above the boxes and the boxes
               // themselves describe one release.
               memberCount: checklist.memberCount,
+              release: checklist.release,
               loading: false,
               failed: false,
             }),
@@ -598,6 +613,18 @@ export class PublishDialog {
     ),
     { initialValue: NO_RAIL },
   );
+
+  /**
+   * The release facts for the cut-off on offer, or `undefined` until the server has answered for it.
+   *
+   * Never the other instant's: a next issue that opens after one cut-off need not open after the other.
+   */
+  private readonly activeRelease = computed(() => {
+    const viewed = this.release();
+    const asked = this.railCutoff() !== undefined;
+    const rail = this.railState();
+    return asked ? rail.release : viewed;
+  });
 
   /** True while the rail for the offered instant is still being fetched. */
   protected readonly railLoading = computed(() => this.railState().loading);

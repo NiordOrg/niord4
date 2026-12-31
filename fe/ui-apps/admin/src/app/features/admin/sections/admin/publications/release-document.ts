@@ -18,8 +18,8 @@ export type ReleaseDocument = 'generated' | 'uploaded' | 'uploadedAndGenerated' 
  * The server generates a document where the issue or its series names a report,
  * for every language whose file was not uploaded. A link does not stop it, so a
  * link is the document only on a series of links, and not on an issue of one that
- * was given a report of its own. A series of uploads needs a file in every
- * language before a release, so there a report never comes into use.
+ * was given a report of its own. A series of uploads is never generated for,
+ * whatever report it names.
  */
 export function releaseDocument(
   issue: PublicationIssue | undefined,
@@ -48,4 +48,16 @@ export function generatesAny(document: ReleaseDocument | undefined): boolean {
 /** The sentence that says it, or `undefined` for a release without a document. */
 export function releaseDocumentKey(document: ReleaseDocument | undefined): string | undefined {
   return document && `admin.publications.publish.document.${document}`;
+}
+
+/**
+ * The name to show out of a name per language: the reader's own language, or the first there is.
+ *
+ * `undefined` where there is none, so a sentence that would name an issue is left out instead.
+ */
+export function nameFor(
+  names: Readonly<Record<string, string>> | undefined,
+  lang: string,
+): string | undefined {
+  return names?.[lang] ?? Object.values(names ?? {})[0];
 }

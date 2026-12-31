@@ -74,7 +74,6 @@ import {
   IssueDetailFacade,
   type IssueViewInstant,
   type PreviewPeriod,
-  type SuccessorProbe,
 } from './issue-detail.facade';
 import { laterEdition } from './issue-number';
 import { IssueOverridesDrawer, type IssueOverridesPatch } from './issue-overrides-drawer';
@@ -93,7 +92,12 @@ import {
   isMarkedBound,
   publishedApartFromCutoff,
 } from './publication-bounds';
-import { ISSUE_NOT_OPEN, publicationErrorCode, publicationErrorKey } from './publication-errors';
+import {
+  ISSUE_NOT_OPEN,
+  NOT_IN_DOMAIN,
+  publicationErrorCode,
+  publicationErrorKey,
+} from './publication-errors';
 import { PublicationForeignDomain } from './publication-foreign-domain';
 import {
   ACTOR_KEY_PREFIX,
@@ -118,7 +122,7 @@ import {
 } from './publication-status';
 import { PublishDialog } from './publish-dialog';
 import { PublicationReasonDialog } from './reason-dialog';
-import { generatesAny, releaseDocument, releaseDocumentKey } from './release-document';
+import { generatesAny, nameFor, releaseDocument, releaseDocumentKey } from './release-document';
 import { SeriesCriteriaEditor } from './series-criteria-editor';
 import { ownerVerdict, seriesWritable } from './series-rules';
 import { opensWithTicket } from './unreleased-document';
@@ -135,6 +139,9 @@ const DEFAULT_EDITION = '1';
 
 /** The longest an edition may be, matching the column that stores it. */
 const EDITION_MAX_LENGTH = 64;
+
+/** What a refusal this page has no sentence for is shown as. */
+const ACTION_FAILED_KEY = 'admin.publications.issue.actionFailed';
 
 /**
  * The checklist vocabulary, re-published from where it is defined.
@@ -361,15 +368,6 @@ export class IssueDetail {
         takeUntilDestroyed(),
       )
       .subscribe((period) => this.facade.setPreviewPeriod(period));
-
-    // The period a release would open next: whether one is opened at all is a
-    // fact about the SERIES, which this screen is handed and the facade is not,
-    // so the question is composed here and asked nowhere when the answer would
-    // describe work publish will not do.
-    effect(() => {
-      const probe = this.successorProbe();
-      untracked(() => this.facade.probeSuccessor(probe));
-    });
 
     // The series itself, handed to the facade for the two questions it asks of
     // it: where the cut-off falls, which decides the instant this screen opens
@@ -861,22 +859,53 @@ export class IssueDetail {
   });
 
   /**
-   * What the period after this one is called, where a release would open it.
+   * What the release does to the names, at the instant this screen is read at.
    *
-   * `undefined` is a real answer and the sentences that use it have wording for
-   * it: a series that creates its next issue by hand opens nothing, and a probe
-   * that failed knows no name. Neither is worth an empty gap in a sentence.
+   * The server's answer and not worked out here: whether a next issue opens, and what both are called, depend
+   * on the series' other issues and on the cut-off the release stamps.
    */
-  private readonly successorProbe = computed<SuccessorProbe | undefined>(() => {
-    const issue = this.facade.issue();
-    const seriesId = issue?.seriesId ?? this.series()?.seriesId;
-    if (!issue || !seriesId || issue.status !== 'OPEN' || !this.autoNextIssue()) {
-      return undefined;
-    }
-    return { seriesId, afterPublicId: issue.publicId };
+  protected readonly release = computed(() => this.facade.checklist()?.release);
+
+  /** The next issue the release opens. `undefined` where it opens none, or one without a name. */
+  protected readonly nextIssueName = computed(() => {
+    const release = this.release();
+    const lang = this.language.selectedLanguage();
+    return release?.opensNext ? nameFor(release.nextNames, lang) : undefined;
   });
 
-  protected readonly successorName = computed(() => this.pickName(this.facade.successorDescs()));
+  /** What the issue goes out as, where that is not the name it has now. */
+  protected readonly renamedTo = computed(() => {
+    const name = nameFor(this.release()?.names, this.language.selectedLanguage());
+    return name === this.issueName() ? undefined : name;
+  });
+
+  /** The planned cut-off, where that is the one the release closes at. */
+  protected readonly plannedRelease = computed(() => {
+    const planned = this.facade.issue()?.intervalTo;
+    const viewed = this.facade.viewInstant();
+    return viewed === 'planned' && planned !== undefined && planned <= Date.now()
+      ? planned
+      : undefined;
+  });
+
+  /**
+   * The planned cut-off of a period that was missed, where the page is not read at it.
+   *
+   * A later issue has gone out, so this one cannot close now, and the release stays refused for as long as the
+   * page is read as of now. Closed where it was planned to, it can go out.
+   */
+  protected readonly missedPeriodCutoff = computed(() => {
+    const planned = this.facade.issue()?.intervalTo;
+    const viewed = this.facade.viewInstant();
+    const refused = this.facade
+      .checklist()
+      ?.rows.some(
+        (row) => row.code === 'CUTOFF_BEFORE_SUCCESSOR' && !row.passed && row.applicable !== false,
+      );
+    return refused && viewed === 'now' && planned !== undefined && planned <= Date.now()
+      ? planned
+      : undefined;
+  });
 
   /** The release-mode label, or the release line once the issue has gone out. */
   protected readonly releaseModeKey = computed(() => {
@@ -929,7 +958,7 @@ export class IssueDetail {
     if (!code || this.facade.unacknowledgedWarnings().length > 0) {
       return undefined;
     }
-    return publicationErrorKey({ error: { code } }, 'admin.publications.issue.actionFailed');
+    return this.refusalKey(code);
   });
 
   protected openPublish(): void {
@@ -1118,9 +1147,27 @@ export class IssueDetail {
    */
   protected readonly actionErrorKey = computed(() => {
     const code = this.facade.lastActionError();
-    return code === undefined
-      ? undefined
-      : publicationErrorKey({ error: { code } }, 'admin.publications.issue.actionFailed');
+    return code === undefined ? undefined : this.refusalKey(code);
+  });
+
+  private refusalKey(code: string): string {
+    return publicationErrorKey(
+      { error: { ...this.facade.lastActionDetails(), code } },
+      ACTION_FAILED_KEY,
+    );
+  }
+
+  /**
+   * The server's own sentence, only where this page has none for the refusal.
+   *
+   * It is English on every screen and names messages by their internal id, so under a sentence that already says
+   * the same it is noise.
+   */
+  protected readonly actionErrorDetail = computed(() => {
+    const code = this.facade.lastActionError();
+    const known = this.actionErrorKey() !== ACTION_FAILED_KEY && code !== NOT_IN_DOMAIN;
+    const message = this.facade.lastActionMessage();
+    return known ? undefined : message;
   });
 
   /** Excluding one row, from the row itself. */
@@ -1658,7 +1705,7 @@ export class IssueDetail {
     if (!code || this.facade.unacknowledgedWarnings().length > 0) {
       return undefined;
     }
-    return publicationErrorKey({ error: { code } }, 'admin.publications.issue.actionFailed');
+    return this.refusalKey(code);
   });
 
   protected openAmend(): void {
@@ -2246,14 +2293,14 @@ export class IssueDetail {
       }
     }
 
-    // Closed directly rather than through the gate: a save is not a discard, and
-    // there is nothing left to lose once what was typed has been sent.
+    // Closed directly rather than through the gate: a save is not a discard. And
+    // only once it is saved: a refused period has to be corrected, and what was
+    // typed is what gets corrected.
     if (Object.keys(edit).length === 0) {
       this.closeEditing();
       return;
     }
-    this.facade.edit(edit);
-    this.closeEditing();
+    this.facade.edit(edit, () => this.closeEditing());
   }
 
   // ------------------------------------------------------- tailoring the issue
@@ -2402,6 +2449,11 @@ export class IssueDetail {
         flagPath: lang.flagPath,
         name: desc?.name,
         fileName: desc?.fileName,
+        // One file for every language is served in all of them, and only the
+        // language it was uploaded in carries its name.
+        shownAs:
+          desc?.fileName ??
+          descs.find((d) => d.href !== undefined && d.href === desc?.href && d.fileName)?.fileName,
         href: desc?.href === undefined ? undefined : this.apiUrls.absoluteApiUrl(desc.href),
         ticketed: opensWithTicket(issue?.status, desc?.href),
         link: desc?.link,

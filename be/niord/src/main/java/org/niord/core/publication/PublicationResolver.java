@@ -556,6 +556,6 @@ public class PublicationResolver extends BaseService implements PublicationMembe
      * oracle an anonymous caller can query.
      */
     private static String unresolvableMessage(List<String> ids) {
-        return "Unresolvable publication id(s): " + String.join(", ", ids);
+        return "The publication does not exist, or it is not available to you: " + String.join(", ", ids);
     }
 }

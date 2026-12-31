@@ -637,7 +637,7 @@
     "steps": "Open issue of 'Weekly NtM P&T' (its planned cut-off has passed): click 'Publish…'; never 'Publish'",
     "crop": "the dialog",
     "needsData": "an open issue whose planned cut-off has passed",
-    "note": "Stop at the dialog. Clicking 'Publish' changes niord_guides. To be taken again: where the document comes from is a sentence of its own."
+    "note": "Stop at the dialog. Clicking 'Publish' changes niord_guides. To be taken again: where the document comes from is a sentence of its own, and so is the name of the next issue."
   },
   {
     "manual": "admin-manual", "chapterFile": "05-Publications.adoc", "line": 672, "file": "PublicationPublishedIssue.png",

@@ -18,6 +18,9 @@ package org.niord.core.publication.series;
 
 import org.springframework.stereotype.Service;
 import jakarta.inject.Inject;
+import org.niord.core.publication.MessageNaming;
+import org.niord.core.publication.NamedMessageVo;
+import org.niord.core.publication.series.vo.IssueAuditEntryVo;
 import org.niord.core.service.BaseService;
 import org.niord.core.user.User;
 import org.slf4j.Logger;
@@ -26,6 +29,7 @@ import org.slf4j.LoggerFactory;
 import java.util.ArrayList;
 import java.util.Date;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -49,6 +53,9 @@ import java.util.Set;
 public class IssueAuditService extends BaseService {
 
     private static final Logger log = LoggerFactory.getLogger(IssueAuditService.class);
+
+    @Inject
+    MessageNaming naming;
 
     // ------------------------------------------------------------------ writes
 
@@ -361,6 +368,32 @@ public class IssueAuditService extends BaseService {
                                 + "ORDER BY a.created DESC, a.id DESC",
                         IssueAuditEntry.class)
                 .setParameter("i", issue).getResultList();
+    }
+
+    /**
+     * The same history as a screen shows it, with the message of each curation line named.
+     *
+     * @param lang the language the messages are titled in, as everywhere else on the screen
+     */
+    public List<IssueAuditEntryVo> trailOf(PublicationIssue issue, String lang) {
+        List<IssueAuditEntryVo> trail = forIssue(issue).stream().map(IssueAuditEntry::toVo).toList();
+        Set<String> uids = new LinkedHashSet<>();
+        for (IssueAuditEntryVo line : trail) {
+            if (messageUidOf(line) != null) {
+                uids.add(messageUidOf(line));
+            }
+        }
+        Map<String, NamedMessageVo> named = new LinkedHashMap<>();
+        for (NamedMessageVo message : naming.namedList(uids, lang)) {
+            named.put(message.messageUid(), message);
+        }
+        trail.forEach(line -> line.setMessage(named.get(messageUidOf(line))));
+        return trail;
+    }
+
+    private static String messageUidOf(IssueAuditEntryVo line) {
+        return line.getDetail() instanceof Map<?, ?> detail && detail.get("messageUid") instanceof String uid
+                ? uid : null;
     }
 
     /**

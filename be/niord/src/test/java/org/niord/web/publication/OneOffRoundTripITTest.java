@@ -196,6 +196,40 @@ class OneOffRoundTripITTest extends PublicationHttpFixture {
                 "no explicit link stored by the save");
     }
 
+    /** One file for every language: one upload releases it, and every language answers with that file's address. */
+    @Test
+    void anUploadedOneOffWithOneFileForEveryLanguageIsReleasedWithOne() {
+        Map<String, Object> body = oneOff("IT one file " + TestIds.suffix(), "UPLOADED_FILE", true);
+        mapOf(body, "series").put("languageSpecific", false);
+        Map<String, Object> created = object(as("admin").body(body).post(BASE));
+        String seriesId = track((String) mapOf(created, "series").get("seriesId"));
+        String publicId = (String) created.get("issuePublicId");
+        assertEquals(Boolean.FALSE, created.get("publishable"), "waiting for its file");
+
+        uploadFile(publicId, "en");
+        Map<String, Object> ready = read(seriesId);
+        assertEquals(Boolean.TRUE, ready.get("publishable"), "publishable once the one file is in");
+        String address = "/rest/repo/file/publications/" + publicId + "/fyrliste-en.pdf";
+        assertEquals(Map.of("da", address, "en", address), links(ready), "the one file's address in every language");
+
+        // The read-back saved unchanged stores the shared address in no language, and releases it
+        object(as("admin").body(ready).put(BASE + "/" + seriesId));
+        assertEquals(0, count("SELECT count(*) FROM public.\"PublicationIssueDesc\" d JOIN public.\"PublicationIssue\" i"
+                + " ON i.id = d.entity_id WHERE i.\"publicId\" = :p AND d.link IS NOT NULL", "p", publicId),
+                "no explicit link stored by the save");
+        if (!"PUBLISHED".equals(read(seriesId).get("issueStatus"))) {
+            int v = intOf(object(as("admin").get(ISSUES + "/editable-issue/" + publicId)), "version");
+            object(as("admin").body(Map.of("version", v)).put(ISSUES + "/issue/" + publicId + "/publish"));
+        }
+        assertEquals("PUBLISHED", read(seriesId).get("issueStatus"), "released");
+
+        for (String lang : List.of("da", "en")) {
+            Map<String, Object> row = array(anonymous().get("/rest/public/v1/publications?lang=" + lang)).stream()
+                    .filter(p -> publicId.equals(p.get("publicationId"))).findFirst().orElseThrow();
+            assertTrue(row.toString().contains(address), "the public answer in " + lang + ": " + row);
+        }
+    }
+
     // ------------------------------------------------------------------------------------------- //
     // A one-off created as a draft
     // ------------------------------------------------------------------------------------------- //
@@ -495,13 +529,16 @@ class OneOffRoundTripITTest extends PublicationHttpFixture {
     // ------------------------------------------------------------------------------------------- //
 
     private void uploadBothFiles(String publicId) {
-        for (String lang : List.of("da", "en")) {
-            int v = intOf(object(as("admin").get(ISSUES + "/editable-issue/" + publicId)), "version");
-            given().auth().oauth2(accessToken("admin")).header("NiordDomain", DOMAIN)
-                    .multiPart("file", "fyrliste-" + lang + ".pdf", ("bytes " + lang).getBytes(StandardCharsets.UTF_8),
-                            "application/pdf")
-                    .post(ISSUES + "/issue/" + publicId + "/file/" + lang + "?version=" + v).then().statusCode(200);
-        }
+        uploadFile(publicId, "da");
+        uploadFile(publicId, "en");
+    }
+
+    private void uploadFile(String publicId, String lang) {
+        int v = intOf(object(as("admin").get(ISSUES + "/editable-issue/" + publicId)), "version");
+        given().auth().oauth2(accessToken("admin")).header("NiordDomain", DOMAIN)
+                .multiPart("file", "fyrliste-" + lang + ".pdf", ("bytes " + lang).getBytes(StandardCharsets.UTF_8),
+                        "application/pdf")
+                .post(ISSUES + "/issue/" + publicId + "/file/" + lang + "?version=" + v).then().statusCode(200);
     }
 
     private boolean publiclyListed(String publicId) {

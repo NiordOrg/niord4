@@ -98,6 +98,28 @@ function flushAll(
 }
 
 describe('IssueDetailFacade', () => {
+  /**
+   * A file over the limit is refused in front of the server, with a page of HTML
+   * and no code of its own.
+   */
+  it('names a file that is too large', () => {
+    const { facade, httpTesting } = setup();
+    load(facade);
+    flushAll(httpTesting);
+
+    facade.uploadFile('da', new File(['pdf'], 'EfS.pdf'));
+    httpTesting
+      .expectOne(`/rest/publication-issues/issue/${ID}/file/da`)
+      .flush('<html>413 Request Entity Too Large</html>', {
+        status: 413,
+        statusText: 'Request Entity Too Large',
+      });
+
+    expect(publicationErrorKey({ error: { code: facade.lastActionError() } }, 'fallback')).toBe(
+      'admin.publications.error.fileTooLarge',
+    );
+  });
+
   afterEach(() => TestBed.inject(HttpTestingController).verify());
   // The in-flight poll is the one thing here that runs on a clock, and a test
   // that fakes it must not leave the clock faked for the next one.

@@ -17,6 +17,7 @@
 package org.niord.core.publication.series.vo;
 
 import java.util.Date;
+import org.niord.core.publication.NamedMessageVo;
 import org.niord.model.IJsonSerializable;
 
 /**
@@ -49,6 +50,15 @@ public class IssueAuditEntryVo implements IJsonSerializable {
     private IssueArchiveVo archive;
 
     private Object detail;
+
+    /**
+     * The message a curation line is about, by number and title, or null on every other line.
+     *
+     * The entry itself records the uid alone, in {@link #detail}. The name is what the message is called when the
+     * history is read, so a line written before this was shown has one too; both parts are null where the message
+     * no longer exists.
+     */
+    private NamedMessageVo message;
 
     public Integer getId() {
         return id;
@@ -112,6 +122,14 @@ public class IssueAuditEntryVo implements IJsonSerializable {
 
     public void setDetail(Object detail) {
         this.detail = detail;
+    }
+
+    public NamedMessageVo getMessage() {
+        return message;
+    }
+
+    public void setMessage(NamedMessageVo message) {
+        this.message = message;
     }
 
 }

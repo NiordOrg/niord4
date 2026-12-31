@@ -260,7 +260,8 @@ public class IssueDraftITTest extends ITTest {
         assertEquals("STAMPED", draft.getIntervalFromSource());
         assertEquals(published.getPublicId(), draft.getChainedFromPublicId());
         assertEquals(wednesday(2026, 7, 8), draft.getIntervalTo());
-        assertEquals("MANUAL", draft.getIntervalToSource(), "the caller chose the close");
+        assertEquals("NOMINAL", draft.getIntervalToSource(),
+                "the close the row was drawn with is the cadence's, and nobody typed it");
         assertTrue(draft.getWarnings().stream()
                         .noneMatch(w -> IssueDraftService.NOT_CHAINED.equals(w.code())),
                 "it chains off a real issue: " + draft.getWarnings());
@@ -684,7 +685,7 @@ public class IssueDraftITTest extends ITTest {
         IssueDraftVo draft = drafts.draft(s, null, null, null, new Date());
 
         IssueDraftService.BoundSources sources =
-                drafts.boundSourcesFor(s, draft.getIntervalFrom(), draft.getIntervalTo(), false);
+                drafts.boundSourcesFor(s, draft.getIntervalFrom(), draft.getIntervalTo());
 
         assertEquals(IntervalBoundSource.NOMINAL, sources.from(), "the series' declared first start");
         assertEquals(IntervalBoundSource.NOMINAL, sources.to(), "one cadence period on, as the draft proposed");
@@ -701,7 +702,7 @@ public class IssueDraftITTest extends ITTest {
         publishedIssue(s, wednesday(2026, 6, 24), stamp);
 
         IssueDraftService.BoundSources sources =
-                drafts.boundSourcesFor(s, stamp, new Date(stamp.getTime() + WEEK), false);
+                drafts.boundSourcesFor(s, stamp, new Date(stamp.getTime() + WEEK));
 
         assertEquals(IntervalBoundSource.STAMPED, sources.from());
         assertEquals(IntervalBoundSource.NOMINAL, sources.to(), "the cadence close from that start");
@@ -717,7 +718,7 @@ public class IssueDraftITTest extends ITTest {
         em.flush();
 
         IssueDraftService.BoundSources sources =
-                drafts.boundSourcesFor(s, close, new Date(close.getTime() + WEEK), false);
+                drafts.boundSourcesFor(s, close, new Date(close.getTime() + WEEK));
 
         assertEquals(IntervalBoundSource.RECOVERED, sources.from());
         assertEquals(IntervalBoundSource.NOMINAL, sources.to());
@@ -732,30 +733,48 @@ public class IssueDraftITTest extends ITTest {
         Date moved = new Date(first.getTime() + 24 * 3600_000L);
 
         IssueDraftService.BoundSources movedStart =
-                drafts.boundSourcesFor(s, moved, new Date(moved.getTime() + WEEK), false);
+                drafts.boundSourcesFor(s, moved, new Date(moved.getTime() + WEEK));
         assertEquals(IntervalBoundSource.MANUAL, movedStart.from(), "a start nothing closed at was typed");
         assertEquals(IntervalBoundSource.NOMINAL, movedStart.to(),
                 "the cadence close from the start that was given is still the nominal one");
 
         IssueDraftService.BoundSources movedClose =
-                drafts.boundSourcesFor(s, first, new Date(first.getTime() + WEEK + 3600_000L), false);
+                drafts.boundSourcesFor(s, first, new Date(first.getTime() + WEEK + 3600_000L));
         assertEquals(IntervalBoundSource.NOMINAL, movedClose.from());
         assertEquals(IntervalBoundSource.MANUAL, movedClose.to(), "a close an hour after the cadence close");
     }
 
-    /** A period being reconstructed has a RECOVERED start, wherever it lands; a bound not given has no source. */
+    /**
+     * The missing weeks between two released issues are the system's own arithmetic, and read as that.
+     *
+     * The first one opens where the released issue closed, so its start is that recorded cut-off. The second one
+     * opens where the first would close: no issue closed there, and nobody typed it either.
+     */
     @Test
     @Transactional
-    public void aRecoveredPeriodHasARecoveredStart() {
+    public void aMissingWeeksBoundsComeFromTheChainAndTheCadence() {
         PublicationSeries s = series(TimeRelation.PUBLISHED_IN_INTERVAL, "EfS uge ${week}, ${year}");
-        Date first = wednesday(2026, 6, 24);
+        Date stamp = wednesday(2026, 7, 1);
+        publishedIssue(s, wednesday(2026, 6, 24), stamp);
+        publishedIssue(s, wednesday(2026, 7, 15), wednesday(2026, 7, 22));
 
-        IssueDraftService.BoundSources sources =
-                drafts.boundSourcesFor(s, first, new Date(first.getTime() + WEEK), true);
-        assertEquals(IntervalBoundSource.RECOVERED, sources.from());
-        assertEquals(IntervalBoundSource.NOMINAL, sources.to());
+        for (int week = 0; week < 2; week++) {
+            Date from = new Date(stamp.getTime() + week * WEEK);
+            Date to = new Date(from.getTime() + WEEK);
+            IntervalBoundSource start = week == 0 ? IntervalBoundSource.STAMPED : IntervalBoundSource.NOMINAL;
 
-        IssueDraftService.BoundSources none = drafts.boundSourcesFor(s, null, null, true);
+            IssueDraftVo draft = drafts.draft(s, null, from, to, new Date());
+            assertEquals(start.name(), draft.getIntervalFromSource(), "the form's start of missing week " + week);
+            assertEquals("NOMINAL", draft.getIntervalToSource(), "the form's end of missing week " + week);
+            assertEquals(week == 1, warns(draft, IssueDraftService.NOT_CHAINED),
+                    "the second week still opens where no issue closed: " + draft.getWarnings());
+
+            IssueDraftService.BoundSources sources = drafts.boundSourcesFor(s, from, to);
+            assertEquals(start, sources.from(), "the created issue's start of missing week " + week);
+            assertEquals(IntervalBoundSource.NOMINAL, sources.to(), "its end of missing week " + week);
+        }
+
+        IssueDraftService.BoundSources none = drafts.boundSourcesFor(s, null, null);
         assertNull(none.from());
         assertNull(none.to());
     }
@@ -768,7 +787,7 @@ public class IssueDraftITTest extends ITTest {
         IssueDraftVo draft = drafts.draft(s, null, null, null, new Date());
 
         IssueDraftService.BoundSources sources =
-                drafts.boundSourcesFor(s, draft.getIntervalFrom(), draft.getIntervalTo(), false);
+                drafts.boundSourcesFor(s, draft.getIntervalFrom(), draft.getIntervalTo());
 
         assertNull(sources.from(), "an in-force issue has no start");
         assertEquals(IntervalBoundSource.NOMINAL, sources.to());

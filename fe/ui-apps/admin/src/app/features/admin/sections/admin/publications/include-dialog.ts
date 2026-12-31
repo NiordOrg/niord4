@@ -39,6 +39,9 @@ const DEFAULT_DEBOUNCE_MS = 250;
 /** How many candidates one search offers. A pick list, not a result page. */
 const MAX_HITS = 8;
 
+/** How many are asked for: the number typed is not always among the first the search ranks. */
+const SEARCHED_HITS = 25;
+
 /** The two notice types whose short id carries a letter in the message lists. */
 const TYPE_SUFFIXES: Readonly<Record<string, string>> = {
   TEMPORARY_NOTICE: '(T)',
@@ -206,9 +209,18 @@ export class PublicationIncludeDialog {
           params.set('domain', request.domainId);
         }
         const fetch: Observable<readonly MessageHit[]> = this.api
-          .searchMessages(params.toString(), 0, MAX_HITS)
+          .searchMessages(params.toString(), 0, SEARCHED_HITS)
           .pipe(
-            map((result) => (result.data ?? []).map((message) => this.toHit(message))),
+            map((result) => {
+              const typed = request.query.toLowerCase();
+              const exact = (message: Message) => message.shortId?.toLowerCase() === typed;
+              const found = result.data ?? [];
+              return [...found.filter(exact), ...found.filter((message) => !exact(message))].slice(
+                0,
+                MAX_HITS,
+              );
+            }),
+            map((messages) => messages.map((message) => this.toHit(message))),
             catchError(() => of(NO_HITS)),
           );
         const delayed: Observable<readonly MessageHit[]> =

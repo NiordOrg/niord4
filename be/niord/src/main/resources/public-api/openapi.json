@@ -1696,7 +1696,7 @@
           },
           "message": {
             "type": "string",
-            "example": "Unresolvable publication id(s): 5eab7f50-d890-42d9-8f0a-d30e078d3d5a"
+            "example": "The publication does not exist, or it is not available to you: 5eab7f50-d890-42d9-8f0a-d30e078d3d5a"
           }
         }
       },

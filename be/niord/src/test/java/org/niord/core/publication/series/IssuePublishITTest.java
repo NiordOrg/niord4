@@ -92,6 +92,9 @@ public class IssuePublishITTest extends ITTest {
     IssueCurationService curation;
 
     @Autowired
+    IssueFileService files;
+
+    @Autowired
     IssueAuditService auditService;
 
     @Autowired
@@ -830,6 +833,36 @@ public class IssuePublishITTest extends ITTest {
         var result = publishService.publish(i.getId(),
                 new IssuePublishService.PublishRequest(IssuePublishService.PublishRequest.ALL_WARNINGS, null, stamp));
         assertNull(result.successorId(), "a successor was created for a series that " + why);
+    }
+
+    /**
+     * The first release of an uploaded document replaces nothing, so its entry preserves nothing.
+     *
+     * The upload stays where it is and no document is written over it. An archived copy of it made the history
+     * offer a "replaced document" on an issue that had only ever had one.
+     */
+    @Test
+    @Transactional
+    public void theFirstReleaseOfAnUploadedDocumentReplacesNothing() {
+        PublicationSeries s = series(SeriesCadence.NONE, TimeRelation.PUBLISHED_IN_INTERVAL,
+                ReleaseMode.MANUAL_GATE, NextIssueCreation.MANUAL, SeriesStatus.ACTIVE);
+        s.setContentMode(ContentMode.UPLOADED_FILE);
+        s.setTimeRelation(null);
+        s.setAliveAtCutoff(null);
+        s.setCriteria(null);
+        s.setReportId(null);
+        PublicationIssue i = issue(s, null);
+        em.flush();
+        files.upload(i, "da", "tables.pdf", new byte[]{1, 2, 3}, null);
+
+        publishService.publish(i.getId(),
+                new IssuePublishService.PublishRequest(IssuePublishService.PublishRequest.ALL_WARNINGS, null, null));
+        em.flush();
+
+        IssueAuditEntry published = auditService.forIssue(i).stream()
+                .filter(e -> e.getAction() == AuditAction.PUBLISHED).findFirst().orElseThrow();
+        assertNull(published.toVo().getArchive(), "the history offers a replaced document on a first release");
+        assertTrue(store.exists(i.getDescs().get(0).getFilePath()), "the uploaded document is where it was");
     }
 
     /** Step 15. Exactly one PUBLISHED entry, carrying the warnings nobody acknowledged. */

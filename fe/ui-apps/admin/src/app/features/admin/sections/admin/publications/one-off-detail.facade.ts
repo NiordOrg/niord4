@@ -25,6 +25,7 @@ import { DomainFacade } from '../../../../../core/domain/facades/domain.facade';
 import {
   publicationErrorCode,
   publicationErrorKey,
+  publicationErrorParams,
   publicationFieldErrors,
   refusedAsBehind,
   SERIES_INVALID,
@@ -158,6 +159,9 @@ export class OneOffDetailFacade {
   /** A refused write, as a translation key. Cleared by the next attempt. */
   private readonly failure = signal<string | undefined>(undefined);
   readonly errorKey = computed(() => this.failure());
+  private readonly failureDetails = signal<Readonly<Record<string, unknown>>>({});
+  /** The values that sentence takes. */
+  readonly errorParams = this.failureDetails.asReadonly();
 
   /** The rules a refused write named: a release asks what a draft was allowed to leave out. */
   private readonly rules = signal<readonly PublicationFieldError[]>([]);
@@ -368,6 +372,7 @@ export class OneOffDetailFacade {
         this.busy.set(false);
         const byRules = publicationErrorCode(response) === SERIES_INVALID;
         this.failure.set(byRules ? fallbackKey : publicationErrorKey(response, fallbackKey));
+        this.failureDetails.set(publicationErrorParams(response));
         this.rules.set(byRules ? publicationFieldErrors(response) : []);
         if (refusedAsBehind(response)) {
           this.refreshTick.update((tick) => tick + 1);

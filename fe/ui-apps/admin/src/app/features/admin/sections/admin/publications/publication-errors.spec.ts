@@ -8,6 +8,8 @@ import {
   issueDraftWarningKey,
   publicationErrorCode,
   publicationErrorKey,
+  publicationErrorParams,
+  refusalCode,
   publicationFieldErrors,
   seriesFieldLabel,
   seriesNotFound,
@@ -31,6 +33,29 @@ function refusal(body: unknown, status = 409) {
  * message rather than being spelled out raw — a code is the server's word for a
  * rule, not a sentence.
  */
+describe('publicationErrorKey — an upload', () => {
+  /** Refused in front of the server, so there is a status and no code. */
+  it('names a file over the limit from the status alone', () => {
+    const response = { status: 413, error: '<html>413 Request Entity Too Large</html>' };
+    expect(publicationErrorKey(response, 'x')).toBe('admin.publications.error.fileTooLarge');
+    expect(refusalCode(response)).toBe('FILE_TOO_LARGE');
+    expect(refusalCode({ status: 502, error: '<html></html>' })).toBe('UNKNOWN');
+  });
+
+  /** A replacement is told the name it needs; a rename of a published document cannot be made at all. */
+  it('names the file name a replacement has to have', () => {
+    const response = {
+      status: 400,
+      error: { code: 'FILE_NAME_IMMUTABLE', message: 'x', requiredFileName: 'EfS.pdf' },
+    };
+    expect(publicationErrorKey(response, 'x')).toBe('admin.publications.error.fileNameRequired');
+    expect(publicationErrorParams(response)).toEqual({ requiredFileName: 'EfS.pdf' });
+    expect(publicationErrorKey({ error: { code: 'FILE_NAME_IMMUTABLE' } }, 'x')).toBe(
+      'admin.publications.error.fileNameImmutable',
+    );
+  });
+});
+
 describe('publicationErrorKey', () => {
   const FALLBACK = 'admin.publications.series.toast.saveError';
 

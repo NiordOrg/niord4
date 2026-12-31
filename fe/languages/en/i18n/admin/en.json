@@ -2171,7 +2171,7 @@
       },
       "boundSource": {
         "STAMPED": "Stamped at release",
-        "NOMINAL": "Nominal, from the cadence",
+        "NOMINAL": "Nominal, from the publication's schedule",
         "RECOVERED": "Reconstructed from the archive",
         "MANUAL": "Entered by hand",
         "UNKNOWN": "Unknown source",
@@ -2366,7 +2366,10 @@
         "openSuccessor": "Open {{next}} →",
         "openSuccessorUnnamed": "Open the next issue →",
         "publishFootCutoff": "The cut-off is stamped the moment you publish.",
+        "publishFootPlanned": "The cut-off is the planned {{at}}.",
+        "publishFootNamed": "The issue goes out as {{name}}.",
         "publishFootOpens": "{{next}} opens.",
+        "missedPeriod": "A later issue has already gone out, so this one cannot close now. It can be published at its planned cut-off.",
         "fileGenerated": "Generated",
         "fileOnPublish": "generated when you publish",
         "documentsGenerating": "The documents are being generated.",
@@ -2962,17 +2965,14 @@
         "releasePlannedNext": "The issue goes out now with <strong>{{count}} messages</strong>. The cut-off is the planned <strong>{{at}}</strong>, and <strong>the next issue opens</strong>.",
         "releasePlannedNextOne": "The issue goes out now with <strong>{{count}} message</strong>. The cut-off is the planned <strong>{{at}}</strong>, and <strong>the next issue opens</strong>.",
         "releasePlannedCounting": "The issue goes out now with the messages included at the planned <strong>{{at}}</strong> — counting them… The cut-off is that moment.",
-        "releasePlannedCountingNext": "The issue goes out now with the messages included at the planned <strong>{{at}}</strong> — counting them… The cut-off is that moment, and <strong>the next issue opens</strong>.",
         "releasePlannedUnknown": "The issue goes out now with the messages included at the planned <strong>{{at}}</strong> — how many that is could not be checked. The cut-off is that moment.",
-        "releasePlannedUnknownNext": "The issue goes out now with the messages included at the planned <strong>{{at}}</strong> — how many that is could not be checked. The cut-off is that moment, and <strong>the next issue opens</strong>.",
         "releaseNowCounting": "The issue goes out now with the messages included at this moment — counting them… The cut-off is stamped <strong>now ({{at}})</strong>.",
-        "releaseNowCountingNext": "The issue goes out now with the messages included at this moment — counting them… The cut-off is stamped <strong>now ({{at}})</strong>, and <strong>the next issue opens</strong>.",
         "releaseNowUnknown": "The issue goes out now with the messages included at this moment — how many that is could not be checked. The cut-off is stamped <strong>now ({{at}})</strong>.",
-        "releaseNowUnknownNext": "The issue goes out now with the messages included at this moment — how many that is could not be checked. The cut-off is stamped <strong>now ({{at}})</strong>, and <strong>the next issue opens</strong>.",
         "releaseNowNoMessages": "The issue goes out now. The cut-off is stamped <strong>now ({{at}})</strong>.",
         "releaseNowNoMessagesNext": "The issue goes out now. The cut-off is stamped <strong>now ({{at}})</strong>, and <strong>the next issue opens</strong>.",
         "releasePlannedNoMessages": "The issue goes out now. The cut-off is the planned <strong>{{at}}</strong>.",
         "releasePlannedNoMessagesNext": "The issue goes out now. The cut-off is the planned <strong>{{at}}</strong>, and <strong>the next issue opens</strong>.",
+        "nextIssue": "The next issue is {{next}}.",
         "document": {
           "generated": "The document is generated.",
           "uploaded": "The uploaded document is used.",
@@ -3132,6 +3132,8 @@
         "numberingLabelInvalid": "A printed week, end week or year may be at most 64 characters and may not contain control characters.",
         "fileNameInvalid": "A file name may be at most 128 characters and may not contain control characters. A folder path is dropped, and .pdf is added for you.",
         "fileNameImmutable": "A published issue's file name cannot be changed — citations resolve to it.",
+        "fileNameRequired": "The replacement must have the same file name as the published document: {{requiredFileName}}. Rename the file and upload it again.",
+        "fileTooLarge": "The file is too large. It must be smaller than 50 MB.",
         "fileNameTaken": "A released document of this issue still uses that file name, and citations may point at it. Choose another name.",
         "reportNotFound": "That report no longer exists. Pick another, or let the issue follow the series.",
         "reportParamReserved": "A parameter has a name whose value Niord sets: the week, end week, year or edition of the issue, or the messages, the page settings or another value of the document. Remove it from the parameters. The week, end week, year and edition are set under Numbering."
@@ -3308,6 +3310,7 @@
         "INTERVAL_PRESENT.under.absent": "No content period is set, under the selection regime {{timeRelation}}.",
         "INTERVAL_CHAINED.gap": "The previous issue was stamped {{at}}.",
         "FILE_PRESENT_PER_LANGUAGE.bytes": "Uploaded content must already carry the file.",
+        "FILE_PRESENT_PER_LANGUAGE.oneFile": "The one file for every language must already be uploaded.",
         "FILE_PRESENT_PER_LANGUAGE.link": "Link-backed content must already carry the link.",
         "REPORT_CONFIGURED.reportId": "Report: {{reportId}}.",
         "REFERENCE_FORMAT_COMPLETE.citable": "The series is citable.",
@@ -3925,7 +3928,8 @@
       "map": {
         "label": "Map area"
       },
-      "publicationError": "The publication filter could not be applied: {{detail}}"
+      "publicationError": "The publication filter could not be applied: {{detail}}",
+      "publicationUnresolvable": "The publication does not exist, or it is not available to you."
     },
     "filters": {
       "deleteNamed": "Delete filter"

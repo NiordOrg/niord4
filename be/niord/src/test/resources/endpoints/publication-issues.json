@@ -286,7 +286,7 @@
       "guard": "RolesAllowed(ADMIN)",
       "codeCheck": "none-found",
       "codeCheckEvidence": ["not followed: ActorKind, ActorName, AuditAction, IssueArchiveService"],
-      "params": ["publicId"],
+      "params": ["publicId", "lang"],
       "rules": [],
       "realmRole": null,
       "answers": {

@@ -160,7 +160,7 @@ public class IssueDraftService extends BaseService {
             // inherits that issue's provenance rather than being marked MANUAL and
             // losing the marker the row it came from was showing.
             predecessor = closingAt(issues, from);
-            fromSource = typedStartSource(series, predecessor, from);
+            fromSource = typedStartSource(series, issues, predecessor, from);
         } else {
             // The newest issue whose period has a CLOSE. An issue still being
             // worked on has none -- nothing stamped it and no nominal bound was
@@ -183,8 +183,10 @@ public class IssueDraftService extends BaseService {
         Date to;
         IntervalBoundSource toSource;
         if (explicitTo != null) {
+            // A close sent back as the row was drawn with it is still the cadence's,
+            // so the form says the same of it as the issue it creates will.
             to = explicitTo;
-            toSource = IntervalBoundSource.MANUAL;
+            toSource = closeSource(series, tiles, from, predecessor, to);
         } else if (from == null) {
             to = null;
             toSource = null;
@@ -217,7 +219,7 @@ public class IssueDraftService extends BaseService {
             lifecycle.assertNoOverlap(series, from, null);
         }
 
-        warnings.addAll(observations(series, issues, tiles, predecessor, fromSource));
+        warnings.addAll(observations(series, issues, tiles, predecessor, from));
 
         // WHERE THE PERIOD COVERED BEGAN, which is not the same question as where
         // this issue's own window opens. A tiling issue answers both with one
@@ -302,9 +304,10 @@ public class IssueDraftService extends BaseService {
      * create cannot read a bound's source from the fact that a value was sent. It
      * reads it the way the draft derives it, from the same rules:
      *
-     * - the start: RECOVERED for a period being reconstructed; else the source of
-     *   the issue that closed exactly there, as the draft chains; NOMINAL on the
-     *   series' declared first start; MANUAL otherwise;
+     * - the start: the source of the issue that closed exactly there, as the draft
+     *   chains; NOMINAL on the series' declared first start, and on a period that
+     *   opens a whole number of cadence periods after an issue closed, which is how
+     *   the second and later missing periods in a row are drawn; MANUAL otherwise;
      * - the close: NOMINAL where it is the close the draft proposes from that
      *   start (one cadence period on, or the start itself for the first edition of
      *   an in-force publication); MANUAL otherwise.
@@ -313,25 +316,24 @@ public class IssueDraftService extends BaseService {
      * close where the draft anchors it: the newest issue that has a close, else the
      * declared first start.
      *
-     * @param recovered whether the period is being reconstructed after the fact
+     * A missing period is no exception. The system worked its bounds out from the chain and the cadence, and
+     * RECOVERED is what a bound read back out of the archive is; an issue filled in here was never in it.
      */
-    public BoundSources boundSourcesFor(PublicationSeries series, Date from, Date to, boolean recovered) {
+    public BoundSources boundSourcesFor(PublicationSeries series, Date from, Date to) {
         List<PublicationIssue> issues = issuesNewestFirst(series);
         boolean tiles = series.getTimeRelation() != null && series.getTimeRelation().tiles();
 
         PublicationIssue predecessor = from != null ? closingAt(issues, from) : newestDated(issues);
 
         IntervalBoundSource fromSource = from == null ? null
-                : recovered ? IntervalBoundSource.RECOVERED
-                : typedStartSource(series, predecessor, from);
+                : typedStartSource(series, issues, predecessor, from);
 
         IntervalBoundSource toSource = null;
         if (to != null) {
             Date anchor = from != null ? from
                     : predecessor != null ? predecessor.effectiveCutoff()
                     : series.getFirstIssueStartsAt();
-            Date nominal = anchor == null ? null : nominalClose(series, tiles, anchor, predecessor);
-            toSource = sameInstant(to, nominal) ? IntervalBoundSource.NOMINAL : IntervalBoundSource.MANUAL;
+            toSource = closeSource(series, tiles, anchor, predecessor, to);
         }
         return new BoundSources(fromSource, toSource);
     }
@@ -350,7 +352,7 @@ public class IssueDraftService extends BaseService {
                                                    List<PublicationIssue> issues,
                                                    boolean tiles,
                                                    PublicationIssue predecessor,
-                                                   IntervalBoundSource fromSource) {
+                                                   Date from) {
         List<IssueDraftWarningVo> out = new ArrayList<>();
 
         if (series.getStatus() != SeriesStatus.ACTIVE) {
@@ -358,7 +360,7 @@ public class IssueDraftService extends BaseService {
                     "'" + series.getSeriesId() + "' is " + series.getStatus()
                             + ". Only an active series is expected to keep producing issues."));
         }
-        if (tiles && predecessor == null && fromSource == IntervalBoundSource.MANUAL) {
+        if (tiles && predecessor == null && from != null && !sameInstant(from, series.getFirstIssueStartsAt())) {
             out.add(new IssueDraftWarningVo(NOT_CHAINED,
                     "this period opens where no issue closed and where the series does not say its "
                             + "first period starts. Nothing is refused, but the chain will have a "
@@ -505,19 +507,40 @@ public class IssueDraftService extends BaseService {
      *
      * A start that lands exactly on an issue's close IS a chained start -- that is
      * what the gap row's live preview passes back -- so it inherits that issue's
-     * provenance. The series' declared first start is a nominal bound. Anything
-     * else was typed.
+     * provenance. The series' declared first start is a nominal bound, and so is a
+     * start the cadence reaches from the issue before it. Anything else was typed.
      *
+     * @param issues  the series' issues, newest close first
      * @param closing the issue that closed exactly at {@code from}, or null
      */
-    private static IntervalBoundSource typedStartSource(PublicationSeries series, PublicationIssue closing,
-                                                        Date from) {
+    private static IntervalBoundSource typedStartSource(PublicationSeries series, List<PublicationIssue> issues,
+                                                        PublicationIssue closing, Date from) {
         if (closing != null) {
             return chainedSource(closing);
         }
-        return sameInstant(from, series.getFirstIssueStartsAt())
+        return sameInstant(from, series.getFirstIssueStartsAt()) || opensOnTheCadence(series, issues, from)
                 ? IntervalBoundSource.NOMINAL
                 : IntervalBoundSource.MANUAL;
+    }
+
+    /** Whether a whole number of cadence periods lies between the newest issue closed before the start and the start. */
+    private static boolean opensOnTheCadence(PublicationSeries series, List<PublicationIssue> issues, Date from) {
+        Date slot = issues.stream().map(PublicationIssue::effectiveCutoff)
+                .filter(close -> close != null && close.before(from))
+                .findFirst().orElse(null);
+        String cadence = series.getCadence() == null ? null : series.getCadence().name();
+        while (slot != null && slot.before(from)) {
+            long period = GapDetection.periodMillisOf(cadence, series.cutoffZone(), slot);
+            slot = period > 0 ? new Date(slot.getTime() + period) : null;
+        }
+        return sameInstant(slot, from);
+    }
+
+    /** NOMINAL where the close is the one the draft proposes from that anchor, MANUAL where somebody chose another. */
+    private static IntervalBoundSource closeSource(PublicationSeries series, boolean tiles, Date anchor,
+                                                   PublicationIssue predecessor, Date to) {
+        Date nominal = anchor == null ? null : nominalClose(series, tiles, anchor, predecessor);
+        return sameInstant(to, nominal) ? IntervalBoundSource.NOMINAL : IntervalBoundSource.MANUAL;
     }
 
     /**

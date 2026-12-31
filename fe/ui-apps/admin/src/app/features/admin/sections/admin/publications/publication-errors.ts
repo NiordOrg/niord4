@@ -90,6 +90,28 @@ export const SERIES_INVALID = 'SERIES_INVALID';
 export const SERIES_NOT_FOUND = 'SERIES_NOT_FOUND';
 
 /**
+ * A file over the upload limit.
+ *
+ * The one code here the server never sends: the file is refused in front of it, as a bare 413 with a page of
+ * HTML, so the status is all there is to recognise it by.
+ */
+export const FILE_TOO_LARGE = 'FILE_TOO_LARGE';
+
+/**
+ * The code to keep for a refused write: the server's own where it sent one, and otherwise what the status
+ * alone says.
+ */
+export function refusalCode(response: unknown): string {
+  const code = (response as { readonly error?: { readonly code?: string } } | undefined)?.error
+    ?.code;
+  if (code) {
+    return code;
+  }
+  const status = statusOf(response);
+  return status === 403 ? 'FORBIDDEN' : status === 413 ? FILE_TOO_LARGE : 'UNKNOWN';
+}
+
+/**
  * Server refusals this section can say something specific about.
  *
  * A refusal that reaches a toast as "could not be saved" tells the admin nothing
@@ -175,7 +197,10 @@ const CODE_KEYS: Readonly<Record<string, string>> = {
   // sentence because the remedy is not "try again": renaming a released document
   // changes the address every citation resolves to, so the answer is that this
   // is not a correction the drawer can make.
+  // Replacing the document answers with FILE_NAME_REQUIRED_KEY instead, where
+  // the refusal names the file name it wants.
   FILE_NAME_IMMUTABLE: 'admin.publications.error.fileNameImmutable',
+  [FILE_TOO_LARGE]: 'admin.publications.error.fileTooLarge',
   // An upload to an issue that is no longer open, under a name whose file the
   // issue still keeps at an address citations may point at. That file stays for
   // the issue's lifetime, so the same upload never succeeds and the sentence
@@ -306,6 +331,9 @@ const CODE_KEYS: Readonly<Record<string, string>> = {
   TOO_MANY_IDS: 'admin.publications.error.tooManyIds',
   INVALID_FILTER_VALUE: 'admin.publications.error.invalidFilterValue',
 };
+
+/** What a replaced document is refused with: the one name it can be uploaded under, as `requiredFileName`. */
+export const FILE_NAME_REQUIRED_KEY = 'admin.publications.error.fileNameRequired';
 
 /**
  * The sentence for a resolution warning, in the ONE vocabulary that goes out.
@@ -681,7 +709,19 @@ export function publicationFieldErrors(response: unknown): readonly PublicationF
  */
 export function publicationErrorKey(response: unknown, fallbackKey: string): string {
   const decoded = decodePublicationError(response);
-  return decoded.kind === 'publication' ? (CODE_KEYS[decoded.code] ?? fallbackKey) : fallbackKey;
+  if (decoded.kind === 'bare') {
+    return decoded.status === 413 ? CODE_KEYS[FILE_TOO_LARGE] : fallbackKey;
+  }
+  if (decoded.details['requiredFileName'] !== undefined) {
+    return FILE_NAME_REQUIRED_KEY;
+  }
+  return CODE_KEYS[decoded.code] ?? fallbackKey;
+}
+
+/** The values the sentence of {@link publicationErrorKey} takes: whatever the refusal carried beside its code. */
+export function publicationErrorParams(response: unknown): Readonly<Record<string, unknown>> {
+  const decoded = decodePublicationError(response);
+  return decoded.kind === 'publication' ? decoded.details : {};
 }
 
 /**
