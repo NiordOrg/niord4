@@ -3,6 +3,7 @@ import { rxResource } from '@angular/core/rxjs-interop';
 import { TranslocoPipe } from '@jsverse/transloco';
 
 import { Dialog } from '../../../../shared/components/dialog/dialog';
+import { mapControlTips } from '../../../../shared/components/ol-map/map-control-tips';
 import { OlTileLayer } from '@niord/map/layers/ol-tile-layer';
 import { OlMap } from '@niord/map/ol-map';
 import {
@@ -188,7 +189,7 @@ interface FormatParams {
         @if (visible() && features().length > 0) {
           <div class="relative min-h-56 overflow-hidden rounded border border-surface-200">
             <div class="absolute inset-0">
-              <app-ol-map>
+              <app-ol-map [controlTips]="controlTips()">
                 <app-ol-tile-layer source="OSM" />
                 <app-insert-locations-map-layer
                   [features]="features()"
@@ -238,6 +239,8 @@ export class InsertLocationsDialog {
   readonly lang = input<string>('');
   /** The rendered HTML fragment, emitted on Insert. */
   readonly insertContent = output<string>();
+
+  protected readonly controlTips = mapControlTips();
 
   private readonly api = inject(MessagesApiService);
 

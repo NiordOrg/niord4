@@ -227,6 +227,11 @@
       "failed": "The link could not be copied"
     },
     "map": {
+      "controls": {
+        "attributions": "Attributions",
+        "zoomIn": "Zoom in",
+        "zoomOut": "Zoom out"
+      },
       "layers": {
         "osm": "OpenStreetMap",
         "openSeaMap": "OpenSeaMap",

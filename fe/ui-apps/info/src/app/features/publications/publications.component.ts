@@ -164,6 +164,11 @@ export class PublicationsComponent {
    * notice says so — that needs wording the site owner has not been asked for — and swapping the
    * two would answer a question the reader did not ask; the To input's calendar starts at the
    * From day, so only a day typed by hand gets here.
+   *
+   * A range is read up to this moment and no further. The search answers with every publication
+   * that is public at some time in the range, so one asked to the end of this year also lists
+   * those published already whose public period is still to come, and those are not historical. A
+   * range that has not begun has nothing to list, and stays idle.
    */
   private readonly historicalResource = httpResource<Publication[]>(
     () => {
@@ -172,7 +177,8 @@ export class PublicationsComponent {
       if (!start || !end) return undefined;
       const timeZone = this.timeZone();
       const from = startOfZonedDayMs(start, timeZone);
-      const to = endOfZonedDayMs(end, timeZone);
+      const lastDayEnds = endOfZonedDayMs(end, timeZone);
+      const to = lastDayEnds === undefined ? undefined : Math.min(lastDayEnds, Date.now());
       if (from !== undefined && to !== undefined && from > to) return undefined;
       return {
         url: '/rest/public/v1/publications',

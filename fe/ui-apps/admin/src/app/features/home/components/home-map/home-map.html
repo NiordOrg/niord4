@@ -1,4 +1,4 @@
-<app-ol-map class="flex-1" [view]="view()">
+<app-ol-map class="flex-1" [view]="view()" [controlTips]="controlTips()">
   <app-ol-tile-layer source="OSM" [visible]="true" />
   <app-ol-message-list-layer
     [messages]="messages()"

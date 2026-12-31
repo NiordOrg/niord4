@@ -38,7 +38,8 @@ image::PublicSiteDownloadsHistorical.png[Downloads: older publications, 800]
 . Under _Date Interval_, choose the period: either click one of the year buttons, for this year and
   each of the four years before it, or fill in a date under _From_ and a date under _To_.
 . The list shows the publications that were public at some time in that period. It appears when
-  both dates are filled in, and changes when you change either of them.
+  both dates are filled in, and changes when you change either of them. A publication whose public
+  period has not begun yet is not listed, also when the period you choose reaches past today.
 
 The pressed year button shows which year the list is for. The dates are days in the time zone of
 the authority, so a year runs from 1 January to 31 December there.

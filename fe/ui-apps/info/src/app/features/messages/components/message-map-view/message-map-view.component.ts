@@ -30,6 +30,19 @@ import { MessagesStore } from '../../messages.store';
         }
       </div>
 
+      <!-- The words the other two views use, on a ground of their own so they can be read over any
+           tile, and in a live region that is there from the start as well. -->
+      <div
+        role="status"
+        class="pointer-events-none absolute top-2 right-2 left-11 z-10 flex justify-center"
+      >
+        @if (store.empty()) {
+          <p class="rounded bg-surface-0 px-3 py-1.5 text-fg-muted shadow-niord-md">
+            {{ 'MSGS_NONE' | transloco }}
+          </p>
+        }
+      </div>
+
       @if (store.loading()) {
         <p
           class="pointer-events-none absolute top-2 left-1/2 z-10 -translate-x-1/2 rounded-full bg-surface-0 p-1.5 text-fg-muted shadow-niord-md"

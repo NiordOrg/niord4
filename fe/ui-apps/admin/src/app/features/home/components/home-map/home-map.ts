@@ -1,5 +1,6 @@
 import { Component, effect, input, viewChild } from '@angular/core';
 
+import { mapControlTips } from '../../../../shared/components/ol-map/map-control-tips';
 import type { OlMapView } from '@niord/map/ol-map';
 import { OlMap } from '@niord/map/ol-map';
 import { OlTileLayer } from '@niord/map/layers/ol-tile-layer';
@@ -27,6 +28,8 @@ import type { Message } from '../../../messages/models/message.model';
 export class HomeMap {
   readonly view = input<OlMapView | undefined>(undefined);
   readonly messages = input<readonly Message[]>([]);
+
+  protected readonly controlTips = mapControlTips();
 
   private readonly listLayer = viewChild.required(OlMessageListLayer);
   private readonly tooltip = viewChild.required(MessageMapTooltip);

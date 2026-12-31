@@ -912,7 +912,8 @@ An issue or one-off publication is listed on the public site when all three hold
 
 The site's _Downloads_ page lists them on the tab _Active NtM and Publications_, grouped under
 their categories in the categories' order. _Historical NtM and Publications_ lists the publications
-of a date range, with a button for each of the last five years. A compilation is only ever on the
+of a date range, with a button for each of the last five years; one whose public period is still to
+come is not among them, also when the range reaches past today. A compilation is only ever on the
 historical tab, under the period it covers (see <<publication-compilations>>).
 
 image::PublicSitePublications.png[Publications on the Public Site, 800]

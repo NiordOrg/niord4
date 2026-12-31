@@ -14,6 +14,7 @@ import { TranslocoPipe, translateSignal } from '@jsverse/transloco';
 import { APP_CONFIG } from '../../../../core/config/app-config.token';
 import { DomainFacade } from '../../../../core/domain/facades/domain.facade';
 import { BaseMapLayers } from '../../../../shared/components/ol-map/base-map-layers';
+import { mapControlTips } from '../../../../shared/components/ol-map/map-control-tips';
 import { computeInitialMapView } from '../../../../shared/components/ol-map/map-view-defaults';
 import { MapShellService } from '@niord/map/map-shell.service';
 import { OlMap, type OlMapView, type OlMapViewChange } from '@niord/map/ol-map';
@@ -59,6 +60,8 @@ export class MessagesMapView {
   private readonly config = inject(APP_CONFIG);
   private readonly hostEl = inject<ElementRef<HTMLElement>>(ElementRef);
   private readonly destroyRef = inject(DestroyRef);
+
+  protected readonly controlTips = mapControlTips();
 
   private readonly listLayer = viewChild.required(OlMessageListLayer);
   private readonly tooltip = viewChild.required(MessageMapTooltip);
