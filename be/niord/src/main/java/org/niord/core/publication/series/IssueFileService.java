@@ -388,7 +388,9 @@ public class IssueFileService extends BaseService {
      *
      * A link is served before a file, so a link saved on a language that has one
      * takes its place, as the last document given. The file is kept: it is the
-     * language's document again once the link is cleared.
+     * language's document again once the link is cleared. On a released issue the
+     * file is then named in the language's own row, as a release does, so that no
+     * later change of the publication's settings takes it away.
      *
      * Blank is normalised to null. An empty string is not an address, and a desc
      * holding one reports itself as a LINK publication that resolves nowhere.
@@ -405,6 +407,9 @@ public class IssueFileService extends BaseService {
         // A clear records the address that went, which is gone from the row once it is written
         String removed = desc.getLink();
         desc.setLink(cleaned);
+        if (cleaned == null && issue.getStatus() != IssueStatus.OPEN) {
+            IssueDocuments.nameTheOneFileInEveryLanguage(issue);
+        }
         audit.linkEvent(issue, actor, cleaned == null ? AuditAction.LINK_CLEARED : AuditAction.LINK_SET, lang,
                 cleaned == null ? removed : cleaned);
         PublicationIssueDesc merged = em.merge(desc);

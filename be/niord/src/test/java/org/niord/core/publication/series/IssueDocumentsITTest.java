@@ -381,6 +381,34 @@ public class IssueDocumentsITTest extends ITTest {
         }
     }
 
+    /** One released before a release named the file in each language keeps it, whatever an import changes it to */
+    @Test
+    @Transactional
+    public void aCarriedOverOneOffKeepsItsOneFileInEveryLanguage() {
+        for (boolean perLanguage : new boolean[]{true, false}) {
+            PublicationSeries s = series(SeriesKind.ONE_OFF, false);
+            PublicationIssue issue = issueOf(s);
+            upload(issue, "da", "tables.pdf");
+            issue.setStatus(IssueStatus.PUBLISHED);
+            assertFalse(IssueDocuments.hasFile(issue.getDesc("en")), "the Danish row alone names the file");
+            int version = reread(issue).getVersion();
+
+            imported(s, null, read -> read.setSortOrder(41));
+            assertEquals(version, reread(issue).getVersion(), "nothing is written while the setting stays");
+
+            imported(s, null, read -> {
+                if (perLanguage) {
+                    read.setLanguageSpecific(true);
+                } else {
+                    read.setContentMode(ContentMode.EXTERNAL_LINK);
+                }
+            });
+            PublicationIssue after = reread(issue);
+            assertServedByOneFile(after, perLanguage ? "a file per language" : "links");
+            assertTrue(after.getVersion() > version);
+        }
+    }
+
     /** Where it came from and who replaced it follow the file, whichever of two languages that leave together had them */
     @Test
     @Transactional
@@ -464,11 +492,15 @@ public class IssueDocumentsITTest extends ITTest {
         int version = issue.getVersion();
 
         IssueLanguages.Before before = languages.before(s);
+        assertEquals(ContentMode.UPLOADED_FILE, before.contentMode());
+        assertFalse(before.languageSpecific());
         assertEquals(new IssueLanguages.Document(address(issue, "tables.pdf"), null, "da"),
                 before.documentOf(issue, "en"));
         assertFalse(languages.follow(before, s, null), "this save changed no language");
         assertTrue(languages.removeUnlisted(before, issue, s, null));
         assertFalse(languages.removeUnlisted(before, issue, s, null), "there is nothing left to remove");
+        assertFalse(languages.removeUnlisted(before, issue, new PublicationSeries(), null),
+                "a draft without languages removes nothing");
 
         PublicationIssue after = reread(issue);
         assertEquals(List.of("en"), languagesOf(after));

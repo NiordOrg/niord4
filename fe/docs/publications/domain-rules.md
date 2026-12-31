@@ -492,7 +492,8 @@ one file serves every language, that file is the document of each.
 **What a release published stays.** While an issue is open, its documents follow the publication's settings. The
 release of one uploaded file for every language gives each language the file's name and path, so changing the
 publication's _separate file per language_, its content type or its languages afterwards takes no document from an
-issue that has been released.
+issue that has been released. A released language that comes to have the one file later keeps it in the same way: when
+the link that stood in its place is emptied on the issue, and, on a one-off, at the change of setting itself.
 
 **Languages that have the same file share one document** — the shape a carried-over publication has. A
 replacement is written once and archived once, for all of them, and a new name on an open or withdrawn issue moves

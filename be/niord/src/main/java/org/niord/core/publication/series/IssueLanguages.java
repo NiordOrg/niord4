@@ -34,11 +34,12 @@ import java.util.Map;
  * An issue has a row for each language, and its document, its link and its name in that language are on the row. The
  * open issues follow; an issue that is released keeps the languages it went out in, except the one issue of a
  * one-off, which follows in every status. A new language gets a row with a suggested name. A language that is taken
- * away leaves the file it shares with the languages that stay, and takes its own file and link with it.
+ * away leaves the file it shares with the languages that stay, and takes its own file and link with it. And a change
+ * of the settings takes no document from a released issue that follows.
  *
  * In two calls around the save, in one transaction: {@link #before} first, before anything of the publication is
  * changed, because the settings say whose document a file is and the save may change them; then {@link #follow} with
- * the saved publication. It acts on the languages this save changed and on nothing else, so it is not part of
+ * the saved publication. It acts on what this save changed and on nothing else, so it is not part of
  * {@link PublicationSeriesService#update}, which a change of status and a transfer of the owner run as well.
  */
 @Service
@@ -66,19 +67,24 @@ public class IssueLanguages {
     }
 
     /**
-     * A publication as it was stored before a save: its languages, and the documents of the issues that follow them.
+     * A publication as it was stored before a save: its languages, the two settings that say what its documents are,
+     * and the documents of the issues that follow its languages.
      *
-     * @param languages the publication's languages
-     * @param documents the documents by the issue's database id and the language
+     * @param languages        the publication's languages
+     * @param contentMode      its content type, or null for a publication that is being created
+     * @param languageSpecific whether it has a file per language
+     * @param documents        the documents by the issue's database id and the language
      */
-    public record Before(List<String> languages, Map<Integer, Map<String, Document>> documents) {
+    public record Before(List<String> languages, ContentMode contentMode, boolean languageSpecific,
+                         Map<Integer, Map<String, Document>> documents) {
 
         /** Nothing stored: a publication that is being created. */
-        public static final Before NONE = new Before(List.of(), Map.of());
+        public static final Before NONE = new Before(List.of(), null, false, Map.of());
 
         /** The document the issue had in this language, or null where it had no row for it or does not follow. */
         public Document documentOf(PublicationIssue issue, String lang) {
-            return issue == null ? null : documents.getOrDefault(issue.getId(), Map.of()).get(lang);
+            return issue == null || issue.getId() == null ? null
+                    : documents.getOrDefault(issue.getId(), Map.of()).get(lang);
         }
     }
 
@@ -104,7 +110,8 @@ public class IssueLanguages {
             }
             documents.put(issue.getId(), byLang);
         }
-        return new Before(List.copyOf(stored.getLanguages()), documents);
+        return new Before(List.copyOf(stored.getLanguages()), stored.getContentMode(), stored.isLanguageSpecific(),
+                documents);
     }
 
     private List<PublicationIssue> issuesThatFollow(PublicationSeries stored) {
@@ -117,7 +124,8 @@ public class IssueLanguages {
     }
 
     /**
-     * Gives the issues the languages the save added, and takes from them the ones it removed.
+     * Gives the issues the languages the save added, takes from them the ones it removed, and lets the languages of
+     * a released one keep the file they had where the settings no longer give it to them.
      *
      * An empty list of languages, as a draft has, removes nothing. An issue this changes gets a new version, so a
      * page that was read before is refused as stale: nobody releases a language he has not seen.
@@ -132,9 +140,7 @@ public class IssueLanguages {
         List<String> added = now.stream().filter(lang -> !before.languages().contains(lang)).distinct().toList();
         List<String> removed = now.isEmpty() ? List.of()
                 : before.languages().stream().filter(lang -> !now.contains(lang)).toList();
-        if (added.isEmpty() && removed.isEmpty()) {
-            return false;
-        }
+        boolean languagesChanged = !added.isEmpty() || !removed.isEmpty();
         boolean any = false;
         for (Integer id : before.documents().keySet()) {
             PublicationIssue issue = em.find(PublicationIssue.class, id);
@@ -144,7 +150,8 @@ public class IssueLanguages {
             boolean changed = addRows(issue, saved, added);
             changed |= removeRows(before, issue, removed, actor);
             if (issue.getStatus() != IssueStatus.OPEN) {
-                changed |= IssueDocuments.nameTheOneFileInEveryLanguage(issue);
+                changed |= languagesChanged && IssueDocuments.nameTheOneFileInEveryLanguage(issue);
+                changed |= keepFiles(before, issue);
             }
             if (changed) {
                 StaleVersionGuard.forceIncrement(em, issue);
@@ -152,6 +159,29 @@ public class IssueLanguages {
             }
         }
         return any;
+    }
+
+    /**
+     * Gives each language that has lost its file with the settings that file again, also one behind a link. Nothing
+     * is written while the settings still answer for it, so an unchanged save leaves the issue alone.
+     */
+    private static boolean keepFiles(Before before, PublicationIssue issue) {
+        boolean changed = false;
+        for (PublicationIssueDesc desc : issue.getDescs()) {
+            Document document = before.documentOf(issue, desc.getLang());
+            if (document == null || document.heldBy() == null
+                    || IssueDocuments.hasFile(IssuePublicationMapping.documentHolder(desc))) {
+                continue;
+            }
+            PublicationIssueDesc holder = issue.getDescs().stream()
+                    .filter(d -> document.heldBy().equals(d.getLang()) && IssueDocuments.hasFile(d))
+                    .findFirst().orElse(null);
+            if (holder != null) {
+                IssueDocuments.nameFileOf(holder, desc);
+                changed = true;
+            }
+        }
+        return changed;
     }
 
     /**

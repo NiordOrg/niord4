@@ -46,7 +46,7 @@
         "currentDomain() in PublicationDomainGuard.assertMayAssign",
         "assertNoOverlap in IssueLifecycleService.create",
         "requireBareFileName in IssuePublishService.writeFiles",
-        "not followed: BaseEntity, CompilationResolver, ContentMode, CriteriaValidator, CutoffDay, CutoffDefault, DataFilter, Domain, DomainLookupService, DomainService, EffectiveCriteria, EffectiveReport, GapDetection, IssueArchiveService, IssueAuditService, IssueFileNaming, IssueMember, IssueMemberListService, IssueMessageLoader, IssueNaming, IssueOrdering, IssueOverride, IssuePublishService, IssueRenderService, IssueShape, IssueStatus, MainType, MemberResolutionService, MembershipPredicate, MembershipRegime, Message, MessagePublication, MessageVisibility, NextIssueCreation, NumberingScheme, PageOrientation, PageSize, PrintedNumbering, PublicationCategory, PublicationIssue, PublicationIssueDesc, PublicationSeries, PublicationSeriesDesc, PublicationTxRunner, PublishChecklistService, ReleaseMode, RepoPaths, RepoStore, ResolutionWarningCode, ResolvedCriteria, SeriesAvailability, SeriesCadence, SeriesKind, SeriesStatus, SeriesValidator, Status, TimeRelation, Type, WebUtils"
+        "not followed: BaseEntity, CompilationResolver, ContentMode, CriteriaValidator, CutoffDay, CutoffDefault, DataFilter, DescEntity, Domain, DomainLookupService, DomainService, EffectiveCriteria, EffectiveReport, IssueArchiveService, IssueAuditService, IssueDocuments, IssueFileNaming, IssueFileService, IssueLanguages, IssueLifecycleService, IssueMember, IssueMemberListService, IssueMessageLoader, IssueNaming, IssueOrdering, IssueOverride, IssuePublicationMapping, IssuePublishService, IssueRenderService, IssueShape, IssueStatus, IssueSuccession, MainType, MemberResolutionService, MembershipPredicate, MembershipRegime, Message, MessagePublication, MessageVisibility, NextIssueCreation, NumberingScheme, PageOrientation, PageSize, PrintedNumbering, PublicationCategory, PublicationIssue, PublicationIssueDesc, PublicationSeries, PublicationSeriesDesc, PublicationSeriesService, PublicationTxRunner, PublishChecklistService, ReleaseMode, RepoPaths, RepoStore, ResolutionWarningCode, ResolvedCriteria, SeriesAvailability, SeriesCadence, SeriesKind, SeriesStatus, SeriesValidator, Status, TimeRelation, Type, WebUtils"
       ],
       "params": ["lang"],
       "rules": ["domain"],
@@ -103,14 +103,14 @@
         "requireCategory in OneOffRestService.update",
         "currentUser() in OneOffRestService.update",
         "requireReason in OneOffRestService.update",
-        "currentUser() in OneOffRestService.auditDroppedDocuments",
+        "currentUser() in OneOffRestService.auditEdit",
         "currentUser() in OneOffRestService.publishIfComplete",
         "currentDomain() in PublicationDomainGuard.assertWritable",
         "currentDomain() in PublicationDomainGuard.assertMayAssign",
         "assertPeriodNotCovered in IssueLifecycleService.reactivate",
         "requireReason in IssueLifecycleService.retire",
         "requireBareFileName in IssuePublishService.writeFiles",
-        "not followed: BaseEntity, CompilationResolver, ContentMode, CriteriaValidator, CutoffDay, CutoffDefault, DataFilter, Domain, DomainLookupService, DomainService, EffectiveCriteria, EffectiveReport, FileSource, GapDetection, IssueArchiveService, IssueAuditEntry, IssueAuditService, IssueFileNaming, IssueMember, IssueMemberListService, IssueMessageLoader, IssueNaming, IssueOrdering, IssueOverride, IssuePublishService, IssueRenderService, IssueShape, IssueStatus, MainType, MemberResolutionService, MembershipPredicate, MembershipRegime, Message, MessagePublication, MessageVisibility, NextIssueCreation, NumberingScheme, PageOrientation, PageSize, PrintedNumbering, PublicationCategory, PublicationIssue, PublicationIssueDesc, PublicationSeries, PublicationSeriesDesc, PublicationTxRunner, PublishChecklistService, ReleaseMode, RepoPaths, RepoStore, ResolutionWarningCode, ResolvedCriteria, SeriesAvailability, SeriesCadence, SeriesKind, SeriesStatus, SeriesValidator, Status, TimeRelation, Type, VersionedEntity, WebUtils"
+        "not followed: BaseEntity, CompilationResolver, ContentMode, CriteriaValidator, CutoffDay, CutoffDefault, DataFilter, DescEntity, Domain, DomainLookupService, DomainService, EffectiveCriteria, EffectiveReport, IssueArchiveService, IssueAuditEntry, IssueAuditService, IssueDocuments, IssueFileNaming, IssueFileService, IssueLanguages, IssueLifecycleService, IssueMember, IssueMemberListService, IssueMessageLoader, IssueNaming, IssueOrdering, IssueOverride, IssuePublicationMapping, IssuePublishService, IssueRenderService, IssueShape, IssueStatus, IssueSuccession, JsonUtils, MainType, MemberResolutionService, MembershipPredicate, MembershipRegime, Message, MessagePublication, MessageVisibility, NextIssueCreation, NumberingScheme, OneOffSettings, PageOrientation, PageSize, PrintedNumbering, PublicationCategory, PublicationIssue, PublicationIssueDesc, PublicationSeries, PublicationSeriesDesc, PublicationSeriesService, PublicationTxRunner, PublishChecklistService, ReleaseMode, RepoPaths, RepoStore, ResolutionWarningCode, ResolvedCriteria, SeriesAvailability, SeriesCadence, SeriesKind, SeriesStatus, SeriesValidator, StaleVersionGuard, Status, TimeRelation, Type, VersionedEntity, WebUtils"
       ],
       "params": ["seriesId", "lang"],
       "rules": ["domain"],
@@ -710,9 +710,10 @@
       "codeCheckEvidence": [
         "assertWritable in PublicationSeriesRestService.update",
         "assertMayAssign in PublicationSeriesRestService.update",
+        "currentUser() in PublicationSeriesRestService.update",
         "currentDomain() in PublicationDomainGuard.assertWritable",
         "currentDomain() in PublicationDomainGuard.assertMayAssign",
-        "not followed: BaseEntity, ContentMode, CriteriaValidator, CutoffDay, CutoffDefault, DataFilter, Domain, DomainLookupService, DomainService, IssueNaming, MessagePublication, NextIssueCreation, NumberingScheme, PageOrientation, PageSize, PublicationCategory, PublicationSeries, PublicationSeriesDesc, ReleaseMode, SeriesAvailability, SeriesCadence, SeriesKind, SeriesStatus, SeriesValidator, TimeRelation, VersionedEntity"
+        "not followed: BaseEntity, ContentMode, CriteriaValidator, CutoffDay, CutoffDefault, DataFilter, Domain, DomainLookupService, DomainService, IssueAuditService, IssueDocuments, IssueLanguages, IssueNaming, IssuePublicationMapping, IssueShape, IssueStatus, MessagePublication, NextIssueCreation, NumberingScheme, PageOrientation, PageSize, PublicationCategory, PublicationIssue, PublicationIssueDesc, PublicationSeries, PublicationSeriesDesc, ReleaseMode, SeriesAvailability, SeriesCadence, SeriesKind, SeriesStatus, SeriesValidator, StaleVersionGuard, TimeRelation, VersionedEntity"
       ],
       "params": ["seriesId"],
       "rules": ["domain"],

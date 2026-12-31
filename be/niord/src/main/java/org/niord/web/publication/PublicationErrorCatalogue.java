@@ -22,6 +22,7 @@ import org.niord.core.publication.series.IssueFileService;
 import org.niord.core.publication.series.IssueLinkRule;
 import org.niord.core.publication.series.IssuePublicWindowService;
 import org.niord.core.publication.series.IssueWorkMarker;
+import org.niord.core.publication.series.OneOffDocumentRule;
 import org.niord.core.publication.series.PrintedNumbering;
 import org.niord.core.publication.series.PublicationDomainGuard;
 import org.niord.core.publication.series.StaleVersionGuard;
@@ -332,6 +333,10 @@ public final class PublicationErrorCatalogue {
         // writes -- gating those here would make the first publish of every weekly
         // issue impossible.
         put("MISSING_FILE_FOR_LANGUAGE", 409);
+        // 409 for both: a one-off's save gives it a setting its documents contradict, and the same save succeeds
+        // once a draft's file is cleared or the links are emptied.
+        put(OneOffDocumentRule.FILES_DIFFER_BY_LANGUAGE, 409);
+        put(OneOffDocumentRule.DOCUMENT_STILL_SERVED, 409);
         // 400: a citable series needs a reference format in every configured
         // language, or a message citing the issue renders a blank citation. The
         // format is a series field, so the request is wrong until somebody edits

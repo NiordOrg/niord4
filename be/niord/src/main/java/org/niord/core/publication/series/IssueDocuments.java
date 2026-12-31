@@ -129,8 +129,7 @@ public final class IssueDocuments {
      * Gives every language that answers with another's file the file itself, so that no later change of the
      * publication's settings, type or languages takes the document away.
      *
-     * What a release does, and an upload to a released issue. The name goes along with the path, and the mark that
-     * no release generates over the file. Where the file came from stays with the row it was uploaded in alone.
+     * What a release does, and an upload to a released issue or a link that is emptied there.
      *
      * @return whether a row was changed
      */
@@ -139,13 +138,21 @@ public final class IssueDocuments {
         for (PublicationIssueDesc desc : issue.getDescs()) {
             PublicationIssueDesc holder = IssuePublicationMapping.documentHolder(desc);
             if (holder != desc) {
-                desc.setFileName(holder.getFileName());
-                desc.setFilePath(holder.getFilePath());
-                desc.setFileSourceSticky(true);
+                nameFileOf(holder, desc);
                 changed = true;
             }
         }
         return changed;
+    }
+
+    /**
+     * Gives a row without a file the one of another row. The name goes along with the path, and the mark that no
+     * release generates over the file. Where the file came from stays with the row it was uploaded in alone.
+     */
+    static void nameFileOf(PublicationIssueDesc holder, PublicationIssueDesc desc) {
+        desc.setFileName(holder.getFileName());
+        desc.setFilePath(holder.getFilePath());
+        desc.setFileSourceSticky(true);
     }
 
     /**

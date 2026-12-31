@@ -38,6 +38,7 @@ import org.niord.core.user.Roles;
 import org.niord.core.publication.series.IssueAuditEntry;
 import org.niord.core.publication.series.IssueAuditService;
 import org.niord.core.publication.series.IssueDraftService;
+import org.niord.core.publication.series.IssueLanguages;
 import org.niord.core.publication.series.IssueLifecycleService;
 import org.niord.core.publication.series.vo.IssueAuditEntryVo;
 import org.niord.core.publication.series.vo.IssueDraftVo;
@@ -57,11 +58,14 @@ import org.niord.core.publication.PublicationCategoryService;
 import org.niord.core.publication.series.PublicationDomainGuard;
 import org.niord.core.publication.series.PublicationSeries;
 import org.niord.core.publication.series.PublicationSeriesService;
+import org.niord.core.publication.series.PublicationIssue;
+import org.niord.core.publication.series.PublicationIssueService;
 import org.niord.core.NiordApp;
 import org.niord.core.publication.series.ContentMode;
 import org.niord.core.publication.series.MemberResolutionService;
 import org.niord.core.publication.series.NextIssueCreation;
 import org.niord.core.publication.series.NumberingScheme;
+import org.niord.core.publication.series.OneOffDocumentRule;
 import org.niord.core.publication.series.ReleaseMode;
 import org.niord.core.publication.series.SeriesAvailability;
 import org.niord.core.publication.series.SeriesAvailabilityResolver;
@@ -200,6 +204,11 @@ public class PublicationSeriesRestService extends AbstractBatchableRestService {
 
     private final UserService userService;
 
+    // The open issues follow the languages a save adds and takes away.
+    private final IssueLanguages languages;
+
+    private final PublicationIssueService issueService;
+
     PublicationSeriesRestService(PublicationSeriesService seriesService,
                                  NiordApp app,
                                  MemberResolutionService memberResolver,
@@ -216,7 +225,9 @@ public class PublicationSeriesRestService extends AbstractBatchableRestService {
                                  IssueLifecycleService lifecycle,
                                  IssueDraftService drafts,
                                  IssueAuditService audit,
-                                 UserService userService) {
+                                 UserService userService,
+                                 IssueLanguages languages,
+                                 PublicationIssueService issueService) {
         this.seriesService = seriesService;
         this.app = app;
         this.memberResolver = memberResolver;
@@ -234,6 +245,8 @@ public class PublicationSeriesRestService extends AbstractBatchableRestService {
         this.drafts = drafts;
         this.audit = audit;
         this.userService = userService;
+        this.languages = languages;
+        this.issueService = issueService;
     }
 
     // ------------------------------------------------------------------ reads
@@ -955,6 +968,7 @@ public class PublicationSeriesRestService extends AbstractBatchableRestService {
         // place and there is nothing left to compare against afterwards.
         MessagePublication publicationBefore = series.getMessagePublication();
         boolean anyPublished = seriesService.hasPublishedIssue(series);
+        IssueLanguages.Before before = languages.before(series);
 
         // The status is not taken from the body. It has its own endpoint, which
         // validates the transition and audits it, and a save carrying a status
@@ -983,7 +997,16 @@ public class PublicationSeriesRestService extends AbstractBatchableRestService {
                     errors.size() + " rule(s) fail: " + errors, errors);
         }
 
-        return seriesService.update(series).toVo(SystemPublicationSeriesVo.class);
+        PublicationSeries saved = seriesService.update(series);
+        languages.follow(before, saved, userService.currentUser());
+        // A one-off saved through this door is asked what its own save asks. The settings of a series are for the
+        // issues to come: the ones it has released keep their documents whatever it is changed to.
+        if (saved.isOneOff()) {
+            for (PublicationIssue issue : issueService.findBySeries(saved)) {
+                OneOffDocumentRule.check(before, saved, issue);
+            }
+        }
+        return saved.toVo(SystemPublicationSeriesVo.class);
     }
 
     /**

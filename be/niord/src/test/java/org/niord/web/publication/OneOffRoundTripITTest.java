@@ -299,15 +299,14 @@ class OneOffRoundTripITTest extends PublicationHttpFixture {
         String address = "/rest/repo/file/publications/" + publicId + "/fyrliste-en.pdf";
         assertEquals(Map.of("da", address, "en", address), links(ready), "the one file's address in every language");
 
-        // The read-back saved unchanged stores the shared address in no language, and releases it
+        // The read-back saved unchanged stores the shared address in no language, and does not release it
         object(as("admin").body(ready).put(BASE + "/" + seriesId));
         assertEquals(0, count("SELECT count(*) FROM public.\"PublicationIssueDesc\" d JOIN public.\"PublicationIssue\" i"
                 + " ON i.id = d.entity_id WHERE i.\"publicId\" = :p AND d.link IS NOT NULL", "p", publicId),
                 "no explicit link stored by the save");
-        if (!"PUBLISHED".equals(read(seriesId).get("issueStatus"))) {
-            int v = intOf(object(as("admin").get(ISSUES + "/editable-issue/" + publicId)), "version");
-            object(as("admin").body(Map.of("version", v)).put(ISSUES + "/issue/" + publicId + "/publish"));
-        }
+        assertEquals("OPEN", read(seriesId).get("issueStatus"), "a save releases nothing");
+        object(as("admin").body(Map.of("version", ready.get("issueVersion")))
+                .put(ISSUES + "/issue/" + publicId + "/publish"));
         assertEquals("PUBLISHED", read(seriesId).get("issueStatus"), "released");
 
         for (String lang : List.of("da", "en")) {
