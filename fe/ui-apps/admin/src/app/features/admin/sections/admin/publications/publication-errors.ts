@@ -16,7 +16,7 @@ export const STALE_VERSION = 'STALE_VERSION';
  * What the two editors (series and one-off) say on `STALE_VERSION`.
  *
  * Not the shared sentence ("it has been reloaded — check what moved"): an
- * editor re-reads only the series under the typed values, so the other admin's
+ * editor re-reads what it saves against under the typed values, so the other admin's
  * change is not shown, and the next Save carries the new revision and writes the
  * typed values over it in every field the form owns (last write wins). The
  * sentence says exactly that, and how to see the change: reload the page.
@@ -239,6 +239,10 @@ const CODE_KEYS: Readonly<Record<string, string>> = {
 
   // The document.
   FILE_NAME_NOT_DISTINCT: 'admin.publications.issue.fileNameNotDistinct',
+  // A one-off saved with a setting or a type its documents do not fit. Each
+  // sentence says what has to go first, and that a published file never does.
+  FILES_DIFFER_BY_LANGUAGE: 'admin.publications.error.filesDifferByLanguage',
+  DOCUMENT_STILL_SERVED: 'admin.publications.error.documentStillServed',
   // A link that is neither an http(s) address nor a repository path. The link
   // boxes have no pattern of their own, so this sentence is the whole answer.
   LINK_INVALID: 'admin.publications.error.linkInvalid',

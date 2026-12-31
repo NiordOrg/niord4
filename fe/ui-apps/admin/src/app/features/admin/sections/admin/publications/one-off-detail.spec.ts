@@ -81,6 +81,7 @@ const PUBLICATION: OneOffPublication = {
   issueStatus: 'PUBLISHED',
   links: [],
   fileNames: [{ lang: 'en', value: 'ntdw-feb-2017.pdf' }],
+  documents: [{ lang: 'en', servedBy: 'FILE', fileHeldBy: 'en' }],
   publishable: true,
 };
 
@@ -97,9 +98,30 @@ const ISSUE = {
       fileName: 'ntdw-feb-2017.pdf',
       href: '/rest/repo/file/ntdw-feb-2017.pdf',
       fileSource: 'UPLOADED',
+      servedBy: 'FILE',
+      fileHeldBy: 'en',
     },
   ],
 } as unknown as PublicationIssue;
+
+/** One language's row as the server sends it: served by the file filed under `heldBy`. */
+const served = (lang: string, fileName: string, heldBy = lang) => ({
+  lang,
+  name: lang,
+  fileName,
+  href: `/rest/repo/file/${fileName}`,
+  servedBy: 'FILE',
+  fileHeldBy: heldBy,
+});
+/** And one that is served by a link, with the file behind it where there is one. */
+const linked = (lang: string, link: string, heldBy: string | null = null) => ({
+  lang,
+  name: lang,
+  link,
+  href: link,
+  servedBy: 'LINK',
+  fileHeldBy: heldBy,
+});
 
 /**
  * The trail as the server sends it: NEWEST FIRST.
@@ -506,6 +528,7 @@ describe('OneOffDetail', () => {
         descs: ['da', 'en'].map((lang) => ({
           ...ISSUE.descs![0],
           lang,
+          fileHeldBy: lang,
           fileName: `ntdw-${lang}.pdf`,
           href: `/rest/repo/file/ntdw-${lang}.pdf`,
         })),
@@ -574,13 +597,8 @@ describe('OneOffDetail', () => {
       issue: {
         ...ISSUE,
         descs: [
-          { lang: 'da', name: 'Sejlads i danske farvande' },
-          {
-            lang: 'en',
-            name: 'Navigation Through Danish Waters',
-            fileName: 'ntdw-feb-2017.pdf',
-            href: '/rest/repo/file/ntdw-feb-2017.pdf',
-          },
+          { ...served('da', 'ntdw-feb-2017.pdf', 'en'), fileName: undefined },
+          served('en', 'ntdw-feb-2017.pdf'),
         ],
       } as unknown as PublicationIssue,
     });
@@ -600,14 +618,8 @@ describe('OneOffDetail', () => {
       issue: {
         ...ISSUE,
         descs: [
-          { lang: 'da', name: 'Sejlads i danske farvande', href },
-          {
-            lang: 'en',
-            name: 'Navigation Through Danish Waters',
-            fileName: 'ntdw-feb-2017.pdf',
-            fileSource: 'UPLOADED',
-            href,
-          },
+          { ...served('da', 'ntdw-feb-2017.pdf', 'en'), fileName: undefined },
+          { ...served('en', 'ntdw-feb-2017.pdf'), fileSource: 'UPLOADED' },
         ],
       } as unknown as PublicationIssue,
     });
@@ -638,15 +650,7 @@ describe('OneOffDetail', () => {
       },
       issue: {
         ...ISSUE,
-        descs: [
-          { lang: 'da', name: 'Sejlads', fileName: 'sidf.pdf', href: '/rest/repo/file/sidf.pdf' },
-          {
-            lang: 'en',
-            name: 'Navigation',
-            fileName: 'ntdw-feb-2017.pdf',
-            href: '/rest/repo/file/ntdw-feb-2017.pdf',
-          },
-        ],
+        descs: [served('da', 'sidf.pdf'), served('en', 'ntdw-feb-2017.pdf')],
       } as unknown as PublicationIssue,
     });
 
@@ -659,12 +663,8 @@ describe('OneOffDetail', () => {
    * The page keeps its own, and every row replaces the file of its own language.
    */
   it('gives each language its own replace control, in the configured order', async () => {
-    const desc = (lang: string) => ({
-      lang,
-      name: lang,
-      fileName: lang === 'kl' ? undefined : `${lang}.pdf`,
-      href: lang === 'kl' ? undefined : `/rest/repo/file/${lang}.pdf`,
-    });
+    const desc = (lang: string) =>
+      lang === 'kl' ? { lang, name: lang } : served(lang, `${lang}.pdf`);
     const options = (...order: string[]) => ({
       languages: ['da', 'en', 'kl'],
       publication: {
@@ -732,7 +732,7 @@ describe('OneOffDetail', () => {
       },
       issue: {
         ...ISSUE,
-        descs: [{ lang: 'en', name: 'Navigation', fileName: 'ntdw-feb-2017.pdf' }],
+        descs: [{ ...served('en', 'ntdw-feb-2017.pdf'), href: undefined }],
       } as unknown as PublicationIssue,
     });
 
@@ -750,13 +750,141 @@ describe('OneOffDetail', () => {
       },
       issue: {
         ...ISSUE,
-        descs: [{ lang: 'en', name: 'Journal', link: 'https://example.invalid/j' }],
+        descs: [linked('en', 'https://example.invalid/j')],
       } as unknown as PublicationIssue,
     });
 
     const link = element.querySelector<HTMLAnchorElement>('a[href="https://example.invalid/j"]');
     expect(link).not.toBeNull();
     expect(element.querySelector('input[type="file"]')).toBeNull();
+  });
+
+  /** The rows of the document card, each as its languages and what it shows. */
+  const documentRows = (element: HTMLElement) =>
+    [...element.querySelectorAll('[data-testid="one-off-document-row"]')].map((row) => [
+      row.querySelector('[id^="one-off-file-language-"]')?.textContent?.trim() ?? '',
+      (
+        row.querySelector('a, [data-testid="one-off-document-open"], .text-fg-subtle')
+          ?.textContent ?? ''
+      ).trim(),
+    ]);
+  const NO_LINK = 'admin.publications.oneOff.detail.noLink';
+  const ONE_FILE = 'admin.publications.oneOff.detail.oneFileForAllLanguages';
+  const EACH_FILE = 'admin.publications.oneOff.detail.fileForEachLanguage';
+  /** A publication of this type and setting, in Danish and English, with these documents. */
+  const holding = (
+    contentMode: string,
+    languageSpecific: boolean,
+    descs: readonly unknown[],
+    status = 'PUBLISHED',
+  ) => ({
+    languages: ['da', 'en'],
+    publication: {
+      ...PUBLICATION,
+      issueStatus: status,
+      series: { ...UPLOADED_SERIES, contentMode, languageSpecific } as PublicationSeries,
+    },
+    issue: { ...ISSUE, status, descs } as unknown as PublicationIssue,
+  });
+
+  it('shows the files of a link publication that has no address', async () => {
+    const { element } = await setup(
+      holding('EXTERNAL_LINK', true, [served('da', 'da.pdf'), served('en', 'en.pdf')]),
+    );
+
+    expect(documentRows(element)).toEqual([
+      ['DA', 'da.pdf'],
+      ['EN', 'en.pdf'],
+    ]);
+    expect(element.textContent).not.toContain(NO_LINK);
+  });
+
+  it('names the language of a link publication that waits for its address', async () => {
+    const link = 'https://example.invalid/da';
+    const { element } = await setup(
+      holding('EXTERNAL_LINK', false, [linked('da', link), { lang: 'en', name: 'en' }], 'OPEN'),
+    );
+
+    expect(documentRows(element)).toEqual([
+      ['DA', link],
+      ['EN', NO_LINK],
+    ]);
+  });
+
+  it('shows the document a reference only publication still has', async () => {
+    const link = 'https://example.invalid/en';
+    const { element } = await setup(
+      holding('NONE', false, [{ lang: 'da', name: 'da' }, linked('en', link)]),
+    );
+
+    expect(documentRows(element)).toEqual([['EN', link]]);
+    expect(element.textContent).not.toContain('admin.publications.oneOff.detail.referenceOnlyBody');
+  });
+
+  it('shows a language’s link beside the one file', async () => {
+    const link = 'https://example.invalid/en';
+    const { element } = await setup(
+      holding('UPLOADED_FILE', false, [served('da', 'list.pdf'), linked('en', link, 'da')]),
+    );
+
+    expect(documentRows(element)).toEqual([
+      ['DA', 'list.pdf'],
+      ['EN', link],
+    ]);
+    expect(element.querySelectorAll('input[type="file"]')).toHaveLength(1);
+    expect(element.textContent).not.toContain(ONE_FILE);
+  });
+
+  it('shows both files of a publication released with two', async () => {
+    const { element } = await setup(
+      holding('UPLOADED_FILE', false, [served('da', 'da.pdf'), served('en', 'en.pdf')]),
+    );
+
+    expect(documentRows(element)).toEqual([
+      ['DA', 'da.pdf'],
+      ['EN', 'en.pdf'],
+    ]);
+    expect(element.querySelectorAll('input[type="file"]')).toHaveLength(2);
+    expect(element.textContent).not.toContain(ONE_FILE);
+    expect(element.textContent).toContain(EACH_FILE);
+  });
+
+  /** A published address does not move, so languages that share a file are replaced together. */
+  it('draws one row and one control for a released file its languages share', async () => {
+    const { element } = await setup(
+      holding('UPLOADED_FILE', true, [served('da', 'list.pdf'), served('en', 'list.pdf', 'da')]),
+    );
+
+    expect(documentRows(element)).toEqual([['DA, EN', 'list.pdf']]);
+    expect(element.querySelectorAll('input[type="file"]')).toHaveLength(1);
+    expect(element.textContent).toContain(ONE_FILE);
+    expect(element.textContent).not.toContain(EACH_FILE);
+  });
+
+  it('clears a file of a draft behind a confirm, and never one that has been published', async () => {
+    const clear = (element: HTMLElement) => [
+      ...element.querySelectorAll<HTMLButtonElement>('[data-testid="one-off-clear-file"]'),
+    ];
+    const files = [served('da', 'da.pdf'), served('en', 'en.pdf')];
+    const { fixture, httpTesting, element } = await setup(
+      holding('UPLOADED_FILE', false, files, 'OPEN'),
+    );
+    expect(clear(element)).toHaveLength(2);
+
+    clear(element)[1].click();
+    httpTesting.expectNone((r) => r.method === 'DELETE');
+    const pending = fixture.debugElement.injector.get(ConfirmService).active();
+    expect(pending?.intent).toBe('destructive');
+    pending!.accept();
+    const request = httpTesting.expectOne((r) => r.method === 'DELETE');
+    expect(request.request.url).toBe(`${BASE}/publication-issues/issue/${ISSUE_ID}/file/en`);
+    expect(request.request.params.get('version')).toBe('2');
+    request.flush(ISSUE);
+    await fixture.whenStable();
+    answer(httpTesting, holding('UPLOADED_FILE', false, files));
+    await fixture.whenStable();
+
+    expect(clear(element)).toHaveLength(0);
   });
 
   it('says so when the publication carries no document at all', async () => {
@@ -960,7 +1088,7 @@ describe('OneOffDetail', () => {
     const { element } = await setup({
       issue: {
         ...ISSUE,
-        descs: [{ ...ISSUE.descs![0], link, href: link }],
+        descs: [{ ...ISSUE.descs![0], link, href: link, servedBy: 'LINK' }],
       } as PublicationIssue,
     });
 

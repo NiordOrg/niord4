@@ -40,8 +40,10 @@ const EXISTING: OneOffPublication = {
   active: true,
   issuePublicId: 'i-1',
   issueStatus: 'PUBLISHED',
+  issueVersion: 7,
   links: [{ lang: 'en', value: 'https://example.invalid/j' }],
   fileNames: [],
+  documents: [{ lang: 'en', servedBy: 'LINK', fileHeldBy: null }],
   publishable: false,
 };
 
@@ -59,8 +61,34 @@ const UPLOADED_TWO_LANG: OneOffPublication = {
       { lang: 'en', name: 'Journal number' },
     ],
   } as unknown as PublicationSeries,
-  links: [],
+  // The address each language is served at, which for a file is no link.
+  links: [
+    { lang: 'da', value: '/rest/repo/file/i-1/journal-nummer.pdf' },
+    { lang: 'en', value: '/rest/repo/file/i-1/journal-nummer.pdf' },
+  ],
   fileNames: [{ lang: 'da', value: 'journal-nummer.pdf' }],
+  documents: [
+    { lang: 'da', servedBy: 'FILE', fileHeldBy: 'da' },
+    { lang: 'en', servedBy: 'FILE', fileHeldBy: 'da' },
+  ],
+};
+
+/** The same publication with a file of its own in each language. */
+const TWO_FILES: OneOffPublication = {
+  ...UPLOADED_TWO_LANG,
+  series: { ...UPLOADED_TWO_LANG.series, languageSpecific: true } as PublicationSeries,
+  links: [
+    { lang: 'da', value: '/rest/repo/file/i-1/da.pdf' },
+    { lang: 'en', value: '/rest/repo/file/i-1/en.pdf' },
+  ],
+  fileNames: [
+    { lang: 'da', value: 'da.pdf' },
+    { lang: 'en', value: 'en.pdf' },
+  ],
+  documents: [
+    { lang: 'da', servedBy: 'FILE', fileHeldBy: 'da' },
+    { lang: 'en', servedBy: 'FILE', fileHeldBy: 'en' },
+  ],
 };
 
 /**
@@ -78,6 +106,7 @@ const QUERY_BACKED: OneOffPublication = {
     timeRelation: 'PUBLISHED_IN_INTERVAL',
   } as unknown as PublicationSeries,
   links: [],
+  documents: [{ lang: 'en', servedBy: null, fileHeldBy: null }],
 };
 
 /** The protected surface the assertions reach for. */
@@ -856,8 +885,8 @@ describe('OneOffEditor', () => {
         { status: 409, statusText: 'Conflict' },
       );
     httpTesting
-      .expectOne(`${BASE}/publication-series/editable-series/journal-number`)
-      .flush({ ...LINKED_SERIES, version: 5 });
+      .expectOne({ method: 'GET', url: `${BASE}/one-off-publications/journal-number` })
+      .flush({ ...EXISTING, series: { ...LINKED_SERIES, version: 5 }, issueVersion: 8 });
     await fixture.whenStable();
 
     expect(error).toHaveBeenCalledWith('admin.publications.error.staleNotShown');
@@ -868,6 +897,7 @@ describe('OneOffEditor', () => {
     await fixture.whenStable();
     const retry = httpTesting.expectOne(`${BASE}/one-off-publications/journal-number`);
     expect(retry.request.body.series.version).toBe(5);
+    expect(retry.request.body.issueVersion).toBe(8);
     expect(retry.request.body.links).toEqual([{ lang: 'en', value: 'https://example.invalid/k' }]);
     retry.flush(EXISTING);
   });
@@ -1109,6 +1139,8 @@ describe('OneOffEditor — the shape of the drawer', () => {
         ...EXISTING,
         series: { ...LINKED_SERIES, contentMode: 'UPLOADED_FILE' } as PublicationSeries,
         fileNames: [{ lang: 'en', value: 'journal-number.pdf' }],
+        links: [{ lang: 'en', value: '/rest/repo/file/i-1/journal-number.pdf' }],
+        documents: [{ lang: 'en', servedBy: 'FILE', fileHeldBy: 'en' }],
       },
     });
 
@@ -1123,7 +1155,7 @@ describe('OneOffEditor — the shape of the drawer', () => {
     input!.dispatchEvent(new Event('change'));
     await fixture.whenStable();
 
-    const request = httpTesting.expectOne(`${BASE}/publication-issues/issue/i-1/file/en`);
+    const request = httpTesting.expectOne(`${BASE}/publication-issues/issue/i-1/file/en?version=7`);
     expect(request.request.method).toBe('POST');
     request.flush({ publicId: 'i-1', status: 'PUBLISHED', descs: [] });
   });
@@ -1139,12 +1171,11 @@ describe('OneOffEditor — the shape of the drawer', () => {
    */
   it('offers one upload row per file, not one per language', async () => {
     const { fixture } = await setup({ mode: 'edit', publication: UPLOADED_TWO_LANG });
-    const editor = fixture.componentInstance as unknown as EditorInternals;
 
     expect(fileRowTags()).toEqual(['']);
     expect(panel().textContent).toContain('journal-nummer.pdf');
 
-    editor.setField('languageSpecific', true);
+    fixture.componentRef.setInput('model', { mode: 'edit', publication: TWO_FILES });
     await fixture.whenStable();
 
     expect(fileRowTags()).toEqual(['DA', 'EN']);
@@ -1154,7 +1185,14 @@ describe('OneOffEditor — the shape of the drawer', () => {
   it('offers the one upload row in the language that holds the file', async () => {
     const { fixture, httpTesting } = await setup({
       mode: 'edit',
-      publication: { ...UPLOADED_TWO_LANG, fileNames: [{ lang: 'en', value: 'journal.pdf' }] },
+      publication: {
+        ...UPLOADED_TWO_LANG,
+        fileNames: [{ lang: 'en', value: 'journal.pdf' }],
+        documents: [
+          { lang: 'da', servedBy: 'FILE', fileHeldBy: 'en' },
+          { lang: 'en', servedBy: 'FILE', fileHeldBy: 'en' },
+        ],
+      },
     });
     expect(panel().textContent).toContain('journal.pdf');
 
@@ -1163,7 +1201,7 @@ describe('OneOffEditor — the shape of the drawer', () => {
     input.dispatchEvent(new Event('change'));
     await fixture.whenStable();
     httpTesting
-      .expectOne(`${BASE}/publication-issues/issue/i-1/file/en`)
+      .expectOne(`${BASE}/publication-issues/issue/i-1/file/en?version=7`)
       .flush({ publicId: 'i-1', status: 'PUBLISHED', descs: [] });
   });
 
@@ -1291,17 +1329,16 @@ describe('OneOffEditor — an answer about the publication open before', () => {
 
   interface Internals extends EditorInternals {
     base: () => PublicationSeries;
-    fileNames: () => Record<string, string>;
     onFileChosen: (lang: string, event: Event) => void;
   }
 
-  async function openFirst(publication: OneOffPublication) {
+  async function openFirst(publication: OneOffPublication, other = OTHER) {
     const ctx = await setup({ mode: 'edit', publication });
     const editor = ctx.fixture.componentInstance as unknown as Internals;
     const openOther = async () => {
       ctx.fixture.componentRef.setInput('model', undefined);
       TestBed.tick();
-      ctx.fixture.componentRef.setInput('model', { mode: 'edit', publication: OTHER });
+      ctx.fixture.componentRef.setInput('model', { mode: 'edit', publication: other });
       TestBed.tick();
       await settled();
     };
@@ -1333,27 +1370,35 @@ describe('OneOffEditor — an answer about the publication open before', () => {
     httpTesting
       .expectOne(`${BASE}/one-off-publications/journal-number`)
       .flush({ code: 'STALE_VERSION' }, { status: 409, statusText: 'Conflict' });
-    const late = httpTesting.expectOne(`${BASE}/publication-series/editable-series/journal-number`);
+    const late = httpTesting.expectOne({
+      method: 'GET',
+      url: `${BASE}/one-off-publications/journal-number`,
+    });
     await openOther();
 
-    if (!late.cancelled) late.flush({ ...LINKED_SERIES, version: 5 });
+    if (!late.cancelled) late.flush({ ...EXISTING, series: { ...LINKED_SERIES, version: 5 } });
     await settled();
     expect(editor.base().seriesId).toBe('other');
   });
 
   it('does not show its uploaded file as the file of the open one', async () => {
-    const { editor, httpTesting, openOther } = await openFirst({
-      ...EXISTING,
-      series: { ...LINKED_SERIES, contentMode: 'UPLOADED_FILE' } as PublicationSeries,
-    });
+    const uploadedType = { contentMode: 'UPLOADED_FILE' } as Partial<PublicationSeries>;
+    const { editor, httpTesting, openOther } = await openFirst(
+      { ...EXISTING, series: { ...LINKED_SERIES, ...uploadedType } },
+      { ...OTHER, series: { ...OTHER.series, ...uploadedType } },
+    );
     const file = new File(['%PDF'], 'first.pdf', { type: 'application/pdf' });
     editor.onFileChosen('en', { target: { files: [file], value: '' } } as unknown as Event);
-    const upload = httpTesting.expectOne(`${BASE}/publication-issues/issue/i-1/file/en`);
+    const upload = httpTesting.expectOne(`${BASE}/publication-issues/issue/i-1/file/en?version=7`);
     await openOther();
 
-    upload.flush({ publicId: 'i-1', status: 'PUBLISHED', descs: [] });
+    upload.flush({
+      publicId: 'i-1',
+      status: 'PUBLISHED',
+      descs: [{ lang: 'en', fileName: 'first.pdf', servedBy: 'FILE', fileHeldBy: 'en' }],
+    });
     await settled();
-    expect(editor.fileNames()).toEqual({});
+    expect(panel().textContent).not.toContain('first.pdf');
   });
 
   it('its save, answered late, neither closes the open one nor counts what is typed there as saved', async () => {
@@ -1457,6 +1502,298 @@ describe('OneOffEditor — an answer about the publication open before', () => {
     const values = Array.from(panel().querySelectorAll('input')).map((input) => input.value);
     expect(values).toContain('https://example.invalid/k');
     expect(editor.base().version).toBe(77);
+  });
+});
+
+/** What the drawer says about the document readers get, and what it sends of it. */
+describe('OneOffEditor — the document', () => {
+  afterEach(() => {
+    document.querySelectorAll('.cdk-overlay-container').forEach((el) => el.replaceChildren());
+  });
+
+  const SAVE_FIRST = 'admin.publications.oneOff.saveBeforeUpload';
+  const ONE_OFF = `${BASE}/one-off-publications/journal-number`;
+  const LINK = 'https://example.invalid/j';
+
+  /** Danish has the link and a file behind it, English the file alone. */
+  const LINK_BEFORE_FILE: OneOffPublication = {
+    ...UPLOADED_TWO_LANG,
+    links: [
+      { lang: 'da', value: LINK },
+      { lang: 'en', value: '/rest/repo/file/i-1/journal-nummer.pdf' },
+    ],
+    documents: [
+      { lang: 'da', servedBy: 'LINK', fileHeldBy: 'da' },
+      { lang: 'en', servedBy: 'FILE', fileHeldBy: 'da' },
+    ],
+  };
+
+  async function open(publication: OneOffPublication) {
+    const ctx = await setup({ mode: 'edit', publication });
+    const editor = ctx.fixture.componentInstance as unknown as EditorInternals;
+    const set = async (...args: Parameters<EditorInternals['setField']>) => {
+      editor.setField(...args);
+      await ctx.fixture.whenStable();
+    };
+    const rename = async (to: string) => {
+      await retype(ctx.fixture, 'Journal number', to);
+    };
+    const save = async () => {
+      buttonLabelled('save').click();
+      await ctx.fixture.whenStable();
+      return ctx.httpTesting.expectOne({ method: 'PUT', url: ONE_OFF });
+    };
+    const upload = async (name: string) => {
+      const input = panel().querySelector<HTMLInputElement>('input[type="file"]')!;
+      Object.defineProperty(input, 'files', {
+        value: [new File(['%PDF'], name)],
+        configurable: true,
+      });
+      input.dispatchEvent(new Event('change'));
+      await ctx.fixture.whenStable();
+      return ctx.httpTesting.expectOne((r) => r.method === 'POST' && r.url.includes('/file/'));
+    };
+    return { ...ctx, editor, set, rename, save, upload };
+  }
+
+  const linkBoxes = () =>
+    Array.from(panel().querySelectorAll<HTMLInputElement>('input[id^="one-off-link-"]')).map(
+      (box) => [box.id.replace('one-off-link-', ''), box.value],
+    );
+  const STALE = { code: 'STALE_VERSION' };
+  const CONFLICT = { status: 409, statusText: 'Conflict' };
+
+  /** An upload is written at once, by the stored setting and type and not by the ones on screen. */
+  it('offers no upload while the setting or the type is not saved', async () => {
+    const { set } = await open(UPLOADED_TWO_LANG);
+    expect(panel().querySelectorAll('input[type="file"]')).toHaveLength(1);
+    expect(panel().textContent).not.toContain(SAVE_FIRST);
+
+    await set('languageSpecific', true);
+    expect(panel().querySelector('input[type="file"]')).toBeNull();
+    expect(panel().textContent).toContain(SAVE_FIRST);
+    // The file readers get is still named.
+    expect(panel().textContent).toContain('journal-nummer.pdf');
+
+    await set('languageSpecific', false);
+    expect(panel().querySelectorAll('input[type="file"]')).toHaveLength(1);
+    expect(panel().textContent).not.toContain(SAVE_FIRST);
+  });
+
+  it('offers no upload on a link publication whose change to an upload is not saved', async () => {
+    const { set } = await open(EXISTING);
+
+    await set('contentMode', 'UPLOADED_FILE');
+    expect(panel().querySelector('input[type="file"]')).toBeNull();
+    expect(panel().textContent).toContain(SAVE_FIRST);
+  });
+
+  it('sends no address of an uploaded file as a link', async () => {
+    const { set, save } = await open(UPLOADED_TWO_LANG);
+
+    await set('contentMode', 'EXTERNAL_LINK');
+    expect(linkBoxes()).toEqual([
+      ['da', ''],
+      ['en', ''],
+    ]);
+    const request = await save();
+    expect(request.request.body.links).toEqual([]);
+    request.flush(UPLOADED_TWO_LANG);
+  });
+
+  it('sends only the links that were changed', async () => {
+    const { fixture, save } = await open({
+      ...LINK_BEFORE_FILE,
+      series: { ...LINK_BEFORE_FILE.series, contentMode: 'EXTERNAL_LINK' },
+    });
+    const english = panel().querySelector<HTMLInputElement>('#one-off-link-en')!;
+    english.value = ' https://example.invalid/en ';
+    english.dispatchEvent(new Event('input'));
+    await fixture.whenStable();
+
+    const request = await save();
+    expect(request.request.body.links).toEqual([
+      { lang: 'en', value: 'https://example.invalid/en' },
+    ]);
+    request.flush(LINK_BEFORE_FILE);
+  });
+
+  it('keeps the link boxes while a language has a link', async () => {
+    const { fixture, set, save } = await open(EXISTING);
+
+    await set('contentMode', 'UPLOADED_FILE');
+    expect(linkBoxes()).toEqual([['en', LINK]]);
+    await set('contentMode', 'NONE');
+    expect(linkBoxes()).toEqual([['en', LINK]]);
+
+    // So one save can change the type and take the link away.
+    await retype(fixture, LINK, '');
+    const request = await save();
+    expect(request.request.body.series.contentMode).toBe('NONE');
+    expect(request.request.body.links).toEqual([{ lang: 'en', value: null }]);
+    request.flush(EXISTING);
+  });
+
+  it('drops an address typed before the type was changed', async () => {
+    const { fixture, set, save } = await open({
+      ...EXISTING,
+      links: [{ lang: 'en', value: null }],
+      documents: [{ lang: 'en', servedBy: null, fileHeldBy: null }],
+    });
+    const box = panel().querySelector<HTMLInputElement>('#one-off-link-en')!;
+    box.value = 'https://example.invalid/typed';
+    box.dispatchEvent(new Event('input'));
+    await fixture.whenStable();
+
+    await set('contentMode', 'NONE');
+    expect(linkBoxes()).toEqual([]);
+    const request = await save();
+    expect(request.request.body.links).toEqual([]);
+    request.flush(EXISTING);
+  });
+
+  it('names the file readers get when the link is emptied', async () => {
+    await open(LINK_BEFORE_FILE);
+
+    expect(linkBoxes()).toEqual([['da', LINK]]);
+    const note = panel().querySelector('[data-testid="one-off-link-before-file"]');
+    expect(note?.textContent).toContain('admin.publications.oneOff.linkBeforeFile');
+  });
+
+  it('shows one control for a file its languages share, naming them', async () => {
+    await open({
+      ...UPLOADED_TWO_LANG,
+      series: { ...UPLOADED_TWO_LANG.series, languageSpecific: true } as PublicationSeries,
+    });
+
+    const inputs = panel().querySelectorAll('input[type="file"]');
+    expect(inputs).toHaveLength(1);
+    expect(inputs[0].closest('div')?.textContent).toContain('DA, EN');
+    // One file is said, but not the advice to turn on a setting that is on.
+    const keys = panel().textContent;
+    expect(keys).toContain('admin.publications.oneOff.detail.oneFileForAllLanguages');
+    expect(keys).not.toContain('admin.publications.oneOff.oneFileForAllLanguages');
+  });
+
+  it('says how to give each language a file where one file is the setting', async () => {
+    await open(UPLOADED_TWO_LANG);
+
+    expect(panel().textContent).toContain('admin.publications.oneOff.oneFileForAllLanguages');
+  });
+
+  it('shows every file of a publication with one file that has two', async () => {
+    await open({
+      ...TWO_FILES,
+      series: { ...TWO_FILES.series, languageSpecific: false } as PublicationSeries,
+    });
+
+    expect(fileRowTags()).toEqual(['DA', 'EN']);
+    expect(panel().textContent).not.toContain('admin.publications.oneOff.oneFileForAllLanguages');
+  });
+
+  /** Each of the drawer's own uploads moves the revision the next request must carry. */
+  it('sends the revision with each upload and with the save after it', async () => {
+    const { upload, rename, save, editor, fixture } = await open(LINK_BEFORE_FILE);
+
+    const first = await upload('new.pdf');
+    expect(first.request.params.get('version')).toBe('7');
+    first.flush({
+      publicId: 'i-1',
+      status: 'PUBLISHED',
+      version: 8,
+      descs: ['da', 'en'].map((lang) => ({
+        lang,
+        name: lang,
+        fileName: 'new.pdf',
+        href: '/rest/repo/file/i-1/new.pdf',
+        servedBy: 'FILE',
+        fileHeldBy: 'da',
+      })),
+    });
+    await fixture.whenStable();
+    expect(panel().textContent).toContain('new.pdf');
+    // The link the file replaced has gone, and nothing is left to save.
+    expect(linkBoxes()).toEqual([]);
+    expect(editor.canSave()).toBe(false);
+
+    const second = await upload('new.pdf');
+    expect(second.request.params.get('version')).toBe('8');
+    second.flush({ publicId: 'i-1', status: 'PUBLISHED', version: 9, descs: [] });
+    await rename('Renamed');
+    const request = await save();
+    expect(request.request.body.issueVersion).toBe(9);
+    request.flush(EXISTING);
+  });
+
+  it('holds back the save while a file is on its way', async () => {
+    const { upload, rename, editor, fixture } = await open(UPLOADED_TWO_LANG);
+    await rename('Renamed');
+    expect(editor.canSave()).toBe(true);
+
+    const upload1 = await upload('journal-nummer.pdf');
+    expect(editor.canSave()).toBe(false);
+    upload1.flush({ publicId: 'i-1', status: 'PUBLISHED', version: 8, descs: [] });
+    await fixture.whenStable();
+    expect(editor.canSave()).toBe(true);
+  });
+
+  it('shows the present file when an upload is refused because somebody was first', async () => {
+    const { upload, fixture, httpTesting } = await open(UPLOADED_TWO_LANG);
+    const error = vi.spyOn(TestBed.inject(NotificationService), 'error');
+
+    (await upload('mine.pdf')).flush(STALE, CONFLICT);
+    httpTesting.expectOne({ method: 'GET', url: ONE_OFF }).flush({
+      ...UPLOADED_TWO_LANG,
+      issueVersion: 9,
+      fileNames: [{ lang: 'da', value: 'theirs.pdf' }],
+    });
+    await fixture.whenStable();
+
+    expect(error.mock.calls.map(([key]) => key)).toEqual(['admin.publications.error.staleVersion']);
+    expect(panel().textContent).toContain('theirs.pdf');
+    const again = await upload('theirs.pdf');
+    expect(again.request.params.get('version')).toBe('9');
+    again.flush({ publicId: 'i-1', status: 'PUBLISHED', version: 10, descs: [] });
+  });
+
+  /** What counts as saved is what was read last, not what the drawer was opened on. */
+  it('compares with the publication as it is now after a refused save', async () => {
+    const live = { ...UPLOADED_TWO_LANG.series, status: 'ACTIVE' } as PublicationSeries;
+    const { rename, save, fixture, httpTesting } = await open({
+      ...UPLOADED_TWO_LANG,
+      series: live,
+    });
+    await rename('Renamed');
+
+    const refused = await save();
+    expect(refused.request.body.active).toBe(true);
+    refused.flush(STALE, CONFLICT);
+    httpTesting.expectOne({ method: 'GET', url: ONE_OFF }).flush({
+      ...EXISTING,
+      series: { ...live, contentMode: 'EXTERNAL_LINK', version: 5 },
+      issueStatus: 'RETIRED',
+      issueVersion: 8,
+      documents: [
+        { lang: 'da', servedBy: null, fileHeldBy: null },
+        { lang: 'en', servedBy: 'LINK', fileHeldBy: null },
+      ],
+    });
+    await fixture.whenStable();
+
+    // Typed, kept.
+    expect(Array.from(panel().querySelectorAll('input')).map((i) => i.value)).toContain('Renamed');
+    // Uploaded on screen, a link publication by now: an upload has to wait for the save.
+    expect(panel().textContent).toContain(SAVE_FIRST);
+    // The link somebody gave meanwhile is shown, and an unchanged box is not sent.
+    expect(linkBoxes()).toEqual([['en', LINK]]);
+
+    const retry = await save();
+    expect(retry.request.body.series.version).toBe(5);
+    expect(retry.request.body.issueVersion).toBe(8);
+    expect(retry.request.body.links).toEqual([]);
+    // Withdrawn meanwhile, and it stays so.
+    expect(retry.request.body.active).toBe(false);
+    retry.flush(EXISTING);
   });
 });
 

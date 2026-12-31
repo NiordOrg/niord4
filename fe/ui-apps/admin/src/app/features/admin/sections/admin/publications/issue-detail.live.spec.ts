@@ -610,7 +610,18 @@ describe('IssueDetail — a file on its way', () => {
 describe('IssueDetail — another refusal without a code', () => {
   async function clearFile(body: object | null) {
     const page = await setup(
-      { descs: [{ lang: 'da', name: 'Uge 1', fileName: 'uge1.pdf', fileSource: 'UPLOADED' }] },
+      {
+        descs: [
+          {
+            lang: 'da',
+            name: 'Uge 1',
+            fileName: 'uge1.pdf',
+            fileSource: 'UPLOADED',
+            servedBy: 'FILE',
+            fileHeldBy: 'da',
+          },
+        ],
+      },
       UPLOAD_SERIES,
     );
     await page.answer(0);

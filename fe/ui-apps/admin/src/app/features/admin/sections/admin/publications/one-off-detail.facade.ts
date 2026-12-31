@@ -257,6 +257,18 @@ export class OneOffDetailFacade {
     );
   }
 
+  /** Take the file filed under one language out of a draft, for every language that shares it. */
+  clearFile(lang: string): void {
+    const publicId = this.publication()?.issuePublicId;
+    if (!publicId || this.busy()) {
+      return;
+    }
+    this.run(
+      this.api.clearIssueFile(publicId, lang, this.issue()?.version),
+      'admin.publications.oneOff.detail.statusFailed',
+    );
+  }
+
   /**
    * Take the publication off the public site, or put it back.
    *

@@ -1,4 +1,3 @@
-import { isExternalLink } from './external-link';
 import type {
   PublicationIssue,
   PublicationIssueDesc,
@@ -49,7 +48,7 @@ export function servedDocument(
   series: PublicationSeries | undefined,
 ): ReleaseDocument | undefined {
   return mixOf(issue, (desc) =>
-    isExternalLink(desc?.link, issue?.descs) ? 'link' : producedOrigin(desc, issue, series),
+    desc?.servedBy === 'LINK' ? 'link' : producedOrigin(desc, issue, series),
   );
 }
 

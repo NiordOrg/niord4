@@ -51,6 +51,7 @@ interface DocumentRow {
   fileName?: string;
   href?: string;
   uploaded: boolean;
+  originKey?: string;
   sticky: boolean;
   editable: boolean;
 }
@@ -332,8 +333,16 @@ it('names a shared file in every language that serves it', () => {
   const href = '/rest/repo/file/publications/i-1/list.pdf';
   const { fixture } = setup({
     descs: [
-      { lang: 'da', name: 'Fyrliste', fileName: 'list.pdf', fileSource: 'UPLOADED', href },
-      { lang: 'en', name: 'List of lights', href },
+      {
+        lang: 'da',
+        name: 'Fyrliste',
+        fileName: 'list.pdf',
+        fileSource: 'UPLOADED',
+        href,
+        servedBy: 'FILE',
+        fileHeldBy: 'da',
+      },
+      { lang: 'en', name: 'List of lights', href, servedBy: 'FILE', fileHeldBy: 'da' },
     ],
   });
 
@@ -357,8 +366,16 @@ it('names a shared file where the language it was uploaded in has a link', () =>
         fileSource: 'UPLOADED',
         link,
         href: link,
+        servedBy: 'LINK',
+        fileHeldBy: 'da',
       },
-      { lang: 'en', name: 'List of lights', href: '/rest/repo/file/publications/i-1/list.pdf' },
+      {
+        lang: 'en',
+        name: 'List of lights',
+        href: '/rest/repo/file/publications/i-1/list.pdf',
+        servedBy: 'FILE',
+        fileHeldBy: 'da',
+      },
     ],
   });
   hostSeries.set({
@@ -407,13 +424,151 @@ it('offers one upload control where one file serves every language', () => {
     publicId: 'i-1',
     status: 'PUBLISHED',
     descs: [
-      { lang: 'da', name: 'Fyrliste', href },
-      { lang: 'en', name: 'List of lights', fileName: 'list.pdf', fileSource: 'UPLOADED', href },
+      { lang: 'da', name: 'Fyrliste', href, servedBy: 'FILE', fileHeldBy: 'en' },
+      {
+        lang: 'en',
+        name: 'List of lights',
+        fileName: 'list.pdf',
+        fileSource: 'UPLOADED',
+        href,
+        servedBy: 'FILE',
+        fileHeldBy: 'en',
+      },
     ],
   } as PublicationIssue);
   fixture.detectChanges();
   expect(uploads()).toEqual([false, true]);
 });
+
+/** What the document controls say and offer, for each way the languages can hold their files. */
+describe('IssueDetail — files the languages share, and files of their own', () => {
+  const ONE_FILE = 'admin.publications.oneOff.detail.oneFileForAllLanguages';
+  const file = (lang: string, fileName: string, heldBy = lang) => ({
+    lang,
+    name: lang,
+    fileName,
+    href: `/rest/repo/file/i-1/${fileName}`,
+    servedBy: 'FILE' as const,
+    fileHeldBy: heldBy,
+    fileSource: heldBy === lang ? ('UPLOADED' as const) : undefined,
+    fileSourceSticky: true,
+  });
+
+  function open(
+    status: PublicationIssue['status'],
+    languageSpecific: boolean,
+    descs: PublicationIssue['descs'],
+  ) {
+    const ctx = setup({ status, descs });
+    hostSeries.set({
+      seriesId: 's-1',
+      contentMode: 'UPLOADED_FILE',
+      languageSpecific,
+    } as PublicationSeries);
+    ctx.fixture.detectChanges();
+    const controls = [
+      ...ctx.fixture.nativeElement.querySelectorAll(
+        '[data-testid="issue-document-controls"] > div',
+      ),
+    ] as HTMLElement[];
+    const uploads = controls.map((row) => row.querySelector('input[type="file"]') !== null);
+    return { ...ctx, controls, uploads };
+  }
+
+  it('shows each file of an issue released with a file per language', () => {
+    // Carried over: nothing says where either file came from.
+    const carried = [file('da', 'da.pdf'), file('en', 'en.pdf')].map((desc) => ({
+      ...desc,
+      fileSource: undefined,
+    }));
+    const { uploads, controls } = open('PUBLISHED', false, carried);
+
+    expect(uploads).toEqual([true, true]);
+    expect(controls[0].textContent).not.toContain(ONE_FILE);
+  });
+
+  it('does not say one file where two are held', () => {
+    const { controls } = open('OPEN', false, [file('da', 'da.pdf'), file('en', 'en.pdf')]);
+
+    expect(controls.map((row) => row.textContent).join()).not.toContain(ONE_FILE);
+  });
+
+  it('offers one control for a released file its languages share', () => {
+    const { uploads, controls } = open('PUBLISHED', true, [
+      file('da', 'list.pdf'),
+      file('en', 'list.pdf', 'da'),
+    ]);
+
+    expect(uploads).toEqual([true, false]);
+    expect(controls[0].textContent).toContain(ONE_FILE);
+  });
+
+  it('says where a shared file came from in every language that shares it', () => {
+    const { detail } = open('PUBLISHED', false, [
+      file('da', 'list.pdf'),
+      file('en', 'list.pdf', 'da'),
+    ]);
+
+    expect(detail.documentRows().map((row) => row.originKey)).toEqual([
+      'admin.publications.issue.fileUploaded',
+      'admin.publications.issue.fileUploaded',
+    ]);
+  });
+
+  it.each([
+    ['one file for every language', false],
+    ['a file per language', true],
+  ])('lets a shared released file be replaced under its own name, with %s', (_case, specific) => {
+    const { detail, facade } = open('PUBLISHED', specific, [
+      file('da', 'list.pdf'),
+      file('en', 'list.pdf', 'da'),
+    ]);
+
+    chooseFile(detail, 'da', 'list.pdf');
+    expect(detail.fileNameConflict('da')).toBeUndefined();
+    expect(facade.uploadFile).toHaveBeenCalledTimes(1);
+  });
+
+  /** A released address does not move, so replacing it asks about no other language's name. */
+  it('lets each of two released files of one name be replaced', () => {
+    const { detail, facade } = open('PUBLISHED', true, [
+      { ...file('da', 'list.pdf'), href: '/rest/repo/file/a/list.pdf' },
+      { ...file('en', 'list.pdf'), href: '/rest/repo/file/b/list.pdf' },
+    ]);
+
+    chooseFile(detail, 'en', 'list.pdf');
+    expect(facade.uploadFile).toHaveBeenCalledTimes(1);
+  });
+
+  /** Withdrawn, each language can leave the file it shares, so the shared name is the others'. */
+  it('asks another name of a language that leaves a shared file after a withdrawal', () => {
+    const { detail, facade } = open('RETIRED', true, [
+      file('da', 'list.pdf'),
+      { ...file('en', 'list.pdf'), fileSource: undefined },
+    ]);
+
+    chooseFile(detail, 'en', 'list.pdf');
+    expect(facade.uploadFile).not.toHaveBeenCalled();
+    chooseFile(detail, 'en', 'english.pdf');
+    expect(facade.uploadFile).toHaveBeenCalledTimes(1);
+  });
+
+  /** With a file per language, the language gets a file of its own, under a name of its own. */
+  it('keeps the name of a file that other languages keep', () => {
+    const { detail, facade } = open('OPEN', true, [file('da', 'list.pdf'), file('en', 'list.pdf')]);
+
+    chooseFile(detail, 'en', 'list.pdf');
+    expect(facade.uploadFile).not.toHaveBeenCalled();
+    expect(detail.fileNameConflict('en')).toBe('list.pdf');
+  });
+});
+
+function chooseFile(detail: Internals, lang: string, name: string) {
+  const input = document.createElement('input');
+  input.type = 'file';
+  Object.defineProperty(input, 'files', { value: [new File(['pdf'], name)], configurable: true });
+  detail.onFileChosen(lang, { target: input } as unknown as Event);
+}
 
 describe('IssueDetail — the document panel', () => {
   /**
@@ -426,7 +581,14 @@ describe('IssueDetail — the document panel', () => {
   it('lists every configured language, including one the issue has no desc for', () => {
     const { detail } = setup({
       descs: [
-        { lang: 'da', name: 'Uge 1', fileName: 'EfS.pdf', href: '/rest/repo/file/x/EfS.pdf' },
+        {
+          lang: 'da',
+          name: 'Uge 1',
+          fileName: 'EfS.pdf',
+          href: '/rest/repo/file/x/EfS.pdf',
+          servedBy: 'FILE',
+          fileHeldBy: 'da',
+        },
       ],
     });
 
@@ -449,7 +611,14 @@ describe('IssueDetail — the document panel', () => {
       {
         status: 'PUBLISHED',
         descs: [
-          { lang: 'da', name: 'Uge 1', fileName: 'EfS.pdf', href: '/rest/repo/file/x/EfS.pdf' },
+          {
+            lang: 'da',
+            name: 'Uge 1',
+            fileName: 'EfS.pdf',
+            href: '/rest/repo/file/x/EfS.pdf',
+            servedBy: 'FILE',
+            fileHeldBy: 'da',
+          },
         ],
       },
       'https://niord.example.org/rest',
@@ -476,7 +645,14 @@ describe('IssueDetail — the document panel', () => {
       {
         status: 'OPEN',
         descs: [
-          { lang: 'da', name: 'Uge 1', fileName: 'EfS.pdf', href: '/rest/repo/file/x/EfS.pdf' },
+          {
+            lang: 'da',
+            name: 'Uge 1',
+            fileName: 'EfS.pdf',
+            href: '/rest/repo/file/x/EfS.pdf',
+            servedBy: 'FILE',
+            fileHeldBy: 'da',
+          },
         ],
       },
       'https://niord.example.org/rest',
@@ -508,7 +684,14 @@ describe('IssueDetail — the document panel', () => {
     const { fixture } = setup({
       status: 'PUBLISHED',
       descs: [
-        { lang: 'da', name: 'Uge 1', fileName: 'EfS.pdf', href: '/rest/repo/file/x/EfS.pdf' },
+        {
+          lang: 'da',
+          name: 'Uge 1',
+          fileName: 'EfS.pdf',
+          href: '/rest/repo/file/x/EfS.pdf',
+          servedBy: 'FILE',
+          fileHeldBy: 'da',
+        },
       ],
     });
     const root = fixture.nativeElement as HTMLElement;
@@ -686,8 +869,17 @@ describe('IssueDetail — the document panel', () => {
           fileName: 'EfS.pdf',
           fileSource: 'UPLOADED',
           fileSourceSticky: true,
+          servedBy: 'FILE',
+          fileHeldBy: 'da',
         },
-        { lang: 'en', name: 'Week 1', fileName: 'NtM.pdf', fileSource: 'GENERATED' },
+        {
+          lang: 'en',
+          name: 'Week 1',
+          fileName: 'NtM.pdf',
+          fileSource: 'GENERATED',
+          servedBy: 'FILE',
+          fileHeldBy: 'en',
+        },
       ],
     });
 
@@ -709,7 +901,7 @@ describe('IssueDetail — the document panel', () => {
   /** The box starts on the stored value, so an edit is an edit and not a retype. */
   it('seeds the link box from the issue', () => {
     const { detail } = setup({
-      descs: [{ lang: 'da', name: 'Uge 1', link: 'https://example.test/a.pdf' }],
+      descs: [{ lang: 'da', name: 'Uge 1', link: 'https://example.test/a.pdf', servedBy: 'LINK' }],
     });
 
     expect(detail.linkDraft('da')).toBe('https://example.test/a.pdf');
@@ -725,7 +917,7 @@ describe('IssueDetail — the document panel', () => {
    */
   it('drops the draft after saving so the stored value takes over', () => {
     const { detail, facade } = setup({
-      descs: [{ lang: 'da', name: 'Uge 1', link: 'https://example.test/a.pdf' }],
+      descs: [{ lang: 'da', name: 'Uge 1', link: 'https://example.test/a.pdf', servedBy: 'LINK' }],
     });
 
     detail.onLinkInput('da', '  https://example.test/b.pdf  ');
@@ -785,16 +977,6 @@ describe('IssueDetail — the document panel', () => {
 
     expect(facade.uploadFile).not.toHaveBeenCalled();
   });
-
-  function chooseFile(detail: Internals, lang: string, name: string) {
-    const input = document.createElement('input');
-    input.type = 'file';
-    Object.defineProperty(input, 'files', {
-      value: [new File(['pdf'], name)],
-      configurable: true,
-    });
-    detail.onFileChosen(lang, { target: input } as unknown as Event);
-  }
 
   /**
    * A name another language already holds is refused before anything is sent.

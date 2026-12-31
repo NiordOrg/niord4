@@ -8,11 +8,12 @@ import {
   output,
   signal,
   untracked,
+  type WritableSignal,
 } from '@angular/core';
 import { toObservable } from '@angular/core/rxjs-interop';
 import { disabled, form, FormField, required } from '@angular/forms/signals';
 import { TranslocoPipe, TranslocoService } from '@jsverse/transloco';
-import type { Subscription } from 'rxjs';
+import { finalize, type Subscription } from 'rxjs';
 
 import { DomainFacade } from '../../../../../core/domain/facades/domain.facade';
 import { LanguageService } from '../../../../../core/main-shell/services/language.service';
@@ -40,13 +41,14 @@ import {
   type ContentMode,
   type IssueCriteria,
   type PublicationCategory,
+  type PublicationIssue,
   type PublicationSeries,
   type SeriesFieldError,
   type SortDirection,
 } from '../../../services/api/publication-series-api.service';
 import { RefusalNoticeService } from '../../../services/refusal-notice.service';
 import { PublicationAvailabilityField } from './availability-field';
-import { fileHolder } from './file-holder';
+import { fileCount, filePlaces, languageTag } from './file-holder';
 import {
   STALE_NOT_SHOWN_KEY,
   STALE_VERSION,
@@ -125,6 +127,21 @@ function transitionThatChangesNothing(
   const from = publication.publicFrom ?? undefined;
   const to = publication.publicTo ?? undefined;
   return (from === undefined || from <= now) && (to === undefined || to > now);
+}
+
+/** The publication with the documents an upload has answered. */
+function withDocumentsOf(
+  publication: OneOffPublication,
+  { descs, status, version }: PublicationIssue,
+): OneOffPublication {
+  return {
+    ...publication,
+    issueStatus: status,
+    issueVersion: version,
+    links: descs.map(({ lang, href }) => ({ lang, value: href ?? null })),
+    fileNames: descs.map(({ lang, fileName }) => ({ lang, value: fileName ?? null })),
+    documents: descs.map(({ lang, servedBy, fileHeldBy }) => ({ lang, servedBy, fileHeldBy })),
+  };
 }
 
 /**
@@ -278,16 +295,23 @@ export class OneOffEditor {
   protected readonly reportParams = signal<readonly ReportParamRow[]>([]);
   /** The desks this publication is shared with. Applies under SELECTED_DOMAINS alone. */
   protected readonly availableDomainIds = signal<readonly string[]>([]);
-  /** Issue-level, per language: where a link-backed publication actually points. */
-  protected readonly links = signal<Record<string, string>>({});
   /**
-   * The file behind each language, as the server last named it.
+   * The publication as the server last answered it, and not as the form has it.
    *
-   * Issue-level and NOT part of the form: uploading is a write of its own that
-   * lands the moment the file is chosen, so this is refreshed from the upload's
-   * answer rather than folded into the baseline the Save gate compares against.
+   * The documents are read from here: an upload lands the moment the file is
+   * chosen, so its answer goes in here and not into the form or its baseline.
    */
-  protected readonly fileNames = signal<Record<string, string>>({});
+  private readonly stored = linkedSignal<OneOffPublication | undefined>(() => {
+    const model = this.model();
+    return model?.mode === 'edit' ? model.publication : undefined;
+  });
+  /**
+   * What has been typed into the link boxes, per language.
+   *
+   * Only the boxes somebody touched: every other shows the stored link, also when
+   * that has been read again since.
+   */
+  private readonly typedLinks = signal<Record<string, string>>({});
   /**
    * The request's transition flag — CARRIED, never edited from here.
    *
@@ -449,8 +473,7 @@ export class OneOffEditor {
    * issue.
    */
   protected readonly messagePublicationLocked = computed(() => {
-    const model = this.model();
-    return model?.mode === 'edit' && model.publication.issueStatus === 'PUBLISHED';
+    return this.stored()?.issueStatus === 'PUBLISHED';
   });
 
   /**
@@ -517,9 +540,7 @@ export class OneOffEditor {
    * it and leave no way back to the mode the publication is actually saved in.
    */
   protected readonly visibleTypeModes = computed(() => {
-    const model = this.model();
-    const storedIsGenerated =
-      model?.mode === 'edit' && model.publication.series.contentMode === 'GENERATED_FROM_QUERY';
+    const storedIsGenerated = this.stored()?.series.contentMode === 'GENERATED_FROM_QUERY';
     return this.typeModes.filter((mode) => mode !== 'GENERATED_FROM_QUERY' || storedIsGenerated);
   });
 
@@ -549,21 +570,65 @@ export class OneOffEditor {
 
   protected readonly canUpload = computed(() => this.issuePublicId() !== undefined);
 
-  /** Whether the publication keeps a file per language rather than one for all. */
-  protected readonly perLanguageFiles = computed(() => this.value().languageSpecific);
+  /**
+   * Whether the type and the setting on screen are the ones that are saved.
+   *
+   * An upload is written at once, and the server files it by the SAVED type and
+   * setting. Offered beside a changed setting, it would replace the file of every
+   * language while the drawer says a file for each.
+   */
+  protected readonly uploadsAsShown = computed(() => {
+    const saved = toFormModel(this.base());
+    const { contentMode, languageSpecific } = this.value();
+    return contentMode === saved.contentMode && languageSpecific === saved.languageSpecific;
+  });
+
+  private readonly savedPerLanguage = computed(() => toFormModel(this.base()).languageSpecific);
+
+  /** Where the publication's files are, by the setting that is saved. */
+  private readonly places = computed(() => {
+    const { documents = [], fileNames = [] } = this.stored() ?? {};
+    return filePlaces(
+      this.languages().map((lang) => ({
+        ...documents.find((document) => document.lang === lang),
+        lang,
+        fileName: fileNames.find((name) => name.lang === lang)?.value ?? undefined,
+      })),
+      !this.savedPerLanguage(),
+    );
+  });
+
+  /** The upload rows: one per file, naming the languages it is for where there is more than one. */
+  protected readonly fileRows = computed(() => {
+    const places = this.places();
+    const named = this.savedPerLanguage() || places.length > 1;
+    return places.map((place) => ({
+      ...place,
+      tag: named ? languageTag(place.langs) : undefined,
+    }));
+  });
 
   /**
-   * The upload rows: one per language, or one for the whole publication.
+   * What is said about the number of files: the setting while it is being changed,
+   * and otherwise what the publication has, which can differ after its release.
    *
-   * A publication that does not declare a file per language HAS one file, and a
-   * row for every language it is written in offers to put a different document
-   * behind each, and there is one. Its row is the language that holds the file,
-   * or the first declared one while there is no file.
+   * Languages can share one file with a file per language turned on. The sentence
+   * that says how to turn it on is then left for the one that states the file alone.
    */
-  protected readonly fileRows = computed(() => {
-    const names = this.fileNames();
-    const rows = this.languages().map((lang) => ({ lang, fileName: names[lang] }));
-    return this.perLanguageFiles() ? rows : [fileHolder(rows) ?? rows[0]].filter((row) => !!row);
+  protected readonly fileCountKey = computed(() => {
+    const perLanguage = this.value().languageSpecific;
+    const count =
+      this.canUpload() && this.uploadsAsShown()
+        ? fileCount(this.places(), !perLanguage)
+        : perLanguage
+          ? 'each'
+          : 'one';
+    if (count === 'one') {
+      return perLanguage
+        ? 'admin.publications.oneOff.detail.oneFileForAllLanguages'
+        : 'admin.publications.oneOff.oneFileForAllLanguages';
+    }
+    return count && 'admin.publications.oneOff.fileForEachLanguage';
   });
 
   /** S-3: "in force at the cut-off" IS the liveness test, so the flag locks on. */
@@ -611,7 +676,9 @@ export class OneOffEditor {
    * nothing teaches people to dismiss the prompt without reading it.
    */
   private readonly baseline = signal('');
-  protected readonly changed = computed(() => this.snapshot() !== this.baseline());
+  protected readonly changed = computed(
+    () => this.snapshot() !== this.baseline() || this.changedLinks().length > 0,
+  );
 
   private snapshot(): string {
     return JSON.stringify([
@@ -620,8 +687,6 @@ export class OneOffEditor {
       this.languages(),
       this.criteria(),
       this.reportParams(),
-      this.links(),
-      this.carriedTransition(),
       this.availableDomainIds(),
     ]);
   }
@@ -653,7 +718,8 @@ export class OneOffEditor {
     // counter under the names says which and by how much.
     const nameTooLong = this.nameCounters().some((row) => tooLong(row.text, NAME_MAX));
     const changed = this.changed();
-    const saving = this.saving();
+    // Not beside an upload either: it moves the revision this would be sent with.
+    const saving = this.saving() || this.uploading();
     const invalid = this.form().invalid();
     const reserved = this.reservedParamKeys().length;
     // A generated publication without a report has nothing to publish: a new one is
@@ -689,6 +755,50 @@ export class OneOffEditor {
     availabilityNeedsDomain(this.value(), this.availableDomainIds()),
   );
 
+  /** The link of each language that has one. The address of a file is no link. */
+  private readonly storedLinks = computed(() => {
+    const { documents = [], links = [] } = this.stored() ?? {};
+    return Object.fromEntries(
+      documents
+        .filter((document) => document.servedBy === 'LINK')
+        .map(({ lang }) => [lang, links.find((link) => link.lang === lang)?.value ?? '']),
+    ) as Record<string, string>;
+  });
+
+  /**
+   * The languages with a link box: every one on a link publication, and on any
+   * other those that have a link, which readers get before the file. Without the
+   * box there would be no way to take that link away.
+   */
+  protected readonly linkLanguages = computed(() => {
+    const stored = this.storedLinks();
+    return this.languages().filter((lang) => this.linkBacked() || lang in stored);
+  });
+
+  protected readonly links = computed(() => ({ ...this.storedLinks(), ...this.typedLinks() }));
+
+  /** The rows a save sends: a link that was changed, `null` where it was taken away. */
+  private readonly changedLinks = computed(() => {
+    const links = this.links();
+    const stored = this.storedLinks();
+    return this.linkLanguages()
+      .map((lang) => ({ lang, value: (links[lang] ?? '').trim() }))
+      .filter(({ lang, value }) => value !== (stored[lang] ?? ''))
+      .map(({ lang, value }) => ({ lang, value: value === '' ? null : value }));
+  });
+
+  /** The languages given a link while they have a file, with the name of that file. */
+  protected readonly filesBehindLinks = computed(() => {
+    const { documents = [], fileNames = [] } = this.stored() ?? {};
+    return documents
+      .filter((document) => document.servedBy === 'LINK' && document.fileHeldBy)
+      .map(({ lang, fileHeldBy }) => ({
+        lang,
+        fileName: fileNames.find((name) => name.lang === fileHeldBy)?.value,
+      }))
+      .filter((row) => !!row.fileName);
+  });
+
   /**
    * The links that actually point somewhere, so each can be handed over.
    *
@@ -699,7 +809,7 @@ export class OneOffEditor {
    */
   protected readonly linkRows = computed(() => {
     const links = this.links();
-    return this.languages()
+    return this.linkLanguages()
       .map((lang) => ({ lang, url: (links[lang] ?? '').trim() }))
       .filter((row) => row.url.length > 0);
   });
@@ -735,9 +845,9 @@ export class OneOffEditor {
     return out;
   }
 
-  /** The reads under way for the publication the drawer is open on: its rules, and its series again. */
+  /** The reads under way for the publication the drawer is open on: its rules, and itself again. */
   private rulesRead: Subscription | undefined;
-  private seriesRead: Subscription | undefined;
+  private storedRead: Subscription | undefined;
 
   /** The host may destroy this editor once its drawer is off screen, but not over a save under way. */
   protected readonly saves = new UnansweredSaves(() => this.hidden.emit());
@@ -760,7 +870,7 @@ export class OneOffEditor {
       // An answer about this publication never reaches the one opened after it.
       onCleanup(() => {
         this.rulesRead?.unsubscribe();
-        this.seriesRead?.unsubscribe();
+        this.storedRead?.unsubscribe();
       });
     });
   }
@@ -789,8 +899,7 @@ export class OneOffEditor {
       this.descs.set(toDescModels(blank, languages));
       this.criteria.set(undefined);
       this.reportParams.set([]);
-      this.links.set({});
-      this.fileNames.set({});
+      this.typedLinks.set({});
       this.carriedTransition.set(false);
       this.availableDomainIds.set([]);
       this.previewCutoff.set(Date.now());
@@ -800,39 +909,56 @@ export class OneOffEditor {
       return;
     }
 
-    const series = model.publication.series;
+    this.fill(model.publication);
+    this.previewCutoff.set(Date.now());
+    this.showAdvanced.set(false);
+    // Touched-state is about the sitting, not about the record: without this the
+    // next publication opens wearing the marks of the last one.
+    this.form().reset();
+  }
+
+  /** Show this publication, with nothing changed on it. */
+  private fill(publication: OneOffPublication): void {
+    const series = publication.series;
+    const languages = this.installationLanguages();
     // The UNION, so a language the installation dropped does not silently erase
     // the text this publication already carries in it.
     const own = series.languages && series.languages.length > 0 ? [...series.languages] : [];
     const merged = [...new Set([...languages, ...own])];
     this.languages.set(own.length > 0 ? own : languages);
 
+    this.stored.set(publication);
     this.base.set(series);
     this.value.set(toFormModel(series));
     this.descs.set(toDescModels(series, merged));
     this.criteria.set(series.criteria);
     this.reportParams.set(toReportParamRows(series));
-
-    const links: Record<string, string> = {};
-    for (const link of model.publication.links) {
-      links[link.lang] = link.value ?? '';
-    }
-    this.links.set(links);
-    const fileNames: Record<string, string> = {};
-    for (const file of model.publication.fileNames) {
-      if (file.value) {
-        fileNames[file.lang] = file.value;
-      }
-    }
-    this.fileNames.set(fileNames);
-    this.carriedTransition.set(transitionThatChangesNothing(model.publication, series, Date.now()));
+    this.typedLinks.set({});
+    this.carriedTransition.set(transitionThatChangesNothing(publication, series, Date.now()));
     this.availableDomainIds.set(toAvailableDomainIds(series));
-    this.previewCutoff.set(Date.now());
     this.baseline.set(this.snapshot());
-    this.showAdvanced.set(false);
-    // Touched-state is about the sitting, not about the record: without this the
-    // next publication opens wearing the marks of the last one.
-    this.form().reset();
+  }
+
+  /**
+   * Put the publication as it is now under what is on screen.
+   *
+   * The form keeps its values, and what counts as changed is measured from the
+   * new ones: the next save carries the revisions the server will accept.
+   */
+  private rebase(publication: OneOffPublication): void {
+    const onScreen = [
+      [this.languages, this.languages()],
+      [this.value, this.value()],
+      [this.descs, this.descs()],
+      [this.criteria, this.criteria()],
+      [this.reportParams, this.reportParams()],
+      [this.availableDomainIds, this.availableDomainIds()],
+      [this.typedLinks, this.typedLinks()],
+    ] as [WritableSignal<unknown>, unknown][];
+    this.fill(publication);
+    for (const [field, value] of onScreen) {
+      field.set(value);
+    }
   }
 
   // --------------------------------------------------------------- the file
@@ -842,43 +968,41 @@ export class OneOffEditor {
    *
    * NOT part of the form's Save. The bytes are issue-level and the endpoint that
    * takes them is its own write, so making it wait for Save would mean a drawer
-   * where Cancel appears to undo an upload it cannot. The answer carries the
-   * stored name back, which is the only thing on this screen that changes.
+   * where Cancel appears to undo an upload it cannot. It carries the revision of
+   * the file it replaces, so a file somebody else uploaded since is not lost.
    */
   protected onFileChosen(lang: string, event: Event): void {
     const input = event.target as HTMLInputElement;
     const file = input.files?.[0];
     const publicId = this.issuePublicId();
-    if (!file || !publicId || this.uploading()) {
+    if (!file || !publicId || !this.uploadsAsShown() || this.uploading() || this.saving()) {
       return;
     }
     // Cleared straight away so choosing the same file twice fires again: the
     // control reports no change when the selection is identical.
     input.value = '';
     const model = this.model();
+    const version = this.stored()?.issueVersion;
     this.uploading.set(true);
-    this.saves.track(this.seriesApi.uploadIssueFile(publicId, lang, file)).subscribe({
+    this.saves.track(this.seriesApi.uploadIssueFile(publicId, lang, file, version)).subscribe({
       next: (issue) => {
         // The file is stored whichever publication is open by now, but it is shown
         // only as the file of the publication it was chosen for.
         if (this.model() === model) {
           this.uploading.set(false);
-          // Under the language the server filed it in: a publication with one file for
-          // every language keeps it where it was, whichever row the upload came from.
-          const holder =
-            issue.descs.find((desc) => desc.lang === lang && desc.fileName) ??
-            fileHolder(issue.descs);
-          this.fileNames.update((current) => ({
-            ...current,
-            [holder?.lang ?? lang]: holder?.fileName ?? file.name,
-          }));
+          this.stored.update((stored) => stored && withDocumentsOf(stored, issue));
         }
         this.notifications.success('admin.publications.issue.fileUploaded');
         // The list behind the drawer shows the file, so it is now stale.
         this.saved.emit();
       },
       error: (response: unknown) => {
-        if (this.model() === model) {
+        const open = this.model() === model;
+        if (publicationErrorCode(response) === STALE_VERSION) {
+          this.uploadWasStale(open ? model : undefined);
+          return;
+        }
+        if (open) {
           this.uploading.set(false);
         }
         this.notifications.error(
@@ -887,6 +1011,43 @@ export class OneOffEditor {
         );
       },
     });
+  }
+
+  /**
+   * An upload refused because the publication has moved on: show it as it is now.
+   *
+   * With nothing typed the whole drawer is read again. Over something typed only
+   * what it is compared with is, and the message says the change is not shown.
+   */
+  private uploadWasStale(open: OneOffEditorModel | undefined): void {
+    let key = STALE_NOT_SHOWN_KEY;
+    const tell = () => this.notifications.error(key);
+    if (open?.mode !== 'edit') {
+      tell();
+      return;
+    }
+    this.storedRead = this.api
+      .get(open.publication.series.seriesId)
+      .pipe(
+        // Also when the drawer is closed before the answer.
+        finalize(() => {
+          if (this.model() === open) {
+            this.uploading.set(false);
+          }
+          tell();
+        }),
+      )
+      .subscribe({
+        next: (fresh) => {
+          if (this.changed()) {
+            this.rebase(fresh);
+          } else {
+            this.fill(fresh);
+            key = 'admin.publications.error.staleVersion';
+          }
+        },
+        error: () => undefined,
+      });
   }
 
   // ----------------------------------------------------------- the rules
@@ -974,6 +1135,14 @@ export class OneOffEditor {
   }
 
   protected setField<K extends keyof SeriesFormModel>(key: K, value: SeriesFormModel[K]): void {
+    if (key === 'contentMode' && value !== this.value().contentMode) {
+      // An address typed for a link publication goes with the type: its box is not
+      // on screen any more. A link that is stored keeps its box, and what was typed.
+      const stored = this.storedLinks();
+      this.typedLinks.update((typed) =>
+        Object.fromEntries(Object.entries(typed).filter(([lang]) => lang in stored)),
+      );
+    }
     this.value.update((current) => {
       const next = { ...current, [key]: value };
       // The sharing default follows the content mode WHILE the publication is
@@ -1025,7 +1194,7 @@ export class OneOffEditor {
   }
 
   protected setLink(event: { lang: string; value: string }): void {
-    this.links.update((current) => ({ ...current, [event.lang]: event.value }));
+    this.typedLinks.update((current) => ({ ...current, [event.lang]: event.value }));
   }
 
   protected onCriteriaChange(criteria: IssueCriteria | undefined): void {
@@ -1093,16 +1262,10 @@ export class OneOffEditor {
       // off the public list retires the issue behind it and has to record why,
       // and that is the row menu's and the publication page's action.
       active: this.carriedTransition(),
-      // A ROW PER DECLARED LANGUAGE, blank ones included. A link the admin
-      // cleared has to reach the server as a cleared link: omitting the row says
-      // "unchanged", and the address stays public with nothing on this screen
-      // showing it.
-      links: this.linkBacked()
-        ? this.languages().map((lang) => {
-            const value = (this.links()[lang] ?? '').trim();
-            return { lang, value: value === '' ? null : value };
-          })
-        : [],
+      ...(model.mode === 'edit' && { issueVersion: this.stored()?.issueVersion }),
+      // Only what was changed here. A link taken away is sent as `null`: leaving
+      // the row out says "unchanged", and the address would stay public.
+      links: this.changedLinks(),
     };
 
     this.saving.set(true);
@@ -1134,6 +1297,10 @@ export class OneOffEditor {
           this.saving.set(false);
           // Saved: there is nothing left to discard, so the close must not be
           // gated on the values that were just sent.
+          if (model.mode === 'edit') {
+            this.stored.set(result);
+          }
+          this.typedLinks.set({});
           this.baseline.set(this.snapshot());
           this.closed.emit();
         } else {
@@ -1153,14 +1320,15 @@ export class OneOffEditor {
           ? STALE_NOT_SHOWN_KEY
           : publicationErrorKey(response, 'admin.publications.oneOff.toast.saveError');
         // Composed against a revision somebody else has moved on. The save
-        // changed nothing, so the base is re-read under the typed values (the
-        // other admin's change is NOT shown): the next press then carries the
-        // revision the server will accept, keeps the other admin's change in
-        // every field this drawer is not about, and writes the typed values over
-        // it in every field this drawer owns (last write wins).
+        // changed nothing, so the publication is re-read under the typed values
+        // (the other admin's change to the settings is NOT shown): the next press
+        // then carries the revisions the server will accept, keeps the other
+        // admin's change in every field this drawer is not about and in every link
+        // that was not changed here, and writes the typed values over it in every
+        // field this drawer owns (last write wins).
         if (open && stale && model.mode === 'edit') {
-          this.seriesRead = this.seriesApi.getSeries(model.publication.series.seriesId).subscribe({
-            next: (fresh) => this.base.set(fresh),
+          this.storedRead = this.api.get(model.publication.series.seriesId).subscribe({
+            next: (fresh) => this.rebase(fresh),
             // Named once, by the toast below. A second message about a read
             // nobody asked for says nothing an admin can act on.
             error: () => undefined,

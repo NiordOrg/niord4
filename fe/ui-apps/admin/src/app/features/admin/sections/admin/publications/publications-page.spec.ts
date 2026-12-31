@@ -59,6 +59,7 @@ interface OneOffOverrides {
   readonly series?: Partial<PublicationSeries>;
   readonly links?: readonly { lang: string; value: string | null }[];
   readonly fileNames?: readonly { lang: string; value: string | null }[];
+  readonly documents?: OneOffPublication['documents'];
   /** The first of the three facts: `OPEN`, `PUBLISHED`, `RETIRED`. */
   readonly issueStatus?: string;
   /** The issue the status transitions address. Explicitly `undefined` for one with none. */
@@ -91,6 +92,11 @@ function oneOff(published: boolean, over: OneOffOverrides = {}): OneOffPublicati
     issueVersion: 4,
     links: [],
     fileNames: [{ lang: 'en', value: 'fyrliste-2026.pdf' }],
+    documents: [
+      seriesOver?.contentMode === 'EXTERNAL_LINK'
+        ? { lang: 'en', servedBy: 'LINK', fileHeldBy: null }
+        : { lang: 'en', servedBy: 'FILE', fileHeldBy: 'en' },
+    ],
     ...rest,
     series: {
       seriesId: 'fyrliste-2026',
@@ -2220,6 +2226,60 @@ describe('PublicationsPage — the one-off row', () => {
     expect(link?.textContent?.trim()).toBe(
       `${document.location.origin}/rest/repo/file/publications/a/8e/fyrliste.pdf`,
     );
+  });
+
+  /** A link is served before a file, whatever the type says, so it is the link the row names. */
+  it('names the address where a link is served before the file', async () => {
+    const { element } = await setup({
+      oneOffs: [
+        oneOff(true, {
+          links: [{ lang: 'en', value: 'https://example.test/havnelods' }],
+          documents: [{ lang: 'en', servedBy: 'LINK', fileHeldBy: 'en' }],
+        }),
+      ],
+    });
+
+    const link = element.querySelector<HTMLAnchorElement>('tbody a[href]');
+    expect(link?.textContent?.trim()).toBe('example.test/havnelods');
+    expect(element.textContent).not.toContain('fyrliste-2026.pdf');
+  });
+
+  it('names the file of a link publication that is served by one', async () => {
+    const { element } = await setup({
+      oneOffs: [
+        oneOff(true, {
+          series: { contentMode: 'EXTERNAL_LINK' },
+          links: [{ lang: 'en', value: '/rest/repo/file/a/fyrliste-2026.pdf' }],
+          documents: [{ lang: 'en', servedBy: 'FILE', fileHeldBy: 'en' }],
+        }),
+      ],
+    });
+
+    const link = element.querySelector<HTMLAnchorElement>('tbody a[href]');
+    expect(link?.textContent?.trim()).toBe('fyrliste-2026.pdf');
+  });
+
+  /** Name and address are one language's: the reader's own, with the name of the file it shares. */
+  it('names the one file for a reader of a language it is not filed under', async () => {
+    const { element } = await setup({
+      oneOffs: [
+        oneOff(true, {
+          fileNames: [{ lang: 'da', value: 'liste.pdf' }],
+          links: [
+            { lang: 'da', value: 'https://example.test/da' },
+            { lang: 'en', value: '/rest/repo/file/a/liste.pdf' },
+          ],
+          documents: [
+            { lang: 'da', servedBy: 'LINK', fileHeldBy: 'da' },
+            { lang: 'en', servedBy: 'FILE', fileHeldBy: 'da' },
+          ],
+        }),
+      ],
+    });
+
+    const link = element.querySelector<HTMLAnchorElement>('tbody a[href]');
+    expect(link?.textContent?.trim()).toBe('liste.pdf');
+    expect(link?.getAttribute('href')).toContain('/rest/repo/file/a/liste.pdf');
   });
 
   /** The name opens the publication's own screen, a sibling of the series one. */

@@ -2282,6 +2282,10 @@
                           />
                           {{ 'admin.publications.issue.uploadFile' | transloco }}
                         </label>
+                        @if (row.sharedBy; as languages) {
+                          <!-- The file of these languages, and not of the row's alone. -->
+                          <span class="text-xs font-semibold text-fg-muted">{{ languages }}</span>
+                        }
 
                         @if (row.uploaded && facade.curatable()) {
                           <button
@@ -2305,10 +2309,8 @@
 
                     <!--
                     Refused before it was sent. The issue's languages share one
-                    folder, so the same file name in two of them is one document
-                    — and the server writes the bytes before it notices, which
-                    means the refusal arrives after the other language's file is
-                    already gone.
+                    folder, so a file under the name of another language's file
+                    would be written over it.
                   -->
                     @if (fileNameConflict(row.lang); as name) {
                       <p class="text-xs text-danger">

@@ -26,8 +26,7 @@ import {
   type IssueAuditEntry,
   type PublicationCategory,
 } from '../../../services/api/publication-series-api.service';
-import { isExternalLink } from './external-link';
-import { fileHolder } from './file-holder';
+import { fileCount, filePlaces, languageTag, type FilePlace } from './file-holder';
 import { OneOffDetailFacade } from './one-off-detail.facade';
 import { OneOffEditor, type OneOffEditorModel } from './one-off-editor';
 import { seriesRuleTexts } from './publication-errors';
@@ -69,6 +68,11 @@ const IMPORT_ACTOR_KEY = 'admin.publications.actor.IMPORT';
  */
 function auditEntryKey(entry: IssueAuditEntry): string {
   return `${entry.id ?? ''}:${entry.created ?? ''}`;
+}
+
+/** Where a language stands among the rows it comes from. */
+function order(descs: readonly { readonly lang: string }[], lang: string): number {
+  return descs.findIndex((desc) => desc.lang === lang);
 }
 
 /**
@@ -306,55 +310,88 @@ export class OneOffDetail {
     () => (this.facade.series()?.messagePublication ?? 'NONE') !== 'NONE',
   );
 
+  /** Whether the publication keeps a file per language rather than one for all. */
+  protected readonly perLanguageFiles = computed(
+    () => this.facade.series()?.languageSpecific === true,
+  );
+
   /**
-   * One row per language the issue carries, with whatever is behind it.
-   *
-   * In the configured order of the languages, one that is no longer configured
-   * last: the server returns them in any order, and a different one after an
-   * upload.
-   *
-   * Driven off the ISSUE rather than off the series: the file name and the
-   * fetchable address are issue-level, and the series only says what shape they
-   * take.
-   *
-   * The publication's own per-language address is the fallback for `href`. The
-   * one-off list resolves it the way the public site does — an explicit link
-   * where there is one, the repository address of the uploaded file otherwise —
-   * so a natively uploaded document that carries no link column of its own
-   * still has somewhere to point.
-   *
-   * Both are resolved against the backend's own origin before they leave here:
-   * the server reports them root-relative, and the app is not always served from
-   * the host that answers them. An address that already names a host is left as
-   * it is — an external link belongs to whoever hosts it.
+   * The issue's languages, in the configured order, one that is no longer
+   * configured last: the server returns them in any order, and a different one
+   * after an upload.
    */
-  protected readonly documentRows = computed(() => {
-    const issue = this.facade.issue();
+  private readonly descs = computed(() => {
     const configured = this.language.modelLanguages.map((l) => l.value);
     const rank = (lang: string) =>
       configured.includes(lang) ? configured.indexOf(lang) : configured.length;
-    const descs = [...(issue?.descs ?? [])].sort(
+    return [...(this.facade.issue()?.descs ?? [])].sort(
       (a, b) => rank(a.lang) - rank(b.lang) || a.lang.localeCompare(b.lang),
     );
+  });
+
+  /**
+   * Where the publication's files are.
+   *
+   * Languages without a document share one place while the publication is one file
+   * for all of them. Each link is a language's own, so a language of a link
+   * publication waits for its document by itself.
+   */
+  private readonly oneFile = computed(() => !this.perLanguageFiles() && !this.linkBacked());
+  private readonly places = computed(() => filePlaces(this.descs(), this.oneFile()));
+
+  /**
+   * The document readers get, whatever the type says: one row for a file, naming
+   * the languages that share it, and one for each language given a link instead.
+   *
+   * Driven off the ISSUE rather than off the series: the type and the setting are
+   * for what is given next, and the issue holds what has been given. A reference
+   * only publication has rows only where it still has a document.
+   *
+   * The publication's own per-language address is the fallback for `href`: the
+   * one-off read resolves it the way the public site does. Both are resolved
+   * against the backend's own origin before they leave here: the server reports
+   * them root-relative, and the app is not always served from the host that
+   * answers them. An address that already names a host is left as it is.
+   */
+  protected readonly documentRows = computed(() => {
+    const status = this.facade.issue()?.status;
+    const descs = this.descs();
+    const places = this.places();
     const addresses = new Map(
       (this.facade.publication()?.links ?? []).map((link) => [link.lang, link.value ?? undefined]),
     );
-    return descs.map((desc) => {
-      const href = desc.href ?? addresses.get(desc.lang);
-      const linked = isExternalLink(desc.link, descs);
-      return {
-        lang: desc.lang,
-        fileName: desc.fileName,
-        fileSource: desc.fileSource,
-        // A link is served before a file, so where there is one the row shows it
-        // and neither the name nor the date of the file behind it.
-        isFile: !linked,
-        shownAs: linked ? desc.link : desc.fileName,
-        href: href === undefined ? undefined : this.apiUrls.absoluteApiUrl(href),
-        ticketed: opensWithTicket(issue?.status, href),
-        link: desc.link === undefined ? undefined : this.apiUrls.absoluteApiUrl(desc.link),
-      };
+    const inBand = this.bandPlace();
+    const rows = places.flatMap((place) => {
+      const links = place.langs.filter((lang) => !place.readers.includes(lang));
+      const groups =
+        place.readers.length > 0
+          ? [place.readers, ...links.map((l) => [l])]
+          : links.map((l) => [l]);
+      return groups.map((langs, index) => {
+        const desc = descs.find(({ lang }) => lang === langs[0]);
+        const isLink = desc?.servedBy === 'LINK';
+        const href = desc?.href ?? addresses.get(langs[0]);
+        // The place's own control and its Clear stand on its first row.
+        const own = index === 0 ? place : undefined;
+        return {
+          id: langs.join('-'),
+          langs,
+          tag: languageTag(langs),
+          isLink,
+          isFile: !isLink && place.holder !== undefined,
+          shownAs: isLink ? desc?.link : place.fileName,
+          href: href === undefined ? undefined : this.apiUrls.absoluteApiUrl(href),
+          ticketed: opensWithTicket(status, href),
+          clears: own?.holder === undefined ? undefined : own,
+          uploadsTo: own === inBand ? undefined : own,
+          // Whose file the control is for, where the row's own languages do not say it.
+          uploadsFor: own && own.langs.length !== langs.length ? languageTag(own.langs) : undefined,
+        };
+      });
     });
+    return rows
+      .filter((row) => !this.referenceOnly() || row.href !== undefined)
+      .sort((a, b) => order(descs, a.langs[0]) - order(descs, b.langs[0]));
   });
 
   /** Open the document of an issue that is not released: in a new tab, as this user. */
@@ -362,47 +399,38 @@ export class OneOffDetail {
     void this.downloads.openTicketed(address, 'user');
   }
 
-  protected readonly hasFile = computed(() => this.documentRows().some((row) => !!row.href));
-
-  /** Whether the publication keeps a file per language rather than one for all. */
-  protected readonly perLanguageFiles = computed(
-    () => this.facade.series()?.languageSpecific === true,
-  );
-
   /**
-   * The file rows as the card shows them: one per language, or just one.
-   *
-   * A publication that does not declare a file per language HAS one file, and
-   * the issue still carries a desc per language it is written in — so the rows
-   * repeat the same document, address included, under different flags. The one
-   * shown is the row the file is filed under, which alone carries its name.
+   * The one place that is filled from the card's own band, or `undefined` where
+   * each row has its control: a button in the band would not say which it replaces.
    */
-  protected readonly fileRows = computed(() => {
-    const rows = this.documentRows();
-    if (this.perLanguageFiles() || rows.length < 2) {
-      return rows;
-    }
-    return [fileHolder(rows) ?? rows.find((row) => !!row.href) ?? rows[0]];
+  protected readonly bandPlace = computed<FilePlace | undefined>(() => {
+    const places = this.places();
+    return this.oneFile() && places.length === 1 ? places[0] : undefined;
   });
 
-  /** How many files there are, said the short way the card has room for. */
-  protected readonly fileCountKey = computed(() =>
-    this.perLanguageFiles()
-      ? 'admin.publications.oneOff.detail.fileForEachLanguage'
-      : 'admin.publications.oneOff.detail.oneFileForAllLanguages',
-  );
-
-  /** The addresses a link-backed publication actually points at. */
-  protected readonly linkRows = computed(() => this.documentRows().filter((row) => !!row.link));
+  /** Whether the rows name their languages: not where one row is the document of them all. */
+  protected readonly showLanguages = computed(() => {
+    const rows = this.documentRows();
+    return (
+      this.perLanguageFiles() ||
+      this.linkBacked() ||
+      rows.some((row) => row.langs.length < this.descs().length)
+    );
+  });
 
   /**
-   * Which language the replacement of the one file for all languages lands on.
-   *
-   * The one that holds the file: sent to another, the replacement would be a
-   * second document. With a file per language each row has its own control, for
-   * its own language.
+   * How many files there are, said the short way the card has room for, and only
+   * where it is so: `undefined` where a language is given a link instead.
    */
-  protected readonly primaryLang = computed(() => this.fileRows()[0]?.lang);
+  protected readonly fileCountKey = computed(() => {
+    const count = this.uploaded() ? fileCount(this.places(), this.oneFile()) : undefined;
+    return (
+      count &&
+      (count === 'one'
+        ? 'admin.publications.oneOff.detail.oneFileForAllLanguages'
+        : 'admin.publications.oneOff.detail.fileForEachLanguage')
+    );
+  });
 
   /**
    * When the current file of a language was put there, where the history says so.
@@ -410,15 +438,16 @@ export class OneOffDetail {
    * Taken from the audit rather than from the file, because there is no file
    * metadata on the wire — an upload is recorded, as is the replacement of a
    * published file, and the most recent record is the one that describes what is
-   * on the page now. The one file for all languages is filed under one of them,
-   * and any record is about it.
+   * on the page now. A file that languages share is filed under one of them, and
+   * where there is one file alone any record is about it.
    */
   protected uploadedAt(lang: string): number | undefined {
-    const perLanguage = this.perLanguageFiles();
+    const places = this.places();
+    const langs = places.find((place) => place.langs.includes(lang))?.langs;
     return this.facade
       .audit()
       .filter((row) => row.action === 'FILE_UPLOADED' || row.action === 'FILE_REPLACED_MANUALLY')
-      .filter((row) => !perLanguage || fileLanguage(row) === lang)
+      .filter((row) => places.length === 1 || langs?.includes(fileLanguage(row) ?? '') === true)
       .reduce<number | undefined>(
         (latest, { created }) =>
           created === undefined ? latest : Math.max(created, latest ?? created),
@@ -766,6 +795,25 @@ export class OneOffDetail {
     // control reports no change when the selection is identical.
     input.value = '';
     this.facade.uploadFile(lang, file);
+  }
+
+  /** Whether a file can be taken away again: a published one stays, also once it is withdrawn. */
+  protected readonly canClear = computed(
+    () => this.writable() && this.facade.issue()?.status === 'OPEN',
+  );
+
+  /** Take a file out of the draft, behind a confirm: the uploaded bytes do not come back. */
+  protected clearFile({ holder, langs }: FilePlace): void {
+    if (!holder || !this.canClear() || this.facade.working()) {
+      return;
+    }
+    this.confirm.confirmDestructive({
+      header: this.transloco.translate('admin.publications.issue.clearFileTitle'),
+      message: this.transloco.translate('admin.publications.oneOff.detail.clearFileMessage', {
+        languages: languageTag(langs),
+      }),
+      accept: () => this.facade.clearFile(holder),
+    });
   }
 
   // ------------------------------------------- on the public site, or not

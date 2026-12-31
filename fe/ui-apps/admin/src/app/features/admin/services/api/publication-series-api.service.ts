@@ -723,6 +723,9 @@ export const MEMBERSHIP_PROVENANCES = [
 ] as const;
 export type MembershipProvenance = (typeof MEMBERSHIP_PROVENANCES)[number];
 
+/** What a language's readers are given: a link, or a file of the issue. */
+export type DocumentKind = 'LINK' | 'FILE';
+
 export interface PublicationIssueDesc {
   readonly lang: string;
   readonly name: string;
@@ -738,7 +741,26 @@ export interface PublicationIssueDesc {
    * Editor shape only; the public issue endpoint does not carry it.
    */
   readonly href?: string;
-  /** Editor shape only. Whether the file was generated or uploaded by hand. */
+  /**
+   * Editor shape only. What readers of this language get: a link that was given
+   * for it, a file of the issue, or `null` where it has no document.
+   *
+   * A stored link to the language's own file, as carried-over issues have, is
+   * `FILE`: it is no link somebody gave.
+   */
+  readonly servedBy?: DocumentKind | null;
+  /**
+   * Editor shape only. The language the file of this language is filed under, or
+   * `null` where it has no file.
+   *
+   * Languages with the same answer are replaced together, by one upload. Also
+   * answered for a language served by a link: it is then the file behind it.
+   */
+  readonly fileHeldBy?: string | null;
+  /**
+   * Editor shape only. Whether the file was generated or uploaded by hand. Only
+   * the language the file is filed under says it.
+   */
   readonly fileSource?: IssueFileSource;
   /**
    * Whether this language's file name was set by hand for THIS issue.

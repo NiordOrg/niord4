@@ -57,12 +57,12 @@ import {
   type IssueAuditEntry,
   type IssueCriteria,
   type IssueCriterion,
+  type IssueFileSource,
   type IssueMember,
   type IssueOverride,
   type IssuePreview,
   type PreviewMiss,
   type PublicationIssue,
-  type PublicationIssueDesc,
   type PublicationSeries,
   type PublishCheck,
   type PublishRequest,
@@ -71,8 +71,7 @@ import {
   type SourceIssueRef,
 } from '../../../services/api/publication-series-api.service';
 import { PublicationAmendDialog } from './amend-dialog';
-import { isExternalLink } from './external-link';
-import { fileHolder } from './file-holder';
+import { fileCount, filePlaces, languageTag } from './file-holder';
 import { PublicationIncludeDialog, type IncludeRequest } from './include-dialog';
 import {
   IssueDetailFacade,
@@ -210,18 +209,20 @@ function auditEntryKey(entry: { readonly id?: number; readonly created?: number 
 /**
  * Where a language's document came from, as a translation key.
  *
- * The typed link is asked first because the server serves it before any file.
+ * A link is asked first because the server serves it before any file. The source
+ * of a file is that of the language it is filed under, so languages that share
+ * one say the same of it.
  * `undefined` where nothing records the origin, as for a document carried over
  * from the previous system: the row then claims none.
  */
 function documentOriginKey(
-  desc: PublicationIssueDesc | undefined,
+  source: IssueFileSource | undefined,
   linked: boolean,
 ): string | undefined {
   if (linked) {
     return 'admin.publications.issue.externalLink';
   }
-  switch (desc?.fileSource) {
+  switch (source) {
     case 'UPLOADED':
       return 'admin.publications.issue.fileUploaded';
     case 'GENERATED':
@@ -2664,50 +2665,64 @@ export class IssueDetail {
   protected readonly documentRows = computed(() => {
     const issue = this.facade.issue();
     const descs = issue?.descs ?? [];
-    const oneFile = this.oneFileForAll();
-    const holder =
-      fileHolder(descs)?.lang ??
-      this.language.modelLanguages.find((lang) => descs.some((d) => d.lang === lang.value))?.value;
+    const places = this.places();
+    const saysOneFile = this.oneFile() && this.oneFileForAll();
     return this.language.modelLanguages.map((lang) => {
       const desc = descs.find((d) => d.lang === lang.value);
-      const linked = isExternalLink(desc?.link, descs);
+      const linked = desc?.servedBy === 'LINK';
+      const place = places.find(({ langs }) => langs.includes(lang.value));
+      const source =
+        descs.find((d) => d.lang === place?.holder)?.fileSource ??
+        // A language that may leave a shared file is filed under itself, without a source.
+        descs.find((d) => !!desc?.href && d.href === desc.href && d.fileSource)?.fileSource;
       return {
         lang: lang.value,
         flagPath: lang.flagPath,
         name: desc?.name,
         fileName: desc?.fileName,
-        // One file for every language is served in all of them, and only the
-        // language it was uploaded in carries its name. That language can have a
-        // link beside the file, so the name is asked of the file's own row and not
-        // found by a shared address. A link is served before a file, so where there
-        // is one the row shows it and not the file behind it.
-        shownAs: linked
-          ? desc?.link
-          : (desc?.fileName ??
-            descs.find((d) => d.href !== undefined && d.href === desc?.href && d.fileName)
-              ?.fileName ??
-            (oneFile ? fileHolder(descs)?.fileName : undefined)),
+        // A link is served before a file, so where there is one the row shows it
+        // and not the file behind it.
+        shownAs: linked ? desc?.link : place?.fileName,
         href: desc?.href === undefined ? undefined : this.apiUrls.absoluteApiUrl(desc.href),
         ticketed: opensWithTicket(issue?.status, desc?.href),
         link: linked ? desc?.link : undefined,
-        uploaded: desc?.fileSource === 'UPLOADED',
-        originKey: documentOriginKey(desc, linked),
+        uploaded: place?.holder !== undefined && source === 'UPLOADED',
+        originKey: documentOriginKey(source, linked),
         sticky: desc?.fileSourceSticky === true,
         // A desc that does not exist cannot receive a file: the server refuses,
         // because the series is not configured for that language.
         editable: !!desc,
-        // One file for every language has one place to be uploaded in; a language
-        // that has a file of its own all the same can still replace that one.
-        takesFile: !oneFile || lang.value === holder || desc?.fileSource === 'UPLOADED',
+        // A file that several languages share has one place to be replaced in, and
+        // so has the one file for every language before it is there.
+        takesFile: place?.uploadLang === lang.value,
+        // The languages that upload is for, where the row's own does not say it.
+        sharedBy:
+          place && place.langs.length > 1 && !saysOneFile ? languageTag(place.langs) : undefined,
       };
     });
   });
 
   /** Whether the series is one uploaded file for every language. */
-  protected readonly oneFileForAll = computed(() => {
+  private readonly oneFile = computed(() => {
     const series = this.series();
     return series?.contentMode === 'UPLOADED_FILE' && series.languageSpecific === false;
   });
+
+  /** Where the issue's files are, over the languages the card shows. */
+  private readonly places = computed(() => {
+    const descs = this.facade.issue()?.descs ?? [];
+    return filePlaces(
+      this.language.modelLanguages.flatMap(
+        ({ value }) => descs.find((desc) => desc.lang === value) ?? [],
+      ),
+      this.oneFile(),
+    );
+  });
+
+  /** Whether one file serves every language, which is what the card then says. */
+  protected readonly oneFileForAll = computed(
+    () => fileCount(this.places(), this.oneFile()) === 'one',
+  );
 
   /** Open the document of an issue that is not released: in a new tab, as this user. */
   protected openUnreleased(address: string): void {
@@ -2846,27 +2861,22 @@ export class IssueDetail {
   }
 
   /**
-   * Upload a language's document, refusing a name another language already holds.
+   * Upload a language's document, refusing a name that belongs to another file.
    *
-   * The issue's languages share one folder, so two languages carrying the same
-   * file name is one file: whichever is written second is the document BOTH
-   * languages then serve. The server refuses it — and writes the bytes before it
-   * does, so by the time the refusal arrives the other language's document has
-   * already been overwritten. Checked here first, where every language's current
-   * file name is already on screen and nothing has been sent yet.
+   * The issue's languages share one folder, so a new file under the name of
+   * another language's file would be written over it. The server refuses that
+   * too; here every name is already on screen and nothing has been sent yet.
+   *
+   * Languages that share the file are left out: the upload replaces it for all of
+   * them. Nothing is asked where the upload replaces a released file in place,
+   * which keeps its address whatever the other languages' files are called: a
+   * wrong name is then the server's to answer, which names the right one.
    */
   protected onFileChosen(lang: string, event: Event): void {
     const input = event.target as HTMLInputElement;
     const file = input.files?.[0];
     if (file && this.writable()) {
-      // Case-insensitively: the repository folder is served from a case-folding
-      // filesystem on at least one deployment, so two names differing only in
-      // case are the same file there and distinct here.
-      const chosen = file.name.toLowerCase();
-      const clash = this.documentRows().some(
-        (row) => row.lang !== lang && row.fileName?.toLowerCase() === chosen,
-      );
-      if (clash) {
+      if (this.takesAnothersName(lang, file.name)) {
         this.fileNameConflicts.update((names) => ({ ...names, [lang]: file.name }));
       } else {
         this.dismissFileNameConflict(lang);
@@ -2877,6 +2887,34 @@ export class IssueDetail {
     // the obvious next action is to retry with the identical file, and a file
     // input that still holds it raises no change event.
     input.value = '';
+  }
+
+  private takesAnothersName(lang: string, name: string): boolean {
+    const place = this.places().find(({ langs }) => langs.includes(lang));
+    const issue = this.facade.issue();
+    const href = issue?.descs?.find((desc) => desc.lang === lang)?.href;
+    // A withdrawn issue's file is replaced in place under its own name alone, and
+    // only where no other language keeps it.
+    const kept = issue?.descs?.some(
+      (desc) => !place?.langs.includes(desc.lang) && !!href && desc.href === href,
+    );
+    const inPlace =
+      place?.holder !== undefined &&
+      (issue?.status === 'PUBLISHED' ||
+        (issue?.status === 'RETIRED' && name === place.fileName && !kept));
+    if (inPlace) {
+      return false;
+    }
+    // Case-insensitively: the repository folder is served from a case-folding
+    // filesystem on at least one deployment, so two names differing only in
+    // case are the same file there and distinct here.
+    const chosen = name.toLowerCase();
+    return this.documentRows().some(
+      (row) =>
+        row.lang !== lang &&
+        !place?.langs.includes(row.lang) &&
+        row.fileName?.toLowerCase() === chosen,
+    );
   }
 
   private dismissFileNameConflict(lang: string): void {
@@ -2904,10 +2942,11 @@ export class IssueDetail {
     const messageKey = this.generatesDocument()
       ? 'admin.publications.issue.clearFileMessage'
       : 'admin.publications.issue.clearUploadedFileMessage';
+    const place = this.places().find(({ langs }) => langs.includes(lang));
     this.confirm.confirmDestructive({
       header: this.transloco.translate('admin.publications.issue.clearFileTitle'),
       message: this.transloco.translate(messageKey, {
-        lang: lang.toUpperCase(),
+        lang: languageTag(place?.langs ?? [lang]),
       }),
       accept: () => this.facade.clearFile(lang),
     });

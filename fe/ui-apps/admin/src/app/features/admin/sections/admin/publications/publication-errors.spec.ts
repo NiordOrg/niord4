@@ -226,6 +226,9 @@ describe('publicationErrorKey', () => {
       'OVERRIDE_MESSAGE_NOT_FOUND',
       'OVERRIDE_MESSAGE_NOT_PUBLIC',
       'FILE_NAME_NOT_DISTINCT',
+      // A one-off whose setting or type its documents do not fit.
+      'FILES_DIFFER_BY_LANGUAGE',
+      'DOCUMENT_STILL_SERVED',
       // A link that is neither an http(s) address nor a repository path.
       'LINK_INVALID',
       'NO_SUCH_LANGUAGE',

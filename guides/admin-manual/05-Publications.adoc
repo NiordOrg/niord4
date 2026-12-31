@@ -209,7 +209,10 @@ image::PublicationSeriesBasics.png[Series Settings: Basics, 512]
 
 | Languages
 | The languages the series is written in. Each language gets its own name, patterns and, if
-  wanted, its own file.
+  wanted, its own file. The open issues follow a change: a language you add is added to them, with
+  a suggested name. Where each language needs a file or a link of its own, they cannot be published
+  before the new language has one. A language you remove leaves them, with its own file and link. A
+  file it shares with the other languages stays with those. An issue that has been released keeps its languages.
 
 | Category
 | The publication category the series belongs to. The category's _Show on the public site_ setting
@@ -290,11 +293,14 @@ links has only the file and link patterns.
 | A separate file per language
 | Whether each language gets its own document, or one document serves every language. With one
   document for all, upload it in one language: the issue can then be published, and every
-  language links to that file.
+  language links to that file. The setting is for the open issues and the ones that come after. An
+  issue that has been released keeps the documents it was released with, also when you change
+  this setting, the _Content type_ or the _Languages_ later.
 
 | File name pattern
 | How the document's file is named, one per language, for example `NtM-Week-${week}-${year}.pdf`.
-  Two languages cannot share one file name.
+  Two languages cannot have two files of the same name. Languages that share one file share its
+  name.
 
 | Link pattern
 | For a series of links: how the address of each issue is built.
@@ -652,6 +658,11 @@ preliminary notices, is not stopped; the messages it leaves out are named under 
 * For a series of uploaded files, _Upload file…_ adds the file, and _Clear file_ removes it
   again. If the series has one document for every language, one file is enough: there is one
   _Upload file…_, and a new file replaces it for every language.
+* Languages can share one file also when the series has a separate file per language, for example in a
+  publication carried over from the old Niord. There is then one button for them, with the languages
+  beside it, and what you do there is done for all of them. After you withdraw an issue, or while
+  it is open, a language can be given a file of its own, where the row of that language has an
+  _Upload file…_; its file name must then differ from the names of the other files.
 * The file must be a PDF. Niord looks at the content and not at the name, and refuses anything else, also
   when it replaces the document of a published issue.
 * A file must be smaller than 50 MB; a larger one is refused.
@@ -665,7 +676,8 @@ preliminary notices, is not stopped; the messages it leaves out are named under 
   when every language has one or the other.
 * The last document you give is the one readers get. A link saved on a language that has a file takes the
   file's place; empty the box and save again to go back to the file. A file uploaded where there is a link
-  removes the link. In a series generated from criteria the document is still generated at publication, but
+  removes the link; with one document for every language, it removes the link of every language the file
+  is for. The link of a language that the file is not for stays. In a series generated from criteria the document is still generated at publication, but
   readers get the link for as long as it is there.
 
 [#publication-curation]
@@ -927,10 +939,12 @@ own page, which opens when you click its name in the one-offs table:
 
 image::PublicationOneOffPage.png[A One-off Publication, 800]
 
-* *Document* shows the file or the link, with _Upload file…_ or _Replace file…_, and the
-  citation a message will show. A publication with a separate file per language has a row for each
-  language, in the order the languages are set up in, and each row has a button of its own for the
-  file of that language. The _Edit_ drawer has the same buttons. A file must be a PDF and
+* *Document* shows the document that readers get, whatever the _Type_ says, and the citation a
+  message will show. One file for every language is one row. Otherwise there is a row for each
+  document, with its languages in front, in the order the languages are set up in: languages that
+  share a file have one row, and a language with a link has a row with its address. For an
+  uploaded publication the card has _Upload file…_ or _Replace file…_ for each file. On a draft,
+  _Clear file_ removes a file again, for every language that shares it. A file must be a PDF and
   be smaller than 50 MB, and once the publication is published, its file can only be replaced by one
   with the same name. Until the publication is published, its file opens only for users of the
   publication's own domain who are logged in; the copied address works for others from then on.
@@ -953,8 +967,16 @@ image::PublicationPublicPeriodDialog.png[Public Period, 380]
 * _Edit_ opens the same drawer as on creation, and the cog menu _Publication actions_ offers _Move
   to domain…_. A name corrected after the publication was published is also the name on the public
   site and in the list from which an editor cites a publication. If somebody else has withdrawn the
-  publication or published it again since you opened _Edit_, your save is refused, and the
-  publication stays as they left it.
+  publication or published it again since you opened _Edit_, or uploaded a file or saved a link, your
+  save is refused, and the publication stays as they left it.
+* The _Edit_ drawer can upload the file as well. An upload is stored at once, also if you then click
+  _Cancel_, and it follows the _Type_ and the _A separate file per language_ that are saved. After you
+  change one of the two, save before you upload. If a language has both a link and a file, the
+  drawer names the file readers get when you empty the link.
+* _A separate file per language_ cannot be turned off while the languages have different files, and
+  the type cannot be _Reference only_ while the publication still has a document. Empty the links and
+  clear the files of a draft first. A file that has been published cannot be cleared: upload the same
+  document in each language, or withdraw the publication if it is not to be offered.
 
 [#publication-domains]
 === Domains: Owner, Citing and Moving
@@ -1034,6 +1056,12 @@ a line in the batch job's log. Click _Choose a file_ and pick the file. The impo
 batch job _publication-series-import_, which system administrators can follow on the
 link:../sysadmin-manual/manual.html#batch-jobs[Batch Jobs] page. Nothing is activated by an import:
 activate the imported series yourself once you have checked them.
+
+An import that adds a language to a series or removes one changes the open issues of the series as
+well, and the issue of a one-off publication whatever its status is. A language that is added gets a
+suggested name. Where each language needs a file or a link of its own, an open issue cannot be
+published before the new language has one. A language that is removed leaves the issue with its own
+file and link, and the issue's history says so. A file it shares with other languages stays with those.
 
 An example of one series in the file, a monthly overview generated from the messages published in
 each month. A moment in the file, such as `firstIssueStartsAt` (where the first content period

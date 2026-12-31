@@ -52,6 +52,8 @@ import {
 } from '../../../services/api/publication-series-api.service';
 import {
   OneOffApiService,
+  type OneOffDocument,
+  type OneOffLangText,
   type OneOffPublication,
 } from '../../../services/api/one-off-api.service';
 import {
@@ -79,6 +81,11 @@ import { SeriesDetail } from './series-detail';
 import { PublicationTransferTargets } from './transfer-owner';
 import { PublicationTransferDialog, type TransferOwnerDecision } from './transfer-owner-dialog';
 import { opensWithTicket } from './unreleased-document';
+
+/** One language's value, `''` where it has none. */
+function valueIn(values: readonly OneOffLangText[], lang: string | undefined): string {
+  return values.find((entry) => entry.lang === lang)?.value ?? '';
+}
 
 /**
  * An address, shortened to the two parts that identify the document.
@@ -848,18 +855,32 @@ export class PublicationsPage {
   }
 
   /**
-   * What the cell READS as: the address, or the uploaded file's name.
+   * The language whose document the cell shows: the reader's own where it has
+   * one, otherwise the first that has.
+   *
+   * Name, address and glyph are all this one language's, because a publication
+   * can be a link in one language and a file in another.
+   */
+  private oneOffDocument(publication: OneOffPublication): OneOffDocument | undefined {
+    const active = this.language.selectedLanguage();
+    const given = publication.documents.filter((document) => document.servedBy);
+    return given.find((document) => document.lang === active) ?? given[0];
+  }
+
+  /**
+   * What the cell READS as: the address of a link, or the file's name.
    *
    * Falls back to the address where a stored document has no file name of its
    * own, so a row that plainly HAS something behind it is never drawn as the
    * dash that means there is nothing.
    */
   protected oneOffTarget(publication: OneOffPublication): string {
-    const from =
-      publication.series.contentMode === 'EXTERNAL_LINK'
-        ? publication.links
-        : publication.fileNames;
-    return this.inReadersLanguage(from) || this.oneOffAddress(publication);
+    const document = this.oneOffDocument(publication);
+    const name =
+      document?.servedBy === 'FILE'
+        ? valueIn(publication.fileNames, document.fileHeldBy ?? document.lang)
+        : '';
+    return name || this.oneOffAddress(publication);
   }
 
   /**
@@ -880,7 +901,7 @@ export class PublicationsPage {
   /**
    * Where the cell POINTS: the address the publication is actually fetched from.
    *
-   * Read off the row's addresses whatever the content mode, because a stored
+   * Read off the row's address whatever the content mode, because a stored
    * document is served over an address too — the row carries the repository URL
    * beside the file name, and it is the same one the publication's own screen
    * offers. `''` where the row carries none, which is the one case the file is
@@ -891,12 +912,17 @@ export class PublicationsPage {
    * answers it — an external link, which already names its host, is untouched.
    */
   protected oneOffAddress(publication: OneOffPublication): string {
-    return this.apiUrls.absoluteApiUrl(this.inReadersLanguage(publication.links));
+    return this.apiUrls.absoluteApiUrl(this.oneOffStoredAddress(publication));
+  }
+
+  /** That address as the server reports it. */
+  private oneOffStoredAddress(publication: OneOffPublication): string {
+    return valueIn(publication.links, this.oneOffDocument(publication)?.lang);
   }
 
   /** Whether the row's document is one that is not released, so its address needs a sign-in. */
   protected oneOffOpensWithTicket(publication: OneOffPublication): boolean {
-    return opensWithTicket(publication.issueStatus, this.inReadersLanguage(publication.links));
+    return opensWithTicket(publication.issueStatus, this.oneOffStoredAddress(publication));
   }
 
   /** Open the document of an issue that is not released: in a new tab, as this user. */
@@ -906,24 +932,7 @@ export class PublicationsPage {
 
   /** Whether the thing behind the row is an address of its own, for the glyph. */
   protected oneOffIsLink(publication: OneOffPublication): boolean {
-    return (
-      publication.series.contentMode === 'EXTERNAL_LINK' && this.oneOffTarget(publication) !== ''
-    );
-  }
-
-  /**
-   * One language's value, falling back to whatever the row has.
-   *
-   * A publication carrying a file only in Danish is still a publication, and an
-   * empty cell is indistinguishable from a row that failed to load.
-   */
-  private inReadersLanguage(values: readonly { lang: string; value: string | null }[]): string {
-    const active = this.language.selectedLanguage();
-    return (
-      values.find((v) => v.lang === active && v.value)?.value ??
-      values.find((v) => v.value)?.value ??
-      ''
-    );
+    return this.oneOffDocument(publication)?.servedBy === 'LINK';
   }
 
   /** Edit one from its row. */

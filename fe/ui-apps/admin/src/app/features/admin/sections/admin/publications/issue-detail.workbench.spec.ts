@@ -1711,6 +1711,8 @@ describe('IssueDetail — the document card', () => {
           fileName: 'EfS-36.pdf',
           href: '/rest/repo/EfS-36.pdf',
           fileSource: 'GENERATED',
+          servedBy: 'FILE',
+          fileHeldBy: 'da',
         },
       ],
     });
@@ -1755,7 +1757,7 @@ describe('IssueDetail — the document card', () => {
       badgeOf(await row(desc));
 
     it('says a link is a link', async () => {
-      expect(await badge({ link: ELSEWHERE, href: ELSEWHERE })).toBe(
+      expect(await badge({ link: ELSEWHERE, href: ELSEWHERE, servedBy: 'LINK' })).toBe(
         'admin.publications.issue.externalLink',
       );
     });
@@ -1766,42 +1768,50 @@ describe('IssueDetail — the document card', () => {
         href: ELSEWHERE,
         fileName: 'EfS-36.pdf',
         fileSource: 'UPLOADED',
+        servedBy: 'LINK',
+        fileHeldBy: 'da',
       });
       expect(badgeOf(shown)).toBe('admin.publications.issue.externalLink');
       // The row opens the link, so it is the link it names and not the file behind it.
       expect(shown.querySelector(`a[href="${ELSEWHERE}"]`)!.textContent.trim()).toBe(ELSEWHERE);
     });
 
-    /** Only the issue's own file is no link: an address with a repository path may be any other. */
-    it.each([
-      ['another publication’s file', '/rest/repo/file/publications/9/other.pdf'],
-      ['a file on another host', 'https://example.test/rest/repo/file/x/EfS-36.pdf'],
-    ])('says a link to %s set over an uploaded file is a link', async (_case, link) => {
+    /** The server says which address is the issue's own file, whatever the link looks like. */
+    it('names the file where the stored link is its own address', async () => {
+      const link = '/rest/repo/file/x/EfS%20uge%2036.pdf';
       const shown = await row({
         link,
         href: link,
-        fileName: 'EfS-36.pdf',
-        fileSource: 'UPLOADED',
+        fileName: 'EfS uge 36.pdf',
+        servedBy: 'FILE',
+        fileHeldBy: 'da',
       });
-      expect(badgeOf(shown)).toBe('admin.publications.issue.externalLink');
-      expect(shown.querySelector('a')!.textContent.trim()).toBe(link);
-    });
-
-    it('knows its own file in the encoded spelling a carried-over link has', async () => {
-      const link = '/rest/repo/file/x/EfS%20uge%2036.pdf';
-      const shown = await row({ link, href: link, fileName: 'EfS uge 36.pdf' });
       expect(badgeOf(shown)).toBeUndefined();
       expect(shown.querySelector('a')!.textContent.trim()).toBe('EfS uge 36.pdf');
     });
 
     it('says an uploaded file is uploaded', async () => {
-      expect(await badge({ href: FILE, fileName: 'EfS-36.pdf', fileSource: 'UPLOADED' })).toBe(
-        'admin.publications.issue.fileUploaded',
-      );
+      expect(
+        await badge({
+          href: FILE,
+          fileName: 'EfS-36.pdf',
+          fileSource: 'UPLOADED',
+          servedBy: 'FILE',
+          fileHeldBy: 'da',
+        }),
+      ).toBe('admin.publications.issue.fileUploaded');
     });
 
     it('claims no origin for a stored document that records none', async () => {
-      expect(await badge({ link: FILE, href: FILE, fileName: 'EfS-36.pdf' })).toBeUndefined();
+      expect(
+        await badge({
+          link: FILE,
+          href: FILE,
+          fileName: 'EfS-36.pdf',
+          servedBy: 'FILE',
+          fileHeldBy: 'da',
+        }),
+      ).toBeUndefined();
     });
   });
 
@@ -1855,16 +1865,24 @@ describe('IssueDetail — the document card', () => {
    * so nobody has to guess what is served.
    */
   it.each([
-    ['is empty for the address of the issue’s own file', '/rest/repo/file/x/EfS-36.pdf', ''],
+    [
+      'is empty for the address of the issue’s own file',
+      'FILE' as const,
+      '/rest/repo/file/x/EfS-36.pdf',
+      '',
+    ],
     [
       'shows a stored link to another repository file',
+      'LINK' as const,
       '/rest/repo/file/y/other.pdf',
       '/rest/repo/file/y/other.pdf',
     ],
-  ])('the link box %s', async (_case, link, shown) => {
+  ])('the link box %s', async (_case, servedBy, link, shown) => {
     const { fixture } = setup({
       status: 'OPEN',
-      descs: [{ lang: 'da', name: 'Uge 36', fileName: 'EfS-36.pdf', link }],
+      descs: [
+        { lang: 'da', name: 'Uge 36', fileName: 'EfS-36.pdf', link, servedBy, fileHeldBy: 'da' },
+      ],
     });
     root(fixture)
       .querySelector<HTMLButtonElement>('[data-testid="issue-document-toggle"]')!
@@ -2158,56 +2176,82 @@ describe('IssueDetail — releasing', () => {
       'a series of uploads whose document is a link',
       'UPLOADED_FILE',
       [
-        { ...uploadedDesc('da'), link: 'https://x.dk/a' },
-        { ...uploadedDesc('en'), link: 'https://x.dk/b' },
+        { ...uploadedDesc('da'), link: 'https://x.dk/a', servedBy: 'LINK' as const },
+        { ...uploadedDesc('en'), link: 'https://x.dk/b', servedBy: 'LINK' as const },
       ],
       'link',
     ],
     [
       'a series of uploads with a link in one language',
       'UPLOADED_FILE',
-      [uploadedDesc('da'), { ...uploadedDesc('en'), link: 'https://x.dk/b' }],
+      [
+        uploadedDesc('da'),
+        { ...uploadedDesc('en'), link: 'https://x.dk/b', servedBy: 'LINK' as const },
+      ],
       'uploadedAndLink',
     ],
     // A carried-over issue holds the address of its own file as its link.
     [
       'a series of uploads whose link is its own file',
       'UPLOADED_FILE',
-      [{ ...uploadedDesc('da'), fileName: 'a.pdf', link: '/rest/repo/file/publications/1/a.pdf' }],
+      [
+        {
+          ...uploadedDesc('da'),
+          fileName: 'a.pdf',
+          link: '/rest/repo/file/publications/1/a.pdf',
+          servedBy: 'FILE' as const,
+        },
+      ],
       'uploaded',
     ],
     [
       'a series of uploads linked to another publication’s file',
       'UPLOADED_FILE',
-      [{ ...uploadedDesc('da'), fileName: 'a.pdf', link: '/rest/repo/file/publications/2/b.pdf' }],
+      [
+        {
+          ...uploadedDesc('da'),
+          fileName: 'a.pdf',
+          link: '/rest/repo/file/publications/2/b.pdf',
+          servedBy: 'LINK' as const,
+        },
+      ],
       'link',
     ],
-    ['a series of links', 'EXTERNAL_LINK', [{ ...da, link: 'https://x.dk/a' }], 'link'],
+    [
+      'a series of links',
+      'EXTERNAL_LINK',
+      [{ ...da, link: 'https://x.dk/a', servedBy: 'LINK' as const }],
+      'link',
+    ],
     ['a series of links given a file', 'EXTERNAL_LINK', [uploadedDesc('da')], 'uploaded'],
     ['a generated series', 'GENERATED_FROM_QUERY', [da], 'generated'],
     // The release generates the document all the same, and readers are given the link.
     [
       'a generated series with a link',
       'GENERATED_FROM_QUERY',
-      [{ ...da, link: 'https://x.dk/a' }],
+      [{ ...da, link: 'https://x.dk/a', servedBy: 'LINK' as const }],
       'link',
     ],
     [
       'a generated series with a link set over an uploaded file',
       'GENERATED_FROM_QUERY',
-      [{ ...uploadedDesc('da'), link: 'https://x.dk/a' }],
+      [{ ...uploadedDesc('da'), link: 'https://x.dk/a', servedBy: 'LINK' as const }],
       'link',
     ],
     [
       'a generated series with a link in one language',
       'GENERATED_FROM_QUERY',
-      [da, { ...da, lang: 'en', link: 'https://x.dk/b' }],
+      [da, { ...da, lang: 'en', link: 'https://x.dk/b', servedBy: 'LINK' as const }],
       'generatedAndLink',
     ],
     [
       'a generated series with a link, a file and neither',
       'GENERATED_FROM_QUERY',
-      [da, uploadedDesc('en'), { ...da, lang: 'kl', link: 'https://x.dk/c' }],
+      [
+        da,
+        uploadedDesc('en'),
+        { ...da, lang: 'kl', link: 'https://x.dk/c', servedBy: 'LINK' as const },
+      ],
       'uploadedGeneratedAndLink',
     ],
     [
@@ -2244,11 +2288,11 @@ describe('IssueDetail — releasing', () => {
    * generate the document of a language without a link; a link is served before it.
    */
   it.each([
-    ['link', [{ ...da, link: 'https://x.dk/a' }]],
+    ['link', [{ ...da, link: 'https://x.dk/a', servedBy: 'LINK' as const }]],
     [
       'generatedAndLink',
       [
-        { ...da, link: 'https://x.dk/a' },
+        { ...da, link: 'https://x.dk/a', servedBy: 'LINK' as const },
         { ...da, lang: 'en' },
       ],
     ],

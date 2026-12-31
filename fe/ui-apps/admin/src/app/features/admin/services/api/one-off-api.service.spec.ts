@@ -104,6 +104,7 @@ describe('OneOffApiService', () => {
       active: true,
       links: [],
       fileNames: [],
+      documents: [],
       publishable: true,
       publicFrom: '2018-12-31T23:00:00.000+00:00',
       publicTo: '2019-12-31T22:59:59.999+00:00',
