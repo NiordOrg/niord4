@@ -31,7 +31,6 @@ import org.niord.core.script.vo.ScriptResourceVo;
 import org.niord.core.user.CurrentUserContext;
 import org.niord.core.user.Roles;
 import org.niord.core.user.UserService;
-import org.niord.core.util.JsonUtils;
 import org.niord.core.util.WebUtils;
 import org.slf4j.Logger;
 import org.springframework.http.HttpStatus;
@@ -46,14 +45,13 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.multipart.MultipartFile;
 import org.springframework.web.multipart.MultipartHttpServletRequest;
 
 import org.niord.core.web.ExportFile;
 import org.niord.core.web.NiordWebException;
 import tools.jackson.core.type.TypeReference;
 
-import java.io.InputStream;
-import java.nio.charset.StandardCharsets;
 import java.util.Collections;
 import java.util.List;
 import java.util.Map;
@@ -210,23 +208,13 @@ public class ScriptResourceRestService extends AbstractBatchableRestService {
 
     /** Reads the one uploaded file as a list of script resources; 400 when there is none or it is not one */
     private static List<ScriptResourceVo> readImportFile(MultipartHttpServletRequest request) throws Exception {
-        Map<String, InputStream> files = WebUtils.getMultipartFiles(request);
+        Map<String, MultipartFile> files = WebUtils.getMultipartFileMap(request);
         if (files.size() != 1) {
             throw new NiordWebException("Upload one script resources file; the request has " + files.size(), 400);
         }
-        Map.Entry<String, InputStream> file = files.entrySet().iterator().next();
-        List<ScriptResourceVo> resources;
-        try (InputStream in = file.getValue()) {
-            resources = JsonUtils.fromJson(new String(in.readAllBytes(), StandardCharsets.UTF_8),
-                    new TypeReference<List<ScriptResourceVo>>() {});
-        } catch (Exception e) {
-            throw new NiordWebException("The file " + file.getKey() + " is not a list of script resources: "
-                    + e.getMessage(), 400);
-        }
-        if (resources == null) {
-            throw new NiordWebException("The file " + file.getKey() + " is not a list of script resources", 400);
-        }
-        return resources;
+        Map.Entry<String, MultipartFile> file = files.entrySet().iterator().next();
+        return readJsonList(file.getKey(), file.getValue(),
+                new TypeReference<List<ScriptResourceVo>>() {}, "script resources");
     }
 
     /***************************************/

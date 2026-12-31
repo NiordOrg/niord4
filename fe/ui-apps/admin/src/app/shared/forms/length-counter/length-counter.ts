@@ -64,11 +64,11 @@ export function lengthErrorAny(
   imports: [TranslocoPipe],
   template: `
     @if (excess() > 0) {
-      <p [id]="counterId()" class="text-right text-xs text-danger tabular-nums" role="alert">
+      <p [attr.id]="counterId()" class="text-right text-xs text-danger tabular-nums" role="alert">
         {{ textKey() | transloco: params() }}
       </p>
     } @else {
-      <p [id]="counterId()" class="text-right text-xs text-fg-muted tabular-nums">
+      <p [attr.id]="counterId()" class="text-right text-xs text-fg-muted tabular-nums">
         {{ textKey() | transloco: params() }}
       </p>
     }
@@ -80,7 +80,7 @@ export class LengthCounter {
   readonly text = input<string | null | undefined>('');
   /** The column's limit, in characters. */
   readonly limit = input.required<number>();
-  /** The line's id, for the input's `aria-describedby`. */
+  /** The line's id, for the input's `aria-describedby`; none is written when it is left out. */
   readonly counterId = input<string | undefined>(undefined);
   /** The language the line counts for, as a human label; empty for a line under its own input. */
   readonly language = input<string | undefined>(undefined);

@@ -228,12 +228,20 @@ describe('ScriptResourceImportDialog', () => {
     expect(importButton(doc)).toBeNull();
   });
 
-  it('silently ignores a file that is not .json', async () => {
-    const { doc, fixture, httpTesting } = await setup();
+  it('refuses a file that is not .json with a message, and the next file starts over', async () => {
+    const { doc, fixture, httpTesting } = await previewed();
     selectFile(doc, 'notes.txt');
     await fixture.whenStable();
+
     httpTesting.expectNone(PREVIEW_URL);
+    expect(doc.querySelector('[role="alert"]')?.textContent).toContain('admin.import.wrongType');
     expect(importButton(doc)).toBeNull();
+
+    selectFile(doc, 'RESOURCES.JSON');
+    httpTesting.expectOne(PREVIEW_URL).flush(PREVIEW);
+    await fixture.whenStable();
+    expect(doc.querySelector('[role="alert"]')).toBeNull();
+    expect(importButton(doc)).not.toBeNull();
   });
 
   it('a new file starts over with its own preview', async () => {

@@ -376,7 +376,7 @@ class SystemSweepGroup implements SweepGroup {
                     }
                 })
                 .probes((ctx, as) -> ctx.call(as.name(), preview(ctx, "{\"path\": 1}").note("not a list"),
-                        Cell.status(400, "is not a list of script resources"))));
+                        Cell.status(400, "does not hold a list of entries"))));
 
         cases.add("getMissingPaths", SweepCase
                 .of((ctx, row) -> SweepRequest.get("/rest/script-resources/missing-paths"))

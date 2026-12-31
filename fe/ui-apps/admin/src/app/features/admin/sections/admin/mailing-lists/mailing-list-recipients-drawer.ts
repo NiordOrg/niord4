@@ -34,14 +34,17 @@ import {
 import type { MailingList } from './mailing-list.model';
 
 const userName = (user: User): string => [user.firstName, user.lastName].filter(Boolean).join(' ');
+/** The server leaves a missing address out, as for the kept record of a deleted user: read as empty. */
+const emailOf = (recipient: { readonly email?: string }): string => recipient.email ?? '';
 const userItem = (user: User): TransferItem => ({
   key: user.username,
-  email: user.email,
-  name: userName(user),
+  email: emailOf(user),
+  // Without an address and a name, the user name tells who it is.
+  name: userName(user) || (emailOf(user) ? '' : user.username),
 });
 const contactItem = (contact: Contact): TransferItem => ({
-  key: contact.email,
-  email: contact.email,
+  key: emailOf(contact),
+  email: emailOf(contact),
   name: contact.name ?? '',
 });
 
@@ -181,13 +184,13 @@ export class MailingListRecipientsDrawer {
     };
   }
 
-  /** A recipient deleted since the drawer was opened is not stored, and is named. */
-  private tellSaved(savedKey: string, missing: readonly { readonly email: string }[]): void {
+  /** A recipient deleted since the drawer was opened, or without an address, is not stored, and is named. */
+  private tellSaved(savedKey: string, missing: readonly TransferItem[]): void {
     if (missing.length === 0) {
       this.notifications.success(savedKey);
     } else {
       this.notifications.warn('admin.mailingLists.recipients.savedWithout', {
-        recipients: missing.map((recipient) => recipient.email).join(', '),
+        recipients: missing.map((recipient) => recipient.email || recipient.name).join(', '),
       });
     }
   }
@@ -227,7 +230,7 @@ export class MailingListRecipientsDrawer {
         const kept = new Set(partition.selectedRecipients.map((user) => user.username));
         this.tellSaved(
           'admin.mailingLists.recipients.savedUsers',
-          users.filter((user) => !kept.has(user.username)),
+          users.filter((user) => !kept.has(user.username)).map(userItem),
         );
         this.saved.emit();
       },
@@ -261,7 +264,7 @@ export class MailingListRecipientsDrawer {
         );
         this.tellSaved(
           'admin.mailingLists.recipients.savedContacts',
-          contacts.filter((contact) => !kept.has(contact.id ?? contact.email)),
+          contacts.filter((contact) => !kept.has(contact.id ?? contact.email)).map(contactItem),
         );
         this.saved.emit();
       },

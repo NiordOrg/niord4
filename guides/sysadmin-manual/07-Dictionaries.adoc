@@ -186,7 +186,8 @@ An entry of an extended dictionary has a `longValue` beside each `value`, and ma
 `atonFilter`.
 
 When you choose a file (*Choose file…*, or drop it on the dialog), the dialog first shows what the
-import would do, and nothing is written until you import:
+import would do, and nothing is written until you import. The dialog refuses a file that is not a
+`.json` file in this format and says what is wrong with it. The preview looks like this:
 
 image::DictionaryImportPreview.png[The preview of a dictionary import, 600]
 

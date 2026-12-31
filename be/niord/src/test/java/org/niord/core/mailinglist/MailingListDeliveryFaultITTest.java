@@ -39,12 +39,14 @@ import org.niord.core.message.MessageSeries;
 import org.niord.core.message.MessageService;
 import org.niord.core.script.ScriptResourceService;
 import org.niord.core.user.Contact;
+import org.niord.core.user.User;
 import org.niord.model.message.MessagePartType;
 import org.niord.model.message.Status;
 import org.niord.model.message.Type;
 import org.niord.test.ITTest;
 import org.niord.test.ScriptResourceFixtures;
 import org.niord.test.Tx;
+import org.niord.test.UserTestFactory;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.test.util.AopTestUtils;
@@ -127,6 +129,7 @@ class MailingListDeliveryFaultITTest extends ITTest {
     private final List<String> outboxUids = new ArrayList<>();
     private final List<Integer> mailingListIds = new ArrayList<>();
     private final List<Integer> contactIds = new ArrayList<>();
+    private final List<Integer> userIds = new ArrayList<>();
     private final List<String> messageUids = new ArrayList<>();
     private final List<String> subjects = new ArrayList<>();
     private final List<String> listSuffixes = new ArrayList<>();
@@ -160,6 +163,14 @@ class MailingListDeliveryFaultITTest extends ITTest {
                 Contact c = em.find(Contact.class, id);
                 if (c != null) {
                     em.remove(c);
+                }
+            });
+        }
+        for (Integer id : userIds) {
+            bestEffort(() -> {
+                User u = em.find(User.class, id);
+                if (u != null) {
+                    em.remove(u);
                 }
             });
         }
@@ -567,8 +578,24 @@ class MailingListDeliveryFaultITTest extends ITTest {
     }
 
     /**
-     * A list contact with neither a name nor an e-mail address has no address, which the Mail Queue refuses. The
-     * failure record of a trigger leaves the contact out and holds the list's other recipients, so it is saved and the
+     * Adds, committed, the kept record of a deleted user to the list: a name and no e-mail address. Returns its id.
+     */
+    private Integer addUserWithoutAnAddress(Integer list, String n) {
+        Integer id = Tx.requiringNew().call(() -> {
+            User kept = UserTestFactory.user("it-fault-gone-" + n, null, "Gone", "User", "en");
+            em.persist(kept);
+            em.flush();
+            em.find(MailingList.class, list).getUsers().add(kept);
+            return kept.getId();
+        });
+        userIds.add(id);
+        return id;
+    }
+
+    /**
+     * A list contact with neither a name nor an e-mail address has no address, which the Mail Queue refuses, and a
+     * user with a name alone would be addressed by the bare name. The
+     * failure record of a trigger leaves both out and holds the list's other recipients, so it is saved and the
      * trigger is settled. FAILS on the code that added every recipient to the record: the record failed for that
      * reason, on every take.
      */
@@ -577,6 +604,7 @@ class MailingListDeliveryFaultITTest extends ITTest {
         String n = Long.toString(System.nanoTime(), 36);
         Integer list = committedListWithOneContact(n);
         addContactWithoutAnAddress(list);
+        addUserWithoutAnAddress(list, n);
         String subject = "IT-NO-ADDRESS-" + n;
         String uid = "it-no-address-" + n;
         addStatusChangeTrigger(list, subject, IT_TEMPLATE, uid);
@@ -598,8 +626,9 @@ class MailingListDeliveryFaultITTest extends ITTest {
     }
 
     /**
-     * A list contact with neither a name nor an e-mail address is left out of the mails of the list's trigger, with a
-     * WARN that names the list and the contact by its id, and the list's other recipient gets the mail. FAILS on the
+     * A list contact with neither a name nor an e-mail address, and a user with a name alone, are left out of the
+     * mails of the list's trigger, each with a WARN that names the list and the recipient by its id, and the list's
+     * other recipient gets the mail. No mail is queued to a bare name. FAILS on the
      * code that added every recipient to the mail: the contact's missing address was refused as the mails were saved,
      * so the trigger failed and nobody on the list got the mail.
      */
@@ -609,6 +638,7 @@ class MailingListDeliveryFaultITTest extends ITTest {
         String uid = committedDraft("IT no address mail " + n);
         Integer list = committedListWithOneContact(n);
         Integer blankId = addContactWithoutAnAddress(list);
+        Integer keptId = addUserWithoutAnAddress(list, n);
         String subject = "IT-NO-ADDRESS-MAIL-" + n;
         addStatusChangeTrigger(list, subject, IT_TEMPLATE, uid);
         Integer triggerId = Tx.requiringNew().call(() -> em.createQuery(
@@ -638,9 +668,11 @@ class MailingListDeliveryFaultITTest extends ITTest {
                 .map(ILoggingEvent::getFormattedMessage)
                 .filter(m -> m.contains("IT-MLFAULT-" + n))
                 .toList();
-        assertEquals(1, warnings.size(), "one WARN about the list: " + warnings);
-        assertTrue(warnings.get(0).contains("contact " + blankId + " has no e-mail address"),
-                "it names the contact by its id: " + warnings.get(0));
+        assertEquals(2, warnings.size(), "a WARN for each: " + warnings);
+        assertTrue(warnings.get(0).contains("user " + keptId + " has no e-mail address"),
+                "it names the user by its id: " + warnings.get(0));
+        assertTrue(warnings.get(1).contains("contact " + blankId + " has no e-mail address"),
+                "it names the contact by its id: " + warnings.get(1));
     }
 
     /**

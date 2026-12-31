@@ -217,10 +217,20 @@ describe('DictionaryImportDialog', () => {
     expect(importButton(doc)).toBeNull();
   });
 
-  it('silently ignores a file that is not .json', async () => {
-    const { doc, httpTesting } = await setup();
-    selectFile(doc, 'texts.zip');
+  it('refuses a file that is not .json with a message, and the next file starts over', async () => {
+    const { doc, fixture, httpTesting } = await previewed();
+    selectFile(doc, 'texts.txt');
+    await fixture.whenStable();
+
     httpTesting.expectNone(PREVIEW_URL);
+    expect(doc.querySelector('[role="alert"]')?.textContent).toContain('admin.import.wrongType');
+    expect(importButton(doc)).toBeNull();
+
+    selectFile(doc, 'TEXTS.JSON');
+    httpTesting.expectOne(PREVIEW_URL).flush(PREVIEW);
+    await fixture.whenStable();
+    expect(doc.querySelector('[role="alert"]')).toBeNull();
+    expect(importButton(doc)).not.toBeNull();
   });
 
   it('closing emits closed, so the page refetches', async () => {

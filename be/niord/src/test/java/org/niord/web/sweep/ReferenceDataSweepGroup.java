@@ -1231,7 +1231,7 @@ class ReferenceDataSweepGroup implements SweepGroup {
                     ctx.call(as.name(), SweepRequest.post("/rest/dictionaries/import-preview")
                                     .file("file", ctx.name("broken") + ".json", "[{\"name\":".getBytes(),
                                             "application/json").note("a broken file"),
-                            Cell.status(400, "is not a list of dictionaries"));
+                            Cell.status(400, "is not valid JSON"));
                     ctx.call(as.name(), SweepRequest.post("/rest/dictionaries/import-preview")
                                     .file("file", ctx.name("one") + ".json", "[]".getBytes(), "application/json")
                                     .file("other", ctx.name("two") + ".json", "[]".getBytes(), "application/json")

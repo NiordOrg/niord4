@@ -224,7 +224,10 @@ public class MailingListRestService extends AbstractBatchableRestService  {
         return recipientData.sortRecipients();
     }
 
-    /** Update the recipient users of the given mailing list */
+    /**
+     * Update the recipient users of the given mailing list. A user Niord does not have, or has no e-mail address for,
+     * as for a deleted one, is left out: the answer holds the recipients as stored.
+     */
     @PutMapping(value = "/mailing-list/{mailingListId}/users",
             consumes = "application/json;charset=UTF-8",
             produces = "application/json;charset=UTF-8")
@@ -292,7 +295,10 @@ public class MailingListRestService extends AbstractBatchableRestService  {
     /** Individual Mailing list recipient handling    **/
     /***************************************************/
 
-    /** Update the recipient status for the given mailing list and user or contact */
+    /**
+     * Update the recipient status for the given mailing list and user or contact. A user Niord has no e-mail address
+     * for, as for a deleted one, is not made a recipient: 400 with the reason.
+     */
     @PutMapping(value = "/mailing-list/{mailingListId}/update-status",
             consumes = "application/json;charset=UTF-8",
             produces = "application/json;charset=UTF-8")
@@ -331,7 +337,12 @@ public class MailingListRestService extends AbstractBatchableRestService  {
 
         // If recipients were updated, persist the changes
         if (updated) {
-            mailingListService.updateMailingListRecipients(new MailingList(mailingList));
+            MailingList stored = mailingListService.updateMailingListRecipients(new MailingList(mailingList));
+            if (status.getUser() != null && status.isRecipient()
+                    && stored.getUsers().stream().noneMatch(u -> isSameUser(u.toVo(), status.getUser()))) {
+                throw new NiordWebException("Niord has no e-mail address for the user " + status.getUser().getUsername()
+                        + ", who may have been deleted, so the user is not made a recipient", 400);
+            }
             return true;
         }
 

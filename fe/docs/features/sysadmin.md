@@ -269,7 +269,7 @@ names the types.
 
 **Import previews before it writes.** The cog's Import takes one `.json` file in the export format
 and first asks the backend what importing it would do (`import-preview`, which writes nothing; see
-[../backend-api-notes.md](../backend-api-notes.md) → _Dictionaries_). The dialog then lists the keys
+[../backend-api-notes.md](../backend-api-notes.md) → _Dictionaries_). A file of another type is refused in the dialog, with a message. The dialog then lists the keys
 the file would add, grouped by dictionary and ticked — except a key an operator deleted here, which
 is marked as such and offered unticked, so restoring one key does not bring back every key an
 operator removed; the keys it would overwrite, unticked, each as a table of what the overwrite
@@ -373,7 +373,7 @@ a warning and never blocks Save: what uses a script may be set up before the scr
   editor; a revision written before the source was recorded leaves it empty.
 - **Import previews before it writes.** The cog's Import takes one `.json` file in the export format
   and first asks the backend what importing it would do (`import-preview`, which writes nothing; see
-  [../backend-api-notes.md](../backend-api-notes.md) → _Script resources_). The dialog then lists the
+  [../backend-api-notes.md](../backend-api-notes.md) → _Script resources_). A file of another type is refused in the dialog, with a message. The dialog then lists the
   paths the file would add, ticked, each marked when the missing-path report lists it, with an
   action that ticks only those (what a release's README advises); the paths it would overwrite,
   unticked, each with a side-by-side diff of the deployment's row (left) against the file (right);

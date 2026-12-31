@@ -156,7 +156,8 @@ image::UserMailingListsPanel.png[The Mailing lists tab of the Edit User drawer, 
 
 *Join* makes the user a recipient of the list, and *Leave* takes the user off it. The change takes
 effect at once, without *Save*. When a change fails, the dot stays as it was, and Niord says so, with
-the reason when there is one. The mailing lists themselves are described in <<mailing-lists>>.
+the reason when there is one: a user who has been deleted in the meantime, for example, cannot join
+a list. The mailing lists themselves are described in <<mailing-lists>>.
 
 [#deleting-a-user]
 ==== Deleting a User

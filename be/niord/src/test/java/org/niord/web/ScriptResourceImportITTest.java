@@ -43,6 +43,7 @@ import java.util.Map;
 import static io.restassured.RestAssured.given;
 import static org.hamcrest.Matchers.containsString;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -295,6 +296,30 @@ class ScriptResourceImportITTest extends ITTest {
 
         importFile(null, List.of(path), resource(path, "var r = 4;"));
         assertEquals("var r = 4;", content(row), "a bare path tick overwrites as before");
+    }
+
+    /** What is wrong with the file is said in plain words: no text of the parser about the server's own classes */
+    @Test
+    void aFileOfAnotherShapeIsRefusedInPlainWords() {
+        // A list of objects, but not of script resources
+        previewRefused("fields.json", "[{\"path\": {\"a\": 1}}]",
+                "The file fields.json is not a list of script resources, as an exported file is (see line 1)");
+        for (String other : List.of("{\"name\": \"web\"}", "[1, 2]", "\"text\"", "null")) {
+            previewRefused("other.json", other, "The file other.json does not hold a list of entries");
+        }
+        previewRefused("cut.json", "[{", "The file cut.json is not valid JSON: Unexpected end-of-input");
+        previewRefused("notes.txt", "[]", "The file notes.txt is not a .json file");
+    }
+
+    private void previewRefused(String fileName, String content, String reason) {
+        String detail = as(accessToken())
+                .multiPart("file", fileName, content.getBytes(StandardCharsets.UTF_8), "application/json")
+                .when().post(PREVIEW)
+                .then().statusCode(400).extract().path("detail");
+        assertTrue(detail.startsWith(reason), detail);
+        for (String internal : List.of("org.niord", "java.", "deserialize", "Source:")) {
+            assertFalse(detail.contains(internal), detail);
+        }
     }
 
     @Test

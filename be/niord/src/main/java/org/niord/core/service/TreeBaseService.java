@@ -68,7 +68,8 @@ public abstract class TreeBaseService<E extends TreeBaseEntity<E>> extends BaseS
      * refused with an {@code IllegalArgumentException} (400) before anything changes: it would make the entity its
      * own ancestor, and every read that follows the parent chain would recurse without end.
      * <p>
-     * Under its new parent the entity is placed after the last of its siblings.
+     * Under its new parent the entity is placed after the last of its siblings, and an active entity makes the
+     * entities above it active, as saving it there does.
      *
      * @param entityId the id of the entity to move
      * @param parentId the id of the parent entity, or null to make the entity a root
@@ -99,6 +100,12 @@ public abstract class TreeBaseService<E extends TreeBaseEntity<E>> extends BaseS
             parent.addChild(entity);
         }
 
+        // Before the save: updating the lineages below detaches what is loaded here. What lies below the entity
+        // is as it was before the move
+        if (entity.isActive()) {
+            entity.updateActiveFlag();
+        }
+
         // Save the entity
         // TODO: For some reason this doesn't update the parent/child
         //       relationship so as a temporary fix, we do this manually until
@@ -112,7 +119,6 @@ public abstract class TreeBaseService<E extends TreeBaseEntity<E>> extends BaseS
 
         // Update all lineages
         updateLineages(clz);
-        entity.updateActiveFlag();
 
         return true;
     }
