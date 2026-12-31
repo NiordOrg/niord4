@@ -43,6 +43,10 @@ export interface ChartEditorModel {
 /** The width of the chart's text columns (number, name, datum): varchar(255). */
 const CHART_TEXT_MAX = 255;
 
+function wholeNumberError(value: number | null): { kind: string } | null {
+  return value === null || Number.isInteger(value) ? null : { kind: 'wholeNumber' };
+}
+
 interface ChartFormModel {
   active: boolean;
   chartNumber: string;
@@ -120,6 +124,9 @@ export class ChartEditor {
     // skips null). [formField] reflects it onto the input as min="1", so the browser
     // marks a lower value the user typed.
     min(path.scale, 1);
+    // The server reads both as integers and cuts a fraction without a word.
+    validate(path.scale, ({ value }) => wholeNumberError(value()));
+    validate(path.internationalNumber, ({ value }) => wholeNumberError(value()));
     // ERR7. Each text goes into a varchar(255) column; a longer one keeps Save
     // back and the counter under it says by how much, where the server would
     // refuse it.
@@ -129,6 +136,10 @@ export class ChartEditor {
   });
 
   protected readonly textMax = CHART_TEXT_MAX;
+  protected readonly internationalNumberInvalid = computed(() =>
+    this.form.internationalNumber().invalid(),
+  );
+  protected readonly scaleInvalid = computed(() => this.form.scale().invalid());
 
   /**
    * Net change against the opened values. Signal Forms' `dirty` tracks user

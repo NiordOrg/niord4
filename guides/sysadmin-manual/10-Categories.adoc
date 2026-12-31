@@ -157,8 +157,9 @@ files, that run, in their order, when the template is run. The Freemarker templa
 data. In the "Light buoy unlit" example, the script "compute-affected-radius.js" adds an affected radius to the
 geometry of the message, from the range of the light.
 
-Each path must be the path of a script resource on the <<script-resources,Script Resources>> page. The buttons of
-a row:
+Each path must be the path of a script resource on the <<script-resources,Script Resources>> page. A path that is
+not is marked _No template or script has this path._; the category can be saved all the same, so that a template
+can be set up before its script resources are made. The buttons of a row:
 
 * the up and down arrows move the script resource earlier or later; you can also drag it by the
   image:DragHandle.png[Drag Handle, 14] handle;

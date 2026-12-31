@@ -1,3 +1,5 @@
+import { provideHttpClient } from '@angular/common/http';
+import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { Router } from '@angular/router';
@@ -48,6 +50,8 @@ function setup(options: { templates?: boolean } = {}) {
   TestBed.configureTestingModule({
     providers: [
       provideTestTransloco(),
+      provideHttpClient(),
+      provideHttpClientTesting(),
       { provide: APP_CONFIG, useValue: { apiBaseUrl: '/rest' } },
       EditorFacade,
       EditorFieldsService,
@@ -69,7 +73,7 @@ function setup(options: { templates?: boolean } = {}) {
   const fields = TestBed.inject(EditorFieldsService);
   const fixture = TestBed.createComponent(CategoriesFieldRow);
   const handle = fixture.componentInstance as unknown as CatHandle;
-  return { fixture, facade, fields, api, handle, seedStore, router };
+  return { fixture, facade, fields, api, handle, seedStore, router, language };
 }
 
 const draft: Message = { id: 'm', status: 'DRAFT', mainType: 'NW' };
@@ -133,5 +137,26 @@ describe('CategoriesFieldRow', () => {
     // The working copy is never a placeholder: the execution view keeps it as it is.
     expect(blank ?? false).toBe(false);
     expect(router.navigate).toHaveBeenCalledWith(['/editor/execute-template']);
+  });
+
+  it('looks up the name of a just picked category, which holds one language, after a switch', async () => {
+    const { fixture, facade, handle, language } = setup();
+    const http = TestBed.inject(HttpTestingController);
+    const text = () => (fixture.nativeElement as HTMLElement).textContent ?? '';
+    facade.applyLoaded({ id: 'm', status: 'DRAFT', mainType: 'NW' });
+    handle.onCategoriesChange([{ id: 8, descs: [{ lang: 'en', name: 'Light buoy' }] }]);
+    fixture.detectChanges();
+    expect(text()).toContain('Light buoy');
+    http.expectNone(() => true);
+
+    language.selectedLanguage.set('da');
+    fixture.detectChanges();
+    http
+      .expectOne('/rest/categories/search/8?lang=da')
+      .flush([{ id: 8, descs: [{ lang: 'da', name: 'Lystønde' }] }]);
+    await fixture.whenStable();
+    fixture.detectChanges();
+    expect(text()).toContain('Lystønde');
+    expect(text()).not.toContain('Light buoy');
   });
 });

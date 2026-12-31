@@ -1,6 +1,6 @@
 import { Component, signal } from '@angular/core';
 import { provideHttpClient } from '@angular/common/http';
-import { provideHttpClientTesting } from '@angular/common/http/testing';
+import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { form, FormField, pattern, required } from '@angular/forms/signals';
 import { By } from '@angular/platform-browser';
@@ -136,5 +136,85 @@ describe('ScriptResourcesField (multiple mode)', () => {
     input.dispatchEvent(new Event('input'));
     fixture.detectChanges();
     expect(fixture.componentInstance.form.path().value()).toEqual(['changed.ftl']);
+  });
+});
+
+describe('ScriptResourcesField: a path no template or script has', () => {
+  const UNKNOWN = 'admin.scriptResources.field.unknownPath';
+
+  function type(fixture: ComponentFixture<unknown>, index: number, value: string): void {
+    const input = (fixture.nativeElement as HTMLElement).querySelectorAll('input')[index];
+    input.value = value;
+    input.dispatchEvent(new Event('input'));
+    fixture.detectChanges();
+  }
+
+  async function answerCatalog(fixture: ComponentFixture<unknown>): Promise<void> {
+    TestBed.inject(HttpTestingController)
+      .expectOne('/rest/script-resources/all')
+      .flush([
+        { id: 1, type: 'FM', path: 'templates/mail.ftl', content: '' },
+        { id: 2, type: 'JS', path: 'templates/tools.js', content: '' },
+      ]);
+    await fixture.whenStable();
+    fixture.detectChanges();
+  }
+
+  it('asks for the catalog only once there is a path to look for', () => {
+    configure();
+    const fixture = TestBed.createComponent(SingleHost);
+    fixture.detectChanges();
+    TestBed.inject(HttpTestingController).expectNone(() => true);
+  });
+
+  it('says so under the field, keeps the value and stops saying it when the path is right', async () => {
+    configure();
+    const fixture = TestBed.createComponent(SingleHost);
+    fixture.detectChanges();
+    const el = fixture.nativeElement as HTMLElement;
+    type(fixture, 0, 'templates/mial.ftl');
+    // Nothing is said before the catalog is known.
+    expect(el.textContent).not.toContain(UNKNOWN);
+    await answerCatalog(fixture);
+
+    expect(el.textContent).toContain(UNKNOWN);
+    const input = el.querySelector('input')!;
+    expect(el.querySelector(`#${input.getAttribute('aria-describedby')}`)?.textContent).toContain(
+      UNKNOWN,
+    );
+    // A word, not a refusal: a list may be set up before its template is made.
+    expect(fixture.componentInstance.form.path().value()).toBe('templates/mial.ftl');
+    expect(fixture.componentInstance.form.path().valid()).toBe(true);
+
+    // The server finds a path whatever the case it is written in.
+    type(fixture, 0, 'Templates/Mail.ftl');
+    expect(el.textContent).not.toContain(UNKNOWN);
+    expect(input.getAttribute('aria-describedby')).toBeNull();
+  });
+
+  it('marks only the rows whose path is unknown, a stored one too', async () => {
+    configure();
+    const fixture = TestBed.createComponent(MultipleHost);
+    fixture.componentInstance.form.path().value.set(['templates/tools.js', 'gone.ftl', '']);
+    fixture.detectChanges();
+    await answerCatalog(fixture);
+
+    const described = [...(fixture.nativeElement as HTMLElement).querySelectorAll('input')].map(
+      (input) => input.hasAttribute('aria-describedby'),
+    );
+    expect(described).toEqual([false, true, false]);
+  });
+
+  it('says nothing when the catalog cannot be read', async () => {
+    configure();
+    const fixture = TestBed.createComponent(SingleHost);
+    fixture.detectChanges();
+    type(fixture, 0, 'gone.ftl');
+    TestBed.inject(HttpTestingController)
+      .expectOne('/rest/script-resources/all')
+      .flush('', { status: 403, statusText: 'Forbidden' });
+    await fixture.whenStable();
+    fixture.detectChanges();
+    expect((fixture.nativeElement as HTMLElement).textContent).not.toContain(UNKNOWN);
   });
 });

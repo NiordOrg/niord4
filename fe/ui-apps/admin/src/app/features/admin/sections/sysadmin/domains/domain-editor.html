@@ -118,6 +118,8 @@
             [formField]="form.lat"
             [placeholder]="'admin.domains.field.lat' | transloco"
             [attr.aria-label]="'admin.domains.field.lat' | transloco"
+            [attr.aria-invalid]="latInvalid() || null"
+            [attr.aria-describedby]="latInvalid() ? 'domain-lat-error' : null"
           />
           <input
             id="domain-lon"
@@ -127,6 +129,8 @@
             [formField]="form.lon"
             [placeholder]="'admin.domains.field.lon' | transloco"
             [attr.aria-label]="'admin.domains.field.lon' | transloco"
+            [attr.aria-invalid]="lonInvalid() || null"
+            [attr.aria-describedby]="lonInvalid() ? 'domain-lon-error' : null"
           />
           <!-- The 3–15 bounds come from the form schema; [formField] reflects them onto the input. -->
           <input
@@ -139,6 +143,16 @@
             [attr.aria-label]="'admin.domains.field.zoom' | transloco"
           />
         </div>
+        @if (latInvalid()) {
+          <p id="domain-lat-error" class="text-xs text-danger" role="alert">
+            {{ 'common.position.latitudeInvalid' | transloco }}
+          </p>
+        }
+        @if (lonInvalid()) {
+          <p id="domain-lon-error" class="text-xs text-danger" role="alert">
+            {{ 'common.position.longitudeInvalid' | transloco }}
+          </p>
+        }
       </div>
 
       <div class="flex flex-col gap-1">

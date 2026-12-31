@@ -1,3 +1,5 @@
+import { provideHttpClient } from '@angular/common/http';
+import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { Component, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { form } from '@angular/forms/signals';
@@ -59,6 +61,8 @@ function setup() {
   TestBed.configureTestingModule({
     providers: [
       provideTestTransloco(),
+      provideHttpClient(),
+      provideHttpClientTesting(),
       { provide: APP_CONFIG, useValue: { apiBaseUrl: '/rest' } },
       EditorFacade,
       EditorFieldsService,
@@ -97,7 +101,7 @@ function setup() {
   const host = fixture.componentInstance;
   const child = fixture.debugElement.query(By.directive(AreasVicinityField))
     .componentInstance as unknown as AreasHandle;
-  return { fixture, host, facade, fields, api, child };
+  return { fixture, host, facade, fields, api, child, language };
 }
 
 const draft: Message = {
@@ -154,20 +158,50 @@ describe('AreasVicinityField', () => {
     expect(api.adjustEditableMessage).toHaveBeenCalledTimes(1);
   });
 
-  it('shows the primary desc vicinity (descs[0]) in the collapsed summary, not the UI-language desc', () => {
-    const { fixture, facade } = setup();
+  it('shows the vicinity in the interface language in the closed row, and follows a switch', () => {
+    const { fixture, facade, language } = setup();
     facade.applyLoaded({
       ...draft,
       descs: [
-        { lang: 'da', vicinity: 'Primary DA vicinity' },
-        { lang: 'en', vicinity: 'Secondary EN vicinity' },
+        { lang: 'da', vicinity: 'Danish vicinity' },
+        { lang: 'en', vicinity: 'English vicinity' },
       ],
     });
     fixture.detectChanges();
-    // Current UI language is 'en', but the vicinity summary must read descs[0] (the Danish primary).
-    const text = (fixture.nativeElement as HTMLElement).textContent ?? '';
-    expect(text).toContain('Primary DA vicinity');
-    expect(text).not.toContain('Secondary EN vicinity');
+    const text = () => (fixture.nativeElement as HTMLElement).textContent ?? '';
+    expect(text()).toContain('English vicinity');
+    expect(text()).not.toContain('Danish vicinity');
+
+    language.selectedLanguage.set('da');
+    fixture.detectChanges();
+    expect(text()).toContain('Danish vicinity');
+    expect(text()).not.toContain('English vicinity');
+  });
+
+  it('looks up the name of a just picked area, which holds one language, after a switch', async () => {
+    const { fixture, facade, child, language } = setup();
+    const http = TestBed.inject(HttpTestingController);
+    const text = () => (fixture.nativeElement as HTMLElement).textContent ?? '';
+    facade.applyLoaded(draft);
+    child.onAreasChange([{ id: 5, descs: [{ lang: 'en', name: 'The Sound' }] }]);
+    fixture.detectChanges();
+    expect(text()).toContain('The Sound');
+    http.expectNone(() => true);
+
+    language.selectedLanguage.set('da');
+    fixture.detectChanges();
+    // Until the answer is there the row keeps the name it has.
+    expect(text()).toContain('The Sound');
+    http
+      .expectOne('/rest/areas/search/5?lang=da')
+      .flush([{ id: 5, descs: [{ lang: 'da', name: 'Øresund' }] }]);
+    await fixture.whenStable();
+    fixture.detectChanges();
+
+    expect(text()).toContain('Øresund');
+    expect(text()).not.toContain('The Sound');
+    // Only the row's text: the message keeps what the picker gave it.
+    expect(facade.message()?.areas?.[0]?.descs).toEqual([{ lang: 'en', name: 'The Sound' }]);
   });
 
   it('a blank vicinity input copies another language on focus (checkCopyVicinity)', () => {

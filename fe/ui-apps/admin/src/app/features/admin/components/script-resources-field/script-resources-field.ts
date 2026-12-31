@@ -1,8 +1,11 @@
+import { httpResource } from '@angular/common/http';
 import {
   Component,
   computed,
   effect,
+  inject,
   input,
+  linkedSignal,
   model,
   output,
   signal,
@@ -19,9 +22,15 @@ import {
 import { FormValueControl } from '@angular/forms/signals';
 import { TranslocoPipe } from '@jsverse/transloco';
 
+import { APP_CONFIG } from '../../../../core/config/app-config.token';
 import { Icon } from '../../../../shared/icons/icon';
 import { ScriptResourcePickerPopover } from '../script-resource-picker-popover/script-resource-picker-popover';
-import { ScriptResourceType } from '../../services/api/script-resources-api.service';
+import {
+  type ScriptResource,
+  ScriptResourceType,
+} from '../../services/api/script-resources-api.service';
+
+let noteSeq = 0;
 
 /**
  * Reusable script-resource PATH field — a Signal Forms `FormValueControl` consumed
@@ -39,6 +48,9 @@ import { ScriptResourceType } from '../../services/api/script-resources-api.serv
  * `/sysadmin/script-resources?path=…` in a new tab, where the path is looked up,
  * never created (a query param, not a path segment, so slash-containing resource
  * paths survive the SPA-fallback server).
+ *
+ * A path that no template or script has is said under its input. It is a word and not a refusal,
+ * so the value stays valid: what uses a template may be set up before the template is made.
  */
 @Component({
   selector: 'app-script-resources-field',
@@ -95,6 +107,35 @@ export class ScriptResourcesField implements FormValueControl<string | readonly 
         }
       });
     });
+  }
+
+  /** Prefix of the note under a path, which the input is described by. */
+  protected readonly noteId = `app-script-resources-field-note-${noteSeq++}`;
+
+  // Asked for once there is a path to look for, and kept while the field is on screen: clearing
+  // the last path and typing another does not ask again.
+  private readonly catalogWanted = linkedSignal<boolean, boolean>({
+    source: () => this.enteredPaths().some((path) => path.trim() !== ''),
+    computation: (hasPath, previous) => hasPath || (previous?.value ?? false),
+  });
+  private readonly catalogUrl = `${inject(APP_CONFIG).apiBaseUrl}/script-resources/all`;
+  private readonly catalog = httpResource<readonly Pick<ScriptResource, 'path'>[]>(() =>
+    this.catalogWanted() ? this.catalogUrl : undefined,
+  );
+  private readonly knownPaths = computed(() =>
+    this.catalog.hasValue()
+      ? new Set(this.catalog.value().map((resource) => resource.path?.toLowerCase()))
+      : undefined,
+  );
+
+  private enteredPaths(): readonly string[] {
+    return this.multiple() ? this.paths() : [this.single()];
+  }
+
+  /** Says nothing without the catalog. The server looks a path up whatever its case, so this does. */
+  protected isUnknown(path: string): boolean {
+    const known = this.knownPaths();
+    return known !== undefined && path.trim() !== '' && !known.has(path.toLowerCase());
   }
 
   /** Snapshot of the paths for the template (iteration + length checks). */

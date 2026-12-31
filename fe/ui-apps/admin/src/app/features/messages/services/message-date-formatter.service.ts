@@ -8,6 +8,10 @@ import type { MessageDateColumnType } from '../models/message-date-column-type.m
 export class MessageDateFormatterService {
   private readonly localeFormat = inject(LocaleFormatService);
 
+  /**
+   * "from – to". A start alone is the bare date; an end alone keeps the dash before it, as the bare
+   * date would read as a start.
+   */
   formatDateInterval(interval: DateInterval): string {
     if (!interval.fromDate && !interval.toDate) {
       return '';
@@ -19,7 +23,7 @@ export class MessageDateFormatterService {
     if (from && to) {
       return `${from} – ${to}`;
     }
-    return from || to;
+    return to ? `– ${to}` : from;
   }
 
   formatEventDates(dates: DateInterval[] | undefined): string {

@@ -130,7 +130,8 @@ The attributes of a print report:
 | Template Path
 | The Freemarker template that writes the report's HTML: the path of a template (".ftl") on the
   <<script-resources,Script Resources>> page. The magnifying glass opens a list of the templates to choose from, and
-  the pencil opens the template on the <<script-resources,Script Resources>> page.
+  the pencil opens the template on the <<script-resources,Script Resources>> page. A path that no script resource has
+  is marked _No template or script has this path._, but can be saved.
 
 | Domains
 | The domains the report is offered in. Leave it empty to offer the report in every domain.

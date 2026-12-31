@@ -44,20 +44,20 @@ image::ChartsEditPage.png[The Edit Chart drawer, 324]
   one inactive.
 
 | International number
-| The international number of the chart, when it has one.
+| The international number of the chart, when it has one: a whole number.
 
 | Name
 | The name of the chart.
 
 | Scale
-| The scale of the chart, written after "1:". It can be used to sort the charts of a message.
+| The scale of the chart, written after "1:": a whole number of 1 or more. It can be used to sort the charts of a message.
 
 | Horizontal datum
 | The horizontal datum of the chart, _WGS84_ for a new chart. Niord does not use it otherwise.
 |===
 
 *Save Chart* saves the chart and closes the drawer; it can be clicked once you have changed
-something and the chart has a number. *Cancel* closes the drawer without saving.
+something, the chart has a number, and no field says that its number is not right. *Cancel* closes the drawer without saving.
 
 [#chart-extent]
 ==== Chart Extent

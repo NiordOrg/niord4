@@ -39,6 +39,9 @@ interface WallClock {
 @Component({
   selector: 'app-date-time-field',
   imports: [DatePicker, TimeField],
+  // The bases are what the texts need: a date with its clear button or without, and the 12-hour
+  // hint of an empty time. In a narrow field the time gives way first, down to what a time needs,
+  // so that the date is the last to be cut.
   template: `
     <div
       class="flex items-center gap-2"
@@ -46,7 +49,9 @@ interface WallClock {
       [attr.aria-disabled]="zoneMissing() ? 'true' : null"
     >
       <app-date-picker
-        class="min-w-0 flex-1"
+        class="min-w-0 shrink grow"
+        [class.basis-35]="!showClear()"
+        [class.basis-40]="showClear()"
         [value]="value()"
         (valueChange)="onDateChange($event)"
         [disabled]="disabled()"
@@ -59,7 +64,7 @@ interface WallClock {
         [clearLabel]="clearLabel()"
       />
       <app-time-field
-        class="w-28 shrink-0"
+        class="min-w-28 shrink-[999] basis-34"
         [value]="timeValue()"
         (valueChange)="onTimeChange($event)"
         [disabled]="isDisabled()"

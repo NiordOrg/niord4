@@ -104,7 +104,14 @@
                 type="number"
                 step="any"
                 [formField]="form.originLatitude"
+                [attr.aria-invalid]="originLatitudeInvalid() || null"
+                [attr.aria-describedby]="originLatitudeInvalid() ? 'area-origin-lat-error' : null"
               />
+              @if (originLatitudeInvalid()) {
+                <p id="area-origin-lat-error" class="text-xs text-danger" role="alert">
+                  {{ 'common.position.latitudeInvalid' | transloco }}
+                </p>
+              }
             </div>
             <div class="flex flex-col gap-1">
               <label for="area-origin-lon" class="text-sm font-medium text-fg-title">
@@ -116,7 +123,14 @@
                 type="number"
                 step="any"
                 [formField]="form.originLongitude"
+                [attr.aria-invalid]="originLongitudeInvalid() || null"
+                [attr.aria-describedby]="originLongitudeInvalid() ? 'area-origin-lon-error' : null"
               />
+              @if (originLongitudeInvalid()) {
+                <p id="area-origin-lon-error" class="text-xs text-danger" role="alert">
+                  {{ 'common.position.longitudeInvalid' | transloco }}
+                </p>
+              }
             </div>
             <div class="flex flex-col gap-1">
               <label for="area-origin-angle" class="text-sm font-medium text-fg-title">
@@ -148,7 +162,7 @@
           </app-ol-map>
           @if (!hasExtent()) {
             <span
-              class="pointer-events-none absolute inset-x-0 top-2 text-center text-xs text-fg-muted"
+              class="pointer-events-none absolute inset-x-2 top-1/2 -translate-y-1/2 text-center text-xs text-fg-muted"
             >
               {{ 'admin.areas.editor.extent.none' | transloco }}
             </span>

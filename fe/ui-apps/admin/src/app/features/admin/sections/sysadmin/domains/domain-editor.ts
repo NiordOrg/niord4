@@ -10,12 +10,13 @@ import {
   untracked,
   viewChild,
 } from '@angular/core';
-import { disabled, form, FormField, max, min, required } from '@angular/forms/signals';
+import { disabled, form, FormField, max, min, required, validate } from '@angular/forms/signals';
 import { TranslocoPipe, TranslocoService } from '@jsverse/transloco';
 
 import { LanguageService } from '../../../../../core/main-shell/services/language.service';
 import { NotificationService } from '../../../../../core/notifications/notification.service';
 import { Drawer } from '../../../../../shared/components/drawer/drawer';
+import { latitudeError, longitudeError } from '../../../../../shared/forms/position-limits';
 import { Select } from '../../../../../shared/forms/select/select';
 import { timeZoneOptions } from '../../../../../shared/utils/time-zone-options';
 import { AreasField } from '../../../../messages/components/areas-field/areas-field';
@@ -116,7 +117,12 @@ export class DomainEditor {
     required(path.timeZone);
     min(path.zoomLevel, ZOOM_MIN);
     max(path.zoomLevel, ZOOM_MAX);
+    validate(path.lat, ({ value }) => latitudeError(value()));
+    validate(path.lon, ({ value }) => longitudeError(value()));
   });
+
+  protected readonly latInvalid = computed(() => this.form.lat().invalid());
+  protected readonly lonInvalid = computed(() => this.form.lon().invalid());
 
   /**
    * Net change against the opened values. Signal Forms' `dirty` tracks user

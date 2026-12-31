@@ -276,6 +276,24 @@ describe('EditForm', () => {
     expect(view.form.followUpDate().disabled()).toBe(false);
   });
 
+  it('opens the referenced message from the read-only view', () => {
+    const { view, fixture, facade } = setup();
+    facade.applyLoaded({ ...draft, status: 'PUBLISHED' });
+    TestBed.tick();
+    fixture.detectChanges();
+    expect(view.readOnly()).toBe(true);
+
+    const link = (fixture.nativeElement as HTMLElement).querySelector<HTMLElement>(
+      'app-message-details-renderer .reference-link',
+    );
+    link!.click();
+
+    expect(TestBed.inject(MessageDetailsDialogService).open).toHaveBeenCalledExactlyOnceWith(
+      'NW-100',
+      ['NW-100'],
+    );
+  });
+
   it('gates the publication field on showField(publication)', () => {
     const { fixture, facade } = setup();
     const host = fixture.nativeElement as HTMLElement;

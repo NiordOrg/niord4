@@ -3,13 +3,13 @@ import { Router } from '@angular/router';
 import { TranslocoPipe } from '@jsverse/transloco';
 
 import { DomainFacade } from '../../../../../core/domain/facades/domain.facade';
-import { LanguageService } from '../../../../../core/main-shell/services/language.service';
 import { Icon } from '../../../../../shared/icons/icon';
 import { CategoriesField } from '../../../../messages/components/categories-field/categories-field';
 import type { CategoryRef } from '../../../../messages/models/messages-filter-params.model';
 import { EditorFacade } from '../../../services/editor-facade';
 import { EditorFieldsService } from '../../../services/editor-fields.service';
 import { TemplateExecutionSeedStore } from '../../../services/template-execution-seed-store';
+import { entityNamesInLanguage } from '../../../util/entity-names.util';
 import { EditorFieldRow } from '../../editor-field-row/editor-field-row';
 
 /**
@@ -62,7 +62,6 @@ import { EditorFieldRow } from '../../editor-field-row/editor-field-row';
 export class CategoriesFieldRow {
   protected readonly facade = inject(EditorFacade);
   protected readonly fields = inject(EditorFieldsService);
-  private readonly language = inject(LanguageService);
   private readonly domain = inject(DomainFacade);
   private readonly router = inject(Router);
   private readonly seedStore = inject(TemplateExecutionSeedStore);
@@ -79,16 +78,9 @@ export class CategoriesFieldRow {
     () => this.domain.sessionDomain()?.domainId ?? null,
   );
 
-  protected readonly categoryNames = computed<string>(() => {
-    const lang = this.language.selectedLanguage();
-    return this.categories()
-      .map((category) => {
-        const descs = category.descs ?? [];
-        return (descs.find((entry) => entry.lang === lang) ?? descs[0])?.name ?? '';
-      })
-      .filter((name) => name.length > 0)
-      .join(', ');
-  });
+  protected readonly categoryNames = entityNamesInLanguage('/categories/search', () =>
+    this.categories(),
+  );
 
   protected onCategoriesChange(categories: readonly CategoryRef[]): void {
     this.facade.setCategories(categories);

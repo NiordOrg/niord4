@@ -31,6 +31,7 @@ import {
   LengthCounter,
   lengthErrorAny,
 } from '../../../../../shared/forms/length-counter/length-counter';
+import { latitudeError, longitudeError } from '../../../../../shared/forms/position-limits';
 import { Icon } from '../../../../../shared/icons/icon';
 import {
   emptyFeatureCollection,
@@ -133,9 +134,18 @@ export class AreaEditor {
     // ERR7. A name longer than its column keeps Save back; the counter under
     // the field says by how much.
     validate(path.names, ({ value }) => lengthErrorAny(value(), NAME_MAX));
+    // Only while the origin is shown and sent: a hidden value must not hold Save back.
+    validate(path.originLatitude, ({ value }) =>
+      this.showOrigin() ? latitudeError(value()) : null,
+    );
+    validate(path.originLongitude, ({ value }) =>
+      this.showOrigin() ? longitudeError(value()) : null,
+    );
   });
 
   protected readonly nameMax = NAME_MAX;
+  protected readonly originLatitudeInvalid = computed(() => this.form.originLatitude().invalid());
+  protected readonly originLongitudeInvalid = computed(() => this.form.originLongitude().invalid());
 
   /** The per-language names (dynamic keys aren't addressable as Signal-Forms fields — managed here). */
   protected readonly names = computed(() => this.formModel().names);

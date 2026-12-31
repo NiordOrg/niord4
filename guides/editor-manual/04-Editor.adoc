@@ -141,7 +141,8 @@ On the _Edit_ tab, when the browser window is 1080 pixels wide or narrower, the 
 To the right of the fields, the _Live preview_ shows the message as it will be printed and shown
 to readers, and it changes as you type. The language buttons above it (such as _EN_) choose which
 language version it shows. Click a part of the preview, such as its references or its details, to
-open the matching field on the left.
+open the matching field on the left. The ID of a message it refers to is a link, as it is wherever
+Niord shows a message to you: click the ID to read that message.
 
 image::EditorLivePreview.png[The live preview with the message's status above it, 279]
 
@@ -367,7 +368,7 @@ The _Dates_ field holds the dates that rule when the message is in force:
   follow-up dates in the Messages list, which marks a message whose follow-up date has passed (see
   <<messages,Messages>>).
 
-The closed row shows the publish dates and, when the message has a follow-up date, that date with
+The closed row shows the publish dates, with a dash before a publish-to date that stands alone, and, when the message has a follow-up date, that date with
 the number of days until it, such as _in 43 days_. From the follow-up day itself the follow-up date
 is shown in red, and the row counts the days since instead: _today_, _yesterday_, _3 days ago_. A
 message with a follow-up date and no publish dates shows _No publish dates_ before it.
@@ -991,6 +992,7 @@ once publishes a _cancellation warning_ in the same series:
 
 You cannot turn this off. The dialog says when one will be published, and the cancellation warning
 cannot be changed afterwards: the editor shows it with a note that says so, and offers no _Copy_.
+While the cancellation warning is published, the note also tells you to cancel it to retire it.
 Cancelling a cancellation warning publishes no further warning, nor does a message cancelled with
 *Also cancel the referenced messages* (<<publish-message>>). To find cancellation warnings, pick
 _Cancellation warnings_ in the Type filter of the Messages page (<<type-filter>>); cancel one there

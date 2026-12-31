@@ -72,7 +72,8 @@ The fields of an area:
 
 | Origin latitude, Origin longitude, Origin angle
 | The centre and the starting bearing of a _Clockwise_ or _Counter-clockwise_ sorting. The fields
-  are shown only for those two.
+  are shown only for those two. The latitude must be from -90 to 90 and the longitude from -180 to
+  180, in degrees; otherwise the field says so and the area cannot be saved.
 
 | Extent
 | The geographical extent of the area; see <<extent-editor-field>>.

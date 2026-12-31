@@ -22,7 +22,7 @@ describe('SafetynetView', () => {
   it('renders priority + areaName', () => {
     const fixture = setup({ ...base, priority: 'URGENCY', areaName: 'METAREA III' });
     const text: string = fixture.nativeElement.textContent;
-    expect(text).toContain('URGENCY');
+    expect(text).toContain('editor.promulgation.priority.URGENCY');
     expect(text).toContain('METAREA III');
   });
 

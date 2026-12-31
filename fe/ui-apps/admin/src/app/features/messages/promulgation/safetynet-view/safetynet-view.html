@@ -1,7 +1,10 @@
 @let p = promulgation();
 <div class="text-xs my-1">
   <span>{{ 'messages.promulgation.priority' | transloco }}</span
-  >: {{ p.priority }}
+  >:
+  @if (p.priority) {
+    {{ 'editor.promulgation.priority.' + p.priority | transloco }}
+  }
   @if (p.areaName) {
     <span class="ml-2">{{ 'messages.promulgation.area' | transloco }}:</span>
     <span class="ml-1">{{ p.areaName }}</span>

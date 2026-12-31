@@ -8,6 +8,7 @@ import { Card } from '../../../../shared/components/card/card';
 import { ProgressBar } from '../../../../shared/components/progress-bar/progress-bar';
 import { Icon } from '../../../../shared/icons/icon';
 import { MessageDetailsRenderer } from '../../../messages/components/message-details-renderer/message-details-renderer';
+import { MessageDetailsDialogService } from '../../../messages/services/message-details-dialog.service';
 import { EditorViewHeader } from '../../components/editor-view-header/editor-view-header';
 import { MessageIssuesPanel } from '../../components/message-issues-panel/message-issues-panel';
 import { StatusActionPanel } from '../../components/status-action-panel/status-action-panel';
@@ -107,6 +108,7 @@ import { LanguageFlag } from '../../../../shared/components/language-flag/langua
               [message]="message"
               [language]="previewLang()"
               [showPromulgation]="true"
+              (referenceClicked)="openReference($event)"
             />
           </app-card>
           <div class="flex w-full shrink-0 flex-col gap-4 md:w-80">
@@ -114,7 +116,10 @@ import { LanguageFlag } from '../../../../shared/components/language-flag/langua
               <app-status-action-panel />
             </app-card>
             <app-card [header]="'editor.status.publications.title' | transloco" [padded]="false">
-              <app-message-issues-panel [messageUid]="message.id" />
+              <app-message-issues-panel
+                [messageUid]="message.id"
+                [messageStatus]="message.status"
+              />
             </app-card>
           </div>
         </div>
@@ -130,6 +135,7 @@ import { LanguageFlag } from '../../../../shared/components/language-flag/langua
 export class EditorStatusPage {
   private readonly route = inject(ActivatedRoute);
   private readonly language = inject(LanguageService);
+  private readonly detailsDialog = inject(MessageDetailsDialogService);
   protected readonly facade = inject(EditorFacade);
 
   /** Configured model languages — one preview pill each (flag + code), scales to N languages. */
@@ -148,5 +154,9 @@ export class EditorStatusPage {
       const id = this.params().get('id') ?? undefined;
       untracked(() => this.facade.loadExisting(id));
     });
+  }
+
+  protected openReference(messageId: string): void {
+    this.detailsDialog.open(messageId, [messageId]);
   }
 }

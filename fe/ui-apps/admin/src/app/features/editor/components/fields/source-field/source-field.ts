@@ -2,6 +2,7 @@ import { Component, computed, inject, input, signal } from '@angular/core';
 import { TranslocoPipe } from '@jsverse/transloco';
 import type { FieldTree } from '@angular/forms/signals';
 
+import { LanguageService } from '../../../../../core/main-shell/services/language.service';
 import { Icon } from '../../../../../shared/icons/icon';
 import {
   LocalizedInputs,
@@ -9,6 +10,7 @@ import {
 } from '../../../../../shared/forms/localized-inputs/localized-inputs';
 import { EditorFacade } from '../../../services/editor-facade';
 import { EditorFieldsService } from '../../../services/editor-fields.service';
+import { MessageDescService } from '../../../services/message-desc.service';
 import { EditorFieldRow } from '../../editor-field-row/editor-field-row';
 import { SourcePickerDialog } from '../../source-picker-dialog/source-picker-dialog';
 
@@ -64,16 +66,18 @@ export class SourceField {
 
   protected readonly facade = inject(EditorFacade);
   protected readonly fields = inject(EditorFieldsService);
+  private readonly language = inject(LanguageService);
+  private readonly desc = inject(MessageDescService);
 
   protected readonly dialogVisible = signal(false);
 
   protected readonly sourcesControl = computed(() => this.sourcesField()());
 
-  // The collapsed viewer shows the PRIMARY desc (`descs[0]`) for this message-authored content —
-  // not the current-UI-language desc (which is the convention only for catalog entity names like
-  // area/category names).
+  // The closed row shows the interface language's source, as the Title and Subject rows do.
   protected readonly primarySource = computed<string>(
-    () => this.facade.message()?.descs?.[0]?.source ?? '',
+    () =>
+      this.desc.descForLangOrDefault(this.facade.message()?.descs, this.language.selectedLanguage())
+        ?.source ?? '',
   );
 
   protected onSourceInput({ lang, value }: LocalizedValueInput): void {
