@@ -992,6 +992,11 @@ instead of a silent revert.
   none of their fields, they follow the issue to its new version. After a refusal the fields nobody typed in
   take the stored values, and the fields both have changed are named, so a second save replaces only what the
   screen has said it will.
+- **The _Edit_ drawer of a one-off does the same after a refused save or upload.** It reads the publication
+  again before it says anything: its languages, its status and the fields nobody changed in the drawer follow
+  the stored ones, and so does the citation channel once the publication is published. Where that
+  read fails, the drawer says that the other change is not shown. The page or the list behind the drawer
+  reads the publication again when the drawer closes.
 - **An issue's version also moves when its child rows change** — a curation forces it — so two curators on
   one open issue collide instead of one silently replacing the other's decision in a list neither re-reads.
 

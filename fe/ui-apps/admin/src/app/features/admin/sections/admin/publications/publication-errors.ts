@@ -6,17 +6,18 @@ import type { SeriesFieldError } from '../../../services/api/publication-series-
  * Named here rather than spelled out at each of the call sites: a refusal whose
  * handling is "show it AND re-read the row" is one a caller can only get right
  * by recognising the code, and a code recognised by a string literal in five
- * places is one that goes wrong in the sixth. The pages re-read what they show;
- * the two editors re-read only the base under the typed values, and say so
- * (`STALE_NOT_SHOWN_KEY`).
+ * places is one that goes wrong in the sixth. The pages and the one-off editor
+ * re-read what they show; the series editor re-reads only the base under the
+ * typed values, and says so (`STALE_NOT_SHOWN_KEY`).
  */
 export const STALE_VERSION = 'STALE_VERSION';
 
 /**
- * What the two editors (series and one-off) say on `STALE_VERSION`.
+ * What the series editor says on `STALE_VERSION`, and the one-off editor where
+ * the publication could not be read again.
  *
- * Not the shared sentence ("it has been reloaded — check what moved"): an
- * editor re-reads what it saves against under the typed values, so the other admin's
+ * Not the shared sentence ("it has been reloaded — check what moved"): the
+ * series editor re-reads what it saves against under the typed values, so the other admin's
  * change is not shown, and the next Save carries the new revision and writes the
  * typed values over it in every field the form owns (last write wins). The
  * sentence says exactly that, and how to see the change: reload the page.
@@ -212,9 +213,9 @@ const CODE_KEYS: Readonly<Record<string, string>> = {
   // button again is exactly the wrong response — what is wanted is to see what
   // moved underneath and decide whether the edit still applies. The pages that
   // answer it with this sentence (the issue page, the series page) refetch what
-  // they show, so it can say "it has been reloaded" and mean it. The two
-  // editors (series and one-off) do NOT: they re-read only the base under the
-  // typed values, so they say STALE_NOT_SHOWN_KEY instead.
+  // they show, so it can say "it has been reloaded" and mean it, and so does the
+  // one-off editor. The series editor does NOT: it re-reads only the base under
+  // the typed values, so it says STALE_NOT_SHOWN_KEY instead.
   [STALE_VERSION]: 'admin.publications.error.staleVersion',
 
   // Curation. Every one of these names a mistake with an obvious next step, and

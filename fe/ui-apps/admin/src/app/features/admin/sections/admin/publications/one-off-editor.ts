@@ -8,7 +8,6 @@ import {
   output,
   signal,
   untracked,
-  type WritableSignal,
 } from '@angular/core';
 import { toObservable } from '@angular/core/rxjs-interop';
 import { disabled, form, FormField, required } from '@angular/forms/signals';
@@ -48,6 +47,7 @@ import {
 } from '../../../services/api/publication-series-api.service';
 import { RefusalNoticeService } from '../../../services/refusal-notice.service';
 import { PublicationAvailabilityField } from './availability-field';
+import { differing, type FieldTexts } from './field-texts';
 import { fileCount, filePlaces, languageTag } from './file-holder';
 import {
   STALE_NOT_SHOWN_KEY,
@@ -89,6 +89,19 @@ import {
 
 /** The width of a publication's name column: varchar(255). */
 const NAME_MAX = 255;
+
+/** The texts of a language that the drawer has a box for. */
+const DESC_FIELDS = ['name', 'fileNamePattern', 'messageReferenceFormat'] as const;
+
+/** The labels the drawer does not share with the series editor, by the field they stand over. */
+const OWN_LABELS: Readonly<Record<string, string>> = {
+  name: 'admin.publications.oneOff.name',
+  contentMode: 'admin.publications.oneOff.type',
+  link: 'admin.publications.oneOff.link',
+  categoryId: 'admin.publications.oneOff.category',
+  availability: 'admin.publications.availability.title',
+  sortOrder: 'admin.publications.oneOff.sortOrder',
+};
 
 /** What the editor was opened for: a blank one, or an existing publication. */
 export type OneOffEditorModel =
@@ -217,6 +230,12 @@ export class OneOffEditor {
   readonly model = input<OneOffEditorModel | undefined>(undefined);
   readonly closed = output<void>();
   readonly saved = output<void>();
+  /**
+   * What the host shows of the publication is out of date: somebody else changed it.
+   *
+   * Told when the drawer closes, as the drawer itself has read the change by then.
+   */
+  readonly outdated = output<void>();
   /**
    * The drawer has finished sliding out.
    *
@@ -691,6 +710,85 @@ export class OneOffEditor {
     ]);
   }
 
+  /** What the fields would hold for the publication as it was read last. */
+  private readonly storedFields = computed<FieldTexts>(() => {
+    const series = this.base();
+    const languages = this.languages();
+    return this.fieldTexts(
+      toFormModel(series),
+      toDescModels(series, languages),
+      series.criteria,
+      toReportParamRows(series),
+      toAvailableDomainIds(series),
+      this.storedLinks(),
+    );
+  });
+
+  /** What they hold now. */
+  private readonly shownFields = computed<FieldTexts>(() => {
+    const changedLinks = this.changedLinks().map(({ lang, value }) => [lang, value ?? '']);
+    return this.fieldTexts(
+      this.value(),
+      this.descs(),
+      this.criteria(),
+      this.reportParams(),
+      this.availableDomainIds(),
+      { ...this.storedLinks(), ...(Object.fromEntries(changedLinks) as Record<string, string>) },
+    );
+  });
+
+  /**
+   * Everything the drawer writes, one text per field on the screen.
+   *
+   * Keyed by the field, with its language after a colon where it has one box per
+   * language: those the publication is written in. The languages are no field: the
+   * drawer has no control for them, so they are always the stored ones.
+   */
+  private fieldTexts(
+    { availability, ...value }: SeriesFormModel,
+    descs: DescModels,
+    criteria: IssueCriteria | undefined,
+    reportParams: readonly ReportParamRow[],
+    availableDomainIds: readonly string[],
+    links: Readonly<Record<string, string>>,
+  ): FieldTexts {
+    const texts: Record<string, string> = {};
+    for (const [key, held] of Object.entries(value)) {
+      texts[key] = JSON.stringify(held) ?? '';
+    }
+    // One control: the list counts under one of its choices alone.
+    texts['availability'] = JSON.stringify([
+      availability,
+      availability === 'SELECTED_DOMAINS' ? [...availableDomainIds].sort() : [],
+    ]);
+    texts['criteria'] = JSON.stringify(criteria) ?? '';
+    texts['reportParams'] = JSON.stringify(reportParams);
+    for (const lang of this.languages()) {
+      for (const field of DESC_FIELDS) {
+        texts[`${field}:${lang}`] = descs[lang]?.[field].trim() ?? '';
+      }
+      texts[`link:${lang}`] = links[lang] ?? '';
+    }
+    return texts;
+  }
+
+  /** The fields somebody else changed as well, whose typed value was kept. */
+  private readonly changedByBoth = signal<readonly string[]>([]);
+
+  /** Those fields by name, for as long as a save would replace the other change. */
+  protected readonly bothChanged = computed(() => {
+    // Read so a language switch names them again: the lookup is not itself a signal.
+    this.language.selectedLanguage();
+    const changed = differing(this.storedFields(), this.shownFields());
+    return this.changedByBoth()
+      .filter((field) => changed.includes(field))
+      .map((field) => {
+        const [name, lang] = field.split(':');
+        return this.labelText(OWN_LABELS[name] ?? `admin.publications.series.field.${name}`, lang);
+      })
+      .join(', ');
+  });
+
   /**
    * Report parameters that repeat a value the issue supplies.
    *
@@ -876,6 +974,8 @@ export class OneOffEditor {
   }
 
   private seed(model: OneOffEditorModel): void {
+    this.hostOutdated = false;
+    this.changedByBoth.set([]);
     const languages = this.installationLanguages();
     this.languages.set(languages);
 
@@ -940,25 +1040,127 @@ export class OneOffEditor {
   }
 
   /**
-   * Put the publication as it is now under what is on screen.
+   * Bring the drawer on to the publication as it is now.
    *
-   * The form keeps its values, and what counts as changed is measured from the
-   * new ones: the next save carries the revisions the server will accept.
+   * The fields nobody changed here take the stored values, the others keep what
+   * is on screen, and what counts as changed is measured from the stored ones: the
+   * next save carries the revisions the server will accept. A field somebody else
+   * changed as well is remembered, to be named while a save would replace that.
+   * A field that is locked by now takes the stored value too.
    */
   private rebase(publication: OneOffPublication): void {
-    const onScreen = [
-      [this.languages, this.languages()],
-      [this.value, this.value()],
-      [this.descs, this.descs()],
-      [this.criteria, this.criteria()],
-      [this.reportParams, this.reportParams()],
-      [this.availableDomainIds, this.availableDomainIds()],
-      [this.typedLinks, this.typedLinks()],
-    ] as [WritableSignal<unknown>, unknown][];
+    const before = this.storedFields();
+    const kept = new Set(differing(before, this.shownFields()));
+    const shown = {
+      value: this.value(),
+      descs: this.descs(),
+      criteria: this.criteria(),
+      reportParams: this.reportParams(),
+      availableDomainIds: this.availableDomainIds(),
+      typedLinks: this.typedLinks(),
+    };
+
     this.fill(publication);
-    for (const [field, value] of onScreen) {
-      field.set(value);
+    // Published meanwhile: the control is locked, and the server refuses any other value.
+    if (this.messagePublicationLocked()) {
+      kept.delete('messagePublication');
     }
+    const moved = differing(before, this.storedFields());
+    this.changedByBoth.update((both) => [
+      ...new Set([...both, ...moved.filter((field) => kept.has(field))]),
+    ]);
+
+    this.value.update((stored) => ({
+      ...stored,
+      ...Object.fromEntries(Object.entries(shown.value).filter(([key]) => kept.has(key))),
+    }));
+    if (kept.has('availability')) {
+      this.availableDomainIds.set(shown.availableDomainIds);
+    }
+    if (kept.has('criteria')) {
+      this.criteria.set(shown.criteria);
+    }
+    if (kept.has('reportParams')) {
+      this.reportParams.set(shown.reportParams);
+    }
+    // By the languages as they are now: a box that has gone takes its text with it.
+    this.descs.update((stored) => {
+      const descs = { ...stored };
+      for (const lang of this.languages()) {
+        for (const field of DESC_FIELDS) {
+          if (kept.has(`${field}:${lang}`)) {
+            descs[lang] = { ...descs[lang], [field]: shown.descs[lang][field] };
+          }
+        }
+      }
+      return descs;
+    });
+    const boxes = this.linkLanguages();
+    this.typedLinks.set(
+      Object.fromEntries(
+        Object.entries(shown.typedLinks).filter(
+          ([lang]) => kept.has(`link:${lang}`) && boxes.includes(lang),
+        ),
+      ),
+    );
+  }
+
+  /** Whether the host still shows the publication as it was before somebody else changed it. */
+  private hostOutdated = false;
+
+  /** Close, and have the host read again what it shows if that is out of date. */
+  protected close(): void {
+    if (this.hostOutdated) {
+      this.hostOutdated = false;
+      this.outdated.emit();
+    }
+    this.closed.emit();
+  }
+
+  /**
+   * A write refused because the publication has moved on: show it as it is now, and say so.
+   *
+   * It is said once the publication has been read again, as only that tells whether
+   * the two changed the same field. Where it could not be read, the other change is
+   * not on the screen, and that is what is said.
+   */
+  private refusedAsBehind(model: OneOffEditorModel, series: PublicationSeries): void {
+    const reloaded = { key: 'admin.publications.error.staleVersion' };
+    const isOpen = () => this.model() === model;
+    if (!isOpen()) {
+      // Closed before the answer: the host is all there is to bring up to date.
+      this.outdated.emit();
+      this.refusals.error(reloaded, this.publicationName(series));
+      return;
+    }
+    this.hostOutdated = true;
+    let text: { key: string; params?: Record<string, unknown> } = { key: STALE_NOT_SHOWN_KEY };
+    this.storedRead = this.api
+      .get(series.seriesId)
+      .pipe(
+        // Also when the drawer is closed before the answer; the host then reads it again.
+        finalize(() => {
+          if (isOpen()) {
+            this.saving.set(false);
+            this.uploading.set(false);
+            this.refusals.error(text, undefined);
+          } else {
+            this.refusals.error(reloaded, this.publicationName(series));
+          }
+        }),
+      )
+      .subscribe({
+        next: (fresh) => {
+          this.rebase(fresh);
+          const fields = this.bothChanged();
+          text = fields
+            ? { key: 'admin.publications.error.bothChanged', params: { fields } }
+            : reloaded;
+        },
+        // Named once, by the notice. A second one about a read nobody asked for
+        // says nothing an admin can act on.
+        error: () => undefined,
+      });
   }
 
   // --------------------------------------------------------------- the file
@@ -982,6 +1184,7 @@ export class OneOffEditor {
     // control reports no change when the selection is identical.
     input.value = '';
     const model = this.model();
+    const uploadedTo = model?.mode === 'edit' ? model : undefined;
     const version = this.stored()?.issueVersion;
     this.uploading.set(true);
     this.saves.track(this.seriesApi.uploadIssueFile(publicId, lang, file, version)).subscribe({
@@ -998,8 +1201,8 @@ export class OneOffEditor {
       },
       error: (response: unknown) => {
         const open = this.model() === model;
-        if (publicationErrorCode(response) === STALE_VERSION) {
-          this.uploadWasStale(open ? model : undefined);
+        if (publicationErrorCode(response) === STALE_VERSION && uploadedTo) {
+          this.refusedAsBehind(uploadedTo, uploadedTo.publication.series);
           return;
         }
         if (open) {
@@ -1011,43 +1214,6 @@ export class OneOffEditor {
         );
       },
     });
-  }
-
-  /**
-   * An upload refused because the publication has moved on: show it as it is now.
-   *
-   * With nothing typed the whole drawer is read again. Over something typed only
-   * what it is compared with is, and the message says the change is not shown.
-   */
-  private uploadWasStale(open: OneOffEditorModel | undefined): void {
-    let key = STALE_NOT_SHOWN_KEY;
-    const tell = () => this.notifications.error(key);
-    if (open?.mode !== 'edit') {
-      tell();
-      return;
-    }
-    this.storedRead = this.api
-      .get(open.publication.series.seriesId)
-      .pipe(
-        // Also when the drawer is closed before the answer.
-        finalize(() => {
-          if (this.model() === open) {
-            this.uploading.set(false);
-          }
-          tell();
-        }),
-      )
-      .subscribe({
-        next: (fresh) => {
-          if (this.changed()) {
-            this.rebase(fresh);
-          } else {
-            this.fill(fresh);
-            key = 'admin.publications.error.staleVersion';
-          }
-        },
-        error: () => undefined,
-      });
   }
 
   // ----------------------------------------------------------- the rules
@@ -1107,18 +1273,22 @@ export class OneOffEditor {
     if (!label) {
       return error.field;
     }
-    const name = this.transloco.translate(label.key);
     // The key somebody typed into the parameter table, which is the only thing
     // that says WHICH row of it the rule refused over.
     if (label.param) {
-      return `${name} (${label.param})`;
+      return `${this.transloco.translate(label.key)} (${label.param})`;
     }
-    if (!label.lang) {
+    return this.labelText(label.key, label.lang);
+  }
+
+  /** The label of a control, with the language of its box where it has one for each. */
+  private labelText(key: string, lang: string | undefined): string {
+    const name = this.transloco.translate(key);
+    if (!lang) {
       return name;
     }
     const language =
-      this.language.modelLanguages.find((option) => option.value === label.lang)?.label ??
-      label.lang;
+      this.language.modelLanguages.find((option) => option.value === lang)?.label ?? lang;
     return `${name} (${language})`;
   }
 
@@ -1302,38 +1472,26 @@ export class OneOffEditor {
           }
           this.typedLinks.set({});
           this.baseline.set(this.snapshot());
-          this.closed.emit();
+          // The host reads the publication again after every save.
+          this.hostOutdated = false;
+          this.close();
         } else {
           this.bringUpToDate(result);
         }
       },
       error: (response: unknown) => {
+        // Composed against a revision somebody else has moved on. The save changed
+        // nothing, and stays under way until the publication has been read again.
+        if (model.mode === 'edit' && publicationErrorCode(response) === STALE_VERSION) {
+          this.refusedAsBehind(model, series);
+          return;
+        }
         // Told whichever publication is open by now; the rest is about the one refused.
         const open = this.model() === model;
         if (open) {
           this.saving.set(false);
         }
-        const stale = publicationErrorCode(response) === STALE_VERSION;
-        // Not the shared "it has been reloaded" sentence: this drawer does not
-        // show the other change, and saving again overwrites it.
-        const key = stale
-          ? STALE_NOT_SHOWN_KEY
-          : publicationErrorKey(response, 'admin.publications.oneOff.toast.saveError');
-        // Composed against a revision somebody else has moved on. The save
-        // changed nothing, so the publication is re-read under the typed values
-        // (the other admin's change to the settings is NOT shown): the next press
-        // then carries the revisions the server will accept, keeps the other
-        // admin's change in every field this drawer is not about and in every link
-        // that was not changed here, and writes the typed values over it in every
-        // field this drawer owns (last write wins).
-        if (open && stale && model.mode === 'edit') {
-          this.storedRead = this.api.get(model.publication.series.seriesId).subscribe({
-            next: (fresh) => this.rebase(fresh),
-            // Named once, by the toast below. A second message about a read
-            // nobody asked for says nothing an admin can act on.
-            error: () => undefined,
-          });
-        }
+        const key = publicationErrorKey(response, 'admin.publications.oneOff.toast.saveError');
         this.refusals.error({ key }, open ? undefined : this.publicationName(series));
       },
     });

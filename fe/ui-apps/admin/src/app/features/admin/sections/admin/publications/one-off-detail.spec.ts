@@ -1325,6 +1325,47 @@ describe('OneOffDetail', () => {
     answer(httpTesting);
   });
 
+  /** The drawer has read the other change; the page behind it has to as well. */
+  it('reads the publication again when the drawer is cancelled after a refused save', async () => {
+    const { fixture, httpTesting, element } = await setup();
+    Array.from(element.querySelectorAll<HTMLButtonElement>('button'))
+      .find((b) => (b.textContent ?? '').includes('admin.publications.oneOff.edit'))
+      ?.click();
+    await settle();
+    answer(httpTesting);
+    await fixture.whenStable();
+
+    const panel = document.querySelector<HTMLElement>('.niord-drawer-panel')!;
+    const name = [...panel.querySelectorAll('input')].find(
+      (input) => input.value === 'Navigation Through Danish Waters',
+    )!;
+    name.value = 'Navigation in Danish Waters';
+    name.dispatchEvent(new Event('input'));
+    await settle();
+    panel.querySelector('form')!.dispatchEvent(new Event('submit', { cancelable: true }));
+    await settle();
+    httpTesting
+      .expectOne((r) => r.method === 'PUT')
+      .flush({ code: 'STALE_VERSION' }, { status: 409, statusText: 'Conflict' });
+    const withdrawn = { ...PUBLICATION, issueStatus: 'RETIRED' };
+    answer(httpTesting, { publication: withdrawn });
+    await settle();
+
+    [...panel.querySelectorAll('button')]
+      .find((b) => b.textContent?.includes('admin.publications.oneOff.editor.cancel'))!
+      .click();
+    await settle();
+    const reads = httpTesting.match(
+      (r) => r.method === 'GET' && r.url.includes('/one-off-publications/'),
+    );
+    expect(reads).toHaveLength(1);
+    reads[0].flush(withdrawn);
+    await settle();
+    answer(httpTesting, { publication: withdrawn });
+    await settle();
+    expect(element.textContent).toContain('admin.publications.oneOff.status.WITHDRAWN');
+  });
+
   /**
    * The overflow menu carries the two things done TO a publication.
    *

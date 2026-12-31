@@ -22,6 +22,7 @@ import type {
   PublicationIssue,
   PublicationSeries,
 } from '../../../services/api/publication-series-api.service';
+import { differing, type FieldTexts } from './field-texts';
 import {
   FILE_NAME_MAX_LENGTH,
   NAME_MAX_LENGTH,
@@ -70,7 +71,7 @@ export interface IssueOverridesSave {
  * Keyed `name:<lang>`, `fileName:<lang>`, `week`, `year`, `edition`, `report` and `param:<key>`. A box that follows
  * the series is absent, and reads as the empty text.
  */
-type BoxTexts = Readonly<Record<string, string>>;
+type BoxTexts = FieldTexts;
 
 const PARAM_PREFIX = 'param:';
 
@@ -1066,13 +1067,6 @@ export class IssueOverridesDrawer {
     this.sent.set(true);
     this.save.emit({ patch: this.patch(), version: this.seededIssue()?.version });
   }
-}
-
-/** The boxes whose texts are not the same in the two. */
-function differing(a: BoxTexts, b: BoxTexts): string[] {
-  return [...new Set([...Object.keys(a), ...Object.keys(b)])].filter(
-    (box) => (a[box] ?? '') !== (b[box] ?? ''),
-  );
 }
 
 /** Two parameter maps that would render the same report. */

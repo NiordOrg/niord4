@@ -967,8 +967,14 @@ image::PublicationPublicPeriodDialog.png[Public Period, 380]
 * _Edit_ opens the same drawer as on creation, and the cog menu _Publication actions_ offers _Move
   to domain…_. A name corrected after the publication was published is also the name on the public
   site and in the list from which an editor cites a publication. If somebody else has withdrawn the
-  publication or published it again since you opened _Edit_, or uploaded a file or saved a link, your
-  save is refused, and the publication stays as they left it.
+  publication or published it again since you opened _Edit_, or uploaded a file, saved a link or
+  changed a setting, your save is refused, and the publication stays as they left it. The drawer then
+  shows the publication as it is now, and the fields you have changed keep what you typed. Only
+  _Selectable as a reference in messages_ goes back to the saved choice if the publication has been
+  published meanwhile, as it can then no longer be changed. Check the fields, and save again. Where the
+  other person changed the same field as you, Niord names the field: saving again replaces the other
+  change with yours, and _Cancel_ leaves it as it is and shows it. If the publication could not be
+  read again, Niord says that the other change is not shown.
 * The _Edit_ drawer can upload the file as well. An upload is stored at once, also if you then click
   _Cancel_, and it follows the _Type_ and the _A separate file per language_ that are saved. After you
   change one of the two, save before you upload. If a language has both a link and a file, the

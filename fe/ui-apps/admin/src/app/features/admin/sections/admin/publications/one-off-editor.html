@@ -6,7 +6,7 @@
   [dirty]="changed()"
   [saving]="saving()"
   initialFocus="first"
-  (closed)="closed.emit()"
+  (closed)="close()"
   (hidden)="saves.drawerHidden()"
 >
   @if (model()) {
@@ -22,6 +22,12 @@
           <app-icon name="lucideTriangleAlert" class="message-icon" />
           <span>{{ 'admin.publications.otherDomainNote' | transloco: { domain } }}</span>
         </div>
+      }
+      <!-- Not a live region: the notice that came with it has said the same. -->
+      @if (bothChanged(); as fields) {
+        <p class="text-sm text-danger" data-testid="one-off-both-changed">
+          {{ 'admin.publications.error.bothChanged' | transloco: { fields } }}
+        </p>
       }
       <!--
         A list a picker below is filled from could not be read: said once, here,

@@ -552,6 +552,7 @@
   <app-one-off-editor
     [model]="editorModel()"
     (saved)="onEditorSaved()"
+    (outdated)="onEditorSaved()"
     (closed)="onEditorClosed()"
     (hidden)="onEditorHidden()"
   />

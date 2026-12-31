@@ -2603,6 +2603,19 @@ describe('PublicationsPage — the editors’ own lists', () => {
     expect(flushAll(httpTesting)).toEqual(expect.arrayContaining(PICKER_LISTS));
   });
 
+  it('reads the one-off table again when the drawer says it is out of date', async () => {
+    const { fixture, page, httpTesting } = await setup();
+    page.newItems()[1].command?.();
+    fixture.detectChanges();
+    flushAll(httpTesting);
+
+    fixture.debugElement
+      .query(By.directive(OneOffEditor))
+      .triggerEventHandler('outdated', undefined);
+    fixture.detectChanges();
+    expect(flushAll(httpTesting)).toContain('/rest/one-off-publications/');
+  });
+
   it('builds the series editor, and its lists, when the settings drawer is opened', async () => {
     const { fixture, page, httpTesting } = await setup(OPEN);
 
