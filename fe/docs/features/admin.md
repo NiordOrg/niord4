@@ -368,8 +368,11 @@ admins. Users and contacts are separate dual-list transfers, each with its own S
 recipients have loaded; closing it, or opening another list, ends the reads still in flight, so a
 late answer never puts one list's recipients in the drawer, or with Save in the list, of another.
 A Save shows what the server answers that it stored, and a change made while it runs stays an unsaved
-change. The server leaves out a user or contact deleted meanwhile, so the toast names whoever was sent
-and not stored.
+change. The server leaves out a user or contact deleted meanwhile, and any user it has no e-mail address
+for (a deleted user's record stays, without its address), so the toast names whoever was sent and not
+stored. The address may be missing on a row an older list still holds: it is read as empty text, and a
+row with neither address nor name shows the user name. The Join in the user's drawer is refused for such
+a user (400, with the reason).
 Saving toasts and keeps the drawer open so both sides can be worked in one visit; an unsaved
 selection on either side guards the close. The bulk add-all and remove-all buttons are deliberately
 **filter-aware** — they move the currently filtered subset and show its count, never the whole list.

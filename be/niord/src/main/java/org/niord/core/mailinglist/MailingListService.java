@@ -263,7 +263,18 @@ public class MailingListService extends BaseService {
     }
 
     /**
-     * Updates the mailing list recipients from the mailing list template
+     * Niord's records of the given users, those with an e-mail address only: the record of a deleted user stays, with
+     * the address cleared, and nobody can be mailed without one.
+     */
+    private List<User> mailableUsers(List<User> users) {
+        return userService.persistedUsers(users).stream()
+                .filter(user -> StringUtils.isNotBlank(user.getEmail()))
+                .collect(Collectors.toCollection(ArrayList::new));
+    }
+
+    /**
+     * Updates the mailing list recipients from the mailing list template. A user or contact that does not exist, and
+     * a user without an e-mail address, is left out.
      *
      * @param mailingList the mailing list to update
      * @return the updated mailing list
@@ -280,7 +291,7 @@ public class MailingListService extends BaseService {
         List<Contact> contactsBefore = List.copyOf(original.getContacts());
 
         // Replace related entities with persisted ones
-        original.setUsers(userService.persistedUsers(mailingList.getUsers()));
+        original.setUsers(mailableUsers(mailingList.getUsers()));
         original.setContacts(persistedList(Contact.class, mailingList.getContacts()));
 
         original = saveEntity(original);
@@ -295,7 +306,8 @@ public class MailingListService extends BaseService {
     }
 
     /**
-     * Creates a new mailing list based on the mailing list template
+     * Creates a new mailing list based on the mailing list template, its recipients as in
+     * {@link #updateMailingListRecipients}
      * @param mailingList the mailing list to create
      * @return the created mailing list
      */
@@ -307,7 +319,7 @@ public class MailingListService extends BaseService {
         }
 
         // Replace related entities with persisted ones
-        mailingList.setUsers(userService.persistedUsers(mailingList.getUsers()));
+        mailingList.setUsers(mailableUsers(mailingList.getUsers()));
         mailingList.setContacts(persistedList(Contact.class, mailingList.getContacts()));
 
         // Compute next execution for scheduled triggers
