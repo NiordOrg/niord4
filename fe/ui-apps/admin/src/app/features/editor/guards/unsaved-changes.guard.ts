@@ -15,14 +15,14 @@ const START_URL = /^\/editor\/?(?:[?#;]|$)/;
 export const STAYS_IN_EDITOR = /^\/editor(?:[/?;#]|$)/;
 
 /**
- * Ask before the message is left: about the upload that ends with it, its save that is still running, or
- * its unsaved changes. `alsoHeld` says that the page left holds changes of its own; a half-typed comment
- * is looked for here. Either is lost, whatever becomes of the save.
+ * Ask before the message is left: about the upload or the look-up of a message ID that ends with it, its
+ * save that is still running, or its unsaved changes. `alsoHeld` says that the page left holds changes of
+ * its own; a half-typed comment is looked for here. Either is lost, whatever becomes of the save.
  */
 function confirmLeave(facade: EditorFacade, alsoHeld = false): Promise<boolean> {
   const discard = inject(DiscardConfirmService);
   if (facade.uploading()) {
-    return discard.confirmDiscard('editor.header.uploadLeaveConfirm');
+    return discard.confirmDiscard(facade.uploadLeaveQuestion());
   }
   return facade.onlySaveRunning() && !alsoHeld && !inject(EditorCommentsStore).hasComposeDraft()
     ? discard.confirmDiscard('editor.header.saveLeaveConfirm')
@@ -105,9 +105,10 @@ export function replacesWorkingCopy(facade: EditorFacade, nextUrl: string): bool
  * edit: it survives tab switches and the Start screen, and is dropped by a navigation that replaces
  * the working copy (the store keys it on the message id), so that one asks first.
  *
- * A file that is still uploading ends with the edit form. Another tab, the Start screen with a stored
- * message and the template page keep the message, so going there waits until the upload has ended (the
- * header says that a file uploads); a navigation that replaces the working copy asks, as for an edit.
+ * A file that is still uploading ends with the edit form, and so does the look-up of a typed message ID.
+ * Another tab, the Start screen with a stored message and the template page keep the message, so going
+ * there waits until it has ended (the header says that a file uploads); a navigation that replaces the
+ * working copy asks, as for an edit.
  *
  * While the only thing unsaved is a save that is still running, the prompt says that instead.
  *

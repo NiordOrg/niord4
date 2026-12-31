@@ -67,7 +67,9 @@ A file that is still uploading ends with the edit form, so the same guards look 
 `EditorFacade.uploading` (see [Attachments and thumbnail](#attachments-and-thumbnail)). A move that
 keeps the message (another tab, Start with a stored message) waits until the upload has ended and then
 goes on; a move that replaces the message or leaves the editor asks first, with a text about the upload,
-also when nothing else is unsaved. `beforeunload` holds the page as well.
+also when nothing else is unsaved. `beforeunload` holds the page as well. The look-up of a message ID typed
+in the References field is registered the same way and holds the same moves; while only that runs, the
+question is about the message ID (`EditorFacade.uploadLeaveQuestion`).
 
 While the only thing unsaved is a save of the open message that is still running
 (`EditorFacade.onlySaveRunning`: nothing typed since it was sent, no upload, no half-typed comment), the

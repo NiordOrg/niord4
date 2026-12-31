@@ -42,9 +42,10 @@ class StubFacade {
   readonly loadStatus = signal('loaded');
   /** A file uploads, until `endUploads`. */
   readonly uploading = signal(false);
-  /** The field `uploading` is about. */
-  uploadingField = 'attachments';
-  uploadingIn = (fieldId: string) => this.uploading() && fieldId === this.uploadingField;
+  /** Whether `uploading` is about a file, or about a typed message ID that is looked up. */
+  isFile = true;
+  uploadingFile = () => this.uploading() && this.isFile;
+  uploadLeaveQuestion = () => (this.isFile ? 'the file question' : 'the look-up question');
   readonly loadSeq = signal(1);
   readonly reloading = signal(false);
   endUploads: () => void = () => undefined;
@@ -446,7 +447,7 @@ describe('EditorViewHeader', () => {
 
     it('Save waits for a typed message ID to be looked up as well, which is no upload', async () => {
       const ctx = setup();
-      ctx.facade.uploadingField = 'references';
+      ctx.facade.isFile = false;
       ctx.facade.uploading.set(true);
       ctx.facade.userTouchedState.set(true);
       await ctx.fixture.whenStable();
@@ -517,18 +518,19 @@ describe('EditorViewHeader', () => {
       expect(facade.save).not.toHaveBeenCalled();
     });
 
-    it('Clear and Reload ask first', async () => {
+    it.each([
+      { isFile: true, question: 'the file question' },
+      { isFile: false, question: 'the look-up question' },
+    ])('Clear and Reload ask first: $question', async ({ isFile, question }) => {
       const { fixture, facade, discard, clearButton, el } = await uploading();
+      facade.isFile = isFile;
       facade.messageState.set({ mainType: 'NW', created: 1 });
       await fixture.whenStable();
       discard.result = false;
       clearButton().click();
       el.querySelector<HTMLButtonElement>('.icon-button')!.click();
       await fixture.whenStable();
-      expect(discard.confirmDiscard.mock.calls).toEqual([
-        ['editor.header.uploadLeaveConfirm'],
-        ['editor.header.uploadLeaveConfirm'],
-      ]);
+      expect(discard.confirmDiscard.mock.calls).toEqual([[question], [question]]);
       expect(facade.resetWorkingState).not.toHaveBeenCalled();
       expect(facade.reload).not.toHaveBeenCalled();
     });
