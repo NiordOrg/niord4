@@ -80,6 +80,13 @@ Each entry says what the files themselves state.
       The Lato font, under the SIL Open Font License, Version 1.1. Its
       copyright notice and the licence are in OFL.txt beside the font.
 
+  be/niord/src/main/resources/fonts/liberation-sans/
+      The Liberation Sans font, version 2.1.5, in four cuts, under the SIL
+      Open Font License, Version 1.1. Its copyright notice and the licence
+      are in LICENSE beside the fonts. The backend embeds the font in the
+      PDF files it makes, and the built backend and its container image hold
+      it.
+
   guides/stylesheets/github-light.css
       "Copyright 2014 GitHub Inc.", under the Apache License, Version 2.0
       (its header).

@@ -15,8 +15,17 @@
  */
 package org.niord.core.script.pdf;
 
+import ch.qos.logback.classic.Level;
+import ch.qos.logback.classic.Logger;
+import ch.qos.logback.classic.spi.ILoggingEvent;
+import ch.qos.logback.core.read.ListAppender;
+import com.itextpdf.text.pdf.BaseFont;
 import com.itextpdf.text.pdf.PdfReader;
+import com.itextpdf.text.pdf.parser.ExtRenderListener;
 import com.itextpdf.text.pdf.parser.ImageRenderInfo;
+import com.itextpdf.text.pdf.parser.Path;
+import com.itextpdf.text.pdf.parser.PathConstructionRenderInfo;
+import com.itextpdf.text.pdf.parser.PathPaintingRenderInfo;
 import com.itextpdf.text.pdf.parser.PdfReaderContentParser;
 import com.itextpdf.text.pdf.parser.PdfTextExtractor;
 import com.itextpdf.text.pdf.parser.RenderListener;
@@ -26,6 +35,7 @@ import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Test;
 import org.niord.test.http.HttpStub;
 import org.niord.test.http.HttpStub.StubResponse;
+import org.slf4j.LoggerFactory;
 
 import javax.imageio.ImageIO;
 import java.awt.image.BufferedImage;
@@ -34,6 +44,7 @@ import java.io.File;
 import java.io.FileInputStream;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 
 /**
@@ -53,6 +64,9 @@ import java.util.List;
  * <p>
  * A document that shows a map image carries the map credit on every page, beside the footer that pdf.css
  * places; the tests read the text and where it is drawn back out of the PDF with iText's parser.
+ * <p>
+ * pdf.css names the embedded font of the backend first; the tests read the signs a PDF reader's own Helvetica lacks
+ * out of the PDF, in each of the four cuts, and the one warning for the characters the embedded font lacks too.
  * <p>
  * Unlike the prior assertion-free {@code SvgReportTest} (which merely rendered a PDF to disk without ever
  * checking the result), every test here makes a strong assertion on the produced PDF bytes, so the tests
@@ -295,6 +309,192 @@ public class HtmlToPdfRendererTest {
             render("<html><body><img src=\"" + other.baseUrl() + "/x.png\"/><img src=\"relative.png\"/></body></html>", null);
 
             Assertions.assertEquals(0, other.requestCount());
+        }
+    }
+
+    // ------------------------------------------------------------------
+    // The embedded font of the printed documents, and the highlight
+    // ------------------------------------------------------------------
+
+    /** Signs a PDF reader's own Helvetica has not: >=, <=, the minus sign, prime, double prime, arrow, almost equal */
+    private static final String SIGNS = "\u2265 \u2264 \u2212 \u2032 \u2033 \u2192 \u2248";
+
+    /** The Danish letters, and signs that a reader's own Helvetica has too */
+    private static final String LETTERS = "\u00e6\u00f8\u00e5 \u00c6\u00d8\u00c5 \u00b0 \u00bd \u00b1 \u00d7 \u20ac \u2013";
+
+    /** Renders the body with the page style of a message report */
+    private byte[] renderReport(String body) throws Exception {
+        try (HttpStub own = ownOrigin()) {
+            return renderWithMapCredit("<html>" + REPORT_HEAD + "<body>" + body + "</body></html>", own.baseUrl(), "");
+        }
+    }
+
+    /** Renders the body as {@link #renderReport}, and returns the warnings the renderer logged */
+    private List<String> warningsOf(String body) throws Exception {
+        Logger logger = (Logger) LoggerFactory.getLogger(HtmlToPdfRenderer.class);
+        ListAppender<ILoggingEvent> appender = new ListAppender<>();
+        appender.start();
+        logger.addAppender(appender);
+        try {
+            renderReport(body);
+        } finally {
+            logger.detachAppender(appender);
+        }
+        return appender.list.stream()
+                .filter(e -> e.getLevel() == Level.WARN)
+                .map(ILoggingEvent::getFormattedMessage)
+                .toList();
+    }
+
+    @Test
+    public void theSignsOfAMessageArePrintedInEveryCut() throws Exception {
+        String text = LETTERS + " " + SIGNS;
+        byte[] pdf = renderReport("<p>normal " + text + "</p><p><b>bold " + text + "</b></p>"
+                + "<p><i>italic " + text + "</i></p><p><b><i>both " + text + "</i></b></p>");
+
+        String page = pageTexts(pdf).getFirst();
+        for (String cut : List.of("normal", "bold", "italic", "both")) {
+            Assertions.assertTrue(page.contains(cut + " " + text), cut + " " + text + " is not in:\n" + page);
+        }
+
+        PdfReader reader = new PdfReader(pdf);
+        try {
+            List<String> fonts = BaseFont.getDocumentFonts(reader).stream()
+                    .map(font -> ((String) font[0]).replaceFirst("^[A-Z]{6}\\+", "")).sorted().toList();
+            Assertions.assertEquals(List.of("LiberationSans", "LiberationSans-Bold", "LiberationSans-BoldItalic",
+                    "LiberationSans-Italic"), fonts, "the text is set in the four cuts of the embedded font alone");
+        } finally {
+            reader.close();
+        }
+    }
+
+    @Test
+    public void theLinesOfAPrintedTextKeepTheHeightOfHelvetica() throws Exception {
+        // The embedded font's own line height is another, which would change where every printed document breaks
+        List<TextRun> runs = firstPageRuns(renderReport("<div>first</div><div><b>second</b></div><div>third</div>"));
+
+        float twoLines = run(runs, "first").baseline() - run(runs, "third").baseline();
+        // 12px is 9pt; Helvetica's line is 1.156 of it
+        Assertions.assertEquals(2 * 9 * 1.156, twoLines, 0.4, "the height of two lines");
+    }
+
+    @Test
+    public void aStruckTextIsStruckThroughAndAnUnderlineIsBelowTheText() throws Exception {
+        // 100px is 75pt; the letters without ascenders are about half of that tall
+        for (String tag : List.of("s", "u")) {
+            byte[] pdf = renderReport("<p style=\"font-size: 100px\"><" + tag + ">xxx</" + tag + "></p>");
+            float baseline = run(firstPageRuns(pdf), "xxx").baseline();
+            Bar bar = firstPageBars(pdf).getFirst();
+            float bottom = bar.bottom() - baseline;
+            float top = bar.top() - baseline;
+
+            Assertions.assertTrue(top - bottom > 2 && top - bottom < 8, tag + " is a thin line: " + bottom + " to " + top);
+            if ("s".equals(tag)) {
+                Assertions.assertTrue(bottom > 10 && top < 30, "the line crosses the letters: " + bottom + " to " + top);
+            } else {
+                Assertions.assertTrue(bottom > -16 && top < 0, "the line is just below the letters: " + bottom + " to " + top);
+            }
+        }
+    }
+
+    /** The lower and upper edge of a filled shape on the page, in points from the bottom */
+    private record Bar(float bottom, float top) {
+    }
+
+    /** Returns the filled shapes of the first page */
+    private static List<Bar> firstPageBars(byte[] pdf) throws Exception {
+        PdfReader reader = new PdfReader(pdf);
+        try {
+            List<Bar> bars = new ArrayList<>();
+            List<Float> heights = new ArrayList<>();
+            new PdfReaderContentParser(reader).processContent(1, new ExtRenderListener() {
+                @Override public void beginTextBlock() { }
+                @Override public void endTextBlock() { }
+                @Override public void renderImage(ImageRenderInfo info) { }
+                @Override public void renderText(TextRenderInfo info) { }
+                @Override public void clipPath(int rule) { }
+                @Override public void modifyPath(PathConstructionRenderInfo info) {
+                    List<Float> points = info.getSegmentData();
+                    if (points != null && info.getOperation() != PathConstructionRenderInfo.RECT) {
+                        for (int i = 0; i < points.size(); i += 2) {
+                            heights.add(new Vector(points.get(i), points.get(i + 1), 1).cross(info.getCtm()).get(Vector.I2));
+                        }
+                    }
+                }
+                @Override public Path renderPath(PathPaintingRenderInfo info) {
+                    if ((info.getOperation() & PathPaintingRenderInfo.FILL) != 0 && !heights.isEmpty()) {
+                        bars.add(new Bar(Collections.min(heights), Collections.max(heights)));
+                    }
+                    heights.clear();
+                    return null;
+                }
+            });
+            return bars;
+        } finally {
+            reader.close();
+        }
+    }
+
+    @Test
+    public void theCharactersNoFontHasAreNamedInOneWarning() throws Exception {
+        List<String> warnings = warningsOf("<p>\u4e2d and \u4e2d again, \u6587</p><p>\u4e2d \u2265 \u00e6</p>");
+
+        Assertions.assertEquals(1, warnings.size(), "one line for the document: " + warnings);
+        String warning = warnings.getFirst();
+        Assertions.assertTrue(warning.contains("U+4E2D") && warning.contains("U+6587"), warning);
+        Assertions.assertEquals(warning.indexOf("U+4E2D"), warning.lastIndexOf("U+4E2D"), "named once: " + warning);
+        Assertions.assertFalse(warning.contains("U+2265") || warning.contains("U+00E6"), warning);
+    }
+
+    @Test
+    public void aTextOfNothingButASignTheChosenFontLacksIsNamedWithTheFont() throws Exception {
+        // A template may still name a font every PDF reader has, which is not embedded
+        List<String> warnings = warningsOf("<p style=\"font-family: Helvetica\"><b>\u2265</b></p>");
+
+        Assertions.assertEquals(List.of("The PDF leaves out characters its fonts do not have: "
+                + "U+2265 GREATER-THAN OR EQUAL TO (Helvetica-Bold)"), warnings);
+    }
+
+    @Test
+    public void aLongListOfCharactersNoFontHasIsCut() throws Exception {
+        String many = "\u4e00\u4e01\u4e02\u4e03\u4e04\u4e05\u4e06\u4e07\u4e08\u4e09\u4e0a\u4e0b\u4e0c\u4e0d\u4e0e\u4e0f"
+                + "\u4e10\u4e11\u4e12\u4e13\u4e14\u4e15";
+        List<String> warnings = warningsOf("<p>" + many + "</p>");
+
+        Assertions.assertEquals(1, warnings.size(), "one line for the document: " + warnings);
+        Assertions.assertTrue(warnings.getFirst().endsWith("and 2 more"), warnings.getFirst());
+        Assertions.assertFalse(warnings.getFirst().contains("U+4E14"), warnings.getFirst());
+    }
+
+    @Test
+    public void aTextTheFontHasLogsNoWarning() throws Exception {
+        Assertions.assertEquals(List.of(), warningsOf("<p>" + LETTERS + " " + SIGNS + "&nbsp;soft&shy;hyphen</p>"));
+    }
+
+    @Test
+    public void aHighlightedTextIsHighlighted() throws Exception {
+        Assertions.assertTrue(pageContent(renderReport("<p>a <mark>word</mark></p>")).contains("1 1 0 rg"),
+                "the yellow background of the word is drawn");
+        Assertions.assertFalse(pageContent(renderReport("<p>a word</p>")).contains("1 1 0 rg"));
+    }
+
+    @Test
+    public void aHighlightLeavesTheLineAboveReadable() throws Exception {
+        byte[] pdf = renderReport("<div>jgpq</div><div><mark>word</mark></div>");
+
+        float above = run(firstPageRuns(pdf), "jgpq").baseline();
+        // The letters of the line above reach a fifth of their size, 9pt, below their line
+        Assertions.assertTrue(firstPageBars(pdf).getFirst().top() < above - 1.8,
+                "the highlight ends at " + firstPageBars(pdf).getFirst().top() + ", the text above stands on " + above);
+    }
+
+    /** Returns the drawing instructions of the first page */
+    private static String pageContent(byte[] pdf) throws Exception {
+        PdfReader reader = new PdfReader(pdf);
+        try {
+            return new String(reader.getPageContent(1), StandardCharsets.ISO_8859_1);
+        } finally {
+            reader.close();
         }
     }
 

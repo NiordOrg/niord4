@@ -98,6 +98,12 @@ _CSS Paged Media_. If you write or change report templates, read about it first,
 * https://www.w3.org/TR/css-page-3/ - the CSS Paged Media specification.
 * https://www.smashingmagazine.com/2015/01/designing-for-print-with-css/ - an introduction to paged media.
 
+A template that sets a font should name `"Liberation Sans"` first: Niord embeds it in the PDF, and it has the signs
+that messages use, such as ≥, ≤, the minus sign and →. The style sheet `/css/templates/pdf.css`, which Niord's own report
+templates link to, already does so. _Helvetica_, _Times_ and _Courier_ also work, but have only the Western European
+characters. A character that the font lacks is left out of the PDF, also when a later font in the list has it, and a
+warning in the log names the characters left out and the font.
+
 On a test system (see <<test-system,A Test System>>), Niord adds two marks to every PDF it makes, whatever the
 template says: _TEST DATA - NOT FOR NAVIGATION_ in large red letters at the top of the first page, and a large
 diagonal _TEST DATA_ watermark on every page. A template cannot remove them, and the production system's PDFs carry
