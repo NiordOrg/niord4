@@ -485,8 +485,9 @@ File surfaces are facade-driven, not form controls.
   sends them one at a time in pick order (also across picks made in a row), so files picked together
   are appended in that order; the backend keeps the list order it is sent, and the public site and
   the PDF show it. A failed upload toasts the backend's reason. A file above 50 MB is refused by the
-  proxy in front of the backend, with an HTML page and no reason, so a 413 without one has a text of
-  its own that names the limit (`shared.fileUpload.tooLarge`); it follows the proxy's setting by hand.
+  proxy in front of the backend, with an HTML page and no reason, or by the backend itself where no
+  proxy does, with Spring's fixed sentence that leaves the limit out. Both have a text of their own
+  that names the limit (`shared.fileUpload.tooLarge`); it follows the two settings by hand.
 - The attachments table reorders by a grip on each row: dragged (CDK drag-drop on the `<tbody>`), or
   moved one place by the up and down arrow keys on the grip, which keeps the focus. Both go through
   `moveAttachment(from, to)`, which refuses out-of-range and no-op moves and marks touched.

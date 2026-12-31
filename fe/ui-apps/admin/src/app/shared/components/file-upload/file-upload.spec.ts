@@ -159,6 +159,13 @@ describe('FileUpload', () => {
       key: 'shared.fileUpload.tooLarge',
       params: { fileName: 'a.png' },
     },
+    {
+      name: 'a file the server finds too large (a sentence without the limit)',
+      status: 413,
+      body: { status: 413, detail: 'Maximum upload size exceeded' },
+      key: 'shared.fileUpload.tooLarge',
+      params: { fileName: 'a.png' },
+    },
   ])('$name says why the file was not uploaded', ({ status, body, key, params }) => {
     const { fixture, notifications, component } = setup();
     const failed = vi.fn();
