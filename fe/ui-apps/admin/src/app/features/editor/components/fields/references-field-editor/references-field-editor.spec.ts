@@ -1,6 +1,6 @@
 import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
-import { type Observable, of, throwError } from 'rxjs';
+import { type Observable, of, Subject, throwError } from 'rxjs';
 import { describe, expect, it, vi } from 'vitest';
 
 import { AuthFacade } from '../../../../../core/auth/facades/auth.facade';
@@ -37,6 +37,7 @@ function setup() {
     editableDetails: vi.fn((id: string) => of({ id, status: 'DRAFT' } as Message)),
     adjustEditableMessage: vi.fn((message: Message) => of(message)),
     searchMessageIds: vi.fn(() => of([])),
+    saveMessage: vi.fn((message: Message) => of(message)),
   };
   const notify = { error: vi.fn(), success: vi.fn(), info: vi.fn(), warn: vi.fn() };
   const dialog = { open: vi.fn(), close: vi.fn() };
@@ -71,7 +72,7 @@ function setup() {
   const fields = TestBed.inject(EditorFieldsService);
   const fixture = TestBed.createComponent(ReferencesFieldEditor);
   const handle = fixture.componentInstance as unknown as RefsHandle;
-  return { fixture, facade, fields, api, dialog, handle };
+  return { fixture, facade, fields, api, dialog, notify, handle };
 }
 
 const draft: Message = { id: 'm', status: 'DRAFT', mainType: 'NW' };
@@ -217,6 +218,68 @@ describe('ReferencesFieldEditor', () => {
       await type('NW-470');
       expect(stored()).toBe('');
       expect(box.value).toBe('NW-470');
+    });
+
+    describe('and a save', () => {
+      async function typedOnly(text: string) {
+        const answer = new Subject<unknown[]>();
+        const context = await typing(answer);
+        context.box.value = text;
+        context.box.dispatchEvent(new Event('input'));
+        // The save's own answer stays out: the row is still there while it runs.
+        context.api.saveMessage.mockReturnValue(new Subject<Message>());
+        return { ...context, answer };
+      }
+
+      it('the look-up starts at once when the box is left', async () => {
+        const { api, leave } = await typedOnly('NW-470-26');
+        expect(api.searchMessageIds).not.toHaveBeenCalled();
+        await leave();
+        expect(api.searchMessageIds).toHaveBeenCalledTimes(1);
+        // Not asked again by the typing's own delay, or by leaving the box once more.
+        await leave();
+        await new Promise((resolve) => setTimeout(resolve, 350));
+        expect(api.searchMessageIds).toHaveBeenCalledTimes(1);
+      });
+
+      it('the editor waits for the answer, and the whole ID is in the saved message', async () => {
+        const { facade, api, notify, leave, answer } = await typedOnly('NW-470-26');
+        expect(facade.uploading()).toBe(true);
+        await leave();
+        const saved = facade.uploadsEnded().then(() => facade.save().subscribe());
+        expect(api.saveMessage).not.toHaveBeenCalled();
+
+        answer.next([FOUND]);
+        await saved;
+        expect(api.saveMessage.mock.calls[0][0].references?.[0].messageId).toBe('NW-470-26');
+        expect(notify.warn).not.toHaveBeenCalled();
+      });
+
+      it('waits for nothing when the text is no ID, and says which reference is left out', async () => {
+        const { fixture, facade, notify, leave, answer } = await typedOnly('NW-470');
+        await leave();
+        answer.next([FOUND]);
+        expect(facade.uploading()).toBe(false);
+
+        facade.save().subscribe();
+        await fixture.whenStable();
+        expect(notify.warn).toHaveBeenCalledExactlyOnceWith('editor.field.references.leftOut', {
+          ids: 'NW-470',
+        });
+      });
+
+      it('waits for nothing once the look-up has failed, and again for the next one', async () => {
+        const { fixture, facade, api, box, leave, answer } = await typedOnly('NW-470-26');
+        await leave();
+        answer.error(new Error('down'));
+        expect(facade.uploading()).toBe(false);
+
+        api.searchMessageIds.mockReturnValue(new Subject<never[]>());
+        box.value = 'NW-471-26';
+        box.dispatchEvent(new Event('input'));
+        await fixture.whenStable();
+        expect(facade.uploading()).toBe(true);
+      });
     });
 
     it('says that the search failed, not that no message has the ID', async () => {

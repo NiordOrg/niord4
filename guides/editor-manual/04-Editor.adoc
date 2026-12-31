@@ -357,7 +357,9 @@ Click *Add reference* to add a row. In each row:
 * *Message ID*: the short ID or the UID of the other message. As you type, matching messages are
   suggested; choose one, or type the whole ID. A part of an ID, such as "NM-470" for "NM-470-26", or
   the ID of a message Niord does not find, is not a reference: when you leave the field, a line in
-  red under it says so, and the row is left out when you save the message.
+  red under it says so, and the row is left out when you save the message. A notice then names the
+  text that was left out. If you click *Save* while Niord is still looking for the ID, it saves when
+  the answer has come.
 * The type of the reference: _(reference)_, _(repetition)_, _(repetition with new time)_,
   _(cancelled)_ or _(updated repetition)_. It says how the two messages relate.
 * *Description*: an optional text in each language.

@@ -42,6 +42,9 @@ class StubFacade {
   readonly loadStatus = signal('loaded');
   /** A file uploads, until `endUploads`. */
   readonly uploading = signal(false);
+  /** The field `uploading` is about. */
+  uploadingField = 'attachments';
+  uploadingIn = (fieldId: string) => this.uploading() && fieldId === this.uploadingField;
   readonly loadSeq = signal(1);
   readonly reloading = signal(false);
   endUploads: () => void = () => undefined;
@@ -344,6 +347,24 @@ describe('EditorViewHeader', () => {
       await end();
       expect(facade.save).toHaveBeenCalledTimes(1);
       expect(el.textContent).not.toContain('editor.header.savesAfterUpload');
+    });
+
+    it('Save waits for a typed message ID to be looked up as well, which is no upload', async () => {
+      const ctx = setup();
+      ctx.facade.uploadingField = 'references';
+      ctx.facade.uploading.set(true);
+      ctx.facade.userTouchedState.set(true);
+      await ctx.fixture.whenStable();
+      const el = ctx.fixture.nativeElement as HTMLElement;
+      el.querySelector<HTMLButtonElement>('.btn-primary')!.click();
+      await ctx.fixture.whenStable();
+      expect(ctx.facade.save).not.toHaveBeenCalled();
+      expect(el.textContent).toContain('editor.header.unsaved');
+      expect(el.textContent).not.toContain('pload');
+
+      ctx.facade.endUploads();
+      await ctx.fixture.whenStable();
+      expect(ctx.facade.save).toHaveBeenCalledTimes(1);
     });
 
     it('saves nothing when the upload failed and nothing else is changed', async () => {

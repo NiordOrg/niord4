@@ -1,6 +1,6 @@
 import { DestroyRef, Directive, inject, input, output, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
-import { Observable, Subject, catchError, debounceTime, map, of, switchMap } from 'rxjs';
+import { Observable, Subject, catchError, debounce, map, of, switchMap, timer } from 'rxjs';
 
 /**
  * Shared scaffolding for the single-value autocomplete-search form controls
@@ -15,7 +15,7 @@ import { Observable, Subject, catchError, debounceTime, map, of, switchMap } fro
 @Directive()
 export abstract class AutocompleteSearchField<TSuggestion> {
   protected readonly destroyRef = inject(DestroyRef);
-  private readonly search$ = new Subject<string>();
+  private readonly search$ = new Subject<{ query: string; now: boolean }>();
 
   /** Suggestions from the most recent search (drives the autocomplete panel). */
   readonly suggestions = signal<TSuggestion[]>([]);
@@ -47,11 +47,11 @@ export abstract class AutocompleteSearchField<TSuggestion> {
   constructor() {
     this.search$
       .pipe(
-        debounceTime(this.searchDebounceMs()),
+        debounce(({ now }) => (now ? of(0) : timer(this.searchDebounceMs()))),
         // Per-request catchError keeps the outer subscription alive after an API
         // failure; otherwise the autocomplete spinner would never resolve and
         // subsequent searches would be silently ignored.
-        switchMap((query) =>
+        switchMap(({ query }) =>
           this.searchApi(query).pipe(
             map((items) => ({ items, error: false as const })),
             catchError(() => of({ items: [] as readonly TSuggestion[], error: true as const })),
@@ -72,7 +72,12 @@ export abstract class AutocompleteSearchField<TSuggestion> {
       this.fetchError.set(false);
       return;
     }
-    this.search$.next(query);
+    this.search$.next({ query, now: false });
+  }
+
+  /** Search without the delay, in place of a search still waiting for it. */
+  protected searchNow(query: string): void {
+    this.search$.next({ query, now: true });
   }
 
   /** Bridge the primitive's `(touched)` (blur) to Signal Forms touched-tracking. */

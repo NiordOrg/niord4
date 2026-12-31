@@ -57,6 +57,8 @@ export class MessageIdField
   private readonly typed = signal<{ text: string; value: string | null } | null>(null);
   /** The typed text the last answered search was for. */
   private readonly searched = signal<string | null>(null);
+  /** The typed text the last search was sent for. */
+  private asked: string | null = null;
   private readonly left = signal(false);
 
   /** The box's text: what was typed, until the value is another than the one it led to. */
@@ -66,18 +68,26 @@ export class MessageIdField
     return typed && typed.value === value ? typed.text : (value ?? '');
   });
 
+  /** The text in the box that is no value (yet); empty when there is none. */
+  readonly unresolvedText = computed(() =>
+    this.allowTypedId() && this.value() === null ? this.boxText().trim() : '',
+  );
+
+  /**
+   * Whether the typed text may still turn out to be an id: its search waits or runs. Until then it is no
+   * value, so whoever stores the value waits.
+   */
+  readonly lookingUp = computed(() => {
+    const text = this.unresolvedText();
+    return this.shouldSearch(text) && this.searched() !== text && !this.fetchError();
+  });
+
   /** Why the text left in the box is no value: no message has that id, or the search failed. */
   protected readonly noteKey = computed(() => {
-    const text = this.boxText().trim();
-    if (!this.allowTypedId() || !this.left() || this.value() !== null || !text) {
+    if (!this.left() || !this.unresolvedText() || this.lookingUp()) {
       return null;
     }
-    if (this.fetchError()) {
-      return 'common.fetchError';
-    }
-    return !this.shouldSearch(text) || this.searched() === text
-      ? 'editor.field.references.unknownId'
-      : null;
+    return this.fetchError() ? 'common.fetchError' : 'editor.field.references.unknownId';
   });
 
   constructor() {
@@ -96,6 +106,7 @@ export class MessageIdField
   }
 
   protected searchApi(query: string): Observable<readonly MessageIdSearchResult[]> {
+    this.asked = query;
     return this.messagesApi
       .searchMessageIds(query, {
         includeDeleted: this.includeDeleted(),
@@ -136,6 +147,8 @@ export class MessageIdField
     }
     this.left.set(false);
     this.searched.set(null);
+    this.asked = null;
+    this.fetchError.set(false);
     this.typed.set({ text: query, value: null });
     if (this.value() !== null) {
       this.value.set(null);
@@ -147,11 +160,16 @@ export class MessageIdField
     this.onSearch(query.trim());
   }
 
-  /** Primitive `(touched)`: leaving the box shows a taken id as the message spells it. */
+  /**
+   * Primitive `(touched)`: leaving the box shows a taken id as the message spells it, and looks up at once
+   * a text that still waits for the typing to stop.
+   */
   protected onLeave(): void {
     this.left.set(true);
     if (this.value() !== null) {
       this.typed.set(null);
+    } else if (this.lookingUp() && this.asked !== this.unresolvedText()) {
+      this.searchNow(this.unresolvedText());
     }
     this.markTouched();
   }

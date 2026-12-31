@@ -75,7 +75,7 @@ import { EditorFacade } from '../../services/editor-facade';
           [class.text-fg-subtle]="!holdsWork()"
           data-testid="save-state"
         >
-          @if (facade.uploading()) {
+          @if (uploadingFile()) {
             <app-icon name="lucideLoaderCircle" [spin]="true" />
           } @else {
             <span class="h-1.5 w-1.5 rounded-full bg-current" aria-hidden="true"></span>
@@ -121,17 +121,19 @@ export class EditorViewHeader {
   /** Save was pressed while a file uploads: it goes once the upload has ended. */
   protected readonly waiting = signal(false);
 
+  /** A file is on its way. The references wait the same way for a typed message ID, which is no upload. */
+  protected readonly uploadingFile = computed<boolean>(
+    () => this.facade.uploadingIn('attachments') || this.facade.uploadingIn('layout'),
+  );
+
   /** What leaving or reloading would drop: unsaved changes, or a file on its way. */
   protected readonly holdsWork = computed<boolean>(
     () => this.facade.hasUnsavedChanges() || this.facade.uploading(),
   );
 
   protected readonly saveState = computed<string>(() => {
-    if (this.waiting()) {
-      return 'editor.header.savesAfterUpload';
-    }
-    if (this.facade.uploading()) {
-      return 'editor.header.uploading';
+    if (this.uploadingFile()) {
+      return this.waiting() ? 'editor.header.savesAfterUpload' : 'editor.header.uploading';
     }
     return this.facade.hasUnsavedChanges() ? 'editor.header.unsaved' : 'editor.header.saved';
   });

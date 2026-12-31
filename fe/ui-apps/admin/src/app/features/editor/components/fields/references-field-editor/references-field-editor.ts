@@ -1,8 +1,20 @@
-import { afterNextRender, Component, computed, ElementRef, inject, Injector } from '@angular/core';
+import {
+  afterNextRender,
+  Component,
+  computed,
+  DestroyRef,
+  effect,
+  ElementRef,
+  inject,
+  Injector,
+  untracked,
+  viewChildren,
+} from '@angular/core';
 import { CdkDrag, CdkDragHandle, type CdkDragDrop, CdkDropList } from '@angular/cdk/drag-drop';
 import { TranslocoPipe, TranslocoService } from '@jsverse/transloco';
 
 import { LanguageService } from '../../../../../core/main-shell/services/language.service';
+import { NotificationService } from '../../../../../core/notifications/notification.service';
 import {
   LocalizedInputs,
   type LocalizedValueInput,
@@ -153,6 +165,9 @@ export class ReferencesFieldEditor {
   private readonly detailsDialog = inject(MessageDetailsDialogService);
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
   private readonly injector = inject(Injector);
+  private readonly notify = inject(NotificationService);
+
+  private readonly idFields = viewChildren(MessageIdField);
 
   protected readonly references = computed<readonly MessageReference[]>(
     () => this.facade.message()?.references ?? [],
@@ -169,6 +184,29 @@ export class ReferencesFieldEditor {
       label: this.transloco.translate(`msg.reference.${value.toLowerCase()}`),
     }));
   });
+
+  constructor() {
+    // A typed id is stored once its message is found, so Save, a change of tab and the status buttons
+    // wait for the look-up as they wait for an upload.
+    const ended = this.facade.trackUploads(
+      'references',
+      computed(() => this.idFields().some((field) => field.lookingUp())),
+    );
+    inject(DestroyRef).onDestroy(ended);
+
+    // A save drops a row without an id, with its type and description: it says which text that was.
+    effect(() => {
+      if (!this.facade.saving()) {
+        return;
+      }
+      const ids = untracked(() => this.idFields().map((field) => field.unresolvedText()))
+        .filter((text) => text)
+        .join(', ');
+      if (ids) {
+        this.notify.warn('editor.field.references.leftOut', { ids });
+      }
+    });
+  }
 
   /** Build the per-language `Record<lang, description>` the compact inputs render (missing → empty). */
   protected descRecord(reference: MessageReference): Record<string, string> {
