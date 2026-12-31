@@ -352,6 +352,33 @@ describe('TagPicker tag list', () => {
     anchor.remove();
   });
 
+  it('add mode lists no public tag of another domain, which cannot be changed here', async () => {
+    const own = mkTag('own', { type: 'PUBLIC' });
+    const other = mkTag('other', { type: 'PUBLIC', otherDomain: true });
+    const { picker, anchor } = setup({
+      searchResult: [own, other],
+      tagsByMessage: { m1: [own, other] },
+    });
+    picker.open(anchor, { messageIds: ['m1'] });
+    await settle();
+    expect(internals(picker).tags()).toEqual([own]);
+
+    picker.close();
+    picker.open(anchor, { messageIds: ['m1'], membershipOnly: true });
+    await settle();
+    expect(internals(picker).tags()).toEqual([own]);
+    anchor.remove();
+  });
+
+  it('filter mode lists a public tag of another domain', async () => {
+    const other = mkTag('other', { type: 'PUBLIC', otherDomain: true });
+    const { picker, anchor } = setup({ mode: 'filter', searchResult: [other] });
+    picker.open(anchor);
+    await settle();
+    expect(internals(picker).tags()).toEqual([other]);
+    anchor.remove();
+  });
+
   it('filter mode keeps locked tags in the fetch', async () => {
     const { picker, anchor, searchTags } = setup({ mode: 'filter' });
     picker.open(anchor);

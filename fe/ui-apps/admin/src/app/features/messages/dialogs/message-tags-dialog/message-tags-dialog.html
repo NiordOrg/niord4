@@ -278,7 +278,7 @@
                 <td class="whitespace-nowrap">{{ formatDate(tag.expiryDate) }}</td>
                 <td class="text-right">
                   <span>{{ tag.messageCount }}</span>
-                  @if (isLoggedIn() && !tag.locked && tag.messageCount > 0) {
+                  @if (isLoggedIn() && !tag.locked && !tag.otherDomain && tag.messageCount > 0) {
                     <button
                       type="button"
                       class="ml-2 link-button"
@@ -298,7 +298,7 @@
                     class="text-right whitespace-nowrap max-lg:sticky max-lg:right-0 max-lg:bg-inherit"
                   >
                     @if (tag.locked) {
-                      @if (canUnlock() || isOwn(tag)) {
+                      @if ((canUnlock() && !tag.otherDomain) || isOwn(tag)) {
                         <button
                           type="button"
                           class="icon-button text-xs"
@@ -316,15 +316,18 @@
                         />
                       }
                     } @else {
-                      <button
-                        type="button"
-                        class="icon-button text-xs"
-                        [disabled]="dirty()"
-                        [title]="'messages.tags.dialog.action.edit' | transloco"
-                        (click)="editTag(tag)"
-                      >
-                        <app-icon name="lucidePencil" />
-                      </button>
+                      <!-- A public tag of another domain is changed there; here it can be copied. -->
+                      @if (!tag.otherDomain) {
+                        <button
+                          type="button"
+                          class="icon-button text-xs"
+                          [disabled]="dirty()"
+                          [title]="'messages.tags.dialog.action.edit' | transloco"
+                          (click)="editTag(tag)"
+                        >
+                          <app-icon name="lucidePencil" />
+                        </button>
+                      }
                       <button
                         type="button"
                         class="icon-button text-xs"
@@ -335,7 +338,7 @@
                         <app-icon name="lucideCopy" />
                       </button>
                     }
-                    @if (!tag.locked || isOwn(tag)) {
+                    @if ((!tag.locked && !tag.otherDomain) || isOwn(tag)) {
                       <button
                         type="button"
                         class="icon-button text-xs"

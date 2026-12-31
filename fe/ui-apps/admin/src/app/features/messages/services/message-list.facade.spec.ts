@@ -155,6 +155,34 @@ describe('MessageListFacade', () => {
     expect(facade.loading()).toBe(false);
   });
 
+  it('has found nothing only once a search was answered without a message', () => {
+    const { facade, filter, shell, emitNext, emitError } = setup();
+    expect(facade.foundNothing()).toBe(false);
+    filter.requestParams.set('a=1');
+    TestBed.tick();
+    flushDebounce();
+    expect(facade.foundNothing()).toBe(false);
+    emitNext({ data: [], total: 0 });
+    expect(facade.foundNothing()).toBe(true);
+
+    filter.requestParams.set('a=2');
+    TestBed.tick();
+    flushDebounce();
+    expect(facade.foundNothing()).toBe(false);
+    emitError(new Error('down'));
+    expect(facade.foundNothing()).toBe(false);
+
+    facade.retry();
+    emitNext({ data: [{ id: 'a' } as Message], total: 1 });
+    expect(facade.foundNothing()).toBe(false);
+
+    // A switch to the map clears the list, whose next search is still to come.
+    shell.isMap.set(true);
+    TestBed.tick();
+    expect(facade.total()).toBe(0);
+    expect(facade.foundNothing()).toBe(false);
+  });
+
   it('gates: no search fires when requiresSearch is false', () => {
     const { filter, api } = setup({ requiresSearch: false });
 

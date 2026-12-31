@@ -15,12 +15,15 @@ interface FakeAuth {
   /** The backend's `user` role in the session domain. */
   hasDomainUserRole: ReturnType<typeof signal<boolean>>;
   hasRolesFor: (domainId: string) => boolean;
+  holdsAnyIn: (domainId: string, roles: readonly string[]) => boolean;
 }
 
 function makeAuth(opts?: {
   isAuthenticated?: boolean;
   /** Domain ids the user holds ANY client role on (`hasRolesFor`). */
   rolesFor?: readonly string[];
+  /** The roles held in each domain (`holdsAnyIn`). */
+  held?: Readonly<Record<string, readonly string[]>>;
 }): FakeAuth {
   const isAuthenticated = signal(opts?.isAuthenticated ?? false);
   const hasRoleResult = signal(opts?.isAuthenticated ?? false);
@@ -32,6 +35,8 @@ function makeAuth(opts?: {
     hasRole: () => hasRoleResult,
     hasDomainUserRole,
     hasRolesFor: (domainId) => rolesFor.has(domainId),
+    holdsAnyIn: (domainId, roles) =>
+      roles.some((role) => opts?.held?.[domainId]?.includes(role) ?? false),
   };
 }
 
@@ -335,19 +340,29 @@ describe('DomainFacade', () => {
         component: Blank,
         data: { onDeskChange: '/admin/publications' },
       },
+      { path: 'messages/table', component: Blank },
+      {
+        path: 'guarded',
+        data: { rolesRequired: ['admin'] },
+        children: [
+          { path: 'list', component: Blank },
+          { path: 'record', component: Blank, data: { onDeskChange: '/guarded/list' } },
+        ],
+      },
     ];
 
     async function switchTo(
       domainId: string | undefined,
       address: string,
       options?: { keepAddress?: boolean },
+      auth: FakeAuth = makeAuth(),
     ) {
       const service = makeService({ available: [seriesNwAll, seriesNmAll], session: seriesNwAll });
       TestBed.configureTestingModule({
         providers: [
           provideRouter(routes),
           { provide: DomainService, useValue: service },
-          { provide: AuthFacade, useValue: makeAuth() },
+          { provide: AuthFacade, useValue: auth },
           { provide: DomainFacade, useClass: TestDomainFacade },
         ],
       });
@@ -405,6 +420,47 @@ describe('DomainFacade', () => {
       });
 
       expect(facade.url).toBe('/admin/publications/weekly-ntm?issue=i-1&domain=nm');
+    });
+
+    describe('to a domain whose roles do not open the page', () => {
+      const adminInNw = () =>
+        makeAuth({ isAuthenticated: true, held: { nw: ['user', 'admin'], nm: ['user'] } });
+
+      it.each(['/guarded/list?q=weekly', '/guarded/record'])(
+        'lands on its message list, not on a refusal: from %s',
+        async (address) => {
+          const facade = await switchTo('nm', address, undefined, adminInNw());
+
+          expect(facade.url).toBe('/messages?domain=nm');
+          expect(facade.replaced).toBe(false);
+        },
+      );
+
+      it('stays on a page that asks for no role', async () => {
+        const facade = await switchTo('nm', '/messages/table?query=x', undefined, adminInNw());
+
+        expect(facade.url).toBe('/messages/table?query=x&domain=nm');
+      });
+
+      it('stays on the page where the role is held there too', async () => {
+        const auth = makeAuth({ isAuthenticated: true, held: { nm: ['admin'] } });
+
+        expect((await switchTo('nm', '/guarded/list', undefined, auth)).url).toBe(
+          '/guarded/list?domain=nm',
+        );
+      });
+
+      it('keeps the address for a guest, who is asked to sign in there', async () => {
+        const facade = await switchTo('nm', '/guarded/list', undefined, makeAuth());
+
+        expect(facade.url).toBe('/guarded/list?domain=nm');
+      });
+
+      it('keeps the address when the caller asks for it', async () => {
+        const facade = await switchTo('nm', '/guarded/list', { keepAddress: true }, adminInNw());
+
+        expect(facade.url).toBe('/guarded/list?domain=nm');
+      });
     });
 
     it('leaves the domain as it is while the page is still here, so staying on it changes nothing', async () => {

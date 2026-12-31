@@ -282,6 +282,40 @@ describe('MessageTagsDialog — CRUD', () => {
     expect(clearMessageTagMessages).toHaveBeenCalledWith('x');
   });
 
+  it.each(['DOMAIN', 'PUBLIC'] as const)(
+    'clearing a shared tag (%s) asks first, and clears on accept only',
+    async (type) => {
+      const env = setup({ tags: [mkTag()] });
+      const confirm = env.fixture.debugElement.injector.get(ConfirmService);
+      let accept: (() => void) | undefined;
+      vi.spyOn(confirm, 'confirmDestructive').mockImplementation((opts) => {
+        accept = opts.accept;
+      });
+      env.dialogService.open();
+      await settle();
+
+      (env.comp as unknown as { clearTagMessages: (t: MessageTag) => void }).clearTagMessages(
+        mkTag({ tagId: 'x', type, messageCount: 3 }),
+      );
+      expect(env.clearMessageTagMessages).not.toHaveBeenCalled();
+      expect(accept).toBeDefined();
+
+      accept?.();
+      expect(env.clearMessageTagMessages).toHaveBeenCalledWith('x');
+    },
+  );
+
+  it('clearing a private tag asks nothing', async () => {
+    const { dialogService, comp, clearMessageTagMessages, confirmAccept } = setup();
+    dialogService.open();
+    await settle();
+    (comp as unknown as { clearTagMessages: (t: MessageTag) => void }).clearTagMessages(
+      mkTag({ tagId: 'mine', messageCount: 3 }),
+    );
+    expect(confirmAccept).not.toHaveBeenCalled();
+    expect(clearMessageTagMessages).toHaveBeenCalledWith('mine');
+  });
+
   it('unlockTag asks for confirmation and unlocks on accept', async () => {
     const { dialogService, comp, unlockMessageTag, confirmAccept } = setup({ tags: [mkTag()] });
     dialogService.open();
@@ -530,6 +564,45 @@ describe("MessageTagsDialog — a locked private tag is its owner's", () => {
 
     expect(button(UNLOCK)).toBeNull();
     expect(button(DELETE)).toBeNull();
+    env.httpMock.match(() => true);
+  });
+});
+
+describe('MessageTagsDialog — a public tag of another domain', () => {
+  afterEach(() => {
+    document.querySelectorAll('.cdk-overlay-container').forEach((el) => el.replaceChildren());
+  });
+
+  const titles = () =>
+    Array.from(document.querySelectorAll('tbody button')).map(
+      (el) => el.getAttribute('title') ?? el.textContent?.trim(),
+    );
+  const ACTION = 'messages.tags.dialog.action';
+
+  it('is listed without clear, edit and delete; it can still be copied', async () => {
+    const env = setup();
+    await openWith(env, [mkTag({ type: 'PUBLIC', messageCount: 3, otherDomain: true })]);
+
+    expect(document.querySelector('tbody')?.textContent).toContain('Tag 1');
+    expect(titles()).toEqual([`${ACTION}.copy`]);
+    env.httpMock.match(() => true);
+  });
+
+  it('is not offered to an administrator for unlocking, which its domain does', async () => {
+    const env = setup({ admin: true });
+    await openWith(env, [mkTag({ type: 'PUBLIC', locked: true, otherDomain: true })]);
+
+    expect(titles()).toEqual([]);
+    env.httpMock.match(() => true);
+  });
+
+  it('a public tag of the current domain keeps them all', async () => {
+    const env = setup();
+    await openWith(env, [mkTag({ type: 'PUBLIC', messageCount: 3 })]);
+
+    expect(titles()).toEqual(
+      ['clear', 'edit', 'copy', 'delete'].map((action) => `${ACTION}.${action}`),
+    );
     env.httpMock.match(() => true);
   });
 });

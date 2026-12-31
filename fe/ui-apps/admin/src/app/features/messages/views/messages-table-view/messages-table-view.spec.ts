@@ -84,11 +84,11 @@ function makeFacade(): FakeFacade {
   };
 }
 
-function stubMatchMedia(): void {
+function stubMatchMedia(narrow = false): void {
   Object.defineProperty(window, 'matchMedia', {
     writable: true,
     value: (query: string) => ({
-      matches: false,
+      matches: narrow,
       media: query,
       onchange: null,
       addListener: () => void 0,
@@ -260,6 +260,20 @@ describe('MessagesTableView', () => {
     const { component } = setup(facade);
     component.onToggleSelectAll();
     expect(facade.selection.toggleAllLoaded).toHaveBeenCalledWith([{ id: 'a' }, { id: 'b' }]);
+  });
+
+  it('gives way to the Details view on a screen narrower than a tablet', async () => {
+    stubMatchMedia(true);
+    const facade = makeFacade();
+    facade.list.messages.set([{ id: 'a' }]);
+    facade.list.groupedMessages.set([{ message: { id: 'a' } }]);
+    const { fixture } = setup(facade);
+    await afterFirstPaint(fixture);
+
+    const page = fixture.nativeElement as HTMLElement;
+    expect(page.querySelectorAll('app-message-details-row').length).toBe(1);
+    expect(page.querySelector('app-message-date-column-header')).toBeNull();
+    expect(page.querySelectorAll('app-message-list-status').length).toBe(1);
   });
 
   it('renders area-heading row only for entries with an areaHeading', async () => {

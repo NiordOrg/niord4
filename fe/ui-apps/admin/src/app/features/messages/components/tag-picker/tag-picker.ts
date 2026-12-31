@@ -62,7 +62,8 @@ export interface TagPickerToggle {
  * checkbox pre-loads as checked (all targets in the tag), indeterminate (some)
  * or unchecked, and toggling fires the idempotent add/remove API call right
  * away. Locked tags are excluded entirely (`locked=false` on every add-mode
- * fetch) — they are managed centrally and never hand-edited here. With
+ * fetch) — they are managed centrally and never hand-edited here — and so are
+ * the public tags of another domain, which only that domain changes. With
  * `membershipOnly` the list narrows to the targets' current tags (the
  * "Remove from tag…" flavor).
  *
@@ -170,8 +171,11 @@ export class TagPicker {
   );
 
   protected readonly tags = computed<readonly MessageTag[]>(() => {
-    if (!this.membershipOnly()) {
+    if (this.mode() === 'filter') {
       return this.latchedTags();
+    }
+    if (!this.membershipOnly()) {
+      return this.latchedTags().filter((tag) => !tag.otherDomain);
     }
     // membershipOnly lists are small and already fetched — filter client-side
     // with the same scope/search semantics as the server path.
@@ -179,6 +183,7 @@ export class TagPicker {
     const query = this.search().trim().toLowerCase();
     return this.membershipTags().filter(
       (tag) =>
+        !tag.otherDomain &&
         (scopes.length === 0 || scopes.includes(tag.type)) &&
         (!query || tag.name.toLowerCase().includes(query)),
     );

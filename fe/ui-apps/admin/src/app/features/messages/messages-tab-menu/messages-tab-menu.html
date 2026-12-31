@@ -38,7 +38,7 @@
     </div>
 
     <!-- Mobile burger panel. Positioned absolutely so it overlays page content
-       instead of pushing the layout. Contains all 7 nav surfaces: tab links
+       instead of pushing the layout. Contains the tab links
        plus the Filter and Action dropdowns (those keep their own popups).
        Once opened it stays built and is only hidden: the two dropdowns own the
        windows their entries open, which would go with them. -->
@@ -48,13 +48,13 @@
         [class.hidden]="!burgerOpen()"
         class="absolute top-full right-0 left-0 z-20 flex-col gap-1 border-b border-surface-200 bg-surface-0 p-2 shadow-lg md:hidden"
       >
-        @for (tab of tabs; track tab.id) {
+        @for (tab of narrowTabs; track tab.id) {
           <a
             [routerLink]="['/messages', tab.id]"
             queryParamsHandling="preserve"
-            [class.bg-surface-100]="shownTab() === tab.id"
-            [class.text-primary-700]="shownTab() === tab.id"
-            [class.font-semibold]="shownTab() === tab.id"
+            [class.bg-surface-100]="currentTab() === tab"
+            [class.text-primary-700]="currentTab() === tab"
+            [class.font-semibold]="currentTab() === tab"
             class="inline-flex items-center gap-2 rounded px-3 py-2 text-sm font-medium text-fg-title hover:bg-surface-50"
             (click)="closeBurger()"
           >

@@ -198,6 +198,35 @@ describe('SingleTagField', () => {
     });
   });
 
+  describe('a public tag of another domain', () => {
+    const own = mkTag('own', 'Own', 'PUBLIC');
+    const other: MessageTag = { ...mkTag('other', 'Other', 'PUBLIC'), otherDomain: true };
+
+    async function rows(changesTag: boolean, searchResult: readonly MessageTag[], count: number) {
+      const { fixture } = setup({ searchResult });
+      fixture.componentRef.setInput('changesTag', changesTag);
+      (fixture.nativeElement as HTMLElement).querySelector('button')!.click();
+      await vi.waitFor(() => {
+        fixture.detectChanges();
+        expect(document.querySelectorAll('li button').length).toBe(count);
+      });
+      return [...document.querySelectorAll('li button')].map((row) => row.textContent);
+    }
+
+    it('is offered where the tag is only read', async () => {
+      expect((await rows(false, [own, other], 2))[1]).toContain('Other');
+    });
+
+    it('is not offered where messages are added to the tag', async () => {
+      expect((await rows(true, [own, other], 1))[0]).toContain('Own');
+    });
+
+    it('still counts towards an answer that may have been cut', async () => {
+      await rows(true, [...Array.from({ length: 999 }, () => other), own], 1);
+      expect(document.querySelector('[data-testid="tags-truncated"]')).not.toBeNull();
+    });
+  });
+
   it('shows the tag of the value set last, whichever answer comes last', () => {
     const { fixture, comp, resolveByIds } = setup();
     const answers = [new Subject<readonly MessageTag[]>(), new Subject<readonly MessageTag[]>()];

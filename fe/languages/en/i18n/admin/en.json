@@ -3808,6 +3808,9 @@
         "deleteConfirm": {
           "message": "Delete tag \"{{name}}\"? This cannot be undone."
         },
+        "clearConfirm": {
+          "message": "Clear tag \"{{name}}\"? All its messages are taken out of it. This cannot be undone."
+        },
         "edit": {
           "nameLabel": "Tag Name",
           "expiryDateLabel": "Expiry Date",

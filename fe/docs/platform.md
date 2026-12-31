@@ -339,7 +339,8 @@ exists — including anonymous requests. This is the multi-tenancy channel.
 The new domain travels on the address as `?domain=<id>` and is taken in by the start-up, so a user who
 answers the browser's question about unsaved changes with "stay" is still in the old one. It lands on the address the reader is on unless
 the deepest activated route declares another with `data: { onDeskChange: '<address>' }` — how a page
-addressed inside one desk sends a desk change somewhere that still means something. The rule, that
+addressed inside one desk sends a desk change somewhere that still means something — or the page asks for a
+role the reader does not hold in the new domain, which lands on its message list. The rule, that
 contract, and the one-shot
 `sessionStorage` mark a screen can read afterwards, are in
 [features/shell-and-auth.md](./features/shell-and-auth.md) → _Session domain_. That mark is a plain

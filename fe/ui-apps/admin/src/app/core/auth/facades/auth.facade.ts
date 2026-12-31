@@ -63,8 +63,12 @@ export class AuthFacade {
    * empty resource, so no session domain leaves the base client alone to answer.
    */
   private holdsInSession(role: string): boolean {
+    return this.holdsIn(role, this.domainService.sessionDomain()?.domainId ?? '');
+  }
+
+  private holdsIn(role: string, domainId: string): boolean {
     return (
-      this.authService.hasResourceRole(role, this.domainService.sessionDomain()?.domainId ?? '') ||
+      this.authService.hasResourceRole(role, domainId) ||
       this.authService.hasResourceRole(role, BASE_CLIENT_ID)
     );
   }
@@ -102,6 +106,15 @@ export class AuthFacade {
    */
   hasRolesFor(domainId: string): boolean {
     return this.authService.hasRolesFor(domainId);
+  }
+
+  /**
+   * True when the user holds one of the roles where a session in the NAMED domain would sit: on that
+   * domain's client or on the base client, as `hasRole` reads them for the session domain. `user` is
+   * the backend's role here, not signed in alone, so a person with no role in the domain gets false.
+   */
+  holdsAnyIn(domainId: string, roles: readonly AuthRole[]): boolean {
+    return roles.some((role) => this.holdsIn(role, domainId));
   }
 
   /**

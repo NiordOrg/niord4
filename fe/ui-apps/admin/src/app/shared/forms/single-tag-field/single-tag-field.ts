@@ -53,6 +53,11 @@ export class SingleTagField implements FormValueControl<string | null> {
   /** Pre-translated placeholder + accessible name (the consumer translates). */
   readonly placeholder = input('');
   readonly ariaLabel = input('');
+  /**
+   * Whether the consumer adds messages to the tag. A public tag of another domain is then not listed,
+   * since the backend refuses any change of it.
+   */
+  readonly changesTag = input(false);
 
   private readonly picker = viewChild.required(PickerPopover);
 
@@ -100,7 +105,7 @@ export class SingleTagField implements FormValueControl<string | null> {
    * refetch — only a settled (loaded, no error, has value) fetch replaces it (shared latch,
    * same as the tag picker).
    */
-  protected readonly tags = latchWhileSettled<readonly MessageTag[]>(
+  private readonly foundTags = latchWhileSettled<readonly MessageTag[]>(
     computed(
       () =>
         !this.tagsResource.isLoading() &&
@@ -109,11 +114,14 @@ export class SingleTagField implements FormValueControl<string | null> {
     ),
     computed(() => (this.tagsResource.hasValue() ? this.tagsResource.value() : EMPTY_TAGS)),
   );
+  protected readonly tags = computed(() =>
+    this.changesTag() ? this.foundTags().filter((tag) => !tag.otherDomain) : this.foundTags(),
+  );
   protected readonly tagLimit = computed(() => this.format.formatNumber(TAG_SEARCH_LIMIT));
   /** The answer is as long as an answer gets, so there may be more tags than the list shows. */
-  protected readonly truncated = computed(() => this.tags().length >= TAG_SEARCH_LIMIT);
+  protected readonly truncated = computed(() => this.foundTags().length >= TAG_SEARCH_LIMIT);
   protected readonly showSpinner = computed(
-    () => this.tagsResource.isLoading() && this.tags().length === 0,
+    () => this.tagsResource.isLoading() && this.foundTags().length === 0,
   );
 
   constructor() {
