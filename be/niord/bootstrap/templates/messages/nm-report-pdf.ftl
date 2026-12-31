@@ -111,9 +111,9 @@
                     <#assign tocAreaHeadingId=area.id />
                     <li><a href='#nm${tocAreaHeadingId?c}'><@areaLineage area=areaHeading(area) /></a></li>
                 </#if>
-            <#elseif  tocAreaHeadingId == -9999999>
-                <li><a href='#nm${tocAreaHeadingId?c}'>${text("msg.area.general")}</a></li>
+            <#elseif  tocAreaHeadingId != -9999998>
                 <#assign tocAreaHeadingId=-9999998 />
+                <li><a href='#nm${tocAreaHeadingId?c}'>${text("msg.area.general")}</a></li>
             </#if>
         </#list>
 

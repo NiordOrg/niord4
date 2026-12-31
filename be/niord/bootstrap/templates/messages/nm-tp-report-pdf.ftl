@@ -92,11 +92,11 @@
                         </td>
                     </tr>
                 </#if>
-            <#elseif  areaHeadings && areaHeadingId == -9999999>
-                <tr class="table-header-row">
-                    <td colspan="3" class="table-header"><h4 id="${areaHeadingId?c}">${text("msg.area.general")}</h4></td>
-                </tr>
+            <#elseif  areaHeadings && areaHeadingId != -9999998>
                 <#assign areaHeadingId=-9999998 />
+                <tr class="table-header-row">
+                    <td colspan="3" class="table-item"><h4 id="${areaHeadingId?c}">${text("msg.area.general")}</h4></td>
+                </tr>
             </#if>
             <tr>
                 <td class="table-item">
