@@ -11,6 +11,7 @@ import type {
 } from '../models/domain.model';
 import { parseMessageSortOrder } from '../models/domain.model';
 import { DomainService } from '../services/domain.service';
+import { withoutSessionDomain, withSessionDomain } from '../services/session-domain-address';
 
 @Injectable({ providedIn: 'root' })
 export class DomainFacade {
@@ -180,7 +181,14 @@ export class DomainFacade {
   }
 
   /**
-   * Take a desk into the session and reload the application under it.
+   * Reload the application under another desk.
+   *
+   * THE DESK TRAVELS ON THE ADDRESS, and nothing changes here: neither the session
+   * domain nor the remembered one. A page with unsaved changes makes the browser ask
+   * before it leaves, and no event tells that the reader stayed, so a desk taken
+   * before the page is left would leave them in the new one with work of the old.
+   * The start-up takes the desk from the address and then takes it off again
+   * (`startSessionDomain`).
    *
    * The reload is deliberate: it forces a fresh bootstrap, so every domain-scoped
    * piece of state (filter slices, selection, paged results, per-domain
@@ -209,9 +217,15 @@ export class DomainFacade {
    * TO the desk that can finally render this very page.
    */
   selectSessionDomain(domainId: string | undefined, options?: { keepAddress?: boolean }): void {
-    this.service.setSessionDomain(this.service.resolveById(domainId));
-    const declared = options?.keepAddress ? undefined : this.deskChangeTarget();
-    this.navigateTo(declared ?? window.location.pathname + window.location.search);
+    const domain = this.service.resolveById(domainId);
+    if (!domain) {
+      return;
+    }
+    const here = window.location.pathname + window.location.search;
+    const target = (options?.keepAddress ? undefined : this.deskChangeTarget()) ?? here;
+    // A reload onto the same address adds no step to the browser's history.
+    const replace = withoutSessionDomain(target) === withoutSessionDomain(here);
+    this.navigateTo(withSessionDomain(target, domain.domainId), replace);
   }
 
   /** The `onDeskChange` address declared by the deepest route that declares one. */
@@ -234,8 +248,12 @@ export class DomainFacade {
    * Overridden in a subclass by the spec that asserts the address survives the
    * switch — assigning to `location.href` in a test navigates the runner.
    */
-  protected navigateTo(url: string): void {
-    window.location.href = url;
+  protected navigateTo(url: string, replace: boolean): void {
+    if (replace) {
+      window.location.replace(url);
+    } else {
+      window.location.assign(url);
+    }
   }
 
   setSearchDomain(domain: Domain | undefined): void {

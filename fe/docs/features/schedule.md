@@ -106,7 +106,7 @@ never mutated before a successful save.
 | ------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------- |
 | Another day (arrows, date field), other areas (picker, chip, clear) | the unsaved-changes question; _Yes_ closes every open row and makes the change, _No_ keeps the day, the areas and the row |
 | Leaving the page by a link or the browser's Back                    | the same question, from the route's `scheduleUnsavedChangesGuard`                                                         |
-| Reload, tab close, another domain chosen in the header              | the browser's own question (`beforeunload` on `ScheduleView`)                                                             |
+| Reload, tab close, another domain chosen in the header, _Logout_    | the browser's own question (`beforeunload` on `ScheduleView`)                                                             |
 | The name filter is typed in, the language is changed, Retry         | no question: the row stays open as typed                                                                                  |
 
 Rows with nothing typed ask nothing; another day or other areas close them. A row counts as
@@ -121,13 +121,15 @@ is out with the next search. While a new day's rows load the pencils are disable
 tree show a pick by themselves, so the page binds the pick to them while the question is open, and
 a _No_ puts them back.
 
-**Another domain chosen in the header.** `DomainFacade.selectSessionDomain` takes the new domain into
-the session first and then reloads, so the browser asks when the session already has changed. The
-page therefore stays up in a domain without a firing schedule as long as a row holds something
-typed (`ScheduleView.scheduleShown`), and an open row keeps the zone it was opened in. A person who
-stays has the row as typed, under the new domain: a save there is answered 403 when that domain has
-no firing schedule, changes nothing, and leaves the row open. Choosing the first domain again, and
-staying once more, makes it possible to save.
+**Another domain chosen in the header, or _Logout_.** Both take effect only when the page is left: a
+person who tells the browser to stay is in the same domain, still signed in, and can save the row.
+See [Session domain](./shell-and-auth.md#session-domain) and
+[Authentication](./shell-and-auth.md#authentication).
+
+**The domain changed under an open row.** The domains are read again while the page is open, for
+example after a change of language. The page stays up in a domain that has lost its firing schedule as
+long as a row holds something typed (`ScheduleView.scheduleShown`), and an open row keeps the zone it
+was opened in.
 
 **Zone.** A firing period is announced in the **session domain's** zone, so that is the zone the
 entered times belong to — not the browser's. A stored instant is seeded into the time fields as the
@@ -321,7 +323,7 @@ None of these is an accident. Anything worth revisiting is a row in the [backlog
   a stored backward period of the day before locked, not flagged and sent back unchanged.
 - `ui-apps/admin/src/app/features/schedule/schedule-unsaved-periods.spec.ts` — the page behind its
   route with real rows: the question before another day, other areas and leaving, the reload prompt,
-  and the open row kept through the name filter, a failed search and another domain in the session.
+  and the open row kept through the name filter, a failed search and a domain that lost its firing schedule.
 - `ui-apps/admin/src/app/features/schedule/services/firing-period-formatter.spec.ts` — the time-only
   interval, the dates on both ends of a period across midnight and of one whose end is not after its
   start, the zone on the `to` end, a zone on each end across the spring and the autumn change, and

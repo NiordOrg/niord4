@@ -437,6 +437,11 @@ neither a backend nor a login: it makes up the session and answers every `/rest`
 checks that a notice lies above an open drawer or dialog, which the unit tests' DOM cannot show. Run
 it in the three engines with `npx playwright test e2e/notices.spec.ts --browser=all`.
 
+[`ui-apps/admin/e2e/stay-on-page.spec.ts`](../ui-apps/admin/e2e/stay-on-page.spec.ts) needs neither a
+backend nor a login either: it answers the sign-in service's requests too, so the real Keycloak adapter
+runs. It chooses another domain, and _Logout_, with unsaved changes, and checks both answers to the
+browser's question. Run it in Chromium and Firefox; WebKit cannot take the redirect the spec answers with.
+
 [`ui-apps/admin/e2e/phone.spec.ts`](../ui-apps/admin/e2e/phone.spec.ts) works the same way. At 390 and
 375 px it checks that the menus, drawers, editor buttons and the buttons of the mailing list report
 dialog lie on the screen, or in a box that scrolls sideways, and can be pressed; at 768 and 1,024 px

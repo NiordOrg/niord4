@@ -103,7 +103,9 @@ rather than guess — see [coding-standards.md](../coding-standards.md) → _Dat
 Bootstrap picks the initial session domain in strict order (`DomainService.bootstrap`):
 
 1. a `?domain=<id>` query parameter on the first load that matches a known domain (the Messages
-   Domain filter is `searchDomain` on the address, so it never selects the session domain);
+   Domain filter is `searchDomain` on the address, so it never selects the session domain). Once used
+   it is taken off the address (`startSessionDomain`), so it does not win over a later choice at the
+   next reload; it stays when the catalogue could not be read, for the retry;
 2. the id persisted in `localStorage`;
 3. the first domain in the catalogue.
 
@@ -126,6 +128,12 @@ clean, and nothing in memory survives to be re-derived. Losing the draft is a te
 bug: the message being written belongs to the desk that was left. What the reload exists to clear
 lives in memory, never in the address: a screen that carries the reader's place in the URL — an archive
 filter, a saved message search — comes back up where the reader was, under the new desk.
+
+**The new domain takes effect only when the page is left.** With unsaved changes on the page the browser
+asks first, and no event tells the page that the user stayed. So the switch changes neither the session
+domain nor the persisted id: it reloads onto the address with `?domain=<id>` added, and the start-up
+takes the domain from there. A user who stays is in the old domain with the work intact and can save
+it. Never set the session domain before a navigation.
 
 A page **addressed inside one desk** says so on its route, `data: { onDeskChange: '<address>' }`, and the
 reload goes there instead — read off the deepest activated route, a child's declaration winning over its
@@ -201,7 +209,9 @@ than the live token, so the snapshot is re-captured after every successful refre
 mid-session role change would stay invisible until a full reload.
 
 Login, logout and _Edit account_ are all full-page redirects to Keycloak; the app never touches
-credentials, and all password/profile editing happens in Keycloak's own hosted account pages.
+credentials, and all password/profile editing happens in Keycloak's own hosted account pages. _Logout_
+does not clear the session snapshot: the browser may ask about unsaved changes, and a user who stays
+is still signed in and can save them. Once the page is left there is nothing to clear.
 
 Downloads that leave the app (PDF, exports) cannot carry a bearer header, so they use a short-lived
 single-use ticket instead — `AuthTicketService` / `TicketedDownloadService`, with an explicit
@@ -332,12 +342,12 @@ without it, a raw key could end up baked into the tab title with nothing to fix 
 
 ## Deep links and redirects
 
-| Input                        | Result                                                                                                                          |
-| ---------------------------- | ------------------------------------------------------------------------------------------------------------------------------- |
-| `/messages?messageId={id}`   | Opens the [message details dialog](./messages.md#message-details-dialog) over the messages list.                                |
-| `/#/message/{id}`            | Forwarded to `/messages?messageId={id}` by `ui-apps/admin/src/app/core/guards/legacy-hash-redirect.guard.ts` on the home route. |
-| `?domain={id}` on first load | Wins over the persisted session domain (only on the initial load). The Messages Domain filter is `?searchDomain=`, not this.    |
-| Any unknown path             | Redirected to home by the `**` route.                                                                                           |
+| Input                        | Result                                                                                                                                                         |
+| ---------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `/messages?messageId={id}`   | Opens the [message details dialog](./messages.md#message-details-dialog) over the messages list.                                                               |
+| `/#/message/{id}`            | Forwarded to `/messages?messageId={id}` by `ui-apps/admin/src/app/core/guards/legacy-hash-redirect.guard.ts` on the home route.                                |
+| `?domain={id}` on first load | Wins over the persisted session domain, on the initial load only, and is then taken off the address. The Messages Domain filter is `?searchDomain=`, not this. |
+| Any unknown path             | Redirected to home by the `**` route.                                                                                                                          |
 
 Both message forms are share and bookmark URLs that stay in circulation. The message links the
 backend writes into mails and tweets are `/messages?messageId={id}` on the address of its

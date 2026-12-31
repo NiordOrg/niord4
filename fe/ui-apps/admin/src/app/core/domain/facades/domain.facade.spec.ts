@@ -316,8 +316,10 @@ describe('DomainFacade', () => {
     /** The window-location boundary, so the runner is never navigated. */
     class TestDomainFacade extends DomainFacade {
       url: string | undefined;
-      override navigateTo(url: string): void {
+      replaced: boolean | undefined;
+      override navigateTo(url: string, replace: boolean): void {
         this.url = url;
+        this.replaced = replace;
       }
     }
 
@@ -367,19 +369,34 @@ describe('DomainFacade', () => {
     it('reloads onto the same address, query string and all', async () => {
       const facade = await switchTo('nm', '/admin/publications?status=OPEN&q=weekly');
 
-      expect(facade.url).toBe('/admin/publications?status=OPEN&q=weekly');
+      expect(facade.url).toBe('/admin/publications?status=OPEN&q=weekly&domain=nm');
+      expect(facade.replaced).toBe(true);
     });
 
     it('reloads onto a bare path unchanged', async () => {
       const facade = await switchTo('nm', '/admin/publications');
 
-      expect(facade.url).toBe('/admin/publications');
+      expect(facade.url).toBe('/admin/publications?domain=nm');
+    });
+
+    it('names the new domain in place of one the address was opened with', async () => {
+      const facade = await switchTo('nm', '/admin/publications?domain=nw&q=weekly');
+
+      expect(facade.url).toBe('/admin/publications?q=weekly&domain=nm');
+    });
+
+    it('does nothing for a domain that is not in the catalogue', async () => {
+      const facade = await switchTo('gone', '/admin/publications');
+
+      expect(facade.url).toBeUndefined();
+      expect(facade.sessionDomain()).toEqual(seriesNwAll);
     });
 
     it('reloads onto the address the route declares for a desk change', async () => {
       const facade = await switchTo('nm', '/admin/publications/weekly-ntm?issue=i-1');
 
-      expect(facade.url).toBe('/admin/publications');
+      expect(facade.url).toBe('/admin/publications?domain=nm');
+      expect(facade.replaced).toBe(false);
     });
 
     it('keeps the address when the caller asks for it, declaration or not', async () => {
@@ -387,13 +404,13 @@ describe('DomainFacade', () => {
         keepAddress: true,
       });
 
-      expect(facade.url).toBe('/admin/publications/weekly-ntm?issue=i-1');
+      expect(facade.url).toBe('/admin/publications/weekly-ntm?issue=i-1&domain=nm');
     });
 
-    it('takes the new domain into session', async () => {
+    it('leaves the domain as it is while the page is still here, so staying on it changes nothing', async () => {
       const facade = await switchTo('nm', '/admin/publications');
 
-      expect(facade.sessionDomain()).toEqual(seriesNmAll);
+      expect(facade.sessionDomain()).toEqual(seriesNwAll);
     });
   });
 
