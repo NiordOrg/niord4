@@ -45,8 +45,9 @@ laptop touchpads a tap is ignored while a key is held down; a mouse click always
 ==== A red bar marks an overdue follow-up date
 
 A message whose follow-up date has passed has a red bar along the left edge of its row in the
-_Table_, _Details_ and _Selection_ views. Point at the row to read _Requires attention (e.g.
-expired/overdue warning)_. The rest of the row keeps its usual colours.
+_Table_ and _Details_ views. Point at the row to read _Requires attention (e.g.
+expired/overdue warning)_. The rest of the row keeps its usual colours. A selected row shows its
+selection colour instead, so the _Selection_ view, where every row is selected, has no red bar.
 
 [#editors-message-details]
 ==== Message details open as a panel on the right
