@@ -1495,7 +1495,7 @@ export class EditorFacade implements OnDestroy {
     if (!message) {
       return EMPTY;
     }
-    const loadToken = this.loadToken;
+    const stillShown = this.watchShown();
     const saveSeq = ++this.saveSeq;
     this._saving.set(true);
     return this.api.saveMessage(message).pipe(
@@ -1509,7 +1509,7 @@ export class EditorFacade implements OnDestroy {
         return reloaded;
       }),
       map((reloaded) => {
-        const open = this.showsSaved(message, loadToken);
+        const open = stillShown();
         if (open) {
           this.applyLoaded(reloaded);
         }
@@ -1524,17 +1524,17 @@ export class EditorFacade implements OnDestroy {
   }
 
   /**
-   * Whether the answer to a save of `message` belongs in the editor: nothing was loaded or left since
-   * the save began, or the same message is open again with nothing typed in it (it may have been read
-   * before the save was stored).
+   * Taken before a request about the open message (a save, a status change) and asked when it is
+   * answered: whether the answer belongs in the editor. It does when nothing was loaded or left since,
+   * or when the same message is open again with nothing typed in it (it may have been read before the
+   * change was stored).
    */
-  private showsSaved(message: Message, loadToken: number): boolean {
-    return (
+  watchShown(): () => boolean {
+    const id = this._message()?.id;
+    const loadToken = this.loadToken;
+    return () =>
       loadToken === this.loadToken ||
-      (this._message()?.id === message.id &&
-        this._loadStatus() === 'loaded' &&
-        !this.hasUnsavedChanges())
-    );
+      (this._message()?.id === id && this._loadStatus() === 'loaded' && !this.hasUnsavedChanges());
   }
 
   // ── Navigation guard allow-list ──────────────────────────────────────────────

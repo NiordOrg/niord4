@@ -390,7 +390,9 @@ concurrency, so two editors saving the same message overwrite each other.
 
 `MessageStatusService` owns the state machine. Every transition is double-enforced — the button is
 rendered only for the right status _and_ the service re-checks before firing — and reloads the
-canonical message on success.
+canonical message on success. When the editor went on to another message while the change ran, the
+answer is only told (`EditorFacade.watchShown`, the rule `save()` uses): no reload, no copy page, and a
+409 uses the text that does not speak of a reload.
 
 ```
 DRAFT ──▶ VERIFIED ──▶ PUBLISHED ──▶ CANCELLED
@@ -864,7 +866,8 @@ deliberately not on `EditorFacade`, which many specs construct bare.
   visit, not in the page: a switch to another tab and back, or a trip to the Start screen and back
   to the same message, finds it again. It is cleared only when the thread itself changes (another
   message, or none) or its own post succeeds — a reply or edit saved from another card must not
-  wipe it, and a failed post keeps it. While it holds text or recipients, leaving the editor
+  wipe it, a post answered after another message was opened leaves that message's draft, and a failed
+  post keeps it. While it holds text or recipients, leaving the editor
   (`editorExitGuard`), a navigation that replaces the working copy (`unsavedChangesGuard`) and a
   reload or tab close (the shell's `beforeunload`) ask first, as for unsaved message edits; the
   shell's teardown drops it. The reply and edit editors of existing comments are not kept.
