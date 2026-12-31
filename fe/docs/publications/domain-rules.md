@@ -459,8 +459,9 @@ schedule, or the hand that typed them. `RECOVERED` is only for a bound read back
 ### Publish
 
 Freezes membership at the chosen cut-off, renders the document, stamps `publishedAt`, opens the successor
-where the cadence says so, and caps the predecessor's public window at the new stamp. A compilation is the
-exception: its window is its own period, closed at its cut-off, and it caps nothing and is capped by nothing.
+where the cadence says so, and caps the predecessor's public window at the new stamp, together with that of
+every other earlier issue, published or retired, whose window has no end. A compilation is the exception: its
+window is its own period, closed at its cut-off, and it caps nothing and is capped by nothing.
 
 The release rail is the **publish checklist**. Each row carries:
 

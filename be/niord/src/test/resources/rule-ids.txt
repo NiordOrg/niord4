@@ -1,6 +1,6 @@
 # Generated from DATA-MODEL.md section 8 by gen-rule-ids.js. Do not hand-edit.
 # Every id here must be bound to a test, or the build fails.
-# source-sha256: 3d304307db006e6b527d15570ba613f9722c7e7386fd98b76babc162d2b7c9d9
+# source-sha256: 6c13062f6b8b93be9f88728baba9cd509df88d014b1aa470873583d5a32c5623
 S-1
 S-2
 S-3

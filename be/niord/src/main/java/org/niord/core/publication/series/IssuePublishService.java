@@ -1725,7 +1725,8 @@ public class IssuePublishService extends BaseService {
     }
 
     /**
-     * Step 13. Cap the predecessor at this stamp minus one millisecond.
+     * Step 13. Cap the predecessor, and every other earlier issue whose window still has no end, at this stamp
+     * minus one millisecond.
      *
      * A predecessor whose window was set by hand AND already has an end is left
      * alone -- somebody decided that. One with a NULL end is capped regardless,
@@ -1740,8 +1741,23 @@ public class IssuePublishService extends BaseService {
      * WHERE ISSUES TILE, AN ISSUE THAT HAS BEEN REPLACED DOES NOT COUNT, although its cut-off may be
      * the later one or the same: its window ended when the edition took over, and
      * the edition is the one that still has to be closed.
+     *
+     * THE PREDECESSOR IS NOT ALWAYS THE ONLY OPEN WINDOW. A withdrawn edition may have a later cut-off than the
+     * published one that took its place, or the same. So every window without an end is closed, on whatever row it
+     * stands: that can only end a window, never re-open one. A retired row is included because putting it back
+     * keeps the window it has.
      */
     private void capPredecessor(PublicationIssue issue, PublicationSeries series, Date stamp, User actor) {
+        List<PublicationIssue> toCap = new ArrayList<>(em.createQuery(
+                        "SELECT i FROM PublicationIssue i WHERE i.series = :s AND i.status IN :st "
+                                + "AND i.cutoffStampedAt < :stamp AND i.publicTo IS NULL "
+                                + "ORDER BY i.cutoffStampedAt DESC, i.id DESC",
+                        PublicationIssue.class)
+                .setParameter("s", series)
+                .setParameter("st", WINDOWED_STATUSES)
+                .setParameter("stamp", stamp)
+                .getResultList());
+
         String notReplaced = !IssueLifecycleService.tiles(series) ? ""
                 : "AND NOT EXISTS (SELECT e.id FROM PublicationIssue e WHERE e.supersedes = i "
                         + "AND e.status IN :st AND e.id <> " + issue.getId() + " AND e.cutoffStampedAt < :stamp) ";
@@ -1749,7 +1765,7 @@ public class IssuePublishService extends BaseService {
                         "SELECT i FROM PublicationIssue i WHERE i.series = :s AND i.status IN :st "
                                 + "AND i.cutoffStampedAt < :stamp "
                                 + notReplaced
-                                + "ORDER BY i.cutoffStampedAt DESC",
+                                + "ORDER BY i.cutoffStampedAt DESC, i.id DESC",
                         PublicationIssue.class)
                 .setParameter("s", series)
                 .setParameter("st", WINDOWED_STATUSES)
@@ -1757,17 +1773,16 @@ public class IssuePublishService extends BaseService {
                 .setMaxResults(1)
                 .getResultList();
 
-        if (earlier.isEmpty()) {
-            return;
-        }
-        PublicationIssue predecessor = earlier.get(0);
-        boolean manuallyClosed = predecessor.getPublicWindowSource() == PublicWindowSource.MANUAL
-                && predecessor.getPublicTo() != null;
-        if (!manuallyClosed) {
-            Date cappedAt = new Date(stamp.getTime() - 1);
-            predecessor.setPublicTo(cappedAt);
-            em.merge(predecessor);
-            audit.visibilityCapped(predecessor, actor, cappedAt, issue);
+        // A predecessor without an end is in the list already, whoever opened its window
+        earlier.stream()
+                .filter(i -> i.getPublicTo() != null && i.getPublicWindowSource() != PublicWindowSource.MANUAL)
+                .forEach(toCap::add);
+
+        Date cappedAt = new Date(stamp.getTime() - 1);
+        for (PublicationIssue capped : toCap) {
+            capped.setPublicTo(cappedAt);
+            em.merge(capped);
+            audit.visibilityCapped(capped, actor, cappedAt, issue);
         }
     }
 

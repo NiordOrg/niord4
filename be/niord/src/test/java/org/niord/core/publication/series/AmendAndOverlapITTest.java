@@ -723,6 +723,125 @@ public class AmendAndOverlapITTest extends ITTest {
         assertNull(next.getPublicTo());
     }
 
+    /**
+     * A new edition that was withdrawn does not stand between the next issue and the edition that took its place.
+     *
+     * The withdrawn one has the later cut-off, so it is the issue just before the next one; the published edition
+     * is the one a reader sees, and is ended as well.
+     */
+    @BindsRule({"I-18"})
+    @Test
+    @Transactional
+    public void theNextIssueEndsAnEditionStampedBeforeAWithdrawnOne() {
+        assertNextIssueEndsBothEditions(new Date(PUT_BACK_CLOSE.getTime() + 3 * 24 * 3600_000L));
+    }
+
+    /**
+     * The same with one cut-off for both. Both ends are asserted, so the test does not depend on which of two equal
+     * cut-offs the database returns first.
+     */
+    @BindsRule({"I-18"})
+    @Test
+    @Transactional
+    public void theNextIssueEndsAnEditionThatSharesItsCutoffWithAWithdrawnOne() {
+        assertNextIssueEndsBothEditions(PUT_BACK_CLOSE);
+    }
+
+    private void assertNextIssueEndsBothEditions(Date withdrawnCutoff) {
+        PublicationSeries s = series(TimeRelation.PUBLISHED_IN_INTERVAL);
+        PublicationIssue before = publishedIssue(s, new Date(PUT_BACK_FROM.getTime() - WEEK), PUT_BACK_FROM);
+        PublicationIssue first = publishedIssue(s, PUT_BACK_FROM, PUT_BACK_CLOSE);
+        PublicationIssue withdrawn = withdrawnEdition(first, withdrawnCutoff);
+        PublicationIssue edition = lifecycle.newEdition(first, null, user());
+        em.flush();
+        publishAt(edition, PUT_BACK_CLOSE);
+        assertNull(edition.getPublicTo(), "current until something follows it");
+        Date beforeEnded = before.getPublicTo();
+        Date firstEnded = first.getPublicTo();
+        assertNotNull(firstEnded);
+
+        Date nextClose = new Date(PUT_BACK_CLOSE.getTime() + WEEK);
+        PublicationIssue next = publishedIssue(s, PUT_BACK_CLOSE, nextClose);
+
+        assertNull(next.getPublicTo());
+        assertEquals(List.of(next.getId()), currentIssues(s), "the next issue is the only current one");
+        assertEquals(new Date(nextClose.getTime() - 1), edition.getPublicTo());
+        assertEquals(new Date(nextClose.getTime() - 1), withdrawn.getPublicTo(),
+                "put back, the withdrawn edition would be current beside the next issue");
+        assertEquals(1, capsBy(next, edition), "the history of each issue tells which release ended its period");
+        assertEquals(1, capsBy(next, withdrawn), "the history of each issue tells which release ended its period");
+        assertEquals(0, capsBy(next, first), "an issue that already had an end is not touched");
+        assertEquals(beforeEnded, before.getPublicTo(), "a period that has ended is not opened again");
+        assertEquals(firstEnded, first.getPublicTo(), "a period that has ended is not opened again");
+    }
+
+    /** An issue that was put back after its new edition was withdrawn is ended by the next issue too. */
+    @BindsRule({"I-18"})
+    @Test
+    @Transactional
+    public void theNextIssueEndsAnIssuePutBackAfterItsEditionWasWithdrawn() {
+        PublicationSeries s = series(TimeRelation.PUBLISHED_IN_INTERVAL);
+        PublicationIssue first = publishedIssue(s, PUT_BACK_FROM, PUT_BACK_CLOSE);
+        PublicationIssue edition = lifecycle.newEdition(first, null, user());
+        em.flush();
+        lifecycle.retire(first, user(), "the week carried the wrong chart numbers");
+        em.flush();
+        publishAt(edition, PUT_BACK_CLOSE);
+        lifecycle.retire(edition, user(), "the first one was right after all");
+        lifecycle.reactivate(first, user(), "it was right after all");
+        em.flush();
+        assertNull(first.getPublicTo());
+
+        PublicationIssue next = publishedIssue(s, PUT_BACK_CLOSE, new Date(PUT_BACK_CLOSE.getTime() + WEEK));
+        assertEquals(List.of(next.getId()), currentIssues(s), "the next issue is the only current one");
+    }
+
+    /** An end that was set by hand on the published edition stays, also where a withdrawn one lies between. */
+    @BindsRule({"I-19"})
+    @Test
+    @Transactional
+    public void theNextIssueKeepsAnEndSetByHandBehindAWithdrawnEdition() {
+        PublicationSeries s = series(TimeRelation.PUBLISHED_IN_INTERVAL);
+        PublicationIssue first = publishedIssue(s, PUT_BACK_FROM, PUT_BACK_CLOSE);
+        withdrawnEdition(first, new Date(PUT_BACK_CLOSE.getTime() + 3 * 24 * 3600_000L));
+        PublicationIssue edition = lifecycle.newEdition(first, null, user());
+        em.flush();
+        publishAt(edition, PUT_BACK_CLOSE);
+        Date handChosen = new Date(PUT_BACK_CLOSE.getTime() + 2 * WEEK);
+        edition.setPublicTo(handChosen);
+        edition.setPublicWindowSource(PublicWindowSource.MANUAL);
+        em.flush();
+
+        publishedIssue(s, PUT_BACK_CLOSE, new Date(PUT_BACK_CLOSE.getTime() + WEEK));
+        assertEquals(handChosen, edition.getPublicTo());
+    }
+
+    private PublicationIssue withdrawnEdition(PublicationIssue replaced, Date cutoff) {
+        PublicationIssue edition = lifecycle.newEdition(replaced, null, user());
+        em.flush();
+        publishAt(edition, cutoff);
+        lifecycle.retire(edition, user(), "the edition carried the wrong chart numbers");
+        em.flush();
+        return edition;
+    }
+
+    /** The entries in an issue's history that say the given release ended its public period. */
+    private long capsBy(PublicationIssue release, PublicationIssue capped) {
+        return auditService.forIssue(capped).stream()
+                .filter(e -> e.getAction() == AuditAction.VISIBILITY_CAPPED)
+                .filter(e -> String.valueOf(e.getDetail()).contains(release.getPublicId()))
+                .count();
+    }
+
+    /** The published issues whose public period has no end. */
+    private List<Integer> currentIssues(PublicationSeries s) {
+        return em.createQuery("SELECT i.id FROM PublicationIssue i WHERE i.series = :s AND i.status = :st "
+                        + "AND i.publicTo IS NULL ORDER BY i.id", Integer.class)
+                .setParameter("s", s)
+                .setParameter("st", IssueStatus.PUBLISHED)
+                .getResultList();
+    }
+
     private void publishAt(PublicationIssue issue, Date cutoff) {
         publishService.publish(issue.getId(), new IssuePublishService.PublishRequest(
                 IssuePublishService.PublishRequest.ALL_WARNINGS, user(), cutoff));
