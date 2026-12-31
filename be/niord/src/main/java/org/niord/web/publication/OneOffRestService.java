@@ -730,11 +730,10 @@ public class OneOffRestService {
         // reach them, which this module has no harness for.
         //
         // AND THE SERIES' REVISION MOVES THERE TOO, for the same reason. The check
-        // above is made against the series -- one revision covers both rows on this
-        // surface -- while the period is written on the ISSUE, so a bump left to
-        // this endpoint would be a bump the core write could be reached without.
-        // The response below carries the moved counter, which is the token the form
-        // composes its next write against.
+        // above is made against the series alone, while the period is written on
+        // the ISSUE, so a bump left to this endpoint would be a bump the core write
+        // could be reached without. The response below carries both revisions as
+        // they then are, and the form composes its next write against them.
         windowService.set(issue, instant(request == null ? null : request.publicFrom()),
                 instant(request == null ? null : request.publicTo()), userService.currentUser());
 
@@ -753,9 +752,10 @@ public class OneOffRestService {
      * the five archived one-offs have -- and a null start means nobody has decided
      * yet, which only a publication still being assembled may say.
      *
-     * `version` is the SERIES' revision, matching the save: a one-off is a series
-     * and its single issue edited through one form, and a second token for the
-     * issue would be a second thing to get wrong with nothing to gain.
+     * `version` is the SERIES' revision, and the only one this request carries.
+     * The save carries the issue's as well, because its body holds links that a
+     * file given on the issue can have replaced. This request writes the two ends
+     * and nothing else, so a file or a link given meanwhile is no reason to refuse it.
      */
     public record PublicWindowRequest(Long publicFrom, Long publicTo, Integer version) {
     }

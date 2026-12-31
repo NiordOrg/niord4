@@ -251,8 +251,8 @@ export class OneOffApiService {
    * at all, are refused with `PUBLIC_WINDOW_INVALID`. A start in the FUTURE is
    * allowed, and is what makes a publication go public on a set day.
    *
-   * `version` is the series' revision, the one revision a one-off is written
-   * against.
+   * `version` is the series' revision, and the only one this call is checked
+   * against. The save carries the issue's as well.
    */
   setPublicWindow(
     seriesId: string,
