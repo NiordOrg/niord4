@@ -22,6 +22,7 @@ import org.junit.jupiter.api.Test;
 import org.niord.core.settings.SettingsService;
 import org.niord.model.message.MessagePartType;
 import org.niord.model.message.Type;
+import org.niord.model.search.PagedSearchParamsVo.SortOrder;
 import org.niord.model.search.PagedSearchResultVo;
 import org.niord.test.ITTest;
 import org.niord.test.Tx;
@@ -30,6 +31,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import java.util.ArrayList;
 import java.util.List;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -223,6 +225,46 @@ class MessageFreeTextSearchToggleITTest extends ITTest {
                     }
                 }
             }
+        }
+    }
+
+    // ------------------------------------------------------------------------------------------- //
+    // A text that is exactly a message's short ID lists that message first, before the messages the index
+    // scores higher; an explicit sort, and any other text, keep their order.
+    // ------------------------------------------------------------------------------------------- //
+
+    /** The found ids of the messages this test created, in the order of the result */
+    private List<Integer> createdInOrder(MessageSearchParams params, boolean disableLucene) {
+        setDisableLucene(disableLucene);
+        return messageSearchService.search(params.language("en")).getData().stream()
+                .map(Message::getId).filter(createdMessageIds::contains).toList();
+    }
+
+    @Test
+    void theMessageWhoseShortIdIsTypedComesFirst() throws Exception {
+        String token = uniqueToken().toUpperCase();
+        String shortId = token + "/1 2026";
+        Integer exact = createCommitted("title", "a long text that weighs the ID down ".repeat(40), shortId).getId();
+        String repeated = (shortId + " ").repeat(30);
+        Integer better = createCommitted(repeated, repeated, token + "/12 2026").getId();
+        rebuildBothIndexes();
+
+        for (boolean disableLucene : new boolean[]{false, true}) {
+            for (boolean literal : new boolean[]{false, true}) {
+                String where = "disableLucene=" + disableLucene + ", literal=" + literal;
+                for (String typed : List.of(shortId, "  " + shortId + " ", shortId.toLowerCase())) {
+                    assertEquals(List.of(exact, better), createdInOrder(
+                            new MessageSearchParams().query(typed).literalQuery(literal), disableLucene),
+                            "'" + typed + "' lists its message first, " + where);
+                }
+            }
+            assertEquals(List.of(better, exact),
+                    createdInOrder(new MessageSearchParams().query("\"" + shortId + "\""), disableLucene),
+                    "a text that is not the ID alone keeps the index's order, disableLucene=" + disableLucene);
+            MessageSearchParams sorted = new MessageSearchParams().query(shortId);
+            sorted.sortBy("ID").sortOrder(SortOrder.DESC);
+            assertEquals(List.of(better, exact), createdInOrder(sorted, disableLucene),
+                    "a sort that was asked for is kept, disableLucene=" + disableLucene);
         }
     }
 

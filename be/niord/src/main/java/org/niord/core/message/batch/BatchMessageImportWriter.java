@@ -54,7 +54,7 @@ public class BatchMessageImportWriter extends AbstractMessageImportWriter {
             if (message.isNew()) {
                 ChangeActors.asImporter(job, () -> messageService.createMessage(message));
             } else {
-                messageService.saveMessage(message);
+                ChangeActors.asImporter(job, () -> messageService.saveMessage(message));
             }
 
             messages.add(message);

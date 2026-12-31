@@ -246,6 +246,9 @@ with at least one of the words are found, also when you typed the text in quotat
 case for a message ID with a slash, such as `A/1 2026`, for a word with a colon after it, as in
 `Harbour: light`, and for a bracket or quotation mark that is not closed.
 
+When the text is exactly the ID of a message, and nothing else, that message is listed first, before the
+messages that match best, unless you have chosen how to sort the list.
+
 When Niord refuses a search, for example because the text holds too many words, the error above the list
 gives the reason.
 
@@ -699,6 +702,9 @@ _Default message series_.
 You can pick your own private tags, the tags of the domain you work in, and the public tags. An import into
 a public tag that was made in another domain is refused.
 |===
+
+The person who imports the messages is their creator, and the <<history-editor-page,history>> of each
+imported message names that person.
 
 Categories are managed by system administrators, so _Create non-existing areas, categories and charts_
 creates a category only when a system administrator imports the archive. For anyone else, a category that

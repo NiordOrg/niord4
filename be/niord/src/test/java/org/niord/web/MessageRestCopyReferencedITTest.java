@@ -274,6 +274,28 @@ class MessageRestCopyReferencedITTest extends ITTest {
     }
 
     @Test
+    void copyKeepsNoFollowUpDate() {
+        String sourceUid = Tx.requiringNew().call(() -> {
+            Message draft = newDraft(Type.COASTAL_WARNING, "IT copy follow-up source");
+            draft.setFollowUpDate(pastPublishDate());
+            return messageService.createMessage(draft).getUid();
+        });
+        createdUids.add(sourceUid);
+
+        given().auth().oauth2(accessToken("editor"))
+                .header("NiordDomain", "niord-nw")
+                .when().get("/rest/messages/editable-message/" + sourceUid)
+                .then().statusCode(200)
+                .body("followUpDate", notNullValue());
+        given().auth().oauth2(accessToken("editor"))
+                .header("NiordDomain", "niord-nw")
+                .when().get("/rest/messages/copy-message-template/" + sourceUid)
+                .then().statusCode(200)
+                .body("status", is("DRAFT"))
+                .body("followUpDate", nullValue());
+    }
+
+    @Test
     void copyUnknownMessageReturnsNoContent() {
         // resolveMessage() returns null for an unknown id; copyMessageTemplate returns null, which
         // JAX-RS serialises as an empty 204 No Content response (not a 404).
