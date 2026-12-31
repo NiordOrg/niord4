@@ -377,6 +377,19 @@ public class IssueShape extends BaseService {
         }
     }
 
+    /**
+     * What an issue is called in a language its series was given after the issue was made.
+     *
+     * From the numbers the issue has, as its other names were, and the others are not made again.
+     */
+    static String nameInNewLanguage(PublicationIssue issue, PublicationSeries series, String lang) {
+        IssueNaming.Numbers numbers = issue.effectiveCutoff() == null
+                ? null : IssuePublicationMapping.numbersOf(issue);
+        String lent = numbers == null ? patternedNameBefore(issue, series, lang) : null;
+        return lent != null ? lent
+                : IssueLifecycleService.suggestName(series, lang, numbers, PrintedNumbering.labelsOf(issue));
+    }
+
     // ------------------------------------------------------------------ edition
 
     /**

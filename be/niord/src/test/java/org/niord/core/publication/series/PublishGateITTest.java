@@ -28,6 +28,7 @@ import org.niord.core.publication.series.criteria.MessageSeriesCriterionVo;
 import org.niord.core.publication.series.resolve.TimeRelation;
 import org.niord.core.publication.vo.MessagePublication;
 import org.niord.test.ITTest;
+import org.niord.test.PdfFixtures;
 
 import java.util.ArrayList;
 import java.util.Date;
@@ -58,6 +59,9 @@ public class PublishGateITTest extends ITTest {
 
     @Autowired
     IssueLifecycleService lifecycle;
+
+    @Autowired
+    IssueFileService files;
 
     @PersistenceContext
     EntityManager em;
@@ -231,11 +235,47 @@ public class PublishGateITTest extends ITTest {
             for (PublicationIssueDesc desc : i.getDescs()) {
                 assertEquals(address, IssuePublicationMapping.linkOf(desc), "the address in " + desc.getLang());
             }
-            assertNull(i.getDescs().get(0).getFileName(), "nothing was generated for the other language");
+            PublicationIssueDesc danish = i.getDescs().get(0);
+            assertEquals("tables.pdf", danish.getFileName(), "the released language names its document itself");
+            assertEquals(english.getFilePath(), danish.getFilePath());
+            assertTrue(danish.isFileSourceSticky());
+            assertNull(danish.getFileSource(), "the file was uploaded in the other language");
 
             i.getDescs().get(0).setLink("https://example.org/own.pdf");
             assertEquals("https://example.org/own.pdf", IssuePublicationMapping.linkOf(i.getDescs().get(0)),
                     "a language with a link of its own keeps it");
+        }
+    }
+
+    /** A file uploaded for every language of a carried-over draft is what goes out: nothing is generated beside it */
+    @Test
+    @Transactional
+    public void anUploadedFileOfEveryLanguageOfAGeneratedDraftIsReleased() {
+        PublicationSeries s = series(SeriesStatus.ACTIVE);
+        s.setLanguageSpecific(false);
+        s.setCriteria(null);
+        s.getLanguages().add("en");
+        s.createDesc("en").setName("Test series (en)");
+        PublicationIssue i = issue(s, new Date(1_699_000_000_000L));
+        i.createDesc("en").setName("Test issue (en)");
+        for (PublicationIssueDesc desc : i.getDescs()) {
+            desc.setFileName("old.pdf");
+            desc.setFilePath(i.getRepoPath() + "/1/old.pdf");
+            desc.setLink("/rest/repo/file/" + desc.getFilePath());
+        }
+        em.flush();
+
+        files.upload(i, "en", "tables.pdf", PdfFixtures.bytesWithHeader("by hand"), null);
+        em.flush();
+        StubIssueRenderService.reset();
+        publishService.publish(i.getId(), new IssuePublishService.PublishRequest(
+                IssuePublishService.PublishRequest.ALL_WARNINGS, null, new Date(1_700_000_000_000L)));
+
+        assertEquals(IssueStatus.PUBLISHED, i.getStatus());
+        assertTrue(StubIssueRenderService.requests().isEmpty(), "a document was generated beside the uploaded one");
+        for (PublicationIssueDesc desc : i.getDescs()) {
+            assertEquals("/rest/repo/file/" + i.getRepoPath() + "/tables.pdf",
+                    IssuePublicationMapping.linkOf(desc), "the document in " + desc.getLang());
         }
     }
 

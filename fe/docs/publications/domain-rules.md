@@ -87,6 +87,14 @@ in the job log.
 Retiring a series retires **nothing it has already released** — published issues keep their documents and
 their public windows.
 
+**An open issue follows the languages a save or an import adds to its series or takes from it**; a released
+one keeps the languages it went out in, except a one-off's, which follows in every status. A new language gets
+a row with a suggested name, and the release asks for its document where each language needs one of its own. A
+language that is taken away leaves a file it shares with the languages that stay, and its own file and link
+go, with an entry in the issue's history. The issue's revision moves, so a release sent from a page read
+before is refused as `STALE_VERSION`. A change of status or owner, and a save that leaves the languages as
+they are, touch no issue.
+
 ### Which settings apply
 
 `series-rules.ts` encodes applicability, and the form model keeps everything the admin typed while
@@ -480,6 +488,23 @@ a refusal names exactly what is still owed.
 **A document per language is a link or a file**, in a series of uploads and in a series of links alike
 (`FILE_PRESENT_PER_LANGUAGE`): a link counts in a series of uploads, and a file in a series of links. Where
 one file serves every language, that file is the document of each.
+
+**What a release published stays.** While an issue is open, its documents follow the publication's settings. The
+release of one uploaded file for every language gives each language the file's name and path, so changing the
+publication's _separate file per language_, its content type or its languages afterwards takes no document from an
+issue that has been released.
+
+**Languages that have the same file share one document** — the shape a carried-over publication has. A
+replacement is written once and archived once, for all of them, and a new name on an open or withdrawn issue moves
+them together. With a file per language, a language of an open or withdrawn issue can leave the shared file for one
+of its own, under a name no other language has; the others keep the shared one. Two files at different addresses
+are never one, whatever the setting says. The issue's read says for each language what readers get (`servedBy`) and
+which language the file is filed under (`fileHeldBy`): languages with the same `fileHeldBy` are replaced together.
+
+**An upload takes away the links it replaces and no others**: the link of its own language, with one uploaded file
+for every language the link of each language it serves, and, when the file moves to a new name, a link to the old
+file. A link given to another language is that language's last document and stays. A link to the issue's own file
+starts with `/rest/repo/file/`; an address with a host is a link to another place, whatever its path is.
 
 The rail follows the **chosen** cut-off, not the screen's: membership is resolved as of it, and a rail
 taken at the other instant describes a release the admin has just declined to make.

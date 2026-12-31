@@ -224,6 +224,7 @@ public class IssueAuditService extends BaseService {
      * Not {@link #override}: that is the curation shape, and a language stored
      * under a message-id key is a record a later reader misreads.
      *
+     * @param actor          who did it, or null for the system
      * @param size           the bytes written, or null when none were (a clear)
      * @param hash           "sha256:" and the hex digest of those bytes, or null
      * @param replacedSource the source of the file a replacement overwrote, or null
@@ -242,20 +243,20 @@ public class IssueAuditService extends BaseService {
         if (replacedSource != null) {
             detail.put("replacedSource", replacedSource.name());
         }
-        return write(issue, action, ActorKind.USER, actor, fileName, detail);
+        return write(issue, action, actor == null ? ActorKind.SYSTEM : ActorKind.USER, actor, fileName, detail);
     }
 
     /**
-     * A link set or cleared on one language: the language and the link (null when
-     * cleared). The link is also the entry's reason, the line the history panel
-     * prints.
+     * A link set or cleared on one language: the language and the link, which for a
+     * clear is the address that was removed. The link is also the entry's reason,
+     * the line the history panel prints. No actor is the system.
      */
     public IssueAuditEntry linkEvent(PublicationIssue issue, User actor, AuditAction action, String lang,
                                      String link) {
         Map<String, Object> detail = new LinkedHashMap<>();
         detail.put("lang", lang);
         detail.put("link", link);
-        return write(issue, action, ActorKind.USER, actor, link, detail);
+        return write(issue, action, actor == null ? ActorKind.SYSTEM : ActorKind.USER, actor, link, detail);
     }
 
     /** A curation event: the message an override names, and the editor's reason. */

@@ -1069,8 +1069,10 @@ public class IssuePublishService extends BaseService {
     private List<String> writeFiles(PublicationIssue issue, PublicationSeries series,
                             List<IssueOrdering.Orderable> ordered, Date stamp) {
         // An uploaded publication's document is what was uploaded, whatever report its series still names. Where one
-        // file serves every language the others have none of their own, and one must not be generated for them.
+        // file serves every language the others have none of their own, and one must not be generated for them: from the
+        // release on they name that file themselves, so no later change of the publication takes it away.
         if (series.getContentMode() == ContentMode.UPLOADED_FILE) {
+            IssueDocuments.nameTheOneFileInEveryLanguage(issue);
             return List.of();
         }
         if (EffectiveReport.idOf(issue, series) == null) {
@@ -1089,10 +1091,12 @@ public class IssuePublishService extends BaseService {
 
         // Resolve every destination before rendering or writing. Stored names
         // alone miss collisions between an override and another language's
-        // pattern, and uploaded replacements share this directory too.
+        // pattern, and uploaded replacements share this directory too. Languages
+        // that share an uploaded file have one path between them, and nothing is
+        // written there.
         Map<String, String> namesByLang = new LinkedHashMap<>();
         Map<String, String> pathsByLang = new LinkedHashMap<>();
-        Set<String> destinations = new LinkedHashSet<>();
+        Map<String, Boolean> writtenByPath = new LinkedHashMap<>();
         for (PublicationIssueDesc desc : issue.getDescs()) {
             String name = desc.isFileSourceSticky()
                     ? desc.getFileName() : fileNameFor(issue, series, desc, stamp);
@@ -1104,8 +1108,10 @@ public class IssuePublishService extends BaseService {
                     ? desc.getFilePath() : issue.getRepoPath() + "/" + name;
             namesByLang.put(desc.getLang(), name);
             pathsByLang.put(desc.getLang(), filePath);
-            if (filePath != null && !destinations.add(
-                    String.valueOf(RepoPaths.normalize(filePath)).toLowerCase(Locale.ROOT))) {
+            boolean written = !desc.isFileSourceSticky();
+            Boolean writtenBefore = filePath == null ? null : writtenByPath.put(
+                    String.valueOf(RepoPaths.normalize(filePath)).toLowerCase(Locale.ROOT), written);
+            if (writtenBefore != null && (written || writtenBefore)) {
                 throw new IssueLifecycleService.TransitionRefusedException("FILE_NAME_NOT_DISTINCT",
                         "every language must have its own document path; '" + filePath
                                 + "' would be overwritten by another language");

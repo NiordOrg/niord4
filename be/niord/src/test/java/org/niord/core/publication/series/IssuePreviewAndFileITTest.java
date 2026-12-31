@@ -803,6 +803,7 @@ public class IssuePreviewAndFileITTest extends ITTest {
         Map<String, Object> cleared = newestDetail(issue, AuditAction.LINK_CLEARED);
         assertFalse(cleared.containsKey("messageUid"), "the language is stored as a message id: " + cleared);
         assertEquals("da", cleared.get("lang"), "the language: " + cleared);
+        assertEquals("https://example.test/a.pdf", cleared.get("link"), "the link that went: " + cleared);
     }
 
     // ================================================ a document is a PDF
@@ -898,6 +899,381 @@ public class IssuePreviewAndFileITTest extends ITTest {
 
         assertEquals(own, issue.getDescs().get(0).getLink());
         assertFalse(audit.forIssue(issue).stream().anyMatch(a -> a.getAction() == AuditAction.LINK_CLEARED));
+    }
+
+    // ============================================== a file that several languages share
+
+    private static final String OWN = "/rest/repo/file/";
+
+    /** A Danish and English issue whose series has this type and this setting. */
+    private PublicationIssue anIssueOf(ContentMode mode, boolean languageSpecific) {
+        PublicationIssue issue = anIssueInTwoLanguages();
+        configure(issue.getSeries(), mode, languageSpecific);
+        return issue;
+    }
+
+    private void configure(PublicationSeries s, ContentMode mode, boolean languageSpecific) {
+        s.setContentMode(mode);
+        s.setLanguageSpecific(languageSpecific);
+        em.flush();
+    }
+
+    /** The shape the previous system's publications have: every language names the one file, and links to it. */
+    private String carryOver(PublicationIssue issue, IssueStatus status) {
+        String path = issue.getRepoPath() + "/3/tables.pdf";
+        store.write(path, PdfFixtures.bytesWithHeader("original"), java.time.Instant.now());
+        for (PublicationIssueDesc desc : issue.getDescs()) {
+            carry(desc, path);
+        }
+        issue.setStatus(status);
+        em.flush();
+        return path;
+    }
+
+    private static void carry(PublicationIssueDesc desc, String path) {
+        desc.setFileName("tables.pdf");
+        desc.setFilePath(path);
+        desc.setLink(OWN + path);
+    }
+
+    private String refusedUpload(PublicationIssue issue, String lang, String fileName) {
+        return assertThrows(IssueLifecycleService.TransitionRefusedException.class,
+                () -> files.upload(issue, lang, fileName, PdfFixtures.bytesWithHeader("x"), user())).code();
+    }
+
+    private long entries(PublicationIssue issue, AuditAction action) {
+        return audit.forIssue(issue).stream().filter(a -> a.getAction() == action).count();
+    }
+
+    private void release(PublicationIssue issue) {
+        if (issue.getSeries().getContentMode() == ContentMode.UPLOADED_FILE) {
+            issue.getSeries().setTimeRelation(null);
+            issue.getSeries().setAliveAtCutoff(null);
+            issue.setIntervalFrom(null);
+            issue.setIntervalFromSource(null);
+        }
+        em.flush();
+        publishService.publish(issue.getId(), new IssuePublishService.PublishRequest(
+                IssuePublishService.PublishRequest.ALL_WARNINGS, null, new Date(1_700_000_000_000L)));
+        em.flush();
+    }
+
+    /** An issue released with one uploaded file for every language, uploaded in Danish. */
+    private PublicationIssue releasedWithOneFile() {
+        PublicationIssue issue = anIssueOf(ContentMode.UPLOADED_FILE, false);
+        files.upload(issue, "da", "tables.pdf", PdfFixtures.bytesWithHeader("original"), user());
+        release(issue);
+        return issue;
+    }
+
+    /** One file for every language, uploaded to an issue released with links, is the document of each from then on */
+    @Test
+    @Transactional
+    public void oneFileUploadedAfterTheReleaseIsFixedForEveryLanguage() {
+        PublicationIssue issue = anIssueOf(ContentMode.UPLOADED_FILE, false);
+        files.setLink(issue, "da", "https://example.test/da.pdf", user());
+        files.setLink(issue, "en", "https://example.test/en.pdf", user());
+        release(issue);
+
+        files.upload(issue, "en", "tables.pdf", PdfFixtures.bytesWithHeader("original"), user());
+        em.flush();
+
+        for (PublicationIssueDesc desc : issue.getDescs()) {
+            assertNull(desc.getLink());
+            assertEquals("tables.pdf", desc.getFileName());
+            assertEquals(issue.getRepoPath() + "/tables.pdf", desc.getFilePath());
+            assertTrue(desc.isFileSourceSticky());
+        }
+        assertEquals(FileSource.UPLOADED, issue.getDesc("en").getFileSource());
+        assertNull(issue.getDesc("da").getFileSource(), "the file was uploaded in the other language");
+    }
+
+    /** A released file of every language stays one file, also when the series has a file per language from now on */
+    @Test
+    @Transactional
+    public void aReleasedFileOfEveryLanguageIsReplacedForAllAfterTheSettingChanged() {
+        PublicationIssue issue = releasedWithOneFile();
+        configure(issue.getSeries(), ContentMode.UPLOADED_FILE, true);
+
+        assertEquals("FILE_NAME_IMMUTABLE", refusedUpload(issue, "en", "other.pdf"));
+        PublicationIssueDesc lead = files.upload(issue, "en", "tables.pdf",
+                PdfFixtures.bytesWithHeader("corrected"), user());
+        em.flush();
+
+        assertEquals("da", lead.getLang(), "the language the file is filed under");
+        String path = issue.getRepoPath() + "/tables.pdf";
+        assertEquals(PdfFixtures.withHeader("corrected"), RepoRows.readText(store, path));
+        for (PublicationIssueDesc desc : issue.getDescs()) {
+            assertEquals(OWN + path, IssuePublicationMapping.linkOf(desc), "the address in " + desc.getLang());
+        }
+        assertEquals(1, entries(issue, AuditAction.FILE_REPLACED_MANUALLY));
+    }
+
+    /** A withdrawn publication's one file moves to its new name in every language */
+    @Test
+    @Transactional
+    public void aWithdrawnFileOfEveryLanguageMovesForAll() {
+        PublicationIssue issue = releasedWithOneFile();
+        lifecycle.retire(issue, user(), "a new name is wanted");
+
+        files.upload(issue, "en", "new.pdf", PdfFixtures.bytesWithHeader("new"), user());
+        em.flush();
+
+        for (PublicationIssueDesc desc : issue.getDescs()) {
+            assertEquals("new.pdf", desc.getFileName());
+            assertEquals(issue.getRepoPath() + "/new.pdf", desc.getFilePath());
+        }
+        assertEquals(PdfFixtures.withHeader("original"),
+                RepoRows.readText(store, issue.getRepoPath() + "/tables.pdf"), "the cited file stays");
+    }
+
+    /** A carried-over file of every language is replaced once, at its own address, under its own name alone */
+    @Test
+    @Transactional
+    public void aCarriedOverFileOfEveryLanguageIsReplacedOnce() {
+        for (ContentMode mode : List.of(ContentMode.UPLOADED_FILE, ContentMode.GENERATED_FROM_QUERY)) {
+            PublicationIssue issue = anIssueOf(mode, false);
+            String path = carryOver(issue, IssueStatus.PUBLISHED);
+
+            assertEquals("FILE_NAME_IMMUTABLE", refusedUpload(issue, "en", "other.pdf"));
+            files.upload(issue, "en", "tables.pdf", PdfFixtures.bytesWithHeader("corrected"), user());
+            em.flush();
+
+            assertEquals(PdfFixtures.withHeader("corrected"), RepoRows.readText(store, path));
+            assertEquals(1, store.listTree(IssueArchiveService.archiveFolderFor(issue.getPublicId())).size(),
+                    "one file was replaced");
+            assertEquals(1, entries(issue, AuditAction.FILE_REPLACED_MANUALLY));
+            assertEquals(0, entries(issue, AuditAction.LINK_CLEARED));
+            for (PublicationIssueDesc desc : issue.getDescs()) {
+                assertEquals(path, desc.getFilePath());
+                assertEquals(OWN + path, desc.getLink(), "the link to its own file stays");
+                assertTrue(desc.isFileSourceSticky());
+            }
+
+            // A link to another address, in the other language: replaced where the one file is every language's
+            files.setLink(issue, "da", "https://example.test/da.pdf", user());
+            files.upload(issue, "en", "tables.pdf", PdfFixtures.bytesWithHeader("again"), user());
+            em.flush();
+            assertEquals(mode == ContentMode.UPLOADED_FILE ? null : "https://example.test/da.pdf",
+                    issue.getDesc("da").getLink(), "with the type " + mode);
+        }
+    }
+
+    /** Under a new name the carried-over file moves for every language, and the links to the old one go */
+    @Test
+    @Transactional
+    public void aCarriedOverFileMovesForEveryLanguage() {
+        for (ContentMode mode : List.of(ContentMode.UPLOADED_FILE, ContentMode.GENERATED_FROM_QUERY)) {
+            for (IssueStatus status : List.of(IssueStatus.OPEN, IssueStatus.RETIRED)) {
+                PublicationIssue issue = anIssueOf(mode, false);
+                carryOver(issue, status);
+
+                files.upload(issue, "en", "new.pdf", PdfFixtures.bytesWithHeader("new"), user());
+                em.flush();
+
+                String path = issue.getRepoPath() + "/new.pdf";
+                for (PublicationIssueDesc desc : issue.getDescs()) {
+                    assertEquals("new.pdf", desc.getFileName(), mode + " " + status + " " + desc.getLang());
+                    assertEquals(path, desc.getFilePath());
+                    assertEquals(OWN + path, IssuePublicationMapping.linkOf(desc));
+                }
+                assertEquals(2, entries(issue, AuditAction.LINK_CLEARED));
+            }
+        }
+    }
+
+    /** A released file that languages share is one file, also in a publication with a file per language */
+    @Test
+    @Transactional
+    public void aSharedReleasedFileIsReplacedForTheLanguagesThatShareIt() {
+        PublicationIssue issue = anIssueOf(ContentMode.UPLOADED_FILE, true);
+        String path = carryOver(issue, IssueStatus.PUBLISHED);
+
+        files.upload(issue, "en", "tables.pdf", PdfFixtures.bytesWithHeader("corrected"), user());
+        em.flush();
+
+        assertEquals(PdfFixtures.withHeader("corrected"), RepoRows.readText(store, path));
+        assertEquals(1, store.listTree(IssueArchiveService.archiveFolderFor(issue.getPublicId())).size());
+        for (PublicationIssueDesc desc : issue.getDescs()) {
+            assertEquals(OWN + path, IssuePublicationMapping.linkOf(desc));
+        }
+    }
+
+    /** A link given to one language after the release is that language's document, and another's file leaves it alone */
+    @Test
+    @Transactional
+    public void aReplacementForOneLanguageLeavesTheLinkOfAnother() {
+        PublicationIssue issue = anIssueOf(ContentMode.UPLOADED_FILE, true);
+        String path = carryOver(issue, IssueStatus.PUBLISHED);
+        files.setLink(issue, "en", "https://example.test/en.pdf", user());
+
+        files.upload(issue, "da", "tables.pdf", PdfFixtures.bytesWithHeader("corrected"), user());
+        em.flush();
+
+        assertEquals("https://example.test/en.pdf", IssuePublicationMapping.linkOf(issue.getDesc("en")));
+        assertEquals(PdfFixtures.withHeader("corrected"), RepoRows.readText(store, path));
+    }
+
+    /** A language that gets a file of its own takes a name no other language has, whichever of them it is */
+    @Test
+    @Transactional
+    public void aSharedNameIsNotTakenWhenALanguageGetsItsOwnFile() {
+        for (IssueStatus status : List.of(IssueStatus.OPEN, IssueStatus.RETIRED)) {
+            PublicationIssue issue = anIssueOf(ContentMode.UPLOADED_FILE, true);
+            String path = carryOver(issue, status);
+
+            assertEquals("FILE_NAME_NOT_DISTINCT", refusedUpload(issue, "en", "tables.pdf"));
+            assertEquals("FILE_NAME_NOT_DISTINCT", refusedUpload(issue, "da", "tables.pdf"));
+            assertEquals(PdfFixtures.withHeader("original"), RepoRows.readText(store, path));
+
+            files.upload(issue, "en", "english.pdf", PdfFixtures.bytesWithHeader("english"), user());
+            em.flush();
+            assertEquals(issue.getRepoPath() + "/english.pdf", issue.getDesc("en").getFilePath());
+            assertEquals(path, issue.getDesc("da").getFilePath());
+            assertEquals(OWN + path, issue.getDesc("da").getLink(), "the other language is left alone");
+        }
+    }
+
+    /** The language that stays keeps the shared file, which is then filed under it */
+    @Test
+    @Transactional
+    public void aLanguageKeepsTheSharedFileWhenTheOtherLeavesIt() {
+        PublicationIssue issue = releasedWithOneFile();
+        lifecycle.retire(issue, user(), "a file for each language is wanted");
+        configure(issue.getSeries(), ContentMode.UPLOADED_FILE, true);
+
+        files.upload(issue, "da", "dansk.pdf", PdfFixtures.bytesWithHeader("dansk"), user());
+        em.flush();
+
+        PublicationIssueDesc english = issue.getDesc("en");
+        assertEquals("tables.pdf", english.getFileName());
+        assertEquals(issue.getRepoPath() + "/tables.pdf", english.getFilePath());
+        assertTrue(english.isFileSourceSticky());
+        assertEquals(FileSource.UPLOADED, english.getFileSource());
+        assertEquals(issue.getRepoPath() + "/dansk.pdf", issue.getDesc("da").getFilePath());
+    }
+
+    /** Two released files of one name, in two folders, are each replaced where they are */
+    @Test
+    @Transactional
+    public void twoFilesOfOneNameInTwoFoldersAreEachReplaced() {
+        PublicationIssue issue = anIssueOf(ContentMode.UPLOADED_FILE, true);
+        String danish = carryOver(issue, IssueStatus.PUBLISHED);
+        String english = issue.getRepoPath() + "/4/tables.pdf";
+        store.write(english, PdfFixtures.bytesWithHeader("english"), java.time.Instant.now());
+        carry(issue.getDesc("en"), english);
+        em.flush();
+
+        assertEquals("FILE_NAME_IMMUTABLE", refusedUpload(issue, "en", "other.pdf"));
+        files.upload(issue, "en", "tables.pdf", PdfFixtures.bytesWithHeader("corrected"), user());
+        em.flush();
+
+        assertEquals(PdfFixtures.withHeader("corrected"), RepoRows.readText(store, english));
+        assertEquals(PdfFixtures.withHeader("original"), RepoRows.readText(store, danish));
+    }
+
+    /** Files at different addresses are never one file, whatever the setting says */
+    @Test
+    @Transactional
+    public void twoReleasedFilesUnderOneFileForAllAreReplacedEachAlone() {
+        PublicationIssue issue = anIssueOf(ContentMode.UPLOADED_FILE, true);
+        files.upload(issue, "da", "dansk.pdf", PdfFixtures.bytesWithHeader("dansk"), user());
+        files.upload(issue, "en", "english.pdf", PdfFixtures.bytesWithHeader("english"), user());
+        release(issue);
+        configure(issue.getSeries(), ContentMode.UPLOADED_FILE, false);
+
+        PublicationIssueDesc replaced = files.upload(issue, "en", "english.pdf",
+                PdfFixtures.bytesWithHeader("corrected"), user());
+        em.flush();
+
+        assertEquals("en", replaced.getLang());
+        assertEquals(PdfFixtures.withHeader("corrected"),
+                RepoRows.readText(store, issue.getRepoPath() + "/english.pdf"));
+        assertEquals(PdfFixtures.withHeader("dansk"), RepoRows.readText(store, issue.getRepoPath() + "/dansk.pdf"));
+        assertEquals(issue.getRepoPath() + "/dansk.pdf", issue.getDesc("da").getFilePath());
+    }
+
+    /** The one file of a carried-over draft is cleared in every language, with the links to it */
+    @Test
+    @Transactional
+    public void clearingACarriedOverFileClearsItInEveryLanguage() {
+        PublicationIssue issue = anIssueOf(ContentMode.UPLOADED_FILE, false);
+        carryOver(issue, IssueStatus.OPEN);
+
+        files.clear(issue, "en", user());
+        em.flush();
+
+        for (PublicationIssueDesc desc : issue.getDescs()) {
+            assertNull(desc.getFilePath());
+            assertNull(desc.getFileName());
+            assertNull(IssuePublicationMapping.linkOf(desc), "the address in " + desc.getLang());
+        }
+        assertEquals(1, entries(issue, AuditAction.FILE_CLEARED));
+        assertEquals(2, entries(issue, AuditAction.LINK_CLEARED));
+    }
+
+    /** With a file per language, a clear takes the file from its own language alone */
+    @Test
+    @Transactional
+    public void clearingOneLanguageLeavesTheSharedFileWithTheOther() {
+        PublicationIssue issue = anIssueOf(ContentMode.UPLOADED_FILE, true);
+        String path = carryOver(issue, IssueStatus.OPEN);
+
+        files.clear(issue, "da", user());
+        em.flush();
+
+        assertNull(IssuePublicationMapping.linkOf(issue.getDesc("da")));
+        assertEquals(path, issue.getDesc("en").getFilePath());
+        assertEquals(OWN + path, issue.getDesc("en").getLink());
+    }
+
+    /** A new file does not take the address of one another language still has, also where the names differ */
+    @Test
+    @Transactional
+    public void aNewFileIsNotWrittenOverOneAnotherLanguageHas() {
+        PublicationIssue issue = anIssueOf(ContentMode.UPLOADED_FILE, true);
+        files.upload(issue, "da", "tables.pdf", PdfFixtures.bytesWithHeader("dansk"), user());
+        issue.getDesc("da").setFileName("renamed.pdf");
+        em.flush();
+
+        assertEquals("FILE_NAME_NOT_DISTINCT", refusedUpload(issue, "en", "tables.pdf"));
+        assertEquals(PdfFixtures.withHeader("dansk"), RepoRows.readText(store, issue.getRepoPath() + "/tables.pdf"));
+    }
+
+    /** A link is to the issue's own file only at this installation's address */
+    @Test
+    @Transactional
+    public void aLinkToTheSamePathOnAnotherHostIsReplacedByTheFile() {
+        PublicationIssue issue = anIssue();
+        String elsewhere = "https://example.test" + OWN + issue.getRepoPath() + "/first.pdf";
+        files.setLink(issue, "da", elsewhere, user());
+
+        files.upload(issue, "da", "first.pdf", PdfFixtures.bytesWithHeader("original"), user());
+        em.flush();
+
+        assertEquals(OWN + issue.getRepoPath() + "/first.pdf", IssuePublicationMapping.linkOf(issue.getDesc("da")));
+        assertEquals(elsewhere, newestDetail(issue, AuditAction.LINK_CLEARED).get("link"));
+    }
+
+    /** An amendment of an issue released with one uploaded file generates nothing beside it, whatever the type is now */
+    @Test
+    @Transactional
+    public void anAmendLeavesTheOneFileOfEveryLanguageAlone() {
+        PublicationIssue issue = releasedWithOneFile();
+        namePerLanguage(issue.getSeries());
+        configure(issue.getSeries(), ContentMode.GENERATED_FROM_QUERY, false);
+
+        IssuePublishService.AmendResult amended = publishService.amend(issue.getId(),
+                new IssuePublishService.AmendRequest(IssuePublishService.PublishRequest.ALL_WARNINGS, user(),
+                        "a correction"));
+        em.flush();
+
+        assertTrue(amended.archivePaths().isEmpty(), "nothing was replaced: " + amended.archivePaths());
+        String path = issue.getRepoPath() + "/tables.pdf";
+        assertEquals(PdfFixtures.withHeader("original"), RepoRows.readText(store, path));
+        for (PublicationIssueDesc desc : issue.getDescs()) {
+            assertEquals(OWN + path, IssuePublicationMapping.linkOf(desc), "the document in " + desc.getLang());
+        }
     }
 
     // ============================================== the languages of one release

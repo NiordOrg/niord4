@@ -271,6 +271,10 @@ public final class IssuePublicationMapping {
     /**
      * The desc whose file is the document of this one's language: this one, or, where the publication is one file for
      * every language and this language has none, the one the file was uploaded in.
+     *
+     * A release names the file in every language (IssueDocuments.nameTheOneFileInEveryLanguage), so for an issue
+     * released here the settings of the day are no longer asked. The second case stays for open issues, and for
+     * issues that were released or imported without the file's name in each language.
      */
     static PublicationIssueDesc documentHolder(PublicationIssueDesc desc) {
         PublicationIssue issue = desc.getEntity();
@@ -338,7 +342,7 @@ public final class IssuePublicationMapping {
      * was published; re-deriving them would let a later change to the series
      * timezone silently renumber a citation that is already in print.
      */
-    private static IssueNaming.Numbers numbersOf(PublicationIssue issue) {
+    static IssueNaming.Numbers numbersOf(PublicationIssue issue) {
         Integer edition = editionNumber(issue);
         ZoneId zone = zoneOf(issue.getSeries());
 

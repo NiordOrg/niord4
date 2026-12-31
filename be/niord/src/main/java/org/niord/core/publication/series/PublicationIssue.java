@@ -830,6 +830,8 @@ public class PublicationIssue extends VersionedEntity<Integer> implements ILocal
             dv.setMessageReferenceFormat(d.getMessageReferenceFormat());
             if (dv instanceof SystemPublicationIssueDescVo sysDesc) {
                 sysDesc.setHref(IssuePublicationMapping.linkOf(d));
+                sysDesc.setServedBy(IssueDocuments.servedBy(d));
+                sysDesc.setFileHeldBy(IssueDocuments.fileHeldBy(d));
                 sysDesc.setFileSource(d.getFileSource() == null ? null : d.getFileSource().name());
                 sysDesc.setFileSourceSticky(d.isFileSourceSticky());
                 sysDesc.setNameOverridden(d.isNameOverridden());
