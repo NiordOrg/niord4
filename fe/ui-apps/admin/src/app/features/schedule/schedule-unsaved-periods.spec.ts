@@ -34,6 +34,7 @@ import { FiringPeriodFormatter } from './services/firing-period-formatter';
 @Component({ selector: 'app-ol-map', template: `<ng-content />` })
 class StubOlMap {
   readonly view = input<unknown>();
+  readonly controlTips = input<unknown>();
 }
 @Component({ selector: 'app-base-map-layers', template: `` })
 class StubBaseMapLayers {
