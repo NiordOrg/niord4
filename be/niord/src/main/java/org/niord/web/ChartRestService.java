@@ -49,6 +49,7 @@ import tools.jackson.core.JacksonException;
 import jakarta.annotation.security.PermitAll;
 import jakarta.annotation.security.RolesAllowed;
 import org.springframework.transaction.annotation.Transactional;
+import org.niord.core.web.ExportFile;
 import org.niord.core.web.NiordWebException;
 import java.util.Collections;
 import java.util.List;
@@ -112,6 +113,7 @@ public class ChartRestService extends AbstractBatchableRestService {
      */
     @GetMapping(value = "/all", produces = "application/json;charset=UTF-8")
     @PermitAll // User role enforced programmatically
+    @ExportFile("charts.json")
     public List<SystemChartVo> getAllCharts(@RequestParam(name = "limit", defaultValue = "1000") int limit) {
 
         // The role of the signed-in user, or of the ticket a link carries

@@ -125,7 +125,8 @@ JSON file, and *Import...*, which uploads such a file and runs the _domain-impor
 <<sysadmin-lists,Working with the Sysadmin Lists>>).
 
 The import adds the domains the file has and Niord lacks, with the areas, categories and message
-series they name: one Niord lacks is created from the file, and one it has is used as it is. A domain that
+series they name: one Niord lacks is created from the file, and one it has is used as it is. A new message series whose ID holds a
+character that is not allowed (see <<message-series,Message Series>>) stops the import, and the job's log says so. A domain that
 exists already, by its Keycloak ID, is left as it is: an import never changes it. The import does
 not create clients in Keycloak; use *Create in Keycloak* for each new domain.
 

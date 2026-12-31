@@ -617,8 +617,9 @@ class CategoryServiceITTest extends ITTest {
         lower.setMrn("urn:mrn:dma:category:it-twin");
         lower = categoryService.createCategory(lower, null);
         Category upper = newCategory("IT-Mrn-Twin-2", "en");
-        upper.setMrn("URN:MRN:DMA:CATEGORY:IT-TWIN");
         upper = categoryService.createCategory(upper, null);
+        // Restored data may hold such a pair; the service refuses to make one
+        upper.setMrn("URN:MRN:DMA:CATEGORY:IT-TWIN");
         em.flush();
 
         Logger logger = (Logger) LoggerFactory.getLogger(CategoryService.class);

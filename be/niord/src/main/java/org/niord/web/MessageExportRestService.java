@@ -270,6 +270,12 @@ public class MessageExportRestService extends AbstractBatchableRestService {
         return executeBatchJobFromUploadedFile(request, "msg-archive-import");
     }
 
+    /** The import reads a zip archive, which {@link #checkBatchJob} checks */
+    @Override
+    protected boolean takesJsonLists() {
+        return false;
+    }
+
     /** The choices of the import, as {@link #checkBatchJob} reads them */
     @Override
     protected Set<String> acceptedFormFields() {

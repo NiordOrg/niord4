@@ -563,4 +563,23 @@ class UserServiceGroupAccessTest {
     void aRightToManageHoldsTheRightToViewAndQuery(String held, String right, boolean holds) {
         assertEquals(holds, UserService.holdsKeycloakRight(Set.of(held), right));
     }
+
+    /**
+     * A password of spaces only is no password: it is refused with a reason, for a new user and for a change, and
+     * Keycloak is not asked. It used to be dropped while the answer said that the user was saved.
+     */
+    @Test
+    void aPasswordOfSpacesOnlyIsRefused() throws Exception {
+        UserService svc = service(AN_ADMIN, MANAGE_USERS);
+        accountInKeycloak(Map.of());
+        when(keycloak.getKeycloakUsername(USER_ID)).thenReturn("somebody");
+        for (String password : List.of(" ", "   ", "\t ")) {
+            assertAnswers(400, "The password holds only spaces, so no user is added",
+                    () -> svc.addKeycloakUser(account(password)));
+            assertAnswers(400, "The password holds only spaces, so the user is unchanged",
+                    () -> svc.updateKeycloakUser(DOMAINS, account(password)));
+        }
+        verify(keycloak, never()).addKeycloakUser(any());
+        verify(keycloak, never()).updateKeycloakUser(any());
+    }
 }

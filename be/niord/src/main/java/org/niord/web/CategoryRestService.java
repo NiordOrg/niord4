@@ -17,10 +17,11 @@ package org.niord.web;
 
 import org.niord.core.NiordApp;
 
+import java.io.InputStream;
 import java.util.Arrays;
 import java.util.Collections;
-import java.util.Comparator;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.stream.Collectors;
 
@@ -50,10 +51,14 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.multipart.MultipartHttpServletRequest;
+import tools.jackson.databind.DatabindException;
+import tools.jackson.databind.MappingIterator;
+import tools.jackson.databind.json.JsonMapper;
 
 import jakarta.annotation.security.PermitAll;
 import jakarta.annotation.security.RolesAllowed;
 import org.springframework.transaction.annotation.Transactional;
+import org.niord.core.web.ExportFile;
 import org.niord.core.web.NiordWebException;
 import org.apache.commons.lang3.StringUtils;
 
@@ -147,7 +152,10 @@ public class CategoryRestService extends AbstractBatchableRestService {
                 .lang(lang);
 
         CategorySearchParams params = new CategorySearchParams();
-        //params.sortBy(CategorySearchParams.TREE_SORT_ORDER); // Default order
+        if (type == CategoryType.TEMPLATE) {
+            // A list of templates is read from top to bottom, so it is alphabetical
+            params.sortBy(CategorySearchParams.NAME_SORT_ORDER);
+        }
 
         params.language(lang)
                 .type(type)
@@ -160,32 +168,9 @@ public class CategoryRestService extends AbstractBatchableRestService {
 
         log.debug("Searching for categories {}", params);
 
-        List<SystemCategoryVo> result = categoryService.searchCategories(params).stream()
+        return categoryService.searchCategories(params).stream()
                 .map(c -> c.toVo(SystemCategoryVo.class, filter))
                 .collect(Collectors.toList());
-
-//        // A bit of a hack to support alphabetic sort
-//
-//        String l = lang == null ? "en" : lang;
-//        Comparator<SystemCategoryVo> cmp = new Comparator<>() {
-//
-//            @Override
-//            public int compare(SystemCategoryVo o1, SystemCategoryVo o2) {
-//                CategoryDescVo c1 = o1.getDesc(l);
-//                CategoryDescVo c2 = o2.getDesc(l);
-//                if (Objects.equals(c1, c2)) {
-//                    return 0;
-//                }
-//                if (c1 == null) {
-//                    return -1;
-//                } else if (c2 == null) {
-//                    return 1;
-//                }
-//                return c1.getName().compareToIgnoreCase(c2.getName());
-//            }};
-//        Collections.sort(result, cmp);
-
-        return result;
     }
 
     /** Returns the categories with the given IDs, at most {@link MessageSearchParams#MAX_PAGE_SIZE} */
@@ -256,6 +241,7 @@ public class CategoryRestService extends AbstractBatchableRestService {
      */
     @GetMapping(value = "/export", produces = "application/json;charset=UTF-8")
     @PermitAll // User role enforced programmatically
+    @ExportFile("categories.json")
     public List<SystemCategoryVo> exportCategories() {
 
         // The role of the signed-in user, or of the ticket a link carries
@@ -394,6 +380,57 @@ public class CategoryRestService extends AbstractBatchableRestService {
     @RolesAllowed(Roles.SYSADMIN)
     public String importCategories(MultipartHttpServletRequest request) throws Exception {
         return executeBatchJobFromUploadedFile(request, "category-import");
+    }
+
+    /**
+     * {@inheritDoc}
+     *
+     * @throws NiordWebException 400 when the file holds a template with sub-categories, or would make a stored
+     *                           category that has sub-categories a template
+     */
+    @Override
+    protected void checkBatchJob(String batchJobName, String fileName, InputStream inputStream,
+                                 Map<String, Object> params) {
+        // One root at a time
+        try (MappingIterator<SystemCategoryVo> roots = JsonMapper.builderWithJackson2Defaults().build()
+                .readerFor(SystemCategoryVo.class).readValues(inputStream)) {
+            while (roots.hasNextValue()) {
+                refuseTemplateWithSubCategories(fileName, roots.nextValue(), null);
+            }
+        } catch (DatabindException e) {
+            // A value of the wrong kind is the job's to report
+            log.debug("The file {} holds a value the category import cannot read", fileName, e);
+        }
+    }
+
+    /** Refuses a file when the entry or one below it is a template with sub-categories, in the file or once imported */
+    private void refuseTemplateWithSubCategories(String fileName, SystemCategoryVo entry, SystemCategoryVo parent) {
+        if (entry == null) {
+            return;
+        }
+        List<SystemCategoryVo> children = entry.getChildren() == null ? List.of() : entry.getChildren();
+        entry.setParent(parent);
+        if (entry.getType() == CategoryType.TEMPLATE) {
+            if (!children.isEmpty()) {
+                throw new NiordWebException("The file " + fileName + " holds the template " + nameOf(entry)
+                        + " with sub-categories, and a template cannot have any, so nothing is imported", 400);
+            }
+            if (categoryService.importMakesParentTemplate(new Category(entry, DataFilter.get().fields("parent")))) {
+                throw new NiordWebException("The file " + fileName + " makes the category " + nameOf(entry)
+                        + " a template. That category has sub-categories in this Niord, and a template cannot have any, so"
+                        + " nothing is imported", 400);
+            }
+        }
+        children.forEach(child -> refuseTemplateWithSubCategories(fileName, child, entry));
+    }
+
+    /** The English name of a file's category in quotes, else its first */
+    private static String nameOf(SystemCategoryVo entry) {
+        List<CategoryDescVo> descs = entry.getDescs() == null ? List.of() : entry.getDescs();
+        return "'" + descs.stream().filter(d -> "en".equals(d.getLang())).findFirst()
+                .or(() -> descs.stream().findFirst())
+                .map(CategoryDescVo::getName)
+                .orElse("no name") + "'";
     }
 
     /**

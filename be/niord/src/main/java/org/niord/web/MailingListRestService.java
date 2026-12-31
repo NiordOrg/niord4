@@ -51,6 +51,7 @@ import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.multipart.MultipartHttpServletRequest;
 
 import org.springframework.transaction.annotation.Transactional;
+import org.niord.core.web.ExportFile;
 import org.niord.core.web.NiordWebException;
 import org.niord.core.web.ServedContentHeaders;
 import java.util.ArrayList;
@@ -358,6 +359,7 @@ public class MailingListRestService extends AbstractBatchableRestService  {
      */
     @GetMapping(value = "/export", produces = "application/json;charset=UTF-8")
     @PermitAll // Sysadmin role enforced programmatically
+    @ExportFile("mailing-lists.json")
     public List<MailingListVo> exportMailingLists() {
 
         // If a ticket is defined, check if programmatically

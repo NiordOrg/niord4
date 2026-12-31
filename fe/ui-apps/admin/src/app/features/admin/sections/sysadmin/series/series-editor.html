@@ -17,11 +17,25 @@
           type="text"
           class="w-full text-input"
           [formField]="form.seriesId"
+          [attr.aria-invalid]="seriesIdError() || null"
+          [attr.aria-describedby]="m.mode === 'add' ? 'series-id-hint' : null"
           autocapitalize="off"
           autocorrect="off"
           autocomplete="off"
           spellcheck="false"
         />
+        @if (m.mode === 'add') {
+          <p id="series-id-hint" class="text-xs text-fg-muted">
+            {{ 'admin.series.hint.seriesId' | transloco }}
+          </p>
+        } @else if (storedIdInvalid()) {
+          <p class="text-xs text-warning">{{ 'admin.series.invalidId' | transloco }}</p>
+        }
+        @if (seriesIdError()) {
+          <p class="text-xs text-danger" role="alert">
+            {{ 'admin.series.error.seriesId' | transloco }}
+          </p>
+        }
       </div>
 
       <fieldset class="flex flex-col gap-1">

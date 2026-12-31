@@ -403,4 +403,36 @@ describe('SeriesEditor', () => {
       NW_YEARLY.seriesId,
     );
   });
+
+  it('a new series takes only the characters an ID may hold, and the field says which', () => {
+    const { fixture, host, httpTesting } = setup();
+    const editor = open(fixture, host, { mode: 'add', series: NEW_SERIES });
+    expect(document.body.textContent).toContain('admin.series.hint.seriesId');
+
+    for (const seriesId of ['dma nw', 'dma/nw', 'dma-æ', 'dma%', ' dma']) {
+      editor.form.seriesId().value.set(seriesId);
+      fixture.detectChanges();
+      expect(editor.saveDisabled(), seriesId).toBe(true);
+      expect(document.body.textContent, seriesId).toContain('admin.series.error.seriesId');
+    }
+    editor.save();
+    httpTesting.expectNone(() => true);
+
+    editor.form.seriesId().value.set('DMA_nw.2-x');
+    fixture.detectChanges();
+    expect(editor.saveDisabled()).toBe(false);
+    expect(document.body.textContent).not.toContain('admin.series.error.seriesId');
+  });
+
+  it('a series whose ID breaks the rule can still be saved, and the drawer says what to do', () => {
+    const { fixture, host, httpTesting } = setup();
+    const series = { ...NW_YEARLY, seriesId: 'dma nw' };
+    const editor = open(fixture, host, { mode: 'edit', series });
+    expect(document.body.textContent).toContain('admin.series.invalidId');
+
+    editor.form.shortFormat().value.set('changed');
+    expect(editor.saveDisabled()).toBe(false);
+    editor.save();
+    httpTesting.expectOne((request) => request.method === 'PUT').flush(series);
+  });
 });

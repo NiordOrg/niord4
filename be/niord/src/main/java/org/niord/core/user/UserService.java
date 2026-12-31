@@ -327,10 +327,11 @@ public class UserService extends BaseService {
     /**
      * Adds the user to Keycloak and the local Niord DB
      * @param user the template user to add
-     * @throws NiordWebException 409 when the user name or the e-mail address is in use, 400 when Keycloak does not
-     *         accept a value, 403 when it refuses, and 502 when it fails or cannot be reached
+     * @throws NiordWebException 409 when the user name or the e-mail address is in use, 400 when the password holds
+     *         only spaces or Keycloak does not accept a value, 403 when it refuses, and 502 when it fails or cannot be reached
      */
     public UserVo addKeycloakUser(UserVo user) {
+        refusePasswordOfSpaces("so no user is added", user);
         try {
             keycloakIntegrationService.addKeycloakUser(user);
         } catch (KeycloakPasswordException e) {
@@ -355,6 +356,7 @@ public class UserService extends BaseService {
     public UserVo updateKeycloakUser(Collection<Domain> domains, UserVo user) {
         String action = "change the user";
         String outcome = "so the user is unchanged";
+        refusePasswordOfSpaces(outcome, user);
         checkUserChange(action, outcome, domains, user.getKeycloakId());
         user.setUsername(accountUsername(action, outcome, user));
         try {
@@ -367,6 +369,13 @@ public class UserService extends BaseService {
             throw userChangeFailed(action, outcome, user, e);
         }
         return syncKeycloakUserWithNiord(user).toVo();
+    }
+
+    /** Refuses a password of only spaces. No password, or an empty one, asks for no change of it */
+    private static void refusePasswordOfSpaces(String outcome, UserVo user) {
+        if (StringUtils.isNotEmpty(user.getKeycloakPassword()) && StringUtils.isBlank(user.getKeycloakPassword())) {
+            throw new NiordWebException("The password holds only spaces, " + outcome, 400);
+        }
     }
 
     /** The user name Keycloak has for the account, which must be the one the user is sent with */

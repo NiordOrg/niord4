@@ -53,6 +53,7 @@ import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.multipart.MultipartHttpServletRequest;
 
 import org.springframework.transaction.annotation.Transactional;
+import org.niord.core.web.ExportFile;
 import org.niord.core.web.NiordWebException;
 import java.util.List;
 import java.util.Objects;
@@ -125,6 +126,7 @@ public class TemplateExecutionRestService extends AbstractBatchableRestService {
      */
     @GetMapping(value = "/parameter-types/export", produces = "application/json;charset=UTF-8")
     @PermitAll // Sysadmin role enforced programmatically
+    @ExportFile("parameter-types.json")
     public List<ParamTypeVo> exportParamTypes() {
 
         // The role of the signed-in user, or of the ticket a link carries

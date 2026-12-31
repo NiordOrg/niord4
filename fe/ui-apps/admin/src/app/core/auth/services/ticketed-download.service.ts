@@ -6,8 +6,9 @@ import { AuthTicketService, TicketRole } from './auth-ticket.service';
 /**
  * One home for the export/download pattern used across the app: optionally
  * fetch a one-time ticket, append it to the download URL, then open the URL in
- * a new tab (exports render/download in their own tab, leaving the page state
- * untouched).
+ * a new tab, which leaves the page state untouched. The server names an export
+ * as a file to download, so the browser saves it and closes the tab again; a
+ * PDF or a log is shown in it.
  *
  * `openPublic` is the explicit no-ticket mode for an endpoint that answers any
  * caller — adding a ticket there would be misleading about the endpoint's auth

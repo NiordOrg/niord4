@@ -818,6 +818,13 @@
         "searchIndex": "Search Index",
         "excludeFromMessageIndex": "Exclude messages from free-text search index"
       },
+      "hint": {
+        "seriesId": "Use only A-Z, a-z, 0-9, dot (.), underscore (_) and hyphen (-). The ID cannot be changed later."
+      },
+      "error": {
+        "seriesId": "The ID holds a character that is not allowed."
+      },
+      "invalidId": "This ID holds a character that is not allowed, and it cannot be changed. Copy the series to give it a new ID.",
       "token": {
         "year": "Year",
         "year2Digits": "Year (2 digits)",

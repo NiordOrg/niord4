@@ -45,6 +45,7 @@ import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.multipart.MultipartHttpServletRequest;
 
 import org.springframework.transaction.annotation.Transactional;
+import org.niord.core.web.ExportFile;
 import org.niord.core.web.NiordWebException;
 import org.apache.commons.lang3.StringUtils;
 import java.util.*;
@@ -115,6 +116,7 @@ public class SourceRestService extends AbstractBatchableRestService {
      */
     @GetMapping(value = "/all", produces = "application/json;charset=UTF-8")
     @PermitAll // User role enforced programmatically
+    @ExportFile("sources.json")
     public List<SourceVo> getAllSources(
             @RequestParam(name = "lang", required = false) String lang,
             @RequestParam(name = "limit", defaultValue = "1000") int limit) {

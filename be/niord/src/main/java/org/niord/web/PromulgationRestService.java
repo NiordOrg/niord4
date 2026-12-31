@@ -45,11 +45,16 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.multipart.MultipartHttpServletRequest;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.MappingIterator;
+import tools.jackson.databind.json.JsonMapper;
 
 import jakarta.annotation.security.PermitAll;
 import jakarta.annotation.security.RolesAllowed;
 import org.springframework.transaction.annotation.Transactional;
+import org.niord.core.web.ExportFile;
 import org.niord.core.web.NiordWebException;
+import java.io.InputStream;
 import java.util.*;
 import java.util.stream.Collectors;
 
@@ -94,6 +99,7 @@ public class PromulgationRestService extends AbstractBatchableRestService {
     /** Returns all promulgation types */
     @GetMapping(value = "/promulgation-types/all", produces = "application/json;charset=UTF-8")
     @PermitAll // NB: Checked programmatically to facilitate tickets
+    @ExportFile("promulgation-types.json")
     public List<PromulgationTypeVo> getPromulgationTypes() {
 
         // If a ticket is defined, check if programmatically
@@ -130,6 +136,7 @@ public class PromulgationRestService extends AbstractBatchableRestService {
             throw new IllegalArgumentException("The promulgation type " + type.getTypeId() + " needs a service ID");
         }
         refuseBlankName(type);
+        refuseUnknownService(type.getTypeId(), type.getServiceId());
         return promulgationTypeService.createPromulgationType(new PromulgationType(type)).toVo();
     }
 
@@ -137,6 +144,14 @@ public class PromulgationRestService extends AbstractBatchableRestService {
     private static void refuseBlankName(PromulgationTypeVo type) {
         if (StringUtils.isBlank(type.getName())) {
             throw new IllegalArgumentException("The promulgation type " + type.getTypeId() + " needs a name");
+        }
+    }
+
+    /** Refuses a promulgation type of a service that is not there: no message would ever be promulgated with it */
+    private void refuseUnknownService(String typeId, String serviceId) {
+        if (!promulgationManager.hasPromulgationService(serviceId)) {
+            throw new NiordWebException("The promulgation type " + typeId + " names the promulgation service '"
+                    + serviceId + "', which does not exist", 400);
         }
     }
 
@@ -176,6 +191,27 @@ public class PromulgationRestService extends AbstractBatchableRestService {
     @RolesAllowed(Roles.SYSADMIN)
     public String importReports(MultipartHttpServletRequest request) throws Exception {
         return executeBatchJobFromUploadedFile(request, "promulgation-type-import");
+    }
+
+    /**
+     * {@inheritDoc}
+     *
+     * @throws NiordWebException 400 when an entry names a promulgation service that does not exist
+     */
+    @Override
+    protected void checkBatchJob(String batchJobName, String fileName, InputStream inputStream,
+                                 Map<String, Object> params) {
+        // One entry at a time, and as it stands: a value of the wrong kind is the job's to report
+        try (MappingIterator<JsonNode> types = JsonMapper.builderWithJackson2Defaults().build()
+                .readerFor(JsonNode.class).readValues(inputStream)) {
+            while (types.hasNextValue()) {
+                JsonNode type = types.nextValue();
+                String serviceId = type.path("serviceId").asString("");
+                if (StringUtils.isNotBlank(serviceId)) {
+                    refuseUnknownService(type.path("typeId").asString(""), serviceId);
+                }
+            }
+        }
     }
 
     /***************************************/

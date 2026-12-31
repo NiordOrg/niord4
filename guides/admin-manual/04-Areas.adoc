@@ -28,10 +28,11 @@ page shows, not the language of the application. With one language, the list is 
 
 To change an area, select it in the tree. Its fields open beside the tree, under _Edit area_.
 
-To add an area, click *New area* when no area is selected: the new area becomes a root area, at the
-top of the tree. With an area selected, the button is called *New sub-area*, and the new area
+To add an area, click *New area* when no area is selected: the new area becomes a root area, one
+without a parent. With an area selected, the button is called *New sub-area*, and the new area
 becomes a sub-area of the selected one; the editor shows that area as its *Parent area*. The button
-waits until the selected area has loaded. To add a root area while an area is selected, click
+waits until the selected area has loaded. A new area is placed last among the areas of its parent, so
+its messages come after theirs when messages are sorted by area. To add a root area while an area is selected, click
 *Cancel* first, which clears the selection.
 
 The fields of an area:
@@ -56,7 +57,8 @@ The fields of an area:
   the area across systems, for example `urn:mrn:iho:country:dk`. The import uses it to find an
   existing area (<<importing-and-exporting-areas>>). An MRN is matched without regard to case: the
   area whose MRN is exactly the one given, and only when there is none, the area whose MRN differs
-  from it only in capital letters.
+  from it only in capital letters. An MRN belongs to one area: Niord does not save an MRN that another
+  area has, and names that area.
 
 | Type
 | Optionally, the kind of area: _Country_ or _Firing area_ (<<areas-firing-areas>>). _None_ is an
@@ -162,7 +164,8 @@ Editors. The extent is saved with *Save area*, like the other fields.
   *Move area up* and *Move area down* in the toolbar. They work while the area's editor has no
   unsaved changes.
 * To move an area to another parent area, drag it by the grip at the right end of its row and drop
-  it on the new parent, or on the empty space below the tree to make it a root area. Niord asks
+  it on the new parent, or on the empty space below the tree to make it a root area. It is placed last
+  among the areas there. Niord asks
   first (_Move area?_) and names the area and its new parent. When the editor holds unsaved changes
   to the area you move, or to one of its sub-areas, Niord asks about them before that, since the
   move closes the editor. The same goes for unsaved changes to an inactive area that you move another
@@ -241,8 +244,8 @@ drafts, so generate them once.
 [#importing-and-exporting-areas]
 === Importing and Exporting Areas
 
-*Export…* in the _Area actions_ menu opens the whole area tree, as JSON, in a new browser tab, where
-you can save it as a file. *Import…* opens _Upload Areas File_: choose a JSON file, or drop it on
+*Export…* in the _Area actions_ menu downloads the whole area tree as a JSON file, `areas.json`.
+*Import…* opens _Upload Areas File_: choose a JSON file, or drop it on
 the dialog. The file is imported by the batch job _area-import_ in the background; _Upload Result_
 shows the answer to the upload, or why the file was refused. A system administrator also gets the
 link *View batch job*, which opens the job on the
@@ -254,7 +257,8 @@ the same MRN, whatever its capital letters (an exact match first); otherwise a s
 with the existing area under the same parent that has the same name in one of the languages. An
 area at the top level of the file without a matching MRN
 is matched by name with any area of the tree, not only a root area, so give a root area an MRN, or
-a name no other area has. A matched area is updated, and any other area is added.
+a name no other area has. A matched area is updated, and any other area is added: at its
+`siblingSortOrder`, or last among its siblings when the file gives none.
 
 For example:
 

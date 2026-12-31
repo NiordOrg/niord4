@@ -45,6 +45,11 @@ public abstract class TreeBaseEntity<E extends TreeBaseEntity<E>> extends Versio
     @Column(columnDefinition="FLOAT default 0.0")
     protected double siblingSortOrder;
 
+    // Whether siblingSortOrder was set, and not left at its default: a new entity without one of its own is placed
+    // last among its siblings (TreeBaseService.placeNew). Never stored, and of no meaning for a loaded entity
+    @Transient
+    private boolean siblingSortOrderGiven;
+
     // The treeSortOrder is re-computed at regular intervals by the system and designates
     // the index of the category in an entire sorted category tree. Used for category sorting.
     @Column(columnDefinition="INT default 0")
@@ -83,7 +88,8 @@ public abstract class TreeBaseEntity<E extends TreeBaseEntity<E>> extends Versio
     }
 
     /**
-     * Orders siblings by their sort order, and those that share one (every new entity gets 0) by their id, as the
+     * Orders siblings by their sort order, and those that share one (rows from before a new entity was placed last
+     * have 0) by their id, as the
      * database orders the children. An entity not yet saved has no id to be ordered by.
      */
     @Override
@@ -195,6 +201,12 @@ public abstract class TreeBaseEntity<E extends TreeBaseEntity<E>> extends Versio
 
     public void setSiblingSortOrder(double siblingSortOrder) {
         this.siblingSortOrder = siblingSortOrder;
+        this.siblingSortOrderGiven = true;
+    }
+
+    /** Whether a sort order among siblings was set on this entity since it was made */
+    public boolean isSiblingSortOrderGiven() {
+        return siblingSortOrderGiven;
     }
 
     public int getTreeSortOrder() {

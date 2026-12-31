@@ -113,7 +113,9 @@ public class Area extends TreeBaseEntity<Area> implements ILocalizable<AreaDesc>
 
         if (area instanceof SystemAreaVo sysArea) {
             this.type = sysArea.getType();
-            this.siblingSortOrder = sysArea.getSiblingSortOrder() == null ? 0 : sysArea.getSiblingSortOrder();
+            if (sysArea.getSiblingSortOrder() != null) {
+                setSiblingSortOrder(sysArea.getSiblingSortOrder());
+            }
             this.messageSorting = sysArea.getMessageSorting();
             this.originLatitude = sysArea.getOriginLatitude();
             this.originLongitude = sysArea.getOriginLongitude();

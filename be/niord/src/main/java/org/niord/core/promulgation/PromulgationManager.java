@@ -110,6 +110,11 @@ public class PromulgationManager {
                 .collect(Collectors.toList());
     }
 
+    /** Whether a promulgation service with the ID is registered */
+    public boolean hasPromulgationService(String serviceId) {
+        return serviceRegistry.containsKey(serviceId);
+    }
+
     /***************************************/
     /** Message Life-cycle Management     **/
     /***************************************/

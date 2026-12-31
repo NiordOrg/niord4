@@ -31,7 +31,7 @@ _Navigational Warning_ card and *Select NM template…* on the _Notice to Marine
 
 image::TemplateSearchPopover.png[The template search on the start screen, 461]
 
-The button opens a list of the domain's templates, with the search box ready for typing: type a
+The button opens an alphabetical list of the domain's templates, with the search box ready for typing: type a
 part of a name to narrow the list. Each template is marked _Per position_ when it asks for some
 facts once for each position (the name of each buoy, for example), and _Template-level_ when it
 asks for everything once. Point at a template, or move to it with the arrow keys, and the
@@ -131,7 +131,8 @@ image::TemplateSelectionDrawer.png[The Select templates panel with the Light gro
 * *Category*, on the left: *All templates*, or a group of templates (such as _Light_ or _Buoy_) to
   show that group only.
 * In the middle, the search box and the templates, each with a tick box and marked _Per position_
-  or _Template-level_ as on the start screen.
+  or _Template-level_ as on the start screen. The list is
+  alphabetical.
 * *Example*, on the right: point at a template to see its example message. Click the ID of
   a message it refers to, and that message opens on top of the panel.
 
