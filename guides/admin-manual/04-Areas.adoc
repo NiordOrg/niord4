@@ -42,7 +42,9 @@ The fields of an area:
 | Description
 
 | Active
-| Only an active area can be given to a message. A new area is active.
+| Only an active area can be given to a message. A new area is active. Making an area inactive also
+  makes all its sub-areas inactive, and making it active again does not bring them back: make each
+  of them active yourself. Saving an active sub-area makes the areas above it active.
 
 | Name
 | The name of the area, with a field for each language the deployment writes its messages in (the

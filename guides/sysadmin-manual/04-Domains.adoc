@@ -86,9 +86,9 @@ image::DomainsEditPage.png[The Edit Domain drawer, 324]
 | The message series of the domain: editors create messages of these series only.
 
 | Publish
-| *Promulgate messages by default*: when a client of Niord's public interface asks for messages
-  without naming a domain, a message series or a publication, it gets the messages of the active
-  domains that have this ticked.
+| *The public site and the public API show this domain's published messages*: when a client of
+  Niord's public interface asks for messages without naming a domain, a message series or a publication, it gets
+  the messages of the active domains that have this ticked.
 
 | AtoNs
 | *Integrate with AtoN module*: kept with the domain for an aids-to-navigation module that is not

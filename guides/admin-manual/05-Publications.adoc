@@ -70,8 +70,9 @@ An issue carries four moments, and it helps to keep them apart:
 | When somebody pressed _Publish_ and the issue went out.
 
 | Public period
-| When the public site lists the issue. It starts when the issue is published and normally ends
-  when the next issue of the series is published. A compilation is the exception: its public
+| When the public site lists the issue as current. It starts at the issue's cut-off, also when the
+  issue is published some days after it, and normally ends at the cut-off of the next published
+  issue of the series. A compilation is the exception: its public
   period is its content period (see <<publication-compilations>>).
 |===
 
@@ -736,7 +737,8 @@ Publishing an issue:
 . generates the document of a series that is generated from criteria, from its report, in each
   language that has no uploaded file; an uploaded file is used as it is (an issue of a series of
   links is generated too, if a report was chosen for it under _Tailor issue_);
-. opens the issue's public period, and ends the public period of the issue it follows (a
+. starts the issue's public period at the cut-off, also when that is a planned cut-off some days
+  back, and ends the public period of the issue it follows at the same moment (a
   compilation's public period is set differently, see <<publication-compilations>>);
 . opens the next issue of a series with a frequency, unless a later issue is already there.
 
@@ -790,6 +792,11 @@ image::PublicationAmendDialog.png[Amend Issue, 340]
   the public list with the public period it had. In a series whose issues follow each other period
   by period, a published issue that covers any part of the same period now, such as the
   replacement, stops it: _Another issue already covers that period._ Withdraw that issue first.
++
+The address that _Browse_ opens on the public site still lists a withdrawn issue's messages, without
+the issue's name, for a reader who has kept it. Withdrawing the newest issue does not make the issue
+before it current again: that one's public period has ended, so the series has no current issue until
+you publish another or reinstate the withdrawn one.
 * *Delete issue…* removes an open or withdrawn issue for good, with its history. A published issue
   must be withdrawn first, and an issue that a message still cites cannot be deleted: Niord names
   the citing messages instead. The series keeps a one-line record of the deletion.

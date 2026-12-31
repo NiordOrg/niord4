@@ -15,7 +15,8 @@ image::SourcesPage.png[The Sources page, 800]
 The list shows whether each source is *Active* (a coloured dot) or inactive (a grey one), its
 *Name* and its *Abbreviation*. It shows 20 sources at a time; the pager below it moves between the
 pages. To find a source, type in *Filter* above the list: the text is looked for, in any case, in
-the names and abbreviations. The cross in the field clears it.
+the names and abbreviations in the language the list shows, not in the other languages. The cross in
+the field clears it.
 
 When the deployment writes its messages in more than one language, a *Model language* list in the
 toolbar chooses the language the list shows the names and abbreviations in. It changes only what

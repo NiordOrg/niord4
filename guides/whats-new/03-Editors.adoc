@@ -211,7 +211,7 @@ change before that issue is published.
 ==== New drawing tools, Undo and Redo
 
 The position editor opens in a large window over the editor. Its tools are now _Point_, _Line_,
-_Area_, _Box_, _Select_, _Delete_ and _Measure_, and it has _Undo_ and _Redo_. Its _Actions_ menu
+_Area_, _Select_, _Delete_ and _Measure_, and it has _Undo_ and _Redo_. Its _Actions_ menu
 offers _Merge geometries_, _Split geometries_ and _Convert_ to a line, an area or points. See
 link:../editor-manual/manual.html#position-editor[Position Editor] in the editor manual.
 

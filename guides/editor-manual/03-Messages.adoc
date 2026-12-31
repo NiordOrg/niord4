@@ -275,9 +275,13 @@ When no status is picked, the page shows the published messages. The _Status_ fi
 any combination of statuses: _Published_, _Draft_, _Verified_, _Cancelled_, _Expired_ and
 _Deleted_. _All_ picks every status and _Reset_ none.
 
-When you are logged in with a role in the current domain, the _Tag_ and _Publication_ filters are
-an exception: with either of them on and no status picked, the list holds the messages of the tag
-or the publication in every status, drafts and deleted messages included. That goes for the messages
+The _Publication_ filter is an exception for everyone, logged in or not: with it on and no status
+picked, the list holds the publication's published, cancelled and expired messages, because most
+messages of an older issue are no longer in force.
+
+When you are logged in with a role in the current domain, the _Tag_ filter is an exception as well,
+and both go further: with either of them on and no status picked, the list holds the messages of the
+tag or the publication in every status, drafts and deleted messages included. That goes for the messages
 of the current domain; of another domain's messages, only the published, cancelled and expired ones
 are listed.
 

@@ -235,8 +235,9 @@ Sysadmin > Domains, **New Domain**. Give each domain:
   set it to the zone you choose here
   ([The public site's time zone](country-guide-in-depth.md#the-public-sites-time-zone));
 - **Publish** ticked for a domain whose messages the public site shows. The field's hint reads
-  "Promulgate messages by default"; in this app the public site and the public interface serve only
-  the messages of domains that are active and have Publish ticked;
+  "The public site and the public API show this domain's published messages"; in this app the
+  public site and the public interface serve only the messages of domains that are active and have
+  Publish ticked;
 - the map centre, sort order, colour and the AtoNs and Templates flags as the manual describes.
 
 Then press **Save Domain**, open the domain again with the pencil, and press **Create in Keycloak**.
