@@ -128,7 +128,8 @@ load, for example _Load 200 - 400 of 813 messages_:
 
 image::LoadMore.png[Load More Messages, 774]
 
-If loading fails, click _Retry_ to try the same part again without losing what is already shown.
+If loading fails, an error with a _Retry_ button takes the button's place. Click _Retry_ to try the same part
+again without losing what is already shown.
 
 [#opening-a-message]
 ==== Opening a Message
@@ -244,6 +245,9 @@ You can type any character. Text that does not follow the syntax is searched as 
 with at least one of the words are found, also when you typed the text in quotation marks. This is the
 case for a message ID with a slash, such as `A/1 2026`, for a word with a colon after it, as in
 `Harbour: light`, and for a bracket or quotation mark that is not closed.
+
+When Niord refuses a search, for example because the text holds too many words, the error above the list
+gives the reason.
 
 A system administrator can switch the text search to the database's own search (the setting
 _disableLucene_). The text filter then finds the messages that contain all the words you type, also
@@ -669,7 +673,8 @@ image::ImportDialog.png[Message Import Dialog, 440]
 
 _Import..._ is offered to administrators only, because it can change many messages at once. It
 reads a zip archive made by the <<export-action,Export Action>>. Click _Choose file_, or drop the
-archive on the dialog, and choose how to import it. The archive must be smaller than 50 MB, hold at most 20,000 files and folders, take at
+archive on the dialog, and choose how to import it. A file of another type is not taken, and _Result_
+says so. The archive must be smaller than 50 MB, hold at most 20,000 files and folders, take at
 most 200 MB when it is unpacked, and have a "messages.json" (the list of its messages) of at most 50 MB. Niord refuses
 a larger one and says which limit it is above: export fewer messages at a time then.
 
@@ -735,7 +740,8 @@ a minute when the date has passed, and that publication sets off the mailing lis
 Click _Import_ to start. The import runs as a batch job in the background: the dialog shows the
 answer under _Result_. When the job has started, a system administrator also gets a _View batch job_
 link there, which opens the job on the batch job page of _Sysadmin_. When Niord refuses the archive,
-_Result_ gives the reason, for example the limit it is above, and no job is started. The list of messages is not updated by itself; search
+_Result_ gives the reason, for example the limit it is above, and no job is started. If you have closed the
+dialog by then, a notice gives the reason. The list of messages is not updated by itself; search
 again when the job has finished.
 
 [#update-selection-status-action]
@@ -760,7 +766,9 @@ Verified_. Click _Update_ and confirm to change the statuses.
 
 The statuses change together or not at all. If one of the changes is refused, for example because
 another editor changed that message after you opened the dialog, no status is changed, a message
-gives the reason, and the dialog stays open. When messages lack what verifying and publishing need
+gives the reason, and the dialog stays open. When a message's status had changed, the dialog and the
+_Selection_ view then show the status it has now, and you choose again for that message; a message whose
+status can no longer change leaves the dialog. When messages lack what verifying and publishing need
 (<<message-statuses>>), such as a title or, in a series numbered by hand, an ID, each of them is
 marked in the list with its reason.
 

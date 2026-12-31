@@ -78,7 +78,8 @@ export class MessageSelectionService {
   }
 
   /**
-   * Take over what a bulk status change gave the selected messages: the status, and with a publish
+   * Take over what a bulk status change gave the selected messages, or what a fresh read of them after a
+   * refused one tells: the status, and with a publish
    * the ID, the number and the publish dates. `updated` is the backend's answer. Needed because
    * {@link refreshSnapshotsFromSearchResults} only touches entries still present in the active search
    * results: a message whose new status drops it out of the current filter would otherwise keep its
@@ -96,21 +97,15 @@ export class MessageSelectionService {
         if (!answer) {
           return entry;
         }
-        // Set one by one, so that what the answer leaves out is cleared here as well.
-        const { status, shortId, number, publishDateFrom, publishDateTo, updated: at } = answer;
-        return {
-          id: entry.id,
-          message: {
-            ...entry.message,
-            status,
-            shortId,
-            number,
-            publishDateFrom,
-            publishDateTo,
-            updated: at,
-          },
-        };
+        return { id: entry.id, message: withStatusOf(entry.message, answer) };
       }),
     );
   }
+}
+
+/** `message` with the status, the ID, the number and the dates of `answer`, and the rest as it was. */
+export function withStatusOf(message: Message, answer: Message): Message {
+  // Set one by one, so that what the answer leaves out is cleared here as well.
+  const { status, shortId, number, publishDateFrom, publishDateTo, updated } = answer;
+  return { ...message, status, shortId, number, publishDateFrom, publishDateTo, updated };
 }

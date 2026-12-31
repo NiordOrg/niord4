@@ -1,6 +1,11 @@
 <app-progress-bar [visible]="loading()" [overlay]="true" />
 @if (hasError()) {
-  <app-error-banner [title]="errorTitle()" [retryLabel]="retryLabel()" (retry)="onRetry()" />
+  <app-error-banner
+    [title]="errorTitle()"
+    [message]="errorReason()"
+    [retryLabel]="retryLabel()"
+    (retry)="onRetry()"
+  />
 }
 <!-- The live region stays in the page and only its content comes and goes, so a screen reader
      announces the notice when an answer brings it. -->

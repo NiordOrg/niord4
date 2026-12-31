@@ -226,7 +226,7 @@ describe('MessagePrintDialog: a list longer than one PDF holds', () => {
     service.open({ totalMessageNo: MESSAGE_PRINT_LIMIT, list: true }).subscribe();
     await fixture.whenStable();
 
-    expect(headerText()).toBe('Print 1000 messages');
+    expect(headerText()).toBe('Print 1,000 messages');
     expect(notice()).toBeUndefined();
   });
 });

@@ -233,6 +233,9 @@ and refresh.
 - **Load more** appends the next page and re-asserts the server total; its label reads
   "from – to of total" with locale-formatted numbers, and it hides once everything is loaded or while
   an error is pending (a failed page must be retried, never skipped, so the loaded range has no gap).
+  When a further page failed (`moreFailed`), the error banner with **Retry** stands in the button's
+  place, at the end of the rows; when the first page failed, it stands above the list. Either gives the
+  backend's reason for a refusal (a 4xx with a `detail`), but not one the publication chip already gives.
   **Retry** re-issues exactly the failed request, keeping accumulated pages.
 - **Refresh** reads the current search again from page 0 and replaces a read still running, which may
   have been answered before the change that asked for the refresh.
@@ -288,7 +291,8 @@ and the pickers write the resolved entities back afterwards.
 - After a bulk status update the snapshots take the status, the ID, the number and the publish dates
   from the backend's answer (`applyStatusUpdates`), because a message whose new status drops it out of
   the filter would otherwise keep a stale badge and no ID. Their texts stay: the answer holds every
-  language, the list one.
+  language, the list one. After a status change refused with a plain 409, the snapshots of the messages it
+  named take the same fields from a fresh read of each.
 
 ## The five views
 
@@ -511,6 +515,8 @@ navigating away is change-gated.
   else sees the type control disabled, with a hint; the backend answers 403 to such a change, and 400
   to one that would leave a tag with no owner or no domain. A refused save names the backend's reason
   in its error toast and keeps the row open. New and Duplicate take any type.
+- A save belongs to the row it was sent from: that row cannot be sent again while it runs, and its answer
+  closes that row only, never one opened since.
 - Anonymous visitors get a read-only manager: no private chip, no New tag, no action column — they can
   still browse and pick.
 - Sorting is server-side on name, type, created, expiry and message count. The table renders from a
@@ -634,7 +640,12 @@ a "change all" control bulk-applies one distinct from→to transition across mat
 PUTs, toasts, patches the selection snapshots and refreshes the list. The wire payload keys on the
 UUID. The list is one transaction on the backend: a refused item (e.g. a message another officer
 changed since the dialog loaded) changes none of them, and the dialog toasts the backend's reason
-(`messages.statusUpdate.toast.refused`) and stays open. The status endpoints apply the editor's own
+(`messages.statusUpdate.toast.refused`) and stays open. After such a 409 it reads the messages of the
+change again, one by one since no endpoint gives several by id, and takes over their status in its rows and
+in the selection: a choice the new status does not allow is dropped, and when a status differed the list is
+refreshed. A 409 that names what messages lack (below) reads nothing again. An answer that comes after the
+dialog was closed is toasted and updates the selection and the list, and leaves a dialog opened since for
+another selection alone. The status endpoints apply the editor's own
 Verify and Publish rule (MSG10): a Verify or Publish of a message with no title, with a mandatory
 channel off or without an ID in a series numbered by hand, and a Publish before the message's
 publish-from date, are refused, and the 409's

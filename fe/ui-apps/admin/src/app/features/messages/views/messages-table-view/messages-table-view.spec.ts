@@ -34,6 +34,7 @@ interface FakeFacade {
     loading: ReturnType<typeof signal<boolean>>;
     hasMore: ReturnType<typeof signal<boolean>>;
     error: ReturnType<typeof signal<unknown>>;
+    moreFailed: ReturnType<typeof signal<boolean>>;
     indexIncomplete: ReturnType<typeof signal<boolean>>;
     groupedMessages: ReturnType<
       typeof signal<readonly { message: Message; areaHeading?: unknown }[]>
@@ -66,6 +67,7 @@ function makeFacade(): FakeFacade {
       loading: signal(false),
       hasMore: signal(false),
       error: signal(null as unknown),
+      moreFailed: signal(false),
       indexIncomplete: signal(false),
       groupedMessages: signal<readonly { message: Message; areaHeading?: unknown }[]>([]),
       loadMore: vi.fn(),

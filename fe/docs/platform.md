@@ -276,14 +276,14 @@ leeway (`AuthService.currentFreshToken()`); otherwise it is refused in the brows
 
 A ticketed request is not the session's at all: a request whose `HttpContext` sets
 `TICKETED_REQUEST` (`core/interceptors/ticketed-request.ts`) has the one-time ticket in its address
-as its one credential, as when the browser opens a download address itself, and both interceptors
-send it as it is — no bearer, no `NiordDomain` header, no refresh, and no `sessionExpired()` when a
+as its one credential, as when the browser opens a download address itself, and the auth and domain
+interceptors send it as it is — no bearer, no `NiordDomain` header, no refresh, and no `sessionExpired()` when a
 spent ticket is refused with 401. The prints are fetched this way (`MessagePrintService`), so the
 backend answers them as the ticket's user, role and domain.
 
 ### Interceptor scoping
 
-Both interceptors gate on `isNiordBackendRequest(url)`, which matches the URL against `apiBaseUrl`
+The interceptors gate on `isNiordBackendRequest(url)`, which matches the URL against `apiBaseUrl`
 and `map.wmsUrl` through `urlMatchesPrefix`. A raw `startsWith` would be suffix-confusable — a
 bare-origin prefix would also match `https://api.example.invalid.evil.com/…` and leak the bearer
 token — so the character after the prefix must be `/`, `?` or `#`, unless the prefix already ends in
@@ -294,9 +294,10 @@ overlay excludes `apiBaseUrl` but not `map.wmsUrl`, so a setting could move the 
 other origin its tiles are requested without the token or the domain header, and a protected WMS
 there fails to load rather than receive every signed-in user's token.
 
-The interceptors only attach headers; they never rewrite URLs. Services build absolute backend URLs
-themselves from `apiBaseUrl`, which is why the relative order of the two is immaterial beyond having
-the token on the request when the domain header is added.
+Two of the interceptors attach headers, and `strictQueryInterceptor` encodes the query values in full; none
+moves a request to another address. Services build absolute backend URLs themselves from `apiBaseUrl`, which
+is why the interceptors' relative order is immaterial beyond having the token on the request when the domain
+header is added.
 
 ### One-time tickets for downloads
 

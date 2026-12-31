@@ -36,6 +36,7 @@ describe('MapResultList', () => {
       list: {
         loading: signal(false),
         error: signal(null),
+        moreFailed: signal(false),
         indexIncomplete: signal(false),
         retry: vi.fn(),
         hasMore: signal(false),

@@ -7,6 +7,7 @@ import { TranslocoPipe, TranslocoService } from '@jsverse/transloco';
 import { APP_CONFIG } from '../../../../core/config/app-config.token';
 import { AuthFacade } from '../../../../core/auth/facades/auth.facade';
 import { DomainFacade } from '../../../../core/domain/facades/domain.facade';
+import { NotificationService } from '../../../../core/notifications/notification.service';
 import { startedJob } from '../../../../shared/api/import-answer';
 import { refusalReason } from '../../../../shared/api/refusal-reason';
 import { overUploadLimit } from '../../../../shared/api/upload-limit';
@@ -32,7 +33,7 @@ interface MessageImportFormModel {
  * shows the acknowledgment (+ a "view batch job" link for a system administrator), or why the
  * server refused the archive, and
  * stays open (the list is NOT refreshed — the job runs in the background, visible in
- * Batch Jobs).
+ * Batch Jobs). A refusal that comes after the dialog was closed is told as a notice.
  */
 @Component({
   selector: 'app-message-import-dialog',
@@ -45,6 +46,7 @@ export class MessageImportDialog {
   private readonly http = inject(HttpClient);
   private readonly transloco = inject(TranslocoService);
   private readonly domain = inject(DomainFacade);
+  private readonly notifications = inject(NotificationService);
   private readonly apiBaseUrl = inject(APP_CONFIG).apiBaseUrl;
 
   protected readonly jobLink = IMPORT_JOB_LINK;
@@ -52,6 +54,8 @@ export class MessageImportDialog {
   protected readonly canOpenJob = inject(AuthFacade).hasRole('sysadmin');
 
   protected readonly visible = signal(false);
+  /** Counts the openings, so that an answer stays out of a dialog opened after the one it belongs to. */
+  private opening = 0;
   protected readonly dragOver = signal(false);
   protected readonly uploading = signal(false);
   protected readonly selectedFile = signal<File | null>(null);
@@ -87,14 +91,15 @@ export class MessageImportDialog {
     this.resultText.set(undefined);
     this.jobStarted.set(false);
     this.uploading.set(false);
+    this.opening++;
     this.visible.set(true);
   }
 
   protected onFileSelected(event: Event): void {
     const input = event.target as HTMLInputElement;
     const file = input.files?.[0];
-    if (file && this.acceptsFile(file.name)) {
-      this.selectedFile.set(file);
+    if (file) {
+      this.takeFile(file);
     }
     input.value = '';
   }
@@ -122,9 +127,24 @@ export class MessageImportDialog {
       return;
     }
     const file = event.dataTransfer?.files?.[0];
-    if (file && this.acceptsFile(file.name)) {
-      this.selectedFile.set(file);
+    if (file) {
+      this.takeFile(file);
     }
+  }
+
+  /** Take the file, or say which type it must have; either way the file and the result before are gone. */
+  private takeFile(file: File): void {
+    const accepted = this.acceptsFile(file.name);
+    this.selectedFile.set(accepted ? file : null);
+    this.jobStarted.set(false);
+    this.resultText.set(
+      accepted
+        ? undefined
+        : this.transloco.translate('admin.import.wrongType', {
+            fileName: file.name,
+            types: '.zip',
+          }),
+    );
   }
 
   private acceptsFile(name: string): boolean {
@@ -133,7 +153,8 @@ export class MessageImportDialog {
 
   protected upload(): void {
     const file = this.selectedFile();
-    if (!file || this.form().invalid()) {
+    // Asked here as well: a second click can come before the button is drawn disabled.
+    if (!file || this.uploading() || this.form().invalid()) {
       return;
     }
     const { seriesId, tagId } = this.formModel();
@@ -149,31 +170,44 @@ export class MessageImportDialog {
     formData.append('file', file);
     formData.append('data', JSON.stringify(data));
     this.uploading.set(true);
+    const opening = this.opening;
+    const stillOpen = () => this.visible() && this.opening === opening;
     this.http
       .post(`${this.apiBaseUrl}/message-io/import`, formData, { responseType: 'text' })
       .subscribe({
         next: (text) => {
+          if (!stillOpen()) {
+            return;
+          }
           this.uploading.set(false);
           this.resultText.set(text);
           this.jobStarted.set(startedJob(text));
         },
         error: (error: HttpErrorResponse) => {
+          const failure = this.failure(file.name, error);
+          if (!stillOpen()) {
+            this.notifications.error(failure.key, failure.params);
+            return;
+          }
           this.uploading.set(false);
-          this.resultText.set(this.failureText(file.name, error));
+          this.resultText.set(this.transloco.translate(failure.key, failure.params));
           this.jobStarted.set(false);
         },
       });
   }
 
   /** The limit for a file above it, the backend's reason where it refused the archive, else the status. */
-  private failureText(fileName: string, error: HttpErrorResponse): string {
+  private failure(
+    fileName: string,
+    error: HttpErrorResponse,
+  ): { readonly key: string; readonly params: Record<string, unknown> } {
     if (overUploadLimit(error)) {
-      return this.transloco.translate('shared.fileUpload.tooLarge', { fileName });
+      return { key: 'shared.fileUpload.tooLarge', params: { fileName } };
     }
     const detail = refusalReason(error);
     return detail === undefined
-      ? this.transloco.translate('messages.import.error', { status: error.status ?? 0 })
-      : this.transloco.translate('messages.import.refused', { detail });
+      ? { key: 'messages.import.error', params: { status: error.status ?? 0 } }
+      : { key: 'messages.import.refused', params: { detail } };
   }
 
   protected close(): void {

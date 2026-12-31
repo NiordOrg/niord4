@@ -1,6 +1,7 @@
 import { Component, computed, inject, input } from '@angular/core';
 import { translateSignal } from '@jsverse/transloco';
 
+import { listRefusalReason } from '../../services/list-refusal-reason';
 import { MessagesFacade } from '../../services/messages-facade.service';
 import { ErrorBanner } from '../../../../shared/components/error-banner/error-banner';
 import { ProgressBar } from '../../../../shared/components/progress-bar/progress-bar';
@@ -26,7 +27,11 @@ export class MessageListStatus {
   readonly pending = input(false);
 
   readonly loading = computed(() => this.facade.list.loading() || this.pending());
-  readonly hasError = computed(() => this.facade.list.error() !== null);
+  /** A failed further page is told at the end of the rows, by the control that loads them. */
+  readonly hasError = computed(
+    () => this.facade.list.error() !== null && !this.facade.list.moreFailed(),
+  );
+  readonly errorReason = computed(() => listRefusalReason(this.facade.list.error()));
 
   /**
    * Whether the list on screen came from a free-text search the backend answered while its search

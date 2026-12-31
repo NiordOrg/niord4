@@ -30,13 +30,14 @@ Resolve every such href and every copied link through `ApiUrlResolver.absoluteAp
 
 ### Headers, roles and diagnosing 401/403
 
-Two interceptors decorate requests whose URL falls inside `apiBaseUrl` or the WMS URL
+Three interceptors decorate requests whose URL falls inside `apiBaseUrl` or the WMS URL
 (`ui-apps/admin/src/app/core/interceptors/`):
 
 | Interceptor              | Adds                      | Notes                                                                                                                                                                                                                                        |
 | ------------------------ | ------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `authTokenInterceptor`   | `Authorization: Bearer …` | Only when authenticated; refreshes first. A 401 drops the session to guest locally — never a redirect. A background read neither refreshes nor drops the session ([platform.md → Token refresh and 401](platform.md#token-refresh-and-401)). |
 | `niordDomainInterceptor` | `NiordDomain: <domainId>` | Only when a session domain is set.                                                                                                                                                                                                           |
+| `strictQueryInterceptor` | —                         | Adds no header: writes the query values percent-encoded in full. Angular's own codec leaves a bare `;`, which a proxy may read as `&`, and the rest of the value is lost. Build parameters as usual, with no codec of your own.              |
 
 Which URLs count as the backend, and why the match is `urlMatchesPrefix` rather than `startsWith`,
 is in [platform.md](platform.md) → _Interceptor scoping_.
