@@ -1150,6 +1150,23 @@ describe('OneOffEditor — the shape of the drawer', () => {
     expect(fileRowTags()).toEqual(['DA', 'EN']);
   });
 
+  /** The one file is named and replaced in the language that holds it, first or not. */
+  it('offers the one upload row in the language that holds the file', async () => {
+    const { fixture, httpTesting } = await setup({
+      mode: 'edit',
+      publication: { ...UPLOADED_TWO_LANG, fileNames: [{ lang: 'en', value: 'journal.pdf' }] },
+    });
+    expect(panel().textContent).toContain('journal.pdf');
+
+    const input = panel().querySelector<HTMLInputElement>('input[type="file"]')!;
+    Object.defineProperty(input, 'files', { value: [new File(['%PDF'], 'journal.pdf')] });
+    input.dispatchEvent(new Event('change'));
+    await fixture.whenStable();
+    httpTesting
+      .expectOne(`${BASE}/publication-issues/issue/i-1/file/en`)
+      .flush({ publicId: 'i-1', status: 'PUBLISHED', descs: [] });
+  });
+
   /**
    * The identifier, the sort order, the per-language file switch and the
    * citation live behind "Advanced".

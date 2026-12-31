@@ -2,6 +2,7 @@ import { provideHttpClient } from '@angular/common/http';
 import { provideHttpClientTesting } from '@angular/common/http/testing';
 import { Component, computed, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
+import { By } from '@angular/platform-browser';
 import { provideRouter } from '@angular/router';
 import { TranslocoService } from '@jsverse/transloco';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -113,6 +114,7 @@ const facade = {
   amending: signal(false),
   lastActionError: signal<string | undefined>(undefined),
   lastActionMessage: signal<string | undefined>(undefined),
+  lastActionDetails: signal<Readonly<Record<string, unknown>>>({}),
   curatable: signal(true),
   acknowledgeableWarnings: signal<readonly PublishCheck[]>([]),
   informationalWarnings: signal<readonly PublishCheck[]>([]),
@@ -150,11 +152,6 @@ const facade = {
   omissionCount: signal(0),
   omissionsBounded: signal(false),
   publishedSinceRelease: signal([]),
-  // The successor probe: what the period a release would open is called. Its own
-  // fetch, outside the workbench chain, so an empty answer costs a sentence and
-  // never the screen.
-  successorDescs: signal([]),
-  probeSuccessor: vi.fn(),
 };
 
 const MEMBERS: readonly IssueMember[] = [
@@ -1059,6 +1056,24 @@ describe('IssueDetail — removing an issue', () => {
     expect(
       root(fixture).querySelector('[data-testid="issue-citing-messages"]')!.textContent,
     ).toContain('admin.publications.issue.citedMore');
+  });
+
+  /**
+   * The server's sentence is English and names a message by its internal id. It is
+   * shown only for a refusal this page has no sentence for.
+   */
+  it('shows the server’s own sentence only where the page has none', async () => {
+    const { fixture } = setup({ status: 'OPEN' });
+    const page = fixture.debugElement.query(By.directive(IssueDetail))
+      .componentInstance as unknown as {
+      actionErrorDetail(): string | undefined;
+    };
+    facade.lastActionMessage.set("message 'uid-1' is already selected");
+    facade.lastActionError.set('OVERRIDE_ALREADY_A_MEMBER');
+    expect(page.actionErrorDetail()).toBeUndefined();
+
+    facade.lastActionError.set('SOMETHING_NEW');
+    expect(page.actionErrorDetail()).toBe("message 'uid-1' is already selected");
   });
 
   /** No refusal, no list: the block belongs to the refusal that produced it. */

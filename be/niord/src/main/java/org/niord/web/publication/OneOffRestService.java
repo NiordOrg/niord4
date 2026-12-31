@@ -56,6 +56,7 @@ import org.niord.core.publication.series.PublicationIssueService;
 import org.niord.core.publication.series.PublicationSeries;
 import org.niord.core.publication.series.PublicationSeriesDesc;
 import org.niord.core.publication.series.PublicationSeriesService;
+import org.niord.core.publication.series.PublishChecklistService;
 import org.niord.core.publication.series.ReleaseMode;
 import org.niord.core.publication.series.SeriesAvailability;
 import org.niord.core.publication.series.SeriesAvailabilityResolver;
@@ -1101,8 +1102,7 @@ public class OneOffRestService {
             return false;
         }
         if (series.getContentMode() == ContentMode.UPLOADED_FILE) {
-            return !issue.getDescs().isEmpty() && issue.getDescs().stream()
-                    .allMatch(d -> d.getFilePath() != null && !d.getFilePath().isBlank());
+            return !issue.getDescs().isEmpty() && PublishChecklistService.hasItsFiles(issue, series);
         }
         if (series.getContentMode() == ContentMode.EXTERNAL_LINK) {
             return !issue.getDescs().isEmpty() && issue.getDescs().stream()

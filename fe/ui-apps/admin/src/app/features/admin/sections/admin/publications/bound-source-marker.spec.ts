@@ -46,7 +46,7 @@ function setup() {
   });
   TestBed.inject(TranslocoService).setTranslation(
     {
-      'admin.publications.boundSource.NOMINAL': 'Nominal, from the cadence',
+      'admin.publications.boundSource.NOMINAL': "Nominal, from the publication's schedule",
       'admin.publications.boundSource.STAMPED_MANUAL_TIME': 'Stamped at a chosen time',
       'admin.publications.boundSource.RECOVERED_FROM_NEXT_TAG': 'Reconstructed from the next issue',
       'admin.publications.boundSource.NOT_RELEASED': 'Never released here',
@@ -98,8 +98,10 @@ describe('BoundSourceMarker', () => {
     const found = mark('NOMINAL');
 
     expect(found?.textContent?.trim()).toBe('nominal');
-    expect(found?.getAttribute('title')).toBe('Nominal, from the cadence');
-    expect(mark.element.querySelector('.sr-only')?.textContent).toBe('Nominal, from the cadence');
+    expect(found?.getAttribute('title')).toBe("Nominal, from the publication's schedule");
+    expect(mark.element.querySelector('.sr-only')?.textContent).toBe(
+      "Nominal, from the publication's schedule",
+    );
   });
 
   /**

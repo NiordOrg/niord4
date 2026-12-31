@@ -466,6 +466,54 @@ public class IssuePreviewAndFileITTest extends ITTest {
                 "english".getBytes(StandardCharsets.UTF_8), user()));
     }
 
+    /**
+     * One file for every language stays one file, in whichever language the next upload is sent.
+     *
+     * A second document beside a released one would move one language's address and leave the other behind, so an
+     * upload in a language without a file replaces the file the issue has, under the rules that file has.
+     */
+    @BindsRule({"D-6"})
+    @Test
+    @Transactional
+    public void oneFileForEveryLanguageIsReplacedInWhicheverLanguageItIsUploaded() {
+        PublicationIssue issue = anIssueInTwoLanguages();
+        PublicationSeries s = issue.getSeries();
+        s.setContentMode(ContentMode.UPLOADED_FILE);
+        s.setLanguageSpecific(false);
+        s.setReportId(null);
+        s.setTimeRelation(null);
+        s.setAliveAtCutoff(null);
+
+        files.upload(issue, "en", "draft.pdf", "draft".getBytes(StandardCharsets.UTF_8), user());
+        files.clear(issue, "da", user());
+        assertTrue(issue.getDescs().stream().allMatch(d -> d.getFilePath() == null), "the one file is cleared");
+        files.upload(issue, "en", "tables.pdf", "original".getBytes(StandardCharsets.UTF_8), user());
+        issue.setIntervalFrom(null);
+        issue.setIntervalFromSource(null);
+        em.flush();
+        publishService.publish(issue.getId(), new IssuePublishService.PublishRequest(
+                IssuePublishService.PublishRequest.ALL_WARNINGS, null, new Date(1_700_000_000_000L)));
+        em.flush();
+
+        PublicationIssue published = em.find(PublicationIssue.class, issue.getId());
+        String address = "/rest/repo/file/" + published.getRepoPath() + "/tables.pdf";
+        IssueFileService.FileNameImmutableException refused = assertThrows(
+                IssueFileService.FileNameImmutableException.class,
+                () -> files.upload(published, "da", "other.pdf", "x".getBytes(StandardCharsets.UTF_8), user()));
+        assertEquals("tables.pdf", refused.requiredFileName());
+
+        PublicationIssueDesc replaced = files.upload(published, "da", "tables.pdf",
+                "corrected".getBytes(StandardCharsets.UTF_8), user());
+        em.flush();
+
+        assertEquals("en", replaced.getLang(), "the language that holds the file");
+        assertNotNull(replaced.getReplacedAt());
+        for (PublicationIssueDesc desc : published.getDescs()) {
+            assertEquals(address, IssuePublicationMapping.linkOf(desc), "the address in " + desc.getLang());
+        }
+        assertEquals("en", newestDetail(published, AuditAction.FILE_REPLACED_MANUALLY).get("lang"));
+    }
+
     /** Re-uploading the SAME language keeps its own name; D-3 is across languages. */
     @BindsRule({"D-3"})
     @Test

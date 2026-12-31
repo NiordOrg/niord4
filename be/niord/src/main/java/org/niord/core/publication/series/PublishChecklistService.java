@@ -35,6 +35,7 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.function.Predicate;
 import java.util.Set;
 
 /**
@@ -267,6 +268,25 @@ public class PublishChecklistService extends BaseService {
                 + " (" + zone.getId() + ")";
     }
 
+    /** What a person calls the issue: its name in the first language that has one, and its id where none does. */
+    private static String nameOrId(PublicationIssue issue) {
+        String name = IssueListService.nameOf(issue, null);
+        return name == null ? issue.getPublicId() : name;
+    }
+
+    /**
+     * Whether an uploaded publication has the files its release needs: one in every language, or one in any of
+     * them where the publication is one file for every language.
+     *
+     * Asked by the one-off's own rules as well, so a one-off is publishable exactly when the rail says so.
+     */
+    public static boolean hasItsFiles(PublicationIssue issue, PublicationSeries series) {
+        Predicate<PublicationIssueDesc> hasFile = d -> d.getFilePath() != null && !d.getFilePath().isBlank();
+        return series.isLanguageSpecific()
+                ? issue.getDescs().stream().allMatch(hasFile)
+                : issue.getDescs().stream().anyMatch(hasFile);
+    }
+
     /** The zone a cut-off of this series means, which is its domain's and nothing else. */
     private static ZoneId zoneOf(PublicationSeries series) {
         return series == null ? ZoneId.of("UTC") : series.cutoffZone();
@@ -412,12 +432,15 @@ public class PublishChecklistService extends BaseService {
         // site that points nowhere.
         boolean filesRequired = series.getContentMode() == ContentMode.UPLOADED_FILE;
         boolean linkRequired = series.getContentMode() == ContentMode.EXTERNAL_LINK;
+        boolean oneFile = !series.isLanguageSpecific();
         if (filesRequired) {
             rows.add(row("FILE_PRESENT_PER_LANGUAGE", Severity.BLOCK,
-                    issue.getDescs().stream()
-                            .allMatch(d -> d.getFilePath() != null && !d.getFilePath().isBlank()),
-                    detail("FILE_PRESENT_PER_LANGUAGE.bytes",
-                            "uploaded content must already have bytes")));
+                    hasItsFiles(issue, series),
+                    oneFile
+                            ? detail("FILE_PRESENT_PER_LANGUAGE.oneFile",
+                                    "the one file for every language must already be uploaded")
+                            : detail("FILE_PRESENT_PER_LANGUAGE.bytes",
+                                    "uploaded content must already have bytes")));
         } else if (linkRequired) {
             rows.add(row("FILE_PRESENT_PER_LANGUAGE", Severity.BLOCK,
                     issue.getDescs().stream()
@@ -608,9 +631,9 @@ public class PublishChecklistService extends BaseService {
                         ? row("OVERLAPPING_ISSUE", Severity.WARN, overlap.isEmpty(),
                                 overlap.map(w -> detail("OVERLAPPING_ISSUE.shared",
                                                 w.count() + " member(s) also belong to '"
-                                                        + predecessor.getPublicId() + "'",
+                                                        + nameOrId(predecessor) + "'",
                                                 "count", w.count(),
-                                                "issue", predecessor.getPublicId()))
+                                                "issue", nameOrId(predecessor)))
                                         .orElseGet(() -> detail("OVERLAPPING_ISSUE.tile",
                                                 "issues of this series tile")))
                         : notApplicable("OVERLAPPING_ISSUE", Severity.WARN,

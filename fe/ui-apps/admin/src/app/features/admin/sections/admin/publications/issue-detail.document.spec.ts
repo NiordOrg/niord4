@@ -172,6 +172,7 @@ const facade = {
   amending: signal(false),
   lastActionError: signal(undefined),
   lastActionMessage: signal(undefined),
+  lastActionDetails: signal<Readonly<Record<string, unknown>>>({}),
   curatable: signal(true),
   acknowledgeableWarnings: signal([]),
   informationalWarnings: signal([]),
@@ -209,11 +210,6 @@ const facade = {
   omissionCount: signal(0),
   omissionsBounded: signal(false),
   publishedSinceRelease: signal([]),
-  // The successor probe: what the period a release would open is called. Its own
-  // fetch, outside the workbench chain, so an empty answer costs a sentence and
-  // never the screen.
-  successorDescs: signal([]),
-  probeSuccessor: vi.fn(),
 };
 
 /**
@@ -328,6 +324,63 @@ function setup(issue?: Partial<PublicationIssue>, apiBaseUrl = '/rest') {
   // ITS injector rather than in the TestBed root.
   return { fixture, facade, detail, confirm: host.injector.get(ConfirmService) };
 }
+
+/** One file for every language is served in each of them, and named in the one it was uploaded in. */
+it('names a shared file in every language that serves it', () => {
+  const href = '/rest/repo/file/publications/i-1/list.pdf';
+  const { fixture } = setup({
+    descs: [
+      { lang: 'da', name: 'Fyrliste', fileName: 'list.pdf', fileSource: 'UPLOADED', href },
+      { lang: 'en', name: 'List of lights', href },
+    ],
+  });
+
+  const rows = [...fixture.nativeElement.querySelectorAll('[data-testid="issue-document-row"]')];
+  expect(rows.map((row) => row.textContent)).toEqual([
+    expect.stringContaining('list.pdf'),
+    expect.stringContaining('list.pdf'),
+  ]);
+  expect(rows.map((row) => row.textContent).join()).not.toContain('/rest/repo');
+});
+
+/** One file for every language has one upload control, in the language that holds the file. */
+it('offers one upload control where one file serves every language', () => {
+  const href = '/rest/repo/file/publications/i-1/list.pdf';
+  const { fixture, facade } = setup({
+    descs: [
+      { lang: 'da', name: 'Fyrliste' },
+      { lang: 'en', name: 'List of lights' },
+    ],
+  });
+  const controls = () =>
+    [
+      ...fixture.nativeElement.querySelectorAll('[data-testid="issue-document-controls"] > div'),
+    ] as HTMLElement[];
+  const uploads = () => controls().map((row) => row.querySelector('input[type="file"]') !== null);
+  const series = { seriesId: 's-1', contentMode: 'UPLOADED_FILE' } as PublicationSeries;
+
+  hostSeries.set({ ...series, languageSpecific: true });
+  fixture.detectChanges();
+  expect(uploads()).toEqual([true, true]);
+
+  hostSeries.set({ ...series, languageSpecific: false });
+  fixture.detectChanges();
+  expect(uploads()).toEqual([true, false]);
+  expect(controls()[0].textContent).toContain(
+    'admin.publications.oneOff.detail.oneFileForAllLanguages',
+  );
+
+  facade.issue.set({
+    publicId: 'i-1',
+    status: 'PUBLISHED',
+    descs: [
+      { lang: 'da', name: 'Fyrliste', href },
+      { lang: 'en', name: 'List of lights', fileName: 'list.pdf', fileSource: 'UPLOADED', href },
+    ],
+  } as PublicationIssue);
+  fixture.detectChanges();
+  expect(uploads()).toEqual([false, true]);
+});
 
 describe('IssueDetail — the document panel', () => {
   /**
@@ -835,6 +888,25 @@ describe('IssueDetail — the document panel', () => {
 
 describe('IssueDetail — the edit panel', () => {
   /**
+   * A refused save keeps the panel and what was typed in it.
+   *
+   * A new edition is opened with an empty period, and the server refuses a period
+   * that another issue covers: the dates have to be corrected, not typed again.
+   */
+  it('stays open with what was typed until the server has saved it', () => {
+    const { detail, facade } = setup({ descs: [{ lang: 'da', name: 'Uge 1' }] });
+
+    detail.toggleEditing();
+    detail.onEditionInput('2');
+    detail.saveEdit();
+    expect(detail.editing()).toBe(true);
+
+    const saved = facade.edit.mock.calls[0][1] as unknown as () => void;
+    saved();
+    expect(detail.editing()).toBe(false);
+  });
+
+  /**
    * The panel is closed until asked for.
    *
    * Moving an interval re-resolves the member list; a form sitting open on a
@@ -973,7 +1045,7 @@ describe('IssueDetail — the edit panel', () => {
     // bound was not touched, so nothing but the one bound is sent.
     const expected = Date.UTC(2026, 2, 4, 18, 45);
     expect(wallClockIn(SESSION_ZONE, new Date(expected))).toBe('2026-03-04 14:45:00');
-    expect(facade.edit).toHaveBeenCalledWith({ intervalFrom: expected });
+    expect(facade.edit).toHaveBeenCalledWith({ intervalFrom: expected }, expect.any(Function));
   });
 });
 
@@ -1022,7 +1094,7 @@ describe('IssueDetail — the edition', () => {
     expect(detail.editDirty()).toBe(true);
     detail.saveEdit();
 
-    expect(facade.edit).toHaveBeenCalledWith({ edition: '2' });
+    expect(facade.edit).toHaveBeenCalledWith({ edition: '2' }, expect.any(Function));
   });
 
   /** Free text, because the column is: the estate holds editions written as words. */
@@ -1033,7 +1105,7 @@ describe('IssueDetail — the edition', () => {
     detail.onEditionInput('  B  ');
     detail.saveEdit();
 
-    expect(facade.edit).toHaveBeenCalledWith({ edition: 'B' });
+    expect(facade.edit).toHaveBeenCalledWith({ edition: 'B' }, expect.any(Function));
   });
 
   /**
@@ -1146,7 +1218,7 @@ describe('IssueDetail — the criteria override', () => {
     expect(detail.criteriaOverridden()).toBe(true);
 
     detail.saveEdit();
-    expect(facade.edit).toHaveBeenCalledWith({ criteriaOverride: TAILORED });
+    expect(facade.edit).toHaveBeenCalledWith({ criteriaOverride: TAILORED }, expect.any(Function));
   });
 
   /**
@@ -1171,7 +1243,7 @@ describe('IssueDetail — the criteria override', () => {
     expect(detail.criteriaOverridden()).toBe(false);
 
     detail.saveEdit();
-    expect(facade.edit).toHaveBeenCalledWith({ clearCriteriaOverride: true });
+    expect(facade.edit).toHaveBeenCalledWith({ clearCriteriaOverride: true }, expect.any(Function));
   });
 
   /**
@@ -1198,7 +1270,7 @@ describe('IssueDetail — the criteria override', () => {
     expect(detail.criteriaOverridden()).toBe(false);
 
     detail.saveEdit();
-    expect(facade.edit).toHaveBeenCalledWith({ clearCriteriaOverride: true });
+    expect(facade.edit).toHaveBeenCalledWith({ clearCriteriaOverride: true }, expect.any(Function));
   });
 
   /** Not touching the criteria sends nothing about them. */
@@ -1214,7 +1286,7 @@ describe('IssueDetail — the criteria override', () => {
     detail.onEditionInput('2');
     detail.saveEdit();
 
-    expect(facade.edit).toHaveBeenCalledWith({ edition: '2' });
+    expect(facade.edit).toHaveBeenCalledWith({ edition: '2' }, expect.any(Function));
   });
 
   /** Closing the panel drops the criteria draft with everything else. */
@@ -1363,6 +1435,7 @@ describe('IssueDetail — the period being edited', () => {
     await fixture.whenStable();
 
     detail.saveEdit();
+    (facade.edit.mock.calls[0][1] as unknown as () => void)();
     await fixture.whenStable();
 
     expect(lastPeriod()).toBeUndefined();

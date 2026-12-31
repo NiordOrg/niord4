@@ -431,7 +431,8 @@ approved. Both bounds travel together because a period is one decision — creat
 correcting its end is two writes with an issue standing between them whose period nobody agreed to.
 
 A missing period in the archive is clickable: retro-create prefills from the neighbouring cut-offs with a
-live preview, and marks the recovered bound's provenance as such.
+live preview. Its bounds say where they came from like any other issue's: the neighbour's stamp, the
+cadence, or the hand that typed them. `RECOVERED` is only for a bound read back out of the archive.
 
 ### Publish
 

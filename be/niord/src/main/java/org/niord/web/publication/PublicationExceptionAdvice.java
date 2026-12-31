@@ -18,6 +18,7 @@ package org.niord.web.publication;
 
 import org.niord.core.publication.PublicationResolver;
 import org.niord.core.publication.series.IssueDeleteService;
+import org.niord.core.publication.series.IssueFileService;
 import org.niord.core.publication.series.IssuePublishService;
 import org.niord.core.publication.series.PublicationException;
 import org.niord.core.publication.series.SeriesValidator;
@@ -100,6 +101,11 @@ public class PublicationExceptionAdvice {
         if (e instanceof OneOffRestService.PublicWindowClosedException closed
                 && closed.publicTo() != null) {
             body.put("publicTo", closed.publicTo().getTime());
+        }
+        // The name the replacement has to have, so the refusal can say which
+        // rather than that some name is wrong.
+        if (e instanceof IssueFileService.FileNameImmutableException immutable) {
+            body.put("requiredFileName", immutable.requiredFileName());
         }
         // Both revisions, so the client can say "you are three saves behind"
         // rather than "somebody changed something" -- and so it knows which

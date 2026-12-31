@@ -655,7 +655,9 @@ describe('MessageListFacade', () => {
       error: { code: 'PUBLICATION_UNRESOLVABLE', message: 'no resolvable message set' },
     });
 
-    expect(facade.publicationFilterError()).toBe('no resolvable message set');
+    expect(facade.publicationFilterError()).toEqual({
+      key: 'messages.filter.publicationUnresolvable',
+    });
     // Still a list error as well: the rows left on screen are not an answer either.
     expect(facade.error()).not.toBeNull();
   });

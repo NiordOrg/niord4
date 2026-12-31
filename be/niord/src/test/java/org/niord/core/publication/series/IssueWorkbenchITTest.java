@@ -34,6 +34,7 @@ import org.niord.core.publication.series.criteria.IssueCriteriaVo;
 import org.niord.core.publication.series.criteria.MessageSeriesCriterionVo;
 import org.niord.core.publication.series.resolve.CriteriaMissVo;
 import org.niord.core.publication.series.resolve.TimeRelation;
+import org.niord.core.publication.series.vo.IssueAuditEntryVo;
 import org.niord.core.publication.series.vo.IssueMemberVo;
 import org.niord.core.publication.series.vo.IssueOmissionsVo;
 import org.niord.core.publication.series.vo.IssueOverrideVo;
@@ -503,6 +504,64 @@ public class IssueWorkbenchITTest extends ITTest {
         assertNotNull(vo.getAudit());
         assertNotNull(vo.getOverrides(),
                 "the standing decisions are dropped on a frozen issue; an imported one carries them");
+    }
+
+    /**
+     * A curation line of the history names its message, by number and title.
+     *
+     * The entry records the uid alone, and a history of twenty lines reading "message left out" says nothing
+     * about which twenty. The name is looked up when the history is read, so older entries have it too.
+     */
+    @Test
+    @Transactional
+    public void theHistoryNamesTheMessageOfEachCurationLine() {
+        PublicationSeries s = series();
+        PublicationIssue i = lifecycle.create(s, OPENS, IntervalBoundSource.STAMPED, user());
+        Message left = message("NM-001", Status.PUBLISHED);
+        titled(left, "da", "Drogden. Fyr slukket.");
+        em.flush();
+        curation.exclude(i, left.getUid(), user(), "printed elsewhere");
+        em.flush();
+
+        List<IssueAuditEntryVo> trail = workbench.forIssue(i, "da", true).getAudit();
+        IssueAuditEntryVo line = trail.stream()
+                .filter(e -> AuditAction.OVERRIDE_EXCLUDED.name().equals(e.getAction())).findFirst().orElseThrow();
+        assertEquals(left.getUid(), line.getMessage().messageUid());
+        assertEquals("NM-001", line.getMessage().messageId());
+        assertEquals("Drogden. Fyr slukket.", line.getMessage().title());
+        assertTrue(trail.stream().filter(e -> e != line).allMatch(e -> e.getMessage() == null),
+                "a line about no message named one");
+    }
+
+    /** The overlap warning names the other issue as people do, and not by its id. */
+    @Test
+    @Transactional
+    public void theOverlapWarningNamesTheOtherIssue() {
+        PublicationSeries s = series();
+        Message shared = message("NM-001", Status.PUBLISHED);
+        PublicationIssue before = lifecycle.create(s, OPENS, IntervalBoundSource.STAMPED, user());
+        (before.getDescs().isEmpty() ? before.createDesc("da") : before.getDescs().getFirst())
+                .setName("EfS uge 45");
+        before.setStatus(IssueStatus.PUBLISHED);
+        Date close = new Date(OPENS.getTime() + 7 * DAY);
+        before.setCutoffStampedAt(close);
+        IssueMember printed = new IssueMember();
+        printed.setIssue(before);
+        printed.setMessageUid(shared.getUid());
+        printed.setSortIndex(0);
+        printed.setFrozenMainType(shared.getMainType().name());
+        printed.setFrozenType(shared.getType().name());
+        printed.setFrozenStatus(Status.PUBLISHED.name());
+        printed.setSource(MemberSource.CRITERIA);
+        em.persist(printed);
+        PublicationIssue next = lifecycle.create(s, close, IntervalBoundSource.STAMPED, user());
+        em.flush();
+        curation.include(next, shared.getUid(), user(), "printed again on purpose");
+        em.flush();
+
+        PublishCheckRowVo row = rowOf(checklist.compute(next, new Date(), false), "OVERLAPPING_ISSUE");
+        assertFalse(row.isPassed(), "the shared message was not noticed");
+        assertEquals("EfS uge 45", row.getDetailParams().get("issue"));
     }
 
     /**
@@ -1643,7 +1702,7 @@ public class IssueWorkbenchITTest extends ITTest {
 
     /** The same, off a rail that has not been rendered yet. */
     private static PublishCheckRowVo rowOf(PublishChecklistService.Checklist rail, String code) {
-        return rowOf(PublishChecklistVo.of(rail), code);
+        return rowOf(PublishChecklistVo.of(rail, null), code);
     }
 
     /**
@@ -1671,7 +1730,7 @@ public class IssueWorkbenchITTest extends ITTest {
     }
 
     private static int memberCountOf(PublishChecklistService.Checklist rail) {
-        return memberCountOf(PublishChecklistVo.of(rail));
+        return memberCountOf(PublishChecklistVo.of(rail, null));
     }
 
     // ======================================================== a compilation

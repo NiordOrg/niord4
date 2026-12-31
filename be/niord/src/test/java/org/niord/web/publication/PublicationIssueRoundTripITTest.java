@@ -318,6 +318,8 @@ class PublicationIssueRoundTripITTest extends PublicationHttpFixture {
                 "ISSUE_NOT_OPEN", "clearing a published document");
         refusedWith(uploadCall(publicId, "da", "renamed.pdf", "third", version(publicId)), 400, "FILE_NAME_IMMUTABLE",
                 "replacing a published document under another name");
+        uploadCall(publicId, "da", "renamed.pdf", "third", version(publicId)).then()
+                .body("requiredFileName", org.hamcrest.Matchers.equalTo("notice.pdf"));
         upload(publicId, "da", "notice.pdf", "third", version(publicId));
         assertEquals("third", document(publicId, "da"), "the replacement is served at the same address");
         Map<String, Object> replaced = entry(publicId, "FILE_REPLACED_MANUALLY");

@@ -23,7 +23,6 @@ import org.springframework.transaction.annotation.Transactional;
 import org.niord.core.message.Message;
 import org.niord.core.message.MessageVisibility;
 import org.niord.core.publication.series.criteria.IssueCriteriaVo;
-import org.niord.core.publication.series.resolve.GapDetection;
 import org.niord.core.publication.series.resolve.Interval;
 import org.niord.model.DataFilter;
 import org.niord.model.message.MessageVo;
@@ -122,6 +121,9 @@ public class IssuePublishService extends BaseService {
 
     @Inject
     IssueShape shape;
+
+    @Inject
+    IssueSuccession succession;
 
     @Inject
     org.niord.core.publication.series.criteria.DomainSeriesExpander domains;
@@ -831,6 +833,11 @@ public class IssuePublishService extends BaseService {
     private List<String> archiveExistingFiles(PublicationIssue issue, Date stamp) {
         List<String> archived = new ArrayList<>();
         for (PublicationIssueDesc desc : issue.getDescs()) {
+            // A first release leaves an uploaded document where it is and writes nothing over it. An archived
+            // copy would make the history offer a replaced document on an issue that has only ever had one.
+            if (issue.getStatus() == IssueStatus.OPEN && desc.isFileSourceSticky()) {
+                continue;
+            }
             String target = archives.archive(issue, desc, stamp.getTime());
             if (target != null) {
                 archived.add(target);
@@ -1057,6 +1064,11 @@ public class IssuePublishService extends BaseService {
      */
     private List<String> writeFiles(PublicationIssue issue, PublicationSeries series,
                             List<IssueOrdering.Orderable> ordered, Date stamp) {
+        // An uploaded publication's document is what was uploaded, whatever report its series still names. Where one
+        // file serves every language the others have none of their own, and one must not be generated for them.
+        if (series.getContentMode() == ContentMode.UPLOADED_FILE) {
+            return List.of();
+        }
         if (EffectiveReport.idOf(issue, series) == null) {
             // A query-backed series with no report has nothing to render and no
             // bytes to fall back on, so returning quietly here left it PUBLISHED
@@ -1708,110 +1720,14 @@ public class IssuePublishService extends BaseService {
     }
 
     /**
-     * Step 14. Create the next issue, but only when all three clauses hold.
-     *
-     * A CADENCE IS THE AUTOMATION. A series that says it comes out every week and
-     * is still active opens its next issue when one publishes, and that is true
-     * whether its issues tile or overlap: an in-force publication comes out to a
-     * schedule exactly as an interval-based one does, and the only difference is
-     * what its next issue's period looks like once it exists.
-     *
-     * Tiling used to be a fourth clause here, and the reasoning was about the
-     * SHAPE rather than about whether anything was due -- an IN_FORCE_AT_CUTOFF
-     * issue has no lower bound to chain to. That is still true and is handled
-     * below by not writing one: the successor of an in-force issue carries no
-     * interval start at all, and the shaping derives its close from the cut-off
-     * just stamped plus one cadence period. Left as a clause it meant the two
-     * largest weekly publications in the estate opened nothing when they
-     * released, and somebody had to notice and create next week's issue by hand
-     * every week, forever.
+     * Step 14. Create the next issue, but only when one is due: {@link IssueSuccession} holds the rule, and the
+     * release dialog asks it too, so what the dialog promises is what happens here.
      */
     private PublicationIssue createSuccessorIfDue(PublicationIssue issue, PublicationSeries series, Date stamp) {
-        boolean hasCadence = series.getCadence() != null && series.getCadence() != SeriesCadence.NONE;
-        boolean active = series.getStatus() == SeriesStatus.ACTIVE;
-        boolean autoCreate = series.getNextIssueCreation() == NextIssueCreation.AUTO_ON_PUBLISH;
-
-        if (!(hasCadence && active && autoCreate)) {
+        if (!succession.opensNext(issue, series, stamp)) {
             return null;
         }
-
-        // NOTHING IS DUE WHEN SOMETHING IS ALREADY THERE, and this is not a
-        // concurrency guard -- it is the ordinary outcome of recovering a missing
-        // week. Publishing a recovered 2024 issue would otherwise mint a second
-        // OPEN issue opening at the 2024 stamp, beside the real current one, and
-        // the editor's publication panel then reports every message published
-        // since as a live member of a two-year-old period.
-        //
-        // Both cases are "already there": a later issue means the chain has moved
-        // past this stamp, and an OPEN issue means the next one exists and is
-        // still being worked on.
-        Long ahead = em.createQuery(
-                        "SELECT COUNT(i) FROM PublicationIssue i WHERE i.series = :s AND i.id <> :self "
-                                + "AND (i.status = :open OR i.cutoffStampedAt > :stamp)", Long.class)
-                .setParameter("s", series)
-                .setParameter("self", issue.getId() == null ? -1 : issue.getId())
-                .setParameter("open", IssueStatus.OPEN)
-                .setParameter("stamp", stamp)
-                .getSingleResult();
-        if (ahead > 0) {
-            return null;
-        }
-
-        PublicationIssue next = new PublicationIssue();
-        next.setSeries(series);
-        next.setPublicId(java.util.UUID.randomUUID().toString());
-        next.setRepoPath("publications/" + next.getPublicId());
-        next.setStatus(IssueStatus.OPEN);
-        // Chained off the STAMP, not a nominal plus-one-period. That chaining is
-        // what removes the drift the nominal calculation accumulated.
-        //
-        // ONLY WHERE THE PERIODS TILE. An in-force issue says what stood at one
-        // instant, so it has one bound and the create path refuses a second; its
-        // successor therefore opens with no start at all, and the shaping below
-        // reads the instant just stamped as the anchor to measure its close from.
-        if (series.getTimeRelation() != null && series.getTimeRelation().tiles()) {
-            next.setIntervalFrom(stamp);
-            next.setIntervalFromSource(IntervalBoundSource.STAMPED);
-        } else {
-            // THE SAME CHAINING, expressed on the only bound this issue has.
-            //
-            // A tiling successor pins itself to the stamp by writing it as the
-            // lower bound, and the shaping then closes it one period on. An
-            // in-force successor has no lower bound to write, so writing nothing
-            // would leave the shaping to go looking for a neighbour to measure
-            // from -- and the newest neighbour is not necessarily the issue just
-            // published: a sibling that was never released carries no stamp and a
-            // nominal close that can sit later than this one, and the guard above
-            // lets it through because it is neither open nor stamped ahead. The
-            // close is therefore computed here, from the instant just stamped, so
-            // "one period after the cut-off this release recorded" is what the
-            // successor carries rather than what a query happened to return.
-            long period = GapDetection.periodMillisOf(series.getCadence().name(),
-                    series.cutoffZone(), stamp);
-            if (period > 0) {
-                next.setIntervalTo(new Date(stamp.getTime() + period));
-                next.setIntervalToSource(IntervalBoundSource.NOMINAL);
-            }
-        }
-
-        // One desc row per configured language, exactly as a hand-created issue
-        // gets. This chain built none at all, so the issue an admin finds waiting
-        // for them every week was the one issue with no name -- blank in every list
-        // that shows it -- and with no per-language row for its file name either,
-        // which is the failure the create path documents as surfacing at upload
-        // time as "no such language".
-        for (String lang : series.getLanguages()) {
-            next.createDesc(lang);
-        }
-
-        // The same shaping a hand-created issue gets, from the same helper: the
-        // nominal close one cadence period on, the edition, the numbers that close
-        // derives, and the per-language names. Without it the successor an admin finds every
-        // week has no effective cut-off, sorts below every dated issue in its own
-        // series, and the gap detector proposes a MISSING row for the very period
-        // it covers.
-        shape.apply(next, series, stamp);
-
+        PublicationIssue next = succession.nextAfter(series, stamp);
         em.persist(next);
         return next;
     }

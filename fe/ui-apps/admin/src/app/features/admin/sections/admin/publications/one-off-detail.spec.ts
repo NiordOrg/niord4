@@ -525,6 +525,45 @@ describe('OneOffDetail', () => {
     expect(element.textContent).not.toContain('DA');
   });
 
+  /**
+   * Every language answers with the one file's address, whichever comes first,
+   * and only the language the file was uploaded in names it and can replace it.
+   */
+  it('names and replaces the one file in the language that holds it', async () => {
+    const href = '/rest/repo/file/ntdw-feb-2017.pdf';
+    const { fixture, httpTesting, element } = await setup({
+      issue: {
+        ...ISSUE,
+        descs: [
+          { lang: 'da', name: 'Sejlads i danske farvande', href },
+          {
+            lang: 'en',
+            name: 'Navigation Through Danish Waters',
+            fileName: 'ntdw-feb-2017.pdf',
+            fileSource: 'UPLOADED',
+            href,
+          },
+        ],
+      } as unknown as PublicationIssue,
+    });
+
+    const links = element.querySelectorAll(`a[href="${ORIGIN}${href}"]`);
+    expect([...links].map((link) => link.textContent?.trim())).toEqual(['ntdw-feb-2017.pdf']);
+
+    const input = element.querySelector<HTMLInputElement>('input[type="file"]')!;
+    Object.defineProperty(input, 'files', { value: [new File(['%PDF'], 'ntdw-feb-2017.pdf')] });
+    input.dispatchEvent(new Event('change'));
+    await fixture.whenStable();
+    const uploads = httpTesting.match((r) => r.method === 'POST');
+    expect(uploads.map((r) => r.request.url)).toEqual([
+      `${BASE}/publication-issues/issue/${ISSUE_ID}/file/en`,
+    ]);
+    uploads[0].flush(ISSUE);
+    await fixture.whenStable();
+    answer(httpTesting);
+    await fixture.whenStable();
+  });
+
   /** With a file per language, every language gets its row and its tag. */
   it('renders a row per language when the publication keeps one file each', async () => {
     const { element } = await setup({

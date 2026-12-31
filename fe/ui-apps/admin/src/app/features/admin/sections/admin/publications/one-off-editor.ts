@@ -44,11 +44,13 @@ import {
   type SortDirection,
 } from '../../../services/api/publication-series-api.service';
 import { PublicationAvailabilityField } from './availability-field';
+import { fileHolder } from './file-holder';
 import {
   STALE_NOT_SHOWN_KEY,
   STALE_VERSION,
   publicationErrorCode,
   publicationErrorKey,
+  publicationErrorParams,
   seriesFieldLabel,
   seriesRuleText,
 } from './publication-errors';
@@ -551,14 +553,13 @@ export class OneOffEditor {
    *
    * A publication that does not declare a file per language HAS one file, and a
    * row for every language it is written in offers to put a different document
-   * behind each — which the server then stores as one, last write winning. The
-   * first declared language is where those bytes go, which is the language the
-   * one file is filed under.
+   * behind each, and there is one. Its row is the language that holds the file,
+   * or the first declared one while there is no file.
    */
   protected readonly fileRows = computed(() => {
     const names = this.fileNames();
-    const languages = this.perLanguageFiles() ? this.languages() : this.languages().slice(0, 1);
-    return languages.map((lang) => ({ lang, fileName: names[lang] }));
+    const rows = this.languages().map((lang) => ({ lang, fileName: names[lang] }));
+    return this.perLanguageFiles() ? rows : [fileHolder(rows) ?? rows[0]].filter((row) => !!row);
   });
 
   /** S-3: "in force at the cut-off" IS the liveness test, so the flag locks on. */
@@ -836,8 +837,15 @@ export class OneOffEditor {
     this.seriesApi.uploadIssueFile(publicId, lang, file).subscribe({
       next: (issue) => {
         this.uploading.set(false);
-        const name = issue.descs.find((desc) => desc.lang === lang)?.fileName;
-        this.fileNames.update((current) => ({ ...current, [lang]: name ?? file.name }));
+        // Under the language the server filed it in: a publication with one file for
+        // every language keeps it where it was, whichever row the upload came from.
+        const holder =
+          issue.descs.find((desc) => desc.lang === lang && desc.fileName) ??
+          fileHolder(issue.descs);
+        this.fileNames.update((current) => ({
+          ...current,
+          [holder?.lang ?? lang]: holder?.fileName ?? file.name,
+        }));
         this.notifications.success('admin.publications.issue.fileUploaded');
         // The list behind the drawer shows the file, so it is now stale.
         this.saved.emit();
@@ -846,6 +854,7 @@ export class OneOffEditor {
         this.uploading.set(false);
         this.notifications.error(
           publicationErrorKey(response, 'admin.publications.oneOff.detail.uploadFailed'),
+          publicationErrorParams(response),
         );
       },
     });

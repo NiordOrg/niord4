@@ -24,9 +24,9 @@
     cannot resolve comes back as a 400, and an empty result would read as an
     answer about the publication instead of a failure to apply the filter.
   -->
-  @if (filterError(); as detail) {
+  @if (filterError(); as error) {
     <p class="mt-1 text-xs text-danger" role="alert">
-      {{ 'messages.filter.publicationError' | transloco: { detail } }}
+      {{ error.key | transloco: error.params }}
     </p>
   }
 </app-filter-panel>

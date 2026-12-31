@@ -28,7 +28,6 @@ import {
   MessageSinceRelease,
   PreviewMiss,
   PublicationIssue,
-  PublicationIssueDesc,
   PublicationSeries,
   PublicationSeriesApiService,
   PublishChecklist,
@@ -44,6 +43,8 @@ import {
   issueCitationsOf,
   unacknowledgedWarningsOf,
   type CitingMessage,
+  publicationErrorParams,
+  refusalCode,
 } from './publication-errors';
 
 /**
@@ -67,20 +68,6 @@ export const ISSUE_IN_FLIGHT_POLL_MS = new InjectionToken<number>('issue in-flig
   providedIn: 'root',
   factory: () => DEFAULT_IN_FLIGHT_POLL_MS,
 });
-
-/**
- * Which period the screen wants the name of, and what it comes after.
- *
- * Asked only where a release actually opens a successor. On a series whose next
- * issue is created by hand there is no period to name, and a sentence promising
- * one would describe work the publish is not going to do.
- */
-export interface SuccessorProbe {
-  readonly seriesId: string;
-  readonly afterPublicId: string;
-}
-
-const NO_SUCCESSOR: readonly PublicationIssueDesc[] = [];
 
 /**
  * Which instant the screen is reading the issue at.
@@ -331,6 +318,7 @@ export class IssueDetailFacade {
    * bisecting their own selection.
    */
   private readonly actionMessage = signal<string | undefined>(undefined);
+  private readonly actionDetails = signal<Readonly<Record<string, unknown>>>({});
 
   /**
    * The warning codes the server refused the last publish over.
@@ -998,6 +986,9 @@ export class IssueDetailFacade {
   /** The refusal's own text, where a dialog wants to show the ids it names. */
   readonly lastActionMessage = computed(() => this.actionMessage());
 
+  /** What the refusal carried beside its code: the values its sentence is written with. */
+  readonly lastActionDetails = computed(() => this.actionDetails());
+
   /** Warnings the last publish attempt was refused over. Empty until one is. */
   readonly unacknowledgedWarnings = computed(() => this.unacknowledged());
 
@@ -1053,53 +1044,6 @@ export class IssueDetailFacade {
    * them is drawn only where an amend can take them in.
    */
   readonly publishedSinceRelease = computed(() => this.state().publishedSinceRelease);
-
-  // ------------------------------------------------ the period that comes next
-
-  private readonly successorProbe = signal<SuccessorProbe | undefined>(undefined);
-
-  /**
-   * What the period after this one would be called.
-   *
-   * Its OWN fetch, outside the all-or-nothing chain, for the same reason the
-   * omissions probe is: it decorates a sentence and is never worth failing the
-   * workbench over. A refusal answers with no names, and every sentence that
-   * would have used one falls back to wording that names no period rather than
-   * to an empty gap where a name should be.
-   *
-   * The draft endpoint writes nothing, which is what makes it safe to ask from a
-   * screen somebody is only reading.
-   */
-  private readonly successorState = toSignal(
-    toObservable(computed(() => JSON.stringify(this.successorProbe() ?? null))).pipe(
-      distinctUntilChanged(),
-      switchMap((key) => {
-        const probe = JSON.parse(key) as SuccessorProbe | null;
-        if (!probe) {
-          return of(NO_SUCCESSOR);
-        }
-        return this.api
-          .issueDraft(probe.seriesId, {
-            afterPublicId: probe.afterPublicId,
-            lang: this.transloco.getActiveLang(),
-          })
-          .pipe(
-            map((draft) => draft.descs ?? NO_SUCCESSOR),
-            catchError(() => of(NO_SUCCESSOR)),
-            startWith(NO_SUCCESSOR),
-          );
-      }),
-    ),
-    { initialValue: NO_SUCCESSOR },
-  );
-
-  /** What the next period is called, per language. Empty where nothing was asked. */
-  readonly successorDescs = computed(() => this.successorState());
-
-  /** Ask what the next period is called, or stop asking. Idempotent by content. */
-  probeSuccessor(probe: SuccessorProbe | undefined): void {
-    this.successorProbe.set(probe);
-  }
 
   readonly previewRows = computed(() => this.previews());
   readonly previewWorking = computed(() => this.previewing());
@@ -1223,9 +1167,8 @@ export class IssueDetailFacade {
       },
       error: (response: { error?: { code?: string; message?: string }; status?: number }) => {
         this.action.set(undefined);
-        this.actionError.set(
-          response?.error?.code ?? (response?.status === 403 ? 'FORBIDDEN' : 'UNKNOWN'),
-        );
+        this.actionError.set(refusalCode(response));
+        this.actionDetails.set(publicationErrorParams(response));
         this.actionMessage.set(response?.error?.message);
         // A 409 over warnings is not a failure to record and forget: it is the
         // server naming what it is still waiting for, and the dialog re-lists it.
@@ -1397,9 +1340,8 @@ export class IssueDetailFacade {
         },
         error: (response: { error?: { code?: string; message?: string }; status?: number }) => {
           this.action.set(undefined);
-          this.actionError.set(
-            response?.error?.code ?? (response?.status === 403 ? 'FORBIDDEN' : 'UNKNOWN'),
-          );
+          this.actionError.set(refusalCode(response));
+          this.actionDetails.set(publicationErrorParams(response));
           this.actionMessage.set(response?.error?.message);
           this.citations.set(issueCitationsOf(response));
           this.rereadIfBehind(response);
@@ -1478,9 +1420,8 @@ export class IssueDetailFacade {
       },
       error: (response: { error?: { code?: string; message?: string }; status?: number }) => {
         this.action.set(undefined);
-        this.actionError.set(
-          response?.error?.code ?? (response?.status === 403 ? 'FORBIDDEN' : 'UNKNOWN'),
-        );
+        this.actionError.set(refusalCode(response));
+        this.actionDetails.set(publicationErrorParams(response));
         this.actionMessage.set(response?.error?.message);
         this.unacknowledged.set(unacknowledgedWarningsOf(response));
         this.rereadIfBehind(response);
@@ -1515,9 +1456,8 @@ export class IssueDetailFacade {
       },
       error: (response: { error?: { code?: string; message?: string }; status?: number }) => {
         this.action.set(undefined);
-        this.actionError.set(
-          response?.error?.code ?? (response?.status === 403 ? 'FORBIDDEN' : 'UNKNOWN'),
-        );
+        this.actionError.set(refusalCode(response));
+        this.actionDetails.set(publicationErrorParams(response));
         this.actionMessage.set(response?.error?.message);
         this.rereadIfBehind(response);
       },
@@ -1625,7 +1565,8 @@ export class IssueDetailFacade {
         // The backend's own code where it sent one: it distinguishes a state
         // conflict an admin can resolve from a permission they simply lack, and
         // "something went wrong" hides which.
-        this.actionError.set(err?.error?.code ?? (err?.status === 403 ? 'FORBIDDEN' : 'UNKNOWN'));
+        this.actionError.set(refusalCode(err));
+        this.actionDetails.set(publicationErrorParams(err));
         this.actionMessage.set(err?.error?.message);
         this.rereadIfBehind(err);
       },

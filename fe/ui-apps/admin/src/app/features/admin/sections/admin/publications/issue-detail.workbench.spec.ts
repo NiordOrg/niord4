@@ -25,12 +25,13 @@ import type {
   IssueMember,
   IssueOverride,
   IssuePreview,
+  IssueRelease,
   MessageSinceRelease,
   PreviewMiss,
   PublicationIssue,
-  PublicationIssueDesc,
   PublicationSeries,
   PublishCheck,
+  PublishChecklist,
   PublishResult,
   SourceIssue,
   SourceIssueRef,
@@ -163,7 +164,9 @@ const facade = {
   groupedMembers: computed(() => (compiled() ? groupsOf(members(), sources()) : [])),
   audit: signal<readonly IssueAuditEntry[]>([]),
   overrides: signal<readonly IssueOverride[]>([]),
-  checklist: signal<{ rows: readonly PublishCheck[]; canPublish: boolean } | undefined>(undefined),
+  checklist: signal<
+    (Pick<PublishChecklist, 'rows' | 'canPublish'> & Partial<PublishChecklist>) | undefined
+  >(undefined),
   loading: signal(false),
   error: signal(false),
   working: signal(false),
@@ -174,6 +177,7 @@ const facade = {
   amending: signal(false),
   lastActionError: signal<string | undefined>(undefined),
   lastActionMessage: signal<string | undefined>(undefined),
+  lastActionDetails: signal<Readonly<Record<string, unknown>>>({}),
   curatable: signal(true),
   acknowledgeableWarnings: signal<readonly PublishCheck[]>([]),
   informationalWarnings: signal<readonly PublishCheck[]>([]),
@@ -188,7 +192,6 @@ const facade = {
   // What a released issue went without: messages published into its period
   // after the release.
   publishedSinceRelease: signal<readonly MessageSinceRelease[]>([]),
-  successorDescs: signal<readonly PublicationIssueDesc[]>([]),
   load: vi.fn(),
   refresh: vi.fn(),
   clearError: vi.fn(),
@@ -213,7 +216,6 @@ const facade = {
   citingMessages: signal<readonly CitingMessage[]>([]),
   citingCount: signal(0),
   citationsBounded: signal(false),
-  probeSuccessor: vi.fn(),
 };
 
 const sessionDomain = signal<Domain | undefined>(undefined);
@@ -256,7 +258,6 @@ function setup(issue: Partial<PublicationIssue>, series: PublicationSeries | und
   facade.working.set(false);
   facade.publishing.set(false);
   facade.amending.set(false);
-  facade.successorDescs.set([]);
   facade.publishedSinceRelease.set([]);
   facade.previewRows.set([]);
   facade.citingMessages.set([]);
@@ -1956,6 +1957,139 @@ describe('IssueDetail — messages published into a released period', () => {
  * than left to be found.
  */
 describe('IssueDetail — releasing', () => {
+  /** What the server says a release at the instant on screen does. */
+  function releases(release: Partial<IssueRelease>, more: Partial<PublishChecklist> = {}) {
+    facade.checklist.set({
+      rows: [],
+      canPublish: true,
+      blockingCodes: [],
+      release: { names: {}, opensNext: false, nextNames: {}, ...release },
+      ...more,
+    });
+  }
+
+  const foot = (fixture: Fixture) =>
+    root(fixture).querySelector('[data-testid="issue-release"]')!.textContent!;
+
+  /**
+   * Whether a next issue opens is the server's answer. A weekly series opens none
+   * where the next one is already there, or where the series is not active.
+   */
+  it('promises no next issue where the server opens none', async () => {
+    const { fixture } = setup({ status: 'OPEN', descs: [da] });
+    releases({ opensNext: false });
+    await fixture.whenStable();
+    expect(foot(fixture)).not.toContain('admin.publications.issue.publishFootOpens');
+
+    button(fixture, 'admin.publications.issue.publish')!.click();
+    await fixture.whenStable();
+    expect(document.querySelector('[data-testid="publish-summary"]')!.textContent).toBe(
+      'admin.publications.publish.releaseNow',
+    );
+  });
+
+  /** A release can rename the issue, and then the new name is the one it goes out under. */
+  it('names the issue as it is published, and the one that opens after it', async () => {
+    const { fixture } = setup({ status: 'OPEN', descs: [da] });
+    TestBed.inject(TranslocoService).setTranslation(
+      {
+        'admin.publications.issue.publishFootNamed': 'Goes out as {{name}}.',
+        'admin.publications.issue.publishFootOpens': '{{next}} opens.',
+        'admin.publications.publish.title': 'Publish {{name}}',
+        'admin.publications.publish.nextIssue': 'Next: {{next}}',
+      },
+      'en',
+    );
+    releases({ names: { da: 'Uge 37' }, opensNext: true, nextNames: { da: 'Uge 38' } });
+    await fixture.whenStable();
+    expect(foot(fixture)).toContain('Goes out as Uge 37.');
+    expect(foot(fixture)).toContain('Uge 38 opens.');
+
+    button(fixture, 'admin.publications.issue.publish')!.click();
+    await fixture.whenStable();
+    const dialog = document.querySelector('.dialog-panel')!.textContent!;
+    expect(dialog).toContain('Publish Uge 37');
+    expect(dialog).toContain('Next: Uge 38');
+  });
+
+  /** The cut-off is stamped at the click only where the screen is read as of now. */
+  it('names the planned cut-off where the release closes there', async () => {
+    const { fixture } = setup({ status: 'OPEN', descs: [da], intervalTo: PAST });
+    viewInstant.set('planned');
+    await fixture.whenStable();
+
+    expect(foot(fixture)).toContain('admin.publications.issue.publishFootPlanned');
+    expect(foot(fixture)).not.toContain('admin.publications.issue.publishFootCutoff');
+  });
+
+  /**
+   * A period filled in after a later issue went out can only close where it was
+   * planned to, and the Publish button is dead until the screen is read there.
+   */
+  it('says how a missed period is published', async () => {
+    const { fixture } = setup({ status: 'OPEN', descs: [da], intervalTo: PAST });
+    const row = {
+      code: 'CUTOFF_BEFORE_SUCCESSOR',
+      severity: 'BLOCK',
+      passed: false,
+      acknowledgeable: false,
+    } as PublishCheck;
+    releases(
+      { names: { da: 'Uge 40' }, opensNext: true, nextNames: { da: 'Uge 41' } },
+      { rows: [row], canPublish: false, blockingCodes: [row.code] },
+    );
+    await fixture.whenStable();
+
+    const hint = () => root(fixture).querySelector('[data-testid="issue-missed-period"]');
+    expect(hint()!.textContent).toContain('admin.publications.issue.missedPeriod');
+    // What a release now would do is not said: there can be none.
+    expect(foot(fixture)).not.toContain('admin.publications.issue.publishFoot');
+    hint()!.querySelector('button')!.click();
+    expect(facade.setViewInstant).toHaveBeenCalledWith('planned');
+
+    // Read at the planned cut-off already, the way out it names is no way out.
+    viewInstant.set('planned');
+    await fixture.whenStable();
+    expect(hint()).toBeNull();
+  });
+
+  /** Who left out what is the whole question, so the line says which message. */
+  it('names the message on each curation line of the history', async () => {
+    const { fixture } = setup({ status: 'OPEN', descs: [da] });
+    facade.audit.set([
+      {
+        id: 1,
+        action: 'OVERRIDE_EXCLUDED',
+        reason: 'duplicate',
+        message: { messageUid: 'uid-1', messageId: 'NM-1-26', title: 'Buoy withdrawn' },
+      },
+      { id: 2, action: 'OVERRIDE_EXCLUDED', reason: 'gone', detail: { messageUid: 'uid-2' } },
+    ] as IssueAuditEntry[]);
+    await fixture.whenStable();
+    root(fixture).querySelector<HTMLButtonElement>('[data-testid="issue-history-toggle"]')?.click();
+    await fixture.whenStable();
+
+    const lines = root(fixture).querySelectorAll('[data-testid="issue-history"] li');
+    expect(lines[0].textContent).toContain('NM-1-26');
+    expect(lines[0].textContent).toContain('Buoy withdrawn');
+    expect(lines[1].textContent).not.toContain('uid-2');
+  });
+
+  /** Uploads, links and references select no messages, so they lack no criteria. */
+  it('asks for criteria only where the series selects messages', async () => {
+    const criteria = (fixture: Fixture) =>
+      root(fixture).querySelector('[data-testid="issue-criteria"]')?.textContent ?? '';
+    const { fixture } = setup({ status: 'OPEN', descs: [da] });
+    expect(criteria(fixture)).toContain('admin.publications.criteria.empty');
+
+    fixture.componentInstance.series.set({
+      ...WEEKLY,
+      contentMode: 'UPLOADED_FILE',
+    } as PublicationSeries);
+    await fixture.whenStable();
+    expect(criteria(fixture)).not.toContain('admin.publications.criteria.empty');
+  });
+
   afterEach(() => {
     document.querySelectorAll('.cdk-overlay-container').forEach((el) => el.replaceChildren());
   });
@@ -2076,16 +2210,6 @@ describe('IssueDetail — releasing', () => {
     );
   });
 
-  it('names the period a release would open where the series opens one', async () => {
-    const { fixture } = setup({ status: 'OPEN', seriesId: 's-1' });
-    facade.successorDescs.set([{ lang: 'da', name: 'EfS uge 37' }]);
-    await fixture.whenStable();
-
-    expect(root(fixture).querySelector('[data-testid="issue-release"]')!.textContent).toContain(
-      'admin.publications.issue.publishFootOpens',
-    );
-  });
-
   /**
    * Release, then press the primary button of the dialog that opens.
    *
@@ -2119,7 +2243,7 @@ describe('IssueDetail — releasing', () => {
    */
   it('names the successor the release opened rather than the one the probe predicted', async () => {
     const { fixture } = setup({ status: 'OPEN', seriesId: 's-1' });
-    facade.successorDescs.set([{ lang: 'da', name: 'EfS uge 37' }]);
+    releases({ opensNext: true, nextNames: { da: 'EfS uge 37' } });
     TestBed.inject(TranslocoService).setTranslation(
       { 'admin.publications.issue.successorOpened': '{{next}} has been opened' },
       'en',
@@ -2159,7 +2283,7 @@ describe('IssueDetail — releasing', () => {
    */
   it('leaves the successor unnamed where the read fails, and still offers it', async () => {
     const { fixture } = setup({ status: 'OPEN', seriesId: 's-1' });
-    facade.successorDescs.set([{ lang: 'da', name: 'EfS uge 37' }]);
+    releases({ opensNext: true, nextNames: { da: 'EfS uge 37' } });
     await release(fixture, { successorId: 'i-2' });
 
     TestBed.inject(HttpTestingController)

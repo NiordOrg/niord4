@@ -22,9 +22,12 @@ import org.niord.core.publication.series.resolve.IssueNaming;
 import org.niord.core.publication.series.resolve.TimeRelation;
 import org.niord.core.service.BaseService;
 
+import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.Date;
 import java.util.List;
 import java.util.Objects;
+import java.util.function.Supplier;
 
 /**
  * The shape a new issue is born with, and the shape a published one settles into.
@@ -63,15 +66,55 @@ public class IssueShape extends BaseService {
      * would otherwise each have to work out which neighbour anchors the period --
      * and that is the derivation they were already getting different answers to.
      *
-     * @param now used only when a cadence has to be measured and there is no bound
-     *            to measure it around; never a clock read inside
+     * @param now the moment the issue is made; the period is measured from its bounds and its neighbours alone
      */
     public void apply(PublicationIssue issue, PublicationSeries series, Date now) {
-        shapeInterval(issue, series, now);
+        apply(issue, series, once(() -> siblings(series, issue)));
+    }
+
+    /**
+     * The same, for an issue that would follow a release which has not been made.
+     *
+     * The series' other issues are read with the issue being released taken out and
+     * {@code released}, its copy as the release would leave it, put in its place, so the
+     * neighbours are the ones the release itself would find.
+     */
+    void applyAfter(PublicationIssue issue, PublicationSeries series, PublicationIssue released) {
+        apply(issue, series, once(() -> siblingsAfter(series, released)));
+    }
+
+    private void apply(PublicationIssue issue, PublicationSeries series, Supplier<List<PublicationIssue>> siblings) {
+        shapeInterval(issue, series, siblings);
         // After the close, which says which issue comes before this one, and before
         // the names, which may print the edition.
-        issue.setEdition(String.valueOf(nextEdition(series, issue, issue.effectiveCutoff())));
-        number(issue, series, false);
+        issue.setEdition(String.valueOf(nextEdition(series, issue.effectiveCutoff(), siblings)));
+        number(issue, series, false, siblings);
+    }
+
+    /**
+     * A copy of the issue as a release at this cut-off would leave it: stamped, numbered and named.
+     *
+     * Never persisted, and the issue itself is not touched, so a screen can be told what a release would do
+     * before anybody makes it. It holds what the numbers, the names and the neighbours are read from and
+     * nothing else, and it goes through the same derivation the release goes through.
+     */
+    PublicationIssue asReleasedAt(PublicationIssue issue, PublicationSeries series, Date cutoff) {
+        PublicationIssue released = new PublicationIssue();
+        released.setId(issue.getId());
+        released.setPublicId(issue.getPublicId());
+        released.setSeries(series);
+        released.setSupersedes(issue.getSupersedes());
+        released.setIntervalFrom(issue.getIntervalFrom());
+        released.setIntervalTo(issue.getIntervalTo());
+        released.setEdition(issue.getEdition());
+        released.setWeekLabel(issue.getWeekLabel());
+        released.setYearLabel(issue.getYearLabel());
+        released.setCutoffStampedAt(cutoff);
+        for (PublicationIssueDesc desc : issue.getDescs()) {
+            released.createDesc(desc.getLang()).copyDesc(desc);
+        }
+        restamp(released, series);
+        return released;
     }
 
     /**
@@ -87,7 +130,7 @@ public class IssueShape extends BaseService {
      * nothing to say it had ever been made.
      */
     public void restamp(PublicationIssue issue, PublicationSeries series) {
-        number(issue, series, true);
+        number(issue, series, true, once(() -> siblings(series, issue)));
     }
 
     /**
@@ -101,7 +144,7 @@ public class IssueShape extends BaseService {
      * the period it renders.
      */
     public void renumber(PublicationIssue issue, PublicationSeries series) {
-        number(issue, series, false);
+        number(issue, series, false, once(() -> siblings(series, issue)));
     }
 
     /**
@@ -143,7 +186,8 @@ public class IssueShape extends BaseService {
      * interval. A caller that already decided the close -- a retro-creation
      * recovering a known period -- keeps it; this only fills a bound nobody set.
      */
-    private void shapeInterval(PublicationIssue issue, PublicationSeries series, Date now) {
+    private static void shapeInterval(PublicationIssue issue, PublicationSeries series,
+                                      Supplier<List<PublicationIssue>> siblings) {
         boolean tiles = series != null && series.getTimeRelation() != null
                 && series.getTimeRelation().tiles();
 
@@ -153,8 +197,8 @@ public class IssueShape extends BaseService {
         // off it would open the next period at an instant that does not exist yet.
         Date anchor = issue.getIntervalFrom();
         PublicationIssue chained = anchor == null
-                ? newestDated(series, issue)
-                : closingAt(series, issue, anchor);
+                ? newestDated(siblings.get())
+                : closingAt(siblings.get(), anchor);
         if (anchor == null) {
             anchor = chained != null ? chained.effectiveCutoff()
                     : series == null ? null : series.getFirstIssueStartsAt();
@@ -309,8 +353,9 @@ public class IssueShape extends BaseService {
      * shows it, and the suggestion falls back through the series name to the
      * series id rather than to a placeholder.
      */
-    private void number(PublicationIssue issue, PublicationSeries series, boolean keepChangedNames) {
-        IssueNaming.Numbers numbers = applyNumbers(issue, series, spanStart(issue, series));
+    private void number(PublicationIssue issue, PublicationSeries series, boolean keepChangedNames,
+                        Supplier<List<PublicationIssue>> siblings) {
+        IssueNaming.Numbers numbers = applyNumbers(issue, series, spanStart(issue, series, siblings));
         if (series == null) {
             return;
         }
@@ -399,14 +444,19 @@ public class IssueShape extends BaseService {
      * @param cutoff where the issue's period closes, or null where nothing says
      */
     public Integer nextEdition(PublicationSeries series, PublicationIssue issue, Date cutoff) {
+        return nextEdition(series, cutoff, once(() -> siblings(series, issue)));
+    }
+
+    private static Integer nextEdition(PublicationSeries series, Date cutoff,
+                                       Supplier<List<PublicationIssue>> siblings) {
         if (series == null || series.getNumberingScheme() != NumberingScheme.EDITION_SEQUENCE) {
             return FIRST_EDITION;
         }
         PublicationIssue previous = cutoff == null
-                ? newestDated(series, issue) : newestDatedBefore(series, issue, cutoff);
+                ? newestDated(siblings.get()) : newestDatedBefore(siblings.get(), cutoff);
         Integer counted = previous == null ? null : editionOf(previous);
         if (counted == null) {
-            counted = siblings(series, issue).stream()
+            counted = siblings.get().stream()
                     .map(IssueShape::editionOf)
                     .filter(Objects::nonNull)
                     .max(Integer::compare)
@@ -503,9 +553,9 @@ public class IssueShape extends BaseService {
             return false;
         }
         return em.createQuery(
-                        "SELECT COUNT(a) FROM IssueAuditEntry a WHERE a.issue = :i AND a.action = :action",
+                        "SELECT COUNT(a) FROM IssueAuditEntry a WHERE a.issue.id = :i AND a.action = :action",
                         Long.class)
-                .setParameter("i", issue)
+                .setParameter("i", issue.getId())
                 .setParameter("action", AuditAction.NAME_CHANGED)
                 .getSingleResult() > 0;
     }
@@ -540,14 +590,15 @@ public class IssueShape extends BaseService {
      * series' own period, which moves the threshold's unit and is a separate
      * question about every publication in the estate.
      */
-    private Date spanStart(PublicationIssue issue, PublicationSeries series) {
+    private static Date spanStart(PublicationIssue issue, PublicationSeries series,
+                                  Supplier<List<PublicationIssue>> siblings) {
         if (series == null || series.getCadence() != SeriesCadence.WEEKLY) {
             return null;
         }
         if (series.getTimeRelation() != null && series.getTimeRelation().tiles()) {
             return issue.getIntervalFrom();
         }
-        PublicationIssue predecessor = newestDatedBefore(series, issue, issue.effectiveCutoff());
+        PublicationIssue predecessor = newestDatedBefore(siblings.get(), issue.effectiveCutoff());
         return predecessor == null ? null : predecessor.effectiveCutoff();
     }
 
@@ -561,11 +612,11 @@ public class IssueShape extends BaseService {
      * years AFTER it, and measuring a span backwards from that would be a
      * negative period rather than a predecessor.
      */
-    private PublicationIssue newestDatedBefore(PublicationSeries series, PublicationIssue issue, Date instant) {
+    private static PublicationIssue newestDatedBefore(List<PublicationIssue> siblings, Date instant) {
         if (instant == null) {
             return null;
         }
-        for (PublicationIssue sibling : siblings(series, issue)) {
+        for (PublicationIssue sibling : siblings) {
             Date close = sibling.effectiveCutoff();
             if (close != null && close.before(instant)) {
                 return sibling;
@@ -575,8 +626,8 @@ public class IssueShape extends BaseService {
     }
 
     /** The newest sibling that has a close to chain off, or null. */
-    private PublicationIssue newestDated(PublicationSeries series, PublicationIssue issue) {
-        for (PublicationIssue sibling : siblings(series, issue)) {
+    private static PublicationIssue newestDated(List<PublicationIssue> siblings) {
+        for (PublicationIssue sibling : siblings) {
             if (sibling.effectiveCutoff() != null) {
                 return sibling;
             }
@@ -585,8 +636,8 @@ public class IssueShape extends BaseService {
     }
 
     /** The sibling whose period closed exactly at this instant, if any. */
-    private PublicationIssue closingAt(PublicationSeries series, PublicationIssue issue, Date instant) {
-        for (PublicationIssue sibling : siblings(series, issue)) {
+    private static PublicationIssue closingAt(List<PublicationIssue> siblings, Date instant) {
+        for (PublicationIssue sibling : siblings) {
             Date close = sibling.effectiveCutoff();
             if (close != null && close.getTime() == instant.getTime()) {
                 return sibling;
@@ -613,5 +664,34 @@ public class IssueShape extends BaseService {
                 .filter(other -> other != issue
                         && (issue == null || issue.getId() == null || !issue.getId().equals(other.getId())))
                 .toList();
+    }
+
+    /** The same order as the query's: the newest close first, one without a close last. */
+    private static final Comparator<PublicationIssue> NEWEST_FIRST = Comparator
+            .comparing(PublicationIssue::effectiveCutoff, Comparator.nullsFirst(Comparator.<Date>naturalOrder()))
+            .thenComparing(PublicationIssue::getPublicId, Comparator.nullsFirst(Comparator.<String>naturalOrder()))
+            .reversed();
+
+    /** The series' issues once this one has been released, which is where its own copy stands among them. */
+    private List<PublicationIssue> siblingsAfter(PublicationSeries series, PublicationIssue released) {
+        List<PublicationIssue> out = new ArrayList<>(siblings(series, released));
+        out.add(released);
+        out.sort(NEWEST_FIRST);
+        return out;
+    }
+
+    /** The list, read when it is first asked for and once: most shapes ask several times and some never do. */
+    private static Supplier<List<PublicationIssue>> once(Supplier<List<PublicationIssue>> read) {
+        return new Supplier<>() {
+            private List<PublicationIssue> siblings;
+
+            @Override
+            public List<PublicationIssue> get() {
+                if (siblings == null) {
+                    siblings = read.get();
+                }
+                return siblings;
+            }
+        };
     }
 }

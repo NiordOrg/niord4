@@ -455,6 +455,13 @@ export class PublicationsPage {
     );
   });
 
+  /** Whether the filter leaves nothing in any group, which is what a line about the whole page may say. */
+  protected readonly nothingMatches = computed(() => {
+    const oneOffs = this.filteredOneOffs().length;
+    const retired = this.retired().length;
+    return this.cadenced().length + oneOffs + retired === 0;
+  });
+
   /**
    * How the one-off table is ordered: the server's order, or by period start.
    *

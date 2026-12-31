@@ -38,11 +38,12 @@ import java.util.List;
  *
  * NOT an {@code IJsonSerializable}, and the order is written out -- see
  * {@link PublishCheckRowVo}: this shape has to serialise byte for byte as the
- * hand-built map it replaced, nulls included. {@code memberCount} is appended
- * LAST for that reason: a key added anywhere else moves every key after it.
+ * hand-built map it replaced, nulls included. {@code memberCount} and then
+ * {@code release} are appended LAST for that reason: a key added anywhere else
+ * moves every key after it.
  */
 @JsonInclude(JsonInclude.Include.ALWAYS)
-@JsonPropertyOrder({"rows", "canPublish", "blockingCodes", "memberCount"})
+@JsonPropertyOrder({"rows", "canPublish", "blockingCodes", "memberCount", "release"})
 public class PublishChecklistVo {
 
     /** All fifteen rows, in the order the rail renders them. */
@@ -74,7 +75,13 @@ public class PublishChecklistVo {
      */
     private int memberCount;
 
-    public static PublishChecklistVo of(PublishChecklistService.Checklist checklist) {
+    /**
+     * What a release at this cut-off would be called and whether it opens the next issue, or null where the issue
+     * is not open. Answered for the instant the rows are answered for, because both names follow the cut-off.
+     */
+    private IssueReleaseVo release;
+
+    public static PublishChecklistVo of(PublishChecklistService.Checklist checklist, IssueReleaseVo release) {
         PublishChecklistVo vo = new PublishChecklistVo();
         List<PublishCheckRowVo> rows = new ArrayList<>();
         for (PublishChecklistService.CheckRow row : checklist.rows()) {
@@ -88,6 +95,7 @@ public class PublishChecklistVo {
         // member sets.
         vo.setMemberCount(checklist.resolution() == null
                 ? 0 : checklist.resolution().members().size());
+        vo.setRelease(release);
         return vo;
     }
 
@@ -121,5 +129,13 @@ public class PublishChecklistVo {
 
     public void setMemberCount(int memberCount) {
         this.memberCount = memberCount;
+    }
+
+    public IssueReleaseVo getRelease() {
+        return release;
+    }
+
+    public void setRelease(IssueReleaseVo release) {
+        this.release = release;
     }
 }

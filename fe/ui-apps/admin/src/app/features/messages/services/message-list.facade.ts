@@ -18,7 +18,7 @@ import { MessagesApiService } from './api/messages-api.service';
 import { MessageSelectionService } from './message-selection.service';
 import { MessagesFilterFacade } from './messages-filter.facade';
 import { MessagesShellFacade } from './messages-shell.facade';
-import { publicationFilterErrorDetail } from './publication-filter-error';
+import { publicationFilterError } from './publication-filter-error';
 import { topAreaWithinLevels } from '../../../shared/utils/group-by-top-area';
 import { NO_AREA_SENTINEL_ID } from '../models/message.model';
 import type { Message, MessageArea } from '../models/message.model';
@@ -81,7 +81,7 @@ export class MessageListFacade {
    * as a generic list error it reads as "search is broken"; left unsaid it reads
    * as "this publication contains nothing" — an answer, and the wrong one.
    */
-  readonly publicationFilterError = computed(() => publicationFilterErrorDetail(this._error()));
+  readonly publicationFilterError = computed(() => publicationFilterError(this._error()));
 
   readonly groupedMessages = computed<readonly GroupedMessageEntry[]>(() => {
     const list = this._messages();

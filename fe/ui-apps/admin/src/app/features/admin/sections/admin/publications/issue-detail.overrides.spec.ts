@@ -98,6 +98,7 @@ const facade = {
   amending: signal(false),
   lastActionError: signal(undefined),
   lastActionMessage: signal(undefined),
+  lastActionDetails: signal<Readonly<Record<string, unknown>>>({}),
   curatable: signal(true),
   acknowledgeableWarnings: signal([]),
   informationalWarnings: signal([]),
@@ -131,8 +132,6 @@ const facade = {
   omissionCount: signal(0),
   omissionsBounded: signal(false),
   publishedSinceRelease: signal([]),
-  successorDescs: signal([]),
-  probeSuccessor: vi.fn(),
 };
 
 @Component({

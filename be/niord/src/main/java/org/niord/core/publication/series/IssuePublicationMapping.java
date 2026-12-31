@@ -32,6 +32,7 @@ import java.time.ZoneId;
 import java.time.ZonedDateTime;
 import java.util.Date;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.List;
 
 /**
@@ -239,14 +240,36 @@ public final class IssuePublicationMapping {
      * is a broken escape, and a raw semicolon starts a path parameter, which cuts
      * the name and which the request firewall refuses. The rest of the spelling is
      * the one every derived link has always had.
+     *
+     * Where the publication is one file for every language, a language with neither a link nor a file of its own
+     * answers with the address of the file that was uploaded, so every language names the same document.
      */
     public static String linkOf(PublicationIssueDesc desc) {
         if (notBlank(desc.getLink())) {
             return desc.getLink();
         }
-        return notBlank(desc.getFilePath())
-                ? REPO_FILE_PREFIX + desc.getFilePath().replace("%", "%25").replace(";", "%3B")
+        String path = documentHolder(desc).getFilePath();
+        return notBlank(path)
+                ? REPO_FILE_PREFIX + path.replace("%", "%25").replace(";", "%3B")
                 : null;
+    }
+
+    /**
+     * The desc whose file is the document of this one's language: this one, or, where the publication is one file for
+     * every language and this language has none, the one the file was uploaded in.
+     */
+    static PublicationIssueDesc documentHolder(PublicationIssueDesc desc) {
+        PublicationIssue issue = desc.getEntity();
+        PublicationSeries series = issue == null ? null : issue.getSeries();
+        if (notBlank(desc.getFilePath()) || series == null || series.isLanguageSpecific()
+                || series.getContentMode() != ContentMode.UPLOADED_FILE) {
+            return desc;
+        }
+        // By language, so the answer does not depend on the order the rows were read in where two hold a file
+        return descsOf(issue).stream()
+                .filter(d -> notBlank(d.getFilePath()))
+                .min(Comparator.comparing(PublicationIssueDesc::getLang))
+                .orElse(desc);
     }
 
     /** What the repository serves its files under. */

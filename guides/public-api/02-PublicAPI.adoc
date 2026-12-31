@@ -689,7 +689,7 @@ other than the two allowed, a `from` or `to` that is not a number, or an XSD fil
 
 |400
 |A JSON object with a code and a text, for example
-pass:[<code>{"code":"PUBLICATION_UNRESOLVABLE",&#8203;"message":"Unresolvable publication id(s): &lt;id&gt;"}</code>]
+pass:[<code>{"code":"PUBLICATION_UNRESOLVABLE",&#8203;"message":"The publication does not exist, or it is not available to you: &lt;id&gt;"}</code>]
 |The `publication` parameter of <<messages,/messages>> names an id it does not accept: one that
 does not exist, or a publication that is not public (see the parameter). The text is the same
 whatever the reason. If one id of several is refused, the whole request is.

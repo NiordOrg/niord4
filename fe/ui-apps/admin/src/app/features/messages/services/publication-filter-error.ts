@@ -21,11 +21,20 @@ interface SearchErrorResponse {
 
 const PUBLICATION_CODE_PREFIX = 'PUBLICATION';
 
+/** The publication does not exist, is not released yet, or is another desk's: the server does not say which. */
+const UNRESOLVABLE = 'PUBLICATION_UNRESOLVABLE';
+
+/** A sentence of this application where it has one, and the server's own text otherwise. */
+export interface PublicationFilterError {
+  readonly key: string;
+  readonly params?: { readonly detail: string };
+}
+
 /**
- * The detail to show under the publication chip, or `undefined` when the failure
- * was not the publication filter's.
+ * What to say under the publication chip, or `undefined` when the failure was
+ * not the publication filter's.
  */
-export function publicationFilterErrorDetail(response: unknown): string | undefined {
+export function publicationFilterError(response: unknown): PublicationFilterError | undefined {
   const failure = response as SearchErrorResponse | undefined | null;
   if (!failure || failure.status !== 400) {
     return undefined;
@@ -37,8 +46,14 @@ export function publicationFilterErrorDetail(response: unknown): string | undefi
   if (!body.code?.startsWith(PUBLICATION_CODE_PREFIX)) {
     return undefined;
   }
+  if (body.code === UNRESOLVABLE) {
+    return { key: 'messages.filter.publicationUnresolvable' };
+  }
   // The message where the server wrote one, the code otherwise: an admin acts on
   // "the publication has no resolvable message set", and a bare code at least
   // names the rule rather than describing nothing.
-  return body.message?.trim() || body.code;
+  return {
+    key: 'messages.filter.publicationError',
+    params: { detail: body.message?.trim() || body.code },
+  };
 }

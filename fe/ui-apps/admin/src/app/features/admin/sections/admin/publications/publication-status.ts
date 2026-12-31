@@ -187,6 +187,7 @@ export const CHECK_DETAIL_CODES: readonly string[] = [
   'INTERVAL_PRESENT.under.absent',
   'INTERVAL_CHAINED.gap',
   'FILE_PRESENT_PER_LANGUAGE.bytes',
+  'FILE_PRESENT_PER_LANGUAGE.oneFile',
   'FILE_PRESENT_PER_LANGUAGE.link',
   'REPORT_CONFIGURED.reportId',
   'REFERENCE_FORMAT_COMPLETE.citable',

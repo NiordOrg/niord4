@@ -47,7 +47,6 @@ import org.niord.core.NiordApp;
 import org.niord.core.repo.RepositoryService;
 import org.niord.core.repo.TestDataPdfStamp;
 import org.niord.core.publication.series.IssueArchiveService;
-import org.niord.core.publication.series.IssueAuditEntry;
 import org.niord.core.publication.series.IssueAuditService;
 import org.niord.core.publication.series.IssueCurationService;
 import org.niord.core.publication.series.IssueDeleteService;
@@ -57,6 +56,7 @@ import org.niord.core.publication.series.IssueListService;
 import org.niord.core.publication.series.IssueMemberListService;
 import org.niord.core.publication.series.IssuePickerService;
 import org.niord.core.publication.series.IssueStatusTokens;
+import org.niord.core.publication.series.IssueSuccession;
 import org.niord.core.publication.series.IssueWorkMarker;
 import org.niord.core.publication.series.IssueWorkbenchService;
 import org.niord.core.publication.series.vo.IssueOverrideVo;
@@ -165,6 +165,8 @@ public class PublicationIssueRestService {
 
     private final PublishChecklistService checklist;
 
+    private final IssueSuccession succession;
+
     private final IssueWorkbenchService workbenches;
 
     private final EntityManager em;
@@ -182,7 +184,8 @@ public class PublicationIssueRestService {
             IssueLifecycleService lifecycle, MessageIssueLookup messageIssues, IssueFileService fileService,
             IssueEditService editService, IssueCurationService curation, IssueListService issueList,
             IssueMemberListService memberList, IssuePickerService picker, IssueAuditService audit,
-            IssueDeleteService deletion, PublishChecklistService checklist, IssueWorkbenchService workbenches,
+            IssueDeleteService deletion, PublishChecklistService checklist, IssueSuccession succession,
+            IssueWorkbenchService workbenches,
             EntityManager em, PublicationDomainGuard domainGuard,
             org.niord.core.publication.series.IssuePreviewService previews, IssueArchiveService archives,
             IssueDraftService drafts, NiordApp app, TestDataPdfStamp testDataStamp) {
@@ -202,6 +205,7 @@ public class PublicationIssueRestService {
         this.audit = audit;
         this.deletion = deletion;
         this.checklist = checklist;
+        this.succession = succession;
         this.workbenches = workbenches;
         this.em = em;
         this.domainGuard = domainGuard;
@@ -248,8 +252,7 @@ public class PublicationIssueRestService {
         domainGuard.assertWritable(series);
 
         // A PUBLISHED_IN_INTERVAL series chains: intervalFrom is usually the
-        // previous issue's close, and the caller supplying it with recovered=true
-        // is how a recovered issue is created. IN_FORCE_AT_CUTOFF has no interval
+        // previous issue's close. IN_FORCE_AT_CUTOFF has no interval
         // at all, so null is the right value there rather than a missing one.
         Date intervalFrom = request.intervalFrom() == null ? null : new Date(request.intervalFrom());
         // The close, where the caller reviewed one. Absent lets the cadence derive
@@ -261,7 +264,7 @@ public class PublicationIssueRestService {
         // moved them, and a start at the head of the chain or a cadence close sent
         // back unchanged is nominal, not stamped or typed.
         IssueDraftService.BoundSources sources =
-                drafts.boundSourcesFor(series, intervalFrom, intervalTo, request.recovered());
+                drafts.boundSourcesFor(series, intervalFrom, intervalTo);
 
         PublicationIssue issue = lifecycle.create(series, intervalFrom, sources.from(), intervalTo,
                 sources.to(), userService.currentUser());
@@ -290,6 +293,9 @@ public class PublicationIssueRestService {
      * pressing create. Absent, and a language absent from it, keeps the
      * suggestion. Creating and then renaming would be two writes with a window in
      * between where the issue is listed under a name nobody chose.
+     *
+     * `recovered` says the create fills in a missing period. It is accepted and
+     * decides nothing: the bounds say for themselves where they came from.
      */
     public record CreateIssueRequest(String seriesId, Long intervalFrom, Long intervalTo,
                                      boolean recovered, Map<String, String> names) {
@@ -944,11 +950,12 @@ public class PublicationIssueRestService {
      */
     @GetMapping(value = "/issue/{publicId}/audit", produces = MediaType.APPLICATION_JSON_VALUE)
     @RolesAllowed(Roles.ADMIN)
-    public List<IssueAuditEntryVo> auditTrail(@PathVariable("publicId") String publicId) {
+    public List<IssueAuditEntryVo> auditTrail(@PathVariable("publicId") String publicId,
+                                              @RequestParam(name = "lang", required = false) String lang) {
         // The line-by-line mapping, the actor rule included, belongs to the entity:
         // this module has no container tests, so anything decided here cannot be
         // asserted anywhere.
-        return audit.forIssue(required(publicId)).stream().map(IssueAuditEntry::toVo).toList();
+        return audit.trailOf(required(publicId), lang);
     }
 
     private final org.niord.core.publication.series.IssuePreviewService previews;
@@ -1156,7 +1163,8 @@ public class PublicationIssueRestService {
         // time a field is added to only one of them -- with the endpoint answering
         // one field short and nothing failing to say so. The JSON is unchanged,
         // nulls included; see PublishCheckRowVo for why it does not suppress them.
-        return PublishChecklistVo.of(checklist.compute(issue, proposed, allowFuture));
+        return PublishChecklistVo.of(checklist.compute(issue, proposed, allowFuture),
+                succession.outlook(issue, proposed));
     }
 
     // ------------------------------------------------------------------ actions

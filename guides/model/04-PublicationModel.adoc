@@ -129,7 +129,8 @@ language.
 |titleFormat|String|Optional|The pattern the producing system made the title from. A client has no
 use for it.
 
-|link|String|Optional|The address of the document. When the public API rewrites links (its
+|link|String|Optional|The address of the document. A publication with one document for
+every language has the same address in each description. When the public API rewrites links (its
 `externalize` parameter, on by default), this is a full address. Otherwise a file the producing
 system keeps has an address relative to its host, starting with `/rest/repo/file/`.
 

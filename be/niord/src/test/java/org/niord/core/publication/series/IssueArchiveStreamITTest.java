@@ -261,9 +261,10 @@ public class IssueArchiveStreamITTest extends ITTest {
      * archived correctly and was sitting on disk. Nothing said why: the refusal is
      * deliberately the same for every cause.
      *
-     * Both entries are read, because both writers compose the column: the release
-     * archives what it publishes over, and the hand replacement archives the
-     * released bytes.
+     * Two entries are read, because two writers compose the column: the hand
+     * replacement archives the released bytes, and an amend archives what the issue
+     * has. The first release archives nothing: the uploaded document stays where it
+     * is, and a copy would offer a replaced document that never was.
      */
     @Test
     @Transactional
@@ -292,10 +293,8 @@ public class IssueArchiveStreamITTest extends ITTest {
                 "the release renamed the uploaded document, so this proves nothing about commas");
 
         IssueAuditEntry release = entryOf(published, AuditAction.PUBLISHED);
-        IssueArchiveService.ArchivedFile fromRelease = archives.resolve(published, release.getId(), "da");
-        assertEquals(named, fromRelease.fileName(),
-                "the archived document is offered under a name the comma was cut out of");
-        assertEquals("the uploaded edition", RepoRows.readText(store, fromRelease.file().path()));
+        assertRefused("a first release replaced no document",
+                () -> archives.resolve(published, release.getId(), "da"));
 
         // The post-publish correction path, which archives the released bytes.
         fileService.upload(published, "da", named,
@@ -314,6 +313,12 @@ public class IssueArchiveStreamITTest extends ITTest {
         assertEquals(1, archive.getFiles().size(),
                 "one archived file was listed as more than one, so the column was split inside a name");
         assertEquals(named, archive.getFiles().get(0).getFileName());
+
+        IssueArchiveService.ArchivedFile fromAmend =
+                archives.resolve(published, amendOf(published, "never rendered").getId(), "da");
+        assertEquals(named, fromAmend.fileName(),
+                "the archived document is offered under a name the comma was cut out of");
+        assertEquals("the corrected edition", RepoRows.readText(store, fromAmend.file().path()));
     }
 
     /**
