@@ -1,9 +1,12 @@
+import { provideHttpClient } from '@angular/common/http';
+import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { signal, type Type } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { By } from '@angular/platform-browser';
 import { of, Subject, throwError, type Observable } from 'rxjs';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
+import { APP_CONFIG } from '../../../core/config/app-config.token';
 import { LanguageService } from '../../../core/main-shell/services/language.service';
 import { NotificationService } from '../../../core/notifications/notification.service';
 import { TreePicker } from '../../../shared/components/tree-picker/tree-picker';
@@ -24,12 +27,16 @@ const ref = (id: number, children: Ref[] = []): Ref => ({
   children,
 });
 
-const fields: readonly { name: string; field: Type<CategoriesField | AreasField> }[] = [
-  { name: 'CategoriesField', field: CategoriesField },
-  { name: 'AreasField', field: AreasField },
+const fields: readonly {
+  name: string;
+  field: Type<CategoriesField | AreasField>;
+  path: string;
+}[] = [
+  { name: 'CategoriesField', field: CategoriesField, path: '/rest/categories/search' },
+  { name: 'AreasField', field: AreasField, path: '/rest/areas/search' },
 ];
 
-describe.each(fields)('$name: the tree behind the magnifier', ({ field }) => {
+describe.each(fields)('$name: the chosen entries and the tree', ({ field, path }) => {
   function setup(
     getRoots: (options?: { domainId?: string }) => Observable<readonly Ref[]>,
     value: readonly Ref[] = [],
@@ -42,6 +49,9 @@ describe.each(fields)('$name: the tree behind the magnifier', ({ field }) => {
       providers: [
         provideTestTransloco(),
         provideNiordIcons(),
+        provideHttpClient(),
+        provideHttpClientTesting(),
+        { provide: APP_CONFIG, useValue: { apiBaseUrl: '/rest' } },
         { provide: CategoriesApiService, useValue: api },
         { provide: AreasApiService, useValue: api },
         { provide: LanguageService, useValue: { selectedLanguage: language } },
@@ -86,6 +96,49 @@ describe.each(fields)('$name: the tree behind the magnifier', ({ field }) => {
     expect(chips()).toContain('Fyr slukket');
     expect(chips()).not.toContain('Light unlit');
     expect(chips()).toContain('Entry 2');
+  });
+
+  it('looks up the names an entry lacks after a switch of language, and leaves the value alone', async () => {
+    const searched = ref(7);
+    const { fixture, language } = setup(() => of([]), [searched, ref(2)]);
+    const http = TestBed.inject(HttpTestingController);
+    const changed = vi.fn();
+    fixture.componentInstance.value.subscribe(changed);
+    const chips = () => (fixture.nativeElement as HTMLElement).textContent;
+    http.expectNone(() => true);
+
+    language.set('da');
+    fixture.detectChanges();
+    expect(chips()).toContain('Entry 7'); // the name it has, until the answer is there
+    http
+      .expectOne(`${path}/7,2?lang=da`)
+      .flush([{ id: 7, descs: [{ lang: 'da', name: 'Post 7' }] }, ref(2)]);
+    await fixture.whenStable();
+    expect(chips()).toContain('Post 7');
+    expect(chips()).not.toContain('Entry 7');
+    expect(chips()).toContain('Entry 2'); // no name in the language
+    expect(fixture.componentInstance.value()[0]).toBe(searched);
+    expect(changed).not.toHaveBeenCalled();
+  });
+
+  it('keeps the name an entry has when the look-up fails', async () => {
+    const { fixture, language } = setup(() => of([]), [ref(7)]);
+    language.set('da');
+    fixture.detectChanges();
+    TestBed.inject(HttpTestingController)
+      .expectOne(`${path}/7?lang=da`)
+      .flush('', { status: 503, statusText: 'Service Unavailable' });
+    await fixture.whenStable();
+    expect((fixture.nativeElement as HTMLElement).textContent).toContain('Entry 7');
+  });
+
+  it('looks up nothing beside the read of the ids it was given', () => {
+    const { fixture, language } = setup(() => of([]), [ref(7)]);
+    fixture.componentRef.setInput('initialIds', [7]);
+    fixture.detectChanges();
+    language.set('da');
+    fixture.detectChanges();
+    TestBed.inject(HttpTestingController).expectNone(() => true);
   });
 
   it('asks for the tree of the domain the search asks for', () => {

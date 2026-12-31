@@ -159,4 +159,28 @@ describe('CategoriesFieldRow', () => {
     expect(text()).toContain('Lystønde');
     expect(text()).not.toContain('Light buoy');
   });
+
+  it('the open row follows a switch of language with the same single look-up', async () => {
+    const { fixture, facade, fields, handle, language } = setup();
+    const http = TestBed.inject(HttpTestingController);
+    const chosen = () =>
+      (fixture.nativeElement as HTMLElement).querySelector('app-categories-field')?.textContent;
+    const picked: CategoryRef = { id: 8, descs: [{ lang: 'en', name: 'Light buoy' }] };
+    facade.applyLoaded(draft);
+    handle.onCategoriesChange([picked]);
+    fields.expand('categories');
+    fixture.detectChanges();
+    expect(chosen()).toContain('Light buoy');
+
+    language.selectedLanguage.set('da');
+    fixture.detectChanges();
+    http
+      .expectOne('/rest/categories/search/8?lang=da')
+      .flush([{ id: 8, descs: [{ lang: 'da', name: 'Lystønde' }] }]);
+    await fixture.whenStable();
+    fixture.detectChanges();
+    expect(chosen()).toContain('Lystønde');
+    expect(chosen()).not.toContain('Light buoy');
+    expect(facade.message()?.categories).toEqual([picked]);
+  });
 });
