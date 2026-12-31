@@ -86,6 +86,7 @@ function setup(opts?: {
     ),
     adjustEditableMessage: vi.fn((message: Message) => of(message)),
     deleteRepoFile: vi.fn(() => of('ok')),
+    searchMessageIds: vi.fn<(text: string) => Observable<{ messageId: string }[]>>(() => of([])),
   };
   const promulgationsApi = {
     getPromulgationType: vi.fn(
@@ -1809,6 +1810,141 @@ describe('EditorFacade', () => {
       expect(facade.message()?.references?.map((r) => r.messageId)).toEqual(['A']);
     });
 
+    describe('a text typed for the ID', () => {
+      const FAILED = { text: 'NW-470-26', answer: 'failed' as const };
+
+      function withRows(count: number) {
+        const ctx = setup({ editor: true });
+        ctx.facade.applyLoaded(editableDraft);
+        for (let row = 0; row < count; row++) {
+          ctx.facade.addReference();
+        }
+        const texts = () => ctx.facade.referenceRows().map(({ typed }) => typed?.text);
+        return { ...ctx, texts };
+      }
+
+      it('is kept beside the message, and is in nothing that is sent', () => {
+        const { facade, api, texts } = withRows(1);
+        facade.setReferenceTyped(0, FAILED);
+        expect(texts()).toEqual(['NW-470-26']);
+        facade.adjust().subscribe();
+        facade.save().subscribe();
+        for (const [sent] of [
+          ...api.adjustEditableMessage.mock.calls,
+          ...api.saveMessage.mock.calls,
+        ]) {
+          expect(JSON.stringify(sent)).not.toContain('NW-470-26');
+        }
+      });
+
+      it('follows its row, and each row keeps its key', () => {
+        const { facade, texts } = withRows(3);
+        facade.setReferenceTyped(0, FAILED);
+        const keys = facade.referenceRows().map(({ key }) => key);
+        facade.moveReference(0, 2);
+        expect(texts()).toEqual([undefined, undefined, 'NW-470-26']);
+        expect(facade.referenceRows().map(({ key }) => key)).toEqual([keys[1], keys[2], keys[0]]);
+        facade.removeReference(0);
+        expect(texts()).toEqual([undefined, 'NW-470-26']);
+      });
+
+      it('stays with a draft that the template page puts back, and goes with any other load', () => {
+        const { facade, texts } = withRows(1);
+        facade.setReferenceTyped(0, FAILED);
+        facade.applyLoaded({ ...facade.message()! }, { dirty: true });
+        expect(texts()).toEqual(['NW-470-26']);
+
+        facade.applyLoaded({ ...editableDraft, references: [{ messageId: 'NW-1-26' }] });
+        expect(texts()).toEqual([undefined]);
+        facade.setReferenceTyped(0, FAILED);
+        facade.resetWorkingState();
+        expect(facade.failedLookUps()).toEqual([]);
+      });
+
+      it.each(['stored', 'new'] as const)(
+        'stays with its row in the result of a template run on the message (%s message)',
+        (kind) => {
+          const { facade, api, texts } = withRows(2);
+          facade.setReferenceField(0, { type: 'CANCELLATION' });
+          facade.setReferenceDesc(0, 'en', 'Cancelled');
+          facade.setReferenceTyped(0, FAILED);
+          facade.setReferenceTyped(1, { text: 'NW-99', answer: 'unknown' });
+          // The server answers with a copy, which spells an empty field its own way. The template gave the
+          // second reference a type and wrote a third.
+          const [first, second] = structuredClone(facade.message()!.references!);
+          const result = {
+            ...structuredClone(facade.message()!),
+            mainType: 'NW',
+            references: [
+              { ...first, messageId: null },
+              { ...second, type: 'UPDATE' },
+              { messageId: 'NW-1-26' },
+            ],
+          } as unknown as Message;
+          if (kind === 'stored') {
+            facade.templateExecuted({ ...result, created: 'x' });
+          } else {
+            facade.createMessage('NW', result);
+          }
+          expect(texts()).toEqual(['NW-470-26', undefined, undefined]);
+
+          api.searchMessageIds.mockReturnValue(of([{ messageId: 'NW-470-26' }]));
+          facade.lookUpAgain();
+          expect(facade.message()?.references?.[0]).toMatchObject({
+            messageId: 'NW-470-26',
+            type: 'CANCELLATION',
+          });
+        },
+      );
+
+      it('goes with a reload, and with another message that has the same reference', () => {
+        const { facade, api, texts } = withRows(1);
+        const same = () => structuredClone(facade.message()!);
+        facade.setReferenceTyped(0, FAILED);
+        facade.templateExecuted({ ...same(), id: 'other' });
+        expect(texts()).toEqual([undefined]);
+
+        facade.setReferenceTyped(0, FAILED);
+        api.editableDetails.mockReturnValueOnce(of(same()));
+        facade.reload();
+        expect(texts()).toEqual([undefined]);
+      });
+
+      it('is looked up again only while it is not known, and not where its field does so', () => {
+        const { facade, api } = withRows(3);
+        facade.setReferenceTyped(0, FAILED);
+        facade.setReferenceTyped(1, { text: 'NW-99', answer: 'unknown' });
+        facade.setReferenceTyped(2, { text: 'NW-471-26' });
+        const byField = facade.trackUploads('references', facade.awaitsLookUp);
+        api.searchMessageIds.mockReturnValue(new Subject());
+        facade.lookUpAgain();
+        expect(api.searchMessageIds.mock.calls.map(([text]) => text)).toEqual(['NW-470-26']);
+
+        byField();
+        api.searchMessageIds.mockClear();
+        facade.lookUpAgain();
+        expect(api.searchMessageIds.mock.calls.map(([text]) => text)).toEqual([
+          'NW-470-26',
+          'NW-471-26',
+        ]);
+      });
+
+      it('keeps what is typed in its place while it is looked up again', () => {
+        const { facade, api, texts } = withRows(1);
+        facade.setReferenceTyped(0, FAILED);
+        const answer = new Subject<{ messageId: string }[]>();
+        api.searchMessageIds.mockReturnValue(answer);
+        facade.lookUpAgain();
+        expect(facade.uploading()).toBe(true);
+        facade.setReferenceTyped(0, { text: 'NW-471-26', answer: 'failed' });
+        answer.next([{ messageId: 'NW-470-26' }]);
+        answer.complete();
+        expect(facade.uploading()).toBe(false);
+        expect(texts()).toEqual(['NW-471-26']);
+        expect(facade.message()?.references?.[0].messageId).toBe('');
+      });
+    });
+
     it('reference mutations are no-ops on a PUBLISHED message for a non-admin editor', () => {
       const { facade } = setup({ editor: true, admin: false });
       facade.applyLoaded({ id: 'm', status: 'PUBLISHED' });
@@ -2500,23 +2636,6 @@ describe('EditorFacade', () => {
       facade.trackUploads('layout', signal(true));
       expect(facade.uploadingFile()).toBe(true);
       expect(facade.uploadLeaveQuestion()).toBe('editor.header.uploadLeaveConfirm');
-    });
-
-    it('looks a failed text up again in the field that has it, and forgets a field that is gone', () => {
-      const { facade } = setup();
-      const failed = signal(['NW-470-26']);
-      const again = vi.fn(() => failed.set([]));
-      const gone = facade.trackLookUps({ failed, again });
-      expect(facade.failedLookUps()).toEqual(['NW-470-26']);
-      facade.lookUpAgain();
-      expect(again).toHaveBeenCalledOnce();
-      expect(facade.failedLookUps()).toEqual([]);
-
-      failed.set(['NW-1']);
-      gone();
-      expect(facade.failedLookUps()).toEqual([]);
-      facade.lookUpAgain();
-      expect(again).toHaveBeenCalledOnce();
     });
 
     it('uploadsEnded waits until no upload runs in any field', async () => {

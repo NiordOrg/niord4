@@ -133,6 +133,16 @@ describe('unsavedChangesGuard (editor child routes)', () => {
     expect(resetWorkingState).toHaveBeenCalledTimes(1);
   });
 
+  it('keeps on Yes a message whose save ended while the question was open: it is stored', async () => {
+    const { resetWorkingState } = setup({ touched: true, stored: false, saveRunning: true });
+    const message = vi.spyOn(TestBed.inject(EditorFacade), 'message');
+
+    const passed = runChild('/editor');
+    message.mockReturnValue({ id: 'm-1', created: '2026-11-01T10:00:00Z' });
+    await expect(passed).resolves.toBe(true);
+    expect(resetWorkingState).not.toHaveBeenCalled();
+  });
+
   it('keeps the unstored message on No at the Start-screen prompt (the browser Back is cancelled)', async () => {
     const { confirmDiscard, resetWorkingState } = setup({
       bypass: false,
@@ -186,6 +196,58 @@ describe('unsavedChangesGuard (editor child routes)', () => {
     setup({ bypass: false, touched: true, confirmResult: false });
 
     await expect(runChild('/editor/copy/other-id')).resolves.toBe(false);
+  });
+});
+
+describe('unsavedChangesGuard on the way to a tab that shows another message', () => {
+  const tabs = ['/editor/status/other-id', '/editor/comments/other-id', '/editor/history/other-id'];
+
+  it.each(tabs)('asks before %s takes the place of a stored message with edits', async (url) => {
+    const { confirmDiscard } = setup({ touched: true, confirmResult: false });
+    await expect(runChild(url)).resolves.toBe(false);
+    expect(confirmDiscard).toHaveBeenCalledTimes(1);
+  });
+
+  it('asks before the browser goes Back from an unstored copy to the original', async () => {
+    const { confirmDiscard } = setup({
+      touched: true,
+      messageId: 'copy-id',
+      stored: false,
+      confirmResult: false,
+    });
+    await expect(runChild('/editor/status/other-id')).resolves.toBe(false);
+    expect(confirmDiscard).toHaveBeenCalledTimes(1);
+  });
+
+  it('asks also under its own id while the message is not stored: the page reads it anew', async () => {
+    const { confirmDiscard } = setup({ touched: true, stored: false, confirmResult: false });
+    await expect(runChild('/editor/status/m-1')).resolves.toBe(false);
+    expect(confirmDiscard).toHaveBeenCalledTimes(1);
+  });
+
+  it('asks about a half-typed comment, which goes with its message', async () => {
+    const { confirmDiscard } = setup({ commentDraft: true, confirmResult: false });
+    await expect(runChild('/editor/status/other-id')).resolves.toBe(false);
+    expect(confirmDiscard).toHaveBeenCalledTimes(1);
+  });
+
+  it('asks about a file on its way instead of waiting for it', async () => {
+    const { confirmDiscard } = setup({ uploading: true, confirmResult: false });
+    await expect(runChild('/editor/status/other-id')).resolves.toBe(false);
+    expect(confirmDiscard).toHaveBeenCalledExactlyOnceWith(QUESTION);
+  });
+
+  it('takes a query or a fragment as no part of the id', () => {
+    const { confirmDiscard } = setup({ touched: true });
+    expect(runChild('/editor/status/m-1?message=x')).toBe(true);
+    expect(runChild('/editor/history/m-1#top')).toBe(true);
+    expect(confirmDiscard).not.toHaveBeenCalled();
+  });
+
+  it('passes with nothing unsaved', () => {
+    const { confirmDiscard } = setup({ touched: false });
+    expect(runChild('/editor/status/other-id')).toBe(true);
+    expect(confirmDiscard).not.toHaveBeenCalled();
   });
 });
 

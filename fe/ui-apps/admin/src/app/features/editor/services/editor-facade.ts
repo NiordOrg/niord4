@@ -23,6 +23,7 @@ import {
   of,
   Subject,
   switchMap,
+  take,
   tap,
   throwError,
 } from 'rxjs';
@@ -50,6 +51,10 @@ import {
   type MessageType,
   type ReferenceType,
 } from '../../messages/models/message.model';
+import {
+  findWholeId,
+  type TypedMessageId,
+} from '../../messages/models/message-id-search-result.model';
 import type { AreaRef, CategoryRef } from '../../messages/models/messages-filter-params.model';
 import { AreasApiService } from '../../messages/services/api/areas-api.service';
 import { ChartsApiService } from '../../messages/services/api/charts-api.service';
@@ -60,7 +65,7 @@ import { attachmentEditRepoPath, isCurrentRevisionPath } from '../util/attachmen
 import { reindexStartCoordIndices } from '../util/coordinate-reindex.util';
 import { forceAllDayBounds } from '../util/event-date-bounds.util';
 import { applyAdjustment } from '../util/message-adjust.util';
-import { messageContentSignature } from '../util/message-change.util';
+import { canonicalKey, messageContentSignature } from '../util/message-change.util';
 import { mergeGeneratedPromulgation } from '../util/promulgation-merge.util';
 import { channelsWithoutText } from '../util/promulgation-text.util';
 import {
@@ -98,6 +103,8 @@ export interface SavedMessage {
   readonly channelsWithoutText: readonly string[];
   /** False when what the server derives from the last changes (the ID from the number) could not be had. */
   readonly adjusted: boolean;
+  /** The typed message IDs whose references were not stored, because no message has such an ID. */
+  readonly referencesLeftOut: readonly string[];
 }
 
 /** The server's answer to an adjust, with the options it was asked with. */
@@ -106,10 +113,17 @@ interface Adjustment {
   readonly options?: { inclPromulgations?: boolean };
 }
 
-/** The message IDs typed in a field whose look-up failed, and the call that looks them up again. */
-export interface LookUps {
-  readonly failed: Signal<readonly string[]>;
-  again(): void;
+/** What the editor keeps of a reference beside the message, in which only the ID of a message found is. */
+interface ReferenceState {
+  /** Tells the rows apart, also when they are moved. */
+  readonly key: number;
+  /** The text typed for the ID while that is no message's; it is never sent. */
+  readonly typed: TypedMessageId | null;
+}
+
+/** A reference of the working message, with what was typed for its ID. */
+export interface ReferenceRow extends ReferenceState {
+  readonly reference: MessageReference;
 }
 
 /** Trailing debounce (ms) for keystroke-driven adjust triggers (number / vicinity / subject). */
@@ -289,13 +303,44 @@ export class EditorFacade implements OnDestroy {
    * and a reload give the message a new edit folder, and a file that arrives in the old one is lost, so
    * Save and a change of tab wait, the status buttons are disabled, and leaving asks first.
    */
-  readonly uploading = computed<boolean>(() =>
-    [...this.uploads().values()].some((running) => running()),
+  readonly uploading = computed<boolean>(
+    () =>
+      [...this.uploads().values()].some((running) => running()) ||
+      this.referenceStates().some(({ key }) => this.lookUpsAgain().has(key)),
   );
 
-  private readonly lookUps = signal<LookUps | undefined>(undefined);
-  /** The typed message IDs of which it is not known whether there is such a message: their look-up failed. */
-  readonly failedLookUps = computed<readonly string[]>(() => this.lookUps()?.failed() ?? []);
+  /** One for each reference of the working message, in the same order. */
+  private readonly referenceStates = signal<readonly ReferenceState[]>([]);
+  private nextReferenceKey = 0;
+  /** The references whose typed ID a save has looked up again, until the answer. */
+  private readonly lookUpsAgain = signal<ReadonlySet<number>>(new Set());
+
+  /** The references as the References field shows them. */
+  readonly referenceRows = computed<readonly ReferenceRow[]>(() => {
+    const states = this.referenceStates();
+    return (this._message()?.references ?? []).map((reference, i) => ({ ...states[i], reference }));
+  });
+
+  /** The rows with a text that is no message's ID, or not known to be one. */
+  private readonly typedReferences = computed(() =>
+    this.referenceStates().flatMap(({ key, typed }) => {
+      const text = typed?.text.trim();
+      return typed && text ? [{ key, text, answer: typed.answer }] : [];
+    }),
+  );
+  /** Whether a typed message ID waits for its look-up to be answered. */
+  readonly awaitsLookUp = computed<boolean>(() =>
+    this.typedReferences().some(({ answer }) => answer === undefined),
+  );
+  /**
+   * The typed message IDs of which it is not known whether there is such a message: their look-up failed,
+   * or has no answer (yet).
+   */
+  readonly failedLookUps = computed<readonly string[]>(() =>
+    this.typedReferences()
+      .filter(({ answer }) => answer !== 'unknown')
+      .map(({ text }) => text),
+  );
 
   /** Whether one of them is a file. The references wait the same way for a typed message ID, which is no upload. */
   readonly uploadingFile = computed<boolean>(
@@ -689,6 +734,7 @@ export class EditorFacade implements OnDestroy {
       ...rehydrated,
       parts: this.reindexParts(ensureParts(rehydrated.parts)),
     };
+    this.referenceStates.set(this.referenceStatesFor(loaded, options?.dirty ?? false));
     this._message.set(loaded);
     this._loadedBaseline.set(deepFreeze(structuredClone(loaded)));
     this._dirty.set(options?.dirty ?? false);
@@ -726,6 +772,7 @@ export class EditorFacade implements OnDestroy {
   private dropMessage(): void {
     this.forgetAdjusts();
     this._message.set(undefined);
+    this.referenceStates.set([]);
     this._loadedBaseline.set(undefined);
     this._dirty.set(false);
     this._unstoredLoad.set(false);
@@ -854,7 +901,30 @@ export class EditorFacade implements OnDestroy {
   // Reference rows are structural state (add / delete / reorder / retype / autocomplete /
   // per-language description) mutated through these cohesive facade methods — never a second
   // form-model write path. Every mutation commits immutably and trips both latches; none adjust
-  // (references never feed the auto-generated title/source).
+  // (references never feed the auto-generated title/source). A text typed for an ID is no value until a
+  // message has that ID: it is kept beside the message, so that it outlives the Edit tab and Save on any
+  // tab knows of it, and is never sent.
+
+  private newReferenceState(): ReferenceState {
+    return { key: this.nextReferenceKey++, typed: null };
+  }
+
+  /**
+   * What to keep beside the references of a message that takes the held one's place. What was typed is
+   * given up with its message, and at a reload or a save. The template page gives the held message back
+   * unstored, as it was (Cancel) or as the server's copy with what the templates wrote (Execute): a
+   * reference that is the same in it keeps its text.
+   */
+  private referenceStatesFor(loaded: Message, unstored: boolean): ReferenceState[] {
+    const held = this._message();
+    const before = unstored && held?.id === loaded.id ? (held.references ?? []) : [];
+    const states = this.referenceStates();
+    return (loaded.references ?? []).map((reference, i) =>
+      i < before.length && canonicalKey(reference) === canonicalKey(before[i])
+        ? states[i]
+        : this.newReferenceState(),
+    );
+  }
 
   /**
    * Append a fresh reference (no target yet, plain `REFERENCE` relation, one empty description per
@@ -874,17 +944,18 @@ export class EditorFacade implements OnDestroy {
     };
     const references = [...(message.references ?? []), reference];
     this._message.set({ ...message, references });
+    this.referenceStates.update((states) => [...states, this.newReferenceState()]);
     this.markUserTouched();
     return references.length - 1;
   }
 
   /** Remove the reference at `index`. */
   removeReference(index: number): void {
-    this.commitReferences((references) => {
-      if (index < 0 || index >= references.length) {
+    this.rearrangeReferences((rows) => {
+      if (index < 0 || index >= rows.length) {
         return null;
       }
-      const next = [...references];
+      const next = [...rows];
       next.splice(index, 1);
       return next;
     });
@@ -892,17 +963,11 @@ export class EditorFacade implements OnDestroy {
 
   /** Move the reference from `from` to `to` (drag-reorder parity). */
   moveReference(from: number, to: number): void {
-    this.commitReferences((references) => {
-      if (
-        from < 0 ||
-        from >= references.length ||
-        to < 0 ||
-        to >= references.length ||
-        from === to
-      ) {
+    this.rearrangeReferences((rows) => {
+      if (from < 0 || from >= rows.length || to < 0 || to >= rows.length || from === to) {
         return null;
       }
-      const next = [...references];
+      const next = [...rows];
       const [moved] = next.splice(from, 1);
       next.splice(to, 0, moved);
       return next;
@@ -913,6 +978,16 @@ export class EditorFacade implements OnDestroy {
   setReferenceField(index: number, patch: { messageId?: string; type?: ReferenceType }): void {
     this.commitReferences((references) =>
       this.mapReferenceAt(references, index, (reference) => ({ ...reference, ...patch })),
+    );
+  }
+
+  /**
+   * Keep what was typed for a reference's ID, or null when that is an ID or empty by now. No edit of the
+   * message: the row and its ID are.
+   */
+  setReferenceTyped(index: number, typed: TypedMessageId | null): void {
+    this.referenceStates.update((states) =>
+      states.map((state, i) => (i === index ? { ...state, typed } : state)),
     );
   }
 
@@ -948,20 +1023,75 @@ export class EditorFacade implements OnDestroy {
       : [...existing, { lang, description }];
   }
 
-  /** Apply an immutable reference-array update (a null result = no-op) and trip the latches. */
+  /** Move or remove rows: what is kept beside the references follows them. */
+  private rearrangeReferences(rearrange: <T>(rows: readonly T[]) => T[] | null): void {
+    if (this.commitReferences(rearrange)) {
+      this.referenceStates.update((states) => rearrange(states) ?? states);
+    }
+  }
+
+  /**
+   * Apply an immutable reference-array update (a null result = no-op) and trip the latches. Returns
+   * whether it was applied.
+   */
   private commitReferences(
     update: (references: readonly MessageReference[]) => MessageReference[] | null,
-  ): void {
+  ): boolean {
     const message = this.editableTarget();
-    if (!message) {
-      return;
-    }
-    const next = update(message.references ?? []);
+    const next = message && update(message.references ?? []);
     if (!next) {
-      return;
+      return false;
     }
     this._message.set({ ...message, references: next });
     this.markUserTouched();
+    return true;
+  }
+
+  /**
+   * Look up again the typed message IDs of which it is not known whether there is such a message, whether
+   * their field is on the page or not; `uploading` holds while that runs. One that its field is looking up
+   * now is left to it.
+   */
+  lookUpAgain(): void {
+    const byField = this.uploadingIn('references');
+    for (const { key, text, answer } of this.typedReferences()) {
+      if (answer === 'failed' || (answer === undefined && !byField)) {
+        this.lookUp(key, text);
+      }
+    }
+  }
+
+  private lookUp(key: number, text: string): void {
+    // Row and text are looked for again at the answer: either can have changed by then.
+    const settle = (typed: TypedMessageId | null, messageId?: string) => {
+      const index = this.referenceStates().findIndex(
+        (state) => state.key === key && state.typed?.text.trim() === text,
+      );
+      if (index < 0) {
+        return;
+      }
+      if (messageId) {
+        this.setReferenceField(index, { messageId });
+      }
+      this.setReferenceTyped(index, typed);
+    };
+    settle({ text });
+    this.lookUpsAgain.update((keys) => new Set(keys).add(key));
+    this.api
+      .searchMessageIds(text, { includeText: false })
+      .pipe(
+        take(1),
+        finalize(() =>
+          this.lookUpsAgain.update((keys) => new Set([...keys].filter((other) => other !== key))),
+        ),
+      )
+      .subscribe({
+        next: (results) => {
+          const found = findWholeId(results, text);
+          settle(found ? null : { text, answer: 'unknown' }, found?.messageId);
+        },
+        error: () => settle({ text, answer: 'failed' }),
+      });
   }
 
   // ── Message-part value edits ─────────────────────────────────────────────────────
@@ -1187,19 +1317,6 @@ export class EditorFacade implements OnDestroy {
         next.delete(fieldId);
         return next;
       });
-  }
-
-  /** The field that looks typed message IDs up says so for as long as it is on the page, as above. */
-  trackLookUps(lookUps: LookUps): () => void {
-    this.lookUps.set(lookUps);
-    return () => this.lookUps.update((current) => (current === lookUps ? undefined : current));
-  }
-
-  /** Look up again the message IDs whose look-up failed; `uploading` holds while that runs. */
-  lookUpAgain(): void {
-    if (this.failedLookUps().length > 0) {
-      this.lookUps()?.again();
-    }
   }
 
   /** Whether an upload of this field runs: its row stays until then, as it carries the upload. */
@@ -1794,6 +1911,8 @@ export class EditorFacade implements OnDestroy {
     this.savingId.set(message.id);
     this.touchedSinceSave.set(false);
     this._saving.set(true);
+    // The server drops a reference without an ID, with its type and description.
+    const referencesLeftOut = this.typedReferences().map(({ text }) => text);
     return this.adjustedForSave(message).pipe(
       switchMap(({ message: sent, adjusted }) =>
         this.store(sent).pipe(
@@ -1816,6 +1935,7 @@ export class EditorFacade implements OnDestroy {
           open,
           channelsWithoutText: channelsWithoutText(sent.promulgations, reloaded.promulgations),
           adjusted,
+          referencesLeftOut,
         };
       }),
       finalize(() => {

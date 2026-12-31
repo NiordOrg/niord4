@@ -8,6 +8,9 @@ import { EditorFacade } from '../services/editor-facade';
 /** Editor routes whose activation REPLACES the working copy (edit / copy / template loads). */
 const REPLACING_URL = /^\/editor\/(edit|copy)(\/|$)/;
 
+/** The other tabs, with the id of the message they show. */
+const TAB_URL = /^\/editor\/(?:status|comments|history)\/([^/?;#]+)/;
+
 /** The editor's Start screen: the bare `/editor`, with or without a query or fragment. */
 const START_URL = /^\/editor\/?(?:[?#;]|$)/;
 
@@ -50,7 +53,8 @@ function holdsWork(facade: EditorFacade): boolean {
  * database does not hold (no `created`: a copy, a new message, a template's result) cannot be
  * reached again from Start — nothing links back to it — so going there asks first, the browser's
  * Back included; on Yes the working state is dropped, so neither the leave guard nor a later
- * Forward asks again for work that is gone.
+ * Forward asks again for work that is gone. A message whose save ended while the prompt was open is
+ * stored by then, and is kept like any other.
  *
  * Returns the prompt's answer, or undefined when the rule does not decide (the next URL is not
  * Start, nothing is unsaved, or the message is stored) and the calling guard goes on. `alsoHeld`:
@@ -66,7 +70,7 @@ export function confirmStartWithUnstoredMessage(
     return undefined;
   }
   return confirmLeave(facade, alsoHeld).then((discard) => {
-    if (discard) {
+    if (discard && !facade.message()?.created) {
       facade.resetWorkingState();
     }
     return discard;
@@ -78,9 +82,17 @@ export function confirmStartWithUnstoredMessage(
  * two cannot drift apart: whether going to `nextUrl` replaces the working copy. An edit-family
  * route (`/editor/edit*`, `/editor/copy*`) loads afresh — a copy always fetches a new copy — except
  * the Edit tab of the SAME message, whose same-id load dedupes onto the live working copy, edits
- * intact. It says nothing about unsaved changes; the calling guard checks those.
+ * intact. The Status, Comments and History tabs keep the working copy too, but only of the message in
+ * their address, and only when it is stored: with any other they read theirs in its place (the browser's
+ * Back from a copy to the original's Status tab). It says nothing about unsaved changes; the calling
+ * guard checks those.
  */
 export function replacesWorkingCopy(facade: EditorFacade, nextUrl: string): boolean {
+  const tabId = TAB_URL.exec(nextUrl)?.[1];
+  if (tabId !== undefined) {
+    const message = facade.message();
+    return tabId !== message?.id || !message.created;
+  }
   if (!REPLACING_URL.test(nextUrl)) {
     return false;
   }
@@ -89,9 +101,9 @@ export function replacesWorkingCopy(facade: EditorFacade, nextUrl: string): bool
 }
 
 /**
- * Child guard on the editor's child routes: blocks navigating to an edit-family route while
- * there are genuine user edits — that navigation replaces the shared working copy. Switching to
- * the status / comments / history tabs keeps the working copy alive, so it passes silently;
+ * Child guard on the editor's child routes: blocks a navigation that replaces the shared working
+ * copy ({@link replacesWorkingCopy}) while there are genuine user edits. Switching to the status /
+ * comments / history tabs of the same message keeps the working copy alive, so it passes silently;
  * leaving the editor entirely is {@link editorExitGuard}'s job (returning true here avoids a
  * double prompt). Keyed on `hasUnsavedChanges`: a touched edit whose content actually differs, or
  * a loaded message the database does not hold (a copy, a new message, a template's result), so

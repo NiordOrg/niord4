@@ -98,6 +98,7 @@ function setup(opts: { admin?: boolean; loadError?: number } = {}) {
   const router = {
     navigate: vi.fn(),
     url: '/editor/edit/m-1',
+    currentNavigation: () => null,
     events: of(),
     // The editor header's route-based <app-help-anchor> reads routerState.snapshot via HelpUrlService.
     routerState: { snapshot: { root: { data: {}, firstChild: null } } },

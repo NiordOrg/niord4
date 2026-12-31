@@ -1,4 +1,14 @@
-import { Component, computed, effect, inject, input, model, output, signal } from '@angular/core';
+import {
+  afterNextRender,
+  Component,
+  computed,
+  effect,
+  inject,
+  input,
+  model,
+  output,
+  signal,
+} from '@angular/core';
 import { FormValueControl } from '@angular/forms/signals';
 import { TranslocoPipe, TranslocoService } from '@jsverse/transloco';
 import { Observable, tap } from 'rxjs';
@@ -7,10 +17,12 @@ import { Icon } from '../../../../shared/icons/icon';
 import { Autocomplete } from '../../../../shared/forms/autocomplete/autocomplete';
 import { AutocompleteSearchField } from '../../../../shared/forms/autocomplete-search-field';
 import {
+  findWholeId,
   KNOWN_MATCH_TYPES,
   MATCH_TYPE_LABEL_KEYS,
   MessageIdMatchType,
   MessageIdSearchResult,
+  TypedMessageId,
 } from '../../models/message-id-search-result.model';
 import { KNOWN_MESSAGE_STATUSES, MessageStatus } from '../../models/message.model';
 import { MessagesApiService } from '../../services/api/messages-api.service';
@@ -53,47 +65,45 @@ export class MessageIdField
   /** Whether the value is drawn as a chip instead of in the search box. */
   readonly showAsChip = computed(() => !!this.value() && !this.allowTypedId());
 
-  /** What was typed last, and the value the field has for it: null while no message has that id. */
-  private readonly typed = signal<{ text: string; value: string | null } | null>(null);
-  /** The typed text the last answered search was for. */
-  private readonly searched = signal<string | null>(null);
+  /**
+   * The text in the box that is no value (yet), with what its look-up told; null when there is none. Bound
+   * both ways, so that whoever keeps the value can keep the text: a field that is given one shows it
+   * again, and looks it up again unless it is known that no message has the ID.
+   */
+  readonly typedId = model<TypedMessageId | null>(null);
+
+  /** The typed text that led to the value: the box keeps it until it is left. */
+  private readonly taken = signal<{ text: string; value: string } | null>(null);
   /** The typed text the last search was sent for. */
   private asked: string | null = null;
   private readonly left = signal(false);
 
   /** The box's text: what was typed, until the value is another than the one it led to. */
   protected readonly boxText = computed(() => {
-    const typed = this.typed();
     const value = this.value();
-    return typed && typed.value === value ? typed.text : (value ?? '');
+    if (value === null) {
+      return this.typedId()?.text ?? '';
+    }
+    const taken = this.taken();
+    return taken?.value === value ? taken.text : value;
   });
 
   /** The text in the box that is no value (yet); empty when there is none. */
-  readonly unresolvedText = computed(() =>
+  private readonly unresolvedText = computed(() =>
     this.allowTypedId() && this.value() === null ? this.boxText().trim() : '',
   );
 
-  /**
-   * Whether the typed text may still turn out to be an id: its search waits or runs. Until then it is no
-   * value, so whoever stores the value waits.
-   */
-  readonly lookingUp = computed(() => {
-    const text = this.unresolvedText();
-    return this.shouldSearch(text) && this.searched() !== text && !this.fetchError();
-  });
-
-  /** The typed text whose look-up failed, so that it is not known whether it is an id; empty when none. */
-  readonly failedText = computed(() => {
-    const text = this.unresolvedText();
-    return this.shouldSearch(text) && this.fetchError() ? text : '';
-  });
+  /** Whether the typed text may still turn out to be an id: its search waits or runs. */
+  private readonly lookingUp = computed(() => !!this.unresolvedText() && !this.typedId()?.answer);
 
   /** Why the text left in the box is no value: no message has that id, or the search failed. */
   protected readonly noteKey = computed(() => {
     if (!this.left() || !this.unresolvedText() || this.lookingUp()) {
       return null;
     }
-    return this.fetchError() ? 'common.fetchError' : 'editor.field.references.unknownId';
+    return this.typedId()?.answer === 'failed'
+      ? 'common.fetchError'
+      : 'editor.field.references.unknownId';
   });
 
   constructor() {
@@ -102,6 +112,18 @@ export class MessageIdField
     effect(() => {
       if (this.value() === null) {
         this.selectedStatus.set(null);
+      }
+    });
+    // A text kept from before was left in its box then.
+    afterNextRender(() => {
+      const text = this.unresolvedText();
+      if (!text) {
+        return;
+      }
+      this.left.set(true);
+      if (this.typedId()?.answer !== 'unknown') {
+        this.typedId.set({ text });
+        this.searchNow(text);
       }
     });
   }
@@ -119,9 +141,12 @@ export class MessageIdField
         includeText: !this.allowTypedId(),
       })
       .pipe(
-        tap((results) => {
-          this.searched.set(query);
-          this.takeWholeId(results);
+        tap({
+          next: (results) => {
+            this.takeWholeId(results);
+            this.answered(query, 'unknown');
+          },
+          error: () => this.answered(query, 'failed'),
         }),
       );
   }
@@ -152,10 +177,13 @@ export class MessageIdField
       return;
     }
     this.left.set(false);
-    this.searched.set(null);
     this.asked = null;
     this.fetchError.set(false);
-    this.typed.set({ text: query, value: null });
+    const text = query.trim();
+    // A text too short to be searched for is no ID.
+    this.typedId.set(
+      query ? { text: query, answer: this.shouldSearch(text) ? undefined : 'unknown' } : null,
+    );
     if (this.value() !== null) {
       this.value.set(null);
       this.selectedStatus.set(null);
@@ -163,7 +191,7 @@ export class MessageIdField
     }
     // The answers for a part of the id usually hold the whole one already: no need to wait then.
     this.takeWholeId(this.suggestions());
-    this.onSearch(query.trim());
+    this.onSearch(text);
   }
 
   /**
@@ -173,20 +201,11 @@ export class MessageIdField
   protected onLeave(): void {
     this.left.set(true);
     if (this.value() !== null) {
-      this.typed.set(null);
+      this.taken.set(null);
     } else if (this.lookingUp() && this.asked !== this.unresolvedText()) {
       this.searchNow(this.unresolvedText());
     }
     this.markTouched();
-  }
-
-  /** Asks once more for the text whose look-up failed. */
-  lookUpAgain(): void {
-    const text = this.failedText();
-    if (text) {
-      this.fetchError.set(false);
-      this.searchNow(text);
-    }
   }
 
   /** Primitive `(select)`: adopt the picked suggestion. */
@@ -196,7 +215,7 @@ export class MessageIdField
   }
 
   onSelect(result: MessageIdSearchResult): void {
-    this.typed.set(null);
+    this.forgetTyped();
     this.value.set(result.messageId);
     this.selectedStatus.set(this.toKnownStatus(result.status));
     this.touch.emit();
@@ -204,7 +223,7 @@ export class MessageIdField
   }
 
   onClear(): void {
-    this.typed.set(null);
+    this.forgetTyped();
     this.value.set(null);
     this.selectedStatus.set(null);
     this.touch.emit();
@@ -213,15 +232,28 @@ export class MessageIdField
 
   /** Makes the typed text the value when it is the whole id of one of the messages found. */
   private takeWholeId(results: readonly MessageIdSearchResult[]): void {
-    const typed = this.typed();
+    const typed = this.typedId();
     if (!typed || this.value() !== null) return;
-    const id = typed.text.trim().toLowerCase();
-    const result = results.find((candidate) => candidate.messageId.toLowerCase() === id);
+    const result = findWholeId(results, typed.text);
     if (!result) return;
-    this.typed.set({ text: typed.text, value: result.messageId });
+    this.taken.set({ text: typed.text, value: result.messageId });
+    this.typedId.set(null);
     this.value.set(result.messageId);
     this.selectedStatus.set(this.toKnownStatus(result.status));
     this.selectedResultChange.emit(result);
+  }
+
+  /** Notes what the look-up told of the text, if that is still the one in the box and no value. */
+  private answered(query: string, answer: 'unknown' | 'failed'): void {
+    const typed = this.typedId();
+    if (typed && this.unresolvedText() === query) {
+      this.typedId.set({ text: typed.text, answer });
+    }
+  }
+
+  private forgetTyped(): void {
+    this.taken.set(null);
+    this.typedId.set(null);
   }
 
   private toKnownStatus(raw: string | undefined): MessageStatus | null {

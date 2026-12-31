@@ -47,12 +47,12 @@ role (`EditorFacade.canCreate`).
 
 ### Guards
 
-| Guard                    | Where                                       | What it does                                                                                                                                                                                                                                                                                                                                    |
-| ------------------------ | ------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `editorExitGuard`        | the shell route                             | Confirms before leaving the editor entirely — the shell teardown drops the working copy. Tab switches never deactivate the parent, so it cannot fire inside the editor.                                                                                                                                                                         |
-| `unsavedChangesGuard`    | every child route except `execute-template` | Confirms when the _next_ URL is an edit-family route (`/editor/edit*`, `/editor/copy*`) that would **replace** the working copy, and when it is the Start screen while the message is not stored. Returning to the Edit tab of the same id passes silently (the load dedupes onto the live copy).                                               |
-| `templateSeedGuard`      | `/editor/edit`                              | Redirects to the Start screen when the transient seed store is empty (a reload or deep link) instead of surfacing a dead error panel. Back from the execution page to a new draft it was opened from (on the bare `/editor/edit`) re-seeds the store from the working copy instead.                                                             |
-| `templateExecutionGuard` | `/editor/execute-template`                  | Keys on the execution view's _own_ local dirtiness — the shared working copy is deliberately untouched until Execute — and applies the same Start-screen rule and the same replacing rule as `unsavedChangesGuard`: Back to a copy draft (`/editor/copy/:id`) or to another message's Edit tab asks while the working copy has unsaved changes. |
+| Guard                    | Where                                       | What it does                                                                                                                                                                                                                                                                                                                                                                                                                    |
+| ------------------------ | ------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `editorExitGuard`        | the shell route                             | Confirms before leaving the editor entirely — the shell teardown drops the working copy. Tab switches never deactivate the parent, so it cannot fire inside the editor.                                                                                                                                                                                                                                                         |
+| `unsavedChangesGuard`    | every child route except `execute-template` | Confirms when the _next_ URL would **replace** the working copy: an edit-family route (`/editor/edit*`, `/editor/copy*`), or the Status, Comments or History tab of another message, such as the browser's Back from a copy to the original's Status tab. Confirms too when it is the Start screen while the message is not stored. Every tab of the same stored message passes silently (the load dedupes onto the live copy). |
+| `templateSeedGuard`      | `/editor/edit`                              | Redirects to the Start screen when the transient seed store is empty (a reload or deep link) instead of surfacing a dead error panel. Back from the execution page to a new draft it was opened from (on the bare `/editor/edit`) re-seeds the store from the working copy instead.                                                                                                                                             |
+| `templateExecutionGuard` | `/editor/execute-template`                  | Keys on the execution view's _own_ local dirtiness — the shared working copy is deliberately untouched until Execute — and applies the same Start-screen rule and the same replacing rule as `unsavedChangesGuard`: Back to a copy draft (`/editor/copy/:id`) or to a tab of another message asks while the working copy has unsaved changes.                                                                                   |
 
 Both unsaved-changes guards key on `hasUnsavedChanges`, not on the dirty latch. Opening a copy, a
 template's result or a new message and leaving it unsaved asks before it is dropped; reverting an
@@ -74,14 +74,17 @@ question is about the message ID (`EditorFacade.uploadLeaveQuestion`).
 While the only thing unsaved is a save of the open message that is still running
 (`EditorFacade.onlySaveRunning`: nothing typed since it was sent, no upload, no half-typed comment), the
 question of the guards and of Clear says that the message is still being saved
-(`editor.header.saveLeaveConfirm`), because the save goes on after _Yes_.
+(`editor.header.saveLeaveConfirm`), because the save goes on after _Yes_. The save may end while the
+question is open. The header then starts no navigation of its own, which would end the one that waits for
+the answer: _Yes_ goes where the user was going, and only after _No_ does the address become that of the
+stored message (`EditorViewHeader.showStoredAddress`).
 
 Going to the Start screen (the browser's Back included) with edits on a stored message passes
 silently: opening the same message again dedupes onto the working copy, edits intact. A message the
 database does not hold (no `created`: a copy, a new message, a template's result) cannot be reached
 again from Start, so the guard of the page being left asks first, and on _Yes_ drops the working
 state (`resetWorkingState`), so neither the shell's leave guard nor a later Forward asks again for
-work that is gone. The rule is one helper (`confirmStartWithUnstoredMessage`), used by
+work that is gone. A message whose save ended while the question was open is stored by then, and is kept. The rule is one helper (`confirmStartWithUnstoredMessage`), used by
 `unsavedChangesGuard` and by `templateExecutionGuard`: Back from a new message made by Execute
 lands on the execution page, which finds its seed used and goes to Start, and that move asks too
 (one prompt, which also covers the page's own typed parameters).
@@ -417,7 +420,8 @@ renderer child component.
   valid).
 - Saving a `VERIFIED` message resets it to `DRAFT` server-side; the header confirms before saving.
 - After a save from an edit-family route the editor navigates to the canonical `/editor/edit/:id`
-  (the first save of a copy mints the real id). Saving from the Status / Comments / History tabs
+  (the first save of a copy mints the real id), unless another navigation is on its way (see
+  [Guards](#guards)). Saving from the Status / Comments / History tabs
   stays put.
 - While a save is in flight the edit form's pane is `inert` and `aria-busy`: the save sends the
   message as it stood at the click, adjusted, and then repopulates the form from the server's copy, so an edit
@@ -533,13 +537,22 @@ copy, whose row then has a blank `messageId`, which the backend drops at a save;
 typed text and says so once it is left. The search orders its short-id matches by length, the newest
 first among equally long ones, so a whole id is among the answers however many longer ones contain it.
 
+Such a text is kept by `EditorFacade`, beside the message and never in it (`referenceRows`: each
+reference with a key of its own and its typed text), so nothing that is sent carries it. It follows its
+row when that is moved or removed, outlives the Edit tab, and goes when another message, a reload or a
+save replaces the references. The template page gives the same message back, unstored: after its Cancel
+or Execute a reference that has the same place and content as before keeps its text, and one that a
+template wrote or changed has none. Back on the Edit tab the box shows it again and looks it up again, unless
+the search has told that no message has the ID.
+
 Until the search has answered, a typed whole id is not in the working copy. The look-up starts at once
 when the box is left, and the field registers it with `EditorFacade.trackUploads`, so Save, a change of
-tab and the status buttons wait for it as for an upload; the header's chip names files only. A save
-that drops a row with such a text says which in a toast (`editor.field.references.leftOut`). That is said
-only of a text the search has answered: Save asks again for one whose look-up failed
-(`EditorFacade.lookUpAgain`), and when it fails again it saves nothing and names the text
-(`editor.field.references.lookUpFailed`).
+tab and the status buttons wait for it as for an upload; the header's chip names files only. Save, on any
+tab, asks again for a text whose look-up failed (`EditorFacade.lookUpAgain`, which asks itself, as the
+field may not be on the page), and when it fails again it saves nothing and names the text
+(`editor.field.references.lookUpFailed`). A save drops a row whose text the search knows no message for:
+`save()` reports such texts as `referencesLeftOut`, and the header names them once the message is saved
+(`editor.field.references.leftOut`), not when the save fails, as the row is still there then.
 
 A reference's ID opens the message it points to in the details dialog the editor shell hosts, on the
 Status tab, in the read-only Edit tab, in the live preview and in the example message of the template

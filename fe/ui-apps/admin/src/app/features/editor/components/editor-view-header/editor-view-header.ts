@@ -1,7 +1,17 @@
 import { HttpErrorResponse } from '@angular/common/http';
-import { Component, computed, inject, signal } from '@angular/core';
-import { Router } from '@angular/router';
+import { Component, computed, DestroyRef, inject, signal } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import {
+  type Event as RouterEvent,
+  NavigationCancel,
+  NavigationCancellationCode,
+  NavigationEnd,
+  NavigationError,
+  NavigationSkipped,
+  Router,
+} from '@angular/router';
 import { TranslocoPipe, TranslocoService } from '@jsverse/transloco';
+import { delay, filter, take } from 'rxjs';
 
 import { problemDetail } from '../../../../shared/api/problem-detail';
 import { Icon } from '../../../../shared/icons/icon';
@@ -16,6 +26,19 @@ import type { Message } from '../../../messages/models/message.model';
 import { MessageDescService } from '../../services/message-desc.service';
 import { MessageNoticeService } from '../../services/message-notice.service';
 import { EditorFacade } from '../../services/editor-facade';
+
+/** The editor addresses that load by their own, and are left for the stored message's after a save. */
+const EDIT_FAMILY_URL = /^\/editor\/(edit|copy)(\/|$)/;
+
+/** Whether a router event ends its navigation, whatever came of it. */
+function endsNavigation(event: RouterEvent): boolean {
+  return (
+    event instanceof NavigationEnd ||
+    event instanceof NavigationCancel ||
+    event instanceof NavigationSkipped ||
+    event instanceof NavigationError
+  );
+}
 
 /**
  * Shared editor header (back-to-list + title + save-status chip + clear + save), reused across
@@ -115,6 +138,7 @@ export class EditorViewHeader {
   private readonly transloco = inject(TranslocoService);
   private readonly notify = inject(NotificationService);
   private readonly notices = inject(MessageNoticeService);
+  private readonly destroyRef = inject(DestroyRef);
   protected readonly facade = inject(EditorFacade);
 
   /** Reload targets the server-side message — hidden for never-saved copy/template drafts. */
@@ -245,8 +269,13 @@ export class EditorViewHeader {
     const saving = this.facade.message();
     const stillShown = this.facade.watchShown();
     this.facade.save().subscribe({
-      next: ({ message, open, channelsWithoutText, adjusted }) => {
+      next: ({ message, open, channelsWithoutText, adjusted, referencesLeftOut }) => {
         this.notices.tell('success', message, open, 'editor.save.success');
+        if (referencesLeftOut.length) {
+          this.notices.tell('warn', message, open, 'editor.field.references.leftOut', {
+            ids: referencesLeftOut.join(', '),
+          });
+        }
         if (channelsWithoutText.length) {
           this.notices.tell('warn', message, open, 'editor.save.channelsWithoutText', {
             channels: channelsWithoutText.join(', '),
@@ -261,9 +290,7 @@ export class EditorViewHeader {
         // A save from an edit-family route lands on the canonical edit URL (a first save of a
         // copy/template mints the real id). Saving from the status / comments / history tabs
         // stays put — their :id is already the saved id, and switching tabs would be jarring.
-        if (/^\/editor\/(edit|copy)(\/|$)/.test(this.router.url)) {
-          void this.router.navigate(['/editor/edit', message.id]);
-        }
+        this.showStoredAddress(message.id);
       },
       error: (error: unknown) => {
         // The backend refused the token, or the token could not be renewed and the save was not sent.
@@ -283,6 +310,50 @@ export class EditorViewHeader {
         }
       },
     });
+  }
+
+  /**
+   * Go to the address of the message just stored. Not while another navigation is on its way: it may wait
+   * for the answer to "the message is still being saved, go on?", and a new one would end it, so that Yes
+   * went nowhere. Then the address follows only if that one leaves the editor where it is.
+   */
+  private showStoredAddress(id: string): void {
+    if (!EDIT_FAMILY_URL.test(this.router.url)) {
+      return;
+    }
+    if (!this.router.currentNavigation()) {
+      void this.router.navigate(['/editor/edit', id]);
+      return;
+    }
+    if (this.destroyRef.destroyed) {
+      return;
+    }
+    this.router.events
+      .pipe(
+        filter((event) => endsNavigation(event) && !this.undoneByHistory(event)),
+        // The router lets go of a navigation only after its last event.
+        delay(0),
+        filter(() => !this.router.currentNavigation()),
+        take(1),
+        takeUntilDestroyed(this.destroyRef),
+      )
+      .subscribe(() => {
+        if (this.facade.message()?.id === id && EDIT_FAMILY_URL.test(this.router.url)) {
+          void this.router.navigate(['/editor/edit', id]);
+        }
+      });
+  }
+
+  /**
+   * A refused Back or Forward: the router moves the browser's history back to the page shown, which comes
+   * as a navigation of its own. An address set before that would be written over the wrong entry.
+   */
+  private undoneByHistory(event: RouterEvent): boolean {
+    return (
+      event instanceof NavigationCancel &&
+      event.code === NavigationCancellationCode.GuardRejected &&
+      this.router.currentNavigation()?.trigger === 'popstate'
+    );
   }
 
   /**

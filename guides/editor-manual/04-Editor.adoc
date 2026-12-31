@@ -265,7 +265,8 @@ changes are saved.
 Your changes are kept when you switch between the four tabs. If a file is still uploading, the tab
 changes when the upload has ended. If you leave the editor, or open
 another message in it, while there are unsaved changes, Niord asks whether to leave without
-saving. A new message, a copy or the result of a template that you have not saved yet counts, even
+saving. So it does when the browser's Back button would bring another message back, such as the original
+of a copy. A new message, a copy or the result of a template that you have not saved yet counts, even
 when you have not changed a field. Closing the browser tab asks too. Niord also asks while a file is still uploading, because the file is
 not added if you go on; so do *Clear* and the Reload button. The same goes for a message ID you have typed in the
 _References_ field, while Niord still looks it up.
@@ -377,8 +378,9 @@ Click *Add reference* to add a row. In each row:
 * *Message ID*: the short ID or the UID of the other message. As you type, matching messages are
   suggested; choose one, or type the whole ID. A part of an ID, such as "NM-470" for "NM-470-26", or
   the ID of a message Niord does not find, is not a reference: when you leave the field, a line in
-  red under it says so, and the row is left out when you save the message. A notice then names the
-  text that was left out. If you click *Save* while Niord is still looking for the ID, it saves when
+  red under it says so, and the row is left out when you save the message. When the message is saved, a
+  notice names the text that was left out. Until then the text stays in its row, also when you move the row,
+  switch to another tab or run a template on the message. If you click *Save* while Niord is still looking for the ID, it saves when
   the answer has come. If the ID could not be looked up, because the connection was broken, *Save* looks it
   up again. If that fails too, nothing is saved, and a notice names the ID: try again, or clear the ID.
 * The type of the reference: _(reference)_, _(repetition)_, _(repetition with new time)_,

@@ -1,5 +1,6 @@
 import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
+import { Router } from '@angular/router';
 import { type Observable, of, Subject, throwError } from 'rxjs';
 import { describe, expect, it, vi } from 'vitest';
 
@@ -12,9 +13,11 @@ import { provideTestTransloco } from '../../../../../shared/testing/transloco-te
 import type { Message } from '../../../../messages/models/message.model';
 import { MessageDetailsDialogService } from '../../../../messages/services/message-details-dialog.service';
 import { MessagesApiService } from '../../../../messages/services/api/messages-api.service';
+import { LastMessagesViewService } from '../../../../messages/services/last-messages-view.service';
 import { EditorFacade } from '../../../services/editor-facade';
 import { EditorFieldsService } from '../../../services/editor-fields.service';
 import { TemplateMessageStore } from '../../../services/template-message-store';
+import { EditorViewHeader } from '../../editor-view-header/editor-view-header';
 import { ReferencesFieldEditor } from './references-field-editor';
 
 // Reaches the component's protected event handlers (the facade-delegation wiring under test).
@@ -28,7 +31,10 @@ interface RefsHandle {
 }
 
 function setup() {
-  const auth = { hasRole: (role: string) => signal(role === 'editor') };
+  const auth = {
+    hasRole: (role: string) => signal(role === 'editor'),
+    authFallback: signal(undefined),
+  };
   const domain = {
     sessionDomain: signal({ domainId: 'd', messageSeries: [] }),
     supportsMainType: () => signal(true),
@@ -65,6 +71,18 @@ function setup() {
       },
       { provide: MessageDetailsDialogService, useValue: dialog },
       { provide: LanguageService, useValue: language },
+      // For the editor's header, which the tests of a save from another tab open.
+      { provide: LastMessagesViewService, useValue: { lastUrl: () => '/messages' } },
+      {
+        provide: Router,
+        useValue: {
+          url: '/editor/status/m',
+          navigate: vi.fn(),
+          currentNavigation: () => null,
+          events: of(),
+          routerState: { snapshot: { root: { data: {}, firstChild: null } } },
+        },
+      },
     ],
   });
 
@@ -256,16 +274,15 @@ describe('ReferencesFieldEditor', () => {
       });
 
       it('waits for nothing when the text is no ID, and says which reference is left out', async () => {
-        const { fixture, facade, notify, leave, answer } = await typedOnly('NW-470');
+        const { facade, api, leave, answer } = await typedOnly('NW-470');
         await leave();
         answer.next([FOUND]);
         expect(facade.uploading()).toBe(false);
 
-        facade.save().subscribe();
-        await fixture.whenStable();
-        expect(notify.warn).toHaveBeenCalledExactlyOnceWith('editor.field.references.leftOut', {
-          ids: 'NW-470',
-        });
+        api.saveMessage.mockImplementation((message: Message) => of(message));
+        const told: unknown[] = [];
+        facade.save().subscribe((saved) => told.push(saved));
+        expect(told).toMatchObject([{ referencesLeftOut: ['NW-470'] }]);
       });
 
       it('looks an ID up again whose look-up failed, and saves the reference', async () => {
@@ -281,11 +298,11 @@ describe('ReferencesFieldEditor', () => {
         facade.lookUpAgain();
         expect(api.searchMessageIds).toHaveBeenCalledTimes(1);
         expect(facade.uploading()).toBe(true);
-        expect(facade.failedLookUps()).toEqual([]);
 
         again.next([FOUND] as never[]);
         await fixture.whenStable();
         expect(facade.uploading()).toBe(false);
+        expect(facade.failedLookUps()).toEqual([]);
         expect(stored()).toBe('NW-470-26');
         facade.save().subscribe();
         await fixture.whenStable();
@@ -319,6 +336,208 @@ describe('ReferencesFieldEditor', () => {
         box.dispatchEvent(new Event('input'));
         await fixture.whenStable();
         expect(facade.uploading()).toBe(true);
+      });
+    });
+
+    describe('and a change of tab', () => {
+      const KNOWN = { messageId: 'NW-100-26', type: 'REFERENCE' as const };
+
+      /**
+       * The text typed and answered, the Edit tab left, and the header of another tab opened. With
+       * `stay` the Edit tab stays, as when the save is made there.
+       */
+      async function typedAndLeft(text: string, answer: Observable<unknown[]>, stay = false) {
+        const context = await typing(answer);
+        context.facade.patchMessage({
+          mainType: 'NW',
+          type: 'LOCAL_WARNING',
+          messageSeries: { seriesId: 's' },
+        });
+        context.facade.setReferenceDesc(0, 'en', 'see this');
+        await context.type(text);
+        await context.leave();
+        if (!stay) {
+          context.fixture.destroy();
+        }
+        const header = TestBed.createComponent(EditorViewHeader);
+        header.autoDetectChanges();
+        await header.whenStable();
+        context.api.searchMessageIds.mockClear();
+        const save = async () => {
+          (header.nativeElement as HTMLElement)
+            .querySelector<HTMLButtonElement>('.btn-primary')!
+            .click();
+          await header.whenStable();
+        };
+        return { ...context, header, save };
+      }
+
+      it('Save on the other tab looks an ID up again whose look-up failed, and saves it', async () => {
+        const { api, save, notify } = await typedAndLeft(
+          'NW-470-26',
+          throwError(() => new Error('down')),
+        );
+        api.searchMessageIds.mockReturnValue(of([FOUND]) as Observable<never[]>);
+        await save();
+        expect(api.searchMessageIds).toHaveBeenCalledExactlyOnceWith(
+          'NW-470-26',
+          expect.objectContaining({ includeText: false }),
+        );
+        expect(api.saveMessage).toHaveBeenCalledTimes(1);
+        expect(api.saveMessage.mock.calls[0][0].references).toMatchObject([
+          { messageId: 'NW-470-26', type: 'CANCELLATION', descs: [{ description: 'see this' }] },
+        ]);
+        expect(notify.warn).not.toHaveBeenCalled();
+      });
+
+      it('Save on the other tab saves nothing when the look-up fails again, and names the ID', async () => {
+        const { api, save, notify } = await typedAndLeft(
+          'NW-470-26',
+          throwError(() => new Error('down')),
+        );
+        await save();
+        expect(api.saveMessage).not.toHaveBeenCalled();
+        expect(notify.error).toHaveBeenCalledExactlyOnceWith(
+          'editor.field.references.lookUpFailed',
+          { ids: 'NW-470-26' },
+        );
+      });
+
+      it('Save on the other tab waits for the answer', async () => {
+        const { api, save, facade, header } = await typedAndLeft(
+          'NW-470-26',
+          throwError(() => new Error('down')),
+        );
+        const answer = new Subject<never[]>();
+        api.searchMessageIds.mockReturnValue(answer);
+        await save();
+        expect(facade.uploading()).toBe(true);
+        expect(api.saveMessage).not.toHaveBeenCalled();
+
+        answer.next([FOUND] as never[]);
+        answer.complete();
+        await header.whenStable();
+        expect(api.saveMessage).toHaveBeenCalledTimes(1);
+      });
+
+      it('Save on the other tab names an ID that no message has', async () => {
+        const { api, save, notify } = await typedAndLeft('NW-470', of([FOUND]));
+        await save();
+        expect(api.searchMessageIds).not.toHaveBeenCalled();
+        expect(api.saveMessage).toHaveBeenCalledTimes(1);
+        expect(notify.warn).toHaveBeenCalledExactlyOnceWith('editor.field.references.leftOut', {
+          ids: 'NW-470',
+        });
+      });
+
+      it.each([true, false])(
+        'names an ID as left out once the message is saved, not when the save fails (Edit tab: %s)',
+        async (stay) => {
+          const { api, save, notify } = await typedAndLeft('NW-470', of([FOUND]), stay);
+          api.saveMessage.mockReturnValueOnce(throwError(() => new Error('refused')));
+          await save();
+          expect(notify.error).toHaveBeenCalledTimes(1);
+          expect(notify.warn).not.toHaveBeenCalled();
+
+          await save();
+          expect(notify.warn).toHaveBeenCalledExactlyOnceWith('editor.field.references.leftOut', {
+            ids: 'NW-470',
+          });
+        },
+      );
+
+      it.each([
+        { answered: 'with a failure', text: 'NW-470-26', fails: true, asked: 1 },
+        { answered: 'that there is none', text: 'NW-470', fails: false, asked: 0 },
+      ])('the text is in the box again on the Edit tab, answered $answered', async (way) => {
+        const { api } = await typedAndLeft(
+          way.text,
+          way.fails ? throwError(() => new Error('down')) : of([FOUND]),
+        );
+        const again = TestBed.createComponent(ReferencesFieldEditor);
+        again.autoDetectChanges();
+        await again.whenStable();
+        const el = again.nativeElement as HTMLElement;
+        expect(el.querySelector<HTMLInputElement>('app-message-id-field input')!.value).toBe(
+          way.text,
+        );
+        expect(el.querySelector('app-message-id-field [role="alert"]')?.textContent).toContain(
+          way.fails ? 'common.fetchError' : 'editor.field.references.unknownId',
+        );
+        // What is not known is asked for again at once; what is known is not.
+        expect(api.searchMessageIds).toHaveBeenCalledTimes(way.asked);
+      });
+
+      it('the text is given up with the message', async () => {
+        const { facade } = await typedAndLeft(
+          'NW-470-26',
+          throwError(() => new Error('down')),
+        );
+        facade.applyLoaded({ ...draft, references: [KNOWN, { messageId: '' }] });
+        expect(facade.failedLookUps()).toEqual([]);
+      });
+    });
+
+    describe('and its row', () => {
+      async function twoRows() {
+        const context = await typing(of([FOUND]));
+        const { facade, fixture, type, leave } = context;
+        facade.addReference();
+        facade.setReferenceField(1, { type: 'UPDATE' });
+        await fixture.whenStable();
+        await type('NW-470');
+        await leave();
+        const boxes = () =>
+          [
+            ...(fixture.nativeElement as HTMLElement).querySelectorAll<HTMLInputElement>(
+              'app-message-id-field input',
+            ),
+          ].map((input) => input.value);
+        const types = () => facade.message()?.references?.map((reference) => reference.type);
+        return { ...context, boxes, types };
+      }
+
+      it('the text goes with the row when that is moved', async () => {
+        const { fixture, facade, handle, boxes, types } = await twoRows();
+        facade.setReferenceField(1, { messageId: 'NW-100-26' });
+        await fixture.whenStable();
+        handle.onDrop({ previousIndex: 0, currentIndex: 1 });
+        await fixture.whenStable();
+        expect(types()).toEqual(['UPDATE', 'CANCELLATION']);
+        expect(boxes()).toEqual(['NW-100-26', 'NW-470']);
+      });
+
+      it('the text goes when the row is removed, and the next row keeps its own', async () => {
+        const { fixture, handle, boxes, types } = await twoRows();
+        const second = (fixture.nativeElement as HTMLElement).querySelectorAll<HTMLInputElement>(
+          'app-message-id-field input',
+        )[1];
+        second.value = 'NW-99';
+        second.dispatchEvent(new Event('input'));
+        await fixture.whenStable();
+        handle.remove(0);
+        await fixture.whenStable();
+        expect(types()).toEqual(['UPDATE']);
+        expect(boxes()).toEqual(['NW-99']);
+      });
+
+      it('a late answer fills the row the ID was typed in, wherever that is by now', async () => {
+        const { fixture, facade, api, box, handle, types } = await twoRows();
+        const answer = new Subject<never[]>();
+        api.searchMessageIds.mockReturnValue(answer);
+        box.value = 'NW-470-26';
+        box.dispatchEvent(new Event('input'));
+        // The answers for the part held the whole ID, so it is taken at once; cut it to ask anew.
+        box.value = 'NW-470-2';
+        box.dispatchEvent(new Event('input'));
+        box.dispatchEvent(new Event('blur'));
+        await vi.waitFor(() => expect(api.searchMessageIds).toHaveBeenCalled());
+        handle.onDrop({ previousIndex: 0, currentIndex: 1 });
+        TestBed.tick();
+        answer.next([{ ...FOUND, messageId: 'NW-470-2' }] as never[]);
+        await fixture.whenStable();
+        expect(types()).toEqual(['UPDATE', 'CANCELLATION']);
+        expect(facade.message()?.references?.map((r) => r.messageId)).toEqual(['', 'NW-470-2']);
       });
     });
 

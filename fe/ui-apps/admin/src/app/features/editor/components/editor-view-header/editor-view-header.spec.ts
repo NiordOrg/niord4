@@ -66,11 +66,13 @@ class StubFacade {
       open: boolean;
       channelsWithoutText: string[];
       adjusted: boolean;
+      referencesLeftOut: string[];
     }>({
       message: { id: 'm-1' },
       open: true,
       channelsWithoutText: [],
       adjusted: true,
+      referencesLeftOut: [],
     }),
   );
   /** The session was lost: the shell shows its guest banner. */
@@ -91,6 +93,7 @@ function setup(opts: { helpSection?: string } = {}) {
     navigate: vi.fn(),
     navigateByUrl: vi.fn(),
     url: '/editor/edit/m-1',
+    currentNavigation: () => null,
     // The header now hosts a route-based <app-help-anchor>, whose HelpUrlService reads these.
     events: of(),
     routerState: {
@@ -273,6 +276,7 @@ describe('EditorViewHeader', () => {
         open: false,
         channelsWithoutText: [],
         adjusted: true,
+        referencesLeftOut: [],
       }),
     );
     facade.userTouchedState.set(true);
@@ -342,7 +346,13 @@ describe('EditorViewHeader', () => {
     const warn = vi.spyOn(TestBed.inject(NotificationService), 'warn');
     const press = async (open: boolean, channelsWithoutText: string[]) => {
       facade.save.mockReturnValueOnce(
-        of({ message: { id: 'm-1', shortId: 'NW-1' }, open, channelsWithoutText, adjusted: true }),
+        of({
+          message: { id: 'm-1', shortId: 'NW-1' },
+          open,
+          channelsWithoutText,
+          adjusted: true,
+          referencesLeftOut: [],
+        }),
       );
       (fixture.nativeElement as HTMLElement)
         .querySelector<HTMLButtonElement>('.btn-primary')!
@@ -369,7 +379,13 @@ describe('EditorViewHeader', () => {
     const { fixture, facade } = setup();
     const warn = vi.spyOn(TestBed.inject(NotificationService), 'warn');
     facade.save.mockReturnValueOnce(
-      of({ message: { id: 'm-1' }, open: true, channelsWithoutText: [], adjusted: false }),
+      of({
+        message: { id: 'm-1' },
+        open: true,
+        channelsWithoutText: [],
+        adjusted: false,
+        referencesLeftOut: [],
+      }),
     );
     facade.userTouchedState.set(true);
     await fixture.whenStable();
