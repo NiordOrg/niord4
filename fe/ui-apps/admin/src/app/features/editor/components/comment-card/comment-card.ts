@@ -1,4 +1,4 @@
-import { Component, computed, inject, input, output, signal } from '@angular/core';
+import { Component, computed, inject, input, output, signal, viewChild } from '@angular/core';
 import { TranslocoPipe } from '@jsverse/transloco';
 
 import { MessageHtmlSanitizer } from '@niord/html/message-html-sanitizer';
@@ -9,6 +9,12 @@ import { RelativeTimePipe } from '../../../../shared/pipes/relative-time.pipe';
 import type { MessageComment } from '../../../messages/models/message-comment.model';
 import { CommentEditor } from '../comment-editor/comment-editor';
 
+/** A reply or an edit to store. The host calls `answered` when the server has answered. */
+export interface CommentCardSave {
+  readonly comment: MessageComment;
+  readonly answered: (saved: boolean) => void;
+}
+
 /** The card's inline-editor state: collapsed, a fresh reply, or editing this comment in place. */
 type Expansion = 'none' | 'reply' | 'edit';
 
@@ -17,8 +23,8 @@ type Expansion = 'none' | 'reply' | 'edit';
  * acknowledged / unacknowledged status chip, the sanitized body, and an actions row
  * (Acknowledge / Edit / Reply). Reply and Edit each expand a rich-text {@link CommentEditor}
  * inside the card — Reply composes a new comment (no id ⇒ create), Edit rebinds this comment
- * (id present ⇒ update). The card collapses itself the instant its editor saves, so a reused
- * instance (same id across a list reload) never keeps a stale draft open.
+ * (id present ⇒ update). The editor stays open, its Save locked, until the host reports the answer:
+ * a stored comment collapses it, unless more was typed meanwhile, and a refused one leaves the text.
  */
 @Component({
   selector: 'app-comment-card',
@@ -85,11 +91,21 @@ type Expansion = 'none' | 'reply' | 'edit';
             </button>
           }
           @if (canEdit()) {
-            <button type="button" class="link-button is-subtle" (click)="toggle('edit')">
+            <button
+              type="button"
+              class="link-button is-subtle disabled:cursor-default disabled:opacity-50"
+              [disabled]="sending()"
+              (click)="toggle('edit')"
+            >
               {{ 'editor.comments.edit' | transloco }}
             </button>
           }
-          <button type="button" class="link-button is-subtle" (click)="toggle('reply')">
+          <button
+            type="button"
+            class="link-button is-subtle disabled:cursor-default disabled:opacity-50"
+            [disabled]="sending()"
+            (click)="toggle('reply')"
+          >
             {{ 'editor.comments.reply' | transloco }}
           </button>
         </div>
@@ -101,6 +117,7 @@ type Expansion = 'none' | 'reply' | 'edit';
             <app-comment-editor
               [comment]="editorComment()"
               [newComment]="expanded() === 'reply'"
+              [sending]="sending()"
               (save)="onSave($event)"
               (acknowledge)="acknowledge.emit()"
             />
@@ -119,9 +136,13 @@ export class CommentCard {
   readonly canEdit = input(false);
 
   readonly acknowledge = output<void>();
-  readonly save = output<MessageComment>();
+  readonly save = output<CommentCardSave>();
+
+  private readonly editor = viewChild(CommentEditor);
 
   protected readonly expanded = signal<Expansion>('none');
+  /** This card's reply or edit is on its way: not sent again, and its editor not closed or swapped. */
+  protected readonly sending = signal(false);
   /** Stable blank bound to the editor in reply mode (a fresh, id-less comment ⇒ create). */
   private readonly blankReply: MessageComment = { comment: '' };
   /**
@@ -152,10 +173,20 @@ export class CommentCard {
   }
 
   protected onSave(comment: MessageComment): void {
-    // Collapse before emitting so a list reload that reuses this instance (tracked by id) can't
-    // leave the editor open on a just-saved draft.
-    this.expanded.set('none');
-    this.save.emit(comment);
+    // The editor's own lock follows with the next render; a second press may come before it.
+    if (this.sending()) {
+      return;
+    }
+    this.sending.set(true);
+    this.save.emit({
+      comment,
+      answered: (saved) => {
+        this.sending.set(false);
+        if (saved && !this.editor()?.typedOn()) {
+          this.expanded.set('none');
+        }
+      },
+    });
   }
 }
 

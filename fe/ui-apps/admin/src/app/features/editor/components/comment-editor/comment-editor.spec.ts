@@ -224,6 +224,23 @@ describe('CommentEditor', () => {
     expect(handle.saveDisabled()).toBe(true);
   });
 
+  it('locks Save while the host sends, and tells whether more was typed since', async () => {
+    const { fixture, handle } = await setup({ comment: '' }, { newComment: true });
+    const editor = fixture.componentInstance;
+    const internals = editor as unknown as FormInternals & { onSave(): void };
+    internals.form.comment().value.set('<p>typed</p>');
+    internals.onSave();
+    expect(editor.typedOn()).toBe(false);
+
+    fixture.componentRef.setInput('sending', true);
+    expect(handle.saveDisabled()).toBe(true);
+
+    internals.form.comment().value.set('<p>typed and more</p>');
+    expect(editor.typedOn()).toBe(true);
+    fixture.componentRef.setInput('sending', false);
+    expect(handle.saveDisabled()).toBe(false);
+  });
+
   it('keeps Save disabled after populating a bare-text body TipTap re-wraps (baseline reads the field value)', async () => {
     const { handle, rte } = await setup({ id: 'a', comment: 'legacy plain body' });
 

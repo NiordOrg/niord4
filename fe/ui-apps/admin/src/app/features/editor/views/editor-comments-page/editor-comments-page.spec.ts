@@ -1,4 +1,4 @@
-import { signal } from '@angular/core';
+import { signal, type DebugElement } from '@angular/core';
 import { type ComponentFixture, TestBed } from '@angular/core/testing';
 import { HttpErrorResponse, provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
@@ -18,6 +18,7 @@ import { DomainService } from '../../../../core/domain/services/domain.service';
 import type { MessageComment } from '../../../messages/models/message-comment.model';
 import type { Message } from '../../../messages/models/message.model';
 import { MessagesApiService } from '../../../messages/services/api/messages-api.service';
+import { CommentCard } from '../../components/comment-card/comment-card';
 import { CommentEditor } from '../../components/comment-editor/comment-editor';
 import { TemplateMessageStore } from '../../services/template-message-store';
 import { EditorCommentsStore } from '../../services/editor-comments.store';
@@ -25,11 +26,10 @@ import { EditorFacade } from '../../services/editor-facade';
 import { EditorCommentsPage } from './editor-comments-page';
 
 interface CommentsHandle {
-  save(comment: MessageComment, options?: { resetCompose?: boolean }): void;
+  save(comment: MessageComment, answered?: (saved: boolean) => void): void;
   saveCompose(comment: MessageComment): void;
   acknowledge(comment: MessageComment): void;
   canEdit(comment: MessageComment): boolean;
-  composeSeed(): MessageComment;
 }
 
 const message: Message = {
@@ -254,10 +254,10 @@ describe('EditorCommentsPage comment rendering', () => {
 
 describe('EditorCommentsPage compose-draft survival', () => {
   it('a reply/edit save from a card reloads the thread WITHOUT wiping the compose draft', async () => {
-    const { view, fixture, httpMock } = await setup({
+    const { view, store, fixture, httpMock } = await setup({
       comments: [{ id: 'a', comment: 'x', user: 'U', created: 't' }],
     });
-    const draftBefore = view.composeSeed();
+    const draftBefore = store.composeSeed();
 
     // A reply emitted by a card (id-less ⇒ create), NOT the compose card.
     view.save({ comment: 'reply text' });
@@ -268,13 +268,13 @@ describe('EditorCommentsPage compose-draft survival', () => {
     await settle();
 
     // Same seed reference ⇒ the compose editor was not repopulated (draft preserved).
-    expect(view.composeSeed()).toBe(draftBefore);
+    expect(store.composeSeed()).toBe(draftBefore);
     expect(fixture.componentInstance).toBeTruthy();
   });
 
   it('posting from the compose card clears its draft', async () => {
-    const { view, httpMock } = await setup({ comments: [] });
-    const draftBefore = view.composeSeed();
+    const { view, store, httpMock } = await setup({ comments: [] });
+    const draftBefore = store.composeSeed();
 
     view.saveCompose({ comment: 'new comment' });
     await settle();
@@ -284,8 +284,8 @@ describe('EditorCommentsPage compose-draft survival', () => {
     await settle();
 
     // A FRESH seed object ⇒ the compose editor repopulates blank.
-    expect(view.composeSeed()).not.toBe(draftBefore);
-    expect(view.composeSeed()).toEqual({ comment: '' });
+    expect(store.composeSeed()).not.toBe(draftBefore);
+    expect(store.composeSeed()).toEqual({ comment: '' });
   });
 });
 
@@ -354,12 +354,12 @@ describe('EditorCommentsPage compose draft kept on the store', () => {
     facade.applyLoaded({ ...message, id: 'm-2' });
     await settle();
     store.setComposeDraft({ comment: 'for the second', emailAddresses: [] });
-    const seed = view.composeSeed();
+    const seed = store.composeSeed();
 
     answer.next({ id: 'c', comment: 'new comment' });
     await settle();
     expect(store.composeDraft()?.comment).toBe('for the second');
-    expect(view.composeSeed()).toBe(seed);
+    expect(store.composeSeed()).toBe(seed);
   });
 
   it('a failed post keeps the kept draft', async () => {
@@ -421,4 +421,196 @@ describe('EditorCommentsPage load error panel', () => {
     expect(query(fixture, 'editor-load-retry')).not.toBeNull();
     expect(query(fixture, 'editor-load-to-start')).toBeNull();
   });
+});
+
+describe('EditorCommentsPage while a comment is being sent', () => {
+  interface EditorInternals {
+    form: CommentEditor['form'];
+    formModel(): { comment: string; emailAddresses: readonly string[] };
+  }
+
+  const thread: MessageComment[] = [{ id: 'a', comment: 'first', user: 'U', ownComment: true }];
+
+  function editors(fixture: ComponentFixture<unknown>): DebugElement[] {
+    return fixture.debugElement.queryAll(By.directive(CommentEditor));
+  }
+
+  /** The bottom "Add comment" editor: the last one on the page. */
+  function compose(fixture: ComponentFixture<unknown>): DebugElement {
+    return editors(fixture).at(-1)!;
+  }
+
+  function button(root: DebugElement, label: string): HTMLButtonElement {
+    const found = Array.from(
+      (root.nativeElement as HTMLElement).querySelectorAll<HTMLButtonElement>('button'),
+    ).find((candidate) => candidate.textContent?.trim() === label);
+    if (!found) {
+      throw new Error(`no button "${label}"`);
+    }
+    return found;
+  }
+
+  async function type(editor: DebugElement, text: string): Promise<void> {
+    (editor.componentInstance as EditorInternals).form.comment().value.set(text);
+    await settle();
+  }
+
+  function textOf(editor: DebugElement): string {
+    return (editor.componentInstance as EditorInternals).formModel().comment;
+  }
+
+  /** Open the first card's inline editor and return it. */
+  async function openInline(
+    fixture: ComponentFixture<unknown>,
+    label: string,
+  ): Promise<DebugElement> {
+    button(fixture.debugElement.query(By.directive(CommentCard)), label).click();
+    await settle();
+    expect(editors(fixture)).toHaveLength(2);
+    return editors(fixture)[0];
+  }
+
+  it('sends one comment for a double click, and offers the button again after the answer', async () => {
+    const { fixture, api } = await setup({ comments: [] });
+    const answer = new Subject<MessageComment>();
+    api.createComment.mockReturnValue(answer);
+    await type(compose(fixture), '<p>once</p>');
+    const post = button(compose(fixture), 'editor.comments.postComment');
+
+    post.click();
+    post.click();
+    await settle();
+    expect(api.createComment).toHaveBeenCalledTimes(1);
+    expect(post.disabled).toBe(true);
+
+    answer.next({ id: 'n', comment: '<p>once</p>' });
+    await settle();
+    expect(textOf(compose(fixture))).toBe('');
+    await type(compose(fixture), '<p>next</p>');
+    expect(post.disabled).toBe(false);
+  });
+
+  it('keeps what is typed while the comment is sent', async () => {
+    const { fixture, api, store } = await setup({ comments: [] });
+    const answer = new Subject<MessageComment>();
+    api.createComment.mockReturnValue(answer);
+    await type(compose(fixture), '<p>one</p>');
+    button(compose(fixture), 'editor.comments.postComment').click();
+
+    await type(compose(fixture), '<p>one and more</p>');
+    answer.next({ id: 'n', comment: '<p>one</p>' });
+    await settle();
+
+    expect(textOf(compose(fixture))).toBe('<p>one and more</p>');
+    expect(store.composeDraft()?.comment).toBe('<p>one and more</p>');
+    expect(button(compose(fixture), 'editor.comments.postComment').disabled).toBe(false);
+  });
+
+  it('keeps the text and offers the button again when the comment is refused', async () => {
+    const { fixture, api } = await setup({ comments: [] });
+    const answer = new Subject<MessageComment>();
+    api.createComment.mockReturnValue(answer);
+    await type(compose(fixture), '<p>one</p>');
+    button(compose(fixture), 'editor.comments.postComment').click();
+    await settle();
+
+    answer.error(new HttpErrorResponse({ status: 500 }));
+    await settle();
+
+    expect(textOf(compose(fixture))).toBe('<p>one</p>');
+    expect(button(compose(fixture), 'editor.comments.postComment').disabled).toBe(false);
+  });
+
+  it('does not offer a comment again on a return to the tab before its answer', async () => {
+    const { fixture, api } = await setup({ comments: [] });
+    const answer = new Subject<MessageComment>();
+    api.createComment.mockReturnValue(answer);
+    await type(compose(fixture), '<p>once</p>');
+    button(compose(fixture), 'editor.comments.postComment').click();
+
+    fixture.destroy();
+    const again = TestBed.createComponent(EditorCommentsPage);
+    again.autoDetectChanges();
+    await settle();
+    expect(button(compose(again), 'editor.comments.postComment').disabled).toBe(true);
+
+    answer.next({ id: 'n', comment: '<p>once</p>' });
+    await settle();
+    expect(textOf(compose(again))).toBe('');
+  });
+
+  it('a comment on its way does not hold up a comment on another message', async () => {
+    const { fixture, api, facade } = await setup({ comments: [] });
+    api.createComment.mockReturnValue(new Subject<MessageComment>());
+    await type(compose(fixture), '<p>first message</p>');
+    button(compose(fixture), 'editor.comments.postComment').click();
+
+    facade.applyLoaded({ ...message, id: 'm-2' });
+    await settle();
+    await type(compose(fixture), '<p>second message</p>');
+    button(compose(fixture), 'editor.comments.postComment').click();
+
+    expect(api.createComment).toHaveBeenCalledTimes(2);
+    expect(api.createComment.mock.calls[1][0]).toBe('m-2');
+  });
+
+  for (const { action, save, call } of [
+    {
+      action: 'editor.comments.reply',
+      save: 'editor.comments.postComment',
+      call: 'createComment',
+    },
+    { action: 'editor.comments.edit', save: 'editor.comments.save', call: 'updateComment' },
+  ] as const) {
+    it(`${action}: stays open until the answer, is sent once, and closes when it is saved`, async () => {
+      const { fixture, api } = await setup({ comments: thread });
+      const answer = new Subject<MessageComment>();
+      api[call].mockReturnValue(answer);
+      const inline = await openInline(fixture, action);
+      await type(inline, '<p>typed</p>');
+
+      button(inline, save).click();
+      button(inline, save).click();
+      await settle();
+      expect(api[call]).toHaveBeenCalledTimes(1);
+      expect(editors(fixture)).toHaveLength(2);
+      expect(button(inline, save).disabled).toBe(true);
+
+      answer.next({ id: 'n', comment: '<p>typed</p>' });
+      await settle();
+      expect(editors(fixture)).toHaveLength(1);
+    });
+
+    it(`${action}: keeps the typed text when it is refused`, async () => {
+      const { fixture, api } = await setup({ comments: thread });
+      api[call].mockReturnValue(throwError(() => new HttpErrorResponse({ status: 500 })));
+      const inline = await openInline(fixture, action);
+      await type(inline, '<p>typed</p>');
+
+      button(inline, save).click();
+      await settle();
+
+      expect(editors(fixture)).toHaveLength(2);
+      expect(textOf(editors(fixture)[0])).toBe('<p>typed</p>');
+      expect(button(editors(fixture)[0], save).disabled).toBe(false);
+    });
+
+    it(`${action}: keeps what is typed while it is sent`, async () => {
+      const { fixture, api } = await setup({ comments: thread });
+      const answer = new Subject<MessageComment>();
+      api[call].mockReturnValue(answer);
+      const inline = await openInline(fixture, action);
+      await type(inline, '<p>typed</p>');
+      button(inline, save).click();
+      await settle();
+
+      await type(inline, '<p>typed and more</p>');
+      answer.next({ id: 'n', comment: '<p>typed</p>' });
+      await settle();
+
+      expect(editors(fixture)).toHaveLength(2);
+      expect(textOf(editors(fixture)[0])).toBe('<p>typed and more</p>');
+      expect(button(editors(fixture)[0], save).disabled).toBe(false);
+    });
+  }
 });
