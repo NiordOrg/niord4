@@ -273,3 +273,11 @@ export function isSystemMessage(message: Message | undefined): boolean {
 export function isCancellationWarning(message: Message | undefined): boolean {
   return message?.kind === 'CANCELLATION';
 }
+
+/**
+ * Whether verifying or publishing `message` deserves a warning about its area: a navigational warning
+ * without one is missing from public lists shown by region. Nothing is refused for it.
+ */
+export function isWarningWithoutArea(message: Message | undefined): boolean {
+  return message?.mainType === 'NW' && !message.areas?.length;
+}

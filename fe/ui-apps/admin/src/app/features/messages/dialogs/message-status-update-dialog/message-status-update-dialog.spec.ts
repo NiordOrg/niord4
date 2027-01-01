@@ -9,12 +9,13 @@ import { TranslocoService } from '@jsverse/transloco';
 import { APP_CONFIG } from '../../../../core/config/app-config.token';
 import { LocaleFormatService } from '../../../../core/main-shell/services/locale-format.service';
 import { NotificationService } from '../../../../core/notifications/notification.service';
-import { ConfirmService } from '../../../../shared/services/confirm.service';
+import { ConfirmService, type ConfirmOptions } from '../../../../shared/services/confirm.service';
 import { provideTestTransloco } from '../../../../shared/testing/transloco-testing';
 import { MessageDescriptionService } from '../../services/message-description.service';
 import { MessageListFacade } from '../../services/message-list.facade';
 import { MessageSelectionService } from '../../services/message-selection.service';
 import { MessagesApiService } from '../../services/api/messages-api.service';
+import { TagsApiService } from '../../services/api/tags-api.service';
 import { MessageStatusUpdateDialog } from './message-status-update-dialog';
 import type { Message, MessageStatus } from '../../models/message.model';
 
@@ -36,6 +37,8 @@ interface SetupOptions {
   readonly updateFailure?: unknown;
   /** What the server holds, by id, when the dialog reads the messages again. */
   readonly now?: Readonly<Record<string, Message | null>>;
+  /** What the search of a tag answers, when the dialog reads rows that came without their details. */
+  readonly tagged?: Observable<{ data: readonly Message[]; total: number }>;
 }
 
 interface DialogAccess {
@@ -72,7 +75,17 @@ function setup(opts: SetupOptions = {}) {
     }
     return opts.updateError ? throwError(() => new Error('boom')) : of(UPDATED);
   });
-  const api = { updateStatuses, getMessageAllLanguages } as unknown as MessagesApiService;
+  const searchMessages = vi.fn<MessagesApiService['searchMessages']>(
+    () => opts.tagged ?? of({ data: [], total: 0 }),
+  );
+  const api = {
+    updateStatuses,
+    getMessageAllLanguages,
+    searchMessages,
+  } as unknown as MessagesApiService;
+  const createTempMessageTag = vi.fn<(ids: readonly string[]) => Observable<{ tagId: string }>>(
+    () => of({ tagId: 'temp-1' }),
+  );
 
   const refresh = vi.fn();
   const list = { refresh } as unknown as MessageListFacade;
@@ -94,6 +107,7 @@ function setup(opts: SetupOptions = {}) {
       provideHttpClient(),
       provideHttpClientTesting(),
       { provide: MessagesApiService, useValue: api },
+      { provide: TagsApiService, useValue: { createTempMessageTag } },
       { provide: MessageListFacade, useValue: list },
       { provide: MessageSelectionService, useValue: selection },
       { provide: NotificationService, useValue: notifications },
@@ -115,9 +129,9 @@ function setup(opts: SetupOptions = {}) {
   // `confirmNeutral` so `save()` resolves synchronously (the mounted <app-confirm>
   // is never rendered in this spec — the request-bus is driven directly).
   const confirmService = fixture.debugElement.injector.get(ConfirmService);
-  const confirmNeutral = vi.fn();
+  const confirmNeutral = vi.fn<(options: ConfirmOptions) => void>();
   vi.spyOn(confirmService, 'confirmNeutral').mockImplementation((options) => {
-    confirmNeutral();
+    confirmNeutral(options);
     options.accept?.();
   });
   const comp = fixture.componentInstance;
@@ -128,6 +142,8 @@ function setup(opts: SetupOptions = {}) {
     access: comp as unknown as DialogAccess,
     updateStatuses,
     getMessageAllLanguages,
+    searchMessages,
+    createTempMessageTag,
     refresh,
     applyStatusUpdates,
     success,
@@ -306,6 +322,149 @@ describe('MessageStatusUpdateDialog — the cancellation-warning note', () => {
     TestBed.tick();
     await fixture.whenStable();
     expect(note(fixture)).toBeNull();
+  });
+});
+
+describe('MessageStatusUpdateDialog — navigational warnings without an area', () => {
+  const warning = 'messages.statusUpdate.noAreaWarning';
+  const area = { id: 1 } as NonNullable<Message['areas']>[number];
+  /** A row of a list or table search, which carries its details. */
+  const listed = (id: string, status: MessageStatus, extra: Partial<Message> = {}): Message =>
+    titled(id, status, { mainType: 'NW', created: PAST, ...extra });
+  /** A row of the map's search, which carries neither areas nor any other detail. */
+  const mapped = (id: string, status: MessageStatus, extra: Partial<Message> = {}): Message =>
+    titled(id, status, { mainType: 'NW', ...extra });
+
+  it('names those set to Verified or Published, by ID or else title, and refuses nothing', () => {
+    const { comp, access, confirmNeutral, updateStatuses, createTempMessageTag } = setup();
+    comp.open([
+      listed('a', 'DRAFT'),
+      listed('b', 'VERIFIED', { shortId: 'NW-002-26', areas: [] }),
+      listed('c', 'DRAFT', { shortId: 'NW-003-26', areas: [area] }),
+      listed('d', 'DRAFT', { shortId: 'NM-004-26', mainType: 'NM' }),
+    ]);
+    access.setTarget('a', 'VERIFIED');
+    access.setTarget('b', 'PUBLISHED');
+    access.setTarget('c', 'VERIFIED');
+    access.setTarget('d', 'VERIFIED');
+
+    access.save();
+
+    expect(confirmNeutral.mock.lastCall![0].warning).toBe(warning);
+    expect(confirmNeutral.mock.lastCall![0].details).toEqual(['Title', 'NW-002-26']);
+    expect(updateStatuses).toHaveBeenCalledTimes(1);
+    expect(updateStatuses.mock.lastCall).toEqual([
+      [
+        { messageId: 'a', status: 'VERIFIED' },
+        { messageId: 'b', status: 'PUBLISHED' },
+        { messageId: 'c', status: 'VERIFIED' },
+        { messageId: 'd', status: 'VERIFIED' },
+      ],
+    ]);
+    expect(createTempMessageTag).not.toHaveBeenCalled();
+  });
+
+  it('says nothing for another change, for a row left as it is, or when all have an area', () => {
+    const { comp, access, confirmNeutral } = setup();
+    comp.open([
+      listed('a', 'DRAFT'),
+      listed('b', 'VERIFIED'),
+      listed('c', 'PUBLISHED'),
+      listed('d', 'DRAFT'),
+      listed('e', 'DRAFT', { areas: [area] }),
+    ]);
+    access.setTarget('a', 'DELETED');
+    access.setTarget('b', 'DRAFT');
+    access.setTarget('c', 'CANCELLED');
+    access.setTarget('e', 'VERIFIED');
+
+    access.save();
+
+    expect(confirmNeutral.mock.lastCall![0].warning).toBeUndefined();
+    expect(confirmNeutral.mock.lastCall![0].details).toBeUndefined();
+  });
+
+  it('reads the areas of rows that came from the map in one search, and names those without', () => {
+    const tagged = of({
+      data: [listed('a', 'DRAFT', { areas: [area] }), listed('b', 'DRAFT')],
+      total: 2,
+    });
+    const s = setup({ tagged });
+    s.comp.open([
+      mapped('a', 'DRAFT', { shortId: 'NW-001-26' }),
+      mapped('b', 'DRAFT', { shortId: 'NW-002-26' }),
+      mapped('c', 'DRAFT', { mainType: 'NM' }),
+      mapped('d', 'DRAFT'),
+    ]);
+    s.access.setTarget('a', 'VERIFIED');
+    s.access.setTarget('b', 'VERIFIED');
+    s.access.setTarget('c', 'VERIFIED');
+
+    s.access.save();
+
+    expect(s.createTempMessageTag.mock.calls).toEqual([[['a', 'b']]]);
+    expect(s.searchMessages).toHaveBeenCalledTimes(1);
+    expect(s.searchMessages.mock.lastCall![0]).toBe('tag=temp-1');
+    expect(s.getMessageAllLanguages).not.toHaveBeenCalled();
+    expect(s.confirmNeutral).toHaveBeenCalledTimes(1);
+    expect(s.confirmNeutral.mock.lastCall![0].details).toEqual(['NW-002-26']);
+    expect(s.updateStatuses).toHaveBeenCalledTimes(1);
+  });
+
+  it('reads every page of the search when there are more rows than one page holds', () => {
+    const s = setup();
+    const rows = Array.from({ length: 1001 }, (_, i) => mapped(`m${i}`, 'DRAFT'));
+    s.comp.open(rows);
+    s.access.applyBulk({ from: 'DRAFT', to: 'VERIFIED' });
+
+    s.access.save();
+
+    expect(s.searchMessages.mock.calls.map((call) => call[1])).toEqual([0, 1]);
+  });
+
+  it('does not ask again for a row the search does not find', () => {
+    const s = setup();
+    s.comp.open([mapped('a', 'DRAFT')]);
+    s.access.setTarget('a', 'VERIFIED');
+
+    s.access.save();
+
+    expect(s.createTempMessageTag).toHaveBeenCalledTimes(1);
+    expect(s.confirmNeutral.mock.lastCall![0].warning).toBeUndefined();
+  });
+
+  it('asks nothing and changes nothing when the areas cannot be read, and can be tried again', () => {
+    const s = setup({ tagged: throwError(() => new Error('down')) });
+    s.comp.open([mapped('a', 'DRAFT')]);
+    s.access.setTarget('a', 'VERIFIED');
+
+    s.access.save();
+
+    expect(s.notifyError).toHaveBeenCalledWith('messages.statusUpdate.toast.error');
+    expect(s.confirmNeutral).not.toHaveBeenCalled();
+    expect(s.updateStatuses).not.toHaveBeenCalled();
+    expect(s.access.visible()).toBe(true);
+    expect(s.access.saving()).toBe(false);
+    expect(s.access.targets().get('a')).toBe('VERIFIED');
+
+    s.access.save();
+    expect(s.createTempMessageTag).toHaveBeenCalledTimes(2);
+  });
+
+  it('asks nothing when the dialog was closed while the areas were read', () => {
+    const answer = new Subject<{ data: readonly Message[]; total: number }>();
+    const s = setup({ tagged: answer });
+    s.comp.open([mapped('a', 'DRAFT')]);
+    s.access.setTarget('a', 'VERIFIED');
+    s.access.save();
+    expect(s.access.saving()).toBe(true);
+
+    s.access.close();
+    answer.next({ data: [listed('a', 'DRAFT')], total: 1 });
+    answer.complete();
+
+    expect(s.confirmNeutral).not.toHaveBeenCalled();
+    expect(s.updateStatuses).not.toHaveBeenCalled();
   });
 });
 

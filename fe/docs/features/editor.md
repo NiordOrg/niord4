@@ -476,7 +476,7 @@ DRAFT ──▶ VERIFIED ──▶ PUBLISHED ──▶ CANCELLED
 - **A navigational warning without an area** is verified and published like any other, but a public site
   that lists by region does not list it. The confirms of both actions, on the Status page and above the live
   preview, warn about it (`isWarningWithoutArea`, `editor.status.noAreaWarning`); nothing is refused. The
-  bulk dialog of the messages area does not warn.
+  confirm of the bulk dialog of the messages area names such warnings by the same rule.
 - **Un-verify** (`VERIFIED → DRAFT`) is exposed only by the preview stepper's clickable Draft node;
   the Status panel has no such button.
 - **Cascade-cancel:** publishing offers to also cancel the `PUBLISHED` messages this one references

@@ -782,7 +782,10 @@ _Current status_. For each, pick the _New status_ among the changes its status a
 
 _Cancelled_, _Expired_ and _Deleted_ messages cannot change status and are left out. To make the
 same change for every message it fits, pick it in _Change all statuses_, for example _Draft →
-Verified_. Click _Update_ and confirm to change the statuses.
+Verified_. Click _Update_ and confirm to change the statuses. When navigational warnings that are to
+become _Verified_ or _Published_ have no area, the question warns about it and lists them, each by its
+ID, or by its title when it has no ID. You can still confirm: such a warning is only
+<<message-without-area,missing from public lists that are shown by region>>.
 
 The statuses change together or not at all. If one of the changes is refused, for example because
 another editor changed that message after you opened the dialog, no status is changed, a message

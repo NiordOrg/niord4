@@ -9,12 +9,12 @@ import { ConfirmService } from '../../../../shared/services/confirm.service';
 import { StatusClassPipe } from '../../../../shared/pipes/status-class.pipe';
 import {
   isSystemMessage,
+  isWarningWithoutArea,
   type Message,
   type MessageStatus,
 } from '../../../messages/models/message.model';
 import { EditorFacade } from '../../services/editor-facade';
 import { MessageStatusService } from '../../services/message-status.service';
-import { isWarningWithoutArea } from '../../util/message-publish-validation.util';
 import { CancelConfirmDialog } from '../cancel-confirm-dialog/cancel-confirm-dialog';
 import { PublishConfirmDialog } from '../publish-confirm-dialog/publish-confirm-dialog';
 import { LocaleDatePipe } from '../../../../shared/pipes/locale-date.pipe';

@@ -63,11 +63,3 @@ export function canPublish(message: Message): PublishValidation {
 function hasNonEmptyTitle(message: Message): boolean {
   return (message.descs ?? []).some((desc) => (desc.title?.trim().length ?? 0) > 0);
 }
-
-/**
- * Whether verifying or publishing `message` deserves a warning about its area: a navigational warning
- * without one is missing from public lists shown by region. Nothing is refused for it.
- */
-export function isWarningWithoutArea(message: Message | undefined): boolean {
-  return message?.mainType === 'NW' && !message.areas?.length;
-}

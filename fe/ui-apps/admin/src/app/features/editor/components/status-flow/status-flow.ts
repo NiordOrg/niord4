@@ -7,10 +7,13 @@ import { NotificationService } from '../../../../core/notifications/notification
 import { Confirm } from '../../../../shared/components/confirm/confirm';
 import { ConfirmService } from '../../../../shared/services/confirm.service';
 import { Icon } from '../../../../shared/icons/icon';
-import type { Message, MessageStatus } from '../../../messages/models/message.model';
+import {
+  isWarningWithoutArea,
+  type Message,
+  type MessageStatus,
+} from '../../../messages/models/message.model';
 import { EditorFacade } from '../../services/editor-facade';
 import { MessageStatusService } from '../../services/message-status.service';
-import { isWarningWithoutArea } from '../../util/message-publish-validation.util';
 import { PublishConfirmDialog } from '../publish-confirm-dialog/publish-confirm-dialog';
 import { LocaleDatePipe } from '../../../../shared/pipes/locale-date.pipe';
 

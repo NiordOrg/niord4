@@ -686,6 +686,12 @@ row's target drops the backend's mark. When a row of an NW message is set to Can
 notes that cancelling a navigational warning in a series that numbers its messages itself publishes a
 cancellation warning; a list row does not carry the numbering, so the note states the rule.
 
+The confirm names the navigational warnings without an area that are set to Verified or Published
+(`isWarningWithoutArea`, the editor's own rule; `messages.statusUpdate.noAreaWarning`), and refuses nothing.
+A row selected on the map carries no areas, because the map's search leaves the details out: for those rows
+the dialog first makes one temporary tag and searches it, never one read per message. When that read fails it
+toasts the failure, changes nothing and keeps the choices.
+
 **Compare** (exactly two selected, no login required) opens a two-message surface: two id pickers
 (deleted messages selectable) feeding two independent loads, rendered side by side through the same
 details renderer at a chosen content language, as an HTML word diff, or as a structured data diff. Side

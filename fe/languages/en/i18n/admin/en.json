@@ -3737,6 +3737,7 @@
       },
       "noChange": "No change",
       "cancellationWarningNote": "Cancelling a navigational warning in a series that numbers its messages itself also publishes a cancellation warning for it. Cancelling a cancellation warning publishes nothing more.",
+      "noAreaWarning": "Navigational warnings without an area will be missing from public lists that are shown by region:",
       "reason": {
         "noTitle": "No title",
         "mandatoryOff": "Mandatory channel off: {{types}}",

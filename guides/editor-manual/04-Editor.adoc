@@ -994,7 +994,7 @@ included. Other editors can edit drafts and verified messages only.
 A navigational warning without an area can be verified and published, but it is missing from public lists
 that are shown by region. The question before you verify it, and the one before you publish it, therefore
 warn that the message has no area. The _Update Statuses_ dialog of the Messages page
-(<<update-selection-status-action>>) does not warn.
+(<<update-selection-status-action>>) names such warnings in the question it asks.
 
 A published message keeps its ID and a title. When a save would empty the ID, or the title in every
 language, nothing is saved, and Niord says why: "A published message must keep its ID" or "A published
