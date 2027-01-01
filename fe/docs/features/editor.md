@@ -473,6 +473,13 @@ DRAFT ──▶ VERIFIED ──▶ PUBLISHED ──▶ CANCELLED
   title in some language, and every `MANDATORY`-requirement promulgation set to promulgate. The
   failure toast lists exactly what is missing; of a channel that lacks its text too it says so
   (`promulgationsWithoutText`), since ticking it alone would not survive the save.
+- **Verify and Publish name every ticked channel without a text**, mandatory or not, in the same confirms
+  and with the save's own line (`editor.save.channelsWithoutText`); nothing is refused for it. The actions
+  wait for the save, which unticks such a channel, so `EditorFacade.channelsWithoutText` keeps what
+  the saves of the open message left out, through later saves and the reload after a status change. A name
+  goes when the message comes back with the channel stored, or without the channel; all go when another
+  message is opened or the editor is left. It adds a channel that is stored ticked with nothing to send.
+  NAVTEX with a transmitter ticked and SafetyNET with an area are stored and not named.
 - **A navigational warning without an area** is verified and published like any other, but a public site
   that lists by region does not list it. The confirms of both actions, on the Status page and above the live
   preview, warn about it (`isWarningWithoutArea`, `editor.status.noAreaWarning`); nothing is refused. The

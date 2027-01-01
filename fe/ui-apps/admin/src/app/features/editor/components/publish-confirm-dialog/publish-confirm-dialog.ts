@@ -10,7 +10,8 @@ import type { Message } from '../../../messages/models/message.model';
 /**
  * Publish confirmation. The cascade-cancel checkbox is offered ONLY when referenced PUBLISHED
  * messages exist; `confirmed` carries whether to also cancel them. Checkbox state is dialog-local
- * and reset each time the dialog opens. `withoutArea` adds the warning that the message has no area.
+ * and reset each time the dialog opens. `withoutArea` adds the warning that the message has no area,
+ * `channelsWithoutText` the one that names the channels that are not stored.
  */
 @Component({
   selector: 'app-publish-confirm-dialog',
@@ -30,6 +31,16 @@ import type { Message } from '../../../messages/models/message.model';
         <p class="message message-warn mt-4">
           <app-icon name="lucideTriangleAlert" class="message-icon" />
           <span>{{ 'editor.status.noAreaWarning' | transloco }}</span>
+        </p>
+      }
+
+      @if (channelsWithoutText().length) {
+        <p class="message message-warn mt-4">
+          <app-icon name="lucideTriangleAlert" class="message-icon" />
+          <span>{{
+            'editor.save.channelsWithoutText'
+              | transloco: { channels: channelsWithoutText().join(', ') }
+          }}</span>
         </p>
       }
 
@@ -71,6 +82,7 @@ export class PublishConfirmDialog {
   readonly visible = model(false);
   readonly referencedMessages = input<readonly Message[]>([]);
   readonly withoutArea = input(false);
+  readonly channelsWithoutText = input<readonly string[]>([]);
   readonly confirmed = output<boolean>();
 
   protected readonly cancelReferenced = signal(false);

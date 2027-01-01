@@ -26,6 +26,8 @@ interface SetupOptions {
   readonly autoCancellationWarning?: boolean;
   readonly publishDateFrom?: string;
   readonly areas?: Message['areas'];
+  /** The facade's `channelsWithoutText`: the ticked channels that are not stored. */
+  readonly channels?: readonly string[];
   readonly isEditor?: boolean;
   /** The sticky latch: set by any edit, even one undone since. */
   readonly dirty?: boolean;
@@ -52,6 +54,7 @@ async function setup(opts: SetupOptions = {}) {
     dirty: signal(opts.dirty ?? false),
     hasUnsavedChanges: signal(opts.unsaved ?? false),
     uploading: signal(false),
+    channelsWithoutText: signal(opts.channels ?? []),
     message,
   };
 
@@ -390,5 +393,37 @@ describe('StatusActionPanel — a warning without an area', () => {
     const dialog = document.querySelector('.dialog-panel');
     expect(dialog).not.toBeNull();
     expect(dialog!.textContent!.includes(warning)).toBe(expected);
+  });
+});
+
+describe('StatusActionPanel — a ticked channel without a text', () => {
+  const notStored = 'editor.save.channelsWithoutText';
+  const noArea = 'editor.status.noAreaWarning';
+
+  it.each<[readonly string[], Message['mainType'], string | undefined]>([
+    [['Audio'], 'NM', notStored],
+    [['Audio'], 'NW', `${noArea} ${notStored}`],
+    [[], 'NM', undefined],
+  ])('verifying with %j not stored, a %s, warns: %s', async (channels, mainType, expected) => {
+    const { fixture, confirmNeutral, statusService } = await setup({
+      status: 'DRAFT',
+      mainType,
+      channels,
+    });
+    findButton(fixture, 'verifyAction')!.click();
+    expect(confirmNeutral.mock.lastCall![0].warning).toBe(expected);
+    expect(statusService.verify).toHaveBeenCalledTimes(1);
+  });
+
+  it.each<[readonly string[], boolean]>([
+    [['Audio'], true],
+    [[], false],
+  ])('publishing with %j not stored warns: %s', async (channels, expected) => {
+    const { fixture } = await setup({ status: 'VERIFIED', channels });
+    findButton(fixture, 'publishAction')!.click();
+    await fixture.whenStable();
+    const dialog = document.querySelector('.dialog-panel');
+    expect(dialog).not.toBeNull();
+    expect(dialog!.textContent!.includes(notStored)).toBe(expected);
   });
 });

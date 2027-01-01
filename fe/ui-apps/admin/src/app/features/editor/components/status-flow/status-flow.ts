@@ -163,6 +163,7 @@ const SPINE: readonly MessageStatus[] = ['DRAFT', 'VERIFIED', 'PUBLISHED'];
       [(visible)]="publishVisible"
       [referencedMessages]="references()"
       [withoutArea]="withoutArea()"
+      [channelsWithoutText]="facade.channelsWithoutText()"
       (confirmed)="statusService.publish($event)"
     />
   `,
@@ -248,15 +249,29 @@ export class StatusFlow {
     return `var(--niord-status-${status.toLowerCase()}-fg)`;
   }
 
+  /** What the question before verifying warns about: no area, and the channels that are not stored. */
+  private verifyWarning(): string | undefined {
+    const channels = this.facade.channelsWithoutText();
+    const warnings = [
+      ...(this.withoutArea() ? [this.transloco.translate('editor.status.noAreaWarning')] : []),
+      ...(channels.length
+        ? [
+            this.transloco.translate('editor.save.channelsWithoutText', {
+              channels: channels.join(', '),
+            }),
+          ]
+        : []),
+    ];
+    return warnings.join(' ') || undefined;
+  }
+
   protected confirmVerify(): void {
     if (!this.statusService.validateForPublish()) {
       return;
     }
     this.confirm.confirmNeutral({
       message: this.transloco.translate('editor.status.confirm.verify'),
-      warning: this.withoutArea()
-        ? this.transloco.translate('editor.status.noAreaWarning')
-        : undefined,
+      warning: this.verifyWarning(),
       acceptLabel: this.transloco.translate('editor.status.verify_msg'),
       rejectLabel: this.transloco.translate('term.cancel'),
       accept: () => this.statusService.verify(),

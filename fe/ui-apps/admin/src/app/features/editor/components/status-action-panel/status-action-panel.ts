@@ -126,6 +126,7 @@ import { LocaleDatePipe } from '../../../../shared/pipes/locale-date.pipe';
       [(visible)]="publishVisible"
       [referencedMessages]="references()"
       [withoutArea]="withoutArea()"
+      [channelsWithoutText]="facade.channelsWithoutText()"
       (confirmed)="statusService.publish($event)"
     />
     <app-cancel-confirm-dialog
@@ -169,6 +170,22 @@ export class StatusActionPanel {
   protected readonly publishVisible = signal(false);
   protected readonly cancelVisible = signal(false);
 
+  /** What the question before verifying warns about: no area, and the channels that are not stored. */
+  private verifyWarning(): string | undefined {
+    const channels = this.facade.channelsWithoutText();
+    const warnings = [
+      ...(this.withoutArea() ? [this.transloco.translate('editor.status.noAreaWarning')] : []),
+      ...(channels.length
+        ? [
+            this.transloco.translate('editor.save.channelsWithoutText', {
+              channels: channels.join(', '),
+            }),
+          ]
+        : []),
+    ];
+    return warnings.join(' ') || undefined;
+  }
+
   protected confirmVerify(): void {
     // Validate before the confirm (order: validate → confirm); the service re-validates.
     if (!this.statusService.validateForPublish()) {
@@ -176,9 +193,7 @@ export class StatusActionPanel {
     }
     this.confirm.confirmNeutral({
       message: this.transloco.translate('editor.status.confirm.verify'),
-      warning: this.withoutArea()
-        ? this.transloco.translate('editor.status.noAreaWarning')
-        : undefined,
+      warning: this.verifyWarning(),
       acceptLabel: this.transloco.translate('editor.status.verify_msg'),
       rejectLabel: this.transloco.translate('term.cancel'),
       accept: () => this.statusService.verify(),

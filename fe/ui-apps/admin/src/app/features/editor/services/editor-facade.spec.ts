@@ -1183,6 +1183,85 @@ describe('EditorFacade', () => {
         ),
       ).toMatchObject([{ channelsWithoutText: [] }]);
     });
+
+    describe('are named again when the message is verified or published', () => {
+      const audio = (promulgate: boolean, text?: string) => channel('audio', promulgate, { text });
+      const answer = (api: ReturnType<typeof setup>['api'], id: string, stored: object[]) =>
+        api.editableDetails.mockReturnValueOnce(
+          of({ ...draft, id, created: 'x', promulgations: stored } as Message),
+        );
+
+      function afterSave() {
+        const { facade, api } = setup();
+        facade.applyLoaded({ ...draft, promulgations: [audio(true)] } as Message);
+        answer(api, draft.id, [audio(false)]);
+        facade.save().subscribe();
+        return { facade, api };
+      }
+
+      it('after the save, and still after the status change has reloaded the message', () => {
+        const { facade, api } = afterSave();
+        expect(facade.channelsWithoutText()).toEqual(['AUDIO']);
+        answer(api, draft.id, [audio(false)]);
+        facade.reload();
+        expect(facade.channelsWithoutText()).toEqual(['AUDIO']);
+      });
+
+      it('not when the reload brings a text another editor gave the channel', () => {
+        const { facade, api } = afterSave();
+        answer(api, draft.id, [audio(true, 'A')]);
+        facade.reload();
+        expect(facade.channelsWithoutText()).toEqual([]);
+      });
+
+      const saveAgain = ({ facade, api }: ReturnType<typeof afterSave>, stored: object[]) => {
+        answer(api, draft.id, stored);
+        facade.save().subscribe();
+        return facade.channelsWithoutText();
+      };
+
+      it('after later saves too, with what those leave out, each channel once', () => {
+        const opened = afterSave();
+        expect(saveAgain(opened, [audio(false)])).toEqual(['AUDIO']);
+
+        opened.facade.patchMessage({
+          promulgations: [audio(true), channel('twitter', true)],
+        } as unknown as Partial<Message>);
+        const unticked = [audio(false), channel('twitter', false)];
+        expect(saveAgain(opened, unticked)).toEqual(['AUDIO', 'TWITTER']);
+      });
+
+      it('not once a save has stored the channel, also when it is unticked after that', () => {
+        const opened = afterSave();
+        expect(saveAgain(opened, [audio(true, 'A')])).toEqual([]);
+        expect(saveAgain(opened, [audio(false)])).toEqual([]);
+      });
+
+      it('not when the message has the channel no more', () => {
+        expect(saveAgain(afterSave(), [])).toEqual([]);
+      });
+
+      it('not for another message', () => {
+        const { facade, api } = afterSave();
+        answer(api, 'm-2', [audio(false)]);
+        facade.loadExisting('m-2');
+        expect(facade.channelsWithoutText()).toEqual([]);
+      });
+
+      it('not when the message is opened again after the editor was left', () => {
+        const { facade, api } = afterSave();
+        facade.resetWorkingState();
+        answer(api, draft.id, [audio(false)]);
+        facade.loadExisting(draft.id);
+        expect(facade.channelsWithoutText()).toEqual([]);
+      });
+
+      it('when a stored message holds such a channel', () => {
+        const { facade } = setup();
+        facade.applyLoaded({ ...draft, promulgations: [audio(true)] } as Message);
+        expect(facade.channelsWithoutText()).toEqual(['AUDIO']);
+      });
+    });
   });
 
   describe('message parts', () => {

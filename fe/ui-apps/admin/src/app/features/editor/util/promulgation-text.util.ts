@@ -45,3 +45,46 @@ export function channelsWithoutText(
     )
     .map((entry) => entry.type.name);
 }
+
+/** Those of `leftOut` that a message, read back from the backend, still has and holds unticked. */
+export function stillLeftOut(
+  leftOut: readonly string[],
+  promulgations: readonly BasePromulgation[] | undefined,
+): string[] {
+  return leftOut.filter((name) =>
+    promulgations?.some((entry) => entry.type.name === name && !entry.promulgate),
+  );
+}
+
+/**
+ * Whether the backend stores a ticked `entry`: it has a text, a NAVTEX transmitter is ticked or a
+ * SafetyNET area is chosen. A country's own service counts as stored, as its fields are not known here.
+ */
+function isStorable(entry: BasePromulgation): boolean {
+  const { transmitters, areaName } = entry as {
+    readonly transmitters?: Readonly<Record<string, boolean>>;
+    readonly areaName?: string;
+  };
+  return (
+    hasPromulgationText(entry.type.serviceId, entry) !== false ||
+    Object.values(transmitters ?? {}).some(Boolean) ||
+    !!areaName?.trim()
+  );
+}
+
+/**
+ * The names of the channels to warn about when a message is verified or published: those ticked on it
+ * that a save would not store, and those its saves left out (`leftOut`, the answers of
+ * {@link channelsWithoutText}), whose boxes the save unticked, unless they are ticked by now.
+ */
+export function channelsNotStored(
+  promulgations: readonly BasePromulgation[] | undefined,
+  leftOut: readonly string[],
+): string[] {
+  const ticked = (promulgations ?? []).filter((entry) => entry.promulgate);
+  const tickedNames = new Set(ticked.map((entry) => entry.type.name));
+  return [
+    ...channelsWithoutText(ticked, ticked.filter(isStorable)),
+    ...leftOut.filter((name) => !tickedNames.has(name)),
+  ];
+}

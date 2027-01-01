@@ -254,7 +254,8 @@ promulgations.
   Reload button and the print, compare and tag actions of the _Actions_ menu.
 * Saving from the _Status_, _Comments_ or _History_ tab keeps you on that tab.
 * A promulgation channel that is ticked but has no text is not stored, and its box is unticked again. Niord
-  names the channel after the save, such as "Not stored, because it has no text: Audio". See
+  names the channel after the save, such as "Not stored, because it has no text: Audio", and again when you
+  verify or publish the message. See
   <<promulgation-editor-field>>.
 
 While a file or a thumbnail is uploading, the header says "Uploading a file…". You can go on editing. If
@@ -744,7 +745,11 @@ ticked, it cannot be unticked.
 A channel needs its text: a channel that is ticked without one is not stored when you save, and its box is
 unticked again. After the save, Niord names the channel. NAVTEX is stored without a text when a transmitter
 is ticked, and SafetyNET when an area is chosen. When a mandatory channel lacks its text, *Verify* and
-*Publish* say so: tick the channel, write its text or click *Generate*, and save.
+*Publish* say so: tick the channel, write its text or click *Generate*, and save. For any other channel
+that was not stored, the question before you verify or publish the message names it again, also when you have
+saved the message several times since. Niord stops naming it when you have saved the channel with its text, or
+when you leave the editor or open another message. You can go on without the text: the message is then not sent
+through that channel.
 
 Messages made from a template usually get their promulgation texts from the template. Read them,
 and correct them where needed, before the message is published. For a message written by hand,
@@ -965,7 +970,8 @@ Verifying and publishing need the same things: a type, a message series, a title
 language, every mandatory promulgation channel ticked and, in a series numbered by hand, an ID (or
 the number the ID is made from). If something is missing, a message names it, such as "Cannot verify
 or publish — missing: Title", and the status is not changed. A mandatory channel without a text is named as
-such: "Audio (tick it and write its text)". An ID you gave
+such: "Audio (tick it and write its text)". A channel that is not mandatory holds nothing back: the question
+before you verify or publish says "Not stored, because it has no text: Audio" (<<promulgation-editor-field>>). An ID you gave
 by hand must also be free: when a published, expired or cancelled message of another series has the
 same ID, Niord says so and the status is not changed. A number or an ID that Niord gives itself is
 never refused for this. If Niord refuses a status change for any other reason, a message gives the

@@ -67,7 +67,11 @@ import { forceAllDayBounds } from '../util/event-date-bounds.util';
 import { applyAdjustment } from '../util/message-adjust.util';
 import { canonicalKey, messageContentSignature } from '../util/message-change.util';
 import { mergeGeneratedPromulgation } from '../util/promulgation-merge.util';
-import { channelsWithoutText } from '../util/promulgation-text.util';
+import {
+  channelsNotStored,
+  channelsWithoutText,
+  stillLeftOut,
+} from '../util/promulgation-text.util';
 import {
   changePartType,
   ensureParts,
@@ -220,6 +224,17 @@ export class EditorFacade implements OnDestroy {
    * `resetWorkingState` clear it. Undoing edits cannot clear it — only a save or a reload can.
    */
   private readonly _unstoredLoad = signal(false);
+
+  /**
+   * The channels the saves of the open message have left out. Each is kept through later saves and
+   * reloads, until the message comes back with the channel ticked or without it; all are gone when
+   * another message is opened or the editor is left.
+   */
+  private readonly leftOutChannels = signal<readonly string[]>([]);
+  /** The channels Verify and Publish warn about: they are not stored, because they have no text. */
+  readonly channelsWithoutText = computed<readonly string[]>(() =>
+    channelsNotStored(this._message()?.promulgations, this.leftOutChannels()),
+  );
 
   // Double-submit lock for the save roundtrip.
   private readonly _saving = signal(false);
@@ -735,6 +750,10 @@ export class EditorFacade implements OnDestroy {
       parts: this.reindexParts(ensureParts(rehydrated.parts)),
     };
     this.referenceStates.set(this.referenceStatesFor(loaded, options?.dirty ?? false));
+    const otherMessage = options?.dirty || this._message()?.id !== loaded.id;
+    this.leftOutChannels.update((names) =>
+      otherMessage ? [] : stillLeftOut(names, loaded.promulgations),
+    );
     this._message.set(loaded);
     this._loadedBaseline.set(deepFreeze(structuredClone(loaded)));
     this._dirty.set(options?.dirty ?? false);
@@ -772,6 +791,7 @@ export class EditorFacade implements OnDestroy {
   private dropMessage(): void {
     this.forgetAdjusts();
     this._message.set(undefined);
+    this.leftOutChannels.set([]);
     this.referenceStates.set([]);
     this._loadedBaseline.set(undefined);
     this._dirty.set(false);
@@ -1927,13 +1947,15 @@ export class EditorFacade implements OnDestroy {
           throw new Error('post-save editable-message resolve returned an empty body');
         }
         const open = stillShown();
+        const leftOut = channelsWithoutText(sent.promulgations, reloaded.promulgations);
         if (open) {
           this.applyLoaded(reloaded);
+          this.leftOutChannels.update((earlier) => [...new Set([...earlier, ...leftOut])]);
         }
         return {
           message: reloaded,
           open,
-          channelsWithoutText: channelsWithoutText(sent.promulgations, reloaded.promulgations),
+          channelsWithoutText: leftOut,
           adjusted,
           referencesLeftOut,
         };
