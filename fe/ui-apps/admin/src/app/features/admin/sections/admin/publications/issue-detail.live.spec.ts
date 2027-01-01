@@ -25,6 +25,7 @@ import type {
   PublicationSeries,
 } from '../../../services/api/publication-series-api.service';
 import { IssueDetail } from './issue-detail';
+import type { IssueDetailFacade } from './issue-detail.facade';
 import { PublishDialog } from './publish-dialog';
 
 /**
@@ -71,6 +72,7 @@ interface Internals {
   saveEdit: () => void;
   openOverrides: () => void;
   onCriteriaChange: (criteria: IssueCriteria | undefined) => void;
+  facade: Pick<IssueDetailFacade, 'setLink'>;
   intervalModel: {
     (): { from: Date | null; to: Date | null };
     set: (value: { from: Date | null; to: Date | null }) => void;
@@ -467,6 +469,78 @@ describe('IssueDetail — editing an issue that somebody else changes', () => {
       );
     await page.settle();
     expect(page.editPanel()).toBeNull();
+  });
+
+  /** Planning a later issue: there is nothing to read over such a period, but the issue itself moves on. */
+  describe('over a period that has not started yet', () => {
+    const START = 3 * DAY;
+    const END = 9 * DAY;
+
+    /** An issue that starts in three days, in the panel, with another end typed. */
+    async function planned() {
+      const now = Date.now();
+      const page = await setup({ intervalFrom: now + START, intervalTo: now + END });
+      await page.answer(2);
+      page.detail.toggleEditing();
+      await page.settle();
+      const typed = now + END + DAY;
+      page.detail.intervalModel.set({
+        from: page.detail.intervalModel().from,
+        to: new Date(typed),
+      });
+      await page.settle();
+      expect(page.reads()).toHaveLength(0);
+      return { page, typed };
+    }
+
+    it('shows what somebody else stored after a refused save, and saves on the next try', async () => {
+      const { page, typed } = await planned();
+      (await save(page)).flush({ code: 'STALE_VERSION' }, { status: 409, statusText: 'Conflict' });
+      await page.settle();
+
+      const moved = page.stored.intervalFrom! + DAY;
+      await page.answer(0, { version: 5, edition: '2', intervalFrom: moved });
+      // The start taken over is another period that has not started, and asks for nothing more.
+      expect(page.reads()).toHaveLength(0);
+      expect(page.detail.editionInput()).toBe('2');
+      expect(page.detail.intervalModel().from?.getTime()).toBe(moved);
+      expect(page.detail.intervalModel().to?.getTime()).toBe(typed);
+      expect(note(page)).toBeUndefined();
+
+      const second = await save(page);
+      expect(second.request.body).toEqual({ intervalTo: typed, version: 5 });
+      second.flush({ ...page.stored, version: 6, intervalTo: typed });
+      await page.settle();
+      expect(page.editPanel()).toBeNull();
+    });
+
+    it('does so for a start that was typed as well, and names it when both moved it', async () => {
+      const page = await openPanel();
+      const typed = page.now + DAY;
+      page.detail.intervalModel.set({
+        from: new Date(typed),
+        to: page.detail.intervalModel().to,
+      });
+      await page.settle();
+      expect(page.reads()).toHaveLength(0);
+
+      await refuse(page, { intervalFrom: page.now - 3 * DAY });
+      expect(page.detail.intervalModel().from?.getTime()).toBe(typed);
+      expect(note(page)).toBe('admin.publications.error.bothChanged');
+      expect((await save(page)).request.body).toEqual({ intervalFrom: typed, version: 5 });
+    });
+
+    it('is not refused over a write of one’s own from the page', async () => {
+      const { page, typed } = await planned();
+      page.detail.facade.setLink('da', 'https://example.org/one');
+      page.http
+        .expectOne((r) => r.method === 'PUT' && r.url.startsWith(`${ISSUE_URL}/`))
+        .flush({ ...page.stored, version: 5 });
+      await page.settle();
+      await page.answer(0, { version: 5 });
+
+      expect((await save(page)).request.body).toEqual({ intervalTo: typed, version: 5 });
+    });
   });
 
   /** The panel closes on the answer, so a date typed after Save would go with it. */

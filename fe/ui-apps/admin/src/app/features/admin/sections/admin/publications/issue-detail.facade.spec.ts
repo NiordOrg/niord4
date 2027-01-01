@@ -2483,6 +2483,9 @@ describe('IssueDetailFacade — a period being proposed', () => {
     shape: {
       issue?: Record<string, unknown>;
       members?: unknown[];
+      audit?: unknown[];
+      overrides?: unknown[];
+      inFlight?: { action: 'PUBLISH' | 'AMEND'; since: number };
       afterPlannedCutoff?: unknown[];
       lateAfter?: number | null;
       viewedAt?: number;
@@ -2493,8 +2496,9 @@ describe('IssueDetailFacade — a period being proposed', () => {
     httpTesting.expectOne(url).flush({
       issue: shape.issue ?? OPEN_ISSUE,
       members: shape.members ?? [],
-      audit: [],
-      overrides: [],
+      audit: shape.audit ?? [],
+      overrides: shape.overrides ?? [],
+      inFlight: shape.inFlight,
       checklist: { rows: [], canPublish: true, blockingCodes: [] },
       afterPlannedCutoff: shape.afterPlannedCutoff,
       lateAfter: shape.lateAfter,
@@ -2739,6 +2743,175 @@ describe('IssueDetailFacade — a period being proposed', () => {
 
     expect(facade.periodProblem()).toBe('START_IN_FUTURE');
     expect(facade.members().length).toBe(2);
+  });
+
+  /**
+   * A refresh over such a period reads the ISSUE, over the period on file.
+   *
+   * Its version is what the next write is sent under, so a screen that did not
+   * ask would be refused again and again. The member list is the one it had.
+   */
+  it('reads the issue again on a refresh over a period that has not started yet', () => {
+    const { facade, httpTesting } = loaded();
+    const from = Date.now() + 24 * HOUR;
+    facade.setPreviewPeriod({ from, to: from + HOUR });
+    TestBed.tick();
+
+    facade.refresh();
+    TestBed.tick();
+    answer(httpTesting, WORKBENCH_URL, { issue: { ...OPEN_ISSUE, version: 9 }, members: [] });
+
+    expect(facade.issue()?.version).toBe(9);
+    expect(facade.members()).toEqual([EARLY, LATE]);
+
+    // And the next keystroke asks for nothing: the afterEach verify would report a request.
+    facade.setPreviewPeriod({ from, to: from + 2 * HOUR });
+    TestBed.tick();
+    expect(facade.issue()?.version).toBe(9);
+  });
+
+  /** What has happened to the issue, and what runs on it, is the issue's own and moves with it. */
+  it('takes the history and the work in progress along with the issue', () => {
+    const { facade, httpTesting } = loaded();
+    facade.setPreviewPeriod({ from: Date.now() + 24 * HOUR });
+    TestBed.tick();
+    facade.refresh();
+    TestBed.tick();
+    answer(httpTesting, WORKBENCH_URL, {
+      issue: { ...OPEN_ISSUE, version: 9 },
+      members: [EARLY],
+      audit: [{ action: 'CREATED' }],
+      inFlight: { action: 'PUBLISH', since: 1 },
+    });
+
+    expect(facade.audit()).toEqual([{ action: 'CREATED' }]);
+    expect(facade.serverInFlight()).toEqual({ action: 'PUBLISH', since: 1 });
+    expect(facade.members()).toEqual([EARLY, LATE]);
+  });
+
+  /**
+   * The messages and the decisions about them are ONE table, so they wait together.
+   *
+   * New decisions beside the list from before them would show a message just excluded twice, among the
+   * members and among the excluded, and one just included again not at all.
+   */
+  it('keeps the decisions with the list of messages until the list is read again', () => {
+    const { facade, httpTesting } = setup();
+    load(facade);
+    const before = [{ messageUid: 'uid-left-out', kind: 'EXCLUDE' }];
+    answer(httpTesting, WORKBENCH_URL, { members: [EARLY, LATE], overrides: before });
+    facade.setPreviewPeriod({ from: Date.now() + 24 * HOUR });
+    TestBed.tick();
+
+    facade.excludeMembers([LATE.messageUid], 'Superseded before release');
+    httpTesting.expectOne((r) => r.url.endsWith('/overrides/exclude')).flush(null);
+    TestBed.tick();
+    const after = {
+      issue: { ...OPEN_ISSUE, version: 9 },
+      members: [EARLY],
+      overrides: [...before, { messageUid: LATE.messageUid, kind: 'EXCLUDE' }],
+    };
+    answer(httpTesting, WORKBENCH_URL, after);
+
+    expect(facade.issue()?.version).toBe(9);
+    expect(facade.members()).toEqual([EARLY, LATE]);
+    expect(facade.overrides()).toEqual(before);
+
+    facade.setPreviewPeriod(undefined);
+    TestBed.tick();
+    answer(httpTesting, WORKBENCH_URL, after);
+
+    expect(facade.members()).toEqual([EARLY]);
+    expect(facade.overrides()).toEqual(after.overrides);
+  });
+
+  /**
+   * An inverted period has an end that COULD be asked about, and it is not.
+   *
+   * It lies before the start the issue has on file here, which the server refuses as an instant to read
+   * that issue at. The exact address is the assertion: neither end goes on the wire.
+   */
+  it('sends neither end of a period that starts after it ends when it reads the issue again', () => {
+    const { facade, httpTesting } = loaded();
+    facade.setPreviewPeriod({ from: TYPED_TO, to: TYPED_FROM });
+    TestBed.tick();
+    expect(facade.periodProblem()).toBe('START_AFTER_CUTOFF');
+
+    facade.refresh();
+    TestBed.tick();
+    answer(httpTesting, WORKBENCH_URL, { issue: { ...OPEN_ISSUE, version: 9 } });
+
+    expect(facade.issue()?.version).toBe(9);
+    expect(facade.members()).toEqual([EARLY, LATE]);
+  });
+
+  /** Somebody else released it: there is no period left to type, and the page shows what went out. */
+  it('shows the whole answer once the issue read over such a period is published', () => {
+    const { facade, httpTesting } = loaded();
+    facade.setPreviewPeriod({ from: Date.now() + 24 * HOUR });
+    TestBed.tick();
+    facade.refresh();
+    TestBed.tick();
+    answer(httpTesting, WORKBENCH_URL, {
+      issue: { ...OPEN_ISSUE, status: 'PUBLISHED', version: 9 },
+      members: [EARLY],
+    });
+
+    expect(facade.issue()?.status).toBe('PUBLISHED');
+    expect(facade.members()).toEqual([EARLY]);
+    expect(facade.checklist()).toBeUndefined();
+  });
+
+  /** The list then belongs to an older revision than the one held, so a release must not go out on it. */
+  it('waits for the list of the issue it read before a release may go out', () => {
+    const { facade, httpTesting } = loaded();
+    facade.setPreviewPeriod({ from: Date.now() + 24 * HOUR });
+    TestBed.tick();
+    facade.refresh();
+    TestBed.tick();
+    answer(httpTesting, WORKBENCH_URL, { issue: { ...OPEN_ISSUE, version: 9 } });
+
+    facade.setPreviewPeriod(undefined);
+    TestBed.tick();
+    expect(facade.answersThisPeriod()).toBe(false);
+
+    answer(httpTesting, WORKBENCH_URL, { issue: { ...OPEN_ISSUE, version: 9 }, members: [EARLY] });
+    expect(facade.answersThisPeriod()).toBe(true);
+    expect(facade.members()).toEqual([EARLY]);
+  });
+
+  /** A failed read has brought nothing, so the next change of the boxes asks once more. */
+  it('asks for the issue again after a read of it that failed', () => {
+    const { facade, httpTesting } = loaded();
+    const from = Date.now() + 24 * HOUR;
+    facade.setPreviewPeriod({ from });
+    TestBed.tick();
+    facade.refresh();
+    TestBed.tick();
+    httpTesting.expectOne(WORKBENCH_URL).flush('no', { status: 500, statusText: 'Server Error' });
+    TestBed.tick();
+    expect(facade.error()).toBe(true);
+
+    facade.setPreviewPeriod({ from: from + HOUR });
+    TestBed.tick();
+    answer(httpTesting, WORKBENCH_URL, { issue: { ...OPEN_ISSUE, version: 9 } });
+    expect(facade.error()).toBe(false);
+    expect(facade.issue()?.version).toBe(9);
+  });
+
+  /** The issue was read, so the page does not say that it could not be. */
+  it('says what it read after a lost publish, over a period that has not started yet', () => {
+    const { facade, httpTesting } = loaded();
+    facade.setPreviewPeriod({ from: Date.now() + 24 * HOUR });
+    TestBed.tick();
+
+    facade.publish({ acknowledgedWarnings: [] });
+    httpTesting.expectOne((r) => r.url.endsWith('/publish')).error(new ProgressEvent('error'));
+    TestBed.tick();
+    answer(httpTesting, WORKBENCH_URL);
+
+    expect(facade.lastActionError()).toBe('RELEASE_UNANSWERED');
+    expect(facade.working()).toBe(false);
   });
 
   /** And it reads again the moment the boxes describe a period that can be read. */

@@ -1016,6 +1016,12 @@ instead of a silent revert.
   none of their fields, they follow the issue to its new version. After a refusal the fields nobody typed in
   take the stored values, and the fields both have changed are named, so a second save replaces only what the
   screen has said it will.
+  This holds for a typed period that cannot be read too, one that has not started yet among them: after
+  a refusal, and after a write of one's own, the page reads the issue over its stored period and takes the
+  issue, its history and the work in progress from the answer. The list of messages and the decisions about
+  single messages are one table, so both stay those of the last whole read: the one before the edit, or the
+  one for a readable period typed first. A message excluded meanwhile therefore keeps its row until the next
+  whole read, and _Publish…_ waits for that read.
 - **The _Edit_ drawer of a one-off does the same after a refused save or upload.** It reads the publication
   again before it says anything: its languages, its status and the fields nobody changed in the drawer follow
   the stored ones, and so does the citation channel once the publication is published. Where that

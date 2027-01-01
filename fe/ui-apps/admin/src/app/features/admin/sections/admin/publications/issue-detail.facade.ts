@@ -165,7 +165,11 @@ const NO_GROUPS: readonly MemberGroup[] = [];
 interface IssueDetailState {
   /** Which read this state belongs to, as {@link IssueDetailFacade.requestKey} words it. */
   readonly request?: string;
-  /** The period the answer held here was read over, which outlives a read that failed. */
+  /**
+   * The period the answer held here was read over, which outlives a read that failed.
+   *
+   * Absent where the issue has been read again since and the rest of the answer has not.
+   */
   readonly period?: string;
   readonly issue?: PublicationIssue;
   readonly members: readonly IssueMember[];
@@ -225,6 +229,28 @@ interface IssueDetailState {
 /** One period as a value two reads can be compared by. An absent end is "now". */
 function periodKey(at: number | null | undefined, from: number | null | undefined): string {
   return `${from ?? ''}/${at ?? ''}`;
+}
+
+/**
+ * The answer held, moved on to the issue as it was just read.
+ *
+ * What the issue is, its history and the work running on it are the new ones. Everything resolved over a
+ * period stays as it was, for a screen whose boxes name a period that cannot be read. It then belongs to an
+ * earlier revision than the issue beside it, so it answers for no period until the next whole read.
+ *
+ * The decisions about single messages stay with it: the screen draws them and the members as one table, and
+ * new decisions beside the old members would name a message twice, or not at all.
+ */
+function withIssueOf(held: IssueDetailState, answer: IssueDetailState): IssueDetailState {
+  return {
+    ...held,
+    period: undefined,
+    issue: answer.issue,
+    audit: answer.audit,
+    inFlight: answer.inFlight,
+    loading: false,
+    error: false,
+  };
 }
 
 const INITIAL: IssueDetailState = {
@@ -527,7 +553,8 @@ export class IssueDetailFacade {
    *
    * So the question is not asked. The screen keeps the answer it has, says which
    * of the two states the boxes are in, and starts reading again the moment they
-   * describe a period that can be read.
+   * describe a period that can be read. Only a refresh still asks, for the issue
+   * itself: its version is what the next write is sent under.
    */
   readonly periodProblem = computed<PeriodProblem | undefined>(() => {
     const preview = this.previewPeriod();
@@ -582,6 +609,9 @@ export class IssueDetailFacade {
    */
   private lastAnswer: IssueDetailState = INITIAL;
 
+  /** The refresh that answer was read for. A later one is still owed a read, whatever the boxes hold. */
+  private lastAnsweredTick = 0;
+
   /** Whether the read the screen asks for now has been answered, or has failed. */
   readonly readSettled = computed(() => {
     const { loading, request } = this.state();
@@ -602,12 +632,17 @@ export class IssueDetailFacade {
     toObservable(this.requestKey).pipe(
       distinctUntilChanged(),
       switchMap((key) => {
-        const { publicId, at, from, unreadable } = JSON.parse(key) as {
+        const asked = JSON.parse(key) as {
           publicId?: string;
+          tick: number;
           at: number | null;
           from: number | null;
           unreadable: boolean;
         };
+        const { publicId, tick, unreadable } = asked;
+        // A period that cannot be read is never sent: the issue is then read over the one on file.
+        const at = unreadable ? null : asked.at;
+        const from = unreadable ? null : asked.from;
         if (!publicId) {
           this.lastAnswer = IDLE;
           return of(IDLE);
@@ -617,7 +652,7 @@ export class IssueDetailFacade {
         // over to another, and the predecessor's members under the successor's
         // address would be a screen that looks loaded and is wrong.
         const held = this.lastAnswer.issue?.publicId === publicId ? this.lastAnswer : INITIAL;
-        if (unreadable) {
+        if (unreadable && held.issue && tick === this.lastAnsweredTick) {
           // Nothing is asked and nothing is lost: the numbers stand as they were,
           // and the screen says why they are not moving.
           return of({ ...held, request: key, loading: false, error: false });
@@ -708,7 +743,16 @@ export class IssueDetailFacade {
                 error: false,
               }),
             ),
-            tap((answer) => (this.lastAnswer = answer)),
+            // An issue that is no longer open has no panel left, and is shown as it was printed.
+            map((answer) =>
+              unreadable && held.issue && answer.issue?.status === 'OPEN'
+                ? withIssueOf(held, answer)
+                : answer,
+            ),
+            tap((answer) => {
+              this.lastAnswer = answer;
+              this.lastAnsweredTick = tick;
+            }),
             // A REFUSED RE-READ IS NOT AN EMPTY ISSUE. Emptying the screen was
             // the same all-or-nothing rule applied to the wrong thing: what it
             // exists to prevent is HALF an answer, and the answer already on
@@ -962,7 +1006,7 @@ export class IssueDetailFacade {
   }
 
   readonly audit = computed(() => this.state().audit);
-  /** The curation decisions in force, as the server holds them. */
+  /** The curation decisions in force when the list of members was read, as the server held them. */
   readonly overrides = computed(() => this.state().overrides);
   readonly checklist = computed(() => this.state().checklist);
   readonly loading = computed(() => this.state().loading);
@@ -1693,7 +1737,7 @@ export class IssueDetailFacade {
     if (state.inFlight) {
       return;
     }
-    if (state.error || this.periodProblem() !== undefined) {
+    if (state.error) {
       // Still to be told: by the next read that is answered.
       this.actionError.set(
         sent.work === 'amend' ? AMEND_UNANSWERED_NOT_READ : RELEASE_UNANSWERED_NOT_READ,
