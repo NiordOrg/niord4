@@ -183,7 +183,11 @@ export interface MessageVo {
   readonly categories?: readonly { readonly id: number; readonly descs?: readonly Desc[] }[];
   readonly descs?: readonly Desc[];
   readonly parts?: readonly MessagePartVo[];
-  readonly references?: readonly { readonly messageId: string; readonly type: string }[];
+  readonly references?: readonly {
+    readonly messageId: string;
+    readonly shortId?: string;
+    readonly type: string;
+  }[];
   readonly promulgations?: readonly PromulgationVo[];
 }
 

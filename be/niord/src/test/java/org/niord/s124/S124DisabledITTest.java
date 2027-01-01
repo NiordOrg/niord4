@@ -142,8 +142,7 @@ class S124DisabledITTest extends ITTest {
         messageService.cancelMessage(published.getUid());
 
         List<Message> minted = em.createQuery("select m from Message m join m.references r "
-                        + "where m.kind = :kind and r.messageId in "
-                        + "(select coalesce(s.shortId, s.uid) from Message s where s.uid = :uid)", Message.class)
+                        + "where m.kind = :kind and r.messageId = :uid", Message.class)
                 .setParameter("kind", MessageKind.CANCELLATION)
                 .setParameter("uid", published.getUid())
                 .getResultList();

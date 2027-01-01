@@ -49,6 +49,8 @@ export class MessageIdField
    */
   readonly allowTypedId = input(false);
   readonly placeholder = input('');
+  /** What the box shows for the value it was given, when that is not the value itself. */
+  readonly valueLabel = input<string>();
 
   readonly selectedResultChange = output<MessageIdSearchResult | null>();
 
@@ -85,7 +87,7 @@ export class MessageIdField
       return this.typedId()?.text ?? '';
     }
     const taken = this.taken();
-    return taken?.value === value ? taken.text : value;
+    return taken?.value === value ? taken.text : this.valueLabel() || value;
   });
 
   /** The text in the box that is no value (yet); empty when there is none. */

@@ -643,8 +643,7 @@ class BootstrapReportRenderITTest extends RoundTripSupport {
             as("sysadmin").body("CANCELLED").when().put("/rest/messages/message/" + sourceUid + "/status")
                     .then().statusCode(200);
             List<String> minted = Tx.requiringNew().call(() -> em.createQuery("select m.uid from Message m join m.references r "
-                            + "where m.kind = :kind and r.messageId in "
-                            + "(select coalesce(s.shortId, s.uid) from Message s where s.uid = :uid)", String.class)
+                            + "where m.kind = :kind and r.messageId = :uid", String.class)
                     .setParameter("kind", MessageKind.CANCELLATION).setParameter("uid", sourceUid).getResultList());
             assertEquals(1, minted.size(), "the cancel issued one cancellation warning");
             made.addFirst(minted.getFirst());

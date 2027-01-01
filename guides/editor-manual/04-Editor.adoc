@@ -385,7 +385,8 @@ Click *Add reference* to add a row. In each row:
   the answer has come. If the ID could not be looked up, because the connection was broken, *Save* looks it
   up again. If that fails too, nothing is saved, and a notice names the ID: try again, or clear the ID.
 * The type of the reference: _(reference)_, _(repetition)_, _(repetition with new time)_,
-  _(cancelled)_ or _(updated repetition)_. It says how the two messages relate.
+  _(cancelled)_ or _(updated repetition)_. It says how the two messages relate. A _(cancelled)_ reference
+  saved with the UID of a published, cancelled or expired message is shown with that message's short ID.
 * *Description*: an optional text in each language.
 
 Drag a row by its handle to change the order, and click the bin to remove it. In the closed row,
@@ -1072,7 +1073,8 @@ once publishes a _cancellation warning_ in the same series:
 * Its title is "Cancellation of" followed by the ID of the cancelled warning, such as "Cancellation
   of NW-012-26".
 * It has the cancelled warning's areas, categories and charts, no parts, and one reference: a
-  _(cancelled)_ reference to the cancelled warning, by its ID.
+  _(cancelled)_ reference to the cancelled warning. It shows the warning's short ID, and a click on it
+  opens exactly that warning, also when a message of another series has the same short ID.
 * It has no publish-to date, so it stays in force until it is cancelled in turn.
 
 You cannot turn this off. The dialog says when one will be published, and the cancellation warning

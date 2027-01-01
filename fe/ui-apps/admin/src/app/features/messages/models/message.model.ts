@@ -122,6 +122,11 @@ export interface MessageReference {
   readonly messageId: string;
   readonly type?: ReferenceType;
   readonly descs?: MessageReferenceDescription[];
+  /**
+   * The short ID to show when `messageId` is the UID of the message this reference cancels. The
+   * backend gives it out and never stores it; what opens the message is `messageId`.
+   */
+  readonly shortId?: string;
 }
 
 export interface MessageReferenceDescription {

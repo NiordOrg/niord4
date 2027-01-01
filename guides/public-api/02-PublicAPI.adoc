@@ -335,7 +335,9 @@ made by itself is left out.
 
 The `references` of a message name only messages that are public (published, cancelled or expired),
 and messages Niord does not hold, such as those from before Niord. A reference to a message that is
-not published yet is given once that message is published. This goes for a single message too.
+not published yet is given once that message is published. This goes for a single message too. When
+a reference has a `shortId` beside its `messageId`, show the `shortId` and follow the `messageId` (see
+link:../model/model.html#reference[Reference]).
 
 The search takes no free text and does not use the server's text index, so its answer is complete
 in the minutes after a restart of the server too, when that index is being built again.

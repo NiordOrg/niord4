@@ -758,9 +758,9 @@ describeScenario('a navigational warning from a template to its cancellation', (
         english(cancellation.descs, 'title'),
       );
       expect(
-        published.references?.map((reference) => reference.messageId),
-        `the reference names ${shortId}`,
-      ).toEqual([shortId]);
+        published.references?.map((reference) => [reference.messageId, reference.shortId]),
+        `the reference leads to the cancelled warning and shows ${shortId}`,
+      ).toEqual([[messageId, shortId]]);
     });
 
     // What a duty officer and a mariner see of the cancellation warning: its own Status page, its

@@ -4752,10 +4752,10 @@ INSERT INTO public."ScriptResource" (id, created, updated, version, content, pat
                             <@trailingDot>
                                 <#if link == true>
                                     <a href="${adminAppUrl}/messages?messageId=${ref.messageId?url(''UTF-8'')}" target="_blank" id="msg_${ref.messageId}">
-                                        ${ref.messageId}
+                                        ${ref.shortId!ref.messageId}
                                     </a>
                                 <#else>
-                                    ${ref.messageId}
+                                    ${ref.shortId!ref.messageId}
                                 </#if>
 
                                 <#if ref.type == ''REPETITION''>
@@ -6632,7 +6632,7 @@ INSERT INTO public."ScriptResource" (id, created, updated, version, content, pat
         <#list message.references as ref>
             <#if ref.type == ''CANCELLATION''>
                 <@line format="navtex">
-                    ${text(''cancellation.message'',ref.messageId)}.
+                    ${text(''cancellation.message'',ref.shortId!ref.messageId)}.
                 </@line>
             </#if>
         </#list>

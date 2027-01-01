@@ -96,6 +96,27 @@ function setup() {
 const draft: Message = { id: 'm', status: 'DRAFT', mainType: 'NW' };
 
 describe('ReferencesFieldEditor', () => {
+  // As a copy of a cancellation warning has it: the UID of the cancelled message, and its short ID.
+  it('shows the short ID of a reference that holds a UID, and opens the message by the UID', () => {
+    const { fixture, facade, fields, dialog } = setup();
+    const uid = 'b68a7546-740a-459a-a0bc-5970f5472fff';
+    facade.applyLoaded({
+      ...draft,
+      references: [{ messageId: uid, shortId: 'NW-014-26', type: 'CANCELLATION' }],
+    });
+    fixture.detectChanges();
+    const el = fixture.nativeElement as HTMLElement;
+    const link = el.querySelector<HTMLButtonElement>('.reference-link');
+    expect(link?.textContent?.trim()).toBe('NW-014-26');
+    link?.click();
+    expect(dialog.open).toHaveBeenCalledWith(uid, [uid]);
+
+    fields.expand('references');
+    fixture.detectChanges();
+    expect(el.querySelector<HTMLInputElement>('[data-ref-row] input')?.value).toBe('NW-014-26');
+    expect(facade.message()?.references?.[0].messageId).toBe(uid);
+  });
+
   it('renders per-reference viewer links; a click opens the details dialog', () => {
     const { fixture, facade, dialog } = setup();
     facade.applyLoaded({ ...draft, references: [{ messageId: 'NW-100', type: 'REFERENCE' }] });

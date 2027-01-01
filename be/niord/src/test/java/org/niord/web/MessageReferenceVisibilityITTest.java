@@ -217,6 +217,33 @@ class MessageReferenceVisibilityITTest extends ITTest {
                 .then().statusCode(200).body("references.messageId", is(List.of(draft.getUid())));
     }
 
+    /**
+     * A cancelling reference that holds a UID tells the short id of its message while that message is everybody's to
+     * read, and in no other status, not even to a user of the message's domain. Any other reference, and one that
+     * holds a short id, tells nothing but what it holds.
+     */
+    @Test
+    void aCancellingReferenceTellsTheShortIdOfAPublicMessageOnly() throws Exception {
+        String shortId = "IT-SHOWN-" + System.nanoTime();
+        Message target = create("Cancelled " + shortId, shortId, List.of());
+        Message referring = create("Cancelling " + shortId, null, List.of(target.getUid(), target.getUid(), shortId));
+        Tx.requiringNew().run(() -> {
+            List<Reference> references = em.find(Message.class, referring.getId()).getReferences();
+            references.get(0).setType(ReferenceType.CANCELLATION);
+            references.get(2).setType(ReferenceType.CANCELLATION);
+        });
+
+        for (Status status : Status.values()) {
+            Tx.requiringNew().run(() -> em.createNativeQuery(
+                            "update public.\"Message\" set status = ?1 where id = ?2")
+                    .setParameter(1, status.name()).setParameter(2, target.getId()).executeUpdate());
+            List<String> shown = Tx.requiringNew().call(() -> em.find(Message.class, referring.getId())
+                    .toVo(MessageVo.class, Message.MESSAGE_DETAILS_FILTER).getReferences().stream()
+                    .map(ReferenceVo::getShortId).toList());
+            assertEquals(Arrays.asList(status.isPublic() ? shortId : null, null, null), shown, status.name());
+        }
+    }
+
     @Test
     void theReferencesOfAWholeAnswerAreLookedUpInOneQuery() {
         List<MessageVo> messages = new ArrayList<>();

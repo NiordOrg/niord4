@@ -641,12 +641,11 @@ class DeliveryFaultInjectionITTest extends ITTest {
     void aCheckedFailureOfTheCancellationWarningAnswers500AndLeavesTheWarningInForce() throws Exception {
         String uid = verifiedNw("IT manual cancel " + uniq());
         Tx.requiringNew().run(() -> messageService.updateStatus(uid, Status.PUBLISHED));
-        String shortId = Tx.requiringNew().call(() -> messageQueryService.findByUid(uid).getShortId());
         try {
             doThrow(new PromulgationException("IT: the country's promulgation refused the cancellation warning"))
                     .when(promulgationManager)
                     .onCreateMessage(argThat((Message m) -> m != null && m.getKind() == MessageKind.CANCELLATION
-                            && m.getReferences().stream().anyMatch(r -> shortId.equals(r.getMessageId()))));
+                            && m.getReferences().stream().anyMatch(r -> uid.equals(r.getMessageId()))));
 
             try (JmsTestClient jms = JmsTestClient.using(connectionFactory)) {
                 JMSConsumer consumer = jms.subscribe(messageStatusTopic);
@@ -663,8 +662,7 @@ class DeliveryFaultInjectionITTest extends ITTest {
                 assertTrue(eventsOf(events, uid).isEmpty(), "nothing is broadcast: " + events);
             }
             Long minted = Tx.requiringNew().call(() -> em.createQuery("select count(m) from Message m join m.references r "
-                            + "where m.kind = :kind and r.messageId in "
-                            + "(select coalesce(s.shortId, s.uid) from Message s where s.uid = :uid)", Long.class)
+                            + "where m.kind = :kind and r.messageId = :uid", Long.class)
                     .setParameter("kind", MessageKind.CANCELLATION)
                     .setParameter("uid", uid)
                     .getSingleResult());
@@ -1024,8 +1022,7 @@ class DeliveryFaultInjectionITTest extends ITTest {
                     "the withdrawal of area 2's exercise is broadcast to the listeners");
         }
         Long minted = Tx.requiringNew().call(() -> em.createQuery("select count(m) from Message m join m.references r "
-                        + "where m.kind = :kind and r.messageId in "
-                        + "(select coalesce(s.shortId, s.uid) from Message s where s.uid in :uids)", Long.class)
+                        + "where m.kind = :kind and r.messageId in :uids", Long.class)
                 .setParameter("kind", MessageKind.CANCELLATION)
                 .setParameter("uids", List.of(issued1.get(0), issued2.get(0)))
                 .getSingleResult());

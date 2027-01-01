@@ -944,8 +944,13 @@
         "properties": {
           "messageId": {
             "type": "string",
-            "description": "The id of the message referred to. It is usually the short id of the other message, which /message/{messageId} resolves as well as a message id; the model does not require any format.",
+            "description": "The id of the message referred to. It is usually the short id of the other message, which /message/{messageId} resolves as well as a message id; the model does not require any format. The reference of a cancellation warning holds the message id, which no two messages share, and gives the short id in shortId.",
             "example": "NM-497-26"
+          },
+          "shortId": {
+            "type": "string",
+            "description": "The short id of the message referred to: what to show for the reference. Given only when the reference is of the type CANCELLATION, messageId is the message id of a public message, and that message has a short id; absent otherwise, and messageId is then what to show.",
+            "example": "NW-014-26"
           },
           "type": {
             "$ref": "#/components/schemas/ReferenceType"

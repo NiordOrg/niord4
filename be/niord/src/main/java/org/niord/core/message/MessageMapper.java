@@ -241,6 +241,7 @@ public class MessageMapper {
         ReferenceVo vo = new ReferenceVo();
         vo.setMessageId(reference.getMessageId());
         vo.setType(reference.getType());
+        vo.setShortId(reference.getCancelledShortId());
         if (!reference.getDescs().isEmpty()) {
             vo.setDescs(reference.getDescs(filter).stream()
                     .map(this::toReferenceDescVo)

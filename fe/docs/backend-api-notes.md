@@ -312,6 +312,10 @@ plus a system setting) and is **consume-only** — never sent back as an authori
 - **Promulgations must round-trip opaquely.** The backend stamps a Jackson `@class` discriminator on
   each promulgation; the request body's list is abstract, so stripping or normalising `@class` makes
   the save 500. Carry them verbatim and discriminate in the UI on `type.serviceId`.
+- A reference's `messageId` is what the message stores: a short id as a rule, and the UID of the cancelled
+  message on a cancellation warning. Beside a UID on a `CANCELLATION` reference every read gives `shortId`,
+  the cancelled message's short id, when that message is public and has one: show `shortId || messageId`, open
+  by `messageId`. It is read-only; a write ignores it.
 - `POST /messages/adjust-editable-message` re-derives computed fields (areas, charts, title, source)
   for an in-flight draft; `?inclPromulgations=true` extends it to promulgation text.
 

@@ -28,13 +28,14 @@ import java.util.List;
  */
 @Schema(name = "Reference", description = "A message reference")
 @XmlType(propOrder = {
-        "messageId", "type", "descs"
+        "messageId", "type", "descs", "shortId"
 })
 public class ReferenceVo implements ILocalizable<ReferenceDescVo>, IJsonSerializable {
 
     String messageId;
     ReferenceType type;
     List<ReferenceDescVo> descs;
+    String shortId;
 
     /** Returns a filtered copy of this entity **/
     public ReferenceVo copy(DataFilter filter) {
@@ -42,6 +43,7 @@ public class ReferenceVo implements ILocalizable<ReferenceDescVo>, IJsonSerializ
         reference.setMessageId(messageId);
         reference.setType(type);
         reference.copyDescs(getDescs(filter));
+        reference.setShortId(shortId);
         return reference;
     }
 
@@ -82,5 +84,17 @@ public class ReferenceVo implements ILocalizable<ReferenceDescVo>, IJsonSerializ
     @Override
     public void setDescs(List<ReferenceDescVo> descs) {
         this.descs = descs;
+    }
+
+    /**
+     * The short ID of the message, when the reference cancels it and {@link #getMessageId()} is its UID: what a reader
+     * is shown instead of the UID. Niord gives it out; it is never read from what a client sends.
+     */
+    public String getShortId() {
+        return shortId;
+    }
+
+    public void setShortId(String shortId) {
+        this.shortId = shortId;
     }
 }

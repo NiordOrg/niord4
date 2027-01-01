@@ -538,6 +538,10 @@ References themselves are structural rows on the working copy: add, delete, drag
 autocomplete a target, and a per-language description. All of them mutate immutably through facade
 methods and none of them adjust.
 
+A `CANCELLATION` reference that holds the UID of a public message arrives with that message's `shortId`:
+the box shows it (`MessageIdField.valueLabel`) while `messageId` stays the UID. `setReferenceField` drops
+it when the row gets another message, and the backend ignores one that is sent.
+
 A reference's target is always the whole id of a message the search found: picked, or typed in full in
 any letter case and stored as the message spells it. A part of an id is never written to the working
 copy, whose row then has a blank `messageId`, which the backend drops at a save; the box keeps the

@@ -15,7 +15,11 @@
  */
 package org.niord.core.message;
 
+import io.restassured.common.mapper.TypeRef;
 import io.restassured.http.ContentType;
+import io.restassured.path.json.JsonPath;
+import io.restassured.response.Response;
+import io.restassured.specification.RequestSpecification;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
 import org.junit.jupiter.api.AfterEach;
@@ -40,6 +44,7 @@ import java.util.ArrayList;
 import java.util.Calendar;
 import java.util.Date;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 
 import static io.restassured.RestAssured.given;
@@ -182,8 +187,7 @@ class MessageCancellationWarningITTest extends ITTest {
     /** In-transaction: the CANCELLATION-kind messages referencing the given message (uses the active tx) */
     private List<Message> mintedInTx(String uid) {
         return em.createQuery("select m from Message m join m.references r "
-                        + "where m.kind = :kind and r.messageId in "
-                        + "(select coalesce(s.shortId, s.uid) from Message s where s.uid = :uid)", Message.class)
+                        + "where m.kind = :kind and r.messageId = :uid", Message.class)
                 .setParameter("kind", MessageKind.CANCELLATION)
                 .setParameter("uid", uid)
                 .getResultList();
@@ -193,8 +197,7 @@ class MessageCancellationWarningITTest extends ITTest {
     private List<String> cancellationWarningUidsFor(String uid) {
         return Tx.requiringNew().call(() ->
                 em.createQuery("select m.uid from Message m join m.references r "
-                                + "where m.kind = :kind and r.messageId in "
-                                + "(select coalesce(s.shortId, s.uid) from Message s where s.uid = :uid)", String.class)
+                                + "where m.kind = :kind and r.messageId = :uid", String.class)
                         .setParameter("kind", MessageKind.CANCELLATION)
                         .setParameter("uid", uid)
                         .getResultList());
@@ -267,9 +270,9 @@ class MessageCancellationWarningITTest extends ITTest {
             assertEquals(Boolean.TRUE, c.getOriginalInformation());
             assertFalse(c.isAutoTitle());
 
-            // One CANCELLATION reference pointing at the source by its short ID, as its title names it
+            // One CANCELLATION reference pointing at the source by its UID, which shows the short ID its title names
             assertEquals(1, c.getReferences().size());
-            assertEquals(sourceShortId, c.getReferences().get(0).getMessageId());
+            assertEquals(uid, c.getReferences().get(0).getMessageId());
             assertEquals(ReferenceType.CANCELLATION, c.getReferences().get(0).getType());
 
             // Explicit titles for both app languages, resolved from the message dictionary
@@ -279,6 +282,75 @@ class MessageCancellationWarningITTest extends ITTest {
             // Editorial provenance: the cancelling user is recorded as the creator
             assertNotNull(c.getCreatedBy(), "the minted message must record the cancelling user");
         });
+    }
+
+    /**
+     * Wherever the cancellation warning is given out, its reference holds the UID of the one message it cancels, for
+     * the link, and that message's short ID, for the reader.
+     */
+    @Test
+    void theReferenceOfACancellationWarningLeadsToOneMessageAndShowsItsShortId() {
+        String uid = createCommittedPublished("IT cancellation-warning reference");
+        String shortId = Tx.requiringNew().call(() -> messageQueryService.findByUid(uid).getShortId());
+        restCancel(uid);
+        String cw = cancellationWarningUidsFor(uid).get(0);
+
+        // Anonymous readers: the message, the search and the public API
+        assertReference(given().when().get("/rest/messages/message/" + cw), "", uid, shortId);
+        assertReference(given().queryParam("maxSize", 1000).queryParam("kind", "CANCELLATION")
+                        .when().get("/rest/messages/search"),
+                "data.find { it.id == '" + cw + "' }.", uid, shortId);
+        assertReference(given().when().get("/rest/public/v1/message/" + cw), "", uid, shortId);
+
+        // The editor: the message it opens, and a copy of it
+        assertReference(editor().when().get("/rest/messages/editable-message/" + cw), "", uid, shortId);
+        assertReference(editor().when().get("/rest/messages/copy-message-template/" + cw), "", uid, shortId);
+
+        // The history entry of its creation
+        String snapshot = editor().when().get("/rest/messages/message/" + cw + "/history")
+                .then().statusCode(200).extract().path("[0].snapshot");
+        JsonPath reference = JsonPath.from(snapshot);
+        assertEquals(uid, reference.getString("references[0].messageId"));
+        assertEquals(shortId, reference.getString("references[0].shortId"));
+
+        // A print: the short ID, and the UID nowhere in the text
+        String print = editor().queryParam("debug", true).queryParam("lang", "en")
+                .when().get("/rest/message-reports/message/" + cw + ".pdf")
+                .then().statusCode(200).extract().asString();
+        String text = org.jsoup.Jsoup.parse(print).text();
+        assertTrue(text.contains(shortId + " - (cancelled)"), text);
+        assertFalse(text.contains(uid), text);
+    }
+
+    /** What is saved with the UID of a cancelled message is answered with its short ID at once */
+    @Test
+    void aSavedDraftIsAnsweredWithTheShortIdOfTheMessageItCancels() {
+        String uid = createCommittedPublished("IT cancellation reference of a draft");
+        String shortId = Tx.requiringNew().call(() -> messageQueryService.findByUid(uid).getShortId());
+
+        Map<String, Object> draft = editor().when().get("/rest/messages/copy-message-template/" + uid)
+                .then().statusCode(200).extract().as(new TypeRef<>() {});
+        String draftUid = (String) draft.get("id");
+        createdUids.add(draftUid);
+        // The short ID of the body is the sender's word only: what is shown is the message's own
+        draft.put("references", List.of(Map.of("messageId", uid, "type", "CANCELLATION", "shortId", "IT-MADE-UP")));
+        assertReference(editor().contentType(ContentType.JSON).body(draft).when().post("/rest/messages/message"),
+                "", uid, shortId);
+
+        Map<String, Object> stored = editor().when().get("/rest/messages/editable-message/" + draftUid)
+                .then().statusCode(200).extract().as(new TypeRef<>() {});
+        assertReference(editor().contentType(ContentType.JSON).body(stored)
+                .when().put("/rest/messages/message/" + draftUid), "", uid, shortId);
+    }
+
+    private RequestSpecification editor() {
+        return given().auth().oauth2(accessToken()).header("NiordDomain", "niord-nw");
+    }
+
+    private static void assertReference(Response response, String path, String uid, String shortId) {
+        response.then().statusCode(200)
+                .body(path + "references.messageId", is(List.of(uid)))
+                .body(path + "references.shortId", is(List.of(shortId)));
     }
 
     @Test

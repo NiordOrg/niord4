@@ -395,10 +395,10 @@
                             <@trailingDot>
                                 <#if link == true>
                                     <a href="${adminAppUrl}/messages?messageId=${ref.messageId?url('UTF-8')}" target="_blank" id="msg_${ref.messageId}">
-                                        ${ref.messageId}
+                                        ${ref.shortId!ref.messageId}
                                     </a>
                                 <#else>
-                                    ${ref.messageId}
+                                    ${ref.shortId!ref.messageId}
                                 </#if>
 
                                 <#if ref.type == 'REPETITION'>

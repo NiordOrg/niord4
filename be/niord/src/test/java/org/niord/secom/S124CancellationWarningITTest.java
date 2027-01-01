@@ -56,8 +56,7 @@ class S124CancellationWarningITTest extends SecomITTest {
     /** The minted cancellation warning referencing the given message (in-transaction lookup) */
     private Message mintedCancellationWarning(String uid) {
         return em.createQuery("select m from Message m join m.references r "
-                        + "where m.kind = :kind and r.messageId in "
-                        + "(select coalesce(s.shortId, s.uid) from Message s where s.uid = :uid)", Message.class)
+                        + "where m.kind = :kind and r.messageId = :uid", Message.class)
                 .setParameter("kind", MessageKind.CANCELLATION)
                 .setParameter("uid", uid)
                 .getResultStream().findFirst().orElse(null);

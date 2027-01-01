@@ -1162,15 +1162,16 @@ public class MessageService extends BaseService {
         cancellation.setOriginalInformation(true);
         cancellation.setAutoTitle(false);
 
-        // The reference and the titles name the source as its readers know it: by its short ID
-        String sourceId = StringUtils.defaultIfBlank(source.getShortId(), source.getUid());
-
+        // The reference leads to the source by its UID, which no other message has; two series can give the same
+        // short ID. What a reader is shown is the source's short ID (Reference.getCancelledShortId)
         Reference reference = new Reference();
-        reference.setMessageId(sourceId);
+        reference.setMessageId(source.getUid());
         reference.setType(ReferenceType.CANCELLATION);
         cancellation.addReference(reference);
 
-        // The message has no parts for the auto-title to compose a title from - set explicit titles
+        // The message has no parts for the auto-title to compose a title from - set explicit titles, which name the
+        // source as its readers know it: by its short ID
+        String sourceId = StringUtils.defaultIfBlank(source.getShortId(), source.getUid());
         for (String lang : app.getLanguages()) {
             cancellation.checkCreateDesc(lang).setTitle(cancellationTitle(lang, sourceId));
         }

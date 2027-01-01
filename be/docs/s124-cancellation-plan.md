@@ -125,7 +125,7 @@ Field shape of the cancellation message:
 | `publishDateTo` | `null` — stays in force until manually retired (decision 1 below) |
 | `areas` / `areaSortOrder` / `categories` / `charts` | copied from source (`createMessage` re-persists them; categories also drive `navwarnTypeGeneral`) |
 | `parts` / geometry | none — the `References` payload carries the meaning |
-| `references` | one `Reference{messageId = source.getShortId(), type = CANCELLATION}`, with the uid when the source has no short ID: the id the title names and every other reference holds. Warnings issued while the uid was stored keep it; every reader of a reference resolves both |
+| `references` | one `Reference{messageId = source.getUid(), type = CANCELLATION}`: the uid leads to exactly one message, which a short ID does not (two series can give the same one). A reader is shown the source's short ID: `Reference.getCancelledShortId`, given out as `shortId` beside `messageId` |
 | `descs` | explicit per-app-language titles, `autoTitle = false` (see Title below) |
 | `originalInformation` | `true` |
 | `createdBy` | current user (set by `createMessage`; creation is always editor-triggered, so a current user exists) |

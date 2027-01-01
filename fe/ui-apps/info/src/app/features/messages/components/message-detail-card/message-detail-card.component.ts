@@ -148,7 +148,7 @@ interface PartRow {
             @for (ref of references(); track ref.messageId) {
               <div>
                 <button type="button" class="link-button" (click)="onDetailsClick(ref.messageId)">
-                  {{ ref.messageId }}
+                  {{ ref.shortId || ref.messageId }}
                 </button>
                 @if (referenceLabelKey(ref.type); as key) {
                   {{ key | transloco }}

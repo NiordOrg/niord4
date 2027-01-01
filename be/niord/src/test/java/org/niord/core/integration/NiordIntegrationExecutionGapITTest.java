@@ -129,8 +129,7 @@ class NiordIntegrationExecutionGapITTest extends ITTest {
                         // none (see cancelLegMintsNothingEvenThoughAnEditorialCancelWould), but a failing run
                         // must not leak a minted row into the shared seed.
                         em.createQuery("select cw from Message cw join cw.references r "
-                                        + "where cw.kind = :kind and r.messageId in "
-                                        + "(select coalesce(s.shortId, s.uid) from Message s where s.uid = :uid)", Message.class)
+                                        + "where cw.kind = :kind and r.messageId = :uid", Message.class)
                                 .setParameter("kind", MessageKind.CANCELLATION)
                                 .setParameter("uid", m.getUid())
                                 .getResultList()
@@ -571,8 +570,7 @@ class NiordIntegrationExecutionGapITTest extends ITTest {
             // ...but NOT a single cancellation warning was minted - the mirror never calls cancelMessage.
             List<Message> minted = Tx.requiringNew().call(() ->
                     em.createQuery("select m from Message m join m.references r "
-                                    + "where m.kind = :kind and r.messageId in "
-                                    + "(select coalesce(s.shortId, s.uid) from Message s where s.uid = :uid)", Message.class)
+                                    + "where m.kind = :kind and r.messageId = :uid", Message.class)
                             .setParameter("kind", MessageKind.CANCELLATION)
                             .setParameter("uid", cancelled.getUid())
                             .getResultList());

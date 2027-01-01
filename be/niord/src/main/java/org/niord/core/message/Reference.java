@@ -15,6 +15,9 @@
  */
 package org.niord.core.message;
 
+import org.apache.commons.lang3.StringUtils;
+import org.hibernate.annotations.Formula;
+import org.hibernate.annotations.Generated;
 import org.niord.core.model.BaseEntity;
 import org.niord.core.model.IndexedEntity;
 import org.niord.model.DataFilter;
@@ -64,6 +67,14 @@ public class Reference extends BaseEntity<Integer> implements ILocalizable<Refer
     @NotNull
     ReferenceType type;
 
+    // The short ID of the message whose UID messageId is. Read by the database with each reference, and after a
+    // reference is stored, so that whatever gives a reference out has it. It is told to every reader, so only for a
+    // message of a public status (Status.isPublic()); uid has no unique constraint, hence the min
+    @Generated
+    @Formula("(select min(m.\"shortId\") from public.\"Message\" m where m.uid = \"messageId\""
+            + " and m.status in ('PUBLISHED', 'EXPIRED', 'CANCELLED'))")
+    String shortIdOfUid;
+
     @OneToMany(cascade = CascadeType.ALL, mappedBy = "entity", orphanRemoval = true)
     List<ReferenceDesc> descs = new ArrayList<>();
 
@@ -96,6 +107,7 @@ public class Reference extends BaseEntity<Integer> implements ILocalizable<Refer
         ReferenceVo reference = new ReferenceVo();
         reference.setMessageId(messageId);
         reference.setType(type);
+        reference.setShortId(getCancelledShortId());
         if (!descs.isEmpty()) {
             reference.setDescs(getDescs(filter).stream()
                     .map(ReferenceDesc::toVo)
@@ -144,6 +156,17 @@ public class Reference extends BaseEntity<Integer> implements ILocalizable<Refer
 
     public void setMessageId(String messageId) {
         this.messageId = messageId;
+    }
+
+    /**
+     * The short ID to show for a reference that cancels a message and holds its UID, as the reference of a
+     * cancellation warning does: the UID leads to the one message, and the short ID is what its readers know it by.
+     *
+     * @return the short ID; null for any other type of reference, for one that holds a short ID itself, and when the
+     *         message has none, is not public or is not found, so that {@link #getMessageId()} is shown
+     */
+    public String getCancelledShortId() {
+        return type == ReferenceType.CANCELLATION ? StringUtils.trimToNull(shortIdOfUid) : null;
     }
 
     public ReferenceType getType() {

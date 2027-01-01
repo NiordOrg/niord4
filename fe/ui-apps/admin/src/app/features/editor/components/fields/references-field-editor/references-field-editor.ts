@@ -105,6 +105,7 @@ interface ReferenceTypeOption {
                   <app-message-id-field
                     class="min-w-0 flex-1"
                     [value]="reference.messageId || null"
+                    [valueLabel]="reference.shortId"
                     [allowTypedId]="true"
                     [typedId]="row.typed"
                     [placeholder]="'editor.field.references.messageIdPlaceholder'"

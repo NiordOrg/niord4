@@ -396,7 +396,8 @@ route on every open); it navigates with empty commands, no `relativeTo`, and
   takes the language as its own input (`[language]`, default the application's) and renames the
   positions from the features it already has.
 - The selection star acts on the message currently **displayed** (a drilled reference included) and
-  matches on the loaded message's UUID, because a reference drill navigates by short id. The snapshot
+  matches on the loaded message's UUID, because a reference drill navigates by the id the reference
+  holds, which is a short id for most. The snapshot
   it stores is the displayed object, which holds the one description of the language the drawer shows:
   a message starred while the drawer shows another language than the application's is listed in that
   language in the Selected view and the bulk status dialog, until a search that finds it replaces the
@@ -754,7 +755,8 @@ below-attachments → Source.
   or dates row: areas live in the heading row and the table column, dates live per message part.
 - **References** render the referenced id plus a translated suffix for `REPETITION`,
   `REPETITION_NEW_TIME`, `CANCELLATION` and `UPDATE`; plain `REFERENCE` gets none. Clicking one emits
-  the id rather than navigating, so the surrounding surface decides whether to drill.
+  the id rather than navigating, so the surrounding surface decides whether to drill. The reference of a
+  cancellation warning holds a UID: its `shortId` is what is shown, and `messageId` is what is emitted.
 - **Attachments** carry a `display` placement: `ABOVE` renders inline above the body, `BELOW` inline
   below, and everything also appears in the collapsible thumbnail list (collapsed by default). A
   content type starting with `video` renders a `<video>`, everything else an `<img>`. Repository paths

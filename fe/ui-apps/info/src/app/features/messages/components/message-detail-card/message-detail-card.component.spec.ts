@@ -246,6 +246,22 @@ describe('MessageDetailCardComponent', () => {
     expect(spy).toHaveBeenLastCalledWith('NW-099-26');
   });
 
+  // A cancellation warning names what it cancels by the internal id, which no two messages share.
+  it('shows the short id of a reference that holds an internal id, and asks for the message by that id', () => {
+    const uid = 'b68a7546-740a-459a-a0bc-5970f5472fff';
+    fixture.componentRef.setInput('msg', {
+      ...baseMsg,
+      references: [{ messageId: uid, shortId: 'NW-014-26', type: 'CANCELLATION', descs: [] }],
+    });
+    fixture.detectChanges();
+    const spy = vi.fn();
+    component.showDetails.subscribe(spy);
+
+    expect((fixture.nativeElement as HTMLElement).textContent).not.toContain(uid);
+    buttonsLabelled('NW-014-26')[0].click();
+    expect(spy).toHaveBeenLastCalledWith(uid);
+  });
+
   // The dialog shows one message; its title is a heading, not a way to open itself again.
   it('draws the title as text, not as a button, in the details format', () => {
     fixture.componentRef.setInput('msg', baseMsg);

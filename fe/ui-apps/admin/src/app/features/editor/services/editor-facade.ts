@@ -997,7 +997,12 @@ export class EditorFacade implements OnDestroy {
   /** Patch a reference's scalar fields (autocomplete target `messageId` and/or relation `type`). */
   setReferenceField(index: number, patch: { messageId?: string; type?: ReferenceType }): void {
     this.commitReferences((references) =>
-      this.mapReferenceAt(references, index, (reference) => ({ ...reference, ...patch })),
+      this.mapReferenceAt(references, index, (reference) => ({
+        ...reference,
+        // The short ID shown belongs to the message the reference held until now
+        ...(patch.messageId === undefined ? {} : { shortId: undefined }),
+        ...patch,
+      })),
     );
   }
 

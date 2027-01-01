@@ -1874,6 +1874,25 @@ describe('EditorFacade', () => {
       expect(reference?.descs?.find((d) => d.lang === 'en')?.description).toBe('see also');
     });
 
+    it('setReferenceField forgets the short ID shown when the reference gets another message', () => {
+      const { facade } = setup({ editor: true });
+      facade.applyLoaded({
+        ...editableDraft,
+        references: [
+          {
+            messageId: 'b68a7546-740a-459a-a0bc-5970f5472fff',
+            shortId: 'NW-014-26',
+            type: 'UPDATE',
+          },
+        ],
+      });
+      facade.setReferenceField(0, { type: 'CANCELLATION' });
+      expect(facade.message()?.references?.[0].shortId).toBe('NW-014-26');
+      facade.setReferenceField(0, { messageId: 'NW-042-26' });
+      expect(facade.message()?.references?.[0]).toMatchObject({ messageId: 'NW-042-26' });
+      expect(facade.message()?.references?.[0].shortId).toBeUndefined();
+    });
+
     it('moveReference reorders; removeReference drops the row', () => {
       const { facade } = setup({ editor: true });
       facade.applyLoaded(editableDraft);
