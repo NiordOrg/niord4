@@ -893,6 +893,10 @@ successor follows, so the edition shows the expected end and the replaced issue 
 edition was released. The checklist compares the next issue with the edition too. Withdrawing the edition
 does not make the replaced issue current again, and does not give it an expected end.
 
+A cut-off at which only withdrawn issues closed is passed over: a published issue whose public period has
+no end shows the planned cut-off of the open issue after it as its expected end. An issue whose period
+ended when a later one was released keeps that end when the later one is withdrawn.
+
 The public catalogue is ordered by three keys, in this order: **category priority** ascending, the **start
 of the public window** (`publicFrom`, not the publication moment) descending, then `publicId` ascending. The
 last exists to give the list a **total** order — without it a series and its twin sort non-deterministically

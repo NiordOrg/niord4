@@ -319,6 +319,9 @@ public class IssueListService {
      * WHERE TWO ISSUES SHARE A CUT-OFF, the one that stands there counts ({@link IssueShape#issueClosingAt}),
      * as it does for the issue a new one is chained from: the edition and not the issue it replaced.
      *
+     * A CUT-OFF WHERE ONLY WITHDRAWN ISSUES CLOSED IS PASSED OVER, for an issue whose window has no end: the next
+     * release ends it. One whose window has an end keeps that: it ended at the issue withdrawn since.
+     *
      * SYNTHESIZED ROWS GET NOTHING. A period with no issue has nothing planned
      * about it; what it offers is a retro-create, not a forecast.
      */
@@ -384,12 +387,19 @@ public class IssueListService {
             // Only a PUBLISHED row is the current edition. A retired one is off the
             // public list already, so nothing is waiting to take it over.
             Date cutoff = issue.effectiveCutoff();
-            Map.Entry<Long, List<PublicationIssue>> next = byCutoff.higherEntry(cutoff.getTime());
-            if (issue.getStatus() != IssueStatus.PUBLISHED || next == null
+            if (issue.getStatus() != IssueStatus.PUBLISHED
                     || IssueShape.issueClosingAt(byCutoff.get(cutoff.getTime()), cutoff) != issue) {
                 continue;
             }
-            PublicationIssue successor = IssueShape.issueClosingAt(next.getValue(), new Date(next.getKey()));
+            PublicationIssue successor = null;
+            for (Map.Entry<Long, List<PublicationIssue>> later
+                    : byCutoff.tailMap(cutoff.getTime(), false).entrySet()) {
+                successor = IssueShape.issueClosingAt(later.getValue(), new Date(later.getKey()));
+                // Past a cut-off where only withdrawn issues closed, a release ends a window that has no end
+                if (successor != null || issue.getPublicTo() != null) {
+                    break;
+                }
+            }
             if (successor != null && successor.getStatus() == IssueStatus.OPEN) {
                 vo.setExpectedPublicTo(successor.effectiveCutoff());
             }
